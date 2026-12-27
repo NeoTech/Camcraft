@@ -93,14 +93,15 @@ fn path_of(world: &World, name: &str) -> (u64, u64) {
     sigs.unwrap_or((0, 0))
 }
 
-/// For the stamp of a member of a folder: all that the readings at its copies take from the program ahead and from the stock. Each
+/// For the stamp of a member of a folder, and of an operation beside a block of another folder (#9280): all that the readings at its
+/// places take from the program ahead and from the stock. Each
 /// operation goes in as [`as_read`] gives it, counted by the other readers or not, with each place of its folder and the ones that are on.
 pub(crate) fn write_ahead(world: &World, name: &str, setup: Option<&str>, h: &mut std::hash::DefaultHasher) {
     if crate::operation::write_setup_stock(world, setup, h).is_none() {
         h.write(b"no stock to read");
     }
     let Ok(chain) = chain_of(world, name, setup, false) else { return h.write(b"the program ahead is refused") };
-    let placing = Placing::of(world, name);
+    let placing = Placing::of_each(world, name);
     chain.term(world, h);
     let put = |places: Vec<V>, h: &mut std::hash::DefaultHasher| {
         h.write_usize(places.len());
@@ -111,7 +112,7 @@ pub(crate) fn write_ahead(world: &World, name: &str, setup: Option<&str>, h: &mu
             h.write_u64(digest_of(&[as_read(world, a, false)]));
             h.write_u64(path_of(world, &a.name).1);
             // One of the same folder cuts each copy itself.
-            h.write_u8(u8::from(placing.as_ref().is_some_and(|p| p.with(a))));
+            h.write_u8(u8::from(placing.with(a)));
             put(all_places(world, &a.name), h);
             put(places(world, &a.name), h);
         }

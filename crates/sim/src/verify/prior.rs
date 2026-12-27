@@ -24,13 +24,15 @@ use crate::stock_sim::Columns;
 /// cell whose height is not a number, leaves the conviction standing -
 /// an unknown prior is the raw stock. Lateral rapids keep every
 /// conviction: only the vertical dive's verdict is re-read here.
-/// Beside a round stock the read is wider: [`super::RoundStock::acquit_by_prior`].
+/// Beside a round stock the read is wider: [`super::RoundStock::acquit_by_prior`],
+/// [`super::RoundBar::acquit_by_prior`].
 pub fn acquit_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
-    acquit_dives_under(path, z_tol, warns, |q| prior_surface(prior, q, tool_r));
+    acquit_dives_under(path, z_tol, warns, |q, _| prior_surface(prior, q, tool_r));
 }
 
-/// [`acquit_by_prior`] with `surface` as the highest material under a dive.
-pub(super) fn acquit_dives_under(path: &Toolpath, z_tol: f64, warns: &mut Vec<Warning>, surface: impl Fn(Point2) -> Option<f64>) {
+/// [`acquit_by_prior`] with `surface` as the highest material under a dive at a
+/// point, given the height that its tip goes to.
+pub(super) fn acquit_dives_under(path: &Toolpath, z_tol: f64, warns: &mut Vec<Warning>, surface: impl Fn(Point2, f64) -> Option<f64>) {
     warns.retain(|w| {
         let Warning::RapidInStock { at } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
@@ -39,7 +41,7 @@ pub(super) fn acquit_dives_under(path: &Toolpath, z_tol: f64, warns: &mut Vec<Wa
         if !vertical_down {
             return true;
         }
-        match surface(Point2::new(m.to.x, m.to.y)) {
+        match surface(Point2::new(m.to.x, m.to.y), m.to.z) {
             Some(top) => m.to.z < top - z_tol,
             None => true,
         }

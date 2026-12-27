@@ -264,6 +264,8 @@ pub mod stock_corner;
 pub mod setup_stock_copy;
 // #9217: a stated own stock that is larger than the stock that is there.
 mod setup_stock_stated;
+// #9328: an own stock that is a model with an open mesh.
+mod setup_stock_open;
 // #9140: a block that a setup in the middle of a carry declares.
 mod setup_stock_between;
 // #406: the incoming stock's sheet for the viewport.

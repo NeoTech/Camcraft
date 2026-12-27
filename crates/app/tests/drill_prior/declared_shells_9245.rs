@@ -9,9 +9,12 @@
 //! (carried_stock), app::posting (the gate).
 //! Lane shape: all tests here run in seconds.
 
-use camcraft_app::commands::{DeleteEntity, ImportModel, SetStock};
+use camcraft_app::commands::{CreatePatternFolder, DeleteEntity, ImportModel, SetPatternInstanceEnabled, SetStock};
+use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
-use camcraft_app::schema::Location;
+use camcraft_app::pattern_folder::folder_of_member;
+use camcraft_app::rest;
+use camcraft_app::schema::{Location, PatternKind};
 use camcraft_app::stock::StockShape;
 
 use super::declared_gaps_9139::notes;
@@ -57,7 +60,9 @@ fn a_holder_in_a_declared_model_of_shells_that_overlap_holds_the_post() {
     ] {
         let d = job(facets);
         refused(what, &d);
-        assert_eq!(notes(&d).len(), 1, "{what}: the path says that the declared block is read");
+        let said = notes(&d);
+        assert_eq!(said.len(), 1, "{what}: the path says that the declared block is read");
+        assert!(!said[0].contains("closed mesh"), "{what}: each body is closed: {said:?}");
     }
 }
 
@@ -152,13 +157,77 @@ fn a_holder_in_a_declared_model_with_opposite_faces_holds_the_post() {
     }
 }
 
-/// The same open channel, as one shell and as two legs on a floor: the holder is in
-/// air, as with nothing declared.
+/// #9293: bodies with no face at their two ends. However they are wound and
+/// wherever they meet, the model is not closed and reads as a solid block, and the
+/// path says so.
+#[test]
+fn a_holder_in_a_declared_model_that_is_not_closed_holds_the_post_by_name() {
+    let tube = |y: (f64, f64), z: (f64, f64)| {
+        let b = cube(Point3::new(-50.0, y.0, z.0), Point3::new(50.0, y.1, z.1)).facets.to_vec();
+        without(without(b, |p| (p.x - 50.0).abs() < 1e-9), |p| (p.x + 50.0).abs() < 1e-9)
+    };
+    let inside_out = |b: Vec<Triangle>| b.iter().map(|f| Triangle::new(f.a, f.c, f.b)).collect::<Vec<_>>();
+    let (first, second) = (|| tube((-20.0, 20.0), (0.0, 30.0)), || tube((-20.0, 20.0), (5.0, 30.0)));
+    // The copy is cut along the other diagonals.
+    let mirror = |p: Point3| Point3::new(-p.x, p.y, p.z);
+    let other_cut = || first().iter().map(|f| Triangle::new(mirror(f.a), mirror(f.b), mirror(f.c))).collect::<Vec<_>>();
+    // Inside the carried block, with the edge at Y15 Z25 in common.
+    let closed = cube(Point3::new(-50.0, 15.0, 25.0), Point3::new(50.0, 20.0, 30.0)).facets.to_vec();
+    for (what, facets) in [
+        ("two that overlap, both out", [first(), second()].concat()),
+        ("two that overlap, the second in", [first(), inside_out(second())].concat()),
+        ("two that overlap, the first in", [inside_out(first()), second()].concat()),
+        ("one, two-sided", two_sided(&first(), true)),
+        ("two, two-sided, with one edge in common", [two_sided(&first(), true), two_sided(&tube((-20.0, 19.9), (0.0, 29.9)), true)].concat()),
+        ("one, the copy cut the other way", [first(), other_cut()].concat()),
+        ("one, two-sided, with an edge of a closed box", [two_sided(&tube((-20.0, 15.0), (0.0, 25.0)), true), closed].concat()),
+    ] {
+        let d = job(facets);
+        refused(what, &d);
+        let said = notes(&d);
+        assert!(said.len() == 1 && said[0].contains("is not a closed mesh"), "{what}: {said:?}");
+    }
+}
+
+/// #9212: the disc is in a pattern folder, and copy 2 is 8 mm along Y-. The declared model is
+/// the channel and a plug that is only under that copy. The grid is read, not the post: the
+/// hops at the first place are refused already.
+#[test]
+fn a_body_of_a_declared_model_is_read_where_a_copy_has_it() {
+    let with = |x: (f64, f64)| [channel_mesh().facets.to_vec(), cube(Point3::new(x.0, -20.0, 0.0), Point3::new(x.1, 10.0, 30.0)).facets.to_vec()].concat();
+    let (plug, in_a_leg) = (|| with((-35.0, 35.0)), || with((-45.0, -25.0)));
+    let mut torn = plug();
+    torn.pop();
+    for (what, facets, on, top) in [
+        ("the plug, copy 2 on", plug(), true, 35.0),
+        ("the plug, copy 2 off", plug(), false, -5.0),
+        ("the second body in a leg", in_a_leg(), true, -5.0),
+        ("the plug with one facet missing, copy 2 on", torn, true, 35.0),
+    ] {
+        let mut d = job(facets);
+        let w = &d.world;
+        let kind = PatternKind::Linear { dir: [0.0, -1.0, 0.0], count: 2, spacing: 8.0 };
+        d.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &["Disc".to_owned()]).expect("folder"));
+        if !on {
+            let key = folder_of_member(w, "Disc").expect("a folder").0;
+            d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, 2, false).expect("copy 2"));
+        }
+        let left = rest::prior_plan(&d.world, "Disc", Some("Setup2"), 3.0).expect("readable").expect("a plan").simulate().expect("left");
+        let at = left.top_at(left.col(Point2::new(12.0, 15.0)).expect("on the grid"));
+        assert!((at - top).abs() < 1e-6, "{what}: Z{at}, not Z{top}");
+    }
+}
+
+/// The same open channel, as one shell, as two legs on a floor, and as five boxes
+/// that share whole faces (#9308): the holder is in air, as with nothing declared.
 #[test]
 fn a_declared_model_with_the_same_channel_names_no_holder() {
     let mut parts = boxes(&[(-50.0, -20.0), (20.0, 50.0)], 30.0);
     parts.extend(boxes(&[(-20.0, 20.0)], 10.0));
-    for (what, facets) in [("one shell", channel_mesh().facets.to_vec()), ("three shells", parts)] {
+    let block = |x: (f64, f64), z: (f64, f64)| cube(Point3::new(x.0, -20.0, z.0), Point3::new(x.1, 20.0, z.1)).facets.to_vec();
+    let five = [block((-50.0, -20.0), (0.0, 10.0)), block((-50.0, -20.0), (10.0, 30.0)), block((-20.0, 20.0), (0.0, 10.0)),
+        block((20.0, 50.0), (0.0, 10.0)), block((20.0, 50.0), (10.0, 30.0))].concat();
+    for (what, facets) in [("one shell", channel_mesh().facets.to_vec()), ("three shells", parts), ("five boxes", five)] {
         let d = job(facets);
         let (feed, warns, _) = d.verdict();
         assert!(!feed, "{what}: {warns:?}");

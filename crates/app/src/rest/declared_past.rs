@@ -14,6 +14,10 @@
 //! read for it, and its grid and its stamp are as before, when the declared
 //! block does not go under it. The same holds for a
 //! declared bar inside the carried bar on one axis, at each turn.
+//!
+//! A declared model that is not surely closed is read as its solid outer box
+//! (#9293), and a closed one body by body. Nothing tells where the material of a
+//! mesh with a missing face is. The note on the path says that it was read so.
 
 use flecs_ecs::prelude::World;
 
@@ -22,6 +26,7 @@ use super::across::{self, Chain};
 use super::ahead::Ahead;
 use super::declared_over::cut_by;
 use crate::geometry::{Point3, Triangle, transform_point};
+use crate::pick::winding::closed_bodies;
 use crate::stock::StockShape;
 use crate::stock_sim::{CarryTurn, DeclaredGaps, Dexel};
 
@@ -31,14 +36,29 @@ const READ_COLUMNS: f64 = 256.0;
 const BAR_TOL: f64 = 1e-5;
 /// The slack of the two bottoms, mm: that of `DeclaredGaps`.
 const BOTTOM_TOL: f64 = 1e-5;
+/// The gaps of a mesh that are no hole, mm: as `setup_stock_stated` (#9252).
+const CLOSE_TOL: f64 = 1e-3;
 
 /// A declared block, and the uncut carried stock that can leave a part of its
 /// own bounds empty or that the block goes under, in the consumer's frame.
 pub(super) struct DeclaredPast {
     declared: Vec<Triangle>,
+    /// The closed bodies of `declared`; `None` where it is not surely closed.
+    bodies: Option<Vec<Vec<Triangle>>>,
     carried: Vec<Triangle>,
     /// The other places of the path: a copy can stand over a gap that the first place does not have (#9212).
     copies: Vec<V>,
+}
+
+/// What a declared stock has past the carried one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Past {
+    /// No material.
+    Nothing,
+    /// Material of the stock as it is.
+    Material,
+    /// Material of its outer box: the stock is a mesh that is not surely closed.
+    OuterBox,
 }
 
 impl DeclaredPast {
@@ -54,7 +74,8 @@ impl DeclaredPast {
         }
         let origin = crate::setup::effective(world, chain.origin());
         let carried = turned_facets(world, chain, origin.as_deref())?;
-        Ok(Some(Self { declared: stock_facets(world, setup)?, carried, copies: copies.to_vec() }))
+        let declared = stock_facets(world, setup)?;
+        Ok(Some(Self { bodies: closed_bodies(&declared, CLOSE_TOL), declared, carried, copies: copies.to_vec() }))
     }
 
     /// Is there declared material that the carried stock does not have, on the lattice of `dex`?
@@ -67,12 +88,13 @@ impl DeclaredPast {
 
     /// The gaps at each place of the path, in the frame of the first one.
     fn gaps(&self, dex: &Dexel) -> Result<Option<DeclaredGaps>, String> {
-        let mut all = DeclaredGaps::of(dex, &self.declared, &self.carried)?;
+        let mut all = DeclaredGaps::of(dex, &self.declared, self.bodies.as_deref(), &self.carried)?;
         for c in &self.copies {
             camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
             let to = |p: Point3| Point3::new(p.x - c[0], p.y - c[1], p.z - c[2]);
             let seen = |f: &[Triangle]| f.iter().map(|f| Triangle::new(to(f.a), to(f.b), to(f.c))).collect::<Vec<_>>();
-            let here = DeclaredGaps::of(dex, &seen(&self.declared), &seen(&self.carried))?;
+            let bodies = self.bodies.as_ref().map(|b| b.iter().map(|b| seen(b)).collect::<Vec<_>>());
+            let here = DeclaredGaps::of(dex, &seen(&self.declared), bodies.as_deref(), &seen(&self.carried))?;
             all = match (all, here) {
                 (Some(all), Some(here)) => Some(all.and(&here)?),
                 (all, here) => all.or(here),
@@ -207,16 +229,25 @@ fn stock_facets(world: &World, setup: Option<&str>) -> Result<Vec<Triangle>, Str
 }
 
 /// For the note on the path of `name`: does its setup declare material in an
-/// empty part of the carried stock?
+/// empty part of the carried stock, and how was it read?
 ///
 /// # Errors
 /// A refused carry, or a stock that cannot be read.
-pub(crate) fn declared_gaps(world: &World, name: &str, setup: Option<&str>) -> Result<bool, String> {
+pub(crate) fn declared_gaps(world: &World, name: &str, setup: Option<&str>) -> Result<Past, String> {
     let chain = across::chain_of(world, name, setup, false)?;
     match DeclaredPast::of(world, &chain, setup, &shifts(world, name))? {
-        Some(past) => stands_past(&past.declared, &past.carried),
-        None => Ok(false),
+        Some(past) => read_past(&past.declared, past.bodies.as_deref(), &past.carried),
+        None => Ok(Past::Nothing),
     }
+}
+
+/// The material of the stock `solid` that `other` does not have, on the lattice of
+/// `dex`: body by body where `solid` is surely closed, else of its outer box.
+///
+/// # Errors
+/// A stock that cannot be read.
+pub(crate) fn gaps_between(dex: &Dexel, solid: &[Triangle], other: &[Triangle]) -> Result<Option<DeclaredGaps>, String> {
+    DeclaredGaps::of(dex, solid, closed_bodies(solid, CLOSE_TOL).as_deref(), other)
 }
 
 /// Does `declared` stand over the empty part or over the top of `carried`, go
@@ -224,10 +255,22 @@ pub(crate) fn declared_gaps(world: &World, name: &str, setup: Option<&str>) -> R
 ///
 /// # Errors
 /// A stock that cannot be read.
-pub(crate) fn stands_past(declared: &[Triangle], carried: &[Triangle]) -> Result<bool, String> {
+pub(crate) fn stands_past(declared: &[Triangle], carried: &[Triangle]) -> Result<Past, String> {
+    read_past(declared, closed_bodies(declared, CLOSE_TOL).as_deref(), carried)
+}
+
+fn read_past(declared: &[Triangle], bodies: Option<&[Vec<Triangle>]>, carried: &[Triangle]) -> Result<Past, String> {
     let points = declared.iter().flat_map(|f| [f.a, f.b, f.c]);
     let b = crate::setup_align::bounds(points).ok_or("the declared stock has no geometry")?;
     let cell = (b.max.x - b.min.x).max(b.max.y - b.min.y) / READ_COLUMNS;
     let grid = Dexel::block(b.min.x, b.min.y, b.max.x, b.max.y, b.max.z, cell).map_err(|e| e.to_string())?;
-    Ok(DeclaredGaps::of(&grid, declared, carried)?.is_some())
+    Ok(match DeclaredGaps::of(&grid, declared, bodies, carried)? {
+        None => Past::Nothing,
+        Some(_) if bodies.is_none() => Past::OuterBox,
+        Some(_) => Past::Material,
+    })
 }
+
+#[cfg(test)]
+#[path = "declared_past_tests.rs"]
+mod tests;

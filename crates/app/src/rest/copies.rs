@@ -30,7 +30,7 @@ use super::ahead::Ahead;
 use super::stock_state::load_moves;
 use super::across::{Chain, Segment, carried_block, chain_of};
 use super::one_part::OnePart;
-use super::others::{cut_ahead, shows};
+use super::others::{cut_ahead, shown_later, shows};
 use super::plate::{Plate, in_one_block};
 use crate::cl::{Toolpath, transform::translate};
 use crate::geometry::Point3;
@@ -72,18 +72,33 @@ pub(super) struct Placing {
 impl Placing {
     /// None for an operation that is cut at its own place only, and while the door is closed (`rest::alone`).
     pub(super) fn of(world: &World, name: &str) -> Option<Self> {
-        let mut active: Vec<_> = if super::alone::closed() { return None } else { folders(world).into_iter().filter(|(_, def)| !def.suppressed).collect() };
-        let at = active.iter().position(|(_, def)| def.members.iter().any(|m| m == name))?;
-        let (folder, def) = active.swap_remove(at);
-        let mut own = enabled_offsets(&def);
-        if own.iter().all(|(_, o)| near(*o, [0.0; 3])) {
-            return None;
-        }
+        Some(Self::of_each(world, name)).filter(|p| !p.own.iter().all(|(_, o)| near(*o, [0.0; 3])))
+    }
+
+    /// For each operation; one that is in no folder has one copy, at its own place. While the door is closed there is no folder.
+    pub(super) fn of_each(world: &World, name: &str) -> Self {
+        let mut active = if super::alone::closed() { Vec::new() } else { folders(world) };
+        active.retain(|(_, def)| !def.suppressed);
+        let at = active.iter().position(|(_, def)| def.members.iter().any(|m| m == name));
+        let (folder, mut own, same) = at.map(|at| active.swap_remove(at)).map_or_else(
+            || (String::new(), vec![(1, [0.0; 3])], Vec::new()),
+            |(folder, def)| (folder, enabled_offsets(&def), def.members),
+        );
         let first_off = !own.iter().any(|(_, o)| near(*o, [0.0; 3]));
         if first_off { own.insert(0, (1, [0.0; 3])) }
         let shifts = |def| enabled_offsets(def).into_iter().map(|(_, o)| o).collect::<Vec<_>>();
         let others = active.iter().flat_map(|(_, def)| def.members.iter().map(|m| (m.clone(), shifts(def)))).collect();
-        Some(Self { folder, own, first_off, same: def.members.into_iter().collect(), others })
+        Self { folder, own, first_off, same: same.into_iter().collect(), others }
+    }
+
+    /// No other folder has a member.
+    pub(super) fn no_others(&self) -> bool {
+        self.others.is_empty()
+    }
+
+    /// The places of `name` in another folder; none for an operation in no folder and for one of this folder.
+    pub(super) fn places_in_others(&self, name: &str) -> &[V] {
+        self.others.get(name).map_or(&[], Vec::as_slice)
     }
 
     pub(super) fn places(&self, a: &Ahead) -> Vec<V> {
@@ -151,7 +166,7 @@ pub(super) fn turned(turns: &[CarryTurn], v: V) -> V {
 }
 
 /// The direction that the turns take to `v`: they are rigid.
-fn back(turns: &[CarryTurn], v: V) -> V {
+pub(super) fn back(turns: &[CarryTurn], v: V) -> V {
     [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| turned(turns, e).iter().zip(v).map(|(a, b)| a * b).sum())
 }
 
@@ -222,7 +237,7 @@ pub(super) fn credited(world: &World, name: &str, setup: Option<&str>, with_move
             load_moves(world, std::slice::from_mut(a));
         }
     }
-    let seen = seen_by_each(world, &p, &chain)?;
+    let seen = seen_by_each(world, &p, &chain, &shown_later(world, &p, name, &chain))?;
     let turns = turns_after(&chain);
     for (s, t) in chain.segments.iter_mut().zip(&turns) {
         // A tilted one stays: a grid that cannot be read is refused, as for an operation in no folder.
@@ -244,12 +259,13 @@ pub(super) fn turns_after(chain: &Chain) -> Vec<Vec<CarryTurn>> {
     (0..chain.segments.len()).map(|i| chain.segments[i + 1..].iter().filter_map(|s| s.turn).collect()).collect()
 }
 
-/// The places of the program so far, of this folder and of the others, that do not surely stand on the part of the first place:
-/// each one shows a block (#9270). In the first setup no part is narrower than the uncut block.
-fn blocks_of_others(world: &World, p: &Placing, chain: &Chain, turns: &[Vec<CarryTurn>], block: [f64; 4], part: &OnePart) -> Vec<V> {
+/// The places of the program so far, of this folder and of the others, and the ones that only a `later` operation shows
+/// (#9299, #9356), that do not surely stand on the part of the first place: each one shows a block (#9270). In the first setup no part is
+/// narrower than the uncut block.
+fn blocks_of_others(world: &World, p: &Placing, (chain, later): (&Chain, &[V]), turns: &[Vec<CarryTurn>], block: [f64; 4], part: &OnePart) -> Vec<V> {
     let ahead = cut_ahead(p, chain, turns, |a| shows(world, a));
     let mut out: Vec<V> = Vec::new();
-    for (v, uncut) in p.own.iter().map(|(_, c)| (*c, false)).chain(ahead) {
+    for (v, uncut) in p.own.iter().map(|(_, c)| (*c, false)).chain(ahead).chain(later.iter().map(|v| (*v, !chain.crosses()))) {
         let on_the_first = near(v, [0.0; 3]) || in_one_block(v, block) && (uncut || part.holds(v, || true));
         if !on_the_first && !out.iter().any(|o| near(*o, v)) {
             out.push(v);
@@ -259,7 +275,7 @@ fn blocks_of_others(world: &World, p: &Placing, chain: &Chain, turns: &[Vec<Carr
 }
 
 /// What each copy sees beside the operations that cut them all; none where a copy meets nothing but what cuts them all, or where it is too much.
-fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<Seen>>, String> {
+fn seen_by_each(world: &World, p: &Placing, chain: &Chain, later: &[V]) -> Result<Option<Vec<Seen>>, String> {
     let origin = crate::setup::effective(world, chain.origin());
     let block = if chain.crosses() {
         carried_block(world, chain)?
@@ -278,7 +294,7 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
         return Ok(None);
     }
     let part = OnePart::of_chain(world, chain);
-    let others = blocks_of_others(world, p, chain, &turns, block, &part);
+    let others = blocks_of_others(world, p, (chain, later), &turns, block, &part);
     // One of them can stand where an earlier setup cut the first part. So no copy surely has that cut from the first part only.
     let in_the_first = others.iter().any(|v| in_one_block(*v, block));
     let (mut out, mut work) = (Vec::with_capacity(p.own.len()), 0usize);
@@ -358,6 +374,11 @@ pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
     let shown = cut_ahead(&p, chain, &turns, |a| !a.cut && shows(world, a));
     if !shown.is_empty() {
         put(&mut shown.into_iter().map(|(v, _)| v), &mut h);
+    }
+    let later = shown_later(world, &p, name, chain);
+    if !later.is_empty() {
+        h.write(b"blocks-of-later-folders-9299");
+        put(&mut later.into_iter(), &mut h);
     }
     for (s, t) in chain.segments.iter().zip(turns) {
         for a in s.ops.iter().filter(|a| a.cut) {

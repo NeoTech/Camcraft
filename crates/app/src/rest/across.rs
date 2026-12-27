@@ -35,7 +35,9 @@ mod upright;
 pub use upright::entered_upright_body;
 #[path = "steps.rs"]
 mod steps;
-pub use steps::{suppressed_cuts_ahead, suppressed_cuts_carried_in};
+pub use steps::{carried_turns, suppressed_cuts_ahead, suppressed_cuts_carried_in};
+#[path = "round_rim.rs"]
+mod round_rim;
 use steps::{all_segments, passed, skip_before, steps_of};
 
 use super::ahead::{all_ahead, Ahead};
@@ -107,6 +109,7 @@ impl Chain {
         if crate::operation::write_setup_stock(world, self.origin(), h).is_none() {
             h.write_u8(0xfe);
         }
+        round_rim::write_salt(world, self, h); // #9336
     }
 }
 
@@ -232,7 +235,7 @@ pub(super) fn carried_block(world: &World, chain: &Chain) -> Result<Option<(Poin
             *p = t.apply(*p);
         }
     }
-    Ok(bounds_of(&pts))
+    Ok(bounds_of(&pts).map(|b| round_rim::holding(world, chain, b)))
 }
 
 /// A from-model stock's vertices where its setup places it - the same
@@ -265,7 +268,7 @@ pub(super) fn carried_body_bounds(
     block: (Point3, Point3),
 ) -> Result<Option<(Bounds, Dexel)>, String> {
     let body = carried_body(world, chain, min_r, false)?;
-    Ok(bounds_in(&body.dex, block).map(|b| (b, body.dex.clone())))
+    Ok(round_rim::bounds(world, chain, &body.dex, min_r, block).map(|b| (b, body.dex.clone())))
 }
 
 /// The cells of `dex` that hold material, boxed and clamped to `block`.
@@ -334,7 +337,7 @@ pub fn carried_stock_body(
     // #9212: the body as each copy of a pattern folder has it.
     let chain = match super::copies::credited(world, name, setup, true)? {
         Credited::Whole(chain) => chain,
-        Credited::Copies(common, seen) => return Ok(body_of_copies(world, &common, &seen, tool_r)?.and_then(|dex| bounds_in(&dex, block).map(|b| (b, dex)))),
+        Credited::Copies(common, seen) => return Ok(body_of_copies(world, &common, &seen, tool_r)?.and_then(|(dex, min_r)| round_rim::bounds(world, &common, &dex, min_r, block).map(|b| (b, dex)))),
     };
     if !chain.crosses() {
         return Ok(None);

@@ -276,3 +276,27 @@ fn the_ladders_refusals_pass_straight_through() {
     let e = multiaxis_rough(&f, &region, &p_bad, &control(0.0, 0.0, Some(60.0)), None);
     assert!(e.is_err(), "the stamp swallowed the ladder's refusal");
 }
+
+/// #9382: the rapid to a Ramp level transition stops at the plunge height
+/// over the floor of the level above, as in the 3D Pocket that it leans.
+#[test]
+fn a_ramp_transition_keeps_the_plunge_height_over_the_level_above() {
+    let f = slab_with_boss();
+    let mut pp = Pocket3DParams { stepdown: 2.5, ..params() };
+    (pp.links.transition, pp.links.ramp_angle) = (Some(Entry3D::Ramp), 5.0);
+    let rough = multiaxis_rough(&f, &silhouette(&f), &pp, &control(0.0, 0.0, Some(60.0)), None).unwrap();
+    let r = pp.tool_diameter * 0.5;
+    let (mut held, mut at, mut floor, mut low) = ([0.0, 0.0, 1.0], f64::INFINITY, f64::INFINITY, 0);
+    for m in sans_swings(&rough) {
+        held = m.axis.unwrap_or(held);
+        let z = m.to.z + r * held[2] - r; // the upright tip under the same ball
+        if m.kind != MoveKind::Rapid {
+            floor = floor.min(z);
+        } else if z < at - 1e-9 && floor.is_finite() && z < pp.clearance_z - 1e-9 {
+            assert!(z >= floor + pp.links.approach.plunge_height - 1e-6, "a rapid stops at Z {z:.3} over the floor {floor:.3}");
+            low += 1;
+        }
+        at = z;
+    }
+    assert!(low >= 3, "one rapid down for each lower level: {low}");
+}

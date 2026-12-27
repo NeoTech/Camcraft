@@ -1,18 +1,18 @@
 //! #9220: the program probes the block of a setup and cuts nothing there. The
 //! next setup in the same hold has its own, smaller stock. The probed block
 //! stands round it at its full height, and a rapid went into it.
-//! Gate map: covers app::operation::standing_path and app::operation::standing_way.
+//! Gate map: covers app::operation::standing_path, app::operation::standing_way and app::setup_stock_open.
 //! Provenance: our own blocks, our own numbers.
 
 use super::own_block_copies::high;
 use super::own_block_path::{OWN, TOOL, face, held, post};
 use super::{CreateOperation, CreateSetup, History, OpParams, SrcRef, add_tool, at, new_world};
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, AlignPartToSetup, CreatePatternFolder, ImportModel, RegenerateProgram, SetPatternInstanceEnabled, SetSetupMachine,
-    SetSetupProbeWorkOffset, SetSetupStockSource, SetSetupWorkOffset, SetStock,
+    ActivateSetup, AddTool, AlignPartToSetup, CreatePatternFolder, DeleteEntity, ImportModel, RegenerateProgram, SetPatternInstanceEnabled,
+    SetSetupMachine, SetSetupProbeWorkOffset, SetSetupStockSource, SetSetupWorkOffset, SetStock,
 };
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::operation::{Height, SlotUndercutOp};
 use camcraft_app::schema::{PatternKind, PatternOrder};
 use camcraft_app::setup_stock::{self, StockSource};
@@ -25,13 +25,13 @@ pub(super) const FULL: StockShape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 60
 /// One setup: its stock (`None`: what the setup before it leaves), the turn of
 /// the part, whether the program probes its work offset, and its operations.
 pub(super) struct Hold {
-    stock: Option<StockShape>,
+    pub(super) stock: Option<StockShape>,
     /// Its own stock where it does not use it.
-    unused: Option<StockShape>,
-    turn: f64,
-    probed: bool,
-    machine: Option<&'static str>,
-    faces: Vec<(&'static str, OpParams)>,
+    pub(super) unused: Option<StockShape>,
+    pub(super) turn: f64,
+    pub(super) probed: bool,
+    pub(super) machine: Option<&'static str>,
+    pub(super) faces: Vec<(&'static str, OpParams)>,
 }
 
 pub(super) fn hold(stock: StockShape, probed: bool, faces: Vec<(&'static str, OpParams)>) -> Hold {
@@ -121,6 +121,38 @@ fn a_block_that_is_only_probed_holds_the_post() {
         held_at(&world, "Z60");
         let why = post(&world).expect_err("46 mm of stock stand in the way");
         assert!(why.contains("Face2") && why.contains("Z60"), "{own:?}: {why}");
+    }
+}
+
+/// `FULL` as a model whose top is there in the middle only (#9328). The probe touches
+/// it, and no column shows the block round it. Setup1 has it, then Setup2.
+#[test]
+fn a_probed_block_from_an_open_mesh_holds_the_post() {
+    let whole = cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 60.0));
+    let [a, b, c, d] = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)].map(|(x, y)| Point3::new(x, y, 60.0));
+    let below = whole.facets.iter().filter(|f| [f.a, f.b, f.c].iter().any(|p| p.z < 60.0)).copied();
+    let open: Vec<Triangle> = below.chain([Triangle::new(a, b, c), Triangle::new(a, c, d)]).collect();
+    let open = Mesh { facets: open.into(), solids: Default::default() };
+    for (mesh, name, why) in [
+        (&whole, "Setup1", "standing to Z60"),
+        (&whole, "Setup2", "standing to Z60"),
+        (&open, "Setup1", "the stock of setup 'Setup1' is a model whose mesh is not closed"),
+        (&open, "Setup2", "the stock of setup 'Setup2' is a model whose mesh is not closed"),
+    ] {
+        let mut holds = vec![hold(FULL, true, Vec::new()), hold(OWN, false, low())];
+        if name == "Setup2" {
+            holds.insert(0, hold(OWN, true, Vec::new()));
+        }
+        let world = job(holds);
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh("blank", mesh.clone()));
+        h.execute(&world, ActivateSetup::new(&world, Some(name)).expect("active"));
+        h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, at(0.0, 0.0, 0.0)).expect("stock"));
+        h.execute(&world, DeleteEntity::new(&world, "blank").expect("delete"));
+        h.execute(&world, RegenerateProgram::new(&world));
+        let held = held(&world);
+        assert!(held.len() == 1 && held[0].contains(why), "{name}: {held:?}");
+        post(&world).expect_err("43 mm of stock stand in the way");
     }
 }
 
@@ -310,7 +342,7 @@ fn a_new_block_ends_the_probed_one() {
 }
 
 /// Setup1 has a block and no operation: the program does not show that the block
-/// is there. That case is not decided here (#9210).
+/// is there. The post is not held, and a note says it (#9357, `empty_setup_block`).
 #[test]
 fn a_block_that_the_program_never_enters_is_not_read() {
     posts(&job(vec![hold(FULL, false, Vec::new()), hold(OWN, false, low())]));

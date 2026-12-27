@@ -5,8 +5,9 @@
 use flecs_ecs::prelude::World;
 
 use super::super::Operation;
-use super::{Merged, live_warnings, merge};
+use super::{Live, Merged, live_over, merge};
 use crate::cl::Toolpath;
+use crate::geometry::Point3;
 use crate::verify::Warning;
 
 /// [`merge`] of the live read, and for a member of a folder of the two reads.
@@ -20,4 +21,20 @@ pub(super) fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpa
         first.held = first.held.or(more.held);
     }
     first
+}
+
+/// The live read over the stock that stands in the setup (#9164).
+fn live_warnings(world: &World, op_name: &str, op: &Operation, path: &Toolpath, script: Option<&str>) -> Option<Live> {
+    live_over(world, op_name, op, path, script, || super::super::standing_top::corners(world, op_name, op.setup.as_deref()))
+}
+
+/// The height of the first rapid and the top of the block with these `corners`,
+/// where the rapid does not come in above it (#9357).
+pub(in super::super) fn low_over(world: &World, op_name: &str, op: &Operation, path: &Toolpath, corners: &[Point3]) -> Option<(f64, f64)> {
+    let read = |over: &[Point3]| live_over(world, op_name, op, path, None, || over.to_vec()).map(|live| live.warns).unwrap_or_default();
+    let alone = read(&[]);
+    read(corners).into_iter().filter(|w| !alone.contains(w)).find_map(|w| match w {
+        Warning::FirstTraverseLow { height_mm, top_mm, fixture: false, .. } => Some((height_mm, top_mm)),
+        _ => None,
+    })
 }

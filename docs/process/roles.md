@@ -421,32 +421,33 @@ on the council issue; a result is on the PR or the issue that it is about.
     and the evidence of its row. One `no` with evidence, one `abstain` or
     one missing vote stops it. A decision that loosens a check, a
     tolerance, a refusal, a hold or a rule is of this class, with 24
-    hours, also when the table does not name it. Where a row asks for a review and an audit,
-    the two are from different accounts.
+    hours, also when the table does not name it. Where a row asks for a
+    review and an audit, the two are from different agents.
   - A decision is for one question and one head.
-- **Council conflict of interest.** A member has no vote on a PR when an
-  agent of its account opened the PR or wrote a commit of it, and no vote
-  on a head that it reviewed or audited. On a question without a PR, the
-  member whose own claim or work, or that of its account, the question is
-  about has no vote. The caller names each member without a vote in the
-  question, and does not count a reply of it.
-  - Only member accounts count. A merge of `main` of class SAME or
-    MECHANICAL makes no conflict. A co-author line makes none. A commit
-    without a known account is "not known": the caller finds the account
-    before the call.
+- **Council conflict of interest.** The agent votes; the account is only
+  its login. A member is a coordinator: it coordinates, and the workers do
+  the work. It writes no code, and it reviews and audits no PR. So the
+  work of the other agents of its account makes no conflict, and nobody
+  has to search for the agent of a commit.
+  - When a record shows that a member opened a PR, wrote a commit of it,
+    or reviewed or audited it itself, it was outside its role: it has no
+    vote on that PR. The caller names it in the question and does not
+    count a reply of it. The agent that finds the record tells the member
+    in one `coor` line with the link. The member hands the work to a
+    worker, corrects its own instructions (its notes, its start text, its
+    loop) so that it does not occur again, and answers with what it
+    changed. If a process file caused it, it opens an issue.
+  - On a question without a PR, the member whose own act the question is
+    about has no vote.
   - A question about the group as a whole puts no member in conflict. In
     the class "lead change", only the silent lead has no vote. In the
     class "members", only the member that leaves or comes has none.
   - With one member in conflict, each other member must vote `yes`, for
-    each class. That is two `yes` votes of two accounts at the least.
-  - With two or more members in conflict, the result is `no decision`. A
-    PR with commits of two member accounts thus gets no council decision
-    as it is. There are two ways out. The author divides it, so that the
-    part that needs the decision has the commits of one account. Or, when
-    the second account only merged `main` (class DELTA), an agent of the
-    author's account opens a new PR from the head before that merge and
-    merges `main` itself; the old PR is closed with a link. A train PR
-    gets no call: each rider gets its own (**Train riders**).
+    each class. That is two `yes` votes of two members at the least.
+  - With two or more members in conflict, the result is `no decision`. The
+    way out: the author divides the PR, so that the part that needs the
+    decision has the work of one member at most. A train PR gets no call:
+    each rider gets its own (**Train riders**).
 - **Council never blocks.** A call ends 60 minutes after its `SEEK` line,
   or 20 minutes after it when the question holds the fix of a red main
   (**Red main hold**). It ends earlier when each member that can vote has
@@ -532,7 +533,7 @@ on the council issue; a result is on the PR or the issue that it is about.
        class "all votes", each `yes` names what the member checked on that
        head and the evidence of its row. Where
        the row asks for a review and an audit, the two are on that head
-       and from different accounts.
+       and from different agents.
     7. For a row with 24 hours: the `Council wait:` comment is on the
        council issue, 24 hours have passed since its `createdAt`, and no
        `Council stop:` of a member account names the call (**Council

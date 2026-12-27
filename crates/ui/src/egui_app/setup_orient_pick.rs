@@ -248,7 +248,7 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
             let found = crate::stock_corner_cache::read(state, Some(setup));
             camcraft_app::stock_corner::words_of(&found, Some(setup))
         } else {
-            match camcraft_app::setup_align::solid_aabb_in(&state.world, Some(setup)) {
+            match camcraft_app::setup_align::part_aabb_in(&state.world, Some(setup)) {
                 Some(b) => camcraft_app::stock_corner::format_box(&b),
                 None => "there is no model to read a box from - import one first".to_owned(),
             }
@@ -357,6 +357,19 @@ mod tests {
         }
         let d: Vec<f64> = (0..3).map(|i| (origins[1][i] - origins[0][i]).abs()).collect();
         assert!((d[0] - 10.0).abs() < 1e-6 && (d[1] - 10.0).abs() < 1e-6 && (d[2] - 5.0).abs() < 1e-6, "{origins:?}");
+    }
+
+    /// #9363: the box that the panel names is the part's, with a fixture too.
+    #[test]
+    fn the_model_box_text_leaves_a_fixture_out() {
+        let mut state = with_part();
+        let riser = cube(Point3::new(-90.0, -90.0, -60.0), Point3::new(75.0, 75.0, -30.0));
+        state.history.execute(&state.world, ImportModel::from_mesh("Riser", riser));
+        let tag = camcraft_app::commands::TagFixture::new(&state.world, "Riser", None).expect("tag");
+        state.history.execute(&state.world, tag);
+        let mut h = Harness::builder().with_size(Vec2::new(1100.0, 500.0)).build_ui_state(frame, state);
+        h.run();
+        assert!(h.query_by_label("box 0.0 .. 20.0 x 0.0 .. 20.0 x 0.0 .. 10.0").is_some(), "the part's box");
     }
 
     /// #6302: the Lands on dropdown writes the axis the wall's axis lands on.

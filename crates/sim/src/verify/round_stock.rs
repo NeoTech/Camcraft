@@ -11,8 +11,9 @@
 //! verdict.
 //!
 //! The outline itself says if it is such a polygon: one loop, with each side
-//! nearly as far from the centre as the corners. A box and a stock that lies on
-//! its side are none, and they read as before. A flat round that leans by a few
+//! nearly as far from the centre as the corners. A box is none, and it reads as
+//! before. A round that lies on its side is none too: [`super::RoundBar`] is its
+//! reading (#9335). A flat round that leans by a few
 //! degrees passes too: its circle has the largest radius of the shadow, so it
 //! holds the metal, and a hop that is clear by less than the difference is held.
 
@@ -100,7 +101,7 @@ impl<'a> RoundStock<'a> {
     /// bore that is open a little wider than the tool, is read as before.
     pub fn acquit_by_prior(&self, path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
         let diagonal = prior.cell() * std::f64::consts::SQRT_2;
-        acquit_dives_under(path, z_tol, warns, |q| {
+        acquit_dives_under(path, z_tol, warns, |q, _| {
             let deep = self.radius + tool_r - (q.x - self.centre.x).hypot(q.y - self.centre.y);
             let thin = deep > 0.0 && deep < diagonal;
             prior_surface(prior, q, if thin { tool_r + diagonal } else { tool_r })

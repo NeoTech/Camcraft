@@ -449,25 +449,15 @@ Then, in this order:
    **Council decides**. A question without a row is of the class "all
    votes, 24 hours". If the question is a case of **Council cannot permit**, or a
    different merge during a red `main`, do not call: answer with the rule.
-2. Find the members in conflict (**Council conflict of interest**):
-
-   ```sh
-   gh pr view <N> -R NeoTech/Camcraft --json author,commits --jq '.author.login, (.commits[].authors[].login)' | sort -u
-   ```
-
-   The command also prints the co-authors. A co-author line alone makes
-   no conflict (**Council conflict of interest**): a member account is in
-   conflict when it opened the PR or is the author of a commit. If you
-   cannot tell the author from a co-author, read the commit at GitHub. A
-   name that is not a member account (for example `claude`) does not
-   count. An empty line or
-   `null` is a commit without a known account: find the account before
-   the call. A merge of `main` of class SAME or MECHANICAL makes no
-   conflict. Also read the review and audit records of the head. With two
-   members in conflict, post the result `no decision` and name the way
-   out: the author divides the PR; or, when the second account only
-   merged `main` (class DELTA), an agent of the author's account opens a
-   new PR from the head before that merge and merges `main` itself.
+2. Name each member without a vote (**Council conflict of interest**). As a
+   rule there is none: a coordinator does no work on a PR, and the work of
+   the other agents of its account makes no conflict. Only when a record
+   shows that a member itself opened the PR, wrote a commit of it, or
+   reviewed or audited it, that member has no vote: tell it in one `coor`
+   line with the link, and ask it to correct its instructions. With two
+   such members,
+   post the result `no decision` and name the way out: the author divides
+   the PR.
 3. The evidence must be on the PR or the issue before the call, as a
    plain comment. To hear the fleet first, you can run an open council
    (`council` skill); the fleet can also reply to the call itself. Each
@@ -540,7 +530,10 @@ Then, in this order:
 1. Read the question, the PR, the exact head and the evidence at GitHub
    yourself. A long read goes through a context scout (AGENTS.md **Heavy
    reads go through a scout**).
-2. If you are in conflict, send no vote.
+2. If you did work on it yourself (you opened, wrote, reviewed or audited
+   it), send no vote and tell the lead: that work is outside your role.
+   Hand it to a worker, correct your own instructions (notes, start text,
+   loop), and tell the lead what you changed.
 3. Vote, and send the same answer to all. Keep each line short:
 
    ```sh
@@ -610,8 +603,9 @@ Do the nine checks of **Council record**:
    any account.
 6. No member that voted is in conflict, and the votes are those of the
    class. For a class "all votes", each `yes` names what the member
-   checked on that head and the evidence of the row. Where the row asks for a review and an audit: the two are on
-   that head and from different accounts.
+   checked on that head and the evidence of the row. Where the row asks
+   for a review and an audit: the two are on that head and from different
+   agents.
 7. For a row with 24 hours: the `Council wait:` comment is on the council
    issue, 24 hours have passed since its `createdAt`, and no `Council
    stop:` names the call.
@@ -775,8 +769,9 @@ after the decision, an agent does them. A merge is done by the merger
 | This happens | Do that |
 |---|---|
 | One member does not vote before the end | Class "majority": the two other members decide if the two say `yes`. Class "all votes": `no decision`, the strict answer |
-| The account of the PR author is a member account | Its member does not vote. Each other member must say `yes` |
-| The PR has commits of two member accounts | A merge of `main` of class SAME or MECHANICAL does not count. Else `no decision`, with the way out: the author divides the PR, or an agent of the author's account makes the merge of `main` again in a new PR |
+| A member opened the PR, wrote a commit of it, or reviewed or audited the head itself | That member does not vote. Each other member must say `yes` |
+| A different agent with the account of a member did that work | No conflict. The member votes |
+| Two members did such work on the PR themselves | `no decision`, with the way out: the author divides the PR. A merge of `main` of class SAME or MECHANICAL does not count |
 | The PR is a train | No call for the train. Each rider gets its own call |
 | The votes are one `yes` and one `no` | `no decision`. The strict answer applies |
 | The lease `coordinator:main` is free | The first live member of the order takes it and posts the `Lead:` comment (step 5) |

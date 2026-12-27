@@ -125,25 +125,17 @@ fn deepest_from(t: &Toolpath, stock: f64) -> f64 {
 }
 
 /// The rows of the issue that post. Radius 2.5 was 2.779 mm deep.
-/// #9238: on the 12 mm vault, `(outside, helix 3, stepdown 3)` crosses an
-/// earlier ring's helix on the lattice (`Y = 0`) too; once `tangent_center`
-/// uses `TOUCH`, `Y = 10/3` agrees with `Y = 0` instead of falling back to a
-/// ramp.
 #[test]
 fn a_vault_helix_about_a_center_off_the_lattice_cuts_one_stepdown() {
     let off = 10.0 / 3.0;
     for (y, start, helix, stepdown) in
-        [(off, "outside", 2.5, 2.0), (off, "outside", 3.0, 2.0), (off, "inside", 3.0, 2.0), (0.0, "outside", 3.0, 2.0)]
+        [(off, "outside", 2.5, 2.0), (off, "outside", 3.0, 2.0), (off, "outside", 3.0, 3.0), (off, "inside", 3.0, 2.0), (0.0, "outside", 3.0, 2.0)]
     {
         let label = format!("center Y {y:.3}, {start}, helix {helix}, stepdown {stepdown}");
         let t = vault(y, start, helix, stepdown).unwrap_or_else(|e| panic!("{label}: {e}"));
         let d = deepest(&t);
         assert!(d > 1.0, "{label}: the path cuts the stock");
         assert!(d <= stepdown + 1e-3, "{label}: {d:.3} mm deep; notes {:?}", t.path.notes);
-    }
-    for y in [0.0, off] {
-        let why = vault(y, "outside", 3.0, 3.0).map(|t| deepest(&t)).expect_err("crossing helices refused");
-        assert!(why.contains("crosses the descent of an earlier ring"), "Y {y:.3}: {why}");
     }
 }
 
@@ -160,11 +152,14 @@ fn the_helix_in_the_place_of_an_arc_entry_cuts_one_stepdown() {
     }
 }
 
-/// #9238 (updating #9231): with `tangent_center` matching `helix_fits_disk`
-/// (`TOUCH = 1e-6`), radius 3 at Y = 10/3 with a 2 mm stepdown fits its
-/// helix inside the inner ring within `1e-6` mm and cuts one stepdown.
+/// Radius 4 at a 3 mm stepdown (#9269): the innermost ring has no helix that
+/// fits, and the ramp in its place crosses the helix of the ring around it.
+/// Radius 3 at Y = 10/3 with a 2 mm stepdown (#9238) posts under `TOUCH = 1e-6`
+/// and keeps every helix arc point inside the cutter-center disk.
 #[test]
 fn the_vault_whose_inner_ring_stands_down_to_a_ramp_is_refused_by_name() {
+    let why = vault(10.0 / 3.0, "outside", 4.0, 3.0).map(|t| deepest(&t)).expect_err("refused");
+    assert!(why.contains("crosses the descent of an earlier ring"), "{why}");
     let t = vault(10.0 / 3.0, "outside", 3.0, 2.0).expect("off-lattice center posts under TOUCH tolerance");
     let d = deepest(&t);
     assert!(d > 1.0 && d <= 2.0 + 1e-3, "deepest {d:.3} mm must stay within one 2 mm stepdown");
@@ -305,11 +300,32 @@ fn a_keep_down_link_of_an_auto_vault_lifts_for_a_helix_transition() {
 
 /// #9237: the crossing check of the rings' helices reads an Auto vault too. The
 /// wide transition helix of an inner ring crosses the one of its neighbor. With
-/// an Arc entry and the Keep down link that job posted 3.8 mm deep.
+/// an Arc entry and the Keep down link that job posted 3.8 mm deep. Since #9269
+/// one turn more can pass the neighbor, so a job here is refused by name or cuts
+/// at most one stepdown. Every row is read before one fails.
 #[test]
-fn an_auto_vault_whose_transition_helices_cross_is_refused_by_name() {
-    for entry in ["ramp+helix", "arc+helix=keep"] {
-        let why = vault_by(entry, true, 0.0, "auto", 4.0, 3.0).map(|t| deepest(&t)).expect_err("refused");
-        assert!(why.contains("crosses the descent of an earlier ring"), "{entry}: {why}");
+fn an_auto_vault_whose_transition_helices_cross_is_refused_by_name_or_cuts_one_stepdown() {
+    let (stepdown, mut refused, mut wrong) = (3.0, 0, Vec::new());
+    for so in [4.0, 3.0, 2.0] {
+        for entry in ["ramp+helix", "arc+helix=keep"] {
+            let label = format!("{entry}, stepover {so}");
+            match vault_over((so, 0.0), entry, true, 0.0, "auto", 4.0, stepdown).map(|t| deepest(&t)) {
+                Ok(d) => {
+                    println!("{label}: {d:.3} mm deep");
+                    if d <= 1.0 || d > stepdown + 1e-3 {
+                        wrong.push(format!("{label}: {d:.3} mm deep"));
+                    }
+                }
+                Err(why) => {
+                    println!("{label}: refused");
+                    refused += 1;
+                    if !why.contains("crosses the descent of an earlier ring") {
+                        wrong.push(format!("{label}: {why:.300}"));
+                    }
+                }
+            }
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(refused > 0, "one of the jobs is refused by name");
 }

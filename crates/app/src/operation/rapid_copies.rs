@@ -7,6 +7,8 @@
 //!
 //! - A rapid straight up starts where the move before it ended, and a feed is not read (#3013).
 //! - The traverse from one copy to the next is at the clearance plane. The first-traverse law holds a plane under the stock top.
+//! - A place where only an operation of another folder cuts, ahead or later in the program, shows a block too (#9280, #9299, #9356). So a path
+//!   in no folder is read here when there is such a place: it has one copy, at its own place.
 //! - A copy more never ends a finding: the blocks, the grid and the cuts of one copy do not depend on which others are on.
 //!
 //! Provenance: our own reading of the shop rule "the whole tool must clear the work on a rapid", for the document model of #3012.
@@ -33,6 +35,9 @@ pub(super) struct Stock {
 struct Copies {
     /// Number and shift; empty for a path that is read at the first place only.
     places: Vec<(u32, V)>,
+    /// The places where only an operation of another folder cuts, less the ones that are proved to be on the part of the first
+    /// place. None when they cannot be read.
+    others: Option<Vec<V>>,
     /// For each copy, does it stand on the part of the first place? None where no earlier setup cut the stock: its uncut shape decides.
     one_part: Option<Vec<bool>>,
     /// How far a stock of this setup stands past its mesh.
@@ -41,8 +46,10 @@ struct Copies {
     cuts: Option<crate::rest::CutsThere>,
 }
 
-/// The most copies that are read one by one, the most blocks near a path, and the most facets of them all.
+/// The most copies and the most places of other folders with a block of their own that are read one by one, the most blocks near a path,
+/// and the most facets of them all.
 const MOST_COPIES: usize = 256;
+const MOST_OTHERS: usize = 1024;
 const MOST_SOLIDS: usize = 1024;
 const MOST_FACETS: usize = 4_000_000;
 /// Two shifts nearer than this (mm) are one.
@@ -54,30 +61,37 @@ fn sub(a: V, b: V) -> V {
 
 impl Stock {
     /// For the operation; `boxed`: its stock is judged as the box round it.
-    pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>, boxed: bool) -> Self {
-        let first = TrueStock::of(world, op_name, setup, boxed);
+    pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>, src: &super::SrcRef, boxed: bool) -> Self {
+        let first = TrueStock::of(world, op_name, setup, src, boxed);
         let places = crate::rest::numbered_places(world, op_name);
-        if places.iter().all(|(_, c)| *c == [0.0; 3]) {
-            return Self { first, copies: Copies { places: Vec::new(), one_part: None, own_error: 0.0, cuts: None } };
+        let mut others = crate::rest::places_of_others(world, op_name, setup).ok();
+        if places.iter().all(|(_, c)| *c == [0.0; 3]) && others.as_ref().is_some_and(Vec::is_empty) {
+            return Self { first, copies: Copies { places: Vec::new(), others, one_part: None, own_error: 0.0, cuts: None } };
         }
         let part = boxed.then(|| crate::rest::OnePart::of(world, op_name, setup)).filter(crate::rest::OnePart::is_cut);
+        // Too many of them stay whole: they are not read, but how high they stand is (`judge`).
+        if let (Some(part), Some(others)) = (&part, others.as_mut().filter(|o| o.len() <= MOST_OTHERS)) {
+            others.retain(|c| !part.holds(*c, || false));
+        }
         let one_part = part.map(|part| places.iter().map(|(_, c)| part.holds(*c, || false)).collect());
         let own_error = if boxed { 0.0 } else { super::contour_stock::allowance(world, setup).unwrap_or(0.0) };
-        Self { first, copies: Copies { places, one_part, own_error, cuts: crate::rest::CutsThere::of(world, op_name, setup).ok() } }
+        Self { first, copies: Copies { places, others, one_part, own_error, cuts: crate::rest::CutsThere::of(world, op_name, setup).ok() } }
     }
 }
 
 impl Stock {
     /// The same in the frame of a 3+2 plane, without the cuts: they are upright. The post writes a tilted path at no copy, so the
-    /// second reading is for an index of A0 B0 only.
+    /// second reading is for an index of A0 B0, and for the own place beside a block of another folder (#9280).
     pub(super) fn in_plane(&self, frame: &crate::cl::TiltedFrame) -> Self {
         let zero = frame.to_local(Point3::new(0.0, 0.0, 0.0));
         let turned = |c: &V| {
             let p = frame.to_local(Point3::new(c[0], c[1], c[2]));
             [p.x - zero.x, p.y - zero.y, p.z - zero.z]
         };
-        let places = if frame.is_upright() { self.copies.places.iter().map(|(n, c)| (*n, turned(c))).collect() } else { Vec::new() };
-        Self { first: self.first.in_plane(frame), copies: Copies { places, one_part: self.copies.one_part.clone(), own_error: self.copies.own_error, cuts: None } }
+        let others = self.copies.others.as_ref().map(|o| o.iter().map(turned).collect::<Vec<_>>());
+        let beside = others.as_ref().is_none_or(|o| !o.is_empty());
+        let places = if frame.is_upright() { self.copies.places.iter().map(|(n, c)| (*n, turned(c))).collect() } else if beside { vec![(1, [0.0; 3])] } else { Vec::new() };
+        Self { first: self.first.in_plane(frame), copies: Copies { places, others, one_part: self.copies.one_part.clone(), own_error: self.copies.own_error, cuts: None } }
     }
 }
 
@@ -90,10 +104,13 @@ struct AtCopies {
 
 impl Copies {
     /// The blocks that can stand: the one of the first place, and one for each copy that does not surely share it (`shared`: a point
-    /// of the stock is in the two). That proof is not made between two other copies: where the block of the one is, is not known.
-    fn blocks(&self, shared: impl Fn(V) -> bool) -> Vec<V> {
+    /// of the stock is in the two). That proof is not made between two other copies: where the block of the one is, is not known. Each
+    /// one of `others` shows a block in the same way.
+    fn blocks(&self, others: &[V], shared: impl Fn(V) -> bool) -> Vec<V> {
         let on_the_first = |i: usize, c: V| self.one_part.as_ref().map_or_else(|| shared(c), |known| known.get(i).copied().unwrap_or(false));
-        std::iter::once([0.0; 3]).chain(self.places.iter().enumerate().filter(|(i, (_, c))| !on_the_first(*i, *c)).map(|(_, (_, c))| *c)).collect()
+        std::iter::once([0.0; 3]).chain(self.places.iter().enumerate().filter(|(i, (_, c))| !on_the_first(*i, *c)).map(|(_, (_, c))| *c))
+            .chain(others.iter().copied().filter(|c| self.one_part.is_some() || !shared(*c)))
+            .collect()
     }
 
     /// `solids` as the copies have them, in the frame of the path, where they come into `reach`. `None` when that is too much to read,
@@ -102,7 +119,16 @@ impl Copies {
         if self.places.len() > MOST_COPIES {
             return None;
         }
-        let blocks = self.blocks(|v| true_shape && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
+        let others = self.others.as_ref()?;
+        // A place on the first block costs only its proof, so many of them refuse no path (#9299).
+        let facets = solids.iter().fold(0usize, |n, s| n.saturating_add(s.len()));
+        if others.len() > MOST_OTHERS && others.len().saturating_mul(facets) > MOST_FACETS {
+            return None;
+        }
+        let blocks = self.blocks(others, |v| true_shape && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
+        if blocks.len() > MOST_COPIES + MOST_OTHERS {
+            return None;
+        }
         let spans: Vec<Span> = solids.iter().map(|f| Span::of(f.iter().flat_map(|t| [t.a, t.b, t.c]))).collect();
         let (mut out, mut known, mut facets) = (AtCopies::default(), HashMap::new(), 0usize);
         for (_, c) in &self.places {
@@ -180,7 +206,7 @@ fn past_the_first(path: &Toolpath, cx: &VerifyContext, (at, cell): (&[usize], f6
     let mut all: Option<DeclaredGaps> = None;
     for solid in solids {
         camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
-        all = match (all, DeclaredGaps::of(&lattice, solid, first)?) {
+        all = match (all, crate::rest::gaps_between(&lattice, solid, first)?) {
             (Some(all), Some(here)) => Some(all.and(&here)?),
             (all, here) => all.or(here),
         };
@@ -229,7 +255,10 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Ran
     let carried = raw.carried.carried.as_ref();
     let (solids, error) = carried.map_or_else(|| (vec![first], 0.0), |c| (c.solids.iter().map(Vec::as_slice).collect(), c.error));
     // The true side of a round bar stands past the flats of its mesh.
-    let cx = &VerifyContext { model_excess: (raw.excess.max(0.0) + error).max(copies.own_error), ..cx.clone() };
+    // The copies of one folder are on one level. A block of another folder can stand higher along the tool: in a turned setup, and
+    // for a tilted tool (#9280).
+    let rise = copies.others.iter().flatten().map(|c| c[2]).fold(0.0, f64::max);
+    let cx = &VerifyContext { model_excess: (raw.excess.max(0.0) + error).max(copies.own_error), stock_top_z: cx.stock_top_z + rise, ..cx.clone() };
     // A mesh of unknown fidelity, or one that is no closed shell, bounds nothing: the box round it does.
     let known = (raw.known || carried.is_some()) && solids.iter().all(|s| verify::closed_solids(&[s.to_vec()]));
     let round: Option<Vec<Vec<Triangle>>> = if known { Some(Vec::new()) } else { solids.iter().map(|s| box_round(s)).collect() };
@@ -245,7 +274,8 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Ran
     }
     let Some(near) = near.filter(|_| bounded && cx.model_excess.is_finite()) else {
         // Each copy has the box of the first place under it: nothing stands past that box.
-        let all_in_it = cx.model_excess.is_finite() && !raw.carried.boxed && copies.places.iter().all(|(_, c)| c[2] == 0.0) && covers(first, swept(path, cx, &low)).is_some();
+        let on_its_level = copies.others.as_ref().is_some_and(|o| copies.places.iter().map(|(_, c)| c).chain(o).all(|c| c[2] == 0.0));
+        let all_in_it = cx.model_excess.is_finite() && !raw.carried.boxed && on_its_level && covers(first, swept(path, cx, &low)).is_some();
         return if all_in_it { None } else { unread(path, cx, &low, warns) };
     };
     let mut hit: Vec<Vec<usize>> = Vec::with_capacity(near.solids.len());
@@ -276,14 +306,15 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Ran
         }) {
             Ok(None) => {}
             Ok(Some(grid)) => {
-                let standing = StandingStock { solid: None, outline: None, prior: Some(&Columns::of_grid(&grid)) };
+                let standing = StandingStock { solid: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&grid)) };
                 verify::rapid_hits(path, &exact, bodies, (&struck, Reads::Whole), &standing, warns);
             }
             Err(_) => return unread(path, cx, &low, warns),
         }
         if warns.len() > before && said.is_none() {
+            let whose = if copies.places.len() > 1 || *at != [0.0; 3] { format!("copy {n} of the pattern folder") } else { "a copy of another pattern folder shows a block here".to_owned() };
             said = Some(format!(
-                "copy {n} of the pattern folder: a rapid goes into stock that stands there, up to Z{:.3} at most, and not at the first place - raise the R plane or the Retract over it, or cut that stock ahead at each copy",
+                "{whose}: a rapid goes into stock that stands there, up to Z{:.3} at most, and not at the first place - raise the R plane or the Retract over it, or cut that stock ahead at each copy",
                 cx.stock_top_z
             ));
         }

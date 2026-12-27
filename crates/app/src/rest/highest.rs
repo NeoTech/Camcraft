@@ -194,8 +194,8 @@ fn inside(plate: &Plate, cell: f64) -> Vec<Rect> {
     plate.parts().iter().map(|&[x0, x1, y0, y1]| [x0 - h, x1 + h, y0 - h, y1 + h]).collect()
 }
 
-/// The body that enters the setup as each copy has it, on one lattice; none when no setup is crossed.
-pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_r: f64) -> Result<Option<Dexel>, String> {
+/// The body that enters the setup as each copy has it, on one lattice, and the least radius that sets the lattice; none when no setup is crossed.
+pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_r: f64) -> Result<Option<(Dexel, f64)>, String> {
     if !common.crosses() {
         return Ok(None);
     }
@@ -210,5 +210,5 @@ pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_
     }
     let mut body = carried_body(world, common, min_r, false)?.dex.clone();
     all.iter().try_for_each(|all| body.lower_to(all))?;
-    Ok(Some(body))
+    Ok(Some((body, min_r)))
 }

@@ -120,7 +120,7 @@ pub fn floor_seat(h: &Held, p: &ViseParams, plan: &Plan, along: f64, on: Range, 
 }
 
 fn nothing(h: &Held) -> String {
-    format!("nothing of what '{}' leaves stands between the jaws", h.from)
+    format!("nothing of {} stands between the jaws", h.words())
 }
 
 /// The box that vise `p` turned by `q` quarters closes on, standing under

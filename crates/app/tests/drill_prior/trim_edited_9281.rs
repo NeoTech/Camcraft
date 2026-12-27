@@ -92,7 +92,9 @@ fn a_trim_that_is_made_again_makes_the_path_stale() {
         d.generate("Hop");
         assert!(!posts(&d), "off {off:?}");
 
-        let mut d = job(5.0, 60.0, off);
+        // Copy 2 of the trim shows that a block can stand there (#9280): 60 away the hop goes through it, 100 away it is clear of it.
+        assert_eq!(posts(&job(5.0, 60.0, off)), off == [2], "a block that the trim shows at the hop, off {off:?}");
+        let mut d = job(5.0, 100.0, off);
         assert!(posts(&d), "copy 2 of the trim is in front of the block, off {off:?}");
         let w = &d.world;
         let key = folder_of_member(w, "Trim").expect("a folder").0;

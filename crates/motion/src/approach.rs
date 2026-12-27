@@ -234,6 +234,12 @@ pub struct Approach {
     /// the link as `Clearance`. `false` - every other op - keeps the level
     /// link as stated.
     pub stay_down_closed: bool,
+    /// #7370: the stock top that the stay-down proof reads in place of
+    /// [`Self::stock_top`], laid over by the application where the level
+    /// list starts from a read along the path. Stock beside the path does
+    /// not set a level, but a lead-out may still cut under it, so the link
+    /// keeps the read over the path's whole box. `None`: `stock_top`.
+    pub stay_down_top: Option<f64>,
 }
 
 /// The note prefix of a non-centre-cutting fallback.
@@ -283,6 +289,11 @@ pub const CONTOUR_DIVE_REFUSAL: &str = "entry refused: the stand-in axial dive h
 /// is not centre-cutting, so it may not go down in steps.
 pub const DEEP_PLUNGE_REFUSAL: &str = "entry refused: a straight plunge would take more than one stepdown of standing stock";
 
+/// #9269: a vault helix over a steeper turn or a standing core needs more turns
+/// of one stepdown than one helix may take. The steep helix would cut deep.
+pub const HELIX_TURNS_REFUSAL: &str =
+    "entry refused: the helix needs too many turns; use a larger stepdown, a smaller plunge height or another entry";
+
 /// The refusal a ladder raises for an unsafe entry or return.
 #[must_use]
 pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
@@ -299,6 +310,7 @@ pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
                 KEEP_DOWN_DIVE_REFUSAL,
                 CONTOUR_DIVE_REFUSAL,
                 DEEP_PLUNGE_REFUSAL,
+                HELIX_TURNS_REFUSAL,
                 crate::feed_start::FEED_START_REFUSAL,
             ]
             .iter()

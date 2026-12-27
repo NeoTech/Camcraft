@@ -18,7 +18,8 @@
 //!    the cuts of this path before the rapid left. The program ahead is read
 //!    on a grid whose columns bound their whole cells from above
 //!    ([`crate::stock_sim::simulate_sure`]). With no such grid the raw stock
-//!    stands: its outline, up to its top under the capsule. The cuts of this
+//!    stands: its outline and the shadow of its facets
+//!    ([`super::rapid_shadow`]), up to its top under the capsule. The cuts of this
 //!    path are read at two points of the cell, the one nearest to the trace
 //!    and the centre, so a sliver of its own that is thinner than a cell can
 //!    pass between them.
@@ -36,6 +37,7 @@
 
 use super::laws::dist2_seg;
 use super::prior_traverse::{wide_bands, WideBand};
+use super::rapid_shadow::Shadow;
 use super::rest::Rest;
 use super::stock_top::top_within;
 use super::stock_top_shell::closed_shell;
@@ -61,6 +63,9 @@ pub struct StandingStock<'a> {
     pub solid: Option<&'a [Triangle]>,
     /// The outline of the raw stock; `None` reads the context's own.
     pub outline: Option<&'a Region>,
+    /// The facets of the raw stock, with a `solid` or without one. Their shadow
+    /// is stock too: an outline from slices can end inside the metal (#9350).
+    pub facets: Option<&'a [Triangle]>,
     /// What the program ahead surely cut; `None` is the raw stock.
     pub prior: Option<&'a Columns<'a>>,
 }
@@ -280,6 +285,8 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
     let half = cell * 0.5;
     // A height that is no number is stock.
     let over = |z: f64| z.partial_cmp(&(h + cx.z_tol)).is_none_or(|o| o.is_gt());
+    // With no grid ahead the lattice is the capsule's own box, all of it read.
+    let shadow = stock.facets.filter(|_| stock.prior.is_none() && over(raw)).map(|f| Shadow::of(f, (x0, y0), cell, (nx as usize, ny as usize)));
     (iy0 as usize..iy1 as usize).any(|iy| {
         (ix0 as usize..ix1 as usize).any(|ix| {
             let c = Point2::new(x0 + (ix as f64 + 0.5) * cell, y0 + (iy as f64 + 0.5) * cell);
@@ -290,7 +297,8 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
                 Some(prior) => over(prior.top_at(ix, iy)),
                 None => {
                     over(raw)
-                        && (in_stock(p)
+                        && (shadow.as_ref().is_some_and(|s| s.covers(ix, iy))
+                            || in_stock(p)
                             || in_stock(c)
                             || [(-half, -half), (half, -half), (half, half), (-half, half)]
                                 .iter()

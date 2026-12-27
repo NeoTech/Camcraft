@@ -46,7 +46,7 @@ fn judged_on(moves: Vec<Move>, mode: Mode, facets: Option<&[Triangle]>, prior: O
     let path = Toolpath::new(moves);
     let cx = VerifyContext { stock: Some(&outline), tool: &TOOL, mode, stock_top_z: 30.0, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
     let columns = prior.map(Columns::of_grid);
-    let stock = StandingStock { solid: facets, outline: Some(&outline), prior: columns.as_ref() };
+    let stock = StandingStock { solid: facets, outline: Some(&outline), facets, prior: columns.as_ref() };
     let mut w = Vec::new();
     rapid_stack_hits(&path, &cx, &[], &rapid_stack_suspects(&path, &cx, facets), &stock, &mut w);
     w
@@ -92,6 +92,50 @@ fn an_open_shell_is_read_by_its_outline() {
     let floor: Vec<Triangle> = block().0.facets.iter().filter(|t| [t.a.z, t.b.z, t.c.z] == [0.0; 3]).copied().collect();
     assert_eq!(floor.len(), 2, "the floor alone");
     assert_eq!(judged_on(vec![hop(24.0, 12.0)], Mode::Boundary, Some(&floor), None), hit(0));
+}
+
+/// #9350: an outline from slices ends 2.6 mm inside a block on its edge. The
+/// facets show the rest, with a known solid and without one, and the cuts of
+/// this path before the rapid still count.
+#[test]
+fn the_shadow_of_the_facets_is_stock_past_the_outline() {
+    let (_, outline) = block();
+    // Its widest line is at Y22.6, Z14, and the outline ends at Y20.
+    let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+    let ring = [(0.0, -8.6), (22.6, 14.0), (0.0, 36.6), (-22.6, 14.0)];
+    let mut facets = Vec::new();
+    for k in 0..4 {
+        let ((y0, z0), (y1, z1)) = (ring[k], ring[(k + 1) % 4]);
+        facets.push(Triangle::new(p(-17.0, y0, z0), p(17.0, y1, z1), p(17.0, y0, z0)));
+        facets.push(Triangle::new(p(-17.0, y0, z0), p(-17.0, y1, z1), p(17.0, y1, z1)));
+    }
+    for (x, flip) in [(17.0, false), (-17.0, true)] {
+        for (b, c) in [(1, 2), (2, 3)] {
+            let (b, c) = if flip { (c, b) } else { (b, c) };
+            let at = |k: usize| p(x, ring[k].0, ring[k].1);
+            facets.push(Triangle::new(at(0), at(b), at(c)));
+        }
+    }
+    let run = |moves: Vec<Move>, known: bool, shadow: bool| {
+        let path = Toolpath::new(moves);
+        let cx = VerifyContext { stock: Some(&outline), tool: &TOOL, mode: Mode::Boundary, stock_top_z: 36.6, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
+        let solid = known.then_some(&facets[..]);
+        let stock = StandingStock { solid, outline: Some(&outline), facets: shadow.then_some(&facets[..]), prior: None };
+        let mut w = Vec::new();
+        rapid_stack_hits(&path, &cx, &[], &rapid_stack_suspects(&path, &cx, solid), &stock, &mut w);
+        w
+    };
+    // The holder starts at Z12, 2 mm under the widest line.
+    for known in [true, false] {
+        for deep in [0.1, 1.0, 2.0] {
+            assert_eq!(run(vec![hop(32.6 - deep, 0.0)], known, true), hit(0), "known {known}, {deep} mm in it");
+        }
+        assert_eq!(run(vec![hop(32.6 + 0.5, 0.0)], known, true), vec![], "known {known}, clear of it");
+    }
+    assert_eq!(run(vec![hop(31.6, 0.0)], true, false), vec![], "the outline alone misses it");
+    let mut cut: Vec<Move> = (0..6).map(|k| 19.0 + f64::from(k)).map(|y| go(MoveKind::Feed, (-25.0, y, 0.0), (25.0, y, 0.0))).collect();
+    cut.push(hop(31.6, 0.0));
+    assert!(!run(cut, true, true).contains(&hit(6)[0]), "this path cut the edge away");
 }
 
 /// A sloped rapid is read level at its low end: the holder is under the top of
@@ -201,7 +245,7 @@ fn a_rapid_that_another_law_named_gets_one_word() {
     let (solid, outline) = block();
     let path = Toolpath::new(vec![hop(24.0, 12.0)]);
     let cx = VerifyContext { stock: Some(&outline), tool: &TOOL, mode: Mode::Boundary, stock_top_z: 30.0, z_tol: 1e-3, ..Default::default() };
-    let stock = StandingStock { solid: Some(&solid.facets), outline: None, prior: None };
+    let stock = StandingStock { solid: Some(&solid.facets), outline: None, facets: None, prior: None };
     for named in [Warning::RapidInStock { at: 0 }, hit(0).remove(0)] {
         let mut w = vec![named];
         rapid_stack_hits(&path, &cx, &[], &[0], &stock, &mut w);
@@ -264,7 +308,7 @@ fn whole(moves: Vec<Move>, mode: Mode) -> Vec<Warning> {
     let struck = rapid_unproved(&path, &cx, &[block().0.facets.to_vec()], 0.0, &low, Reads::Whole);
     let grid = grid(0.375, |_| false);
     let mut w = Vec::new();
-    rapid_hits(&path, &cx, &[], (&struck, Reads::Whole), &StandingStock { solid: None, outline: None, prior: Some(&Columns::of_grid(&grid)) }, &mut w);
+    rapid_hits(&path, &cx, &[], (&struck, Reads::Whole), &StandingStock { solid: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&grid)) }, &mut w);
     w
 }
 

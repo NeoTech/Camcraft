@@ -30,7 +30,9 @@ pub(super) fn judge_all<'a>(s: &'a Scene, other: bool) -> (Vec<Finding>, Vec<&'a
     // A spare vise stands on the same table: it goes up with the one that
     // holds the part. Its own height says nothing when another one holds it.
     let holders: Vec<&Steel> = seen.iter().filter(|v| !v.spare).map(|v| v.steel).collect();
-    if !holders.is_empty() {
+    // At the setup's own stock a vise that lost it is held by `seat_check_beside`.
+    let own = s.held.is_own();
+    if !holders.is_empty() || (own && other) {
         let mut spare: Vec<&Steel> = Vec::new();
         seen.retain_mut(|v| {
             if v.spare {
@@ -49,6 +51,9 @@ pub(super) fn judge_all<'a>(s: &'a Scene, other: bool) -> (Vec<Finding>, Vec<&'a
         }
         notes.extend(seen.into_iter().filter_map(|v| v.finding));
         return (notes, holders);
+    }
+    if own {
+        return (seen.into_iter().filter_map(|v| v.finding).collect(), holders);
     }
     // No vise has the part: other steel must hold it, or each of these is held.
     let held = !seen.is_empty() && super::alone::held(s);
@@ -146,12 +151,12 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     let Some(plan) = Plan::of(&v.at) else {
         f.what = "its seat cannot be judged: it is tilted".into();
         f.refusal = Some("stand it upright, or give the setup its own stock".into());
-        return seen(Some(f), false);
+        return seen(Some(s.unjudged(f)), false);
     };
     let (jaws, reach, floor, wide) = (vise_grip::jaws(p), vise_grip::jaw_reach(p), v.at.pos.z, around(0.0, p.jaw_width));
     let unread = |mut f: Finding, why: String| {
         f.what = format!("its seat cannot be judged: {why}");
-        f
+        s.unjudged(f)
     };
     // In plan view, over the whole height: jaws that end under the stock
     // still grip it once it lies down on the floor.
@@ -187,7 +192,7 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         on = match s.held.faces(&plan, (to, to + reach), wide) {
             Ok(Some(on)) => on,
             Ok(None) => {
-                f.what = format!("its jaws do not reach the stock that '{}' leaves", s.held.from);
+                f.what = format!("its jaws do not reach {}", s.held.words());
                 f.refusal = Some("the part stands higher than the jaws on what lies between them".into());
                 return seen(Some(f), false);
             }
@@ -215,9 +220,9 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     if up.abs() > tol {
         let on_what = on_top.first().map_or("its floor".to_owned(), |t| format!("the {} on its floor", t.word()));
         what.push(if up > 0.0 {
-            format!("the stock that '{}' leaves starts {up:.3} mm over {on_what}", s.held.from)
+            format!("{} starts {up:.3} mm over {on_what}", s.held.words())
         } else {
-            format!("the stock that '{}' leaves reaches {:.3} mm under the top of {on_what}", s.held.from, -up)
+            format!("{} reaches {:.3} mm under the top of {on_what}", s.held.words(), -up)
         });
     }
     for t in &loose {

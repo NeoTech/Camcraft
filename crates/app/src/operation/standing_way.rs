@@ -277,7 +277,7 @@ fn entered_uncut(world: &World, before: &[(String, Entity)], setup: Option<&str>
 }
 
 /// The stock before `setup`, from the block of the setup at `start`.
-fn walk(world: &World, before: &[(String, Entity)], setup: Option<&str>, start: usize) -> Result<Option<Dexel>, String> {
+pub(super) fn walk(world: &World, before: &[(String, Entity)], setup: Option<&str>, start: usize) -> Result<Option<Dexel>, String> {
     let names = crate::setup::names(world);
     let index = |name: Option<&str>| names.iter().position(|n| Some(n.as_str()) == name);
     let Some(last) = index(setup) else { return Ok(None) };

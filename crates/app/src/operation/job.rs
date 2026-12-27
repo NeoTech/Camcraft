@@ -110,6 +110,10 @@ pub struct GenJob {
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
     /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
     pub(super) tap_pair: Option<super::tap_pair::TapPair>,
+    /// #8351: main's walk of a nose ride (`generate::shadow`); `None` walks the insert's way.
+    pub(super) walk: Option<super::generate::shadow::Walk>,
+    /// #8351: the op as main generates it, whose refusal stands.
+    pub(super) shadow: Option<Box<super::generate::shadow::Shadow>>,
     pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, pub(super) copy_gap: Option<crate::rest::CopyGap>, pub(super) alone: Option<Box<GenJob>>, pub(super) leave_ahead: f64, // #6374: the bores of the callouts; #9212
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
@@ -165,6 +169,8 @@ pub struct GenJob {
     /// The area controls resolved against the world (M11.5); `None` for
     /// the identity - an untouched operation carries nothing new.
     pub(super) area: Option<Result<AreaCtx, GenError>>,
+    /// Whether all authored area controls are at their defaults (#7370).
+    pub(super) area_is_default: bool,
     /// Protected "Do not touch" items resolved into job coordinates (#2055), plus requested clearance (mm).
     pub(super) avoid: Option<Result<(Vec<verify::AvoidItem>, f64), GenError>>,
     /// The work offset's world origin (`posting::wcs_context`), the
@@ -240,6 +246,10 @@ pub(super) fn unreached(what: &str) -> GenError {
 /// everything an arm used to refuse at lives on as a stored `Result`
 /// for `run_job` to take at that exact statement.
 pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
+    collect_walk(world, op, op_name, None)
+}
+/// [`collect_one`], walking a nose ride `walk`'s way (#8351).
+pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: Option<super::generate::shadow::Walk>) -> Result<GenJob, GenError> {
     // Raw operations can reach generation without the Create/Edit doors:
     // refuse picked Chamfer combinations before a machining frame is built,
     // and (#4855) a loaded swarf tolerance past its bound, by name.
@@ -468,7 +478,7 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         stock_cover_allowance = allowance;
         stock_cover_carried = facets.filter(|_| matches!(op.params, OpParams::Contour { .. }));
     }
-    let mut stack_carried = super::rapid_copies::Stock::of(world, op_name, setup, carried.stock.is_some());
+    let mut stack_carried = super::rapid_copies::Stock::of(world, op_name, setup, &op.src, carried.stock.is_some());
     if let Some((facets, aabb)) = carried.stock {
         if matches!(op.src, SrcRef::Stock) {
             material.facets = facets.clone();
@@ -619,7 +629,7 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         let hi = Point3::new(hi.x, hi.y, top);
         material.facets = crate::geometry::cube(lo, hi).facets.to_vec();
         material.top = top;
-        stack_carried.first.carried = None;
+        stack_carried.first.read_the_box();
         stock_facets = Some(material.facets.clone());
         stock_aabb = Some((lo, hi));
         analytic_stock = true;
@@ -683,6 +693,7 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         keep_bodies,
         neighbour_parts: super::keep_law::neighbour_parts(world, setup, &op.params, &op.src, part_solid),
         area,
+        area_is_default: op.area.is_default(),
         avoid,
         wcs_origin,
         spindle_note,
@@ -698,6 +709,8 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         sinker_wear,
         unit: crate::units::of(world),
         wcs_yaw,
+        walk,
+        shadow: None,
     })
 }
 

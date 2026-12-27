@@ -7,7 +7,8 @@
 //!
 //! Gate map (M4.4): covers app::mcp::vise_tools, app::operation::post_hold;
 //! #7025 app::mcp::fixture_tools and app::fixture_struck (the housing gaps
-//! of get_fixture_findings).
+//! of get_fixture_findings); #9363 app::mcp::align_tools
+//! (place_setup_origin beside a vise).
 
 use camcraft_app::mcp::Server;
 
@@ -200,4 +201,34 @@ fn a_long_stock_fits_when_the_vise_is_turned_90_degrees() {
 
     let no_fit = c.refused("add_builtin_vise", json!({ "size": "6 in", "turn_deg": 90.0 }));
     assert!(no_fit.contains("fit_to_stock"), "{no_fit}");
+}
+
+/// #9363: the steps of the issue. The corner of the model box is the
+/// part's, with the vise placed before the origin or after it.
+#[test]
+fn the_model_box_origin_stays_on_the_part_beside_a_vise() {
+    let dir = std::env::temp_dir().join(format!("camcraft-mcp-model-box-vise-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let stl = dir.join("block.stl");
+    write_block_stl(&stl);
+    let vise = json!({ "size": "6 in", "setup": "OP1", "position": [0.0, 20.0, -19.05], "opening": 40.0 });
+    let corner = json!({ "setup": "OP1", "source": "model_box", "point": "corner" });
+    for vise_first in [false, true] {
+        let mut c = Client::new();
+        c.ok("import_model", json!({ "path": stl }));
+        c.ok("add_setup", json!({ "name": "OP1" }));
+        if vise_first {
+            c.ok("add_builtin_vise", vise.clone());
+        }
+        c.ok("place_setup_origin", corner.clone());
+        if !vise_first {
+            c.ok("add_builtin_vise", vise.clone());
+            // The same corner again: the origin is there already.
+            let why = c.refused("place_setup_origin", corner.clone());
+            assert!(why.contains("already holds that origin"), "{why}");
+        }
+        let job = c.ok("get_job", json!({}));
+        assert_eq!(job["setups"][0]["wcs"]["origin"], json!([-20.0, -20.0, 0.0]), "vise first: {vise_first}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

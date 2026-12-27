@@ -81,7 +81,9 @@ pub(super) fn push_zig_at(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, plan: (&
 }
 
 /// Try a zig-zag ramp from `zf`, then retry from `prior_plane` at the same
-/// caller-chosen `angle` if the elevated zig crosses prior moves.
+/// caller-chosen `angle` if the elevated zig crosses prior moves. A zig that
+/// starts on the floor of the level above (a Ramp transition) gets the rapid
+/// margin over it, as a pass restart does (#9382).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn try_push_zig(
     b: &mut PathBuilder,
@@ -92,7 +94,8 @@ pub(super) fn try_push_zig(
     zf: f64,
     angle: f64,
 ) -> bool {
-    commit_clear(b, |t| push_zig_at(t, lvl, a, (pre, n, zf), angle, a.restart))
+    let on_floor = a.prev_cut.is_some_and(|pz| zf <= pz + 1e-6);
+    commit_clear(b, |t| push_zig_at(t, lvl, a, (pre, n, zf), angle, a.restart || on_floor))
         || prior_plane(lvl, a, true, zf).is_some_and(|pz| {
             zig(lvl, a, angle, pz).is_ok_and(|(pre2, n2)| commit_clear(b, |t| push_zig_at(t, lvl, a, (&pre2, n2, pz), angle, true)))
         })

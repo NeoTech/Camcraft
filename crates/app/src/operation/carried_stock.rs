@@ -52,6 +52,7 @@
 use crate::geometry::{Point3, Triangle, cube};
 use crate::machining2d::GenError;
 use crate::model;
+use crate::rest::Past;
 use crate::stock::StockShape;
 use flecs_ecs::prelude::World;
 
@@ -71,6 +72,11 @@ pub const DECLARED_OVER_NOTED: &str = "this setup's declared stock is taller tha
 /// The note's head where the declared stock has material in an empty part of
 /// the carried one (#9139).
 pub const DECLARED_GAPS_NOTED: &str = "this setup's declared stock has material where the stock carried into it has none";
+
+/// The end of that note, and of the hold of `setup_stock_between`, where the
+/// declared model is not surely closed (#9293).
+pub(crate) const READ_AS_OUTER_BOX: &str =
+    "that model is not a closed mesh, so it was read as a solid block that fills its bounds: repair the model, or declare a box";
 
 /// Containment slack: float noise of a carried corner, never material.
 const TOL: f64 = 1e-6;
@@ -141,11 +147,19 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
             "{DECLARED_OVER_NOTED} (from setup '{origin}' into setup '{to}': {over:.4} mm taller) - the declared stock was judged as present, and what the setups before '{to}' cut does not count as air; if that material is not there, lower setup '{to}'s stock to the top of the carried stock"
         )
     });
-    let over_note = match over_note {
-        None if !distrust_prior && crate::rest::declared_gaps(world, op_name, setup).map_err(named)? => Some(format!(
+    let past = match over_note {
+        None if !distrust_prior => crate::rest::declared_gaps(world, op_name, setup).map_err(named)?,
+        _ => Past::Nothing,
+    };
+    let gaps = || {
+        format!(
             "{DECLARED_GAPS_NOTED} (from setup '{origin}' into setup '{to}') - the declared stock was judged as present there; if that material is not there, give setup '{to}' the shape of the carried stock"
-        )),
-        note => note,
+        )
+    };
+    let over_note = match past {
+        Past::Nothing => over_note,
+        Past::Material => Some(gaps()),
+        Past::OuterBox => Some(format!("{}; {READ_AS_OUTER_BOX}", gaps())),
     };
     let incoming = Incoming { origin: Some(origin.clone()).filter(|o| !o.is_empty()), block };
     let unchanged = |incoming| Judged { distrust_prior, incoming: Some(incoming), over_note: over_note.clone(), ..Judged::default() };

@@ -8,6 +8,10 @@ use super::*;
 /// cache, the stamp and the live world (AGENTS.md: commands own fields).
 #[must_use]
 pub fn status_of(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus {
+    crate::rest::as_posted(|| status_in_the_program(world, entity))
+}
+
+fn status_in_the_program(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus {
     let Some(op) = model::operation_of(world, entity) else {
         return OpStatus::Never;
     };

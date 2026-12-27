@@ -126,4 +126,36 @@ impl CutIndex {
             (None, None) => None,
         })
     }
+
+    /// Every chord index whose cell box overlaps the capsule of radius `d`
+    /// about `a -> b`. Contains every chord that can reach any point in the
+    /// capsule; the caller filters by move index, height and exact reach.
+    pub(super) fn near_capsule(&self, a: Point2, b: Point2, d: f64) -> Vec<usize> {
+        if self.nx == 0 || self.ny == 0 || !d.is_finite() {
+            return Vec::new();
+        }
+        let d = d.max(0.0);
+        let (ix0, iy0) = self.cell_of(a.x.min(b.x) - d, a.y.min(b.y) - d);
+        let (ix1, iy1) = self.cell_of(a.x.max(b.x) + d, a.y.max(b.y) + d);
+        let reach = d + self.cell * std::f64::consts::FRAC_1_SQRT_2;
+        let reach2 = reach * reach;
+        let mut out = Vec::new();
+        for iy in iy0..=iy1 {
+            for ix in ix0..=ix1 {
+                let centre = Point2::new(
+                    self.x0 + (ix as f64 + 0.5) * self.cell,
+                    self.y0 + (iy as f64 + 0.5) * self.cell,
+                );
+                if dist2_seg(centre, a, b) <= reach2
+                    && let Some(list) = self.cells.get(iy * self.nx + ix)
+                {
+                    out.extend_from_slice(list);
+                }
+            }
+        }
+        out.extend_from_slice(&self.wide);
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
 }

@@ -39,6 +39,8 @@ use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, Triangle, transform_point};
 use crate::model;
+use crate::operation::READ_AS_OUTER_BOX;
+use crate::rest::Past;
 use crate::setup;
 use crate::setup_align;
 use crate::setup_relative::transform_between;
@@ -190,10 +192,13 @@ fn past(world: &World, origin: &str, mid: &str, user: &str) -> Result<Option<Str
     if !sides.is_empty() {
         return Ok(Some(format!("stands past it by {}, seen in '{origin}'", sides.join(", "))));
     }
-    if matches!(shape, StockShape::FromModel { .. })
-        && crate::rest::stands_past(&seen(world, &declared, mid, user)?, &seen(world, &carried, origin, user)?)?
-    {
-        return Ok(Some(format!("has material where it has none, seen in '{user}'")));
+    if !matches!(shape, StockShape::FromModel { .. }) {
+        return Ok(None);
     }
-    Ok(None)
+    let what = format!("has material where it has none, seen in '{user}'");
+    Ok(match crate::rest::stands_past(&seen(world, &declared, mid, user)?, &seen(world, &carried, origin, user)?)? {
+        Past::Nothing => None,
+        Past::Material => Some(what),
+        Past::OuterBox => Some(format!("{what} ({READ_AS_OUTER_BOX})")),
+    })
 }
