@@ -1,8 +1,9 @@
 //! The scoped salt of #8691: the refusal note of an Adaptive plan that is too much work
 //! (`budget::too_long`) reads in other words now. A cache made before keeps the old note
 //! ("the band round a part?") and reads Stale once, for a 2D Adaptive, and for a 3D Pocket or
-//! Rotary Offset under the Adaptive or Auto strategy. Every other kind and strategy keeps its
-//! stamp. Provenance: our own staleness design (`stamp`, the #3704 law, the #8136 pattern); no
+//! Rotary Offset under the Adaptive strategy. Every other kind and strategy keeps its stamp; an
+//! Auto op is left out on purpose (the saved catalog projects of #6168 and #4062 hold Auto
+//! caches that must keep reading Ok), so it shows the new note when its inputs next change. Provenance: our own staleness design (`stamp`, the #3704 law, the #8136 pattern); no
 //! vendor material.
 
 use std::hash::Hasher;
@@ -15,7 +16,7 @@ fn applies(params: &OpParams) -> bool {
     match params {
         OpParams::Adaptive2D { .. } => true,
         OpParams::Pocket3D { strategy, .. } | OpParams::RotaryOffset { strategy, .. } => {
-            matches!(strategy, PocketStrategy::Adaptive | PocketStrategy::Auto)
+            matches!(strategy, PocketStrategy::Adaptive)
         }
         _ => false,
     }
@@ -80,10 +81,8 @@ mod tests {
     fn an_adaptive_cache_saved_before_8691_reads_stale_and_no_other() {
         assert!(changes(&seed_params(OpType::Adaptive2D.ordinal())), "2D Adaptive: stale");
         for kind in [OpType::Pocket3D, OpType::RotaryOffset] {
-            for how in [PocketStrategy::Adaptive, PocketStrategy::Auto] {
-                assert!(changes(&pocket3d(kind, how)), "{kind:?} {how:?}: stale");
-            }
-            for how in [PocketStrategy::Zigzag, PocketStrategy::Waterline, PocketStrategy::OffsetRings] {
+            assert!(changes(&pocket3d(kind, PocketStrategy::Adaptive)), "{kind:?}: stale");
+            for how in [PocketStrategy::Auto, PocketStrategy::Zigzag, PocketStrategy::Waterline, PocketStrategy::OffsetRings] {
                 assert!(!changes(&pocket3d(kind, how)), "{kind:?} {how:?}: kept");
             }
         }
