@@ -97,21 +97,24 @@ outline. An open cut-off uses one open run that reaches the stock edge at
 both ends and **Left** or **Right** side. **Run-out clearance** states
 how far the threading point and run-out stand beyond the stock.
 
-| Tab | Setting | Default |
+| Group | Setting | Default |
 |---|---|---|
-| Geometry | Side | Die - the wire runs inside the profile; or Punch - the wire runs outside the profile |
-| Geometry | Start hole stated | off |
-| Geometry | Start hole X / Start hole Y | 0 / 0 when first ticked |
-| Geometry | Sharp inside corners at the wire radius | off by default |
-| Geometry | Taper angle | 0 degrees (vertical) |
-| Geometry | 4-axis (upper and lower profiles) | off |
-| Heights | Top of workpiece | model top |
-| Heights | Bottom of workpiece | model bottom |
-| Passes | Condition | (none chosen) |
+| Geometry | Side | Die: the wire runs inside the outline; or Punch: it runs outside the outline |
+| Geometry | Start hole X / Start hole Y | none |
+| Passes | Main cut condition | (none chosen) |
+| Tabs | Hold with tabs | off |
+| Tabs | Freed piece captured | off |
+| Entry and exit | Tangent arc lead-in and lead-out | off |
+| Entry and exit | Closing overlap | 0 |
+| Taper | Taper | Vertical |
+| Taper | Part top / Part bottom | model top / model bottom |
+| Taper | 4-axis (upper and lower profiles) | off |
+| Accuracy and output | Sharp inside corners at the wire radius | off |
 
-There is no Lead in / Lead out tab and no Feeds tab: the lead is the
-straight line from the start hole, and the control's generator sets the
-cutting rate from the condition.
+There is no feed: the control's generator sets the cutting rate from the
+condition. The lead is the straight line from the start hole, or an arc.
+The key in the view lists the planes of the cut: the upper guide of the
+machine, the top and the bottom of the part.
 
 **Kerf.** The path is the wire centre: it stands wire radius + spark gap
 off the profile, on the side you state. The side is never guessed from the
@@ -129,7 +132,7 @@ each mode. A post that cannot write the control offset refuses it by name.
 the lower guide is at Z0. The guide-reach check does not read float
 round-off as a gap, and its messages never print "-0.000".
 
-**Start hole.** Type its X and Y; it is not picked in the viewport. For a die it is a hole in the slug, inside the profile; for a punch it is a hole or the stock's edge outside it. Either way it must stand more than the kerf offset off the profile.
+**Start hole.** Take a start hole of the setup, or type X and Y. For a die it is a hole in the slug, inside the profile; for a punch it is a hole or the stock's edge outside it. Either way it must stand more than the kerf offset off the profile.
 
 **Start holes of a setup.** The Stock page of a wire EDM setup keeps the start holes of the setup. **Take 2 drilled holes** ties a start hole to each hole that an earlier setup drills through the stock with room for the wire. **Pick start holes** adds one with a click in the view: a hole's edge or wall gives its centre, a flat face gives the point; Esc ends the pick. The page and Issues say when a tied hole is not made any more: the drilling is deleted, suppressed, changed or not deep enough. A Wire Contour whose start stands on such a hole is refused at the post. A start in the stock on no hole that CamCraft knows gets a row in Issues, and the program still posts: make sure that the hole is drilled. CamCraft does not read what a drilling leaves in the stock: a wire cut behind a drilling that still stands in the stock of its setup is refused at the post. In a setup that turns or flips the part, type the start where the hole stands in that setup. **Wire** on the same page puts another wire on all Wire Contours of the setup: it lists the new offsets first, and **Apply** changes them in one undo step.
 
@@ -141,15 +144,11 @@ stand below the top.
 machine states. A condition the machine no longer states stays shown as
 "... (not stated by the machine)" until you pick another.
 
-**Passes and release.** **Add skim** adds a pass after the rough cut.
-Choose each skim's condition, reverse flag and list order. Use the move
-and remove buttons to change that order. Skims cannot be combined with
-taper, 4-axis, tabs or burnout. **Freed piece captured** states that a
-catcher, magnet or machine retention catches the freed piece. Alternatively,
-**Hold with tabs** needs an explicit count, width, profile positions and
-**Tab cut-off condition**. **Burn out the pocket (no core)** removes the
-interior with offset rings; **Wall clearance** must be at least the kerf
-offset. An incomplete release plan is refused.
+**Passes.** The table lists the cuts in their order, with the condition and the offset of each one: the main cut, the stop that cuts off the tabs, then the skims. **Add skim** adds a pass and proposes the next skim or finish condition of the machine whose offset is not larger. The menu of a skim reverses, moves or removes it. Skims cannot be combined with taper, 4-axis or burnout. **Burn out the pocket (no core)**, under Advanced, removes the interior with offset rings; **Wall clearance** must be at least the kerf offset.
+
+**Tabs and release.** **Freed piece captured** states that a catcher, magnet or machine retention catches the freed piece. **Hold with tabs** starts with one tab, a width of a tenth of the thickness (1 to 5 mm) and a place on a long side; you can change each of them. The count is the number of places. The condition of the cut-off is in the table of the passes. An incomplete release plan is refused.
+
+**Tabs with skims.** A die can have both. The program cuts the main cut and stops, so that you can secure the slug. It cuts the tabs off and stops again, so that you can take the slug out. Then each skim cuts a full lap. The **Generic ISO** and **Sodick Mark 21** wire posts write such a program; the other wire posts refuse it by name. Another side than a die takes tabs or skims, not both.
 
 **Closing overlap** (closed profiles) rides the cut past its seam by the
 stated length before the lead-out, so no witness mark is left at the
@@ -233,6 +232,8 @@ condition `AGIE_QN2` for cold die steel (material 0001) and Berco Cut
 within the 350 × 250 mm XY span, with the first, unrotated work origin
 on the stock top. The preview gap places the wire in CamCraft. The
 control uses its own technology to offset the nominal contour.
+
+When the machine has no such condition, the **Passes** group of a Wire Contour asks for the quality name that you use on your control. The choice writes the condition to the machine of this document in one undo step. The page also names a wire that is not 0.25 mm, for which the post has no quality.
 
 Generate a vertical **Wire Contour** and select **Agie Wire EDM
 (AgieVision)** in **Post**. Choose **One program** and a new job directory.

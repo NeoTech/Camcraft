@@ -45,9 +45,14 @@ fn two_clicked_corners_state_a_sync_pair_and_a_flat_one_is_refused() {
         st.sync_ops_ui();
         let OpParams::WireContour(w) = &mut st.op_ui.params else { panic!("a wire draft: {}", st.status) };
         w.four_axis = Some(WireFourAxis { pairing: WirePairingRule::SyncPoints, ..WireFourAxis::default() });
-        crate::wire_sync_pick::arm(st);
-        assert_eq!(st.geo_pick, GeoPick::Vertex, "arming sets Vertex mode");
+        // The group with the button of the pick.
+        st.op_tab = crate::egui_app::op_tabs::SEC_TAPER;
     }
+    harness.run_steps(8);
+    let st = &mut harness.state_mut().state;
+    crate::wire_sync_pick::arm(st);
+    assert_eq!(st.geo_pick, GeoPick::Vertex, "arming sets Vertex mode");
+    harness.run_steps(4);
     let geo_before = harness.state().state.op_ui.geo.clone();
     let px = pixel(harness.state(), [0.0, 0.0, 30.0]);
     click_viewport(&mut harness, px);
