@@ -11,6 +11,7 @@ use egui::{Align, Layout, RichText, Ui};
 use solidcraft_ui_kit::{CheckStatus, check_status_line};
 
 use super::post_verdict::Verdict;
+use super::readiness;
 use crate::egui_app::post_dialog::PostDialogState;
 use crate::egui_app::program_page::{NOT_CHECKED, OUT_OF_DATE, POSTED};
 use crate::programs::Word;
@@ -32,18 +33,13 @@ pub(crate) fn word(state: &State, setups: &[String]) -> (CheckStatus, &'static s
     }
 }
 
-/// Whether the hold refuses the program: then no program of it is posted alone.
-pub(crate) fn holds(v: &Verdict) -> bool {
-    matches!(v, Verdict::Failed { .. } | Verdict::NotRun { .. })
-}
-
 /// The lines, only while the document posts more than one program.
 pub(crate) fn show(ui: &mut Ui, state: &mut State, dlg: &mut PostDialogState, verdict: &Verdict) {
     let planned = job::planned(&state.world);
     if planned.len() < 2 {
         return;
     }
-    let ready = !holds(verdict) && *verdict != Verdict::Unapplied;
+    let ready = !readiness::holds(verdict) && *verdict != Verdict::Unapplied;
     let mut asked = None;
     ui.separator();
     ui.label(RichText::new(TITLE).strong());
