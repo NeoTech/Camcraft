@@ -220,6 +220,8 @@ pub fn seed_from_tool(params: &mut OpParams, tool: &Tool, material: Option<WorkM
     if let (OpParams::Face { stepover, .. }, Some(d)) = (&mut *params, usable(tool.diameter)) {
         *stepover = stepover.min(mm(CLEAR_STEPOVER * d));
     }
+    // The depth per pass of a Face: half the diameter, 2 mm for a face mill (#7910).
+    super::face_step::seed(params, tool);
     // #8798: last, so that no proposal gives rows that the tip cannot clear.
     super::waterline_reach::seed_stepover_for_tool(params, tool);
 }

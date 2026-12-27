@@ -84,8 +84,13 @@ fn a_twist_drill_pecks_one_diameter_and_a_tap_keeps_no_peck() {
 }
 
 #[test]
-fn face_is_not_seeded_here() {
-    assert_eq!(seeded(OpType::Face, &mill(10.0, 22.0, 3000.0)), seed_params(OpType::Face as usize));
+fn face_takes_only_its_depth_per_pass_here() {
+    // The feeds are the rows' own seed; the step is `face_step` (#7910).
+    let mut want = seed_params(OpType::Face as usize);
+    if let OpParams::Face { stepdown, .. } = &mut want {
+        *stepdown = Some(5.0);
+    }
+    assert_eq!(seeded(OpType::Face, &mill(10.0, 22.0, 3000.0)), want);
 }
 
 #[test]
