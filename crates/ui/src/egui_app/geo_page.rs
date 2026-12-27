@@ -209,13 +209,7 @@ fn sketch_layer_picks(ui: &mut Ui, state: &mut State, target: &str, sketches: &[
                         items.push(sel);
                     }
                     if items.is_empty() {
-                        state.op_ui.geo.clear();
-                        state.op_ui.src_kind = 0;
-                        state.pending.push_back(CommandKind::EditOperationLinks {
-                            name: target.to_owned(),
-                            tool: None,
-                            src: Some(SrcRef::Stock),
-                        });
+                        drop_picks(state, target);
                     } else {
                         // The pick is one command: in the draft too it would be a second step.
                         state.pending.push_back(CommandKind::SetOperationGeometry {
@@ -312,24 +306,27 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
             if i < rest.len() {
                 rest.remove(i);
                 if rest.is_empty() {
-                    state.op_ui.geo.clear();
-                    state.op_ui.src_kind = 0;
-                    state.pending.push_back(CommandKind::EditOperationLinks {
-                        name: target.to_owned(),
-                        tool: None,
-                        src: Some(SrcRef::Stock),
-                    });
+                    drop_picks(state, target);
                 } else {
                     state.pending.push_back(CommandKind::SetOperationGeometry { name: target.to_owned(), items: rest });
                 }
             }
         }
     }
-    if small_button(ui, "Clear").on_hover_text("drop every pick - the stock bounds the operation again").clicked() {
-        state.pending.push_back(CommandKind::EditOperationLinks {
-            name: target.to_owned(),
-            tool: None,
-            src: Some(SrcRef::Stock),
-        });
+    let after = match operation::unpicked_source(state.op_ui.params.kind()) {
+        SrcRef::Stock => "drop every pick - the stock bounds the operation again",
+        _ => "drop every pick - the operation then waits for new ones",
+    };
+    if small_button(ui, "Clear").on_hover_text(after).clicked() {
+        drop_picks(state, target);
     }
+}
+
+/// The last pick goes: the operation has the source of one on which nothing
+/// is picked.
+fn drop_picks(state: &mut State, target: &str) {
+    let src = operation::unpicked_source(state.op_ui.params.kind());
+    state.op_ui.geo.clear();
+    state.op_ui.src_kind = if src == SrcRef::Stock { 0 } else { 2 };
+    state.pending.push_back(CommandKind::EditOperationLinks { name: target.to_owned(), tool: None, src: Some(src) });
 }

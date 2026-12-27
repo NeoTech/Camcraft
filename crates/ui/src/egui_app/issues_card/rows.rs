@@ -128,6 +128,7 @@ fn field_label(key: &str) -> &'static str {
         TOOL_FIELD => "Choose tool",
         STEPDOWN_FIELD => "Open Stepdown",
         "Side" => "Open Side",
+        "Source" => "Pick geometry",
         "Clearance Z" | "Retract Z" | "Top Z" | "Bottom Z" => "Open Heights",
         _ => "Open field",
     }

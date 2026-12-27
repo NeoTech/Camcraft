@@ -10,6 +10,9 @@ use super::super::layout::{self, field_find, field_mark, list_row, named_by, pro
 /// The door from the Tool field to the tool library.
 pub(crate) const CHOOSE: &str = "Choose from library\u{2026}";
 
+/// The row that says what the operation cuts, as a refusal names it.
+const SOURCE_FIELD: &str = "Source";
+
 /// Tool, Coolant, Source and Setup as label | control rows, in two grids:
 /// the tool half and the link half (#5502: the plan-B page puts each half
 /// in its own fold group).
@@ -133,7 +136,12 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
         src_items.len() - 1
     });
     let before = s_idx;
-    labelled(ui, "Source", "", |ui| combo_owned(ui, "op_src", &mut s_idx, &src_items));
+    let control = labelled(ui, "Source", "", |ui| ui.horizontal(|ui| combo_owned(ui, "op_src", &mut s_idx, &src_items)).response.rect);
+    // A refusal about the source lands here (flow design 2.7).
+    if field_find::take(ui.ctx(), SOURCE_FIELD) {
+        ui.scroll_to_rect(control, Some(egui::Align::Center));
+    }
+    field_mark::paint(ui, SOURCE_FIELD, control);
     if s_idx != before && Some(s_idx) == text_entry {
         state.start_engrave_text(target, op_setup.clone());
     } else if s_idx != before {

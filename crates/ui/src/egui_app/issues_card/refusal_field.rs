@@ -27,7 +27,17 @@ use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 /// One field that a refusal can name: the key the generator stores, the
 /// kind whose page draws it, and the section that holds the row. The key
 /// is the row's label on the page.
-const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO), ("Side", OpType::Contour, SEC_GEO)];
+const FIELDS: &[(&str, OpType, usize)] = &[
+    ("Side", OpType::Chamfer2D, SEC_GEO),
+    ("Side", OpType::Contour, SEC_GEO),
+    // A kind that waits for a pick lands on its Source row.
+    ("Source", OpType::Contour, SEC_GEO),
+    ("Source", OpType::Pocket, SEC_GEO),
+    ("Source", OpType::Adaptive2D, SEC_GEO),
+    ("Source", OpType::Offset2D, SEC_GEO),
+    ("Source", OpType::Slot, SEC_GEO),
+    ("Source", OpType::Circular, SEC_GEO),
+];
 
 /// The kinds whose generators name a height or the stepdown, and whose Heights
 /// section has its row. A new pair needs a row in `every_named_height_has_its_row`.

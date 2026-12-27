@@ -371,7 +371,7 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     // #532: a kind that mounts no library tool (the wire EDM's) is
     // created naming none - its door then asks for what it does need.
     let toolless = camcraft_app::operation::KindInfo::ALL.get(kind).is_some_and(|k| !k.mounts_tool());
-    let picked = if toolless { Some(String::new()) } else { fitting.last().cloned().or_else(|| state.tool_names().pop()) };
+    let picked = if toolless { Some(String::new()) } else { camcraft_app::operation::proposed_tool(&state.world, camcraft_app::setup::active(&state.world).as_deref(), kind, &fitting).or_else(|| state.tool_names().pop()) };
     let Some(tool) = picked else {
         *state.status = String::from("cannot add an operation: no tool in the document");
         return;
