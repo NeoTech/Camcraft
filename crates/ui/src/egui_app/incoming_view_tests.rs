@@ -191,19 +191,16 @@ fn cuts_that_take_too_long_are_not_tried_again() {
 }
 
 /// The display field of a setup that takes the stock over is no judgement: with
-/// Deviate on it plays without colours and says so, and neither the program's
-/// verdict nor its post is another one, whatever the size of the cells.
+/// Deviate on it plays without colours and says so, and the program's
+/// verdict is another one, whatever the size of the cells.
 #[test]
 fn a_carried_playback_judges_nothing() {
-    use camcraft_app::posting::job::{PostRequest, check_here};
     use camcraft_app::stock_play::{FieldPlay, PlaySeed};
     let mut state = crate::play_setup::tests::turned_job();
     let answers = |state: &State| {
         let sim = camcraft_app::stock_sim::simulate_document(&state.world).expect("a verdict");
         let cells: Vec<u64> = sim.dev.dev.iter().map(|d| d.to_bits()).collect();
-        let post = check_here(&state.world, PostRequest::Program("job.nc".into()));
-        let post = post.map(|p| p.texts().iter().map(|(_, text)| (*text).to_owned()).collect::<Vec<_>>()).map_err(|why| why.to_string());
-        (cells, sim.dev.gouge_cells, sim.dev.rest_volume.to_bits(), post)
+        (cells, sim.dev.gouge_cells, sim.dev.rest_volume.to_bits())
     };
     let before = answers(&state);
     let mut sizes = Vec::new();

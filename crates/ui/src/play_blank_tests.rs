@@ -3,18 +3,18 @@
 //! Provenance: our own turned plate fixture and stock rules.
 
 use super::{GenerateOperation, Location, Point3, SetStock, State, StockShape, play, turned_job};
-use camcraft_app::commands::{ActivateSetup, DeleteOperation};
+use camcraft_app::commands::DeleteOperation;
 use camcraft_app::stock_play::{PlayInputs, PlaySeed};
 
 fn only_face_two() -> State {
     let mut state = turned_job();
     let (w, h) = (&state.world, &mut state.history);
     h.execute(w, DeleteOperation::new(w, "Face1").expect("no cuts in Setup1"));
-    ActivateSetup::new(w, Some("Setup1")).expect("Setup1").follow(w);
+    camcraft_app::setup::set_active(w, Some("Setup1".to_owned()));
     let at = Location { pos: Point3::new(50.0, 30.0, -2.0), ..Location::default() };
     let stock = StockShape::Box { dx: 120.0, dy: 64.0, dz: 44.0 };
     h.execute(w, SetStock::new(w, stock, at).expect("widen the supplying blank"));
-    ActivateSetup::new(w, Some("Setup2")).expect("Setup2").follow(w);
+    camcraft_app::setup::set_active(w, Some("Setup2".to_owned()));
     h.execute(w, GenerateOperation::new(w, "Face2").expect("regenerate Face2"));
     let bounds = camcraft_app::setup_stock::effective_stock_aabb(w, Some("Setup2")).expect("incoming stock");
     assert!((bounds.max.x - bounds.min.x - 120.0).abs() < 1e-6);
