@@ -17,6 +17,9 @@ use camcraft_post::geometry::Point3;
 use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::Path;
 
+#[path = "../lnc_m6800_support/mod.rs"]
+mod lnc;
+
 const R: f64 = 0.0;
 const HOP: f64 = 5.0;
 /// The depths of the chain below: the deepened start, then each peck, then the bottom.
@@ -189,14 +192,7 @@ fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
         let cps = read(&format!("assets/posts/{stem}.cps"));
         let result = if stem == "lnc-m6800" {
             // The draft needs a named installation even for ordinary XYZ moves.
-            let mut m = mill(&stem);
-            m["name"] = serde_json::json!("SYIL X7");
-            m["kind"] = serde_json::json!("mill");
-            m["controller"] = serde_json::json!({"identity":{"model":"LNC M6800","nc_software":"synthetic"}});
-            m["tooling"] = serde_json::json!({"tool_change":"changer","max_tool_number":12});
-            m["safeRetractZ"] = serde_json::json!(-2.5);
-            let opts = serde_json::json!({"verifiedM6800Software":"synthetic","verifiedControlUnits":"mm"});
-            engine::run_with(&cps, &m, &text, &opts)
+            engine::run_with(&cps, &lnc::machine(), &text, &lnc::options())
         } else {
             engine::run(&cps, &mill(&stem), &text)
         };

@@ -39,20 +39,9 @@ Feed X 2000 Y 3000 Z 3000 F 50000
 ENDSECTION
 ";
 
-pub(super) fn machine() -> Value {
-    let mut m: Value =
-        serde_json::from_str(include_str!("../../../../assets/machines/3axis-vmc.mch")).unwrap();
-    m["name"] = json!("SYIL X7");
-    m["kind"] = json!("mill");
-    m["controller"] = json!({"identity":{"model":"LNC M6800","nc_software":"synthetic"}});
-    m["tooling"] = json!({"tool_change":"changer","max_tool_number":16});
-    m["safeRetractZ"] = json!(-2.5);
-    m
-}
-
-pub(super) fn options() -> Value {
-    json!({"verifiedM6800Software":"synthetic", "verifiedControlUnits":"mm"})
-}
+#[path = "../lnc_m6800_support/mod.rs"]
+mod installation;
+pub(super) use installation::{machine, options};
 
 fn post(input: &str) -> String {
     let out = engine::run_with(SCRIPT, &machine(), input, &options()).unwrap();
