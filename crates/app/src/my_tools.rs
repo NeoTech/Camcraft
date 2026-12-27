@@ -271,16 +271,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
     }
 
-    #[test]
-    fn a_name_without_a_free_number_is_refused_not_given_twice() {
-        let one = shipped("EM-0600-4FL");
-        let names = std::iter::once("X".to_owned()).chain((2..10_000).map(|k| format!("X ({k})")));
-        let mut tools: Vec<LibraryTool> = names.map(|n| LibraryTool::bare(&n, one.clone())).collect();
-        assert!(free_name(&tools, "X").is_err_and(|why| why.contains("'X'")));
-        tools.pop();
-        assert_eq!(free_name(&tools, "X").as_deref(), Ok("X (9999)"));
-    }
-
     /// Remove takes one tool out; the last one takes the file away; a file
     /// that does not read is refused and stays as it is.
     #[test]
@@ -334,6 +324,7 @@ mod tests {
         assert!(kept(&tools, &tools[..1]).is_err_and(|why| why.contains("BN-0600")), "a lost one");
         assert!(kept(&tools[..1], &tools).is_err(), "one too many");
     }
+
 
     #[test]
     fn a_name_without_a_free_number_is_refused_not_given_twice() {

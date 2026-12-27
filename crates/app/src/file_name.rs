@@ -182,7 +182,7 @@ mod tests {
             std::fs::write(&old, script).expect("write");
             assert!(post_store::user_files(&dir).expect("reads").contains(&old), "{name} is in the list");
             let read = std::fs::read_to_string(&old).expect("reads");
-            post_store::runs_alone(&read).expect("it loads");
+            crate::post::engine::run(&read, &serde_json::Value::Null, "").expect("it loads");
             assert!(post_store::save(&dir, &name, &read, true).is_err(), "{name}: no second one");
             let (new, replaced) = post_store::save(&dir, &usable(&format!("new {name}")), &read, false).expect("a new name");
             assert!(new.is_file() && !replaced && old.is_file(), "{name}");
