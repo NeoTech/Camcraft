@@ -1,7 +1,7 @@
 // Provenance: SYIL X7 / LNC M6800 draft (#9378). CamCraft's Fanuc stream conventions,
 // Advantech-LNC Milling Machine Series Programming Manual V01.02.000 (4408230009),
 // SYIL X and T Series Machine Manual ed. 2.1, 26.13.3 table 33. No vendor post source.
-description = "SYIL X7 / LNC M6800 (draft, XYZ, metric)";
+description = "SYIL X7 / LNC M6800 (draft, XYZ, native mm or inch)";
 vendor = "Camcraft";
 legal = "Original clean-room work";
 certificationLevel = 1;
@@ -11,13 +11,21 @@ setCodePage = "utf-8";
 capabilities = 1;
 serves = ["mill"];
 failOnWarning = true;
-programUnits = "mm";
+programUnits = "mm inch";
 coolantModes = true;
 millSpindleReverse = true;
 declaredOptions = {
   verifiedM6800Software: {
     type: "string", title: "Verified M6800 NC software", group: "Machine", default: "",
-    description: "After checking metric mode, Z retract, T/M06, matching H numbers and the SYIL M codes on this installation, enter its exact NC software identifier."
+    description: "After checking native units and resolution, Z retract, T/M06, matching H numbers and the SYIL M codes on this installation, enter its exact NC software identifier."
+  },
+  verifiedParkedA: {
+    type: "boolean", title: "A verified and locked at zero", group: "Machine", default: false,
+    description: "For XYZ work only. Confirm A is at zero and stays locked through the program, including tool changes. No rotary or brake command is written."
+  },
+  verifiedReferenceZ: {
+    type: "boolean", title: "Use verified first reference Z", group: "Machine", default: false,
+    description: "Use G28 for Z only after homing and verifying the first Z reference as the safe tool-change position. Otherwise use the machine's G53 retract."
   }
 };
 
@@ -26,6 +34,7 @@ var op = "", offset = "", coolant = "flood", reverse = false;
 var ox = 0, oy = 0, oz = 0, clear = null, stock = null;
 var tool = 0, change = false, rpm = 0, feedLimit = 0;
 var x = null, y = null, z = null;
+var unit = 1, digits = 3, step = 0.001;
 
 function refuse(reason) {
   if (!stopped) message("SYIL X7 LNC M6800" + (op ? " operation " + op : "") + ": " + reason);
@@ -40,24 +49,36 @@ function number(v) {
     refuse("invalid numeric word");
     return "";
   }
-  return v.toFixed(3).replace(/^-0\.000$/, "0.000");
+  return (v / unit).toFixed(digits).replace(/^-0(\.0+)$/, "0$1");
 }
+// Keep state and engine limits in mm. Compare positions as written.
+function rounded(v) { return Number(number(v)) * unit; }
 function onOpen() {
   var id = machine.controllerIdentity;
   if (machine.model !== "SYIL X7" || !id || id.model !== "LNC M6800")
     return refuse("requires SYIL X7 and controller.identity.model LNC M6800");
   if (!id.nc_software || postOptions.verifiedM6800Software !== id.nc_software)
     return refuse("verify this installation and its NC software before posting");
-  if (machine.kind !== "mill" || machine.spindles > 1 || machine.rotaries.length ||
-      machine.linearAxes.slice().sort().join("") !== "XYZ")
-    return refuse("requires a single-spindle XYZ mill without rotaries");
+  if (machine.kind !== "mill" || machine.spindles > 1 || machine.linearAxes.slice().sort().join("") !== "XYZ")
+    return refuse("requires a single-spindle XYZ mill");
+  if (machine.rotaries.length) {
+    var a = machine.rotaries[0], d = a.direction || [], t = a.travel || [];
+    if (postOptions.verifiedParkedA !== true || machine.rotaries.length !== 1 ||
+        a.name !== "A" || d.length !== 3 || !positive(d[0]) || d[1] !== 0 || d[2] !== 0 ||
+        a.turnsPart !== true || a.zeroOffset || a.parent || machine.rtcp ||
+        !finite(t[0]) || !finite(t[1]) || t[0] > 0 || t[1] < 0)
+      return refuse("only a verified part-turning A about +X locked at zero is supported");
+  }
   // PDF p. 22: unit conversion resets coordinates and compensation. No unit switch.
-  if (machine.units !== "mm" || (postOptions.Units && postOptions.Units !== "mm"))
-    return refuse("requires metric machine and document units");
+  var units = postOptions.Units || "mm";
+  if (machine.units !== units)
+    return refuse("metric and inch modes differ: match the document, machine and control units");
+  if (units === "inch") { unit = 25.4; digits = 4; step = unit / 10000; }
   if (machine.toolChangeMode !== "changer" || machine.toolChangeCall || !positive(machine.toolNumberMax))
     return refuse("requires a T/M06 changer and tooling.max_tool_number");
-  if (!finite(machine.safeRetractZ) || Number(number(machine.safeRetractZ)) !== machine.safeRetractZ)
-    return refuse("state a machine safe_retract Z representable in whole microns");
+  if (postOptions.verifiedReferenceZ !== true &&
+      (!finite(machine.safeRetractZ) || Math.abs(rounded(machine.safeRetractZ) - machine.safeRetractZ) > 1e-9))
+    return refuse("state a machine safe_retract Z representable in the output unit");
   if (!positive(machine.spindleMax)) return refuse("missing spindle maximum");
   if (machine.spindleRanges.length) return refuse("manual spindle range changes are unsupported");
   var f = machine.linearFeeds;
@@ -73,6 +94,7 @@ function onOpen() {
 function onParameter(name, value) {
   if (active) return refuse("parameter change within a section: " + name);
   if (name === "OperationName") op = String(value);
+  if (name === "SectionMode" && value !== "3-axis") return refuse("indexed and simultaneous operations are unsupported");
   if (name === "ToolKind" && /probe/i.test(String(value))) return refuse("probe tools cannot start the spindle");
   if (name === "WorkOffset") offset = value;
   if (name === "OriginX") ox = value;
@@ -122,7 +144,13 @@ function retract() {
   // of the preceding feed. It requires G90 and cancels G43 (also p. 44).
   block("M05");
   block("M09");
-  block("G90 G53 Z" + number(machine.safeRetractZ));
+  if (postOptions.verifiedReferenceZ === true) {
+    // PDF pp. 24, 44: incremental zero has no intermediate travel.
+    block("G91 G28 Z" + number(0));
+    block("G90");
+  } else {
+    block("G90 G53 Z" + number(machine.safeRetractZ));
+  }
   seated = false;
 }
 function onSection() {
@@ -136,7 +164,7 @@ function onSection() {
     return refuse("invalid spindle rpm or outside machine limits");
   if (!/^G5[4-9]$/.test(offset) || !finite(ox) || !finite(oy) || !finite(oz))
     return refuse("requires G54..G59 and a valid origin");
-  if (!finite(clear) || !finite(stock) || Number(number(clear - oz)) <= Number(number(stock - oz)))
+  if (!finite(clear) || !finite(stock) || rounded(clear - oz) <= rounded(stock - oz))
     return refuse("ClearancePlane must be above StockZTop");
   // Table 33: M07 is air blast. Never translate mist to that word.
   if (coolant !== "off" && (coolant !== "flood" || !floodAvailable()))
@@ -146,14 +174,14 @@ function onSection() {
   block(offset);
   block("S" + speed + (reverse ? " M04" : " M03"));
   if (coolant === "flood") block("M08");
-  z = Number(number(clear - oz));
+  z = rounded(clear - oz);
   block("G00 G43 H" + tool + " Z" + number(z));
   active = posted = true;
   change = false;
 }
 function onSectionEnd() {
   if (!active || !seated) return refuse("section has no positioned tool");
-  if (z <= Number(number(stock - oz))) return refuse("exit above stock before stopping the spindle");
+  if (z <= rounded(stock - oz)) return refuse("exit above stock before stopping the spindle");
   retract();
   active = false;
   clear = stock = null;
@@ -172,7 +200,9 @@ function onClose() {
 
 function motion(p) {
   if (stopped) return false;
-  if (p.A != null || p.B != null || p.C != null) return refuse("rotary motion is unsupported");
+  if ((p.A != null || p.B != null || p.C != null) &&
+      (!machine.rotaries.length || p.A !== 0 || (p.B != null && p.B !== 0) || (p.C != null && p.C !== 0)))
+    return refuse("rotary motion is unsupported");
   if (!finite(p.X) || !finite(p.Y) || !finite(p.Z)) return refuse("invalid XYZ endpoint");
   if (!active) onSection(); // legacy stream without SECTION
   return !stopped;
@@ -180,13 +210,13 @@ function motion(p) {
 function onRapid() {
   var p = properties;
   if (!motion(p)) return;
-  var nx = Number(number(p.X - ox)), ny = Number(number(p.Y - oy)), nz = Number(number(p.Z - oz));
+  var nx = rounded(p.X - ox), ny = rounded(p.Y - oy), nz = rounded(p.Z - oz);
   var lateral = !seated || x !== nx || y !== ny;
-  if (!seated && nz <= Number(number(stock - oz))) return refuse("first rapid must end above stock");
+  if (!seated && nz <= rounded(stock - oz)) return refuse("first rapid must end above stock");
   // Position the first point from clearance. Never replace a later
   // verified diagonal in XYZ with a different, unverified path.
   if (seated && lateral && nz !== z) return refuse("split mixed XY/Z rapid in the toolpath");
-  if (lateral && z < Number(number(clear - oz))) return refuse("XY rapid below clearance");
+  if (lateral && z < rounded(clear - oz)) return refuse("XY rapid below clearance");
   if (lateral) block("G00 X" + number(nx) + " Y" + number(ny));
   if (nz !== z) block("G00 Z" + number(nz));
   x = nx; y = ny; z = nz;
@@ -196,14 +226,14 @@ function cutting(p) {
   if (!motion(p)) return false;
   if (!seated) return refuse("first move must position by rapid");
   var f = p.FeedRate;
-  if (!positive(f) || f > feedLimit || !positive(Number(number(f))) || Number(number(f)) > feedLimit)
+  if (!positive(f) || f > feedLimit || !positive(rounded(f)) || rounded(f) > feedLimit)
     return refuse("feed missing or outside the machine limit");
   return true;
 }
 function onLinear() {
   var p = properties;
   if (!cutting(p)) return;
-  x = Number(number(p.X - ox)); y = Number(number(p.Y - oy)); z = Number(number(p.Z - oz));
+  x = rounded(p.X - ox); y = rounded(p.Y - oy); z = rounded(p.Z - oz);
   block("G01 X" + number(x) + " Y" + number(y) + " Z" + number(z) + " F" + number(p.FeedRate));
 }
 
@@ -213,15 +243,15 @@ function arcWord(axis, v) {
   return axis + number(v - (axis === "X" ? ox : axis === "Y" ? oy : oz));
 }
 function arc(g, nx, ny, cx, cy, feed) {
-  var i = Math.round((cx - x) * 1000), j = Math.round((cy - y) * 1000);
-  var u = Math.round((cx - nx) * 1000), v = Math.round((cy - ny) * 1000);
+  var i = Math.round((cx - x) / step), j = Math.round((cy - y) / step);
+  var u = Math.round((cx - nx) / step), v = Math.round((cy - ny) / step);
   var start = i * i + j * j, end = u * u + v * v;
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || !start || !end || (x === nx && y === ny))
     return refuse("degenerate arc after rounding");
   if (start !== end && (!positive(machine.arcTolerance) ||
-      Math.abs(Math.sqrt(start) - Math.sqrt(end)) > machine.arcTolerance * 1000))
+      Math.abs(Math.sqrt(start) - Math.sqrt(end)) > machine.arcTolerance / step))
     return refuse("unequal arc radii require a sufficient controller.arc_tolerance (parameter 50048)");
-  block(g + " X" + number(nx) + " Y" + number(ny) + " I" + number(i / 1000) + " J" + number(j / 1000) + " F" + number(feed));
+  block(g + " X" + number(nx) + " Y" + number(ny) + " I" + number(i * step) + " J" + number(j * step) + " F" + number(feed));
   x = nx; y = ny;
 }
 function onCircular() {
@@ -233,10 +263,10 @@ function onCircular() {
   if (fate === "linear") return onLinear();
   if (fate === "none") return;
   var g = p.CircularDirection === "CW" ? "G02" : "G03";
-  var cx = x + Number(number(p.IJKIncrement.I - p.StartX));
-  var cy = y + Number(number(p.IJKIncrement.J - p.StartY));
-  var nx = Number(number(p.X - ox)), ny = Number(number(p.Y - oy));
+  var cx = x + rounded(p.IJKIncrement.I - p.StartX);
+  var cy = y + rounded(p.IJKIncrement.J - p.StartY);
+  var nx = rounded(p.X - ox), ny = rounded(p.Y - oy);
   if (nx === x && ny === y)
-    arc(g, Number(number(2 * cx - x)), Number(number(2 * cy - y)), cx, cy, p.FeedRate);
+    arc(g, rounded(2 * cx - x), rounded(2 * cy - y), cx, cy, p.FeedRate);
   if (!stopped) arc(g, nx, ny, cx, cy, p.FeedRate);
 }

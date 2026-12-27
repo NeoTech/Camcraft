@@ -192,6 +192,60 @@ fn installation_and_units_must_match() {
 }
 
 #[test]
+fn native_inches_parked_a_and_reference_retract_are_explicit() {
+    let path = "; HSMW-CNC v1
+PARAM OperationName UnitTest
+PARAM WorkOffset 1
+PARAM StockZTop 6.350000
+PARAM ClearancePlane 25.400000
+PARAM SpindleSpeed 2100.000000
+TOOL 12 Endmill
+SECTION
+Rapid X 12700 Y 0 Z 25400 A 0 B 0 C 0
+Feed X 12700 Y 0 Z 12700 F 254000
+Arc CCW X 0 Y 12700 Z 12700 F 508000 I 0 J 0
+Rapid X 0 Y 12700 Z 25400
+ENDSECTION
+";
+    let mut m = machine();
+    m["units"] = json!("inch");
+    m["rtcp"] = json!(false);
+    m["safeRetractZ"] = json!(-2.54);
+    m["tooling"]["max_tool_number"] = json!(12);
+    m["kinematics"]["static"]["rotaries"] = json!([{
+        "letter":"A", "direction":[1,0,0], "travel":[-180,180], "turnsPart":true
+    }]);
+    let mut opts = options();
+    opts["Units"] = json!("inch");
+    refused(&m, path, &opts, "locked at zero");
+    opts["verifiedParkedA"] = json!(true);
+    let out = engine::run_with(SCRIPT, &m, path, &opts).unwrap().program;
+    assert!(out.contains("G90 G53 Z-0.1000"));
+    assert!(out.contains("T12 M06"));
+    assert!(out.contains("G00 G43 H12 Z1.0000"));
+    assert!(out.contains("G01 X0.5000 Y0.0000 Z0.5000 F10.0000"));
+    assert!(out.contains("G03 X0.0000 Y0.5000 I-0.5000 J0.0000 F20.0000"));
+    assert!(!out.contains(['A', 'B', 'C']));
+    for word in ["G20", "G21", "M07", "M10", "M11"] {
+        assert!(!out.split_whitespace().any(|s| s == word));
+    }
+    refused(&m, &path.replace("TOOL 12", "TOOL 13"), &opts, "tool");
+    refused(&m, &path.replace("A 0", "A 90"), &opts, "rotary motion");
+    refused(&m, &path.replace("B 0", "B 1"), &opts, "rotary motion");
+    m["safeRetractZ"] = Value::Null;
+    refused(&m, path, &opts, "safe_retract");
+    opts["verifiedReferenceZ"] = json!(true);
+    let home = engine::run_with(SCRIPT, &m, path, &opts)
+        .unwrap()
+        .program
+        .replace("\r\n", "\n");
+    assert_eq!(home.matches("G91 G28 Z0.0000\nG90\n").count(), 2);
+    assert!(!home.contains("G53"));
+    m["kinematics"]["static"]["rotaries"][0]["direction"] = json!([0, 1, 0]);
+    refused(&m, path, &opts, "locked at zero");
+}
+
+#[test]
 fn rounded_arcs_use_the_configured_radius_limit_and_written_incremental_centre() {
     let recorded = include_str!("../recorded/streams/arcs.cnc");
     refused(&machine(), recorded, &options(), "planar XY");
