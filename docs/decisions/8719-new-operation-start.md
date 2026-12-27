@@ -22,6 +22,16 @@
 - The ribbon's New picks the newest tool for which the part offers the kind its
   geometry.
 
+- A document that holds an operation which waits for its picks must save and open.
+  The file check that refuses an empty geometry selection lets an empty selection
+  through only for the kinds that wait (Contour, Pocket, Adaptive, Offset, Slot,
+  Circular); generation refuses such an operation by name ("no geometry is picked
+  yet"). Every other empty or half-named selection stays a corrupt file. This is
+  the one place where a stored-file check is loosened; the refusal moves to
+  generation, so no path is made from an empty selection.
+- The pins of the Face depth (`face_default`, `face_air`, the V2 Face parity cases)
+  follow the owner's rule instead of 0.5 mm.
+
 **Why.** The owner's trials of 22 and 23 Dec: a new operation that cuts the
 stock outline, or air, is a cut that nobody asked for. The depth values are the
 owner's answer of 23 Dec (3) and the provisional O11.
