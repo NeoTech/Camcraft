@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use crate::file_change::alone;
 use crate::machine::store::{write_atomic, write_atomic_new};
 use crate::post::{dialect, engine, js::{limits::LISTING_STEPS, Script}, options};
 use camcraft_post::data_scan::FolderScan;
@@ -203,18 +204,39 @@ pub fn save(dir: &Path, file: &str, source: &str, overwrite: bool) -> Result<(Pa
     let path = file_in(dir, file)?;
     crate::data_dir::check_written_size(&path, source.len(), crate::data_dir::MAX_BYTES).map_err(|e| e.to_string())?;
     engine::run(source, &Value::Null, "").map_err(|e| format!("post script does not run, not saved: {}", e.shown()))?;
-    if overwrite {
-        let existed = path.exists();
-        write_atomic(&path, source).map_err(|e| e.to_string())?;
-        return Ok((path, existed));
-    }
-    write_atomic_new(&path, source).map_err(|e| match e.kind() {
-        std::io::ErrorKind::AlreadyExists => {
-            format!("{} already exists - pass \"overwrite\": true to replace it", path.display())
+    alone(&path, |why| why, || {
+        if overwrite {
+            let existed = path.exists();
+            write_atomic(&path, source).map_err(|e| e.to_string())?;
+            return Ok((path.clone(), existed));
         }
-        _ => format!("{}: {e}", path.display()),
-    })?;
-    Ok((path, false))
+        write_atomic_new(&path, source).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => {
+                format!("{} already exists - pass \"overwrite\": true to replace it", path.display())
+            }
+            _ => format!("{}: {e}", path.display()),
+        })?;
+        Ok((path.clone(), false))
+    })
+}
+
+/// Delete the user's script `path` as it was shown (`seen` is its text). Only
+/// a `.cps` directly inside the user posts folder `dir` is the user's to delete
+/// here: a shipped script or a file elsewhere on the disk is refused by name. A
+/// script that changed since it was shown is kept, and the user is asked to
+/// refresh.
+pub fn remove(dir: &Path, path: &Path, seen: &str) -> Result<(), String> {
+    let cps = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("cps"));
+    if path.parent() != Some(dir) || !cps {
+        return Err(format!("{} is not a post script in {}", path.display(), dir.display()));
+    }
+    alone(path, |why| why, || {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("Cannot read {}. Press Refresh. {e}", path.display()))?;
+        if text != seen {
+            return Err(format!("{} has changed. Press Refresh to read the post again.", path.display()));
+        }
+        std::fs::remove_file(path).map_err(|e| e.to_string())
+    })
 }
 
 // #6571: the post library's list, built from the same rows as `list_posts`.
@@ -350,5 +372,24 @@ mod tests {
             assert_eq!(e.serves.as_ref().map(Vec::len), row["serves"].as_array().map(Vec::len), "{}", e.name);
             assert_eq!(e.serves_kind(Kind::Mill, crate::posting::post_serves), Some(crate::posting::post_serves(&e.id, Kind::Mill)));
         }
+    }
+
+    /// Only a script that is still as it was shown is removed; a file outside
+    /// the posts folder is refused by name.
+    #[test]
+    fn a_post_is_removed_only_as_it_was_shown() {
+        let dir = std::env::temp_dir().join(format!("camcraft_post_remove_{}", std::process::id()));
+        let below = dir.join("below");
+        std::fs::create_dir_all(&below).expect("folder");
+        let (mine, other, deep) = (dir.join("a.cps"), dir.join("a.nc"), below.join("b.cps"));
+        for f in [&mine, &other, &deep] {
+            std::fs::write(f, "x").expect("write");
+        }
+        assert!(remove(&dir, &other, "x").is_err_and(|why| why.contains("a.nc")) && remove(&dir, &deep, "x").is_err());
+        std::fs::write(&mine, "changed in another window").expect("write");
+        assert!(remove(&dir, &mine, "x").is_err_and(|why| why.contains("Refresh")) && mine.exists(), "a changed script stays");
+        assert!(remove(&dir, &mine, "changed in another window").is_ok() && !mine.exists() && other.exists() && deep.exists());
+        assert!(remove(&dir, &mine, "x").is_err(), "a file that is gone is said");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
