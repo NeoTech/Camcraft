@@ -275,6 +275,8 @@ pub(crate) fn show_with_menus(
                 status: state.filter(|_| own.is_none()).and_then(|s| status_of(s.tone)),
                 secondary: match (own, state) {
                     (Some((s, _)), _) => word_that_fits(list.ui(), row, s, room - 12.0),
+                    // A program row has no eye: its word stands on the row, beside the mark.
+                    (None, Some(s)) if matches!(leaf, Leaf::Program(_)) => s.word,
                     (None, Some(_)) => "",
                     (None, None) => &row.suffix,
                 },

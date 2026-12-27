@@ -4731,7 +4731,7 @@ fn a_successful_post_opens_the_viewer_and_new_document_retires_it() {
         let st = &harness.state().state;
         assert!(st.status.starts_with("posted"), "skim post: {}", st.status);
         let v = st.post_view.as_ref().expect("a successful post carries the viewer");
-        assert!(v.open, "the post opens the window");
+        assert!(!v.open && st.ui_target == UiTarget::Program, "flow slice 28: the post shows the program row's page");
         assert_eq!(
             v.program.lines().count(),
             v.line_pos.len(),
