@@ -58,13 +58,16 @@ pub fn thread_exit_note(p: &ThreadParams, unit: Unit) -> Option<String> {
 
 /// The note of a thread with a stated Bottom whose helix starts above the
 /// exit of a through hole (#9206): how much of the hole has no thread, and
-/// the Bottom height that threads it to the exit. `None` for a boss, for
-/// blind holes (empty `exits`), or when `bottom` is low enough to reach
-/// every through exit.
+/// the Bottom height that threads it to the exit. When `has_blind` is true
+/// (a mixed operation holding both through and blind holes, #9307), the
+/// "Lower the Bottom" advice is omitted because lowering Bottom would cut
+/// past the blind floor. `None` for a boss, for blind holes (empty
+/// `exits`), or when `bottom` is low enough to reach every through exit.
 #[must_use]
 pub fn thread_bottom_exit_note(
     p: &ThreadParams,
     exits: impl IntoIterator<Item = f64>,
+    has_blind: bool,
     bottom: f64,
     unit: Unit,
 ) -> Option<String> {
@@ -84,7 +87,6 @@ pub fn thread_bottom_exit_note(
     if bare <= LEAST_SAID + 1e-9 {
         return None;
     }
-    let needed = lo - climb;
     let len = |v: f64| format!("{} {}", units::len(v, unit, 3), unit.suffix());
     let scope = if hi - lo > 1e-9 {
         format!("up to the last {} of a through hole", len(bare))
@@ -96,13 +98,21 @@ pub fn thread_bottom_exit_note(
     } else {
         "clear Bottom".to_owned()
     };
+    let advice = if has_blind {
+        format!("Put the blind holes in an operation of their own, or {clear} to thread the holes to their exit ({AT_TIP})")
+    } else {
+        let needed = lo - climb;
+        format!(
+            "Lower the Bottom to Z{} or below (at least {} past the exit) or {clear} to thread the holes to their exit ({AT_TIP})",
+            units::len(needed, unit, 3),
+            len(climb),
+        )
+    };
     Some(format!(
         "{scope} has no thread: the lead-in arc of a {} lead climbs {} before the thread starts, and the stated Bottom stops at \
-         Z{}. Lower the Bottom to Z{} or below (at least {} past the exit) or {clear} to thread the holes to their exit ({AT_TIP})",
+         Z{}. {advice}",
         len(p.lead()),
         len(climb),
         units::len(bottom, unit, 3),
-        units::len(needed, unit, 3),
-        len(climb),
     ))
 }
