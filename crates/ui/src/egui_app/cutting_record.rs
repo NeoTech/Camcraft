@@ -60,10 +60,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_tool_without_a_table_says_so() {
+    fn a_tool_without_a_row_for_the_material_says_so() {
         let tool = camcraft_app::tools::catalog().into_iter().next().expect("catalog tool").1;
         let mut bare = tool;
         bare.cutting.clear();
-        assert_eq!(record_words(&bare, Some(WorkMaterial::MildSteel)), NO_RECORD);
+        assert_eq!(record_words(&bare, Some(WorkMaterial::MildSteel)), "Unknown (no row for Mild steel)");
     }
 }

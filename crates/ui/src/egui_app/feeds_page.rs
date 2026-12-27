@@ -184,9 +184,10 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 ok = ok.on_disabled_hover_text(w);
             }
             if ok.clicked() {
-                if s.turning.is_some() {
+                if s.turning.is_some() || s.hole.is_some() {
                     // A turning suggestion's Vc and feed per rev are the tool's
-                    // G96 words: they stay main's (#891, #5172).
+                    // G96 words, and a hole cycle posts a feed that the chip law
+                    // of the page sets: both stay main's (#891, #897, #5172).
                     state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
                 } else {
                     // This operation's own (owner's rule, 22 Dec): the draft.
@@ -196,7 +197,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                     state.op_ui.speed_by_user(Some(s.rpm));
                 }
             }
-            if s.turning.is_none() && !dirty {
+            if s.turning.is_none() && s.hole.is_none() && !dirty {
                 let others = super::suggestion_own::others_on(state, name, &tool_name);
                 let moves = match others {
                     0 => "no other operation runs it".to_owned(),
