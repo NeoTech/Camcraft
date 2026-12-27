@@ -263,6 +263,7 @@ fn stamp_full(
     super::stamp_9374::write(params, &mut h); // #9374: a ramp to depth after another entry starts over the top
     super::stamp_9133::write(params, &mut h); // #9133: the bore side of a Contour under stock that only `stock_top` states
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
+    super::stamp_9382::write(params, &mut h); // #9382: the rapid to a Ramp level transition of that ladder
     super::stamp_6594::write(world, src, params, &mut h); // #6594: exact edge loops
     super::stamp_8105::write_picks(src, params, &mut h); // #8105: the finish clip keeps arcs
     super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes
