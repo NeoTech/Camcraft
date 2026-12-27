@@ -187,6 +187,9 @@ impl Named {
             let then = if self.wide { format!("; then {}", if part { PART_OUT } else { WIDE_OUT }) } else { String::new() };
             return (Cow::Owned(steps + &then), STEPDOWN_FIELD);
         }
+        if let Some(d) = depth.filter(|_| self.wide) {
+            return (super::shank_out::words(d, part, self.holder_from.is_none_or(|from| d <= from), u).into(), TOOL_FIELD);
+        }
         let words = if self.wide {
             if part { PART_OUT } else { WIDE_OUT }
         } else if self.holder_from.zip(depth).is_some_and(|(from, d)| d > from) {
