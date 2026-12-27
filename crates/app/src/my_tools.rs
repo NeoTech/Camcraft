@@ -66,9 +66,19 @@ pub fn load(path: &Path) -> Result<Vec<LibraryTool>, String> {
 }
 
 fn load_within(path: &Path, max_bytes: u64) -> Result<Vec<LibraryTool>, String> {
+    read(path, false, max_bytes).map(|(tools, _)| tools)
+}
+
+/// Show each readable tool even if another row is broken. Never use this
+/// partial list for edits. Those reload the entire library strictly.
+pub fn browse(path: &Path) -> Result<(Vec<LibraryTool>, Option<String>), String> {
+    read(path, true, MAX_LIBRARY_BYTES)
+}
+
+fn read(path: &Path, recover: bool, max_bytes: u64) -> Result<(Vec<LibraryTool>, Option<String>), String> {
     match read_bounded_text(path, max_bytes) {
-        Ok(text) => parse_tool_library(&text).map_err(|e| format!("{}: {e}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Ok(text) => crate::tool_library::read::read(&text, recover).map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Vec::new(), None)),
         Err(e) => Err(e.to_string()),
     }
 }
