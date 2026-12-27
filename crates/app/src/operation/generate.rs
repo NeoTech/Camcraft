@@ -4064,7 +4064,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 };
                 if thread_round { super::thread_rims::major_rims_in_gen(region, holes, plan.depth(), insert, &thread_walls, yaw_ctx.as_ref().map(|(yw, _)| *yw))? } else { region }
             };
-            let mut path = machining2d::thread_mill(&plan)?;
+            let mut path = if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New { v2::thread::plan_job(&plan, frame.is_some(), planner.sketch, planner.boundary, avoid_spec.as_ref().is_some_and(|s| !s.is_empty()))? } else { machining2d::thread_mill(&plan)? };
             // #9142, #9206: exit without thread under a short break-through or a stated Bottom.
             path.notes.extend(hl.bottom.map_or_else(
                 || machining2d::thread_exit_note(&plan, unit),

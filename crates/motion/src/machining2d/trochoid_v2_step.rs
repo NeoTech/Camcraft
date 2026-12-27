@@ -4,6 +4,8 @@
 //! refusal names the least angle that was read.
 //! Provenance: our own; `docs/decisions/4897-v2-trochoidal-slot.md`.
 
+use camcraft_pathkernel::hairpin::HAIRPIN_NO_ROOM;
+
 use super::check::{self, Slot};
 use super::{Found, MAX_STROKES, TrochoidParams, geometry, level, refuse};
 use crate::cl::Toolpath;
@@ -23,6 +25,7 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
     // The least angle over the limit with its text, and the refusal of the
     // first step that has no path.
     let (mut least, mut no_path): (Option<(f64, String)>, Option<GenError>) = (None, None);
+    let mut last = step;
     let strokes = |step: f64| (slot.len + 2.0 * slot.h) / step;
     for _ in 0..STEP_TRIES {
         crate::cancel::check_inner()?;
@@ -30,6 +33,7 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
         if step < p.step && strokes(step) > MAX_STROKES {
             break;
         }
+        last = step;
         match level(slot, p, z, top, step) {
             Ok((path, strokes)) => {
                 // Past the least angle so far the rest of the path says nothing.
@@ -49,6 +53,14 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
             Err(e) => no_path = no_path.or(Some(e)),
         }
         step *= STEP_SHRINK;
+    }
+    // The kernel calls the passage too narrow, but it judges one step only: the
+    // same slot can have a path at a different one.
+    if least.is_none() && no_path.as_ref().is_some_and(|e| e.to_string().contains(HAIRPIN_NO_ROOM)) {
+        return Err(refuse(&format!(
+            "is refused: no path was found at Z{z:.3} at the forward steps that were tried, {:.3} mm down to {last:.3} mm: the first one has no turn-back; a different step can have a path: type it, or use the old planner",
+            p.step
+        )));
     }
     // `step` is the next one, that was not tried: say so where it has a path.
     let hint = if strokes(step) > MAX_STROKES { "" } else { "; a smaller forward step may hold it, try one" };
@@ -72,3 +84,7 @@ pub(super) fn proved(slot: &Slot, wall: &Region, p: &TrochoidParams, path: &Tool
     }
     check::load(slot, wall, path, p.max_engagement)
 }
+
+#[cfg(test)]
+#[path = "trochoid_v2_step_tests.rs"]
+mod tests;

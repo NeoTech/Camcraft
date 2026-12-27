@@ -27,7 +27,7 @@
   limit of the side contact can hold. Each later cut inside the circle of the
   helix is read too: that circle is nearly as wide as a narrow slot.
 - **The forward step is the most that the planner may use**, as on the old
-  planner. It is made 0.8 times smaller, at most 8 plans, until the angle is
+  planner. It is made 0.8 times smaller, at most 12 plans, until the angle is
   at most the engagement limit. A note names the smaller step.
 - **The smoothing radius is not used**, and a note says so. It rounds the
   move from the wall into a loop of the old planner; the strokes have no such
