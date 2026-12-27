@@ -6,7 +6,8 @@
 //! Gate map: covers app::operation (faced_plane).
 //! Lane shape: all tests here run in milliseconds.
 
-use camcraft_app::commands::{AddTool, CreateOperation, History, SetStock};
+use camcraft_app::commands::{AddTool, CreateOperation, History, ImportModel, SetStock};
+use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef, faced_plane};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -18,6 +19,7 @@ fn bench() -> (World, History) {
     history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 22.0 }, Default::default()).expect("stock"));
     let (_, tool) = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
     history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
+    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 15.0))));
     (world, history)
 }
 
@@ -41,7 +43,7 @@ fn face(cut: f64, floor_stock: f64) -> OpParams {
 }
 
 fn add_face(world: &World, history: &mut History, name: &str, cut: f64, floor_stock: f64) {
-    let op = CreateOperation::new(world, name, "EM-0600-4FL", SrcRef::Stock, face(cut, floor_stock)).expect("face");
+    let op = CreateOperation::new(world, name, "EM-0600-4FL", SrcRef::Stock, face(cut, floor_stock)).unwrap_or_else(|e| panic!("{e:?}"));
     history.execute(world, op);
 }
 
