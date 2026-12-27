@@ -1,0 +1,6 @@
+; wincnc-plasma.cps refused css_then_live: 5 warning(s), the program is never released
+warning: operation Cross mill: is C-axis live-tool work (the spindle turns as C under a radial live tool), but this post script does not declare liveTooling - use a lathe post that voices the C axis
+warning: the WinCNC plasma post writes torch commands only a plasma table reads - TESTBENCH MILL-TURN LIVE is not declared a plasma machine
+warning: operation Face CSS: states 1200 rpm - a plasma torch turns no spindle
+warning: operation Cross mill: states 3000 rpm - a plasma torch turns no spindle
+warning: operation Cross mill: a tilted move - a plasma table states no rotary axis

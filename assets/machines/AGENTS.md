@@ -158,8 +158,10 @@ unstated capability into existence.
   (`MachineCheck.notes`). The torch is Tool 1 (`tooling.number_of_tools:
   1`); its KERF is the torch tool's diameter, not a machine number
   (docs/decisions/669-plasma-kind.md). A plasma table states no
-  `safe_retract` (its post retracts with G30). `tormach-1300pl.mch` is
-  the shipped one.
+  `safe_retract` (no plasma post reads one: the Tormach post retracts
+  with G30, and the WinCNC post writes no Z). `tormach-1300pl.mch` and
+  `shopsabre-sidekick-10.mch` (#9537, drafted: the catalog states no Z
+  travel, so the file states none) are the shipped ones.
 - `kinematics.default.units`: `"length": "mm"` (or `"inch"`/`"inches"`
   — the factor multiplies EVERY distance and distance-per-minute at
   load; the checker stays mm-only), `"angle": "degrees"`.

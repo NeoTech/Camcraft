@@ -28,7 +28,7 @@ const CANNED: [&str; 8] = ["fanuc", "haas", "mazak", "doosan-dnm", "sinumerik", 
 /// Posts that write the expanded chain for a ream.
 const EXPANDED: [&str; 3] = ["heidenhain", "tinyg", "carvera"];
 /// Posts that write no drilling at all.
-const REFUSING: [&str; 3] = ["sinker-iso", "wire-iso", "tormach-plasma"];
+const REFUSING: [&str; 4] = ["sinker-iso", "wire-iso", "tormach-plasma", "wincnc-plasma"];
 /// The posts #1445 names, each with a golden.
 const GOLDEN: [&str; 6] = ["fanuc", "haas", "heidenhain", "sinumerik", "grblhal", "tormach"];
 

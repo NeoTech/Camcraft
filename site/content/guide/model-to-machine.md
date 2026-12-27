@@ -60,7 +60,7 @@ each kind allows.
 | Mill with a 4th or 5th axis | a cutter plus a rotary table or tilting head | Tormach with a microARC 4 | Yes: 3+1, 4-axis and 5-axis (see [Multi-axis](@/guide/multi-axis/_index.md)) |
 | Router | a fast spindle over a large flat table | Sienci AltMill, Tormach 24R | Yes |
 | Lathe | a fixed tool, the part spinning | Tormach 8L, 15L, 15LX | Yes: turning (see [Turning](@/guide/operations/operations-turning.md)) |
-| Plasma | an electric arc through sheet metal | Tormach 1300PL | Yes (see [Plasma](@/guide/operations/operations-plasma.md)) |
+| Plasma | an electric arc through sheet metal | Tormach 1300PL, ShopSabre SideKick 10 (drafted) | Yes (see [Plasma](@/guide/operations/operations-plasma.md)) |
 | Waterjet | a high-pressure water and abrasive jet | Waterjet machine files you write | The Waterjet Profile operation and the `waterjet-iso.cps` post. No waterjet machine file ships. See [Waterjet](@/guide/operations/operations-waterjet.md). |
 | Wire EDM | sparks from a thin wire, the part in water | Sodick ALC400G, Sodick AQ600L (LN2W), Agie Classic Cut 2S | Yes: Wire Contour. The wire posts are listed under [Posting](@/guide/check-and-post/posting.md#post-processors). See [EDM](@/guide/operations/operations-edm.md). |
 | Sinker EDM | sparks from a shaped electrode | Any sinker with ISO-style words | A generic `sinker-edm.mch` template and the `sinker-iso.cps` post. You fill in its EDM codes. |
@@ -199,6 +199,7 @@ starting point: check its travel, tools and clearance against your machine.
 |---|---|---|---|---|
 | Tormach 770MX with microARC 4 | PathPilot | `tormach-770mx-microarc4.mch` | `tormach.cps` | Ships |
 | Tormach 1300PL plasma | PathPilot | `tormach-1300pl.mch` | `tormach-plasma.cps` | Ships |
+| ShopSabre SideKick 10 plasma | WinCNC | `shopsabre-sidekick-10.mch` | `wincnc-plasma.cps` | Drafted, not verified on a control. State the torch commands of your table. Read `docs/user-guide/shopsabre-sidekick-10-first-test.md` before the first cut. |
 | Sienci AltMill 2x4, 4x4 and 4x8 | grblHAL | `sienci-altmill-4x4.mch` and the other two sizes | `grblhal.cps` | Ships |
 | Haas mills | Haas | `haas-vf2.mch` and others | `haas.cps` | Ships |
 | Mill with a Heidenhain control | Heidenhain TNC (DIN/ISO) | None dedicated | `heidenhain.cps` | Ships |

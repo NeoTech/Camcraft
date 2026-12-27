@@ -410,7 +410,10 @@ torch span around its records (an `ON` ahead of a G41/G42 engage, an
 spellings - so a `.cl` plasma golden posts as it stands. The plasma
 post (`assets/posts/tormach-plasma.cps`, `posting::PLASMA_POSTS`)
 voices them in PathPilot's words (`M200`, `M207`/`M208`/`M209`,
-`G15`/`G16`, `M205`, `G30`; UM10720 §6-7).
+`G15`/`G16`, `M205`, `G30`; UM10720 §6-7). The WinCNC plasma post
+(`assets/posts/wincnc-plasma.cps`, #9537) voices the torch spans in the
+commands that the user states in its options, and refuses the THC and
+mark records.
 
 ## Waterjet records (#1882)
 

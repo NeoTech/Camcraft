@@ -79,8 +79,9 @@ pub const LATHE_POSTS: &[&str] = &[
 /// The registry entries that speak PLASMA (#669): the torch words, no
 /// spindle and no Z depth. #671 ships the PathPilot plasma post for the
 /// Tormach 1300PL; it serves plasma tables only, and no cutting post
-/// serves one (a torch has no spindle for their S/M3).
-pub const PLASMA_POSTS: &[&str] = &["Tormach PathPilot Plasma"];
+/// serves one (a torch has no spindle for their S/M3). #9537 adds the
+/// WinCNC plasma post (drafted). The first entry is the default.
+pub const PLASMA_POSTS: &[&str] = &["Tormach PathPilot Plasma", "WinCNC Plasma"];
 
 /// The registry entries that speak WIRE EDM (#533): RS-274 motion with
 /// the control's own codes from the machine file, and (#617) the Sodick
