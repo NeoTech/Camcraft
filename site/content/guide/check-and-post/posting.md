@@ -56,6 +56,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Brother HS Wire EDM | `brother-hs-wire.cps` | Brother HS series (written for the HS-70A), vertical 2-axis work; not verified on a control | `brother-hs70a.mch` (its default post); enter the travels and replace the example conditions |
 | Sinker EDM (ISO) | `sinker-iso.cps` | Generic ISO-style sinker; EDM words from machine codes | `sinker-edm.mch` template; fill its EDM code templates |
 | Load by file | `waterjet-iso.cps` | Generic ISO abrasive waterjet | None dedicated; not a built-in picker entry, and CamCraft refuses waterjet posting |
+| Load by file | `lnc-m6800.cps` | SYIL X7 with LNC M6800, metric XYZ milling (drafted) | Requires a verified installation file |
 
 The generic `tilthead.mch` and `millturn.mch` templates do not name a
 control-specific post. The `ooznest-workbee-1000x1500.mch` file describes
@@ -63,6 +64,36 @@ an Estlcam machine, but CamCraft supplies no Estlcam post. A machine file
 alone does not establish that a compatible post exists.
 
 A post is a `.cps` script, so you can load your own with **Load post (.cps)**.
+
+**SYIL X7 with LNC M6800 (drafted).** This file is for offline evaluation.
+No machine test has been reported. The post accepts linear moves and planar
+XY arcs, with the tool centre path calculated in CAM. It refuses rotary
+motion, canned cycles, tapping, probing, controller compensation and mist.
+SYIL assigns M07 to air blast on this control. Select Off or Flood (M08).
+
+The machine file must identify the mill as `SYIL X7` and the controller as
+`LNC M6800` in `controller.identity.model`. Record the actual `nc_software`,
+XYZ feed limits, spindle limits, Z `safe_retract` in machine coordinates,
+`tooling.tool_change` (`changer`) and `tooling.max_tool_number`. The M600
+and M6800 have separate documentation. A generic VMC file cannot establish
+the settings for either machine.
+
+Before setting **Verified M6800 NC software** to the exact identifier,
+check the installed software and the machine builder's instructions. Confirm
+metric mode on the control, machine and job. The post issues no unit switch.
+Verify T with M06, the H number matching the tool, and clearance at the
+changer position and across the full XY traverse. The post stops the spindle
+and coolant, retracts Z with absolute G53, then restores G43 with the new
+section's clearance Z before moving across. Give each section an initial
+rapid above stock. Later XY rapids require clearance and a separate Z move.
+
+The references are the Advantech-LNC *Milling Machine Series Programming
+Manual* (4408230009, PDF pages 11, 22, 42–44 and 54) and the SYIL *X and T
+Series Machine Manual* (edition 2.1, table 33). The programming manual does
+not identify the installed software. Keep the post drafted until a qualified
+operator verifies the implementation on that control and submits a **Machine
+support report** covering an air cut, tool changes, return height, length
+compensation and coolant. Do not run the synthetic test fixtures on a mill.
 
 **Agie Wire EDM job:** choose **One program** and write to a new job
 directory. The job includes nominal ISO geometry, a resource manifest and
