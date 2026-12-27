@@ -122,10 +122,10 @@ fn a_setup_that_can_run_it_is_the_first_answer() {
     assert_eq!(setup::names(&state.world).len(), 2, "no new setup");
 }
 
-/// Without a turning tool the setup is made, and the place that gives it one
-/// opens, as the ribbon's own button does.
+/// Without a turning tool the setup is made, and the refusal of the command
+/// door says why the operation is not (it does not open the tools here).
 #[test]
-fn a_kind_without_a_tool_makes_the_setup_and_opens_the_tools() {
+fn a_kind_without_a_tool_makes_the_setup_and_the_door_refuses_the_operation() {
     let mut h = shell();
     pick(&mut h, OpType::Facing);
     press(&mut h, NEW_SETUP);
@@ -138,7 +138,6 @@ fn a_kind_without_a_tool_makes_the_setup_and_opens_the_tools() {
     assert_eq!(setup_mount::kind_of_setup(&state.world, Some(&made)), Kind::Lathe);
     assert!(ops_of(state, &made).is_empty());
     assert!(state.status.contains("created on") && state.status.contains("operation not created"), "{}", *state.status);
-    assert!(state.tool_library.is_some(), "the tool library is open");
 }
 
 /// Closing the window without an answer leaves no pick behind: the next
