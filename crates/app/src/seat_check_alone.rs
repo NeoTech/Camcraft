@@ -48,6 +48,9 @@ fn way(d: &FixtureDef) -> Way {
         Some(Accessory::Block { .. } | Accessory::Parallels { .. } | Accessory::RotarySubplate { .. }) => Way::Top,
         Some(Accessory::SoftJaw { .. }) if carriers::has_top(d) => Way::Top,
         Some(Accessory::SoftJaw { .. }) => Way::Never,
+        // The end of its shank carries the part, not its box, and no check of
+        // that end is here yet: it holds the part alone only when the user says so.
+        Some(Accessory::ShankHolder(_)) => Way::Never,
         Some(Accessory::StepBlock { .. }) => Way::Below,
         Some(Accessory::StrapClamp { .. }) => Way::Above,
         Some(Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_)) => Way::Any,

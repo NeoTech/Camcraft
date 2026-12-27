@@ -192,7 +192,8 @@ fn stands(d: &FixtureDef) -> bool {
                 | Accessory::FourJawChuck(_)
                 | Accessory::ColletChuck(_),
             ) => false,
-            Some(Accessory::Parallels { .. } | Accessory::Block { .. } | Accessory::StepBlock { .. } | Accessory::RotarySubplate { .. })
+            // The block of a shank holder stands on the table.
+            Some(Accessory::Parallels { .. } | Accessory::Block { .. } | Accessory::StepBlock { .. } | Accessory::RotarySubplate { .. } | Accessory::ShankHolder(_))
             | None => true,
         }
 }

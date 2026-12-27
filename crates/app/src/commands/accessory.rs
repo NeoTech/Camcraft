@@ -14,7 +14,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::accessory::{self, Accessory};
-use crate::commands::{Command, CommandError, InsertFixture, MoveFixture, SetVise, UpdateModel};
+use crate::commands::{Command, CommandError, InsertFixture, MoveFixture, SetVise, UpdateModel, shank_turn};
 use crate::fixture;
 use crate::fixture_library::FixtureEntry;
 use crate::geometry::{IDENTITY_Q, Mesh, Point3};
@@ -149,15 +149,20 @@ fn fit_under_stock(
     Ok((fitted, fit.parallels, Some(lift)))
 }
 
-/// A lathe chuck closed on the setup's round stock, and its pose.
+/// A lathe chuck closed on the setup's round stock, or a shank holder under
+/// the middle of it, and its pose.
 fn fit_on_stock(
     world: &World,
     params: &Accessory,
     setup: Option<&str>,
 ) -> Result<(Accessory, Location, Option<Lift>), CommandError> {
+    if let Accessory::ShankHolder(h) = params {
+        let at = shank_turn::seat(world, setup, h)?;
+        return Ok((params.clone(), Location { pos: at, rot: IDENTITY_Q }, None));
+    }
     if !accessory::chuck::is_chuck(params) {
         return Err(CommandError::Invalid(format!(
-            "only a lathe chuck fits on the stock, not a {}",
+            "only a lathe chuck or a shank holder fits on the stock, not a {}",
             params.label().to_lowercase()
         )));
     }

@@ -122,7 +122,7 @@ impl Library {
     /// one says for certain who can read it.
     #[must_use]
     pub fn version(&self) -> u64 {
-        let new = |e: &LibraryItem| e.fits.is_some() || matches!(e.kind, ItemKind::System(_));
+        let new = |e: &LibraryItem| e.fits.is_some() || matches!(e.kind, ItemKind::System(_) | ItemKind::Accessory(Accessory::ShankHolder(_)));
         let own = if self.fixtures.iter().any(|e| e.fits.is_some()) || self.items.iter().any(new) {
             super::VERSION_3
         } else if self.items.is_empty() {

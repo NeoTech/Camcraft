@@ -379,6 +379,17 @@ fn first_open(world: &World, ops: &crate::active_program::OpList) -> Option<Stri
     ops.iter().find(|(_, e)| operation::status_of(world, e) != OpStatus::Ok).map(|(n, _)| n.clone())
 }
 
+/// What the user does first, when the stock that `declared` takes over waits
+/// for an operation: that operation, and the sentence that says it.
+#[must_use]
+pub fn to_generate(world: &World, declared: Option<&str>) -> Option<(String, String)> {
+    let (name, from) = taken(world, declared)?;
+    setup_stock::carried_origin_stock(world, Some(&name))?;
+    let op = waits(world, &name)?;
+    let say = format!("Generate {op} first: {name} stands on the stock that {from} leaves.");
+    Some((op, say))
+}
+
 /// The operation ahead with no current toolpath that the stock of `name`
 /// waits for. The post holds that operation itself, and names it.
 #[must_use]

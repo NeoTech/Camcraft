@@ -70,6 +70,7 @@ pub mod setup;
 pub mod setup_delete;
 pub mod turn_places;
 pub mod setup_align;
+pub mod shank_turn; // workholding 42k: turn the shank in its block.
 pub mod setup_stack; // workholding 42e: a saved set-up added in one undo step.
 mod align_stock;
 pub mod setup_wcs; // #196: a setup's picked program offset.
