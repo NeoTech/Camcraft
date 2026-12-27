@@ -15,7 +15,7 @@ fn at_least(mm: f64, unit: Unit) -> String {
 /// The ways out where the path cuts `depth` mm deep. Beside the finished
 /// `part` a thin shank follows the cutter, while the holder stays over the cut
 /// (`holder_clear`); in uncut stock a wider channel helps.
-pub(super) fn words(depth: f64, part: bool, holder_clear: bool, unit: Unit) -> String {
+pub(in crate::egui_app::issues_card) fn words(depth: f64, part: bool, holder_clear: bool, unit: Unit) -> String {
     let flutes = format!("use a tool with at least {} of flutes", at_least(depth, unit));
     match (part, holder_clear) {
         (true, true) => flutes + ", or a shank not thicker than the cutter",
