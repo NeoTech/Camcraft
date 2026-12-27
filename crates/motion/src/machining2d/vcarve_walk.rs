@@ -183,8 +183,7 @@ fn refine(
 /// May the tip feed straight from `a` to `b`? Every point along the move
 /// where the cone's circle exceeds `ALLOW` must lie inside `region` and
 /// keep `outline.dist(c) >= rho - 0.75 * ALLOW`, certified across the whole
-/// interval by 1-Lipschitz bisection so no sharp corner between samples
-/// can be missed (#9261).
+/// interval by exact per-edge convexity check with no subdivision (#9261).
 pub(super) fn link_ok(outline: &Outline, region: &crate::geo2d::Region, a: &Pt, b: &Pt) -> bool {
     let (dx, dy, dr) = (b.c.x - a.c.x, b.c.y - a.c.y, b.rho - a.rho);
     let len = dx.hypot(dy);
@@ -202,8 +201,9 @@ pub(super) fn link_ok(outline: &Outline, region: &crate::geo2d::Region, a: &Pt, 
     } else if b.rho < ALLOW {
         t1 = ((ALLOW - a.rho) / dr).clamp(0.0, 1.0);
     }
+    let spare = 0.75 * ALLOW;
     let point = |t: f64| Point2::new(a.c.x + t * dx, a.c.y + t * dy);
-    let need_at = |t: f64| a.rho + t * dr - 0.75 * ALLOW;
+    let need_at = |t: f64| a.rho + t * dr - spare;
     for t in [t0, t1] {
         let c = point(t);
         if !region.contains(c) || outline.dist(c) < need_at(t) {
@@ -213,35 +213,10 @@ pub(super) fn link_ok(outline: &Outline, region: &crate::geo2d::Region, a: &Pt, 
     if len == 0.0 {
         return true;
     }
-    const MAX_SPLITS: usize = 4096;
-    const MIN_SPAN: f64 = 1e-6;
-    let lip = len + dr.abs();
-    let mut stack = vec![(t0, t1)];
-    let mut splits = 0usize;
-    while let Some((lo, hi)) = stack.pop() {
-        let tm = 0.5 * (lo + hi);
-        let c = point(tm);
-        let need = need_at(tm);
-        let d = outline.dist(c);
-        if !region.contains(c) || d < need {
-            return false;
-        }
-        let half_dt = 0.5 * (hi - lo);
-        // 1-Lipschitz bound: for every t in [lo, hi],
-        // dist(c(t)) - need(t) >= (d - need) - lip * half_dt.
-        // Because `need >= 0.25 * ALLOW > 0`, `d - need >= lip * half_dt`
-        // also implies `d > len * half_dt`, so the segment stays in `region`.
-        if d - need >= lip * half_dt {
-            continue;
-        }
-        if (hi - lo) * len <= MIN_SPAN || splits >= MAX_SPLITS {
-            return false;
-        }
-        splits += 1;
-        stack.push((lo, tm));
-        stack.push((tm, hi));
-    }
-    true
+    // Because `need(t) >= 0.25 * ALLOW > 0` everywhere on `[t0, t1]`,
+    // `outline.dist(c(t)) >= need(t)` together with `c(t0) in region`
+    // proves the whole sub-segment stays strictly inside `region`.
+    outline.link_clears(a.c, (dx, dy, len), (t0, t1), (a.rho, dr, spare))
 }
 
 #[cfg(test)]
@@ -323,5 +298,63 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn rect_region(w: f64, h: f64) -> Region {
+        let outer = Loop::new(vec![
+            Point2::new(0.0, 0.0),
+            Point2::new(w, 0.0),
+            Point2::new(w, h),
+            Point2::new(0.0, h),
+        ])
+        .expect("rect loop");
+        Region::new(vec![outer]).expect("rect region")
+    }
+
+    fn feed_xy_length(path: &crate::cl::Toolpath) -> f64 {
+        path.moves
+            .iter()
+            .filter(|m| m.kind == crate::cl::MoveKind::Feed)
+            .map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y))
+            .sum()
+    }
+
+    /// #9261: long straight walls (past the old 61.44 mm bisection budget)
+    /// must remain accepted by `link_ok` and fully fed by `v_carve`.
+    #[test]
+    fn link_ok_and_v_carve_keep_long_straight_walls() {
+        let rect = rect_region(220.0, 100.0);
+        let outline = Outline::new(&rect).expect("outline");
+        for len in [61.4, 62.0, 200.0] {
+            let a = Pt { c: Point2::new(5.0, 3.0), rho: 3.0 };
+            let b = Pt { c: Point2::new(5.0 + len, 3.0), rho: 3.0 };
+            assert!(link_ok(&outline, &rect, &a, &b), "wall move of {len} mm must pass");
+        }
+        let work_before = outline.work.get();
+        let a = Pt { c: Point2::new(5.0, 3.0), rho: 3.0 };
+        let b = Pt { c: Point2::new(205.0, 3.0), rho: 3.0 };
+        assert!(link_ok(&outline, &rect, &a, &b));
+        assert!(outline.work.get() - work_before <= 16, "single edge pass, no split storm");
+
+        let params = VCarveParams {
+            angle_deg: 90.0,
+            tool_diameter: 12.0,
+            clearance_z: 15.0,
+            retract_z: Some(12.0),
+            top_z: 10.0,
+            bottom_z: 7.0,
+            stepdown: 20.0,
+            feed: 800.0,
+            plunge_feed: 200.0,
+            flat_clear: false,
+            flat_stepover: 0.0,
+        };
+        let slot = v_carve(&rect_region(100.0, 4.0), &params).expect("slot 100x4");
+        let slot_len = feed_xy_length(&slot);
+        assert!(slot_len > 190.0, "slot 100x4 feed length {slot_len:.2} mm dropped walls");
+
+        let big = v_carve(&rect_region(200.0, 100.0), &params).expect("rect 200x100");
+        let big_len = feed_xy_length(&big);
+        assert!(big_len > 550.0, "rect 200x100 feed length {big_len:.2} mm dropped walls");
     }
 }
