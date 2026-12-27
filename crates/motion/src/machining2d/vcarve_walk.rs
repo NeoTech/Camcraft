@@ -180,23 +180,148 @@ fn refine(
     refine(outline, piece, keep, (tm, &m), b, halvings - 1, out);
 }
 
-/// May the tip feed straight from `a` to `b`? Each point between them
-/// must keep the cone's circle inside the outline with a quarter of the
-/// wall allowance to spare.
+/// May the tip feed straight from `a` to `b`? Every point along the move
+/// where the cone's circle exceeds `ALLOW` must lie inside `region` and
+/// keep `outline.dist(c) >= rho - 0.75 * ALLOW`, certified across the whole
+/// interval by 1-Lipschitz bisection so no sharp corner between samples
+/// can be missed (#9261).
 pub(super) fn link_ok(outline: &Outline, region: &crate::geo2d::Region, a: &Pt, b: &Pt) -> bool {
-    let len = (b.c.x - a.c.x).hypot(b.c.y - a.c.y);
-    if !len.is_finite() {
+    let (dx, dy, dr) = (b.c.x - a.c.x, b.c.y - a.c.y, b.rho - a.rho);
+    let len = dx.hypot(dy);
+    if !len.is_finite() || !dr.is_finite() {
         return false;
     }
-    let n = ((len / 0.25).ceil() as usize).clamp(1, 4096);
-    (0..=n + 1).all(|i| {
-        let t = i as f64 / (n + 1) as f64;
-        let rho = a.rho + t * (b.rho - a.rho);
-        // At the surface the tip cuts nothing.
-        if rho <= ALLOW {
-            return true;
+    if a.rho <= ALLOW && b.rho <= ALLOW {
+        return true;
+    }
+    // Restrict to the linear sub-interval where `rho(t) >= ALLOW`: at or
+    // under `ALLOW` the tip runs out to Top and cuts nothing.
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    if a.rho < ALLOW {
+        t0 = ((ALLOW - a.rho) / dr).clamp(0.0, 1.0);
+    } else if b.rho < ALLOW {
+        t1 = ((ALLOW - a.rho) / dr).clamp(0.0, 1.0);
+    }
+    let point = |t: f64| Point2::new(a.c.x + t * dx, a.c.y + t * dy);
+    let need_at = |t: f64| a.rho + t * dr - 0.75 * ALLOW;
+    for t in [t0, t1] {
+        let c = point(t);
+        if !region.contains(c) || outline.dist(c) < need_at(t) {
+            return false;
         }
-        let c = Point2::new(a.c.x + t * (b.c.x - a.c.x), a.c.y + t * (b.c.y - a.c.y));
-        region.contains(c) && outline.dist(c) >= rho - 0.75 * ALLOW
-    })
+    }
+    if len == 0.0 {
+        return true;
+    }
+    const MAX_SPLITS: usize = 4096;
+    const MIN_SPAN: f64 = 1e-6;
+    let lip = len + dr.abs();
+    let mut stack = vec![(t0, t1)];
+    let mut splits = 0usize;
+    while let Some((lo, hi)) = stack.pop() {
+        let tm = 0.5 * (lo + hi);
+        let c = point(tm);
+        let need = need_at(tm);
+        let d = outline.dist(c);
+        if !region.contains(c) || d < need {
+            return false;
+        }
+        let half_dt = 0.5 * (hi - lo);
+        // 1-Lipschitz bound: for every t in [lo, hi],
+        // dist(c(t)) - need(t) >= (d - need) - lip * half_dt.
+        // Because `need >= 0.25 * ALLOW > 0`, `d - need >= lip * half_dt`
+        // also implies `d > len * half_dt`, so the segment stays in `region`.
+        if d - need >= lip * half_dt {
+            continue;
+        }
+        if (hi - lo) * len <= MIN_SPAN || splits >= MAX_SPLITS {
+            return false;
+        }
+        splits += 1;
+        stack.push((lo, tm));
+        stack.push((tm, hi));
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geo2d::{Loop, Region};
+    use crate::machining2d::vcarve::{VCarveParams, v_carve};
+    use crate::machining2d::vcarve_axis::Outline;
+
+    fn issue_9261_region() -> Region {
+        let outer = Loop::new(
+            [
+                (0.9309, -1.7905), (2.3301, -1.3810), (1.9419, -0.6020), (3.1686, 0.6863),
+                (2.0037, 1.4143), (1.8094, 3.3105), (-0.3465, 2.1337), (-1.6803, 2.5670),
+                (-1.7851, 1.3106), (-2.6675, 0.5998), (-2.4925, -0.4005), (-2.5611, -1.9639),
+                (-0.8305, -1.6248), (0.0015, -2.8661),
+            ]
+            .into_iter()
+            .map(|(x, y)| Point2::new(x, y))
+            .collect(),
+        )
+        .expect("outer loop");
+        let island = Loop::new(
+            [(-0.0095, 0.3090), (0.3557, 0.1510), (-0.3205, -0.7032)]
+                .into_iter()
+                .map(|(x, y)| Point2::new(x, y))
+                .collect(),
+        )
+        .expect("island loop");
+        Region::new(vec![outer, island]).expect("region")
+    }
+
+    #[test]
+    fn link_ok_rejects_sharp_corner_crossing_and_v_carve_keeps_flank_inside() {
+        let region = issue_9261_region();
+        let outline = Outline::new(&region).expect("outline");
+        let tan_half = 10.0_f64.to_radians().tan();
+        let a = Pt { c: Point2::new(2.3301, -1.3810), rho: 0.0 };
+        let b = Pt { c: Point2::new(-0.5655, -1.1695), rho: (10.0 - 7.0693) * tan_half + ALLOW };
+        assert!(!link_ok(&outline, &region, &a, &b), "direct move past island corner must be rejected");
+        // Vertical move inside region passes.
+        let v_a = Pt { c: Point2::new(1.0, 0.0), rho: 0.05 };
+        let v_b = Pt { c: Point2::new(1.0, 0.0), rho: 0.10 };
+        assert!(link_ok(&outline, &region, &v_a, &v_b));
+
+        let params = VCarveParams {
+            angle_deg: 20.0,
+            tool_diameter: 6.0,
+            clearance_z: 15.0,
+            retract_z: Some(12.0),
+            top_z: 10.0,
+            bottom_z: 0.0,
+            stepdown: 20.0,
+            feed: 800.0,
+            plunge_feed: 200.0,
+            flat_clear: false,
+            flat_stepover: 0.0,
+        };
+        let path = v_carve(&region, &params).expect("v_carve");
+        for mv in &path.moves {
+            if mv.kind != crate::cl::MoveKind::Feed {
+                continue;
+            }
+            let len = (mv.to.x - mv.from.x).hypot(mv.to.y - mv.from.y);
+            let n = ((len / 0.005).ceil() as usize).max(1);
+            for i in 0..=n {
+                let t = i as f64 / n as f64;
+                let z = mv.from.z + t * (mv.to.z - mv.from.z);
+                if z >= params.top_z {
+                    continue;
+                }
+                let cone_r = (params.top_z - z) * tan_half;
+                let c = Point2::new(mv.from.x + t * (mv.to.x - mv.from.x), mv.from.y + t * (mv.to.y - mv.from.y));
+                let d = outline.dist(c);
+                assert!(
+                    region.contains(c) && d >= cone_r - 1e-6,
+                    "move {:?} -> {:?} at t={t:.4}: d={d:.6}, cone_r={cone_r:.6}",
+                    mv.from, mv.to
+                );
+            }
+        }
+    }
 }

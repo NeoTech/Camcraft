@@ -28,8 +28,12 @@ use super::vcarve_walk::ALLOW;
 
 /// Each cut deeper than this is found, mm: the gouge laws read no less.
 const CUT: f64 = 0.01;
-/// What each feed move of `v_carve` keeps from the outline, mm: `link_ok` lets
-/// a move use three quarters of the allowance, and no more.
+/// What each feed move of `v_carve` keeps from the outline, mm: `link_ok`
+/// certifies across the whole move that where the cone radius exceeds `ALLOW`
+/// it uses at most three quarters of the allowance (keeping `0.25 * ALLOW` =
+/// `0.0025 mm`). Where a stroke runs out to the edge (`rho <= ALLOW`) and the
+/// tip goes straight up to Top, the move keeps between `0` and `0.0025 mm` and
+/// does not cross the outline (#9261).
 const SPARE: f64 = 0.25 * ALLOW;
 /// The answer is this near to the greatest cut, mm.
 const BAND: f64 = 0.005;

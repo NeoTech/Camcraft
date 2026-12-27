@@ -10,7 +10,11 @@ such a face with no warning.
 picked area, the carve goes `d / tan(angle / 2)` under Top. It never goes under
 Bottom, or deeper than the height of the cone. This is the surface that the
 inscribed circles of the V-Carve leave. The path keeps 0.0025 mm of its wall
-allowance on each move, and only that part is taken off `d`. A face that stands above it is cut. The greatest cut is searched in the
+allowance where the cone radius exceeds `ALLOW` (certified across each whole
+link move by `vcarve_walk::link_ok` with 1-Lipschitz bisection, #9261), and
+only that part is taken off `d`. Where a stroke runs out to the edge (cone radius
+at or below `ALLOW`, tip moving straight up to Top), the move keeps between `0`
+and `0.0025 mm` without crossing the outline. A face that stands above it is cut. The greatest cut is searched in the
 facets themselves, with no grid of samples: each cut deeper than 0.01 mm is
 found, and the depth in the message is within 0.005 mm.
 
@@ -53,7 +57,10 @@ degrees cuts into those walls.
 - A part that stands over Top inside the picked area is not judged by these
   rules: the user set Top under it.
 - The 30 degrees of #9193 stay: a flatter face in the recess is refused as a
-  floor, also when a V-bit of more than 120 degrees could follow it.
+  floor, also when a V-bit of more than 120 degrees could follow it. It also
+  refuses each floor radius that ends over Bottom, with each V-bit; that is a
+  visible refusal, and setting Bottom at the start of the radius is a way round
+  it (#9240).
 
 **Dropped.** To compare the angle of the wall with the angle of the V-bit. It
 finds a wall that is too flat, and not a ridge that stands away from the edge.
