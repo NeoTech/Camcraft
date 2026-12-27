@@ -43,11 +43,12 @@ fn astra23_carried_seed_uses_the_uncut_supplier() {
 }
 
 #[test]
+#[allow(clippy::cast_possible_truncation)]
 fn astra23_uncut_fallback_shows_the_supplying_blank() {
     let mut state = only_face_two();
     crate::incoming_view::refresh(&mut state);
-    let mesh = crate::incoming_view::verts(&state).expect("incoming stock with no removal view");
-    let xs = mesh.iter().map(|p| p[0]);
+    let mesh = crate::incoming_view::mesh(&state).expect("incoming stock with no removal view");
+    let xs = mesh.iter().flat_map(|t| [t.a.x, t.b.x, t.c.x]).map(|x| x as f32);
     let width = xs.clone().fold(f32::NEG_INFINITY, f32::max) - xs.fold(f32::INFINITY, f32::min);
     assert!((width - 120.0).abs() < 1.0, "the uncut sheet spans {width} mm, Setup1 supplies 120 mm");
 }

@@ -22,8 +22,6 @@
 //! - **View state, never a command.** Opening a page is not undoable; the
 //!   sheet follows the page, the history is untouched.
 
-use std::sync::Arc;
-
 use camcraft_app::geometry::Triangle;
 use camcraft_app::setup_stock::{self, Incoming, StockSource};
 use camcraft_app::setup_stock_view::{self, IncomingShape};
@@ -46,11 +44,6 @@ pub struct IncomingView {
     /// Measurements taken so far - the tests' proof that a frame without
     /// a document change measures nothing.
     pub(crate) measured: u64,
-    /// The sheet as the viewport takes it, converted once for each measurement:
-    /// a playback draws it on every frame.
-    verts: Option<Arc<Vec<[f32; 3]>>>,
-    /// Conversions so far (the frame-cost pin).
-    pub(crate) converted: u64,
     /// The document version whose carried cuts took too long to show.
     pub(crate) slow: Option<u64>,
     /// The measurement of a playback, off the window's thread.
@@ -61,7 +54,6 @@ impl IncomingView {
     fn clear(&mut self) {
         self.key = None;
         self.shape = None;
-        self.verts = None;
         self.job.stop(None);
     }
 }
@@ -136,10 +128,6 @@ fn measure(state: &mut State) {
     }
     let view = &mut state.incoming_view;
     view.measured = view.measured.saturating_add(1);
-    view.verts = got.as_ref().ok().map(|s| {
-        view.converted = view.converted.saturating_add(1);
-        Arc::new(s.mesh.iter().flat_map(|t| [t.a, t.b, t.c].map(|p| [p.x, p.y, p.z].map(crate::interact::ftoz))).collect())
-    });
     view.shape = Some(got);
     view.key = Some(key);
 }
@@ -170,12 +158,4 @@ pub fn mesh(state: &State) -> Option<&[Triangle]> {
         Ok(s) => Some(&s.mesh),
         Err(_) => None,
     }
-}
-
-/// [`mesh`] as the viewport's vertices: the same allocation on each frame of
-/// one measurement.
-#[must_use]
-pub(crate) fn verts(state: &State) -> Option<&Arc<Vec<[f32; 3]>>> {
-    mesh(state)?;
-    state.incoming_view.verts.as_ref()
 }
