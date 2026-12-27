@@ -196,8 +196,10 @@ pub(super) fn least_work(len: f64, cap: f64, r: f64) -> (f64, f64) {
 
 /// A refused area reads as a long narrow channel only when its length is
 /// at least this many times its width (#8691); a wide pocket round a small
-/// island is refused with plain words (measured: islands 3.7 to 4.5,
-/// the T pocket 6.7, channels and bands 16 and more).
+/// island is refused with plain words. `width` and `len` are the estimate
+/// of an equivalent band, not the size of the area (measured: islands 3.7
+/// to 4.5; the T pocket 6.7; a band round a boss 9.4; straight channels 16
+/// and more).
 const CHANNEL_RATIO: f64 = 5.0;
 
 /// The refusal for an area `width` mm wide (cutter reach included) and
@@ -207,7 +209,7 @@ pub(super) fn too_long(width: f64, len: f64, revs: f64) -> String {
     if len >= CHANNEL_RATIO * width {
         format!("is refused: the area is a long narrow channel {width:.1} mm wide and ~{len:.0} mm long; at this load one adaptive spiral would need at least {revs:.0} revolutions along it, each round a ring up to ~{ring:.0} mm long: too narrow and long to plan (split the area or use another strategy)")
     } else {
-        format!("is refused: the area is {width:.1} mm wide and ~{len:.0} mm long, too large for one adaptive spiral at this load: it would need at least {revs:.0} revolutions along it, each round a ring up to ~{ring:.0} mm long: too much work to plan (use another strategy)")
+        format!("is refused: one adaptive spiral's path here is about {len:.0} mm long and {width:.1} mm across; at this load it would need at least {revs:.0} revolutions, each round a ring up to ~{ring:.0} mm long: too much work to plan (use another strategy)")
     }
 }
 
@@ -267,9 +269,13 @@ mod tests {
         // A wide pocket round a small island (200 x 150, island 10, tool 4)
         // is no channel; the ratio boundary is 5 (#8691).
         let wide = too_long(89.3, 333.0, 50.0);
-        assert!(!wide.contains("narrow channel") && wide.contains("89.3 mm wide") && wide.contains("too much work"), "{wide}");
+        assert!(!wide.contains("narrow channel") && wide.contains("89.3 mm across") && wide.contains("too much work"), "{wide}");
         assert!(too_long(10.0, 50.0, 9.0).contains("a long narrow channel 10.0 mm wide"));
         assert!(!too_long(10.0, 49.9, 9.0).contains("narrow channel"));
+        // The plain text, number by number (an island job of 88.0 mm, 333 mm: +1 on
+        // the length, the revolutions or the ring turns this red).
+        let plain = channel_refusal(26_640.0, (4.0, 40.0), 0.5, 4.0).expect("plain refusal");
+        assert_eq!(plain, "is refused: one adaptive spiral's path here is about 333 mm long and 88.0 mm across; at this load it would need at least 333 revolutions, each round a ring up to ~666 mm long: too much work to plan (use another strategy)");
         assert_eq!(channel_len(10.0, 0.0), f64::INFINITY);
     }
 
