@@ -192,7 +192,7 @@ fn cuts_that_take_too_long_are_not_tried_again() {
 
 /// The display field of a setup that takes the stock over is no judgement: with
 /// Deviate on it plays without colours and says so, and the program's
-/// verdict is another one, whatever the size of the cells.
+/// verdict is not another one, whatever the size of the cells.
 #[test]
 fn a_carried_playback_judges_nothing() {
     use camcraft_app::stock_play::{FieldPlay, PlaySeed};
