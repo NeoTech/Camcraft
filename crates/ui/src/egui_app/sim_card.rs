@@ -183,7 +183,11 @@ pub(in crate::egui_app) fn draw(ui: &mut Ui, state: &mut State, _pal: &Tokens) {
     let held = crate::play_precalc::holds_playhead(state);
     let Some(sim) = state.sim else { return };
     let at = row_at(&rows, sim.t);
-    let setup = camcraft_app::setup::active(&state.world).unwrap_or_else(|| "Program".to_owned());
+    // With more setups the card names the one that plays: the view shows it.
+    let setup = match crate::play_setup::playing(state) {
+        Some((op, of)) => format!("{of} \u{b7} {op}"),
+        None => camcraft_app::setup::active(&state.world).unwrap_or_else(|| "Program".to_owned()),
+    };
     solidcraft_ui_kit::text(ui, &setup, Text::Heading("sim_card_setup"));
     solidcraft_ui_kit::text(ui, &header_text(sc.total, rows.len()), Text::Note("sim_card_total"));
     let op = at.and_then(|i| rows.get(i)).map(|r| r.name.as_str());

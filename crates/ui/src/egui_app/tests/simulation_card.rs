@@ -206,3 +206,24 @@ fn esc_in_an_open_window_closes_the_window_and_not_the_simulation() {
     h.run_steps(2);
     assert!(h.state().state.sim.is_none(), "the next Esc closes the simulation");
 }
+
+/// With two setups the card names the setup that plays, with its operation.
+#[test]
+fn the_card_names_the_setup_that_plays() {
+    let mut sh = ShellUi::seeded();
+    sh.state = crate::play_setup::tests::turned_job();
+    sh.state.sim = Some(Sim { t: 0.0, playing: false, speed: 1.0 });
+    let mut h = Harness::builder().with_size(Vec2::new(360.0, 760.0)).build_ui_state(
+        |ui, sh: &mut ShellUi| {
+            let pal = crate::egui_app::theme::current();
+            sim_card::draw(ui, &mut sh.state, &pal);
+        },
+        sh,
+    );
+    h.run_steps(3);
+    assert!(h.query_by_label("Setup1 \u{b7} Face1").is_some(), "the playing setup, not the active one");
+    let end = crate::egui_app::shell::cached_script(&mut h.state_mut().state).total;
+    h.state_mut().state.sim = Some(Sim { t: end, playing: false, speed: 1.0 });
+    h.run_steps(3);
+    assert!(h.query_by_label("Setup2 \u{b7} Face2").is_some());
+}
