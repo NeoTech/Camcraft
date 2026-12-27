@@ -50,3 +50,26 @@ fn a_kind_that_waits_says_what_to_pick_on_the_source_row() {
     let stock = crate::schema::Operation { src: SrcRef::Stock, ..op };
     assert!(nothing_picked(&stock).is_none());
 }
+
+/// A document that holds an operation which waits for its picks saves and
+/// opens again; the generator refuses the operation by name. A selection
+/// with an empty entity name stays a corrupt file.
+#[test]
+fn a_waiting_contour_survives_save_and_open_and_is_still_refused() {
+    use crate::commands::{AddTool, CreateOperation, History, SetStock};
+    use crate::schema::Location;
+    use crate::stock::StockShape;
+    let world = crate::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock"));
+    let (_, tool) = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
+    h.execute(&world, AddTool::new(&world, "mill", tool).expect("tool"));
+    let params = seed_params(OpType::Contour as usize);
+    let cmd = CreateOperation::new(&world, "Contour1", "mill", unpicked_source(OpType::Contour), params).expect("a waiting Contour is made");
+    h.execute(&world, cmd);
+    let text = crate::project::save_text(&world).expect("a document with a waiting operation saves");
+    assert!(crate::project::load_document_text(&text).is_ok(), "and opens again");
+    let e = crate::model::find_by_name(&world, "Contour1").expect("op");
+    let op = crate::model::operation_of(&world, &e).expect("op");
+    assert!(nothing_picked(&op).is_some(), "the waiting Contour is refused by name");
+}
