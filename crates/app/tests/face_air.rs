@@ -92,7 +92,8 @@ fn a_face_at_the_part_top_cuts_and_gets_no_air_note() {
     // The new default (#7910): nothing set.
     let tp = face(&world, &mut history, None);
     let (lo, levels) = cut_range(&tp);
-    assert!((lo - PART_TOP).abs() < 1e-9 && levels == vec![21.5, 21.0, 20.5, PART_TOP], "the Face cuts down to the part top: Z {lo}, {levels:?}");
+    // The 6 mm end mill takes 3 mm a pass (half its diameter): the 2 mm skin is one level.
+    assert!((lo - PART_TOP).abs() < 1e-9 && levels == vec![PART_TOP], "the Face cuts down to the part top: Z {lo}, {levels:?}");
     assert!(tp.path.notes.iter().all(|n| !n.starts_with(NOTE)), "{:?}", tp.path.notes);
 }
 
