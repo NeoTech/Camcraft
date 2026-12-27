@@ -34,6 +34,8 @@ pub struct AccessoryDraft {
     /// A lathe chuck: fit it to the setup's stock (`false` - by pose).
     /// Opens ticked when the setup's stock is round.
     pub on_stock: bool,
+    /// Whether the setup's stock is round (`None`: it has no stock).
+    pub round_stock: Option<bool>,
     /// The accessory frame's origin, mm.
     pub pos: [f64; 3],
     pub yaw_deg: f64,
@@ -44,6 +46,12 @@ pub struct AccessoryDraft {
 /// words the MCP `add_accessory` tool refuses with (#7002).
 fn no_builtin_accessory(kind: &str) -> String {
     format!("no built-in accessory '{kind}' (one of {})", accessory::KINDS.join(", "))
+}
+
+/// Whether a stock, round or not, suits a fit of `a` to it: any stock for a
+/// shank holder, a round one for a lathe chuck.
+fn suits(a: &Accessory, round: Option<bool>) -> bool {
+    if accessory::shank::of(a).is_some() { round.is_some() } else { round == Some(true) }
 }
 
 impl AccessoryDraft {
@@ -58,15 +66,16 @@ impl AccessoryDraft {
             return Some(msg);
         };
         self.params = a;
+        self.on_stock = suits(&self.params, self.round_stock);
         self.error = None;
         None
     }
 
-    /// Is this a lathe chuck the Place button fits to the stock? An
+    /// Does the Place button fit this kind (a lathe chuck, a shank holder) to the stock? An
     /// inside grip never is: the stock's box does not give its bore.
     #[must_use]
     pub fn fits_stock(&self) -> bool {
-        self.on_stock && accessory::chuck::is_chuck(&self.params) && self.params.grip() != Some(accessory::chuck::Grip::Inside)
+        self.on_stock && self.params.fits_to_stock() && self.params.grip() != Some(accessory::chuck::Grip::Inside)
     }
 
     /// Where the Place button puts it, refused by name when the yaw is not a
@@ -123,9 +132,10 @@ impl State {
         let in_vise = vises.first().cloned();
         // The block that the setup takes over, not its own old copy; where the carry
         // is refused (a lathe) there is the copy only.
-        let on_stock = camcraft_app::setup_stock::effective_stock_aabb(&self.world, declared)
+        let round_stock = camcraft_app::setup_stock::effective_stock_aabb(&self.world, declared)
             .or_else(|| model::stock_world_aabb_for(&self.world, declared))
-            .is_some_and(|b| accessory::chuck::stock_is_round(&b));
+            .map(|b| accessory::chuck::stock_is_round(&b));
+        let on_stock = suits(&params, round_stock);
         self.fixture_lib = Some(FixtureLibDialog::Accessory(AccessoryDraft {
             setup,
             params,
@@ -133,6 +143,7 @@ impl State {
             in_vise,
             above: DEFAULT_ABOVE,
             on_stock,
+            round_stock,
             pos: [0.0; 3],
             yaw_deg: 0.0,
             error: None,
