@@ -470,7 +470,7 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         stock_cover_allowance = allowance;
         stock_cover_carried = facets.filter(|_| matches!(op.params, OpParams::Contour { .. }));
     }
-    let mut stack_carried = super::rapid_copies::Stock::of(world, op_name, setup, carried.stock.is_some());
+    let mut stack_carried = super::rapid_copies::Stock::of(world, op_name, setup, &op.src, carried.stock.is_some());
     if let Some((facets, aabb)) = carried.stock {
         if matches!(op.src, SrcRef::Stock) {
             material.facets = facets.clone();
@@ -621,7 +621,7 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         let hi = Point3::new(hi.x, hi.y, top);
         material.facets = crate::geometry::cube(lo, hi).facets.to_vec();
         material.top = top;
-        stack_carried.first.carried = None;
+        stack_carried.first.read_the_box();
         stock_facets = Some(material.facets.clone());
         stock_aabb = Some((lo, hi));
         analytic_stock = true;

@@ -24,7 +24,10 @@ pub(super) struct RawStock<'a> {
 /// Where the stock is, beside the box that the other laws read.
 pub(super) struct TrueStock {
     /// The true shape of a carried stock, where it is proved.
-    pub carried: Option<Carried>,
+    pub(super) carried: Option<Carried>,
+    /// The solid that holds the true round of an uncut round stock (#9258). It
+    /// is read in place of the raw solid, a mesh in that round.
+    cover: Option<Vec<Triangle>>,
     /// Its stock is judged as the box round it.
     pub(super) boxed: bool,
     /// The places of a path that a pattern folder posts at more than its own
@@ -46,15 +49,21 @@ const SAME: f64 = 1e-6;
 
 impl TrueStock {
     /// For the operation; `boxed`: its stock is judged as the box round it.
-    pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>, boxed: bool) -> Self {
+    pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>, src: &super::SrcRef, boxed: bool) -> Self {
+        let cover = if boxed { None } else { super::round_cover::of(world, setup, src) };
         let carried = boxed.then(|| Carried::of(world, op_name, setup)).flatten();
         let places = crate::rest::places(world, op_name);
         let too_many = places.len() > MOST_COPIES;
         if places == [[0.0; 3]] || too_many {
-            return Self { carried, boxed, places: Vec::new(), too_many, cut_before: false, cuts: None };
+            return Self { carried, cover, boxed, places: Vec::new(), too_many, cut_before: false, cuts: None };
         }
         let cut_before = boxed && crate::rest::cut_before(world, op_name, setup);
-        Self { carried, boxed, places, too_many, cut_before, cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok() }
+        Self { carried, cover, boxed, places, too_many, cut_before, cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok() }
+    }
+
+    /// The raw solid is a box round what stands (#8770): that box is read.
+    pub(super) fn read_the_box(&mut self) {
+        (self.carried, self.cover) = (None, None);
     }
 
     /// The same in the frame of a 3+2 plane, without the cuts: they are upright.
@@ -64,7 +73,7 @@ impl TrueStock {
             let p = frame.to_local(Point3::new(c[0], c[1], c[2]));
             [p.x - zero.x, p.y - zero.y, p.z - zero.z]
         };
-        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), boxed: self.boxed, places: self.places.iter().map(turned).collect(), too_many: self.too_many, cut_before: self.cut_before, cuts: None }
+        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), cover: self.cover.as_ref().map(|c| frame.local_facets(c)), boxed: self.boxed, places: self.places.iter().map(turned).collect(), too_many: self.too_many, cut_before: self.cut_before, cuts: None }
     }
 
     /// How the places see the blocks: the shift of each place from each block.
@@ -92,14 +101,16 @@ impl TrueStock {
 
     /// `solids` as the copies have them, in the frame of the path, where they
     /// come into `reach`. `None` when that is too much to read. `true_shape`:
-    /// the solids are the stock and not a box round it.
-    fn at_copies(&self, solids: &[&[Triangle]], true_shape: bool, reach: Span) -> Option<Vec<Vec<Triangle>>> {
+    /// the solids are the stock and not a box round it. `cover`: the one solid
+    /// as it is read. The mesh itself decides which copies share a block: two
+    /// covers can meet where the rounds in them do not.
+    fn at_copies(&self, solids: &[&[Triangle]], cover: Option<&[Triangle]>, true_shape: bool, reach: Span) -> Option<Vec<Vec<Triangle>>> {
         if self.too_many {
             return None;
         }
         let shifts = self.shifts(|v| true_shape && !self.cut_before && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
         let mut out = Vec::new();
-        for f in solids {
+        for f in cover.map_or_else(|| solids.to_vec(), |c| vec![c]) {
             let own = Span::of(f.iter().flat_map(|t| [t.a, t.b, t.c]));
             for c in &shifts {
                 if !own.moved([-c[0], -c[1]]).meets(reach) {
@@ -288,8 +299,12 @@ pub(super) fn judge(
     prior: Option<&mut PriorCell>,
     warns: &mut Vec<Warning>,
 ) {
-    let stock = raw.solid;
-    let cx = &VerifyContext { model_excess: raw.excess, ..cx.clone() };
+    // #9258: a round is read to its true circle. Where it does not stand upright
+    // the circle is over the top of the mesh too.
+    let cover = raw.carried.cover.as_deref().filter(|_| raw.known && raw.solid.is_some());
+    let stock = cover.or(raw.solid);
+    let stock_top_z = cover.into_iter().flatten().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(cx.stock_top_z, f64::max);
+    let cx = &VerifyContext { model_excess: raw.excess, stock_top_z, ..cx.clone() };
     let solid = stock.filter(|_| raw.known);
     let mut suspects = verify::rapid_stack_suspects(path, cx, solid);
     let TrueStock { carried, boxed, places, too_many, .. } = raw.carried;
@@ -297,8 +312,8 @@ pub(super) fn judge(
         if let Some(carried) = carried {
             suspects = verify::rapid_stack_unproved(path, cx, &carried.solids, carried.error, &suspects);
         }
-    } else if let Some(first) = stock {
-        let (solids, error) = carried.as_ref().map_or_else(|| (vec![first], 0.0), |c| (c.solids.iter().map(Vec::as_slice).collect(), c.error));
+    } else if let Some((mesh, first)) = raw.solid.zip(stock) {
+        let (solids, error) = carried.as_ref().map_or_else(|| (vec![mesh], 0.0), |c| (c.solids.iter().map(Vec::as_slice).collect(), c.error));
         let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
         // A mesh of unknown fidelity gives its outline, as at the first place: the box round it.
         let known = raw.known || carried.is_some();
@@ -306,7 +321,7 @@ pub(super) fn judge(
         let solids = if known { solids } else { round.iter().map(Vec::as_slice).collect() };
         let true_shape = carried.is_some() || known && !boxed;
         let reach = Span::of(path.moves.iter().flat_map(|m| [m.from, m.to])).grown(widest(cx) + 1.0);
-        let solids = raw.carried.at_copies(&solids, true_shape, reach);
+        let solids = raw.carried.at_copies(&solids, cover, true_shape, reach);
         // Along a tilted tool a copy can stand lower than the first place.
         let tops = solids.iter().flatten().flatten().flat_map(|t| [t.a.z, t.b.z, t.c.z]);
         let cx = &VerifyContext { stock_top_z: tops.fold(cx.stock_top_z, f64::max), ..cx.clone() };
@@ -337,7 +352,7 @@ pub(super) fn judge(
     }
     // The setup's own grid starts at the top of the carried stock. A block that
     // the setup declares higher is not in it, so it proves no air there (#9049).
-    let raw_top = stock.map_or(cx.stock_top_z, |s| s.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max));
+    let raw_top = raw.solid.map_or(cx.stock_top_z, |s| s.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max));
     let holds_the_top = |d: &&crate::stock_sim::Dexel| d.stock_z >= raw_top - cx.z_tol;
     let dex = prior.and_then(|p| if p.sure().is_some() { p.sure() } else { p.setup_sure().filter(holds_the_top) });
     let columns = dex.map(Columns::of_grid);

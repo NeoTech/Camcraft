@@ -12,7 +12,7 @@ use super::*;
 mod two_blocks;
 
 /// The hop of `d` at `holes` in a folder with a second copy at `by`, and the copy `off`.
-fn folder(d: Doc, holes: [Hole; 2], by: Hole, off: Option<u32>) -> Doc {
+pub(super) fn folder(d: Doc, holes: [Hole; 2], by: Hole, off: Option<u32>) -> Doc {
     let kind = PatternKind::Linear { dir: [by.0, by.1, 0.0], count: 2, spacing: by.0.hypot(by.1) };
     pattern(d, holes, &kind, off.as_slice())
 }
@@ -34,7 +34,7 @@ fn switch(d: &mut Doc, copy: u32, on: bool) {
     d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, copy, on).expect("copy"));
 }
 
-fn held(d: &Doc) -> bool {
+pub(super) fn held(d: &Doc) -> bool {
     let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Drill1").expect("op")).expect("path");
     let named = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. } | Warning::RapidInStock { .. }));
     let posted = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}"));

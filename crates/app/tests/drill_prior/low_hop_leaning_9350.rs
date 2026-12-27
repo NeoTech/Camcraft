@@ -91,8 +91,11 @@ fn a_holder_in_a_round_that_lies_holds_the_post() {
         for deep in [0.1, 0.5] {
             refused(&format!("radius {r}, {deep}"), lying(r), along(r, deep));
         }
-        posts(&format!("radius {r}, 0.3 mm clear"), lying(r), along(r, -0.3));
     }
+    posts("radius 20, 0.3 mm clear", lying(20.0), along(20.0, -0.3));
+    // #9258: the solid round the true circle stands 0.73 mm past it at this corner, so a hop nearer than that is held.
+    refused("radius 150, 0.6 mm clear", lying(150.0), along(150.0, -0.6));
+    posts("radius 150, 0.8 mm clear", lying(150.0), along(150.0, -0.8));
 }
 
 /// A cut ahead changes neither answer.
