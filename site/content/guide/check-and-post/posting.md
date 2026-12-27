@@ -86,6 +86,15 @@ changer position and across the full XY traverse. The post stops the spindle
 and coolant, retracts Z with absolute G53, then restores G43 with the new
 section's clearance Z before moving across. Give each section an initial
 rapid above stock. Later XY rapids require clearance and a separate Z move.
+End every section above the stock before the spindle stops. A lateral
+hop at a lower retract plane is refused. Spindle speeds round to whole
+rpm. Both the requested and rounded speeds must fit the spindle limits.
+
+For arcs, record the verified limit from controller parameter 50048 in
+`controller.arc_tolerance` in millimetres. The post checks the radii
+after rounding to 0.001 mm. Without a stated limit, only exactly equal
+written radii pass. The post refuses helical arcs and jobs with header
+notes that it cannot preserve, including reduced accuracy warnings.
 
 The references are the Advantech-LNC *Milling Machine Series Programming
 Manual* (4408230009, PDF pages 11, 22, 42–44 and 54) and the SYIL *X and T

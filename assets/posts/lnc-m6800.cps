@@ -2,7 +2,7 @@
 // Advantech-LNC Milling Machine Series Programming Manual V01.02.000 (4408230009),
 // SYIL X and T Series Machine Manual ed. 2.1, 26.13.3 table 33. No vendor post source.
 description = "SYIL X7 / LNC M6800 (draft, XYZ, metric)";
-vendor = "CamCraft";
+vendor = "Camcraft";
 legal = "Original clean-room work";
 certificationLevel = 1;
 minimumRevision = 1;
@@ -95,7 +95,9 @@ function onToolChange(n) {
   tool = n;
   change = true;
 }
-function onComment() {} // WARN already blocks the file. Never echo free text into NC.
+// Includes accuracy notes as well as WARN records. Never lose a note or
+// echo free text in an unverified comment format.
+function onComment() { refuse("program notes require a verified comment format"); }
 function onCycle() { refuse("canned cycles and tapping are unverified"); }
 function onProbe() { refuse("probing is unsupported"); }
 function onRadiusCompensation() { refuse("G41/G42 requires a verified compensation table"); }
@@ -116,7 +118,8 @@ function floodAvailable() {
   return count === 1;
 }
 function retract() {
-  // PDF pp. 44, 54: G53 needs absolute mode and cancels length compensation.
+  // 4408230009 PDF p. 54: G53 itself positions at rapid speed, regardless
+  // of the preceding feed. It requires G90 and cancels G43 (also p. 44).
   block("M05");
   block("M09");
   block("G90 G53 Z" + number(machine.safeRetractZ));
@@ -127,7 +130,9 @@ function onSection() {
   if (active) return refuse("nested sections");
   if (!positive(tool) || tool % 1 || tool > 400 || tool > machine.toolNumberMax)
     return refuse("T and H must fit both the tool table and H1..400");
-  if (!positive(rpm) || rpm % 1 || rpm < machine.spindleMin || rpm > machine.spindleMax)
+  var speed = Math.round(rpm);
+  if (!positive(rpm) || !positive(speed) || Math.min(rpm, speed) < machine.spindleMin ||
+      Math.max(rpm, speed) > machine.spindleMax)
     return refuse("invalid spindle rpm or outside machine limits");
   if (!/^G5[4-9]$/.test(offset) || !finite(ox) || !finite(oy) || !finite(oz))
     return refuse("requires G54..G59 and a valid origin");
@@ -139,7 +144,7 @@ function onSection() {
   if (!posted) retract();
   if (change) block("T" + tool + " M06");
   block(offset);
-  block("S" + rpm + (reverse ? " M04" : " M03"));
+  block("S" + speed + (reverse ? " M04" : " M03"));
   if (coolant === "flood") block("M08");
   z = Number(number(clear - oz));
   block("G00 G43 H" + tool + " Z" + number(z));
@@ -148,6 +153,7 @@ function onSection() {
 }
 function onSectionEnd() {
   if (!active || !seated) return refuse("section has no positioned tool");
+  if (z <= Number(number(stock - oz))) return refuse("exit above stock before stopping the spindle");
   retract();
   active = false;
   clear = stock = null;
@@ -201,14 +207,20 @@ function onLinear() {
   block("G01 X" + number(x) + " Y" + number(y) + " Z" + number(z) + " F" + number(p.FeedRate));
 }
 
-// PDF p. 11: I/J are relative to the start. Parameter 50048 is
-// installation-specific. Require equal radii on the output lattice.
+// 4408230009 PDF p. 11: I/J are relative to the start. Compare the
+// radii as posted against the installation's parameter 50048 in mm.
+function arcWord(axis, v) {
+  return axis + number(v - (axis === "X" ? ox : axis === "Y" ? oy : oz));
+}
 function arc(g, nx, ny, cx, cy, feed) {
   var i = Math.round((cx - x) * 1000), j = Math.round((cy - y) * 1000);
   var u = Math.round((cx - nx) * 1000), v = Math.round((cy - ny) * 1000);
-  var r2 = i * i + j * j;
-  if (!Number.isSafeInteger(r2) || r2 === 0 || r2 !== u * u + v * v || (x === nx && y === ny))
-    return refuse("degenerate or unequal arc radii after rounding");
+  var start = i * i + j * j, end = u * u + v * v;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || !start || !end || (x === nx && y === ny))
+    return refuse("degenerate arc after rounding");
+  if (start !== end && (!positive(machine.arcTolerance) ||
+      Math.abs(Math.sqrt(start) - Math.sqrt(end)) > machine.arcTolerance * 1000))
+    return refuse("unequal arc radii require a sufficient controller.arc_tolerance (parameter 50048)");
   block(g + " X" + number(nx) + " Y" + number(ny) + " I" + number(i / 1000) + " J" + number(j / 1000) + " F" + number(feed));
   x = nx; y = ny;
 }
@@ -217,10 +229,14 @@ function onCircular() {
   if (!cutting(p)) return;
   if (p.CircularPlane !== "XY" || p.Z !== p.StartZ || !p.IJKIncrement)
     return refuse("only planar XY arcs are verified");
+  var fate = arcFate(arcWord, arcIncOf(number));
+  if (fate === "linear") return onLinear();
+  if (fate === "none") return;
   var g = p.CircularDirection === "CW" ? "G02" : "G03";
-  var cx = Number(number(p.IJKIncrement.I - ox)), cy = Number(number(p.IJKIncrement.J - oy));
+  var cx = x + Number(number(p.IJKIncrement.I - p.StartX));
+  var cy = y + Number(number(p.IJKIncrement.J - p.StartY));
   var nx = Number(number(p.X - ox)), ny = Number(number(p.Y - oy));
-  if (p.X === p.StartX && p.Y === p.StartY)
+  if (nx === x && ny === y)
     arc(g, Number(number(2 * cx - x)), Number(number(2 * cy - y)), cx, cy, p.FeedRate);
   if (!stopped) arc(g, nx, ny, cx, cy, p.FeedRate);
 }

@@ -192,6 +192,72 @@ fn installation_and_units_must_match() {
 }
 
 #[test]
+fn rounded_arcs_use_the_configured_radius_limit_and_written_incremental_centre() {
+    let recorded = include_str!("../recorded/streams/arcs.cnc");
+    refused(&machine(), recorded, &options(), "planar XY");
+    let (entry, _) = recorded.split_once("Arc CCW").unwrap();
+    let path = format!(
+        "{entry}Arc CCW X 7071 Y 7071 Z 0 F 800000 I 0 J 0\nRapid X 7071 Y 7071 Z 15000\nENDSECTION\n"
+    );
+    refused(&machine(), &path, &options(), "50048");
+    let mut m = machine();
+    m["controller"]["arc_tolerance"] = json!(0.001);
+    let out = engine::run_with(SCRIPT, &m, &path, &options()).unwrap();
+    assert!(out.program.contains("G03 X7.071 Y7.071 I-10.000 J0.000"));
+    refused(&m, &path.replace("7071", "7072"), &options(), "50048");
+    m["controller"]["arc_tolerance"] = json!(0.00005);
+    refused(&m, &path, &options(), "50048");
+}
+
+#[test]
+fn short_arcs_never_become_a_full_circle_and_long_arcs_split() {
+    let (entry, _) = PATH.split_once("Rapid X").unwrap();
+    let entry = entry
+        .replace("OriginX 5.", "OriginX 0.")
+        .replace("OriginY -2.", "OriginY 0.");
+    let short = format!(
+        "{entry}Rapid X 10000 Y 0 Z 10000\nArc CCW X 10000 Y 0.2 Z 10000 F 100000 I 0 J 0\nENDSECTION\n"
+    );
+    assert!(!post(&short).contains("G03"));
+    let long = post(&short.replace("CCW", "CW"));
+    assert_eq!(long.matches("G02").count(), 2);
+    // Same ray after rounding. The stream still describes a short sweep.
+    let ray = format!(
+        "{entry}Rapid X 10010.51 Y 5000 Z 10000\nArc CCW X 10010.498393 Y 5000.493788 Z 10000 F 100000 I 10000 J 5000\nENDSECTION\n"
+    );
+    assert!(post(&ray).contains("G01 X10.010 Y5.000"));
+}
+
+#[test]
+fn preserve_setup_warnings_and_require_a_clear_exit_before_spindle_stop() {
+    let id = camcraft_post::post::js::ProgramId {
+        notes: vec!["Reduced accuracy".into()],
+        ..Default::default()
+    };
+    let Err(error) = engine::run_program_with(SCRIPT, &machine(), PATH, &options(), &id) else {
+        panic!("silent header note loss");
+    };
+    assert!(error.to_string().contains("program notes"));
+    assert!(post(&PATH.replace("2400.000000", "2399.750000")).contains("S2400 M03"));
+    refused(
+        &machine(),
+        &PATH.replace("2400.000000", "12000.100000"),
+        &options(),
+        "rpm",
+    );
+    refused(
+        &machine(),
+        &PATH.replace("Y 0 Z 15000", "Y 0 Z 6000"),
+        &options(),
+        "exit above stock",
+    );
+    let hop = PATH
+        .replace("TOOL 3", "PARAM RetractPlane 10.000000\nTOOL 3")
+        .replace("Y 0 Z 15000", "Y 0 Z 10000\nRapid X 21000 Y 0 Z 10000");
+    refused(&machine(), &hop, &options(), "below clearance");
+}
+
+#[test]
 fn unsupported_commands_and_unsafe_moves_fail_the_whole_program() {
     for (old, new, why) in [
         ("2400.000000", "0.000000", "rpm"),
