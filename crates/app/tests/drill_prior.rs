@@ -51,6 +51,9 @@ mod declared_step_9214;
 #[path = "drill_prior/declared_shells_9245.rs"]
 mod declared_shells_9245;
 // #9140: a block that a setup in the middle of the carry declares.
+#[path = "drill_prior/declared_open_9399.rs"]
+mod declared_open_9399;
+
 #[path = "drill_prior/declared_between_9140.rs"]
 mod declared_between_9140;
 // #9226: that block, where the simulation carries the stock past an old copy.
