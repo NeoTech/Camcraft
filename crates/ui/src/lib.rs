@@ -89,6 +89,7 @@ pub mod file_dialog;
 pub mod file_pick;
 pub mod frame_cost;
 pub mod frame_memo;
+pub(crate) mod incoming_job;
 pub mod incoming_view;
 // #8438: the stock-corner read, once per change of its inputs.
 pub mod stock_corner_cache;
@@ -103,6 +104,7 @@ mod state_selection;
 mod lathe_zero;
 mod path_notes;
 mod path_notes_known;
+mod stock_as_left; mod view_clear; mod fixture_fade;
 mod state_delete; // #5860
 mod state_closed_document;
 pub(crate) mod sketch_overlay;

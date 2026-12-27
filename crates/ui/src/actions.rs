@@ -147,9 +147,9 @@ pub(crate) fn toggle_deviate(state: &mut State) {
 pub(crate) fn ensure_field_view(state: &mut State) {
     let playing = state.sim.is_some();
     let judged = state.program_sim.is_some();
-    let mode = (playing || judged).then_some((playing, judged, if playing { state.doc_version } else { 0 }));
+    let mode = (playing || judged).then(|| (playing, judged, if playing { state.doc_version } else { 0 }, crate::play_setup::one_of_several(state)));
     if mode != state.field_mode {
-        state.field_mode = mode;
+        state.field_mode.clone_from(&mode);
         state.field_view = None;
         state.field_play = None;
     }
@@ -163,7 +163,7 @@ pub(crate) fn ensure_field_view(state: &mut State) {
         return;
     }
     if let Err(err) = follow_playhead(state, judged) {
-        state.say_once(&format!("simulation shows the uncut stock: {err}"));
+        state.say_once(&crate::stock_as_left::sim_words(state, &err));
         state.field_play = None;
         state.field_view = Some(Err(err));
     }
@@ -181,7 +181,7 @@ fn walk_whole_program(state: &mut State) {
             crate::machined::prime(state);
         }
         Err(err) => {
-            state.say_once(&format!("simulation shows the uncut stock: {err}"));
+            state.say_once(&crate::stock_as_left::sim_words(state, &err));
             state.field_view = Some(Err(err));
         }
     }
@@ -191,10 +191,9 @@ fn walk_whole_program(state: &mut State) {
 /// newest picture. Never waits: the worker cuts (and packs) off this
 /// thread, and until its first publication the sheet stands.
 fn follow_playhead(state: &mut State, judged: bool) -> Result<(), String> {
-    use camcraft_app::stock_play::{progress, PlaySeed};
-    use camcraft_app::stock_view::DEFAULT_TEXELS;
+    use camcraft_app::stock_play::progress;
     if state.field_play.is_none() {
-        let seed = PlaySeed::gather(&state.world, judged, DEFAULT_TEXELS)?;
+        let seed = crate::play_setup::seed(state, judged)?;
         // #2181: the removal is calculated once before playback, then
         // replayed from keyframes (the transport row shows the progress).
         // #3336: on the GPU layer when the eye can show it (`play_layer`).
@@ -262,13 +261,13 @@ pub use crate::program_readout::deviate_readout; // moved: this file stays withi
 /// (ephemeral, like the camera itself - no command; `target` and `dist`
 /// survive, so orienting never pans or zooms).
 pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
-    state.cam = state.cam.toward(d);
+    state.cam = crate::view_clear::toward(state, d);
 }
 
 /// View: the true isometric (`ISO_YAW`, `ISO_PITCH`) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
+    state.cam = crate::view_clear::oriented(state, crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
 }
 
 /// View: flip perspective and orthographic (parallel) projection

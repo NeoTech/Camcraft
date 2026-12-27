@@ -103,6 +103,8 @@ mod f0_face_rim_hole;
 mod f0_face_start_exit;
 #[path = "../face_stock_edge.rs"]
 mod f0_face_stock_edge;
+#[path = "../faced_plane.rs"]
+mod f0_faced_plane;
 #[path = "../feature.rs"]
 mod f0_feature;
 #[path = "../feature_edge_g1_join.rs"]

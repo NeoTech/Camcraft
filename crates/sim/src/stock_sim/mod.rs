@@ -156,6 +156,7 @@ mod rotary_slice;
 mod field_shell;
 mod field_solid;
 mod field_sweep;
+mod field_tiles;
 mod field_turn;
 // #1444: the undercut cutter's head and neck solids.
 mod field_undercut;
@@ -216,6 +217,7 @@ pub use columns::Columns;
 pub use partial::{clamp_frac, partial_move, PartialCut};
 pub use cut::{auto_cell, first_posed, simulate, SimOp, POSED_REFUSAL};
 pub(crate) use cut::{check_ops, subtract_moves};
+pub(crate) use field_carry_cut::shifted as shifted_move;
 pub use standing_rim::{Rim, RimMet, RimPass, RimTool};
 pub use standing_rim_shape::OwnBlock;
 pub use sure::{cap_finite_top, simulate_sure, sure_box_top, sure_top};

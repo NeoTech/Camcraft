@@ -159,7 +159,7 @@ fn contour_params() -> OpParams {
 pub fn collect(state: &State) -> Scene {
     // #2235: one region build per operation for the whole scene. #8304: of the setup that plays.
     crate::play_setup::seen(state, || crate::frame_memo::scene_scope(|| {
-        let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || collect_parts(state));
+        let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || crate::fixture_fade::faded(state, collect_parts(state)));
         let shade = crate::frame_cost::time("scene/shade", || crate::shade_cache::collect(state, &parts, &bodies));
         let (mut arrows, mut marks) = Default::default();
         let overlay =
@@ -225,7 +225,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     drop(models);
     parts.extend(crate::frame_cost::time("scene/parts.sim_body", || sim_body_part(state)));
     let stock = crate::frame_cost::span("scene/parts.stock");
-    if !state.active_stock_hidden() {
+    if !state.active_stock_hidden() && crate::incoming_view::calculating(state).is_none() && !crate::play_setup::removal_carries(state) {
         match (crate::play_setup::verdict(state), crate::machined::mesh(state)) {
             // The machined stock's extracted mesh (M13.1 owed) takes the
             // slot when the whole-program field view has one: the closed
@@ -275,7 +275,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
                     let src = model_src(state, &entity, [0.0; 3]);
                     let verts = match &src {
                         Some(s) => {
-                            let turned = turned_cached(state, &s.verts, work_view.as_ref());
+                            let turned = turned_cached(state, &crate::stock_as_left::verts(state, &s.verts), work_view.as_ref()); // owner test 22 Dec (7)
                             let verts = turned.as_ref().clone();
                             sources.push((parts.len(), turned));
                             verts

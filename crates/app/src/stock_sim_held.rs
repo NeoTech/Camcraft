@@ -161,6 +161,24 @@ fn first_field(world: &World, setup: Option<&str>, dex: &Dexel, band: u32) -> Re
     .map_err(|e| e.to_string())
 }
 
+/// Suppliers without a planned cut, in the order that the blank passes
+/// through them. Stop at the last setup with cuts or the first own block.
+pub(crate) fn uncut_sources(world: &World, last: Option<&str>, to: &str) -> Vec<String> {
+    use crate::setup_stock::{between, StockSource};
+    let order = crate::setup::names(world);
+    let mut sources = Vec::new();
+    let mut next = to;
+    for prev in order.iter().rev().skip_while(|s| s.as_str() != to).skip(1) {
+        if Some(prev.as_str()) == last || between(world, prev, next) != StockSource::FromPrevious {
+            break;
+        }
+        sources.push(prev.clone());
+        next = prev;
+    }
+    sources.reverse();
+    sources
+}
+
 /// The stock of `setup` as a program first holds it, on this thread's
 /// engine, its lattice resolving `min_r`.
 ///
