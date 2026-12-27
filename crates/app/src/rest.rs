@@ -157,6 +157,15 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
         }
     };
     let copies = copies::term(world, name, &chain); // #9212
+    // #4599 part c: the stock a transfer hands over is an input too.
+    if let Some(t) = chain.transfer {
+        let mut h = std::hash::DefaultHasher::new();
+        h.write(b"camcraft-rest-transfer");
+        h.write_u64(t);
+        h.write_u64(digest_of(&chain.into_ops()));
+        copies.into_iter().for_each(|c| h.write_u64(c));
+        return Some(h.finish());
+    }
     if !chain.crosses() && copies.is_none() {
         let ahead = chain.into_ops();
         return ahead.iter().any(|a| a.cut).then(|| digest_of(&ahead));

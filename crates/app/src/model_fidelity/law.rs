@@ -53,6 +53,8 @@ fn unproved(world: &World, name: &str, op: &Operation) -> Option<Coarse> {
 #[must_use]
 pub fn op_problem(world: &World, name: &str, op: &Operation) -> Option<String> {
     let (model, chord, hole, file_tolerance, cause) = worst(op_sources(world, op))?;
+    // #4599 b3: a transfer's cut is judged by the laws of its Part.
+    let params = crate::operation::transfer_cut::cutting(&op.params);
     if is_unknown(chord) {
         return Some(format!(
             "{name}: model '{model}' was {}",
@@ -63,7 +65,7 @@ pub fn op_problem(world: &World, name: &str, op: &Operation) -> Option<String> {
         "surfaces are approximated to within {}",
         within(world, chord)
     );
-    if !fidelity_law::excess_aware(&op.params)
+    if !fidelity_law::excess_aware(&params)
         && let Some((model, chord, _, file_tolerance, cause)) = unproved(world, name, op)
     {
         return Some(format!(
@@ -75,9 +77,9 @@ pub fn op_problem(world: &World, name: &str, op: &Operation) -> Option<String> {
     // #2996: a kind whose laws also guard a holder, bar, shank or stylus
     // reads the strict law (`fidelity_law::widens`).
     excess_floor_for(
-        fidelity_law::floor_of(&op.params),
+        fidelity_law::floor_of(&params),
         excess(chord),
-        file_tolerance && fidelity_law::widens(&op.params),
+        file_tolerance && fidelity_law::widens(&params),
     )
     .is_none()
     .then(|| format!("{name}: model '{model}' was {} ({said})", too_coarse(cause)))

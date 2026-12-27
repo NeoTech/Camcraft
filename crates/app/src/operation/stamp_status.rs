@@ -20,7 +20,7 @@ pub fn status_of(world: &World, entity: &flecs_ecs::prelude::Entity) -> OpStatus
     }) {
         return OpStatus::Failed;
     }
-    if !model::toolpath_nonempty(world, entity) {
+    if !model::toolpath_nonempty(world, entity) && !super::super::transfer::empty_cache(world, entity, &op.params) {
         return OpStatus::Never; // no cache or a cache with no moves is no cache
     }
     match (op.stamp, op_stamp(world, &op, &name)) {

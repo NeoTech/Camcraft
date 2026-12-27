@@ -20,7 +20,7 @@ use super::mm;
 use crate::geometry::{Point3, quat_rotate_point, transform_point};
 use crate::schema::Location;
 use crate::stock::StockShape;
-use crate::stock_sim::carry::{Entry, entry, one_machine};
+use crate::stock_sim::carry::{Entry, entry, one_machine, transfer_refusal};
 use crate::stock_sim::route::route;
 use crate::stock_sim::{self, Cut};
 use crate::{active_program, model, program_entry, setup, setup_align, setup_relative, setup_stock, stock_follow};
@@ -76,6 +76,8 @@ fn way(world: &World, order: &[String], ranks: &[usize], here: usize) -> Result<
                     way.cut_read_again |= cut;
                 }
                 Entry::Carry(_) => {}
+                // #4599: the simulation refuses a hand-over by a transfer here too.
+                Entry::Transfer(_) => return Err(transfer_refusal(Some(&frame), Some(&to))),
                 Entry::NewBlock => {
                     way = Way { block: to.clone(), clips: Vec::new(), read_again: 0, cut_read_again: false };
                 }

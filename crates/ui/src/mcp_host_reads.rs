@@ -21,14 +21,14 @@ pub(super) const LEAVES_THE_DOCUMENT: [&str; 2] = ["activate_document", "close_d
 /// returns the document as it stands; the page's edits are not in it until
 /// they are applied.
 #[cfg(test)]
-const LEAVES_THE_PAGE: [&str; 198] = [
+const LEAVES_THE_PAGE: [&str; 199] = [
     "import_model", "get_job", "get_selection", "list_operation_types", "list_tool_catalog", "list_holder_library",
     "set_tool_holder", "add_tool", "edit_tool", "delete_tool", "export_tool_library", "import_tool_library",
     "set_stock", "add_operation", "edit_operation", "detect_holes", "detect_pockets", "delete_operation", "set_tool",
     "list_features", "get_operation_geometry", "set_operation_geometry", "set_operation_area",
     "get_operation_do_not_touch", "set_operation_do_not_touch", "undo", "redo", "list_documents", "add_setup",
     "activate_setup", "set_operation_setup", "delete_setup", "set_wcs", "set_work_offset", "set_program",
-    "set_raw_stock_only", "load_machine", "set_setup_post", "set_setup_probe_work_offset", "add_fixture",
+    "set_raw_stock_only", "load_machine", "set_setup_post", "set_setup_spindle", "set_setup_probe_work_offset", "add_fixture",
     "remove_fixture", "move_fixture", "locate_part", "get_fixture_findings", "get_fixture_clearance",
     "set_fixture_clearance_threshold", "turn_fixture", "set_fixture_fixed", "import_dxf_fixture", "set_fixture_profile",
     "derive_fixture_profile", "get_fixture_profile", "export_fixture_dxf", "align_part_cylinder", "turn_part",

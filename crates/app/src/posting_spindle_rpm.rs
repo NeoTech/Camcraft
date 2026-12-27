@@ -27,10 +27,18 @@ pub fn posted_rpm(tool: &crate::tools::Tool) -> f64 {
 }
 
 /// The spindle speed a program commands for `op` with `tool`, rpm (#5172):
-/// takes `op.spindle_rpm` when set (on a tool that turns a spindle), else
-/// the tool's rpm ([`posted_rpm`] for a spindle tool).
+/// a Transfer answers its sync speed (#4599 - one speed for both chucks),
+/// a cutting operation takes `op.spindle_rpm` when set (on a tool that
+/// turns a spindle), else the tool's rpm ([`posted_rpm`] for a spindle
+/// tool).
 #[must_use]
 pub fn posted_rpm_for(op: &crate::schema::Operation, tool: &crate::tools::Tool) -> f64 {
+    // One rule for every reader of the speed: the post, the workholding
+    // limit and the tool's turning max all judge the sync speed of a
+    // transfer, never the blade's catalog rpm (#4599).
+    if let crate::operation::OpParams::Transfer(t) = &op.params {
+        return t.sync_rpm;
+    }
     if !spins_spindle(tool.kind) {
         0.0
     } else {
@@ -39,11 +47,19 @@ pub fn posted_rpm_for(op: &crate::schema::Operation, tool: &crate::tools::Tool) 
 }
 
 /// #8143: the spindle speed a program commands for `op` with `tool` in
-/// `world`: the operation's own speed, else the speed of the tool's row for
-/// the material in force on the operation's setup (`cutting_rows::rpm_in`).
-/// Every consumer of the S word reads this one answer.
+/// `world`: a Transfer answers its sync speed (#4599 - one speed for both
+/// chucks), a cutting operation takes `op.spindle_rpm` when set, else the
+/// speed of the tool's row for the material in force on the operation's
+/// setup (`cutting_rows::rpm_in`). Every consumer of the S word reads this
+/// one answer.
 #[must_use]
 pub fn posted_rpm_in(world: &flecs_ecs::prelude::World, op: &crate::schema::Operation, tool: &crate::tools::Tool) -> f64 {
+    // One rule for every reader of the speed: the post, the workholding
+    // limit and the tool's turning max all judge the sync speed of a
+    // transfer, never the blade's catalog rpm (#4599).
+    if let crate::operation::OpParams::Transfer(t) = &op.params {
+        return t.sync_rpm;
+    }
     if !spins_spindle(tool.kind) {
         0.0
     } else {

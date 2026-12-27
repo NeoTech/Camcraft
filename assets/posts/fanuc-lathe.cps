@@ -51,6 +51,7 @@ explainWords = {
 };
 explainTool = "station-offset";
 programUnits = "mm inch"; // #902 / #977: writes the document's unit (postOptions.Units), G21 / G20
+subSpindleZ = true;  // #4599 d: posts a sub-spindle section whose Z the engine mirrors (z_sense "post")
 
 // #6321: the machine file states the G code system. Unstated is system A.
 // This post writes system A words only and refuses system B and system C by name.
@@ -233,6 +234,39 @@ explainBlockMax = 80;
 //    G00: a G00 with C runs each axis on its own and follows no
 //    verified path. Arcs and cycles in a C section are refused; the
 //    first move must be a rapid (C stands there before X and Z move).
+//  - PART TRANSFER of a Transfer operation (#4599 d; decision 4599 4.3):
+//    the pick-off, in order. Before the cut: the section's G97 S at the
+//    sync speed (both spindles turn at one speed while they hold the
+//    part), the sync-on word, the phase-sync word with the angle on the
+//    stated address (the C sense of #2103: negated when the receiving
+//    spindle's C turns about -Z), the receiving chuck's unclamp (it
+//    opens before it moves over the part), G53 <its Z letter> pick-off Z
+//    in MACHINE coordinates (a one-shot rapid), the clamp, and the
+//    torque-skip word of the seat check if asked. After the cut
+//    (PART RELEASE): the torque-skip word of the sever check if asked,
+//    G53 <Z letter> withdraw Z, the sync-off word, and if asked the
+//    catcher word and the unclamp (the piece drops to the catcher).
+//    Every word is the machine file's (work_spindle.transfer): sub-
+//    spindle builders use different codes on the same control, so a
+//    word a used step needs and the file does not state is refused by
+//    name - never guessed, never a comment. G53 Z values and the grip
+//    in the program's unit; the sync speed is rpm and never scales.
+//    The legacy line (no hand-off numbers, a bar-fed part-off) keeps
+//    the engine's comment.
+//  - A SUB-SPINDLE section whose Z the engine mirrors (#4599 d): the
+//    stream arrives in the machine's frame (Z negated, arcs reversed,
+//    the spindle direction turned); the section notes it, and the
+//    thread-hand note reads the hand of the program's own frame.
+//  - A section on a work spindle that is not the machine's first
+//    (second review of #4600): its start and stop are that spindle's
+//    own stated words (work_spindle spindle_words forward, reverse,
+//    stop), never the plain M03/M04/M05 of the first spindle; a word
+//    the section needs and the file does not state is refused by name.
+//  - A section on the machine's first work spindle (#7357 item 5):
+//    when the file states spindle words for it, its start and stop are
+//    those words - on a select control the plain M03 drives the
+//    selected spindle, not the one the section names. A first spindle
+//    that states none keeps the plain M03/M04/M05.
 
 // ---------------------------------------------------------------- state
 var wcsWord = "G54";
@@ -276,6 +310,7 @@ var liveCTravel = false;   // the machine states a C travel (#906)
 var liveCSense = 1;        // +1 right-hand about +Z, -1 clockwise (-Z axis)
 var C_TOL = 0.005;         // mm a C-turned tip may stand off the station (lattice + milli-degree words)
 var inch = false;          // the document's unit is inch (onOpen, #902/#977: postOptions.Units)
+var wsId = "";             // the section's PARAM WorkSpindle (#4599 d), "" when unstated
 var gcodeDead = false;     // #6321: system B or C was refused; write no system A words
 
 // ------------------------------------------------------------ helpers
@@ -554,6 +589,7 @@ function onParameter(name, value) {
   if (name === "LiveTool") { liveAsk = true; return; }
   if (name === "Coolant") { coolantAsk = String(value || "flood"); return; }
   if (name === "AfterOperation") { afterAsk = String(value || ""); return; }
+  if (name === "WorkSpindle") { wsId = String(value || ""); return; }
   if (name === "WorkOffset" && value) wcsWord = offsetWord(value);
   else if (name === "OriginX" && has(value)) orgX = Number(value);
   else if (name === "OriginY" && has(value)) orgY = Number(value);
@@ -573,12 +609,25 @@ function setDirection(rev) {
   spinRev = rev;
 }
 
+// The rpm ceiling the section's own work spindle states (#4599): the named work
+// spindle's `max` when it states one, else 0. The machine's ceiling stands beside it -
+// a section on a work spindle that is not the machine's first is judged by that spindle's
+// own maximum, never by the machine's alone. A section that names no spindle runs on the
+// first one (spinWord), so that spindle's maximum holds it too.
+function sectionSpindle() {
+  var list = (typeof machine !== "undefined" && machine.workSpindles) || [];
+  return wsId ? workSpindleOf(wsId) : (list[0] || null);
+}
+function wsCeiling() {
+  var w = sectionSpindle();
+  return (w && w.max > 0) ? w.max : 0;
+}
+
 function onSpindleSpeed() {
   sRpm = Number(properties.SpindleSpeed) || 0;
   spindleWait = true;
-  if (typeof machine !== "undefined" && machine.spindleMax > 0 && sRpm > machine.spindleMax) {
-    msg("spindle rpm over machine maximum");
-  }
+  var mm = (typeof machine !== "undefined" && machine.spindleMax > 0) ? machine.spindleMax : 0;
+  if (mm > 0 && sRpm > mm) msg("spindle rpm over machine maximum");
 }
 
 function onToolChange(number, name) {
@@ -587,14 +636,19 @@ function onToolChange(number, name) {
   toolWait = true;
 }
 
-// The rpm ceiling a G96 section runs under (#891): the lower of the
-// machine's stated spindle maximum and the tool's own (PARAM
-// MaxSpindleSpeed); 0 when neither is stated - and then no G96 posts.
+// The rpm ceiling a G96 section runs under (#891, #4599): the lower of the
+// machine's stated spindle maximum, the section's work spindle's own `max`
+// when it states one (wsCeiling), and the tool's own (PARAM MaxSpindleSpeed);
+// 0 when none is stated - and then no G96 posts.
 function cssCap() {
   var mm = (typeof machine !== "undefined" && machine.spindleMax > 0) ? machine.spindleMax : 0;
+  var wm = wsCeiling();
   var tm = sMax > 0 ? sMax : 0;
-  if (mm > 0 && tm > 0) return Math.min(mm, tm);
-  return mm > 0 ? mm : tm;
+  var cap = 0;
+  if (mm > 0) cap = mm;
+  if (wm > 0 && (cap === 0 || wm < cap)) cap = wm;
+  if (tm > 0 && (cap === 0 || tm < cap)) cap = tm;
+  return cap;
 }
 var UNCLAMPED = "constant surface speed (G96) with no rpm clamp - the machine states no spindle maximum and the tool no max rpm; an unclamped G96 runs away toward the centre";
 
@@ -618,8 +672,12 @@ function startPreamble() {
   if (liveAsk) {
     liveStart();
   } else if (spindleWait) {
-    var m = spinRev ? "M04" : "M03";
-    if (spinRev) note("SPINDLE M04 - THREAD HAND NEEDS REVERSE ROTATION - MOUNT THE INSERT FOR M04");
+    var m = spinWord(spinRev ? "reverse" : "forward");
+    if (zMirrored()) {
+      // #4599 d: the engine turned the direction with the Z; the hand is the program frame's.
+      note("SUB-SPINDLE " + clean(wsId).toUpperCase() + " - Z MIRRORED BY THE POST - " + m + " IN MACHINE FRAME");
+      if (!spinRev) note("THREAD HAND NEEDS REVERSE ROTATION - MOUNT THE INSERT FOR IT");
+    } else if (spinRev) note("SPINDLE M04 - THREAD HAND NEEDS REVERSE ROTATION - MOUNT THE INSERT FOR M04");
     if (sCss > 0) {
       var cap = cssCap();
       if (!(cap > 0)) refuse(UNCLAMPED);
@@ -640,6 +698,10 @@ function startPreamble() {
         block(["G50", "S" + ff(machine.spindleMax)]);
         clampS = machine.spindleMax;
       }
+      // Judged here, where the section's spindle is known: the stream may name it after the
+      // speed (#7357). Over the machine's own maximum, onSpindleSpeed has said it.
+      var wm = wsCeiling(), top = (typeof machine !== "undefined" && machine.spindleMax > 0) ? machine.spindleMax : 0;
+      if (wm > 0 && sRpm > wm && !(top > 0 && sRpm > top)) msg("spindle rpm over work spindle '" + sectionSpindle().id + "' maximum");
       block(["G97", "S" + ff(sRpm), m]);
     }
     spindleWait = false;
@@ -690,11 +752,12 @@ function endPreamble() {
     liveAsk = false; liveOk = false; liveCodes = null; lastC = null; liveCSense = 1;
     spindleWait = false;
   } else {
-    block(["M05"]);
+    block([spinWord("stop")]);
     if (cssOn) block(["G97"]); // #1173: no section opens under a G96 it did not state
     cssOn = false;
     spinRev = false;           // the next section states its own
   }
+  wsId = "";                 // #4599 d: and its own work spindle
   afterOp();                 // #1188: every section ends with its own ask, live or not
 }
 
@@ -702,6 +765,13 @@ function endPreamble() {
 // Engage the section: the machine's words, or a refusal by name.
 function liveStart() {
   spindleWait = false;
+  // The machine file states one set of C-axis words, and it does not say for which spindle.
+  // They are read as the first spindle's, so no other spindle is ever clamped to them (#7357).
+  var spindles = (typeof machine !== "undefined" && machine.workSpindles) || [];
+  if (wsId && !(spindles[0] && spindles[0].id === wsId)) {
+    refuse(coolantWho() + "C-axis live-tool work on work spindle '" + wsId + "' - the machine states its live_tool words for the first spindle only, and they would switch on that spindle's C axis");
+    return;
+  }
   if (inch) {
     refuse(coolantWho() + "C-axis live-tool work on an inch program - the composite C feed law under G20 is not confirmed for this control; post the document in mm");
     return;
@@ -850,6 +920,134 @@ function liveMove(p, rapid) {
 function onPartLoading() {
   var a = properties.Advance;
   writeComment("PART LOAD" + (a > 0 ? " ADVANCE " + (inch ? fn(a) + " IN" : fn(a)) : ""));
+}
+
+// ------------------------------------------------ part transfer (#4599 d)
+function workSpindleOf(id) {
+  var list = (typeof machine !== "undefined" && machine.workSpindles) || [];
+  for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+  return null;
+}
+// Second review of #4600: a section posts the stated words of the work spindle it names
+// (`spindle_words`). A section on another work spindle is never driven by the plain codes -
+// the plain M03/M04/M05 are the words of the first spindle, and on a select control they
+// drive the selected spindle, not the one the section names. A first spindle that states no
+// word keeps the plain M03/M04/M05 (#7357 item 5). A section that names no spindle runs on the
+// first one, so it is started and stopped in that spindle's own words too.
+var PLAIN_SPIN = { forward: "M03", reverse: "M04", stop: "M05" };
+function spinWord(key) {
+  var list = (typeof machine !== "undefined" && machine.workSpindles) || [];
+  if (list.length === 0) return PLAIN_SPIN[key];
+  var first = !wsId || !!(list[0] && list[0].id === wsId);
+  var ws = first ? list[0] : workSpindleOf(wsId);
+  var w = ws && ws.spindleWords ? ws.spindleWords[key] : null;
+  if (w) return w;
+  if (first) return PLAIN_SPIN[key];
+  return refuse("work spindle '" + wsId + "' states no spindle word " + key + " (work_spindle spindle_words) - a section on a work spindle that is not the machine's first is never driven by the plain " + PLAIN_SPIN[key] + ", which runs the first spindle");
+}
+function zMirrored() { var w = wsId ? workSpindleOf(wsId) : null; return !!(w && w.zSense === "post"); }
+// The receiving work spindle (1-based station), or null and a refusal.
+function receiver(to, what) {
+  var list = (typeof machine !== "undefined" && machine.workSpindles) || [];
+  var ws = list[Number(to) - 1];
+  if (!ws) { refuse(what + ": the machine lists no work spindle " + to + " - the receiving spindle is unknown"); return null; }
+  if (!ws.zAxis) { refuse(what + ": work spindle '" + ws.id + "' states no z_axis - the post cannot move it to the part"); return null; }
+  // One address letter that this post does not already use: X Z are the turret's axes, U W
+  // their increments (G-code system A), C the spindle's C axis; the rest are word addresses.
+  // A longer name (Z2) would read as one Z word.
+  var zl = String(ws.zAxis);
+  if (!/^[A-Z]$/.test(zl) || "CFGIKMNOPQRSTUWXZ".indexOf(zl) >= 0) {
+    refuse(what + ": work spindle '" + ws.id + "' z_axis '" + zl + "' is not an address this post can write (one letter, not C F G I K M N O P Q R S T U W X Z)");
+    return null;
+  }
+  return ws;
+}
+var TRANSFER_WORDS = { syncOn: "sync_on", syncOff: "sync_off", phaseSync: "phase_sync", phaseAddress: "phase_address",
+  clamp: "clamp", unclamp: "unclamp", torqueSkip: "torque_skip", catcher: "catcher" };
+// The stated words for `keys` (script names), or null and one refusal naming every missing one.
+function transferWords(ws, keys, what) {
+  var c = ws.transfer || {}, missing = [];
+  for (var i = 0; i < keys.length; i++) if (!c[keys[i]]) missing.push(TRANSFER_WORDS[keys[i]]);
+  if (missing.length > 0) {
+    refuse(what + ": the machine file states no transfer word " + missing.join(", ") + " for work spindle '" + ws.id +
+      "' - a step this transfer uses needs it, and builder-specific codes are never guessed");
+    return null;
+  }
+  return c;
+}
+// The C sense of #2103 for the receiving spindle: -1 when its C turns about -Z.
+function cSenseOf(ws) {
+  var rs = (typeof machine !== "undefined" && machine.rotaries) || [];
+  for (var i = 0; i < rs.length; i++) {
+    if (!ws.cAxis || String(rs[i].name || "") !== ws.cAxis) continue;
+    var d = rs[i].direction;
+    if (d && d.length === 3 && has(d[2]) && d[2] < 0) return -1;
+  }
+  return 1;
+}
+function onPartTransfer() {
+  var p = properties;
+  if (!has(p.SyncSpeed)) {
+    // The legacy line (a bar-fed part-off): the engine's own comment, unchanged.
+    writeComment("PART TRANSFER " + p.From + "->" + p.To);
+    return;
+  }
+  var what = "part transfer " + p.From + "->" + p.To;
+  startPreamble();
+  var ws = receiver(p.To, what);
+  if (!ws) return;
+  var phase = has(p.PhaseDegrees);
+  var keys = ["syncOn", "unclamp", "clamp"];
+  if (phase) keys.push("phaseSync", "phaseAddress");
+  if (p.SeatCheck === true) keys.push("torqueSkip");
+  var c = transferWords(ws, keys, what);
+  if (!c) return;
+  if (sCss > 0 || Math.abs(sRpm - Number(p.SyncSpeed)) > 0.5) {
+    refuse(what + ": the section does not turn at the sync speed S" + ff(p.SyncSpeed) + " under G97 - both spindles must turn at one speed");
+    return;
+  }
+  note("PART TRANSFER " + p.From + "->" + p.To + " - GRIP " + fn(p.GripLength) + (inch ? " IN" : ""));
+  block([c.syncOn]);
+  if (phase) block([c.phaseSync, c.phaseAddress + fc(cSenseOf(ws) * Number(p.PhaseDegrees))]);
+  block([c.unclamp]);
+  // The machine file does not state where this spindle's chuck face stands, so nothing ties the
+  // pick-off to the grip length: the operator reads it here, before the move (#7357).
+  note("CHECK PICK-OFF " + ws.zAxis + fu(p.PickoffZ) + " AT THE MACHINE - NOT VERIFIED AGAINST GRIP " + fn(p.GripLength) + (inch ? " IN" : ""));
+  block(["G53", ws.zAxis + fu(p.PickoffZ)]);
+  block([c.clamp]);
+  if (p.SeatCheck === true) block([c.torqueSkip]);
+}
+function onPartRelease() {
+  var p = properties;
+  var what = "part transfer " + p.From + "->" + p.To;
+  startPreamble();
+  var ws = receiver(p.To, what);
+  if (!ws) return;
+  var keys = ["syncOff"];
+  if (p.SeverCheck === true) keys.push("torqueSkip");
+  if (p.Unload === true) keys.push("catcher", "unclamp");
+  var c = transferWords(ws, keys, what);
+  if (!c) return;
+  // The unload opens the chuck of a spindle that ran in sync until now: it stops first (#7357).
+  var halt = ws.spindleWords ? ws.spindleWords.stop : null;
+  if (p.Unload === true && !halt) {
+    refuse(what + ": work spindle '" + ws.id + "' states no spindle word stop (work_spindle spindle_words) - the unload would open its chuck while it turns");
+    return;
+  }
+  if (p.SeverCheck === true) block([c.torqueSkip]);
+  // A transfer with no part-off cut (second review of #4600): the giving chuck still holds the
+  // part, so it opens before the withdraw, in the giving spindle's own stated word.
+  if (p.OpenFrom === true) {
+    var list = (typeof machine !== "undefined" && machine.workSpindles) || [];
+    var giver = list[Number(p.From) - 1];
+    if (!giver) { refuse(what + ": the machine lists no work spindle " + p.From + " - the giving spindle is unknown"); return; }
+    var g = transferWords(giver, ["unclamp"], what);
+    if (!g) return;
+    block([g.unclamp]);
+  }
+  block(["G53", ws.zAxis + fu(p.WithdrawZ)]);
+  block([c.syncOff]);
+  if (p.Unload === true) { block([halt]); block([c.catcher]); block([c.unclamp]); }
 }
 
 function onSection() { seatKnown = false; startPreamble(); }

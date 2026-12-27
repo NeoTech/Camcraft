@@ -44,3 +44,4 @@ mod tool_reservations;
 mod tool_reservations_cli;
 mod vendor_mch_cli;
 mod warnings_as_data;
+mod work_spindles;

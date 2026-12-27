@@ -355,9 +355,9 @@ impl OpParams {
             | OpParams::Thread { .. } => self.stamp_holes(world, setup, src, h),
             OpParams::WireContour { .. }
             | OpParams::SinkerBurn { .. }
-            | OpParams::SinkerSideBurn { .. }
-            | OpParams::SlotUndercut { .. }
+            | OpParams::SinkerSideBurn { .. } | OpParams::SlotUndercut { .. }
             | OpParams::PlasmaProfile { .. } | OpParams::WaterjetProfile { .. } | OpParams::LaserProfile { .. } | OpParams::CenterPunch { .. } => self.stamp_cutting(world, setup, src, h),
+            OpParams::Transfer(t) => super::transfer::stamp(t, h),
         }
         self.stamp_links(h);
         self.stamp_picks(h);

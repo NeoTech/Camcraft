@@ -48,6 +48,9 @@ fn cuts_behind_a_clip(world: &World, name: &str, setup: Option<&str>) -> Result<
                 }
             }
             Ok(Entry::Carry(turn)) => segments[i].turn = Some(turn),
+            // #4599: the kept piece is not a new block. The walk cannot give its
+            // height, so a clip after it is refused.
+            Ok(Entry::Transfer(_)) => refused = refused.or_else(|| Some(carry::transfer_refusal(from, to))),
             Ok(entry) => match taken_along(world, from, to).filter(|_| matches!(entry, Entry::Clip)) {
                 // The cuts go with the part to the other machine, by a carry
                 // that nothing can judge.

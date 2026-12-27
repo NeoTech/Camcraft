@@ -409,6 +409,11 @@ pub fn resolve_params_with(
             None,
             opt("Retract Z", *retract_z)?,
         ),
+        // #4599 b3: a transfer with a cut resolves the heights of its Part.
+        OpParams::Transfer(t) => match t.part_params() {
+            Some(p) => return resolve_params_with(world, setup, src, &p, resolve),
+            None => (req("Clearance Z", crate::operation::TransferOp::clearance())?, None, None, None, None),
+        },
     };
     let bottom = super::floor_stock::offset(params, bottom, top.or(face_top))?;
     Ok(ResolvedHeights { clearance, top, bottom, face_top, retract })

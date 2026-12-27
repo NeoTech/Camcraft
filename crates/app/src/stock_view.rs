@@ -47,34 +47,39 @@ pub fn field_view_with(world: &flecs_ecs::prelude::World, texels: f64) -> Result
     let (mut stock, planned, cell) = display_parts(world, texels)?;
     let pose_tol = crate::stock_sim::rotary_pose_tol(cell);
     for p in &planned {
-        // #1444: an undercut cutter removes its true head and neck.
-        if let Some(u) = &p.undercut {
-            stock
-                .simulate_undercut(&u.moves, &u.cutter, u.neck_len)
-                .map_err(|e| format!("the field view could not cut the program: {}: {e}", p.name))?;
-            continue;
-        }
-        let op = SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner };
-        // A rotary op turns the part: its moves are chorded about the
-        // fitted axis (M13.1, `stock_sim::rotary`), never cut as the
-        // un-chorded posed chords they are written as.
-        // A turning op's moves revolve about its fitted spindle (#19,
-        // `stock_sim::lathe`).
-        let cut = match (&p.rotary, &p.lathe) {
-            (_, Some(l)) => stock.simulate_lathe_profile(&p.moves, &l.profile, &l.axis),
-            (Some(ax), None) => crate::stock_sim::simulate_rotary_slice(&mut stock, &op, &p.moves, 0, ax, pose_tol).map(|_| ()),
-            (None, None) => {
-                if p.drill {
-                    stock.simulate_drill_display(std::slice::from_ref(&op))
-                } else {
-                    stock.simulate_display(std::slice::from_ref(&op))
-                }
-            }
-        };
-        cut.map_err(|e| format!("the field view could not cut the program: {e}"))?;
+        cut_planned(&mut stock, p, pose_tol)?;
     }
     let (target, target_note, tol) = judged_target(world, cell);
     Ok(FieldView { stock, target: target.map(Arc::new), target_note, cell, tol, packed: None })
+}
+
+/// Cut one planned operation into the display `stock` (the eye's one dispatch; #4599 part c
+/// cuts the stage-1 program of a transfer with it too).
+pub(crate) fn cut_planned(stock: &mut Stock, p: &crate::stock_sim::Planned, pose_tol: f64) -> Result<(), String> {
+    // #1444: an undercut cutter removes its true head and neck.
+    if let Some(u) = &p.undercut {
+        return stock
+            .simulate_undercut(&u.moves, &u.cutter, u.neck_len)
+            .map_err(|e| format!("the field view could not cut the program: {}: {e}", p.name));
+    }
+    let op = SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner };
+    // A rotary op turns the part: its moves are chorded about the
+    // fitted axis (M13.1, `stock_sim::rotary`), never cut as the
+    // un-chorded posed chords they are written as.
+    // A turning op's moves revolve about its fitted spindle (#19,
+    // `stock_sim::lathe`).
+    let cut = match (&p.rotary, &p.lathe) {
+        (_, Some(l)) => stock.simulate_lathe_profile(&p.moves, &l.profile, &l.axis),
+        (Some(ax), None) => crate::stock_sim::simulate_rotary_slice(stock, &op, &p.moves, 0, ax, pose_tol).map(|_| ()),
+        (None, None) => {
+            if p.drill {
+                stock.simulate_drill_display(std::slice::from_ref(&op))
+            } else {
+                stock.simulate_display(std::slice::from_ref(&op))
+            }
+        }
+    };
+    cut.map_err(|e| format!("the field view could not cut the program: {e}"))
 }
 
 /// The uncut display stock, the plan it will be cut by, and its cell:

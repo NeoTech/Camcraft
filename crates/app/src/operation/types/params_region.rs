@@ -16,6 +16,8 @@ impl OpParams {
             // The probe's region plane is its safe plane (#108): it
             // cuts no section.
             OpParams::Probe { clearance_z, .. } => *clearance_z,
+            // #4599 b3: a transfer with a cut reads its cut's top, as the Part does.
+            OpParams::Transfer(t) => t.part_off.as_ref().map_or_else(super::super::transfer::TransferOp::clearance, |c| c.top_z),
             // The plasma contours are drawn on the plate's top (#670).
             OpParams::PlasmaProfile(p) => p.top_z,
             OpParams::WaterjetProfile(p) => p.top_z,

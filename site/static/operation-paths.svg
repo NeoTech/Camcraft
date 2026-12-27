@@ -313,4 +313,10 @@
 <rect width="600" height="240" fill="white"/>
 <text x="20" y="28">Rotary Guided - oblique view</text><rect class="stock" x="80" y="85" width="330" height="85" rx="8"/><ellipse class="stock" cx="80" cy="127" rx="25" ry="42"/><ellipse class="stock" cx="410" cy="127" rx="25" ry="42"/><path class="center" d="M45 127 H455"/><path class="axis" d="M100 110 C180 110 180 140 245 140 S310 110 390 110"/><path class="cut" d="M100 98 C180 98 180 128 245 128 S310 98 390 98 M100 122 C180 122 180 152 245 152 S310 122 390 122"/><path class="link" d="M390 98 Q245 60 100 122"/>
 <text x="20" y="225">Passes follow the guide end to end; the guide does not bound them</text></g>
+<view id="Transfer" viewBox="0 12480 600 240"/>
+<g id="Transfer-diagram" transform="translate(0 12480)" role="img" aria-labelledby="Transfer-title Transfer-desc">
+<title id="Transfer-title">Transfer - axial section</title><desc id="Transfer-desc">The sub-spindle runs along its own Z axis to the pick-off position, grips the free end of the part, and withdraws with it.</desc>
+<rect width="600" height="240" fill="white"/>
+<text x="20" y="28">Transfer - axial section</text><rect class="stock" x="60" y="70" width="40" height="120"/><rect class="stock" x="100" y="105" width="220" height="50"/><rect class="stock" x="440" y="70" width="40" height="120"/><path class="center" d="M40 130 H500"/><path class="cut" d="M430 55 H300 M300 55 L312 47 M300 55 L312 63"/>
+<text x="20" y="225">Sub-spindle to the pick-off Z, grip, withdraw</text></g>
 </svg>

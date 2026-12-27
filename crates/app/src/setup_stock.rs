@@ -133,6 +133,10 @@ pub fn carry_refusal(world: &World, name: &str) -> Option<String> {
                 "'{cur}' is the first setup - there is no setup before it to take stock from"
             ));
         };
+        // #4599 part c: into the setup a transfer names, the transfer's carry decides.
+        if let Some(g) = crate::transfer_carry::grab(world, &prev, &cur) {
+            return g.err();
+        }
         if let Err(err) = crate::stock_sim::carry::carry_turn(world, &prev, &cur) {
             return Some(err);
         }
@@ -169,8 +173,15 @@ pub(crate) fn walk_carried_origin(
     for _ in 0..limit {
         let prev = previous(world, &cur)?;
         if require_valid_carry {
+            // #7357: the transfer's carry (#4599 part c) is a valid carry
+            // too. `entry` maps a working hand-over to `Entry::Transfer`, so
+            // the walk accepts it and stops at the origin like it stops at a
+            // sim turn; a refused hand-over stays `Err` and refuses.
             match crate::stock_sim::carry::entry(world, Some(&prev), Some(&cur)) {
-                Ok(crate::stock_sim::carry::Entry::Carry(_)) => {}
+                Ok(
+                    crate::stock_sim::carry::Entry::Carry(_)
+                    | crate::stock_sim::carry::Entry::Transfer(_),
+                ) => {}
                 _ => return None,
             }
         }
@@ -197,39 +208,19 @@ pub fn carried_origin_has_stock(world: &World, setup: Option<&str>) -> bool {
 /// The origin setup's stock box carried into `setup` when `setup` takes what
 /// the preceding setup leaves behind (`StockSource::FromPrevious`), transformed
 /// into `setup`'s frame via `setup_relative::transform_between`. Returns the
-/// origin setup name, the transformed uncut AABB, and the transform between
-/// them. `None` when `setup` uses its own stock or no origin stock exists.
+/// origin setup name, the transformed uncut AABB (behind a transfer: the box of
+/// the piece it hands over, not of the bar), and the transform between them. `None` when `setup` uses its own stock or no origin stock exists.
+/// The carry includes a transfer hand-over (#4599 part c, #7357): its digest
+/// reaches an operation's stamp through `rest::prior_digest`, so a grip or
+/// part-off edit still moves the stamp.
 #[must_use]
 pub fn carried_origin_stock(
     world: &World,
     setup: Option<&str>,
 ) -> Option<(String, crate::geometry::Aabb, crate::schema::Location)> {
     let (cur, target) = walk_carried_origin(world, setup, true)?;
-    let b = crate::model::stock_world_aabb_for(world, Some(&cur))?;
     let t = setup_relative::transform_between(world, &cur, &target).ok()?;
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    for i in 0..8usize {
-        let c = crate::geometry::Point3::new(
-            [b.min.x, b.max.x][(i >> 2) & 1],
-            [b.min.y, b.max.y][(i >> 1) & 1],
-            [b.min.z, b.max.z][i & 1],
-        );
-        let p = crate::geometry::transform_point(c, t.pos, t.rot);
-        if !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
-            return None;
-        }
-        min[0] = min[0].min(p.x);
-        min[1] = min[1].min(p.y);
-        min[2] = min[2].min(p.z);
-        max[0] = max[0].max(p.x);
-        max[1] = max[1].max(p.y);
-        max[2] = max[2].max(p.z);
-    }
-    let aabb = crate::geometry::Aabb {
-        min: crate::geometry::Point3::new(min[0], min[1], min[2]),
-        max: crate::geometry::Point3::new(max[0], max[1], max[2]),
-    };
+    let aabb = crate::transfer_carry::box_into(world, &cur, &target, &t)?;
     Some((cur, aabb, t))
 }
 
@@ -313,17 +304,7 @@ pub fn effective_stock_facets(world: &World, setup: Option<&str>) -> Option<Vec<
         let (origin, _, t) = carried_origin_stock(world, setup)?;
         let e = setup::stock_entity(world, Some(&origin))?;
         let tris = crate::model::world_facets(world, &e)?;
-        return Some(
-            tris.into_iter()
-                .map(|tri| {
-                    crate::geometry::Triangle::new(
-                        crate::geometry::transform_point(tri.a, t.pos, t.rot),
-                        crate::geometry::transform_point(tri.b, t.pos, t.rot),
-                        crate::geometry::transform_point(tri.c, t.pos, t.rot),
-                    )
-                })
-                .collect(),
-        );
+        return crate::transfer_carry::shell_into(world, &origin, setup, &tris, &t);
     }
     let e = setup::stock_entity(world, setup)?;
     crate::model::world_facets(world, &e)

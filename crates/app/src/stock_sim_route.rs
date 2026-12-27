@@ -67,6 +67,12 @@ pub(crate) fn blocks_differ(world: &World, from: Option<&str>, to: Option<&str>)
     from.zip(to).is_some_and(|(from, to)| !old_copy::model_inside(world, from, to) && old_copy::differs(world, from, to))
 }
 
+/// Whether the own block of `to` is another workpiece than the block of `from`, for a chuck that
+/// holds one of them (#4599). A model inside a larger bar is another one here.
+pub(crate) fn other_workpiece(world: &World, from: &str, to: &str) -> bool {
+    old_copy::differs(world, from, to)
+}
+
 fn from_the_start(world: &World, name: &str) -> Option<Vec<String>> {
     if !old_copy::is_old(world, Some(name)) {
         return None;

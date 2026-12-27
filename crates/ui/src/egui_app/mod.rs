@@ -298,6 +298,8 @@ mod off_tip;
 mod turning_more_page;
 mod thread_infeed_page;
 mod turning_page;
+// #4599 b2: the Transfer kind's fields.
+mod transfer_page;
 // #107: Save / Don't Save / Cancel over unsaved changes.
 pub(crate) mod kit_prompt;
 // #5958: closable windows on the kit's `Window` frame.

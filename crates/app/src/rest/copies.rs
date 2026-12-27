@@ -269,7 +269,7 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
         if first {
             // The first place: the program ahead as an operation in no folder reads it. So no grid of the copies is under that one.
             let whole = chain.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: s.ops.iter().filter(|a| a.cut).cloned().collect() });
-            out.push((Chain { segments: whole.collect() }, plate));
+            out.push((Chain { segments: whole.collect(), transfer: chain.transfer }, plate));
             continue;
         }
         let mut met = false;
@@ -306,7 +306,7 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
         if !met {
             return Ok(None);
         }
-        out.push((Chain { segments }, plate));
+        out.push((Chain { segments, transfer: chain.transfer }, plate));
     }
     Ok(Some(out))
 }

@@ -240,6 +240,10 @@ pub(super) fn unreached(what: &str) -> GenError {
 /// everything an arm used to refuse at lives on as a stored `Result`
 /// for `run_job` to take at that exact statement.
 pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
+    // #4599 b3: a transfer that owns its part-off cut generates that cut as its Part, unchanged.
+    if let Some(part) = super::transfer_cut::cutting_op(op, op_name)? {
+        return collect_one(world, &part, op_name);
+    }
     // Raw operations can reach generation without the Create/Edit doors:
     // refuse picked Chamfer combinations before a machining frame is built,
     // and (#4855) a loaded swarf tolerance past its bound, by name.

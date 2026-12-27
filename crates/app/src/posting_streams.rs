@@ -14,7 +14,7 @@ use flecs_ecs::prelude::World;
 
 use super::{
     edm_params, laser_params, nose, part_turn, pattern, posted_rpm_in, program_ops, review,
-    section_mode, setup_change, stock_shape, wcs_context, wcs_yaw, wire,
+    section_mode, setup_change, stock_shape, transfer, wcs_context, wcs_yaw, wire,
 };
 use crate::model;
 use crate::operation::{self, OpParams};
@@ -62,11 +62,19 @@ pub(super) fn prepare(world: &World, by_post: bool) -> Result<PreparedStreams, S
     // section each; by part: one section per copy and member).
     let plan = pattern::plan(world, &ops)?;
 
-    for unit in &plan {
-        validate_unit(world, unit, &afters)?;
+    let prepared = PreparedStreams { tool_numbers, afters, changes, plan };
+    for unit in &prepared.plan {
+        // #4599: a transfer's hand-off reads the section's own records to
+        // refuse (the blade while both spindles grip), so its few records
+        // are built here one time and dropped, as a Wire Contour's are.
+        if model::operation_of(world, &unit.entity).is_some_and(|op| matches!(op.params, OpParams::Transfer(_))) {
+            prepared.unit_records(world, unit, &|_| None)?;
+        } else {
+            validate_unit(world, unit, &prepared.afters)?;
+        }
     }
 
-    Ok(PreparedStreams { tool_numbers, afters, changes, plan })
+    Ok(prepared)
 }
 
 fn validate_unit(
@@ -97,7 +105,7 @@ fn validate_unit(
     let display_name = model::operation_label(world, name, e);
     let path = pattern::path_for(unit, &cache.path, hs.clearance)
         .map_err(|e| format!("{display_name}: {e}"))?;
-    let _posted = nose::posted_path(&op.params, &op.tool, &tool, &path, origin)
+    let _posted = nose::posted_path(&operation::transfer_cut::cutting(&op.params), &op.tool, &tool, &path, origin)
         .map_err(|e| format!("{display_name}: {e}"))?;
     let _trunnion = crate::setup_trunnion::effective(world, setup)
         .map_err(|e| format!("{display_name}: {e}"))?;
@@ -122,8 +130,17 @@ impl PreparedStreams {
     ) -> Result<Vec<cnc::Record>, String> {
         #[cfg(test)]
         trace::record_stream_built(&unit.name);
-
         camcraft_post::watch::check()?; // #7054: a stop between two operations
+        self.unit_records(world, unit, script)
+    }
+
+    /// The records of one section, or the reason that it cannot post.
+    fn unit_records(
+        &self,
+        world: &World,
+        unit: &pattern::Unit,
+        script: &dyn Fn(Option<&str>) -> Option<String>,
+    ) -> Result<Vec<cnc::Record>, String> {
         let (name, e) = (&unit.name, &unit.entity);
         let op = model::operation_of(world, e)
             .ok_or_else(|| format!("{name}: lost its operation"))?;
@@ -201,6 +218,8 @@ impl PreparedStreams {
             }),
             _ => None,
         };
+        // The one answer for every kind: a Transfer returns its sync
+        // speed inside `posted_rpm_in` (#4599), so no special case here.
         let rpm = posted_rpm_in(world, &op, &tool);
         let op_kind = op.params.kind().to_string();
         let tool_kind = tool.kind.to_string();
@@ -211,7 +230,9 @@ impl PreparedStreams {
         // orientation cannot cut it); the cache stays the nose truth.
         let path = pattern::path_for(unit, &cache.path, hs.clearance)
             .map_err(|e| format!("{display_name}: {e}"))?;
-        let (posted, tool_orientation) = nose::posted_path(&op.params, &op.tool, &tool, &path, origin)
+        // #4599 b3: a transfer's cut posts the touched-off blade corner as its Part does.
+        let cutting = operation::transfer_cut::cutting(&op.params);
+        let (posted, tool_orientation) = nose::posted_path(&cutting, &op.tool, &tool, &path, origin)
             .map_err(|e| format!("{display_name}: {e}"))?;
         let d = Dump {
             op_kind: &op_kind,
@@ -236,7 +257,9 @@ impl PreparedStreams {
             css: if op.spindle_rpm.is_some() {
                 None
             } else {
-                crate::setup_workholding::css_of(world, setup, crate::cutting_turn::css_of(&op.params, &tool))
+                // #4599: the maximum of the work spindle too.
+                let css = crate::setup_spindle::css_of(world, setup, crate::cutting_turn::css_of(&op.params, &tool));
+                crate::setup_workholding::css_of(world, setup, css)
             },
             coolant: op.coolant,
             after: if unit.last { self.afters.get(name).copied().unwrap_or_default() } else { Default::default() },
@@ -273,6 +296,9 @@ impl PreparedStreams {
         edm_params::insert(&op.params, &tool, &mut records);
         laser_params::insert(&op.params, &mut records);
         stock_shape::insert(world, setup, &mut records);
+        // #4599 b2: a transfer's hand-off record.
+        transfer::insert(world, name, setup, &op.params, &mut records)?;
+        transfer::work_spindle(world, setup, &mut records);
         crate::setup_trunnion::insert(world, setup, &mut records)
             .map_err(|e| format!("{display_name}: {e}"))?;
         if operation::tool_gate::requests_reverse(&op.params) {
@@ -352,42 +378,8 @@ fn append_joined(records: &mut Vec<cnc::Record>, moved: &mut usize, mut recs: Ve
 }
 
 #[cfg(test)]
-pub(in crate::posting) mod trace {
-    use std::cell::RefCell;
-
-    #[derive(Debug, PartialEq, Eq)]
-    pub(super) enum Event {
-        GateFinished,
-        StreamBuilt(String),
-    }
-
-    thread_local! {
-        static EVENTS: RefCell<Option<Vec<Event>>> = const { RefCell::new(None) };
-    }
-
-    pub(super) fn capture<T>(f: impl FnOnce() -> T) -> (T, Vec<Event>) {
-        EVENTS.with(|cell| *cell.borrow_mut() = Some(Vec::new()));
-        let out = f();
-        let events = EVENTS.with(|cell| cell.borrow_mut().take().unwrap_or_default());
-        (out, events)
-    }
-
-    pub(in crate::posting) fn record_gate_finished() {
-        EVENTS.with(|cell| {
-            if let Some(log) = cell.borrow_mut().as_mut() {
-                log.push(Event::GateFinished);
-            }
-        });
-    }
-
-    pub(super) fn record_stream_built(name: &str) {
-        EVENTS.with(|cell| {
-            if let Some(log) = cell.borrow_mut().as_mut() {
-                log.push(Event::StreamBuilt(name.to_owned()));
-            }
-        });
-    }
-}
+#[path = "posting_streams_trace.rs"]
+pub(in crate::posting) mod trace;
 
 #[cfg(test)]
 #[path = "posting_streams_tests.rs"]

@@ -69,6 +69,8 @@ mod seen;
 mod shims;
 #[path = "seat_check_soft.rs"]
 mod soft;
+#[path = "seat_check_transfer.rs"]
+mod transfer;
 #[path = "seat_check_vise.rs"]
 mod vise_seat;
 
@@ -326,10 +328,10 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         }
         return;
     }
-    let read = held_stock::rough(world, Some(&name)).and_then(|h| match h {
-        Some(h) => h.whole().map(|all| (h, all)),
-        None => Err(format!("'{name}' has no stock")),
-    });
+    if transfer::judged(world, (&name, &from), &tagged, word.as_ref(), out) { return; }
+    let read = held_stock::rough(world, Some(&name))
+        .and_then(|h| h.ok_or_else(|| format!("'{name}' has no stock")))
+        .and_then(|h| h.whole().map(|all| (h, all)));
     let (held, all) = match read {
         Ok(ok) => ok,
         Err(why) => {
@@ -369,10 +371,10 @@ pub fn holds(world: &World, f: &Finding) -> bool {
     f.level == Level::Hold && first_op(world, f).is_some()
 }
 
-/// The first operation of the program that cuts in the setup of `f`.
+/// The first operation of the program that cuts in the setup of `f`, else the transfer that gives it a piece.
 fn first_op(world: &World, f: &Finding) -> Option<String> {
     let here = |e: &flecs_ecs::prelude::Entity| crate::program_entry::effective_setup(world, e).as_deref() == Some(f.setup.as_str());
-    crate::active_program::active(world).into_iter().find(|(_, e)| here(e)).map(|(n, _)| n)
+    crate::active_program::active(world).into_iter().find(|(_, e)| here(e)).map(|(n, _)| n).or_else(|| crate::transfer_carry::cut_piece_into(world, &f.setup).map(|(n, _)| n))
 }
 
 /// What a written program of `setups` says besides: each seat that was not

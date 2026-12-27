@@ -429,6 +429,8 @@ pub enum OpParams {
         /// #2772 parts 1-2: the op's own stated rotation axis.
         stated_axis: Option<[f64; 3]>,
     },
+    /// Transfer (#4599 b2): the part handed to another setup's work spindle; cuts nothing.
+    Transfer(super::transfer::TransferOp),
     /// 2D chamfer (M2.4 B): one ride whose center line stands so the
     /// taper tool's CONE lies on the chamfer face the two authored
     /// numbers state - `width` along the top plane, `angle_deg` off it.
@@ -1814,6 +1816,7 @@ impl OpParams {
             OpParams::TrochoidalSlot { .. } => OpType::TrochoidalSlot,
             OpParams::RotaryFlow { .. } => OpType::RotaryFlow,
             OpParams::RotaryGuided { .. } => OpType::RotaryGuided,
+            OpParams::Transfer(_) => OpType::Transfer,
         }
     }
 
@@ -1830,6 +1833,14 @@ impl OpParams {
         }
         match self {
             OpParams::Probe { clearance_z, .. } => f(*clearance_z),
+            // #4599 b2: a transfer states no height; b3: its cut states the Part's three.
+            OpParams::Transfer(t) => {
+                if let Some(c) = &t.part_off {
+                    f(c.clearance_z);
+                    f(c.top_z);
+                    f(c.bottom_z);
+                }
+            }
             OpParams::PlasmaProfile(p) => {
                 f(p.clearance_z);
                 f(p.top_z);

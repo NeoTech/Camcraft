@@ -42,7 +42,7 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
                 // The first place is read as it is in no folder.
                 copies.push(if copies.is_empty() { plan } else { plan.proved() });
             }
-            let bare = Chain { segments: common.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: Vec::new() }).collect() };
+            let bare = Chain { segments: common.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: Vec::new() }).collect(), transfer: common.transfer };
             let plan = match plan_of(world, setup, min_r, (common, None), at)? {
                 Some(plan) => plan,
                 None => seen_plan(world, setup, min_r, bare, at)?,

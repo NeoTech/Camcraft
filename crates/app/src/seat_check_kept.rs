@@ -90,11 +90,13 @@ fn sum(world: &World) -> Option<u64> {
     Some(h.finish())
 }
 
-/// Every setup, judged now.
+/// Every setup, judged now. One with no work whose chuck takes a cut piece is judged as well, also
+/// with a stock of its own (#4599).
 fn all(world: &World) -> Vec<Finding> {
     let mut out = Vec::new();
     for name in setup::names(world) {
-        if let Some((_, from)) = held_stock::taken(world, Some(&name)) {
+        let given = || crate::transfer_carry::cut_piece_into(world, &name).map(|(_, from)| from);
+        if let Some(from) = held_stock::taken(world, Some(&name)).map(|(_, from)| from).or_else(given) {
             of_setup(world, name, from, &mut out);
         }
     }
