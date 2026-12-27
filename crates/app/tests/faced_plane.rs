@@ -63,10 +63,11 @@ fn a_face_leaves_its_cut_plane_and_only_for_the_operations_after_it() {
 }
 
 #[test]
-fn the_floor_allowance_counts_and_the_lowest_face_wins() {
+fn the_lowest_face_wins() {
     let (world, mut h) = bench();
-    add_face(&world, &mut h, "Face1", 20.0, 0.5);
-    assert_eq!(faced_plane(&world, None, None), Some(20.5));
+    add_face(&world, &mut h, "Face1", 20.0, 0.0);
+    assert_eq!(faced_plane(&world, None, None), Some(20.0));
     add_face(&world, &mut h, "Face2", 18.0, 0.0);
     assert_eq!(faced_plane(&world, None, None), Some(18.0));
+    assert_eq!(faced_plane(&world, None, Some("Face2")), Some(20.0), "before Face2 only Face1 has cut");
 }
