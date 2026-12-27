@@ -250,8 +250,9 @@ pub(crate) fn show_with_menus(
             let op = matches!(leaf, Leaf::Op(_) | Leaf::Entry(_));
             let state = row.state.as_ref();
             // A row in work says so in words; without the icon set (no GPU
-            // frame yet) the word stands for the glyph.
-            let own = state.filter(|s| s.glyph.is_some() && row.live.is_none()).zip(icons);
+            // frame yet) the word stands for the glyph. A program row has no
+            // eye to stand beside: the kit's mark and the word at its end say it.
+            let own = state.filter(|s| s.glyph.is_some() && row.live.is_none() && !matches!(leaf, Leaf::Program(_))).zip(icons);
             let kit = KitRow {
                 depth: row.depth,
                 fold: match row.kind {
@@ -275,8 +276,6 @@ pub(crate) fn show_with_menus(
                 status: state.filter(|_| own.is_none()).and_then(|s| status_of(s.tone)),
                 secondary: match (own, state) {
                     (Some((s, _)), _) => word_that_fits(list.ui(), row, s, room - 12.0),
-                    // A program row has no eye: its word stands on the row, beside the mark.
-                    (None, Some(s)) if matches!(leaf, Leaf::Program(_)) => s.word,
                     (None, Some(_)) => "",
                     (None, None) => &row.suffix,
                 },
