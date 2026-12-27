@@ -35,9 +35,9 @@ mod upright;
 pub use upright::entered_upright_body;
 #[path = "steps.rs"]
 mod steps;
+pub use steps::{carried_turns, suppressed_cuts_ahead, suppressed_cuts_carried_in};
 #[path = "round_rim.rs"]
 mod round_rim;
-pub use steps::{suppressed_cuts_ahead, suppressed_cuts_carried_in};
 use steps::{all_segments, passed, skip_before, steps_of};
 
 use super::ahead::{all_ahead, Ahead};

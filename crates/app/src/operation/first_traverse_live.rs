@@ -174,7 +174,7 @@ fn live_over(
         rotaries: rots,
     };
     super::first_traverse_posed::judge(judged_path, &op.params, frame.as_ref(), &posed, &mut warns);
-    super::on_standing_top::judge(judged_path, &op.params, mill, frame.as_ref(), (&over, &posed), &standing, &mut warns); // #9272
+    super::on_standing_top::judge(judged_path, &op.params, mill, frame.as_ref(), (&over, &posed), (&standing, &super::carried_top::Carried { world, op_name, setup, tool_r: tool.diameter * 0.5 }), &mut warns); // #9272, #9330
     Some(Live { warns, table_unjudged })
 }
 

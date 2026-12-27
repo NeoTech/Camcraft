@@ -7,7 +7,7 @@ use super::own_block_in_standing_stock::{face, generate, low_tops};
 use super::standing_stock_gaps::next;
 use super::{CreateOperation, CreateSetup, Height, History, OpParams, SrcRef, add_tool, at, model, new_world};
 use crate::common::rotary_bar::{Kind, laid, params};
-use camcraft_app::commands::{ChangeTool, ImportModel, SetSetupMachine, SetSetupWcsFromPivot, SetSetupWorkOffset, SetStock};
+use camcraft_app::commands::{AlignPartToSetup, ChangeTool, ImportModel, SetSetupMachine, SetSetupWcsFromPivot, SetSetupWorkOffset, SetStock};
 use camcraft_app::posting;
 use camcraft_app::tools::Tool;
 use camcraft_app::geometry::Mesh;
@@ -72,6 +72,52 @@ fn job((length, side, face_z): (f64, f64, f64), clearance: f64) -> World {
     h.execute(&world, CreateOperation::new(&world, "Rotary", "BN-0600", picks, p).expect("a rotary operation"));
     generate(&world, &mut h, "Rotary");
     world
+}
+
+/// Setup1 is a block of 32 x 14 x 14 from Z-5 to Z9, faced to 8.1. Setup2 takes what
+/// is left and has the part turned 90 degrees about X, with the Rotary Parallel.
+/// The faced top is then a side, 8.1 from the axis.
+fn turned_job(clearance: f64) -> World {
+    let (world, mut h) = (new_world(), History::default());
+    for tool in ["EM-0400-2FL", "BN-0600"] {
+        add_tool(&world, &mut h, tool);
+        let slow = Tool { rpm: 8000.0, ..super::catalog_tool(tool) };
+        h.execute(&world, ChangeTool::new(&world, tool, slow).expect("a speed of the machine"));
+    }
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(laid())));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 32.0, dy: 14.0, dz: 14.0 }, at(0.0, 0.0, -5.0)).expect("stock"));
+    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face(Height::fixed(45.0), 8.1)).expect("face"));
+    generate(&world, &mut h, "Face1");
+    next(&world, &mut h, "Setup1", "Setup2", StockSource::FromPrevious);
+    for (i, setup) in ["Setup1", "Setup2"].into_iter().enumerate() {
+        h.execute(&world, SetSetupMachine::builtin(&world, setup, "Tormach 770MX + microARC 4").expect("machine"));
+        h.execute(&world, SetSetupWcsFromPivot::new(&world, setup, Some([0.0; 3])).expect("the pivot"));
+        h.execute(&world, SetSetupWorkOffset::new(&world, setup, Some(i + 1)).expect("offset"));
+    }
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [90.0, 0.0, 0.0]).expect("on its side"));
+    let mut p = params(Kind::Parallel);
+    if let OpParams::RotaryParallel { clearance_z, bottom_z, .. } = &mut p {
+        *clearance_z = Height::fixed(clearance);
+        *bottom_z = Height::fixed(-6.2);
+    }
+    let picks = SrcRef::Selection(strips_from(&world, 140.0));
+    h.execute(&world, CreateOperation::new(&world, "Rotary", "BN-0600", picks, p).expect("a rotary operation"));
+    generate(&world, &mut h, "Rotary");
+    world
+}
+
+/// #9330: a rotary kind reads the sides of a carried stock, and after a quarter turn
+/// a side can be the face that Setup1 cut. 8.1 is between two cells of 0.25, so the
+/// cells end at 8. The farthest corner is hypot(8.1, 7) from the axis: a start on it
+/// is held, and so is one 0.03 inside.
+#[test]
+fn a_rotary_start_reads_the_whole_side_that_a_cut_left() {
+    let top = 8.1f64.hypot(7.0);
+    for (over, held) in [(-0.03, true), (0.0, true), (0.05, false)] {
+        let tops = low_tops(&turned_job(top + over), "Rotary");
+        assert_eq!(tops.len(), usize::from(held), "{over} over {top}: {tops:?}");
+    }
 }
 
 /// The program that the post of the machine writes, or why it is held.

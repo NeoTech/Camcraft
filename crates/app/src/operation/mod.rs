@@ -395,7 +395,7 @@ mod clearance_stock; mod exact_loop; pub mod exact_ride; mod exact_words; // #65
 mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
-mod first_traverse_live; mod on_standing_top; mod standing_top; pub(crate) use standing_top::StandingCorners; // #9164
+mod first_traverse_live; mod carried_top; mod on_standing_top; mod standing_top; pub(crate) use standing_top::StandingCorners; // #9164
 mod first_traverse_script_cache;
 // #7469: the words a post refusal gives.
 mod plunge_text;
