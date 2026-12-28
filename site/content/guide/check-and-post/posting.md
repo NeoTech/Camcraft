@@ -48,6 +48,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Centroid CNC12 Lathe | `centroid-lathe.cps` | Centroid CNC12 / Acorn 2-axis turning (state: drafted; not verified on a machine) | None dedicated; generic `lathe.mch` template |
 | Doosan Puma Lathe | `doosan-puma-lathe.cps` | Doosan / DN Solutions Puma turning (FANUC system A, 2-axis X/Z single turret, main spindle); drafted | None dedicated; state all required machine properties before posting |
 | Tormach PathPilot Plasma | `tormach-plasma.cps` | PathPilot plasma | `tormach-1300pl.mch` |
+| WinCNC Plasma | `wincnc-plasma.cps` | WinCNC plasma tables, `.tap` files (drafted; not verified on a control). It refuses until you state the torch commands of your table | `shopsabre-sidekick-10.mch` |
 | Generic ISO Wire EDM | `wire-iso.cps` | Generic RS-274 motion; EDM words from machine codes | No control-specific pairing; fill the wire machine's EDM code templates |
 | Sodick Wire EDM (Mark 21) | `sodick-wire.cps` | Sodick Mark 21 / EX21, vertical 2-axis work | `sodick-alc400g.mch`; select the post manually and replace example technology values |
 | Sodick Wire EDM (LN2W) | `sodick-ln2w.cps` | Sodick LN2W (AQ400L / AQ600L), vertical 2-axis work; millimetres only | `sodick-aq600l.mch` (its default post); replace example technology values |
@@ -74,7 +75,8 @@ control.
 To write or debug a script, see the [Post-processor API](@/guide/reference/post-processors.md).
 
 The Post dialog opens where this document last posted, or beside the saved
-project with the project's name and the `.nc` extension. It is a window
+project with the project's name and the extension that the post declares
+(`.nc` for most posts, `.tap` for WinCNC Plasma). It is a window
 with a title bar, a close button and a footer with **Post…**, **Cancel**
 and **Apply**. When the post cannot run, the reason stands at the left of
 that footer. Enter belongs to the text fields and never presses **Post…**

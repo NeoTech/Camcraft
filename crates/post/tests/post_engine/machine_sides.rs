@@ -64,6 +64,7 @@ const SIDES: &[(&str, &str, &str)] = &[
     // Pins today's reading: C carries the work spindle, a reader fault (see the decision file).
     ("millturn.mch", "C", "X Y Z"),
     ("ooznest-workbee-1000x1500.mch", "Y X Z", ""),
+    ("shopsabre-sidekick-10.mch", "Y X Z", ""),
     ("sienci-altmill-2x4.mch", "Y X Z", ""),
     ("sienci-altmill-4x4.mch", "Y X Z", ""),
     ("sienci-altmill-4x8.mch", "Y X Z", ""),
@@ -181,7 +182,7 @@ fn a_fourth_axis_on_the_table_rides_the_table_slides() {
 
 #[test]
 fn a_moving_gantry_machine_moves_the_tool_on_each_axis() {
-    let routers = ["carbide3d-shapeoko-5-pro-4x4.mch", "inventables-x-carve-1000.mch", "sienci-altmill-4x8.mch", "ooznest-workbee-1000x1500.mch", "tormach-24r.mch", "tormach-1300pl.mch"];
+    let routers = ["carbide3d-shapeoko-5-pro-4x4.mch", "inventables-x-carve-1000.mch", "sienci-altmill-4x8.mch", "ooznest-workbee-1000x1500.mch", "tormach-24r.mch", "tormach-1300pl.mch", "shopsabre-sidekick-10.mch"];
     for name in routers {
         let t = shipped(name);
         // The gantry rides Y, the carriage rides X on it, the head rides Z.

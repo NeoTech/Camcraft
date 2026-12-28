@@ -158,11 +158,11 @@ fn the_1300pl_states_its_manuals_figures() {
     assert_eq!(m.tool_count, Some(1));
     assert_eq!(m.safe_retract_z, None, "the plasma post retracts with G30 (#671)");
     assert!(m.summary().contains("torch, no spindle"), "{}", m.summary());
-    // No cutting post serves it; the plasma post (#671) alone does.
+    // No cutting post serves it; the plasma posts (#671, #9537) alone do.
     for (n, _) in posting::BUILTINS {
         assert_eq!(posting::post_serves(n, Kind::Plasma), posting::PLASMA_POSTS.contains(n), "{n}");
     }
-    assert_eq!(posting::PLASMA_POSTS, &["Tormach PathPilot Plasma"], "#671 ships the first plasma post");
+    assert_eq!(posting::PLASMA_POSTS, &["Tormach PathPilot Plasma", "WinCNC Plasma"], "#671 ships the first plasma post, #9537 the second");
 }
 
 /// A faced document (one mill Face op, generated) - no machine mounted.

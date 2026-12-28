@@ -1,0 +1,4 @@
+; wincnc-plasma.cps refused rotary: 3 warning(s), the program is never released
+warning: the WinCNC plasma post writes torch commands only a plasma table reads - TILT-HEAD 5-AXIS is not declared a plasma machine
+warning: operation Index: states 8000 rpm - a plasma torch turns no spindle
+warning: operation Index: a tilted move - a plasma table states no rotary axis

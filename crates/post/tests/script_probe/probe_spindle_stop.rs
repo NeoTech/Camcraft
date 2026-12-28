@@ -124,7 +124,7 @@ fn the_derived_list_holds_every_known_mill_post_and_no_other_kind() {
     // Lathe, plasma, laser, wire / sinker EDM and waterjet posts probe nothing.
     for stem in [
         "fanuc-lathe", "tormach-lathe", "tormach-plasma", "grbl-laser", "wire-iso", "sodick-wire", "sodick-ln2w",
-        "agie-native", "g-edm", "sinker-iso", "waterjet-iso",
+        "agie-native", "g-edm", "sinker-iso", "waterjet-iso", "wincnc-plasma",
     ] {
         assert!(!posts.iter().any(|p| p == stem), "{stem} is no mill post: {posts:?}");
     }

@@ -1,0 +1,3 @@
+; wincnc-plasma.cps refused full_circle_raw: 2 warning(s), the program is never released
+warning: the WinCNC plasma post writes torch commands only a plasma table reads - no machine is stated, so none is declared a plasma machine
+warning: operation Ring: states 8000 rpm - a plasma torch turns no spindle

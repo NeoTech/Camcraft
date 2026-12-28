@@ -95,7 +95,7 @@ impl State {
     /// Post the one combined program as a download, or be refused by name
     /// - the same gate as the desktop post, which offers nothing on refusal.
     pub(crate) fn download_program(&mut self) {
-        let name = browser_files::file_name(&crate::post_file::for_document(self).file_name, "nc");
+        let name = crate::post_file::download_name(self);
         let posted = posting::refusal::post_setup_unwritten(&self.world)
             .and_then(|p| Ok(browser_files::offer(&name, p.program.as_bytes(), "text/plain").map(|()| p)?));
         match posted {

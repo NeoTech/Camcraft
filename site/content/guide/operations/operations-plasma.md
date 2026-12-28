@@ -17,7 +17,8 @@ Blue shows the operation travel; dashed orange shows approach and retract; gray 
 ## The machine, the tool and the post
 
 **A plasma table.** Plasma Profile needs a setup whose machine is a
-plasma table, such as the built-in **Tormach 1300PL**; a mill, a lathe or
+plasma table, such as the built-in **Tormach 1300PL** or **ShopSabre
+SideKick 10** (drafted); a mill, a lathe or
 a mill-turn (live tooling) machine is refused ("a Plasma Profile operation is plasma cutting work;
 the setup's machine is a ... - mount a plasma table first"). A plasma
 table in turn takes no other kind ("... the setup's machine is a plasma
@@ -28,8 +29,13 @@ width. Anything else is refused ("a plasma profile mounts a plasma torch,
 not a ... - its diameter is the kerf width"); a torch states no rpm ("a
 plasma torch turns no spindle - its rpm must be 0 ...").
 
-**A plasma post.** The **Tormach PathPilot Plasma** post serves plasma
-tables, and only them. The machine check judges X/Y travel and feed
+**A plasma post.** The **Tormach PathPilot Plasma** post and the **WinCNC
+Plasma** post serve plasma tables, and only them. WinCNC Plasma is drafted
+and not verified on a control. It refuses each program until you state the
+torch commands of your table in the post options, and who touches the plate:
+the torch on macro of the table or the program. It also refuses a program
+that would touch the plate two times. A program in millimetre also needs the option **Heights in a
+millimetre program**; a program in inch does not. The machine check judges X/Y travel and feed
 against the table, and refuses a spindle word, a tilted or turned move, or
 more tools than the table carries. Z is the torch lifter: the control sets
 pierce and cut height, so cutting depth and Z travel are not judged, and

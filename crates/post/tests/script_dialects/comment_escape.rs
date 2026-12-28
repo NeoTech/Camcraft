@@ -369,6 +369,8 @@ fn header_notes_use_each_shipped_dialect_and_keep_the_full_surface_bound() {
             assert_eq!(line, format!("; {note}"), "{stem}");
         } else if stem == "heidenhain" {
             assert!(line.contains(&format!("; {note}")) && line.ends_with('*'), "{stem}: {line}");
+        } else if stem == "wincnc-plasma" {
+            assert_eq!(line, format!("[{note}]"), "{stem}: a WinCNC comment is in [ ] (#9537)");
         } else {
             assert_paren_line(stem, line);
             assert!(line.contains(&format!("({note})")), "{stem}: {line}");
@@ -380,6 +382,8 @@ fn header_notes_use_each_shipped_dialect_and_keep_the_full_surface_bound() {
             assert!(hostile_line.starts_with("; ") && hostile_line.matches(';').count() == 1, "{stem}: {hostile_line}");
         } else if stem == "heidenhain" {
             assert!(hostile_line.contains("; ") && hostile_line.ends_with('*') && hostile_line.matches('*').count() == 1, "{stem}: {hostile_line}");
+        } else if stem == "wincnc-plasma" {
+            assert!(hostile_line.starts_with('[') && hostile_line.ends_with(']') && hostile_line.matches(['[', ']']).count() == 2, "{stem}: {hostile_line}");
         } else {
             let comment = hostile_line.split_once(' ')
                 .filter(|(n, _)| n.starts_with('N') && n[1..].bytes().all(|b| b.is_ascii_digit()))

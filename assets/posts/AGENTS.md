@@ -344,16 +344,31 @@ codes M7 and M73 by name. Its pins and golden are in
 and the unconfirmed facts are in
 `docs/decisions/5083-haas-classic-control.md`.
 
-## The plasma post
+## The plasma posts
 
-`tormach-plasma.cps` (#671, "Tormach PathPilot Plasma") is the one
-`posting::PLASMA_POSTS` entry: it serves a plasma table only, and no
+`posting::PLASMA_POSTS` has two entries. `tormach-plasma.cps` (#671,
+"Tormach PathPilot Plasma") is the default one: it serves a plasma table only, and no
 milling post serves one. It writes XY only - the control owns Z (G15
 probe, G16 pierce, THC) - and refuses by name every op that carries
 no `PLASMA` header, any rpm, coolant, rotary, cycle or Z cutting move,
 and any machine not declared `kind: plasma` (`machine.kind`). Its
 goldens ride under `nc/tormach-plasma/` (`plasma_post.rs`), not the
 milling matrix.
+
+`wincnc-plasma.cps` (#9537, "WinCNC Plasma", drafted) serves the plasma
+tables of a WinCNC control and writes `.tap`. It writes XY only. The torch
+on, torch off and touch-off commands are macros of the table's maker, so
+they are options with no default, and an unset one refuses the program.
+`touchOffBy` states who touches the plate, because a torch on macro can do
+it: a program that would touch two times, or not at all, is refused.
+A millimetre program also needs `metricHeights`: no manual says what `G22`
+does to the heights that the control keeps.
+`G21` is centimetre in WinCNC: the post writes `G20` or `G22`. It writes no
+work offset, no `M30` and one command on each line. It has no THC lock, no
+center punch mark and no signal hook, and the engine refuses those by name.
+Its pins are in `crates/post/tests/script_dialects/wincnc_plasma.rs`; each
+code with its manual and page is in
+`docs/decisions/9537-wincnc-plasma-post.md`.
 
 ## The waterjet post
 

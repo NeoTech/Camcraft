@@ -51,6 +51,7 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("Tormach xsTECH Pro", Kind::Mill),
         ("Tormach xsTECH", Kind::Mill),
         ("Tormach 1300PL", Kind::Plasma),
+        ("ShopSabre SideKick 10", Kind::Plasma),
         ("Tormach 8L", Kind::Lathe),
         ("Tormach 15L Slant-PRO", Kind::Lathe),
         ("Tormach 15LX Slant-PRO", Kind::Lathe),

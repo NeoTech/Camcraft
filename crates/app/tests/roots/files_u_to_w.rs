@@ -102,6 +102,8 @@ mod f0_wear_comp;
 mod f0_whole_model_pocket;
 #[path = "../winding_align.rs"]
 mod f0_winding_align;
+#[path = "../wincnc_plasma_app.rs"]
+mod f0_wincnc_plasma_app;
 #[path = "../wire_4axis.rs"]
 mod f0_wire_4axis;
 #[path = "../wire_burnout.rs"]
