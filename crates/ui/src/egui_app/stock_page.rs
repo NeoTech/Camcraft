@@ -15,7 +15,7 @@ use egui::{RichText, Ui};
 
 use camcraft_app::stock::StockShape;
 use camcraft_app::units::Unit;
-use camcraft_app::{model, setup, stock_fit, stock_proposal};
+use camcraft_app::{model, setup, setup_mount, stock_fit, stock_proposal};
 
 use crate::state::{CommandKind, ErrorScope, State, StockEdit};
 
@@ -30,6 +30,29 @@ pub(super) const PROPOSED: &str = "Proposed around the model. Operations generat
 pub(super) const USE_STOCK: &str = "Use this stock";
 /// What the page says while the setup has no stock and no model.
 pub(super) const NO_STOCK: &str = "No stock yet. Import a model and a block is proposed around it, or type a size below to set one.";
+/// The words of the stock rows by machine (flow slice 51a): a wire machine
+/// cuts a plate, a round or a solid, over the same shapes as a mill's block.
+pub(super) struct Words {
+    pub shapes: [&'static str; 3],
+    pub block: [&'static str; 3],
+    pub round: [&'static str; 2],
+    /// Around the model the plate is one Thickness row.
+    pub plate: bool,
+}
+const MILL: Words = Words { shapes: ["Box", "Cylinder", "From model"], block: ["Length (X)", "Width (Y)", "Height (Z)"], round: ["Diameter", "Height"], plate: false };
+const WIRE: Words = Words { shapes: ["Plate", "Round", "Solid"], block: ["Length X", "Width Y", "Thickness"], round: ["Diameter", "Thickness"], plate: true };
+/// The row of a plate's thickness (the label of the fix of its refusal).
+pub(super) const THICKNESS: &str = "Thickness";
+
+/// The words of the active setup's machine.
+fn words_of(state: &State) -> &'static Words {
+    if is_wire(state) { &WIRE } else { &MILL }
+}
+
+fn is_wire(state: &State) -> bool {
+    setup_mount::kind_of_setup(&state.world, setup::active(&state.world).as_deref()) == camcraft_app::machine::Kind::WireEdm
+}
+
 /// The extra length of a lathe's bar at the chuck side.
 pub(super) const CLAMP: &str = "Add to clamp";
 /// The sides of a box fitted by a room on each side, in `fit_sides` order.
@@ -59,10 +82,12 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
     if none {
         ui.add(egui::Label::new(NO_STOCK).wrap());
     }
-    shape_row(ui, state);
-    size_rows(ui, state, u);
+    let words = words_of(state);
+    shape_row(ui, state, words);
+    size_rows(ui, state, u, words);
     if let Some(line) = size_line(state, u) {
-        ui.label(line);
+        // A wire man reads a plate as 120 \u{d7} 80 \u{d7} 20 mm.
+        ui.label(if is_wire(state) { line.replace(" x ", " \u{d7} ") } else { line });
     }
     // #197: the models' size, beside the numbers it informs.
     match super::stock_info::part_size_lines(&state.world, u) {
@@ -107,10 +132,11 @@ fn has_part(state: &State) -> bool {
     stock_fit::part_bounds(&state.world, setup::active(&state.world).as_deref()).is_some()
 }
 
-fn shape_row(ui: &mut Ui, state: &mut State) {
+fn shape_row(ui: &mut Ui, state: &mut State, words: &Words) {
     let before = state.stock_ui.shape;
     choice_line(ui, true, |ui| {
-        let opts = [Seg::new(0_i32, "Box"), Seg::new(1, "Cylinder"), Seg::new(2, "From model")];
+        let [a, b, c] = words.shapes;
+        let opts = [Seg::new(0_i32, a), Seg::new(1, b), Seg::new(2, c)];
         kit_segments(ui, "Stock shape", &mut state.stock_ui.shape, &opts, Look::Inline);
     });
     if state.stock_ui.shape == before {
@@ -150,7 +176,7 @@ pub(super) fn sides_line([x0, x1, y0, y1, ..]: &[f64; 6], u: Unit) -> String {
 }
 
 /// The size of the chosen shape, or the source picker.
-fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
+fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) {
     if state.stock_ui.shape == 2 {
         return source_rows(ui, state);
     }
@@ -158,14 +184,24 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     let proposed = stock_proposal::of_setup(&state.world, setup::active(&state.world).as_deref());
     let mut mode = usize::from(state.stock_ui.fixed || !around);
     let lathe = camcraft_app::part_in_spindle::work_kind(&state.world, setup::active(&state.world).as_deref()) == camcraft_app::machine::Kind::Lathe;
+    // Around the model a plate's Thickness is the stock's height, the room on top only.
+    let part_h = stock_fit::part_bounds(&state.world, setup::active(&state.world).as_deref()).map_or(0.0, |b| b.max.z - b.min.z);
     prop_grid(ui, "stock_size_grid", |ui| {
         if around {
             grid_row(ui, "Size", |ui| combo(ui, "stock_size_mode", &mut mode, &SIZES));
         }
         let s = &mut state.stock_ui;
+        let plate = words.plate && mode == 0 && s.shape == 0;
+        // A refused thickness stays in its field, as it was typed.
+        let mut thick = match s.thin {
+            Some([typed, _]) if plate => typed,
+            _ => part_h + s.fit_sides[4] + s.fit_sides[5],
+        };
+        let [lx, wy, hz] = words.block;
         let mut fields: Vec<(&str, &mut f64)> = match (mode, s.shape) {
-            (1, 1) => vec![("Diameter", &mut s.diameter), ("Height", &mut s.height)],
-            (1, _) => vec![("Length (X)", &mut s.dx), ("Width (Y)", &mut s.dy), ("Height (Z)", &mut s.dz)],
+            (1, 1) => vec![(words.round[0], &mut s.diameter), (words.round[1], &mut s.height)],
+            (1, _) => vec![(lx, &mut s.dx), (wy, &mut s.dy), (hz, &mut s.dz)],
+            _ if plate => vec![(hz, &mut thick)],
             (_, 1) if lathe => vec![("Add all round", &mut s.fit_margin), (CLAMP, &mut s.fit_clamp)],
             (_, 1) => vec![("Add all round", &mut s.fit_margin)],
             _ if s.fit_per_side => SIDES.into_iter().zip(s.fit_sides.iter_mut()).collect(),
@@ -176,8 +212,9 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         };
         let was: Vec<u64> = fields.iter().map(|(_, v)| v.to_bits()).collect();
         let mut first_typed = false;
+        let mut field = None;
         for (k, (label, v)) in fields.iter_mut().enumerate() {
-            grid_row(ui, *label, |ui| num(ui, u, v));
+            field = Some(grid_row(ui, *label, |ui| super::fields::num_rect(ui, u, v)).1);
             if k == 0 {
                 first_typed = numeric::take_text_commit(ui);
             }
@@ -188,6 +225,22 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         // sides; only an edit of it spreads over them.
         let sides_edited = changed.first().copied().unwrap_or(false);
         drop(fields);
+        if plate {
+            // A plate thinner than the part is refused by name, never clamped.
+            let top = thick - part_h - s.fit_sides[4];
+            if edited || first_typed {
+                if top.is_finite() && top >= 0.0 {
+                    (s.fit_sides[5], s.edit, s.thin) = (top, Some(StockEdit::Fit), None);
+                } else {
+                    s.thin = Some([thick, part_h + s.fit_sides[4]]);
+                }
+            }
+            if let (Some([_, least]), Some(field)) = (s.thin, field) {
+                thin_mark(ui, field, least, u);
+            }
+            return;
+        }
+        s.thin = None;
         // A number typed and entered is the user's word, also when it is the
         // number that stood there: it states a proposal, and it makes the
         // stock of a page that has none.
@@ -331,4 +384,17 @@ fn delete_row(ui: &mut Ui, state: &mut State) {
         let name = setup::stock_entity_name(&state.world, active.as_deref());
         state.pending.push_back(CommandKind::DeleteByName(name));
     }
+}
+
+/// The line under a refused thickness.
+pub(super) fn thin_line(least: f64, u: Unit) -> String {
+    format!("At least {} {} (the part)", super::stock_info::shown_len(least, u), u.suffix())
+}
+
+/// The refusal at the field: the warning outline round it, then one line. The
+/// reason at length is a row of Issues.
+fn thin_mark(ui: &mut Ui, field: egui::Rect, least: f64, u: Unit) {
+    let t = solidcraft_theme::Tokens::get();
+    ui.painter().rect_stroke(field, t.control_radius, egui::Stroke::new(1.5, t.warning), egui::StrokeKind::Inside);
+    ui.add(egui::Label::new(RichText::new(thin_line(least, u)).small().color(t.warning)).wrap());
 }

@@ -44,6 +44,7 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State) {
         start_holes(ui, state, name);
     }
     wire_row(ui, state, active.as_deref());
+    conditions(ui, state, active.as_deref());
 }
 
 fn count(n: usize, word: &str) -> String {
@@ -106,6 +107,17 @@ fn take_over(state: &mut State, name: &str, from: Vec<DrilledHole>) {
         }
     }
     state.pending.push_back(CommandKind::SetupWire(SetupWireEdit::StartHoles { setup: name.to_owned(), holes, said }));
+}
+
+/// The conditions of the machine file, each with the offset that a cut with it
+/// rides (wire radius + gap). Read-only: the Machines window edits them.
+fn conditions(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
+    let w = &state.world;
+    let table = setup_mount::machine_of(w, ctx).1.and_then(|m| m.edm).map(|e| e.conditions).unwrap_or_default();
+    let wire = wires(state, ctx).first().and_then(|n| model::find_by_name(w, n)).and_then(|e| model::tool_of(w, &e)).map(|t| t.diameter);
+    let rows = super::edm_conditions_table::rows(&table, wire, state.units());
+    super::edm_conditions_table::draw(ui, &rows);
+    layout::note(ui, super::edm_conditions_table::SOURCE);
 }
 
 /// The wires of the setup's Wire Contours, each once.

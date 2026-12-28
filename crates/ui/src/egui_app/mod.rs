@@ -110,6 +110,7 @@ mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
 mod kit_rows;
+mod edm_conditions_table;
 pub(crate) mod library_view; // #6570: what the library pages share.
 mod kit_table;
 mod machine_grid;

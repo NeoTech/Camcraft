@@ -14,8 +14,31 @@ fn failed(op: &str, cause: String) -> IssueRow {
     IssueRow { level: Level::Failed, cause, fix: Fix::Open(op.to_owned()), op: Some(op.to_owned()), say: Default::default() }
 }
 
-/// The rows of the open EDM operation page, if any.
+/// The rows of the open EDM operation page, and a plate thickness that the
+/// Stock page of a wire setup refused.
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
+    let mut out = page_rows(state);
+    out.extend(thin_plate(state));
+    out
+}
+
+/// A plate thinner than the part, typed on the Stock page, stands here until
+/// a thickness that fits is typed; the fix opens the stock of the setup.
+fn thin_plate(state: &State) -> Option<IssueRow> {
+    let [typed, least] = state.stock_ui.thin?;
+    let active = camcraft_app::setup::active(&state.world);
+    if camcraft_app::setup_mount::kind_of_setup(&state.world, active.as_deref()) != camcraft_app::machine::Kind::WireEdm {
+        return None;
+    }
+    let setup = active.unwrap_or_default();
+    let u = state.units();
+    let len = |v: f64| format!("{} {}", crate::egui_app::stock_info::shown_len(v, u), u.suffix());
+    let who = if setup.is_empty() { "The stock".to_owned() } else { format!("{setup}: the stock") };
+    let cause = format!("{who} is not taken: a plate {} thick is thinner than the part; it must be at least {}.", len(typed), len(least));
+    Some(IssueRow { level: Level::Failed, cause, fix: Fix::CheckStock(setup), op: None, say: Default::default() })
+}
+
+fn page_rows(state: &State) -> Vec<IssueRow> {
     let UiTarget::Operation(n) = state.pane_target() else {
         return Vec::new();
     };
