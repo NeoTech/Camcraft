@@ -31,6 +31,7 @@ fn table() -> Value {
         "Units": "mm",
         "torchOnCommand": "M61", "torchOffCommand": "M62", "touchOffCommand": "M63",
         "heightControl": "control", "torchRaise": "control", "pierceDelay": "control",
+        "metricHeights": "confirmed",
     })
 }
 
@@ -169,6 +170,48 @@ fn each_torch_setting_that_is_not_confirmed_refuses_the_program() {
             assert_eq!(out.warnings[0].contains(&format!("({other})")), other == key, "{key}: {:?}", out.warnings);
         }
         assert!(!out.program.contains("G1 ") && !out.program.contains("M61"), "{key}:\n{}", out.program);
+    }
+}
+
+/// The control keeps its heights in units of measure (3.1r5 p. 56) and no
+/// manual says what G22 does to them: only the user can confirm it.
+#[test]
+fn a_millimetre_program_needs_the_heights_confirmed_and_an_inch_program_does_not() {
+    let one = section("", " PIERCE3800", CUT);
+    let unset = |unit: &str| {
+        let mut o = with("Units", json!(unit));
+        o["metricHeights"] = json!("unset");
+        o
+    };
+    let out = post(&one, &unset("mm"));
+    assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
+    assert!(out.warnings[0].contains("(metricHeights)") && out.warnings[0].contains("post in inch"), "{:?}", out.warnings);
+    assert_eq!(code(&out.program.replace("\r\n", "\n")), ["G22", "G90", "G40"], "no cut and no torch word");
+    let mut absent = table();
+    absent.as_object_mut().expect("a map").remove("metricHeights");
+    refused(&one, &absent, "(metricHeights)");
+    let nc = clean(&one, &unset("inch")).replace("\r\n", "\n");
+    assert!(nc.contains("\nG20\n") && nc.contains("\nM61\n"), "{nc}");
+}
+
+/// An arc whose two radii differ by more than `arc_err` stops the control
+/// with "Arc Radius"; 0.01 is the default (3.1r5 p. 64, p. 114).
+#[test]
+fn the_rounded_arcs_of_the_plate_stay_inside_the_arc_tolerance_of_the_control() {
+    for unit in ["inch", "mm"] {
+        let nc = clean(PLATE, &with("Units", json!(unit)));
+        let (mut at, mut arcs) = ((0.0, 0.0), 0);
+        for l in nc.lines().filter(|l| l.starts_with('G')) {
+            let word = |k: char| l.split_whitespace().find_map(|w| w.strip_prefix(k)).map(|v| v.parse::<f64>().expect("a number"));
+            let (Some(x), Some(y)) = (word('X'), word('Y')) else { continue };
+            if let (Some(i), Some(j)) = (word('I'), word('J')) {
+                let end = (x - at.0 - i).hypot(y - at.1 - j);
+                assert!((i.hypot(j) - end).abs() < 0.01, "{unit}: {l}");
+                arcs += 1;
+            }
+            at = (x, y);
+        }
+        assert!(arcs > 0, "the plate has arcs");
     }
 }
 
@@ -339,4 +382,6 @@ fn the_sidekick_10_file_states_the_catalog_and_nothing_else() {
     assert_eq!((z.travel, z.feed, z.stroke), (None, None, None), "the catalog gives no Z number");
     assert_eq!((m.safe_retract_z, m.spindle_max, m.tool_count), (None, None, Some(1)));
     assert!(MCH.contains("Drafted, not checked on a machine"));
+    // The soft limits of one table differ from the catalog: said, not stated as travel.
+    assert!(MCH.contains("X 63 and Y 123 in") && MCH.contains("hilim"));
 }

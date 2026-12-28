@@ -10,7 +10,10 @@ setting that the user confirms, and an unset one refuses the program.
 author has not seen a vendor post for this control. The user of the table
 says on the issue: inch units, WinCNC 3.1r9, and no manual found for this
 table. The newest public manual is for 3.1r5, so a change between 3.1r5 and
-3.1r9 is not known here.
+3.1r9 is not known here. Later the user gave the settings file of the
+control (`WINCNC.INI`) and a picture of its main screen. They are private
+and are not in the repository. "The user's control file" below is that
+file.
 
 | Short name | Document |
 |---|---|
@@ -64,6 +67,11 @@ table. The newest public manual is for 3.1r5, so a change between 3.1r5 and
 - **An option holds one command.** `L38` / `L39`, or `M` and a number. The M
   codes that WinCNC itself uses (M11 to M14, M17, M18, M28, M29, M37, M98,
   M99; 3.1 p165-168) are refused.
+- **A millimetre program needs one more confirmation** (`metricHeights`).
+  The control keeps the pierce height "in units of measure" (3.1 p56), its
+  default unit is inch (3.1 p59), and no manual says if `G22` converts the
+  heights and the raise. A height that is read in the wrong unit can put the
+  torch on the plate. An inch program does not need the option.
 - **Heights and delay are notes.** The THC configuration of the control has
   the pierce height, the cutting height and the pierce delay (3.1 p55-57).
   The program states the values of the operation for the operator to
@@ -95,7 +103,38 @@ table. The newest public manual is for 3.1r5, so a change between 3.1r5 and
 rotary axis and no spindle are from the catalog. The catalog says "65 x 122"
 and "X, Dual Y, and Z", and does not say which axis is the long one. The file
 takes the printed order, and its description asks the owner to confirm it.
-The catalog gives no Z travel and no Z speed. The file states none.
+The catalog gives no Z travel and no Z speed. The file states none. The
+user's control file settles the axis: Y is the long one. Its soft limits are
+X 63 and Y 123 in, so they are not the 65 x 122 of the catalog. The shared
+file keeps the catalog, because one table is not each table, and its
+description tells the owner to compare `hilim`. A move past a soft limit is
+an error at the control, and the move does not run (3.1 p32).
+
+**What the user's control file and screen say** (it is one table; each fact
+that comes only from there stays a setting that the user confirms):
+
+| Subject | The file or the screen | Manual | Result |
+|---|---|---|---|
+| File type | `*.TAP` and `*.NC` | 3.1 p75 | confirmed |
+| Unit | no `unit=` line, the screen shows IN | 3.1 p59 | inch confirmed; the post still writes `G20` |
+| `I` `J` from the start of the arc | no `arcs=` line | 3.1 p64 | confirmed; a table with `arcs= A1` reads them as absolute |
+| Arc tolerance | 0.02 in | 3.1 p64 | more than the default 0.01; a test holds each arc of the plate goldens under 0.01 |
+| Long axis | Y (`table=`, `hilim=`, the viewer) | 3.1 p80, p92 | confirmed |
+| Size | X 63, Y 123 in | 3.1 p80 | different from the catalog (65 x 122) |
+| Soft limits | on | 3.1 p91 | a program that is too large is stopped |
+| X Y zero | the screen has "XY Zero" and shows G92 | 3.1 p142 | agrees with "no work offset in the program" |
+| Torch output | `THC=` names the output that is marked as the torch | 3.1 p93, p152 | `L38` and `L39` act on the torch of this table; it is not known if its programs use them or a macro |
+| Raise after torch off | 0.5 in | 3.1 p93 | the control has a raise; "Torch raise" = control is correct if the torch off command is `L39` or a macro that uses it |
+| Pierce delay | 0 s in the file; the screen has a material list | 3.1 p56, p93 | "Pierce delay" = control is possible; the value of the selected material must be read at the table |
+| Height control | starts at 85 percent of the programmed speed | 3.1 p93 | it exists; what switches it on (the material's mode, `L36` or a macro) is not known |
+| Touch-off | an input and an output are marked for it | - | it exists; its macro is not in this file |
+| Start and end of a file | no `cmdstart=`, no `cmdend=` | 3.1 p71 | nothing is added to the program |
+| An error in a line | `errorabort` is on | 3.1 p74 | the control stops the file and runs its abort macro |
+| Rapid | X Y 1300, Z 200 in/min | 3.1 p62 | the machine file keeps the 1000 of the catalog and no Z speed |
+
+The torch, touch-off and height macros are in `CNC.MAC` and in the files
+that it calls. The user's control file does not have them, so the torch
+options keep no default.
 
 **The file extension (part of #1918).** The Post dialog already proposed the
 extension that the post declares (#258). The browser download did not: it

@@ -95,6 +95,7 @@ fn confirm(world: &World, h: &mut History) {
         ("heightControl", "control"),
         ("torchRaise", "control"),
         ("pierceDelay", "control"),
+        ("metricHeights", "confirmed"),
     ];
     let values: BTreeMap<String, OptionValue> = set.iter().map(|(k, v)| ((*k).to_owned(), OptionValue::Str((*v).to_owned()))).collect();
     h.execute(world, SetPostScriptOptions::for_post(world, &PostRef::Named(POST.into()), values).expect("the options are declared"));

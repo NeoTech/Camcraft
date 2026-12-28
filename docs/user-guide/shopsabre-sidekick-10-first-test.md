@@ -24,6 +24,19 @@ your table, or in its `CNC.MAC` file. Do not guess them.
 | Torch height control | Confirm that the control or its macros switch it on and off |
 | Torch raise after a cut | Confirm that the control or its macros raise the torch before the next rapid |
 | Pierce delay | The control (THC configuration) or the program (`G4`) |
+| Heights in a millimetre program | Only for a program in millimetre. Confirm that the heights and the raise stay correct after `G22`. If you do not know, post in inch |
+
+Read these lines of `WINCNC.INI` (do not change them):
+
+| Line | What it tells you |
+|---|---|
+| `THC=` | `L` is the raise after torch off, `S` the pierce delay in seconds, `O` the output that fires the torch |
+| `hilim=` | The soft limits. If they are not X 65 and Y 122 in, edit the travel in your copy of the machine file. One SideKick 10 has X 63 and Y 123 |
+| `arcs=` | If this line has `A1`, stop: the control reads `I` and `J` as absolute, and this post writes them from the start of the arc |
+| `unit=` | The unit of the control. No line means inch |
+
+If the raise is smaller than the height that a cut part can tip up to, raise
+the question before you cut.
 
 State a cutting feed in the Plasma Profile operation. Set the compensation
 to computer.
@@ -58,11 +71,13 @@ M62
 
 1. Open the `.tap` file in a text editor. Find your torch commands.
 2. Load it in WinCNC. Write down the text of each error.
-3. Compare the size on the screen with the part.
+3. Use Simulate in the File menu. Compare its smallest and largest X and Y
+   with the part.
 
 ## Step 2 - dry run with the torch off
 
-1. Set the plasma power supply to off. Shut off its air.
+1. Set the plasma power supply to off. Shut off its air. Do this also if
+   your screen has a "Dry Run" button: no manual says what the button does.
 2. Raise the torch well clear of the plate. Set the X Y zero.
 3. Run the program. Keep one hand on the emergency stop.
 4. Check that the size is correct, that each arc turns the correct way, and
@@ -77,21 +92,25 @@ M62
 
 ## Open questions
 
-The first user answered on the issue: the table works in inch, and it has
-WinCNC 3.1r9. The post is written from the manual of 3.1r5, the newest
-public one. Please answer these in issue #9537:
+The first user gave the settings file of the control. It answers these: the
+table works in inch, Y is the long axis, the control reads `.tap` files, and
+the control has a raise of 0.5 in after torch off. Please answer the rest in
+issue #9537:
 
 1. Which commands fire the torch, put it out and touch the plate? The lines
-   of the `CNC.MAC` file that start with `M6` are sufficient.
+   of the `CNC.MAC` file that start with `M6` are sufficient, together with
+   the files that those lines call.
 2. Does the torch on macro also do the touch-off?
-3. What raises the torch after a cut, and how high?
-4. Does the THC configuration do the pierce delay?
-5. Are the heights of the THC configuration in inch when the program is in
-   millimetre (`G22`)?
-6. Must a program write `L36` and `L37`, or do the macros do that?
-7. Which axis is 122 in long: X or Y?
-8. What is the Z travel?
-9. Does the control read the file with no error (CR LF line ends)?
+3. Does the torch go up 0.5 in after each cut?
+4. Which pierce delay, pierce height and THC mode does the Config window
+   show for the material that you cut?
+5. Must a program write `L36` and `L37` (height control on and off), or do
+   the macros do that?
+6. What does the "Dry Run" button do?
+7. What is the Z travel?
+8. Does the control read the file with no error (CR LF line ends)?
+9. Only if you want millimetre programs: are the heights of the THC
+   configuration still in inch after `G22`?
 
 When the test is done, report it with the "Machine support report" issue
 form.

@@ -359,6 +359,8 @@ milling matrix.
 tables of a WinCNC control and writes `.tap`. It writes XY only. The torch
 on, torch off and touch-off commands are macros of the table's maker, so
 they are options with no default, and an unset one refuses the program.
+A millimetre program also needs `metricHeights`: no manual says what `G22`
+does to the heights that the control keeps.
 `G21` is centimetre in WinCNC: the post writes `G20` or `G22`. It writes no
 work offset, no `M30` and one command on each line. It has no THC lock, no
 center punch mark and no signal hook, and the engine refuses those by name.

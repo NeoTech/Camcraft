@@ -4,7 +4,9 @@
 // "WinCNC Plasma User Manual" 2021 ("Techno" below). Each code has its
 // manual and printed page at the place that writes it. Behaviour only, per
 // this repo's Clean-Room Protocol: no vendor post script, CAM post or CAM
-// output was read. The hook contract is our engine's
+// output was read. The settings file (WINCNC.INI) of one ShopSabre SideKick
+// 10, from its owner, was compared with them: a fact of that file is a
+// setting to confirm, never a fixed word here. The hook contract is our engine's
 // (assets/posts/AGENTS.md, docs/CNC-INTERMEDIATE.md); the structure
 // follows our own tormach-plasma.cps. The code table and the decisions are
 // in docs/decisions/9537-wincnc-plasma-post.md.
@@ -43,7 +45,7 @@ declaredOptions = {
   },
   torchRaise: {
     type: "enum", title: "Torch raise after a cut", group: "Torch",
-    description: "What raises the torch clear of the plate after torch off and before the next rapid. The post writes no Z move",
+    description: "What raises the torch clear of the plate after torch off and before the next rapid. The L number of the THC= line in WINCNC.INI is the distance that WinCNC raises it. The post writes no Z move",
     choices: [
       { id: "unset", title: "Not confirmed (refuses the program)" },
       { id: "control", title: "The control or its torch macros" },
@@ -52,11 +54,22 @@ declaredOptions = {
   },
   pierceDelay: {
     type: "enum", title: "Pierce delay", group: "Torch",
-    description: "What waits for the arc to go through the plate before the cut moves",
+    description: "What waits for the arc to go through the plate before the cut moves. The Config button of the Torch Height Control window shows the pierce delay of each material",
     choices: [
       { id: "unset", title: "Not confirmed (refuses the program)" },
       { id: "control", title: "The control (its THC configuration)" },
       { id: "program", title: "The program (G4 with the operation's pierce delay)" },
+    ],
+    default: "unset",
+  },
+  // The control keeps its heights "in units of measure" (3.1 p56), and its
+  // default unit is inch (3.1 p59). No manual says if G22 converts them.
+  metricHeights: {
+    type: "enum", title: "Heights in a millimetre program", group: "Torch",
+    description: "Only for a program in millimetre (G22). States that the pierce height, the cutting height and the torch raise of this table stay correct after G22. An inch program does not need it",
+    choices: [
+      { id: "unset", title: "Not confirmed (refuses a millimetre program)" },
+      { id: "confirmed", title: "Checked at the table: correct after G22" },
     ],
     default: "unset",
   },
@@ -154,6 +167,10 @@ function readTorch() {
   }
   if (unset.length > 0) {
     refuse("unset", "the torch commands of this table are not confirmed - WinCNC runs the torch by macros that the maker of the table writes, so read them in the table's manual or its CNC.MAC file and set the post options: " + unset.join(", "));
+    return null;
+  }
+  if (!inch && option("metricHeights") !== "confirmed") {
+    refuse("metric", "the program is in millimetre (G22), and the heights of this table are not confirmed for it - WinCNC keeps the pierce height, the cutting height and the torch raise in its own units, and no manual says what G22 does to them, so the torch could stand at a wrong height; post in inch, or check it at the table and set the post option " + declaredOptions.metricHeights.title + " (metricHeights)");
     return null;
   }
   var t = {
@@ -393,7 +410,9 @@ function onLinear() {
 }
 
 // G2 / G3 X Y I J (3.1 p136-137, 2.5 p76, Techno p23). I and J are
-// increments from the start (3.1 p142). Both are written each time: a word
+// increments from the start (3.1 p142), unless the control file has arcs= A1
+// (3.1 p64), which the first-test page tells the user to look for. Both are
+// written each time: a word
 // that is not there keeps its last value (3.1 p136).
 function arcBlock(cw, s, e, c, f) {
   block([
