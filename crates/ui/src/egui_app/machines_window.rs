@@ -62,6 +62,15 @@ impl State {
         self.machines_pane.window = Some(name.to_owned());
     }
 
+    /// Open the Machines window for setup `name` on its Library page.
+    pub(crate) fn open_machines_library(&mut self, name: &str) {
+        self.machines_pane.window = Some(name.to_owned());
+        self.machines_pane.page = Page::Library;
+        self.machines_pane.selected = None;
+        self.machines_pane.browse.show_all();
+        library::show(self);
+    }
+
     /// The door of `actions::target`: a setup's Machine node opens the window
     /// for that setup (and nothing else changes). `false` for each other target.
     pub(crate) fn machine_node_opens_window(&mut self, t: &UiTarget) -> bool {

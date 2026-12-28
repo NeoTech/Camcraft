@@ -41,8 +41,6 @@ pub(super) struct Words {
 }
 const MILL: Words = Words { shapes: ["Box", "Cylinder", "From model"], block: ["Length (X)", "Width (Y)", "Height (Z)"], round: ["Diameter", "Height"], plate: false };
 const WIRE: Words = Words { shapes: ["Plate", "Round", "Solid"], block: ["Length X", "Width Y", "Thickness"], round: ["Diameter", "Thickness"], plate: true };
-/// The row of a plate's thickness (the label of the fix of its refusal).
-pub(super) const THICKNESS: &str = "Thickness";
 
 /// The words of the active setup's machine.
 fn words_of(state: &State) -> &'static Words {
@@ -227,12 +225,10 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) {
         drop(fields);
         if plate {
             // A plate thinner than the part is refused by name, never clamped.
-            let top = thick - part_h - s.fit_sides[4];
             if edited || first_typed {
-                if top.is_finite() && top >= 0.0 {
-                    (s.fit_sides[5], s.edit, s.thin) = (top, Some(StockEdit::Fit), None);
-                } else {
-                    s.thin = Some([thick, part_h + s.fit_sides[4]]);
+                match plate_top(thick, part_h, s.fit_sides[4]) {
+                    Ok(top) => (s.fit_sides[5], s.edit, s.thin) = (top, Some(StockEdit::Fit), None),
+                    Err(least) => s.thin = Some([thick, least]),
                 }
             }
             if let (Some([_, least]), Some(field)) = (s.thin, field) {
@@ -398,3 +394,15 @@ fn thin_mark(ui: &mut Ui, field: egui::Rect, least: f64, u: Unit) {
     ui.painter().rect_stroke(field, t.control_radius, egui::Stroke::new(1.5, t.warning), egui::StrokeKind::Inside);
     ui.add(egui::Label::new(RichText::new(thin_line(least, u)).small().color(t.warning)).wrap());
 }
+
+/// The room on top that a plate of thickness `thick` leaves above a part of
+/// height `part_h` with `bottom` under it; or the thickness it must have at
+/// least. A plate thinner than the part is never clamped.
+pub(super) fn plate_top(thick: f64, part_h: f64, bottom: f64) -> Result<f64, f64> {
+    let top = thick - part_h - bottom;
+    if top.is_finite() && top >= 0.0 { Ok(top) } else { Err(part_h + bottom) }
+}
+
+#[cfg(test)]
+#[path = "stock_wire_words_tests.rs"]
+mod wire_words_tests;

@@ -13,7 +13,8 @@
 
 use egui::Ui;
 
-use camcraft_app::machine::{Kind, Machine};
+use camcraft_app::machine::library::{self, MachineSource};
+use camcraft_app::machine::{Kind, Machine, draft::MachineDraft};
 use camcraft_app::posting::agie;
 use camcraft_app::{model, setup, setup_mount};
 
@@ -25,6 +26,10 @@ use super::layout;
 pub(crate) const ASK: &str = "Choose the quality name that you use on your control";
 /// The row of the quality dropdown, and its accessible name.
 pub(crate) const QUALITY: &str = "Quality";
+/// What the offer after a choice says: the quality stands in this document only.
+pub(crate) const KEEP: &str = "The quality is in this document only. Save the machine as your own file, so that the next job has it.";
+/// The button of that offer: it opens the "Save machine as" of the Machines window.
+pub(crate) const SAVE_OWN: &str = "Save this machine as your own\u{2026}";
 /// The dropdown before a choice.
 pub(crate) const NOT_CHOSEN: &str = "(not chosen)";
 /// A quality the user does not find in the list: the honest road.
@@ -81,6 +86,13 @@ fn draw(ui: &mut Ui, state: &mut State, ctx: Option<&str>) -> Option<String> {
         return None;
     }
     if agie::states_a_quality(&m) {
+        // A shipped machine with a quality that the user chose: it is not a file of the user's.
+        if path.starts_with(&camcraft_app::posting::builtin_path("")) {
+            layout::note(ui, KEEP);
+            if layout::kit_button(ui, true, false, SAVE_OWN).clicked() {
+                save_own(state, ctx, &path, &m);
+            }
+        }
         return None;
     }
     warning(ui, ASK);
@@ -137,6 +149,32 @@ pub(super) fn conditions_here(ui: &mut Ui) {
     if ui.ctx().data_mut(|d| d.remove_temp::<bool>(reveal_id())).unwrap_or(false) {
         ui.scroll_to_cursor(Some(egui::Align::TOP));
     }
+}
+
+/// The existing "Save machine as" road (the Machines window's file editor),
+/// on a copy of the shipped machine that holds the conditions of the mounted
+/// one: the library page, the editor and its Save As question.
+fn save_own(state: &mut State, ctx: Option<&str>, path: &str, m: &Machine) {
+    let Some(source) = library::builtins().into_iter().map(|e| e.source).find(|s| s.mount_path() == path) else { return };
+    let Some(draft) = own_draft(&source, m) else {
+        *state.status = "the machine copy could not be made".to_owned();
+        return;
+    };
+    state.open_machines_library(ctx.unwrap_or_default());
+    let mut ed = super::machine_file_editor::MachineFileEditor::new(draft);
+    ed.prompt = Some(super::machine_file_editor::Prompt::SaveAs);
+    state.machines_pane.editor = Some(ed);
+}
+
+/// A new file from `source` with the conditions of `m`. The conditions are
+/// held in mm; `None` for a file that states another length unit.
+fn own_draft(source: &MachineSource, m: &Machine) -> Option<MachineDraft> {
+    let mut draft = MachineDraft::from_template(source).ok()?;
+    let mm = draft.value().pointer("/kinematics/default/units/length").and_then(serde_json::Value::as_str) == Some("mm");
+    let conditions = serde_json::to_value(&m.edm.as_ref()?.conditions).ok()?;
+    let edm = draft.value_mut().get_mut("edm").and_then(serde_json::Value::as_object_mut).filter(|_| mm)?;
+    edm.insert("conditions".to_owned(), conditions);
+    Some(draft)
 }
 
 #[cfg(test)]

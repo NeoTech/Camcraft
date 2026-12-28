@@ -59,3 +59,27 @@ fn another_wire_machine_without_a_condition_asks_for_one() {
     let native = agie::is_native(&setup_mount::post_of(&h.state().world, None));
     assert_eq!(h.query_by_label(NO_CONDITION).is_some(), !native);
 }
+
+/// After a quality was chosen on a shipped machine the page offers to keep it
+/// in a file of the user's: the button opens the Save machine as question of
+/// the Machines window, on a copy that holds the conditions of the mounted one.
+#[test]
+fn a_chosen_quality_on_a_shipped_machine_offers_a_file_of_the_users_own() {
+    let mut h = page("AGIECUT Classic 2S (template)", true);
+    assert!(h.query_by_label(SAVE_OWN).is_none(), "nothing to keep before a choice");
+    h.get_by(|n| n.role() == Role::ComboBox).click();
+    h.run_steps(3);
+    let words = agie::quality_words(agie::Quality::Ccb030);
+    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(words.as_str())).click();
+    h.run_steps(2);
+    h.state_mut().drain_actions();
+    h.run_steps(3);
+    assert!(h.query_by_label(KEEP).is_some(), "the quality is in this document only");
+    h.get_by_label(SAVE_OWN).click();
+    h.run_steps(3);
+    let st = h.state();
+    assert_eq!(st.machines_pane.window.as_deref(), Some(""), "the Machines window opens");
+    let ed = st.machines_pane.editor.as_ref().expect("the copy is in the editor");
+    assert_eq!(ed.prompt, Some(super::super::machine_file_editor::Prompt::SaveAs));
+    assert!(ed.draft.value().pointer("/edm/conditions/0/id").and_then(serde_json::Value::as_str) == Some("AGIE_QN2"), "the copy holds the condition");
+}
