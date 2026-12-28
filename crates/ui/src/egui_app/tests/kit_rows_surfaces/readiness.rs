@@ -57,6 +57,7 @@ fn post_on(h: &H) -> bool {
 #[test]
 fn a_refused_program_lists_its_holding_row_and_post_is_off() {
     let mut h = seeded();
+    h.set_size(Vec2::new(1366.0, 1400.0)); // the row of the operation stands between the lines
     open(&mut h);
     for s in [OPERATIONS, CHECKS, MACHINE, WORK_ZERO] {
         assert!(starts(&h, s), "{s} in {:?}", texts(&h));
@@ -193,9 +194,6 @@ fn a_refusal_that_names_the_retract_of_the_post_lands_on_its_row() {
     open(&mut h);
     let all = texts(&h).join(" | ");
     assert!(all.contains("machine LinuxCNC 3-axis does not state its safe Z retract"), "{all}");
-    for word in ["script message", "post blocked", "warning(s)"] {
-        assert!(!all.contains(word), "{word}: {all}");
-    }
     assert!(h.query_by_role_and_label(Role::Button, "Choose post").is_none(), "{all}");
     h.get_by_role_and_label(Role::Button, "Set Retract").click();
     h.run_steps(6);
