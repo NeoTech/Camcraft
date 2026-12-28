@@ -65,7 +65,7 @@ pub mod fixture_turning;
 pub mod fixture_view;
 // #8305: the machined stock that a fit stands on, and the vise on it.
 pub mod held_stock;
-pub mod vise_grip;
+pub mod vise_grip; pub mod vise_print;
 pub mod seat_check;
 pub mod vise;
 pub mod vise_fit;
@@ -127,6 +127,8 @@ mod posting_mesh_judged;
 pub mod post_run;
 // #5859: the read-back of a posted program as structured findings.
 pub mod posting_readback;
+// One change at a time of a file that several windows share.
+pub mod file_change;
 // #2070: the user post store and the read-only post preview service.
 pub mod post_preview;
 pub mod post_store;

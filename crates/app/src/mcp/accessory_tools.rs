@@ -18,8 +18,10 @@ use super::tools::{Tool, req_str};
 use crate::accessory::jaw::{self, JawMaterial};
 use crate::accessory::nest::{self, Nest, NestShape};
 use crate::accessory::{self, Accessory};
+use crate::commands::vise_raise::{RaiseInVise, Under};
 use crate::commands::{AccessoryPlacement, InsertAccessory, SetAccessory};
 use crate::fixture;
+use crate::fixture_library::ParallelSize;
 use crate::geometry::IDENTITY_Q;
 use crate::model;
 use crate::schema::Location;
@@ -28,7 +30,7 @@ use crate::script::{Env, fnum};
 use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool { name: "add_accessory", description: "Place a built-in workholding accessory as a fixture of a setup (the active one by default): parallels (a pair), block (1-2-3 block), step_block, strap_clamp (strap, stud and heel block; the toe tip at the frame origin on the table, the strap running +X, its underside at clamp_height), soft_jaw or rotary_subplate (#821: the base plate a 4th axis is bolted to - generic default figures, enter your own; its frame's origin on the first pin bore at the underside, +X toward the second; it lands fixed, then goes on a fixture plate's dowel pair with place_on_plate, and its thickness - with every plate under it - raises the rotary's centerline for the index-swing check; its height over the machine table counts too, the larger winning, so one placed on a plate by position is never judged on its own thickness alone), three_jaw_chuck, four_jaw_chuck or collet_chuck (#1442: a lathe chuck - body, jaws or collet nose - its frame's z = 0 the face the work stands on, +Z the spindle axis out of it, the body below; it turns with the part, so the lathe holder law reads it as revolved steel; #1468: a jaw chuck's `grip` is outside - the jaws close on the work - or inside - they open into its bore, jaw_length running inward from the grip diameter; step_height with step_depth makes stepped jaws, the work sitting on the step). Either at a position/rotation of its frame (z = 0 its underside), or - a chuck only - fit_to_stock: the chuck closes on the setup's round stock (standing on a vertical axis) at its underside, the grip or collet bore set to the stock's diameter (stepped jaws: the stock on the step; an inside grip is refused - place it by position), or - parallels only - under_stock_in_vise: the parallels' height is set so the stock's top stands `above` mm over that built-in vise's jaws, and the vise drops to suit. Optional dimension overrides in mm. A soft_jaw also takes `preset` (a stock blank size by id; the sizes, bolt centres and screw come from the bundled preset file, converted to mm; an unknown id is refused with the ids that exist), or custom sizes through `dimensions`, with `bolt_centres` (mm), `screw` and `material` (aluminum or steel); these are recorded on the jaw. A soft_jaw also takes `nest`: a pocket cut down from the jaw's top, so a part with no flat land (a round part) sits in it; every collision law then reads the nest as empty space. One undoable step; nonsense dimensions are refused by name.", schema: s_add, run: add_accessory },
+    Tool { name: "add_accessory", description: "Place a built-in workholding accessory as a fixture of a setup (the active one by default): parallels (a pair), block (1-2-3 block), step_block, strap_clamp (strap, stud and heel block; the toe tip at the frame origin on the table, the strap running +X, its underside at clamp_height), soft_jaw or rotary_subplate (#821: the base plate a 4th axis is bolted to - generic default figures, enter your own; its frame's origin on the first pin bore at the underside, +X toward the second; it lands fixed, then goes on a fixture plate's dowel pair with place_on_plate, and its thickness - with every plate under it - raises the rotary's centerline for the index-swing check; its height over the machine table counts too, the larger winning, so one placed on a plate by position is never judged on its own thickness alone), three_jaw_chuck, four_jaw_chuck or collet_chuck (#1442: a lathe chuck - body, jaws or collet nose - its frame's z = 0 the face the work stands on, +Z the spindle axis out of it, the body below; it turns with the part, so the lathe holder law reads it as revolved steel; #1468: a jaw chuck's `grip` is outside - the jaws close on the work - or inside - they open into its bore, jaw_length running inward from the grip diameter; step_height with step_depth makes stepped jaws, the work sitting on the step). Either at a position/rotation of its frame (z = 0 its underside), or - a chuck only - fit_to_stock: the chuck closes on the setup's round stock (standing on a vertical axis) at its underside, the grip or collet bore set to the stock's diameter (stepped jaws: the stock on the step; an inside grip is refused - place it by position), or - parallels only - under_stock_in_vise: the parallels' height is set so the stock's top stands `above` mm over that built-in vise's jaws, or `height` (also dimensions.height) states real bars and the height over the jaws follows - with both they must agree; the pair that CamCraft made for this vise is changed; the vise drops to suit. Optional dimension overrides in mm. A soft_jaw also takes `preset` (a stock blank size by id; the sizes, bolt centres and screw come from the bundled preset file, converted to mm; an unknown id is refused with the ids that exist), or custom sizes through `dimensions`, with `bolt_centres` (mm), `screw` and `material` (aluminum or steel); these are recorded on the jaw. A soft_jaw also takes `nest`: a pocket cut down from the jaw's top, so a part with no flat land (a round part) sits in it; every collision law then reads the nest as empty space. One undoable step; nonsense dimensions are refused by name.", schema: s_add, run: add_accessory },
     Tool { name: "set_accessory", description: "Resize a placed built-in accessory: dimension overrides in mm (steps for a step block; grip - outside or inside - for a jaw chuck; bolt_centres, screw, material and nest - null removes it - for a soft jaw). The mesh is regenerated; one undoable step.", schema: s_set, run: set_accessory },
 ];
 
@@ -200,9 +202,51 @@ fn view(a: &Accessory) -> Value {
     Value::Object(out)
 }
 
+/// Does the call state how high the parallels are? `params` then has it.
+fn bars_stated(params: &mut Accessory, args: &Map<String, Value>) -> Result<bool, String> {
+    let in_dims = args.get("dimensions").and_then(|d| d.get("height")).is_some();
+    let Some(v) = args.get("height").filter(|v| !v.is_null()) else { return Ok(in_dims && matches!(params, Accessory::Parallels { .. })) };
+    let stated = v.as_f64().ok_or("\"height\" must be a number of mm")?;
+    let Accessory::Parallels { height, .. } = params else {
+        return Err(format!("\"height\" is for parallels; a {} takes \"dimensions\"", params.label()));
+    };
+    if in_dims && *height != stated {
+        return Err("\"height\" and dimensions.height disagree".into());
+    }
+    *height = stated;
+    Ok(true)
+}
+
+/// Real bars under the stock: the very step of the setup page (`RaiseInVise`).
+fn lay_bars(env: &mut Env, setup: Option<String>, vise: &str, params: &Accessory, above: Option<f64>) -> Result<Value, String> {
+    let Accessory::Parallels { height, thickness, length, .. } = *params else {
+        return Err(format!("only parallels fit under the stock in a vise, not a {}", params.label().to_lowercase()));
+    };
+    let size = ParallelSize { height, thickness, length: Some(length) };
+    let cmd = RaiseInVise::on(env.session.world(), setup.as_deref(), vise, Under::Pair(size)).map_err(cmd_err)?;
+    let gives = cmd.above();
+    if let Some((asked, gives)) = above.zip(gives).filter(|(a, g)| (a - g).abs() > 1e-6) {
+        return Err(format!("a height of {height} mm and above {asked} mm disagree: these bars give {gives:.3} mm over the jaws"));
+    }
+    let (name, moved) = (cmd.pair().map(str::to_owned), cmd.moved().to_vec());
+    env.session.execute(cmd);
+    let world = env.session.world();
+    let there = name.as_ref().and_then(|n| model::find_by_name(world, n));
+    let loc = there.as_ref().and_then(|e| model::transform_of(world, e)).unwrap_or_default();
+    let shown = there.and_then(|e| fixture::def_of(world, &e)).and_then(|d| d.accessory).map(|a| view(&a));
+    let mut out = loc_view(&loc);
+    out["fixture"] = json!(name);
+    out["setup"] = json!(setup);
+    out["accessory"] = json!(shown);
+    out["above"] = json!(gives.map(fnum));
+    out["moved"] = json!(moved);
+    Ok(out)
+}
+
 fn add_accessory(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let kind = req_str(args, "kind")?;
     let mut params = with_dims(fresh(kind, args)?, args)?;
+    let stated = bars_stated(&mut params, args)?;
     let target = setup_or_active(env, args)?;
     let on_stock = match args.get("fit_to_stock") {
         None | Some(Value::Null) => false,
@@ -213,9 +257,13 @@ fn add_accessory(env: &mut Env, args: &Map<String, Value>) -> Result<Value, Stri
     } else if let Some(v) = args.get("under_stock_in_vise").filter(|v| !v.is_null()) {
         let vise = v.as_str().ok_or("\"under_stock_in_vise\" must be a vise fixture's name")?.to_owned();
         let above = match args.get("above") {
-            None | Some(Value::Null) => 0.25 * 25.4,
-            Some(v) => v.as_f64().ok_or("\"above\" must be a number of mm")?,
+            None | Some(Value::Null) => None,
+            Some(v) => Some(v.as_f64().ok_or("\"above\" must be a number of mm")?),
         };
+        if stated {
+            return lay_bars(env, target, &vise, &params, above);
+        }
+        let above = above.unwrap_or(0.25 * 25.4);
         AccessoryPlacement::UnderStockInVise { vise, above }
     } else {
         let pos = opt_nums::<3>(args, "position")?.unwrap_or([0.0; 3]);
@@ -297,9 +345,10 @@ fn s_add() -> Value {
                 "description": "Where the accessory frame's origin goes [x, y, z] mm (default the origin)." },
             "rotation": { "type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
                 "description": "Unit quaternion [x, y, z, w] (default none)." },
-            "under_stock_in_vise": { "type": "string", "description": "Parallels only: a built-in vise's fixture name; fit the parallels under the stock in it (ignores position/rotation and the height)." },
+            "under_stock_in_vise": { "type": "string", "description": "Parallels only: a built-in vise's fixture name; fit the parallels under the stock in it (ignores position/rotation)." },
             "fit_to_stock": { "type": "boolean", "description": "Lathe chucks only: close the chuck on the setup's round stock (ignores position/rotation and the grip or collet bore)." },
-            "above": { "type": "number", "description": "With under_stock_in_vise: how far the stock's top stands over the jaws, mm (default 6.35)." },
+            "above": { "type": "number", "description": "With under_stock_in_vise: how far the stock's top stands over the jaws, mm (default 6.35 when no height is stated)." },
+            "height": { "type": "number", "description": "Parallels only: the height of real bars, mm (more than zero)." },
             "steps": { "type": "integer", "minimum": 1, "description": "step_block: the step count." },
             "grip": { "type": "string", "enum": accessory::chuck::Grip::KEYS, "description": "three_jaw_chuck, four_jaw_chuck: outside (default; the jaws close on the work) or inside (they open into the work's bore; grip_diameter is that bore)." },
             "dimensions": dims_schema()

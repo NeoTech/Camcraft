@@ -150,3 +150,27 @@ fn lathe_chucks_are_placed_fitted_to_the_stock_and_undone_over_mcp() {
     let why = c.refused("set_accessory", json!({ "name": "3-jaw chuck" }));
     assert!(why.contains("not a built-in accessory"), "undo removed the chuck: {why}");
 }
+
+/// Real bars: the stated height stays, and the height of the stock over the jaws follows.
+#[test]
+fn parallels_of_a_stated_height_go_under_the_stock_over_mcp() {
+    let mut c = Client::new();
+    c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 30.0 } }));
+    let vise = c.ok("add_builtin_vise", json!({ "size": "125 mm", "fit_to_stock": true }))["fixture"].as_str().expect("named").to_owned();
+    let on = |more: Value| {
+        let mut a = json!({ "kind": "parallels", "under_stock_in_vise": vise });
+        a.as_object_mut().expect("args").extend(more.as_object().expect("args").clone());
+        a
+    };
+    let r = c.ok("add_accessory", on(json!({ "height": 16, "dimensions": { "thickness": 8 } })));
+    assert_eq!(r["accessory"]["height"], json!(16.0), "{r}");
+    let above = r["above"].as_f64().expect("over the jaws");
+    // The same bars with the number that they give, and with another one.
+    c.ok("add_accessory", on(json!({ "dimensions": { "height": 18 }, "above": above + 2.0 })));
+    let why = c.refused("add_accessory", on(json!({ "height": 18, "above": above })));
+    assert!(why.contains("disagree"), "{why}");
+    let why = c.refused("add_accessory", on(json!({ "height": 18, "dimensions": { "height": 16 } })));
+    assert!(why.contains("disagree"), "{why}");
+    let why = c.refused("add_accessory", json!({ "kind": "block", "height": 18 }));
+    assert!(why.contains("is for parallels"), "{why}");
+}

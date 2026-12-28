@@ -10,7 +10,7 @@ pub mod angles;
 pub mod batch;
 mod history_read;
 mod history_undo;
-pub mod builtin_vise; pub mod seat_fixture; // #8305
+pub mod builtin_vise; pub mod seat_fixture; mod rehearsal; pub mod vise_follow; pub mod vise_raise; pub mod parallels_in_vise; pub mod vise_refit; pub mod vise_turn_place; // #8305, #7910
 pub mod cutting_data;
 pub mod delete_entity;
 pub mod duplicate_model;
@@ -70,6 +70,7 @@ pub mod setup;
 pub mod setup_delete;
 pub mod turn_places;
 pub mod setup_align;
+pub mod setup_stack; // workholding 42e: a saved set-up added in one undo step.
 mod align_stock;
 pub mod setup_wcs; // #196: a setup's picked program offset.
 // #6645: toggle a setup's leading Probe work-offset operation.

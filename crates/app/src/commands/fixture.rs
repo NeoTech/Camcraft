@@ -125,6 +125,7 @@ impl TagFixture {
                 profile: prev.as_ref().and_then(|d| d.profile.clone()),
                 gap_word: prev.as_ref().and_then(|d| d.gap_word.clone()),
                 hangs: None, // #8305: the word was given in the setup before
+                fitted: None, // it was put on the stock of that setup
             },
             prev,
         })
@@ -250,6 +251,7 @@ pub struct DeleteFixture {
     /// #1094: a raw-stock-only mark naming this model goes with it (the
     /// print check in `stock_source` is the law; this is tidiness).
     marks: super::stock_source_only::MarkDrops,
+    ended: crate::vise_print::Marks,
 }
 
 impl DeleteFixture {
@@ -265,6 +267,7 @@ impl DeleteFixture {
             step_source: crate::step_source::of(world, &entity),
             riders: crate::plate::mount::Unmounts::of(world, name),
             marks: super::stock_source_only::MarkDrops::of(world, name),
+            ended: crate::vise_print::Marks::ended_by(world, name),
         })
     }
 }
@@ -276,6 +279,7 @@ impl Command for DeleteFixture {
         }
         self.riders.write(world, true);
         self.marks.write(world, true);
+        self.ended.write(world, true);
     }
 
     fn invert(&self, world: &World) {
@@ -289,6 +293,7 @@ impl Command for DeleteFixture {
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         entity.entity_view(world).set(self.def.clone());
         self.marks.write(world, false);
+        self.ended.write(world, false);
     }
 }
 

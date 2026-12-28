@@ -101,7 +101,12 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
     let u = state.units();
     let browser_why = state.in_browser(crate::browser_files::NEEDS_PICKER);
     let path = state.fixture_library_path().map(|p| p.display().to_string()).unwrap_or_else(|e| e);
+    if state.workholding.parallels.window(ctx) {
+        return;
+    }
     state.read_vise_fit();
+    let fit = super::parallels::dialog_room(state);
+    let set = &mut state.workholding.parallels;
     let Some(dialog) = state.fixture_lib.as_mut() else {
         return;
     };
@@ -139,9 +144,13 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
                 }
             }
             FixtureLibDialog::Plate(d) => super::fixture_plate_dialog::body(ui, u, d),
-            FixtureLibDialog::Vise(d) => super::fixture_vise_dialog::body(ui, u, d),
+            FixtureLibDialog::Vise(d) => {
+                if let Some(cmd) = super::fixture_vise_dialog::body(ui, u, d) {
+                    act = Some(Act::Insert(Box::new(cmd)));
+                }
+            }
             FixtureLibDialog::Accessory(d) => {
-                refused = super::fixture_accessory_dialog::body(ui, u, d, kinds);
+                refused = super::fixture_accessory_dialog::body(ui, u, d, kinds, set, fit.as_deref());
             }
             FixtureLibDialog::Profile(d) => {
                 if let Some(ProfileDialogAct::LoadDxf) = super::fixture_profile_dialog::body(ui, u, d, browser_why) {
@@ -198,9 +207,8 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
             }
         }
         Some(Act::OpenStock(setup)) => {
-            // The same path as the browser's Stock row.
             state.fixture_lib = None;
-            super::browser_pane::click(state, super::browser_tree::Leaf::Stock(setup));
+            super::browser_pane::open_stock(state, &setup);
         }
         None => {}
     }

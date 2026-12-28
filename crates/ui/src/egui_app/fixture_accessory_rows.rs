@@ -18,9 +18,10 @@ pub(super) fn sizes(ui: &mut Ui, state: &mut State, name: &str) {
         return;
     };
     let u = state.units();
-    ui.label(format!("Built-in {}", live.label().to_lowercase()));
     let id = format!("accessory-sizes-{name}");
-    super::fixture_accessory_dialog::dims_grid(ui, u, &id, state.accessory_size_draft(name, &live), None);
+    // The gap of the bars in a vise is that of its jaws.
+    let gap = camcraft_app::commands::parallels_in_vise::vise_of(&state.world, name).map(|_| "spacing");
+    super::fixture_accessory_dialog::dims_grid(ui, u, &id, state.accessory_size_draft(name, &live), gap);
     ui.horizontal(|ui| {
         ui.add_space(12.0);
         if ui.small_button("Apply sizes").clicked() {

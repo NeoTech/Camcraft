@@ -12,7 +12,7 @@ use crate::stock::StockShape;
 use super::tool::ToolRecords;
 
 mod refs;
-pub use refs::{last_part_loss, user_of, ModelUser};
+pub use refs::{last_part_loss, stock_from, user_of, ModelUser};
 
 pub struct DeleteEntity {
     name: String,
@@ -98,6 +98,8 @@ pub struct DeleteEntity {
     /// #1094: the raw-stock-only marks naming this model (or ticked on
     /// this stock) die with it and come back with its undo.
     marks: super::stock_source_only::MarkDrops,
+    /// The vise that had this steel is not as CamCraft placed it (`vise_print`).
+    ended: crate::vise_print::Marks,
 }
 
 impl DeleteEntity {
@@ -153,6 +155,7 @@ impl DeleteEntity {
             fixture: crate::fixture::def_of(world, &entity),
             riders: crate::plate::mount::Unmounts::of(world, name),
             marks: super::stock_source_only::MarkDrops::of(world, name),
+            ended: crate::vise_print::Marks::ended_by(world, name),
         })
     }
 }
@@ -168,6 +171,7 @@ impl Command for DeleteEntity {
         }
         self.riders.write(world, true);
         self.marks.write(world, true);
+        self.ended.write(world, true);
         if let Some(drop) = &self.member_drop {
             drop.write(world, true);
         }
@@ -255,5 +259,6 @@ impl Command for DeleteEntity {
             entity.entity_view(world).set(fixture.clone());
         }
         self.marks.write(world, false);
+        self.ended.write(world, false);
     }
 }

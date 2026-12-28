@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 
 use egui::{Align, Layout, Rect, ScrollArea, Ui, UiBuilder, pos2, vec2};
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{Column, Segments, Table, named_control, search_field, segmented, table_custom};
+use solidcraft_ui_kit::{Column, Segments, Table, Text, named_control, search_field, segmented, table_custom, text};
 
 pub(crate) mod card;
 pub(crate) mod frame;
@@ -49,6 +49,18 @@ pub struct Browse {
 }
 
 impl Browse {
+    /// Whether the search box holds words.
+    pub fn searches(&self) -> bool {
+        !self.query.trim().is_empty()
+    }
+
+    /// The source that the rows come from: a page that searches in all of
+    /// its items (the first segment) reads this; the picked one is back when
+    /// the box is empty.
+    pub fn place(&self) -> usize {
+        if self.searches() { 0 } else { self.source }
+    }
+
     /// Whether the search or the source filter hides rows.
     pub fn filters(&self) -> bool {
         self.source != 0 || !self.query.trim().is_empty()
@@ -87,6 +99,15 @@ impl Browse {
 /// Whether every word of `query` is in `text` (both lowered).
 pub(crate) fn matches(text: &str, query: &str) -> bool {
     query.split_whitespace().all(|word| text.contains(word))
+}
+
+/// In the result of a search the favourites stand first, each part in its
+/// order; a column that the user sorted by stays the order. For the rows, then
+/// for the groups that hold them.
+pub(crate) fn favourites_first<T>(browse: &Browse, items: &mut [T], starred: impl Fn(&T) -> bool) {
+    if browse.searches() && browse.order.sort == solidcraft_ui_kit::Sort::Listed {
+        items.sort_by_key(|i| !starred(i));
+    }
 }
 
 /// The header: the search box and the source filter at the left, `trailing`
@@ -206,12 +227,33 @@ pub(crate) struct Head<'a> {
 /// `empty` under the heads.
 pub(crate) fn table(
     ui: &mut Ui,
-    (id, rect): (&str, Rect),
+    place: (&str, Rect),
     heads: Vec<Head<'_>>,
     order: &mut sort::Order,
     (has_rows, empty): (bool, &str),
     rows: impl FnOnce(&mut Ui, &mut Table<'_>),
 ) {
+    table_or_more(ui, place, heads, order, (has_rows, empty, 0), rows);
+}
+
+/// The link of an empty list whose filters hide `n` rows.
+pub(crate) fn more_words(n: usize) -> String {
+    format!("{n} more without the filters")
+}
+
+/// [`table`] for a page with filters of its own: they hide `more` rows that
+/// match, and an empty list says so in a link. Returns whether it was clicked:
+/// the caller lifts its filters.
+pub(crate) fn table_or_more(
+    ui: &mut Ui,
+    (id, rect): (&str, Rect),
+    heads: Vec<Head<'_>>,
+    order: &mut sort::Order,
+    (has_rows, empty, more): (bool, &str, usize),
+    rows: impl FnOnce(&mut Ui, &mut Table<'_>),
+) -> bool {
+    let mut lift = false;
+    let own = !has_rows && more > 0;
     let t = Tokens::get();
     let (marks, columns): (Vec<(usize, &str)>, Vec<Column<'_>>) = heads.into_iter().map(|h| ((h.number, h.label), h.column)).unzip();
     // The kit's table card keeps a margin of its own: give it that room
@@ -220,7 +262,7 @@ pub(crate) fn table(
         // A dock tab's style has solid scroll bars. A solid bar takes width
         // from the rows, and the table then scrolls sideways.
         ui.spacing_mut().scroll = egui::style::ScrollStyle::floating();
-        table_custom(ui, id, &columns, empty, |ui, table| {
+        table_custom(ui, id, &columns, if own { "" } else { empty }, |ui, table| {
             table.compact();
             table.headers(ui, |ui, i| {
                 if let Some((number, label)) = marks.get(i) {
@@ -228,6 +270,14 @@ pub(crate) fn table(
                 }
                 true
             });
+            if own {
+                ui.add_space(t.space_8);
+                ui.horizontal(|ui| {
+                    ui.add_space(t.space_12);
+                    text(ui, empty, Text::Inline);
+                    lift = ui.link(more_words(more)).on_hover_text("Turn the filters of this list off").clicked();
+                });
+            }
             if !has_rows {
                 return;
             }
@@ -239,6 +289,7 @@ pub(crate) fn table(
             });
         });
     });
+    lift
 }
 
 #[cfg(test)]
