@@ -263,6 +263,37 @@ fn heights_are_notes_for_the_operator_and_never_commands() {
     assert!(nc.contains("PIERCING HEIGHT 3.8 MM]") && nc.contains("CUTTING HEIGHT 1.5 MM]") && nc.contains("KERF 1.5 MM]"), "{nc}");
 }
 
+/// The saved THC configuration also has settings that act on this program:
+/// with the piercing height disabled the control ignores the touch-off
+/// (3.1r5 p. 56), and it has a feed rate (p. 55) beside the F of each cut.
+/// The guide does not say which feed wins, so the program asks for a comparison.
+#[test]
+fn the_header_names_the_saved_settings_that_act_on_the_program() {
+    let enable = "[SET PIERCING HEIGHT TO ENABLE: IF IT IS DISABLED THE CONTROL IGNORES THE TOUCH-OFF]";
+    let feed = "[EACH CUT STATES ITS FEED (F): COMPARE IT WITH THE FEED RATE OF THE MATERIAL]";
+    // Also when the operation states no height, and when the torch on macro touches off.
+    for options in [table(), with("Units", json!("inch")), with("touchOffCommand", json!("none"))] {
+        let nc = clean(&section("", "", CUT), &options).replace("\r\n", "\n");
+        laws(&nc);
+        for note in [enable, feed] {
+            assert_eq!(nc.matches(note).count(), 1, "{note}:\n{nc}");
+            assert!(nc.find(note) < nc.find("G90"), "ahead of the first command:\n{nc}");
+        }
+    }
+}
+
+/// A line of CNC.MAC replaces a built-in command (3.1r5 p. 112), and the
+/// post writes no command that starts or ends the height control: the two
+/// options say it where the user answers.
+#[test]
+fn the_options_name_what_the_macro_list_of_the_table_can_change() {
+    let declared = camcraft_post::post::options::declared_options(CPS).expect("the options");
+    let text = |key: &str| declared.iter().find(|o| o.key == key).unwrap_or_else(|| panic!("{key}")).description.clone();
+    assert!(text("torchOnCommand").contains("a line that starts with L38="), "{}", text("torchOnCommand"));
+    assert!(text("torchOffCommand").contains("a line that starts with L39="), "{}", text("torchOffCommand"));
+    assert!(text("heightControl").contains("leave this not confirmed"), "{}", text("heightControl"));
+}
+
 /// The control has one THC configuration for the whole program, and the
 /// program has no stop: a later operation cannot ask a different one.
 #[test]

@@ -48,6 +48,8 @@ file.
 | `G41`, `G42` | "should be used only for bit wear compensation" | 3.1 p139 |
 | `M2`, `M30` | not commands of WinCNC; they are there only as macros | 3.1 p112, p165-168 |
 | `L36`, `L37` | height control on and off: no manual gives their place in relation to the torch command | 3.1 p152, Techno p23 |
+| `L38 T# P# D# C#` | slow start, THC active delay and cut height delay: a program can set them, but the saved THC configuration has them already, and no manual says which one wins | 3.1 p56, p152 |
+| volts, pierce height, cutting height, the material | no manual gives a program command that sets or selects them; they come from the saved THC configuration | 3.1 p54-56, p152-153 |
 | a bare `G4` | it stops until the operator pushes ENTER | 3.1 p137 |
 | two commands on a line | "Error - Multiple Commands" | 3.1 p114 |
 | `{ }` `~` `%` `#` in a comment | variable, built-in command, characters that a control can skip on | 3.1 p131, p112, p90 |
@@ -88,6 +90,35 @@ file.
   leave an old feed on the next arc.
 - **A stated feed is necessary.** The THC configuration has a feed rate
   (3.1 p55), but no manual says that a program with no `F` uses it.
+- **The program and the saved entry both have a feed, and the post says so.**
+  3.1 and Techno do not say which one the control uses when a program with an
+  `F` runs with a material selected (the older guides were not read again
+  for this point). The header asks the operator to compare
+  the two, and the first-test page tells how to find the answer in a dry
+  run. Dropped: to write no `F` (then the feed is not known at all), and to
+  say that the `F` wins (a guess).
+- **The header asks for Piercing Height on Enable.** When it is disabled,
+  "'Touch' is ignored and the torch fires from whatever height it is at"
+  (3.1 p56). A program cannot see this setting, so the note is always
+  written.
+- **The order is rapid, touch-off, torch on, pierce delay, cut.** It agrees
+  with 3.1 p56 (touch, raise to the pierce height, pierce; the delay is a
+  pause after the torch fires and before the cut) and with Techno p20-21. The
+  move from the pierce height to the cutting height is the control's.
+- **Touch Distance is not a note in the program.** The control skips a touch
+  that is nearer to the last one than this distance (3.1 p56). The post
+  writes the touch-off at each pierce, and the first-test page says that the
+  control can skip it.
+- **The option for the height control says when not to confirm it.** The
+  macro list of a table can have separate macros that start and end the
+  height control. The post cannot write them, and no manual gives their
+  place in a program. If a program must call them, the option stays
+  unconfirmed and the program stays refused. Dropped: options for these
+  macros with a guessed place.
+- **`L38` and `L39` can be replaced.** A line of `CNC.MAC` overrides a
+  built-in command (3.1 p112; the example there is a G code). The options say
+  where to look. Dropped: `~L38` to force the built-in command, because the
+  maker of the table replaced it for a reason that is not known here.
 - **`I` and `J` are both written, also when one is zero.** A word that is
   not there keeps its last value (3.1 p136).
 - **A full circle is two half circles.** The manuals give a full circle only
@@ -129,18 +160,27 @@ that comes only from there stays a setting that the user confirms):
 | Size | X 63, Y 123 in | 3.1 p80 | different from the catalog (65 x 122) |
 | Soft limits | on | 3.1 p91 | a program that is too large is stopped |
 | X Y zero | the screen has "XY Zero" and shows G92 | 3.1 p142 | agrees with "no work offset in the program" |
-| Torch output | `THC=` names the output that is marked as the torch | 3.1 p93, p152 | `L38` and `L39` act on the torch of this table; it is not known if its programs use them or a macro |
+| Torch output | `THC=` names the output that is marked as the torch | 3.1 p93, p152 | the built-in `L38` and `L39` act on this output; the macro list of the table replaces `L38` (below) |
 | Raise after torch off | 0.5 in | 3.1 p93 | the control has a raise; "Torch raise" = control is correct if the torch off command is `L39` or a macro that uses it |
-| Pierce delay | 0 s in the file; the screen has a material list | 3.1 p56, p93 | "Pierce delay" = control is possible; the value of the selected material must be read at the table |
+| Pierce delay | 0 s in the file; the screen has a material list, and each material has its own delay | 3.1 p56, p93 | "Pierce delay" = control is possible; the value of the selected material must be read at the table |
 | Height control | starts at 85 percent of the programmed speed | 3.1 p93 | it exists; what switches it on (the material's mode, `L36` or a macro) is not known |
 | Touch-off | an input and an output are marked for it | - | it exists; its macro is not in this file |
 | Start and end of a file | no `cmdstart=`, no `cmdend=` | 3.1 p71 | nothing is added to the program |
 | An error in a line | `errorabort` is on | 3.1 p74 | the control stops the file and runs its abort macro |
 | Rapid | X Y 1300, Z 200 in/min | 3.1 p62 | the machine file keeps the 1000 of the catalog and no Z speed |
 
-The torch, touch-off and height macros are in `CNC.MAC` and in the files
-that it calls. The user's control file does not have them, so the torch
-options keep no default.
+**What a user of such a table confirmed later** (private answers and files;
+no value of them is here):
+
+| Subject | Answer | Manual | Result |
+|---|---|---|---|
+| Dry run | it goes through the whole program with the torch off | not described in 3.1 or Techno | the first-test page uses it, and keeps the power supply off for the first run |
+| Saved THC configuration | for each material: feed, volts, heights, delays, touch distance | 3.1 p55-57 | the post writes none of them but the feed, and the pierce delay if the user says so |
+| Height control | enabled in the settings | 3.1 p57 | not known: if a program must also start and end it |
+| Macro list (`CNC.MAC`) | separate macros for the torch, the touch-off and the start and end of the height control; `L38` is replaced by a macro | 3.1 p54, p112 | the options say to look for this; the list does not say what a macro does |
+
+The macro list calls other files, and those are not known here. Thus the
+torch options keep no default.
 
 **The file extension (part of #1918).** The Post dialog already proposed the
 extension that the post declares (#258). The browser download did not: it

@@ -29,14 +29,15 @@ programUnits = "mm inch";  // #902: writes the document's unit (postOptions.Unit
 // are defined in WinCNC", normally called with user-defined M codes. The
 // macros are in the CNC.MAC file of the table (3.1 p112), so no public
 // manual gives them. Each one is a setting that the user confirms; an
-// unset one refuses the program.
+// unset one refuses the program. A line of that file also replaces a
+// built-in command of the same name (3.1 p112).
 declaredOptions = {
-  torchOnCommand: { type: "string", title: "Torch on command", group: "Torch", description: "The command that fires the torch on this table: L38, or its macro (M and a number). Read it in the table's manual or its CNC.MAC file; empty refuses the program", default: "" },
-  torchOffCommand: { type: "string", title: "Torch off command", group: "Torch", description: "The command that puts the torch out on this table: L39, or its macro (M and a number). Empty refuses the program", default: "" },
+  torchOnCommand: { type: "string", title: "Torch on command", group: "Torch", description: "The command that fires the torch on this table: L38, or its macro (M and a number). Read it in the table's manual or its CNC.MAC file. If that file has a line that starts with L38=, L38 runs the macro on that line and not the built-in torch on. Empty refuses the program", default: "" },
+  torchOffCommand: { type: "string", title: "Torch off command", group: "Torch", description: "The command that puts the torch out on this table: L39, or its macro (M and a number). If the CNC.MAC file has a line that starts with L39=, L39 runs the macro on that line and not the built-in torch off. Empty refuses the program", default: "" },
   touchOffCommand: { type: "string", title: "Touch-off command", group: "Torch", description: "The macro (M and a number) that finds the plate and sets the pierce height before the torch fires, or none if the torch on macro does it. Empty refuses the program", default: "" },
   heightControl: {
     type: "enum", title: "Torch height control", group: "Torch",
-    description: "What switches the height control on and off. The post writes no height control command",
+    description: "What switches the height control on and off. The post writes no height control command: if a program for this table must start or end the height control itself (L36 and L37, or macros of its CNC.MAC file), leave this not confirmed",
     choices: [
       { id: "unset", title: "Not confirmed (refuses the program)" },
       { id: "control", title: "The control or its torch macros" },
@@ -228,6 +229,10 @@ function onOpen() {
   note("DO A DRY RUN WITH THE TORCH OFF FIRST");
   note("RAISE THE TORCH AND SET THE X Y ZERO BEFORE THE START");
   note("SELECT THE MATERIAL IN THE TORCH HEIGHT CONTROL WINDOW");
+  // "When disabled, 'Touch' is ignored" (3.1 p56). The saved entry also has
+  // a feed rate (3.1 p55); 3.1 and Techno do not say if it or the F wins.
+  note("SET PIERCING HEIGHT TO ENABLE: IF IT IS DISABLED THE CONTROL IGNORES THE TOUCH-OFF");
+  note("EACH CUT STATES ITS FEED (F): COMPARE IT WITH THE FEED RATE OF THE MATERIAL");
   // #4589: a partial program says so first; a malformed resume option is refused by name.
   resume = cutResumeNew(typeof postOptions !== "undefined" ? postOptions : null);
   for (var i = 0; i < resume.errors.length; i++) refuse("resume-option" + i, resume.errors[i]);
