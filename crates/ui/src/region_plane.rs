@@ -227,7 +227,11 @@ pub(crate) fn shown_regions(state: &State) -> Vec<Shown> {
                 RegionPlane::of(state, &op),
             )
         });
-        let runs = || tilted_frame(&op).is_none() && !crate::frame_memo::chains_of(&state.world, &name, &op).is_empty();
+        // The same display read: an operation that is refused has no region, so each still frame comes here.
+        let runs = || {
+            tilted_frame(&op).is_none()
+                && !operation::display_heights(|| crate::frame_memo::chains_of(&state.world, &name, &op)).is_empty()
+        };
         if let (Some(z), Some(plane)) = (z, plane)
             && (region.is_some() || runs())
         {

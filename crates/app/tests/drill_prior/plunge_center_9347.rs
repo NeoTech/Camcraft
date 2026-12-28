@@ -106,7 +106,7 @@ fn a_plunge_into_the_block_at_a_copy_holds_the_post_and_names_the_copy() {
     for setup in ["Setup1", "Setup2"] {
         let into = held(&job(setup, [0.0, 80.0], (BACK, 2, 75.0), &[])).expect("copy 2 is in the block");
         assert!(into.contains("copy 2 of the pattern folder"), "{setup}: {into}");
-        assert_eq!(held(&job(setup, [0.0, 80.0], (BACK, 2, 10.0), &[])), None, "{setup}: copy 2 is off the block");
+        assert_eq!(held(&job(setup, [0.0, 80.0], (BACK, 2, 20.0), &[])), None, "{setup}: copy 2 is off the block");
         assert_eq!(held(&job(setup, [0.0, 80.0], (BACK, 2, 75.0), &[2])), None, "{setup}: only copy 1 on");
         assert!(held(&job(setup, [0.0, 80.0], (BACK, 2, 75.0), &[1])).is_some(), "{setup}: only copy 2 on");
         let third = held(&job(setup, [0.0, 80.0], (BACK, 3, 37.5), &[])).expect("copy 3 is in the block");
@@ -180,17 +180,17 @@ fn a_copy_where_the_stock_is_cut_down_ahead_posts() {
     }
 }
 
-/// Copy 1 goes down past the end of the block and cuts into it from the side. Copy 2 goes down in the middle of that kerf. With copy 1
-/// off, or with copy 2 at a different place, the stock stands.
+/// Copy 1 goes down past the end of the block and cuts into it from the side. Copy 2 goes down in the middle of that kerf, on the far
+/// side of the coupon, so the two coupons stand 11 mm apart (#9434). With copy 1 off, or with copy 2 at a different place, the stock stands.
 #[test]
 fn a_copy_that_goes_down_in_the_kerf_of_the_copy_before_it_posts() {
-    let v = [13.0 - DOWN[0], -DOWN[1]];
+    let v = [-13.0 - DOWN[0], -DOWN[1]];
     let far = v[0].hypot(v[1]);
     let at = |row: Row, off: &[u32]| held(&job("Setup1", [36.0, 0.0], row, off));
     let kerf = ([v[0] / far, v[1] / far, 0.0], 2, far);
     assert_eq!(at(kerf, &[]), None, "in the kerf of copy 1");
     assert!(at(kerf, &[1]).is_some(), "copy 1 is off");
-    assert!(at(([-1.0, 0.0, 0.0], 2, 20.0), &[]).is_some(), "beside the kerf");
+    assert!(at(([-1.0, 0.0, 0.0], 2, 35.0), &[]).is_some(), "beside the kerf");
 }
 
 /// The mesh of a round bar of 100 mm ends 0.24 mm inside of the bar at the middle of a flat. The cutter is 0.14 mm in the true bar, and
@@ -211,10 +211,11 @@ fn a_plunge_between_the_mesh_and_the_true_side_of_a_round_bar_is_held() {
     assert_eq!(at(53.5), None, "0.5 mm beside it");
 }
 
-/// The copies are too many to be read one by one, so nothing proves the plunge clear.
+/// The copies are too many to be read one by one, so nothing proves the plunge clear. The row goes along X, beside
+/// each block, with room between the coupons for the lead-in of the mill (#9434).
 #[test]
 fn a_plunge_at_more_than_256_copies_is_held() {
-    let row = |count: u32| held(&job("Setup1", [0.0, 80.0], ([0.0, 1.0, 0.0], count, 0.01), &[]));
+    let row = |count: u32| held(&job("Setup1", [0.0, 80.0], ([1.0, 0.0, 0.0], count, 40.0), &[]));
     assert_eq!(row(256), None);
     assert!(row(257).expect("held").contains("cannot be read"));
 }

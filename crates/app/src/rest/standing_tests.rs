@@ -92,3 +92,55 @@ fn a_height_from_before_the_empty_setup_was_read_is_stale_and_does_not_post() {
     let why = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("the old height is not posted");
     assert!(why.contains("ProbeWCS1: inputs moved since generation"), "{why}");
 }
+
+/// #3371: a climbing form mill of the setup before leaves the probe the stock of
+/// the inner bound. The outer bound counts metal as gone that can stand.
+#[test]
+fn a_carried_probe_reads_the_inner_bound_of_a_form_mill() {
+    use crate::tools::{Tool, ToolKind};
+    use camcraft_tools::form_mill::{FormPreset, FormSpec};
+    let (world, mut h) = (crate::world::new_world(), History::default());
+    let cat = |name: &str| crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
+    for name in ["PRB-0400", "DR-0400"] {
+        h.execute(&world, AddTool::new(&world, name, cat(name)).expect("tool"));
+    }
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    block(&world, &mut h, "Setup1", 20.0);
+    h.execute(&world, CreateOperation::new(&world, "Drill1", "DR-0400", SrcRef::Stock, drill()).expect("drill"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generates"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    if crate::setup_stock::effective(&world, "Setup2") != Some(StockSource::FromPrevious) {
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carried stock"));
+    }
+    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup2", Some(1)).expect("G55"));
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup2"), true).expect("the probe"));
+
+    // No operation cuts with a form mill yet (#3375): the drill takes the bit and a ramp.
+    let round = FormPreset::Roundover { radius: 3.0, pilot_radius: 2.0, height: 8.0 };
+    let mut tool = Tool { kind: ToolKind::FormMill, tip_angle: 0.0, corner_r: 0.0, tip_diameter: 0.0, ..cat("DR-0600") };
+    tool.form = Some(FormSpec::from_preset(round, 0.0).expect("a preset"));
+    tool.settle_form();
+    let bit = model::find_by_name(&world, "DR-0400").expect("the tool");
+    bit.entity_view(&world).set(crate::schema::ToolDef { tool, number: Some(1) });
+    let e = model::find_by_name(&world, "Drill1").expect("the drill");
+    let ramp = crate::cl::Move::new(crate::cl::MoveKind::Feed, Point3::new(-15.0, 0.0, 12.0), Point3::new(15.0, 0.0, 18.0), Some(300.0));
+    e.entity_view(&world).set(crate::schema::Toolpath::new(crate::cl::Toolpath::new(vec![ramp]), Vec::new()));
+
+    let block = (Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0));
+    let (_, read) = carried_placed_body(&world, "ProbeWCS1", Some("Setup2"), 2.0, block).unwrap_or_else(|e| panic!("{e}")).expect("a cut ahead");
+    let swept = |inner: bool| {
+        let mut planned = crate::stock_sim::plan_ops(&world, &[("Drill1".to_owned(), e)]).unwrap_or_else(|e| panic!("{e}"));
+        if inner {
+            crate::stock_sim::form::left_standing(&mut planned);
+        }
+        carry::walk(&world, &planned, Vec::new(), Some("Setup2"), false, 2.0).unwrap_or_else(|e| panic!("{e}")).held.into_tops().expect("tops")
+    };
+    let (inner, outer) = (swept(true), swept(false));
+    assert_eq!((read.nx, read.ny), (inner.nx, inner.ny));
+    let mut apart = 0;
+    for k in 0..read.nx * read.ny {
+        assert!((read.top_at(k) - inner.top_at(k)).abs() < 1e-12, "column {k}: {} vs {}", read.top_at(k), inner.top_at(k));
+        apart += usize::from(inner.top_at(k) > outer.top_at(k) + 1e-6);
+    }
+    assert!(apart > 10, "the bounds are apart on {apart} columns");
+}

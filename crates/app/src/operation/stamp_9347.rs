@@ -68,7 +68,8 @@ mod tests {
         h.execute(&w, CreateOperation::new(&w, "Op", "Mill", SrcRef::Entity("coupon".into()), p.clone()).expect("create"));
         let (member, dir, spacing) = match folder {
             Folder::None => return (w, h),
-            Folder::Own => ("Op", -1.0, 10.0),
+            // 10 mm of room between the 10 mm wide parts: the 6 mm mill goes round each copy and cuts no other one (#9434).
+            Folder::Own => ("Op", -1.0, 20.0),
             Folder::Other => ("Other", 1.0, 200.0),
         };
         if folder == Folder::Other {
@@ -147,6 +148,7 @@ mod tests {
         assert!(err.contains("Op: inputs moved since generation"), "{err}");
         History::default().execute(&old, GenerateOperation::new(&old, "Op").expect("generate"));
         assert_eq!(status(&old), OpStatus::Ok, "one time");
-        assert!(crate::posting::post_setup_unwritten(&old).is_ok());
+        let posted = crate::posting::post_setup_unwritten(&old).map(|_| ());
+        assert_eq!(posted, Ok(()), "{folder:?} posts after one generate");
     }
 }

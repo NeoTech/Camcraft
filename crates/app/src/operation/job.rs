@@ -357,9 +357,11 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     }
     let sketch_chamfer = super::chamfer_sketch::is_sketch_chamfer(world, &op.src, &op.params);
     let sketch_plasma_flag = super::plasma_sketch::is_sketch_plasma(world, &op.src, &op.params);
+    let sketch_laser = super::laser_sketch::is_sketch_laser(world, &op.src, &op.params);
     let picked_region = if sketch_mark.is_some()
         || sketch_chamfer
         || sketch_plasma_flag
+        || sketch_laser
         || super::contour_sketch::is_sketch_contour(world, &op.src, &op.params)
     {
         None
@@ -412,6 +414,8 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     let sketch_plasma = sketch_plasma_flag
         .then(|| super::plasma_sketch::resolve_plan(world, &op.src, &op.params));
     let contour_sel = match (&op.params, &op.src) {
+        // #4081, #9574: a Laser Profile on a DXF profile, whole or picked.
+        _ if sketch_laser => Some(super::laser_sketch::resolve(world, &op.src)),
         // The plasma cut and 2D Chamfer read their picks the contour's
         // way (#670, #2988): closed rings AND open runs, each cut as
         // picked.
@@ -431,8 +435,6 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         {
             Some(selection_geometry_impl(world, setup, items, &op.params, None))
         }
-        // #4081: a Laser Profile on a whole DXF profile cuts all its chains.
-        (OpParams::LaserProfile(_), src @ SrcRef::Entity(_)) => super::laser_sketch::whole_profile(world, src),
         _ => None,
     };
     let chamfer_edge_z = match (&op.params, &op.src, &contour_sel) {

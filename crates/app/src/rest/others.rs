@@ -57,7 +57,8 @@ pub(crate) fn places_of_others(world: &World, name: &str, setup: Option<&str>) -
 /// yet. It needs no path: the folder has its places already, and a program is not posted while one of its operations has no path.
 ///
 /// Where the stock is a box of the setup's own, a place on the first block is known and left out here, for each reader and each stamp:
-/// so a later folder on one plate makes no operation out of date. For each other stock the reader has the proof.
+/// so a later folder on one plate makes no operation out of date. For each other stock the reader has the proof. That box can be
+/// larger than the block that stands there, so the blocks behind it must agree (#9445).
 pub(super) fn shown_outside(world: &World, p: &Placing, name: &str, chain: &Chain) -> Vec<V> {
     if p.no_others() {
         return Vec::new();
@@ -94,7 +95,8 @@ pub(super) fn shown_outside(world: &World, p: &Placing, name: &str, chain: &Chai
     let own_box = Some(own.as_deref()).filter(|s| !chain.crosses() && !crate::setup_stock::uses_carried_stock(world, *s));
     let plate = own_box.filter(|s| crate::stock_sim::stock_box_xy(world, *s).is_some()).and_then(|s| crate::stock_sim::stock_bounds(world, s));
     // Two boxes that are not one stand at least one box apart along an axis. A turned setup can have its copies along Z of this one.
-    let on_the_first = |v: &V| plate.is_some_and(|(lo, hi)| in_one_block(*v, [lo.x, hi.x, lo.y, hi.y]) && in_one_block([v[2], 0.0, 0.0], [lo.z, hi.z, 0.0, 1.0]));
+    let behind = super::BehindClip::of(world, name, own.as_deref());
+    let on_the_first = |v: &V| behind.one_block(*v) && plate.is_some_and(|(lo, hi)| in_one_block(*v, [lo.x, hi.x, lo.y, hi.y]) && in_one_block([v[2], 0.0, 0.0], [lo.z, hi.z, 0.0, 1.0]));
     places.retain(|v| !on_the_first(v));
     elsewhere(p, places)
 }

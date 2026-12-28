@@ -24,27 +24,23 @@ use crate::stock_sim::Columns;
 /// cell whose height is not a number, leaves the conviction standing -
 /// an unknown prior is the raw stock. Lateral rapids keep every
 /// conviction: only the vertical dive's verdict is re-read here.
-/// Beside a round stock the read is wider: [`super::RoundStock::acquit_by_prior`],
-/// [`super::RoundBar::acquit_by_prior`].
+///
+/// #9581: a column counts here only where its centre is under the disc, so a
+/// contact thinner than half a cell reads as air. This read holds no post:
+/// generation reads [`super::acquit_dives_by_proof`].
 pub fn acquit_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
-    acquit_dives_under(path, z_tol, warns, |q, _| prior_surface(prior, q, tool_r));
+    acquit_dives_under(path, z_tol, warns, |_, q, tip| prior_surface(prior, q, tool_r).is_some_and(|top| tip >= top - z_tol));
 }
 
-/// [`acquit_by_prior`] with `surface` as the highest material under a dive at a
-/// point, given the height that its tip goes to.
-pub(super) fn acquit_dives_under(path: &Toolpath, z_tol: f64, warns: &mut Vec<Warning>, surface: impl Fn(Point2, f64) -> Option<f64>) {
+/// `warns` without each vertical rapid down that `clear` clears, given its move,
+/// its point and the height that its tip goes to.
+pub(super) fn acquit_dives_under(path: &Toolpath, z_tol: f64, warns: &mut Vec<Warning>, clear: impl Fn(usize, Point2, f64) -> bool) {
     warns.retain(|w| {
         let Warning::RapidInStock { at } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
         let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
         let vertical_down = m.kind == MoveKind::Rapid && dx * dx + dy * dy <= z_tol * z_tol && m.to.z < m.from.z;
-        if !vertical_down {
-            return true;
-        }
-        match surface(Point2::new(m.to.x, m.to.y), m.to.z) {
-            Some(top) => m.to.z < top - z_tol,
-            None => true,
-        }
+        !(vertical_down && clear(at, Point2::new(m.to.x, m.to.y), m.to.z))
     });
 }
 

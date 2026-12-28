@@ -154,7 +154,8 @@ role. A review counts by its evidence and by the independence of its agent
    - A delta review (DELTA) runs what AGENTS.md **Heavy lanes at review**
      gives class DELTA.
    - A train PR (`train/<n>`) gets the train check of AGENTS.md **Train
-     check**: its four rows, and no other test.
+     check**: its five rows, and no other test. It reads the record of the
+     **Wide run** and does not run it again.
 2b. **Where to build: the runner or here** (#1420; maintainer, 2026-11-13:
    `workflow_dispatch` only, self-hosted (Linux or macOS), started after the diff is
    read). Use the runner only when all hold, else go to step 3 (local):

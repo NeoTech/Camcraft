@@ -8,6 +8,7 @@ use super::*;
 
 /// One operation of the program, resolved for the sim: its cached
 /// moves and the atom its tool sweeps.
+#[derive(Clone)]
 pub(crate) struct Planned {
     /// The operation's name - the sim timeline's key for it.
     pub name: String,
@@ -17,8 +18,7 @@ pub(crate) struct Planned {
     pub cone: Option<f64>,
     /// The bull nose's corner radius (M13.1), `bull_corner`'s law.
     pub corner: Option<f64>,
-    /// A form mill's outline (#3371, `form`): the verdict cuts it. The
-    /// atom above is then the cone inside it.
+    /// A form mill's outline (#3371); the atom above is then the cone inside it.
     pub form: Option<super::form::FormPlan>,
     pub setup: Option<String>,
     /// A rotary op's fitted axis (M13.1): the eye chords its turns
@@ -67,6 +67,7 @@ pub(crate) struct Planned {
 }
 
 /// An undercut op's cut, for the field eye ([`Planned::undercut`]).
+#[derive(Clone)]
 pub(crate) struct UndercutPlan {
     pub cutter: camcraft_tools::undercut::Undercut,
     /// The neck's length above the head, mm.
@@ -374,8 +375,7 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
         radius: pr,
         ball: false,
         cone: None,
-        corner: None,
-        form: None,
+        corner: None, form: None,
         setup: face.setup.clone(),
         rotary: face.rotary,
         lathe: None,
@@ -390,6 +390,10 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
         insert_bores: Vec::new(),
     }
 }
+
+#[path = "stock_sim_plan_placed.rs"]
+mod placed;
+pub(crate) use placed::{active_folder_of, plan_placed_ops, MOST_PLACED_COPIES, MOST_PLACED_MOVES};
 
 #[cfg(test)]
 #[path = "stock_sim_plan_tests.rs"]

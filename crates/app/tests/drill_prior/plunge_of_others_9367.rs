@@ -4,15 +4,20 @@
 
 use super::*;
 
-/// "Slot" from X-45 to X45, 20 wide at Y0, with 3 copies 20.001 apart along Y-. Copy 3 stands on a block from Y-60 to Y-20 and cuts it
+/// A slot along X, 20 wide at Y0, with its round end at X11.5: clear of the coupon, which ends at X10 (#9434), and under the whole plunge.
+fn beside_the_coupon() -> OpParams {
+    let mut p = super::super::super::declared_over_9073::channel();
+    if let OpParams::Slot { a, b, width: w, .. } = &mut p {
+        (*a, *b, *w) = (Point2::new(21.5, 0.0), Point2::new(45.0, 0.0), 20.0);
+    }
+    p
+}
+
+/// "Slot" of [`beside_the_coupon`], with 3 copies 20.001 apart along Y-. Copy 3 stands on a block from Y-60 to Y-20 and cuts it
 /// from Y-50 to Y-30. After it the contour goes down at Y`down` at its first place, in no folder or with `copies` of its own.
 fn beside(setup: &str, slot_off: &[u32], down: f64, copies: Option<(u32, &[u32])>) -> Doc {
     let mut d = coupon(setup, [0.0, down - DOWN[1]], false);
-    let mut p = super::super::super::declared_over_9073::channel();
-    if let OpParams::Slot { a, b, width: w, .. } = &mut p {
-        (*a, *b, *w) = (Point2::new(-45.0, 0.0), Point2::new(45.0, 0.0), 20.0);
-    }
-    d.add("Slot", "Mill", SrcRef::Stock, p);
+    d.add("Slot", "Mill", SrcRef::Stock, beside_the_coupon());
     put_in_folder(&mut d, &["Slot"], (BACK, 3, 20.001), PatternOrder::ByTool, slot_off);
     d.add("Op", "Flat", on_coupon(), contour());
     if let Some((count, off)) = copies {
@@ -54,11 +59,7 @@ fn a_plunge_into_a_block_that_only_a_later_folder_shows_holds_the_post() {
                 let mut d = coupon("Setup1", [0.0, down - DOWN[1]], false);
                 d.add("Op", "Flat", on_coupon(), contour());
                 d.activate(later);
-                let mut p = super::super::super::declared_over_9073::channel();
-                if let OpParams::Slot { a, b, width: w, .. } = &mut p {
-                    (*a, *b, *w) = (Point2::new(-45.0, 0.0), Point2::new(45.0, 0.0), 20.0);
-                }
-                d.add("Slot", "Mill", SrcRef::Stock, p);
+                d.add("Slot", "Mill", SrcRef::Stock, beside_the_coupon());
                 put_in_folder(&mut d, &["Slot"], (BACK, 3, 20.001), PatternOrder::ByTool, off);
                 d.activate("Setup1");
                 d.generate("Op");

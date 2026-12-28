@@ -8,6 +8,8 @@ decision of the UI owners or of the maintainer, and each one names its
 source (links at the end). Where the code on `main` does not yet follow a
 decision, the gap is in "Known gaps".
 
+How a page looks is in `docs/ui/design.md`.
+
 The root `AGENTS.md` and `crates/ui/AGENTS.md` stay the law. If this guide
 and those files disagree, those files are correct.
 
@@ -28,7 +30,7 @@ file.
 | Menus | `panes/menu_bar.rs`, `panes/menu_rows.rs`, `panes/table.rs` | File is the only menu (#7030). The other titles of the one command table group the commands for the search | Commands with their shortcuts | A command that is not in the command table |
 | Ribbon | `panes/ribbon_strip.rs`, `panes/row_plan.rs`, `panes/ribbon_row.rs`, `panes/ribbon_menus.rs` | One labelled row: Setup, the operation families of the active setup's machine, Run at the right; the machine type button is a preference | Command buttons and the menus of their groups | Status text or a reason |
 | Browser | `browser_pane.rs`, `browser_tree.rs`, `tree_state.rs`, `tree_badges.rs` | The tree of setups, models, fixtures, tools and operations | The name, the glyph and the state. On `main`: a status badge (`tree_badges.rs`) and ONE state word in the state column. With [#5995] (open): the kit error mark and a "Show <name> in Issues" action; the state word is the tooltip and the accessible value; `tree_badges.rs` goes away ([5952-kit-browser], deviation 1) | A reason text, also not on hover ([#6006], [#5995]) |
-| Properties (operation pages) | `op_page/` (band, header, groups, actions), `pages.rs`, `layout/form.rs`, `layout/status.rs` | The editor of the selected node | Fields; the status band with ONE state word and one line of facts; "See Issues" for Refused and Failed | A blocked, failed or refusal reason ([#6006], [#6146]) |
+| Properties (operation pages) | `op_page/` (band, header, groups, actions), `pages.rs`, `layout/form.rs`, `layout/status.rs` | The editor of the selected node | Fields; the status band with ONE state word and one line of facts; "See Issues" for Refused and Failed | A blocked, failed or refusal reason ([#6006], [#6146]). One exception, decided on 23 and 28 December 2026: the line under the feed for a tool without values for the material of the stock (`docs/ui/design.md`) |
 | Setup pages | `setup_pages.rs`, `setup_*_page.rs`, `stock_page.rs`, `wcs_page.rs`, `machine_page.rs`, `fixtures_page.rs` | The controls that act on ONE setup ([#1104]) | That setup's fields | Controls of another setup; the setup list's controls |
 | Viewport | `shell.rs` (view body), `view_pass.rs` | The 3D view | The model, the stock, the paths and the pick highlights | Text messages |
 | Viewport HUD | `viewport_hud.rs`, `viewport_bar.rs`, `viewport_toolbar.rs`, `viewport_hint.rs`, `compass_caption.rs` | The view compass, the bottom control bar, the toolbar, the one-line mouse hint | View controls; the hint line names controls or the live drag mode | A result, a warning or a reason |
@@ -176,6 +178,8 @@ does not fix code.
       test (section 3).
 - [ ] The Settings window holds its draft until OK or Apply; Cancel writes nothing
       (section 3).
+- [ ] The look follows `docs/ui/design.md`. A change of look or layout has the OK
+      of a UI owner (`docs/process/merge.md`).
 - [ ] A state change is an undoable command (`crates/ui/AGENTS.md`).
 - [ ] The PR does not add a gap from section 4. If it closes one, it says so.
 

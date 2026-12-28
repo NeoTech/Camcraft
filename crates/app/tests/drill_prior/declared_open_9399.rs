@@ -130,8 +130,9 @@ fn an_open_sheet_that_a_continued_setup_declares_holds_the_post() {
     let mut wrong = Vec::new();
     for (carried, tube) in [("a round", [BOTTOM, TOP]), ("a stepped model", [BOTTOM, TOP]), ("a lying channel", [LEFT, RIGHT])] {
         for src in sources() {
-            refused(&format!("{carried}, {src:?}, closed"), &job(carried, src.clone(), &[], Back::No));
-            assert_eq!(named(&job(carried, src.clone(), &[], Back::No)), Vec::<String>::new(), "{carried}: a closed block");
+            let closed = job(carried, src.clone(), &[], Back::No);
+            refused(&format!("{carried}, {src:?}, closed"), &closed);
+            assert_eq!(named(&closed), Vec::<String>::new(), "{carried}: a closed block");
             for (what, gone, back) in [
                 ("two ends open, two sides", tube, Back::Same),
                 ("two ends open, two sides, other diagonals", tube, Back::Other),

@@ -16,7 +16,9 @@ issue stays open for the field engine.
   convex arcs are exact. The limit is along the normal of the surface. On a
   steep wall the difference in height is larger than 0.001 mm.
 - *The gouge verdict reads the outer bound.* The stock that a later setup
-  takes over reads the inner bound (`form::left_standing`).
+  takes over reads the inner bound (`form::left_standing`). The stock that a
+  setup probe reads behind a pattern folder does too
+  (`rest::carried_placed_body`, #9266).
 - *A pilot is steel that does not cut.* The verdict removes the columns
   that it goes through, so a pilot in the part is a gouge. The inner bound
   refuses a bit with a pilot by name, and the rest grid gives it no credit.

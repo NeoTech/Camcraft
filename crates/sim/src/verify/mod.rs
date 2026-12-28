@@ -78,7 +78,7 @@
 //!   vertical rapid DOWN whose end lies below the surface standing at
 //!   its column: the stock top, lowered by the cuts before it in this
 //!   path (a peck's re-entry above its own earlier plunge is clean)
-//!   and - read by the operation layer through [`acquit_by_prior`] -
+//!   and - read by the operation layer through [`acquit_dives_by_proof`] -
 //!   by what the setup's earlier operations cut. A vertical retract
 //!   UP rides the tool's own kerf and stays exempt.
 //!   `Mode::Revolve` stands this law down too (M5.2 D): a lathe insert
@@ -256,7 +256,7 @@ mod posed_steel;
 mod posed_dip;
 mod posed_erode;
 mod posed_gouge;
-mod prior;
+mod prior; mod dive_proof; pub use dive_proof::{DiveProof, Place, RawMetal, acquit_dives_by_proof, own_cut}; // #9581: a rapid down under cuts that are proved
 // #7469: law (d4)'s acquittal of a non-centre-cutting feed plunge.
 mod prior_center_cut;
 mod prior_bound;
@@ -272,7 +272,7 @@ mod probe_meridian_tests;
 mod rapids;
 mod rapids_capsule;
 // #9001: the shank and the holder on a lateral rapid.
-mod rapid_shadow; mod rapid_stack;
+mod rapid_shadow; mod rapid_stack; mod sliced_stock; pub use sliced_stock::{SlicedStock, outline_is_exact}; // #9360: metal that the outline misses
 mod rapids_posed;
 mod rapids_radial;
 // #9289: the true circle of a round stock.
@@ -320,6 +320,7 @@ mod rotary_geom;
 pub(crate) mod seat;
 mod shaped_rest;
 mod section;
+mod same_metal;
 mod solid;
 mod solid_index;
 mod stack_span;
@@ -420,6 +421,7 @@ pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
 pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
 pub use seat::{seat_skin, undersides, MARK_FLOOR};
+pub use same_metal::SameMetal;
 pub use solid::{SolidLaw, solid_hits, solid_hits_relieved, solid_hits_threaded, solid_hits_walled, stack_hits};
 pub use mesh_steel::{mesh_refined, steel_stack, MeshSteel, SteelBand};
 #[doc(hidden)]

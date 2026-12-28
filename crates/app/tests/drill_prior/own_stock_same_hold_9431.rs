@@ -4,6 +4,9 @@
 
 use super::*;
 
+#[path = "own_size_same_hold_9445.rs"]
+mod own_size_same_hold;
+
 /// How Setup3 gets its stock. Its hold is the one of Setup1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Source {

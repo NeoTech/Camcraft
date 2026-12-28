@@ -146,9 +146,6 @@ fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
         a.corner = if corner == 1 { CornerStyle::Sharp } else { CornerStyle::Round };
         auto_value(ui, "Extend past open edges", "Off", &mut a.extension, "off", 2.0, |ui, v| num(ui, u, v));
         hint(ui, EXTEND_HINT);
-        if a.extension < 0.0 {
-            a.extension = 0.0;
-        }
     });
 
     let mut acts: Vec<Act> = Vec::new();
@@ -395,3 +392,7 @@ fn do_not_touch_ui(ui: &mut Ui, state: &mut State, u: units::Unit, acts: &mut Ve
 #[cfg(test)]
 #[path = "boundary_frame_tests.rs"]
 mod frame;
+
+#[cfg(test)]
+#[path = "boundary_extension_tests.rs"]
+mod extension_tests;

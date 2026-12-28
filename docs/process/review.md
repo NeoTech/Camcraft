@@ -98,8 +98,8 @@ skill and this layer disagree, this layer is correct.
     - Class SAME and class MECHANICAL need no run of a test. Class DELTA
       needs the runs that **Heavy lanes at review** gives it, on the new
       head.
-    - A train needs no review of its riders and no suite (**Train
-      check**).
+    - A train needs no review of its riders. Its one suite run is the
+      **Wide run** (**Train check**).
   - A `P1` PR is a PR that GitHub links to a `P1` issue
     (`closingIssuesReferences`), or whose body or commits have `Fixes #N`
     or `Refs #N` of an issue that has `P1`, or had it when the PR opened

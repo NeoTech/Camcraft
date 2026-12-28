@@ -95,7 +95,7 @@ impl<'c, 'a> PlungesThere<'c, 'a> {
             let tip = m.to.z + self.cutter.lift_at(rho);
             let top = self.left(q, at, stock).min(m.from.z);
             // The mesh error grows the raw stock, and not what a cut left.
-            top - tip > GRAZE && around(q, error).any(|p| near.iter().any(|s| metal_between(s, p, tip - error, top + error)))
+            top - tip > GRAZE && around(q, error).any(|p| near.iter().any(|s| metal_between(s.iter(), p, tip - error, top + error)))
         });
         hit || self.rest.law_failed()
     }
