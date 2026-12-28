@@ -151,23 +151,23 @@ fn from_model(mesh: Mesh) -> Job {
 #[test]
 fn a_sloped_face_touches_at_its_high_end_and_a_slot_at_its_floor() {
     // The top falls from Z 29 at X -32 to Z 25 at X 32.
-    let slope = || prism(&[(-32.0, 0.0), (32.0, 0.0), (32.0, 25.0), (-32.0, 29.0)], &[[0, 1, 2], [0, 2, 3]]);
+    let mut j = from_model(prism(&[(-32.0, 0.0), (32.0, 0.0), (32.0, 25.0), (-32.0, 29.0)], &[[0, 1, 2], [0, 2, 3]]));
     let toe = 29.0 - 4.0 * 54.0 / 64.0;
     for (up, words) in [(0.0, None), (1.0, Some("1.00"))] {
-        let mut j = from_model(slope());
         clamp(&mut j, &strap(toe + up), turned(22.0, 0.0, 0.0));
         let all = holds(&j.0);
         assert!(words.map_or(all.is_empty(), |w| all.len() == 1 && all[0].contains(w)), "slope {up}: {all:?}");
+        assert!(j.1.undo(&j.0));
     }
     // A slot in the side at X 32, 20 deep, from Z 10 to Z 20.
     let points = [(-32.0, 0.0), (32.0, 0.0), (32.0, 10.0), (12.0, 10.0), (12.0, 20.0), (32.0, 20.0), (32.0, 29.0), (-32.0, 29.0)];
-    let slot = || prism(&points, &[[0, 1, 3], [1, 2, 3], [0, 3, 7], [3, 4, 7], [4, 6, 7], [4, 5, 6]]);
+    let mut j = from_model(prism(&points, &[[0, 1, 3], [1, 2, 3], [0, 3, 7], [3, 4, 7], [4, 6, 7], [4, 5, 6]]));
     for (height, words) in [(10.0, None), (11.0, Some("1.000 mm over the stock")), (15.0, Some("1.000 mm in its strap"))] {
-        let mut j = from_model(slot());
         let thin = strap(height).with_dim("strap_thickness", 6.0).expect("thin");
         clamp(&mut j, &thin, turned(20.0, 0.0, 0.0));
         let all = holds(&j.0);
         assert!(words.map_or(all.is_empty(), |w| all.len() == 1 && all[0].contains(w)), "slot {height}: {all:?}");
+        assert!(j.1.undo(&j.0));
     }
 }
 
