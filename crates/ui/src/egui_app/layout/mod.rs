@@ -13,6 +13,7 @@
 
 mod controls;
 pub(crate) mod guide;
+pub(crate) mod pick_list;
 mod row_name;
 mod form;
 // #6888: the Auto row over the app's one seed law (split from `form`).

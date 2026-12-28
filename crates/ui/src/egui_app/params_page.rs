@@ -31,6 +31,8 @@ pub(super) struct Cx<'a> {
     pub detect_holes: bool,
     /// #6099: one hole row's Remove button was clicked (0-based index).
     pub remove_hole: Option<usize>,
+    /// The Clear beside Detect holes was clicked.
+    pub clear_holes: bool,
     /// The sizes of the source's holes, and what a click on them asks for.
     pub hole_sizes: Option<super::holes_page::sizes::Shown>,
     pub hole_ask: Option<super::holes_page::sizes::Ask>,
@@ -232,6 +234,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         engrave,
         detect_holes: false,
         remove_hole: None,
+        clear_holes: false,
         hole_sizes,
         hole_ask: None,
         sync_armed: state.wire_sync.armed,
@@ -287,6 +290,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     let sync_toggle = cx.sync_toggle;
     let detect_holes = cx.detect_holes;
     let remove_hole = cx.remove_hole;
+    let clear_holes = cx.clear_holes;
     let hole_ask = cx.hole_ask.take();
     if tab == super::op_tabs::SEC_HEIGHTS
         && let Some(note) = crate::height_memo::clearance_advice(
@@ -312,6 +316,9 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     }
     if let Some(ask) = hole_ask {
         super::holes_page::sizes::act(state, &nm, ask);
+    }
+    if clear_holes {
+        crate::hole_pick::clear_all(state, &nm);
     }
     if let Some(idx) = remove_hole {
         crate::hole_pick::remove_at(state, &nm, idx);

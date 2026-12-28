@@ -47,7 +47,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             break_through_from, picks: _, deep_peck,
         } => {
             if tab == SEC_GEO {
-                summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes);
+                summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes, &mut cx.clear_holes);
                 sizes::rows(ui, cx.hole_sizes.as_ref(), holes.is_empty() && cross.is_empty(), &mut cx.hole_ask);
                 summary::rows(ui, cx.drill_tip.as_deref());
                 axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
@@ -160,7 +160,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 lead_page::leads_tab(ui, u, "bore", None, links);
             }
             if tab == SEC_GEO {
-                summary::head(ui, holes.len(), &mut cx.detect_holes);
+                summary::head(ui, holes.len(), &mut cx.detect_holes, &mut cx.clear_holes);
                 sizes::rows(ui, cx.hole_sizes.as_ref(), holes.is_empty(), &mut cx.hole_ask);
                 axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
                 hint(ui, "a stepped hole is declined by name at generate - this ride wants one finished wall per hole");
@@ -228,7 +228,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             if tab == SEC_GEO {
                 // #985: holes, or bosses for an external thread.
-                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, cx.hole_sizes.as_ref(), &mut cx.hole_ask, &mut cx.remove_hole);
+                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, cx.hole_sizes.as_ref(), &mut cx.hole_ask, &mut cx.remove_hole, &mut cx.clear_holes);
             }
             if tab == SEC_HEIGHTS {
                 height_editor(
