@@ -154,7 +154,8 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
         // holds it (`Say::stops`), and the pick button is the fix.
         Word::Waiting => {
             let why = st.failure.unwrap_or_else(|| "it has nothing picked yet".to_owned());
-            let fix = super::refusal_field::fix_of(w, e, name.clone(), st.failure_field.as_deref(), false);
+            // The button is the hole pick, whether or not a refusal is stored.
+            let fix = super::refusal_field::fix_of(w, e, name.clone(), Some(super::refusal_field::HOLES_FIELD), false);
             let what = if model::operation_of(w, e).is_some_and(|op| crate::hole_pick::takes(&op.params)) { "holes" } else { "picks" };
             let line = format!("{name} waits for its {what}: {}.", plain(&name, &why));
             let say = Say::state(st.word, line.clone(), String::new());
