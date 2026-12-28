@@ -81,7 +81,13 @@ fn lift(h: &mut H, name: &str, hidden: usize) {
 fn a_search_in_the_machines_looks_in_all_of_them_favourites_first() {
     let mut h = shell();
     h.state_mut().state.session_prefs.library.favorite_machines = vec![camcraft_app::posting::builtin_path("Tormach 770M")];
-    h.state_mut().state.open_machines_library("Setup1");
+    {
+        let st = &mut h.state_mut().state;
+        st.open_machines_window("Setup1");
+        st.machines_pane.page = crate::egui_app::machines_window::Page::Library;
+        machines::show(st);
+        st.machines_pane.browse.focus = true;
+    }
     h.run_steps(4);
     pin(&mut h, machines::SEARCH, "picomax", "Fehlmann Picomax 55");
     search(&mut h, machines::SEARCH, "mill");
