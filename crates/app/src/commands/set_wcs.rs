@@ -15,6 +15,7 @@ use crate::geometry::{Point3, normalize_quat};
 use crate::model;
 use crate::posting::swing_pivot;
 use crate::schema::{Location, Wcs, WcsStockAnchor};
+use crate::wcs_left_point::{self, WcsLeftPoint};
 
 pub struct SetWcsOrigin {
     /// The entity this command places - the active setup's WCS at
@@ -35,6 +36,10 @@ pub struct SetWcsOrigin {
     /// origin), and the anchor the WCS held before, for undo.
     anchor: Option<WcsStockAnchor>,
     prev_anchor: Option<WcsStockAnchor>,
+    /// The point of the stock of an earlier setup that this placement is on, and the
+    /// one of before (`wcs_left_point`).
+    left: Option<WcsLeftPoint>,
+    prev_left: Option<WcsLeftPoint>,
 }
 
 /// (setup, figure before, figure after) of one restated `wcs_from_pivot`.
@@ -70,7 +75,8 @@ impl SetWcsOrigin {
         let prev = Self::previous(world, &entity_name)?;
         let pivots = Self::kept_pivots(world, &entity_name, prev, location.pos)?;
         let (anchor, prev_anchor) = Self::anchors(world, &entity_name, location, prev.flatten());
-        Ok(Self { entity_name, location, prev, pivots, anchor, prev_anchor })
+        let (left, prev_left) = Self::left_points(world, &entity_name, location, prev.flatten());
+        Ok(Self { entity_name, location, prev, pivots, anchor, prev_anchor, left, prev_left })
     }
 
     /// Place the NAMED setup's WCS from `at` as a move (#6883): the
@@ -84,13 +90,15 @@ impl SetWcsOrigin {
         let location = place_setup_origin(world, setup, at)?;
         let held = crate::setup::wcs_entity(world, Some(setup)).and_then(|e| model::transform_of(world, &e));
         let mut cmd = Self::for_setup(world, Some(setup), location)?;
-        if let OriginAt::StockBox(point) = at
-            && crate::wcs_stock_anchor::reads_own_stock(world, Some(setup))
-        {
-            let stock = crate::setup::stock_entity_name(world, Some(setup));
-            cmd.anchor = Some(WcsStockAnchor::on(stock, point.cell()));
+        if let OriginAt::StockBox(point) = at {
+            if crate::wcs_stock_anchor::reads_own_stock(world, Some(setup)) {
+                let stock = crate::setup::stock_entity_name(world, Some(setup));
+                cmd.anchor = Some(WcsStockAnchor::on(stock, point.cell()));
+            } else {
+                cmd.left = Some(WcsLeftPoint(point.cell()));
+            }
         }
-        if held == Some(location) && (cmd.anchor.is_none() || cmd.anchor == cmd.prev_anchor) {
+        if held == Some(location) && (cmd.anchor.is_none() || cmd.anchor == cmd.prev_anchor) && cmd.left == cmd.prev_left {
             return Err(CommandError::Needs(format!("setup '{setup}' already holds that origin")));
         }
         Ok(cmd)
@@ -124,7 +132,8 @@ impl SetWcsOrigin {
         let location = Self::normalized_pose(label, location)?;
         let pivots = Self::kept_pivots(world, entity_name, prev, location.pos)?;
         let (anchor, prev_anchor) = Self::anchors(world, entity_name, location, prev.flatten());
-        Ok(Self { entity_name: entity_name.to_owned(), location, prev, pivots, anchor, prev_anchor })
+        let (left, prev_left) = Self::left_points(world, entity_name, location, prev.flatten());
+        Ok(Self { entity_name: entity_name.to_owned(), location, prev, pivots, anchor, prev_anchor, left, prev_left })
     }
 
     /// #8281: place a setup's WCS (`None`: the active setup) on point
@@ -146,7 +155,9 @@ impl SetWcsOrigin {
         let b = crate::stock_corner::measure(world, setup.as_deref(), no_stock).map_err(CommandError::Invalid)?;
         let [x, y, z] = crate::wcs_stock_anchor::point(&b, cell);
         let mut cmd = Self::for_setup(world, setup.as_deref(), Location { pos: Point3::new(x, y, z), rot })?;
-        cmd.anchor = crate::wcs_stock_anchor::reads_own_stock(world, setup.as_deref()).then_some(WcsStockAnchor::on(stock, cell));
+        let own = crate::wcs_stock_anchor::reads_own_stock(world, setup.as_deref());
+        cmd.anchor = own.then_some(WcsStockAnchor::on(stock, cell));
+        cmd.left = (!own).then_some(WcsLeftPoint(cell));
         Ok(cmd)
     }
 
@@ -184,6 +195,13 @@ impl SetWcsOrigin {
         let turned = from.is_some_and(|f| f.rot != to.rot);
         let kept = kept.map(|a| WcsStockAnchor { placed: a.placed.filter(|_| turned), ..a });
         (kept, held)
+    }
+
+    /// (the point of an earlier setup's stock that this placement keeps, the one that
+    /// the WCS has now). A turn of the axes keeps it; another place ends it.
+    fn left_points(world: &World, entity_name: &str, to: Location, from: Option<Location>) -> (Option<WcsLeftPoint>, Option<WcsLeftPoint>) {
+        let held = model::find_by_name(world, entity_name).and_then(|e| wcs_left_point::of_entity(world, &e));
+        (held.filter(|_| from.is_some_and(|f| f.pos == to.pos)), held)
     }
 
     /// Restate the `wcs_from_pivot` of each setup placed by this WCS so
@@ -355,6 +373,7 @@ impl Command for SetWcsOrigin {
         view.add(Wcs); // tags add, not set (zero-sized)
         view.set(self.location);
         crate::wcs_stock_anchor::set(world, &entity, self.anchor.as_ref());
+        wcs_left_point::set(world, &entity, self.left);
         for (setup, _, moved) in &self.pivots {
             write_pivot(world, setup, Some(*moved));
         }
@@ -368,6 +387,7 @@ impl Command for SetWcsOrigin {
             return; // already undone (idempotent undo path)
         };
         crate::wcs_stock_anchor::set(world, &entity, self.prev_anchor.as_ref());
+        wcs_left_point::set(world, &entity, self.prev_left);
         match self.prev {
             Some(Some(location)) => {
                 entity.entity_view(world).set(location);

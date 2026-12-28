@@ -90,7 +90,8 @@ These points describe what the stock simulation does in this release:
   stock. This is for display only. The playback card says "Uncut stock
   shown (display only)", and the line above the view names the stock that
   the operations use, for example "the operations of Setup2 use what
-  Setup1 leaves behind". The Stock group of such a setup says it too.
+  Setup1 leaves behind". The Stock group of such a setup says it too, at
+  **Uncut block** under **Advanced**.
 - The field engine cuts long passes and deep plunges of a wide tool in
   pieces. A short move of a wide tool also cuts. Before, the field engine
   refused moves that the column engine cut.

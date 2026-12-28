@@ -1,72 +1,116 @@
-//! The setup page's stock source (#320): "Its own stock" or "What
-//! <previous setup> leaves behind", and the incoming stock that second
-//! choice brings - the carried body's box and volume. A pick queues the
-//! undoable `SetSetupStockSource` (`CommandKind::SetSetupStockSource`);
-//! nothing here writes the world. The first setup shows no choice, and a
-//! carry the sim refuses shows its reason and cannot be picked.
+//! The setup page's stock source (#320): "As Setup1 leaves it" or "Its own stock", and
+//! for the first one the size of the stock that comes in and its state. A pick queues
+//! the undoable `SetSetupStockSource` (`CommandKind::SetSetupStockSource`); nothing here
+//! writes the world. The first setup shows no choice, and a carry that the simulation
+//! refuses is not offered: its reason is an Issues row (#6300).
 //!
 //! Provenance: our own page law (issue #320, #343's per-node behaviour);
 //! no HSMWorks material consulted.
 
 use egui::{RichText, Ui};
 
-use camcraft_app::setup_stock::{self, StockSource};
+use camcraft_app::setup_stock::{self, Incoming, StockSource};
 use camcraft_app::units;
 
+use super::fields::combo;
+use super::layout::prop_row;
+use crate::carried_stock::{self, Carry};
 use crate::state::{CommandKind, State};
 
 /// Draw the stock-source choice of setup `name`.
 pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let (Some(prev), Some(now)) = (setup_stock::previous(&state.world, name), setup_stock::effective(&state.world, name))
     else {
-        let _ = ui.radio(true, "Its own stock");
         ui.label(RichText::new("The first setup has no setup before it to take stock from.").weak());
         return;
     };
-    let refusal = setup_stock::carry_refusal(&state.world, name);
-    let mut pick = None;
-    if ui.radio(now == StockSource::Own, "Its own stock").clicked() && now != StockSource::Own {
-        pick = Some(StockSource::Own);
-    }
-    let carried = ui
-        .add_enabled(
-            refusal.is_none(),
-            egui::RadioButton::new(now == StockSource::FromPrevious, format!("What {prev} leaves behind")),
-        )
-        .on_disabled_hover_text(if refusal.is_some() { "Refused - see Issues" } else { "" });
-    if carried.clicked() && now != StockSource::FromPrevious {
-        pick = Some(StockSource::FromPrevious);
-    }
-    if let Some(source) = pick {
-        state.pending.push_back(CommandKind::SetSetupStockSource { setup: name.to_owned(), source });
+    let refused = setup_stock::carry_refusal(&state.world, name).is_some();
+    let as_left = carried_stock::as_left(&prev);
+    // A refused carry is no choice; it shows while it is the one in force.
+    let choices: Vec<(StockSource, &str)> = [(StockSource::FromPrevious, as_left.as_str()), (StockSource::Own, carried_stock::OWN)]
+        .into_iter()
+        .filter(|(s, _)| *s == StockSource::Own || !refused || now == StockSource::FromPrevious)
+        .collect();
+    let names: Vec<&str> = choices.iter().map(|(_, n)| *n).collect();
+    let was = choices.iter().position(|(s, _)| *s == now).unwrap_or(0);
+    let mut at = was;
+    prop_row(ui, "Stock", |ui| combo(ui, "setup_stock_source_pick", &mut at, &names));
+    if let Some((source, _)) = choices.get(at).filter(|_| at != was) {
+        state.pending.push_back(CommandKind::SetSetupStockSource { setup: name.to_owned(), source: *source });
     }
     // #6300: a state word only; the reason and the way out are an Issues row (stock_reasons).
-    match (&refusal, now) {
-        (Some(_), StockSource::FromPrevious) => {
+    match (refused, now) {
+        (false, StockSource::FromPrevious) => taken_over(ui, state, name, &prev),
+        (false, StockSource::Own) => {}
+        (true, StockSource::FromPrevious) => {
             let ink = super::colorvision::text_inks(ui, &state.session_prefs).error;
             super::error_text::error_text(ui, ink, &cannot_carry(&prev));
         }
-        (Some(_), StockSource::Own) => {
-            ui.label(RichText::new(format!("Cannot take what {prev} leaves behind - see Issues")).weak());
+        (true, StockSource::Own) => {
+            // A user took this block for a lost carry (#8226): say what it is.
+            ui.add(egui::Label::new(carried_stock::raw_block(&prev)).wrap());
+            ui.label(RichText::new(format!("Cannot take what {prev} leaves - see Issues")).weak());
         }
-        (None, StockSource::FromPrevious) => {
-            incoming(ui, state, name, &prev);
-            // #8226: off this page (#406) the drawn block is the raw Stock node, not the carried body.
-            if crate::play_precalc::stock_drawn_uncut(state) {
-                ui.label(format!(
-                    "Only this page draws the incoming stock. Elsewhere the view, and the simulation of a program \
-                     with more than one setup, show the uncut Stock node, for display only. \
-                     The operations of this setup start from what {prev} leaves behind."
-                ));
-            }
-        }
-        (None, StockSource::Own) => {}
     }
+}
+
+/// The size of the stock that comes in and its state, with the way out.
+fn taken_over(ui: &mut Ui, state: &mut State, name: &str, prev: &str) {
+    let size = incoming_of(ui, state, name);
+    size_row(ui, state, prev, &size);
+    let carry = carried_stock::carry(state, name).filter(|c| size.is_ok() || !matches!(c, Carry::Current(_)));
+    let regenerate = carry.and_then(|carry| {
+        let stale = match &carry {
+            Carry::OutOfDate(of) => Some(of.clone()).filter(|of| !crate::regenerate_actions::stale_of_setup(state, Some(of)).is_empty()),
+            Carry::Current(_) | Carry::Unfinished(_) => None,
+        };
+        let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
+        prop_row(ui, "State", |ui| {
+            ui.horizontal(|ui| {
+                let words = RichText::new(carry.words());
+                let words = if matches!(carry, Carry::Current(_)) { words } else { words.color(warn) };
+                ui.label(words).on_hover_text(carry.why());
+                stale.filter(|of| ui.link("Regenerate \u{203a}").on_hover_text(format!("Generate the operations of {of} that are out of date again")).clicked())
+            })
+            .inner
+        })
+    });
+    if let Some(of) = regenerate {
+        crate::regenerate_actions::regenerate_stale_of_setup(state, Some(&of));
+    }
+    if let Err(why) = &size {
+        ui.label(RichText::new(not_known(why)).weak());
+    }
+}
+
+/// The size of the stock that comes in; where it stands and its volume on hover.
+fn size_row(ui: &mut Ui, state: &State, prev: &str, got: &Result<Incoming, String>) {
+    let u = state.units();
+    let len = |v: f64| units::len(v, u, 3);
+    prop_row(ui, "Size", |ui| match got {
+        Ok(i) => {
+            // Two decimals, as the Browser: the measure is as coarse as a cell of the grid.
+            let [x, y, z] = [0, 1, 2].map(|a| super::browser_stock_dims::dim(i.max[a] - i.min[a], u));
+            let place = |a: usize, axis: &str| format!("{axis} {} .. {}", len(i.min[a]), len(i.max[a]));
+            ui.label(format!("{x} \u{d7} {y} \u{d7} {z} {}", u.suffix())).on_hover_text(format!(
+                "The box around what {prev} leaves: {}, {}, {} {}\nIts volume: {} {}",
+                place(0, "X"),
+                place(1, "Y"),
+                place(2, "Z"),
+                u.suffix(),
+                units::vol(i.volume, u, 1),
+                u.vol_suffix()
+            ));
+        }
+        Err(_) => {
+            ui.label(RichText::new("Not known yet").weak());
+        }
+    });
 }
 
 /// The words for a stock that the setup takes and cannot get.
 pub(super) fn cannot_carry(prev: &str) -> String {
-    format!("Cannot carry what {prev} leaves behind - see Issues")
+    format!("Cannot carry what {prev} leaves - see Issues")
 }
 
 /// The words for a stock that cannot be measured yet.
@@ -77,7 +121,7 @@ pub(super) fn not_known(why: &str) -> String {
 /// The incoming stock's box and volume, measured once per document
 /// version (the program sim is not run every frame): the viewport
 /// sheet's measurement when it stands (#406), else measured here.
-pub(super) fn incoming_of(ui: &Ui, state: &State, name: &str) -> Result<setup_stock::Incoming, String> {
+pub(super) fn incoming_of(ui: &Ui, state: &State, name: &str) -> Result<Incoming, String> {
     let id = egui::Id::unique(("setup_incoming_stock", name.to_owned(), state.doc_version));
     // #406: the viewport's sheet measured this version already - one sim.
     let cached = crate::incoming_view::measured(state, name).or_else(|| ui.ctx().data(|d| d.get_temp(id)));
@@ -86,30 +130,4 @@ pub(super) fn incoming_of(ui: &Ui, state: &State, name: &str) -> Result<setup_st
         ui.ctx().data_mut(|d| d.insert_temp(id, v.clone()));
         v
     })
-}
-
-fn incoming(ui: &mut Ui, state: &State, name: &str, prev: &str) {
-    match incoming_of(ui, state, name) {
-        Ok(i) => {
-            let u = state.units();
-            ui.label(format!(
-                "Incoming from {prev}: X {} .. {}, Y {} .. {}, Z {} .. {} {}",
-                units::len(i.min[0], u, 3),
-                units::len(i.max[0], u, 3),
-                units::len(i.min[1], u, 3),
-                units::len(i.max[1], u, 3),
-                units::len(i.min[2], u, 3),
-                units::len(i.max[2], u, 3),
-                u.suffix()
-            ));
-            ui.label(format!(
-                "Incoming volume: {} {} (this setup's own stock is not cut from)",
-                units::vol(i.volume, u, 1),
-                u.vol_suffix()
-            ));
-        }
-        Err(why) => {
-            ui.label(RichText::new(not_known(&why)).weak());
-        }
-    }
 }

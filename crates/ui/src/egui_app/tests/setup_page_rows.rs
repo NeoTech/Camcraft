@@ -235,7 +235,7 @@ fn the_reason_that_the_stock_row_names_is_in_issues() {
     };
     issues_card::apply(st(&mut h), Fix::ShowStockSource("Setup2".into()));
     h.run_steps(4);
-    assert!(h.query_by_label_contains("Cannot take what Setup1 leaves behind - see Issues").is_some(), "the page says where the reason is");
+    assert!(h.query_by_label_contains("Cannot take what Setup1 leaves - see Issues").is_some(), "the page says where the reason is");
     assert_eq!(note(&h), 1);
     for target in [UiTarget::Wcs, UiTarget::None, UiTarget::SetupNode("Setup2".into(), SetupPage::Tools), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings)] {
         crate::actions::target(st(&mut h), target.clone());

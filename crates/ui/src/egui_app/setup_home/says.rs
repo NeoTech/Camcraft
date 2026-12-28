@@ -76,8 +76,12 @@ pub(super) fn stock(ui: &Ui, state: &mut State, ctx: Option<&str>) -> Vec<Line> 
     if let Some((name, prev)) = &carried {
         if checklist::carry_refused(state, name) {
             out.push(body(super::super::setup_stock_pick::cannot_carry(prev)));
-        } else if let Err(why) = super::super::setup_stock_pick::incoming_of(ui, state, name) {
-            out.push(body(super::super::setup_stock_pick::not_known(&why)));
+        } else {
+            let old = crate::carried_stock::carry(state, name).filter(|c| !matches!(c, crate::carried_stock::Carry::Current(_)));
+            out.extend(old.map(|c| body(format!("The stock of {prev}: {}", c.words()))));
+            if let Err(why) = super::super::setup_stock_pick::incoming_of(ui, state, name) {
+                out.push(body(super::super::setup_stock_pick::not_known(&why)));
+            }
         }
     } else if stock_proposal::of_setup(w, ctx) {
         out.push(body(stock_page::PROPOSED.to_owned()));

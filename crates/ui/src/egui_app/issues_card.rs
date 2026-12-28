@@ -258,6 +258,7 @@ fn hover(fix: &Fix) -> String {
         Fix::SetWorkZero(_) => "Open the Work zero group of the setup".to_owned(),
         Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
+        Fix::RegenerateSetup(n) => format!("Generate the operations of {n} that are out of date again"),
     }
 }
 
@@ -303,6 +304,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         // setup becomes active first.
         Fix::SetWorkZero(setup) | Fix::ChooseOffset(setup) => state.show_in(&setup, UiTarget::Wcs),
         Fix::KeepModelOrigin(setup) => keep_model_origin(state, setup),
+        Fix::RegenerateSetup(setup) => crate::regenerate_actions::regenerate_stale_of_setup(state, Some(&setup)),
         Fix::CheckStock(setup) | Fix::ShowStockSource(setup) => state.show_in(&setup, UiTarget::Stock),
         Fix::ToolLibrary(_) => state.open_tool_library(),
         Fix::ConfirmGap(name) => state.confirm_fixture_gap(&name),

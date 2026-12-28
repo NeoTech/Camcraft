@@ -16,6 +16,9 @@ fn of(state: &State, row: &IssueRow) -> Option<String> {
     match &row.fix {
         Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::SetSeparation(s) | Fix::ShowStockSource(s)
         | Fix::CheckStock(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) => Some(s.clone()),
+        // The button names the setup to generate; the row is about the one that takes its
+        // stock, which its title names first.
+        Fix::RegenerateSetup(_) => setup::names(&state.world).into_iter().find(|n| row.title().strip_prefix(n.as_str()).is_some_and(|rest| rest.starts_with(':'))),
         Fix::Reselect(op) => state.setup_of(op),
         _ => None,
     }

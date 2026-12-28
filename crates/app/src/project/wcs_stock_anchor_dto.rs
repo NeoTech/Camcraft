@@ -37,6 +37,11 @@ pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectE
     if dto.flip.is_some() && !matches!(kind, EntityKind::Wcs) {
         return Err(super::wire::corrupt(format!("'{}' records a flipped axis but is not a WCS", dto.name)));
     }
+    if let Some(cell) = dto.stock_left_point
+        && (!matches!(kind, EntityKind::Wcs) || cell.iter().any(|i| *i > 2))
+    {
+        return Err(super::wire::corrupt(format!("'{}' records a stock point {cell:?} that is not one of a WCS", dto.name)));
+    }
     let Some(a) = &dto.stock_anchor else { return Ok(()) };
     if !matches!(kind, EntityKind::Wcs) {
         return Err(super::wire::corrupt(format!("'{}' records a stock anchor but is not a WCS", dto.name)));

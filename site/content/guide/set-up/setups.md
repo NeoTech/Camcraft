@@ -326,8 +326,16 @@ Set the stock of the new setup again, or let it take what the setup before
 it leaves behind. A copy of a copy is compared with the first stock it came
 from. A stock that you set yourself is not compared.
 
-In the **Stock** group of any setup after the first, the stock source can
-instead be what the setup before it leaves behind. Verification, rest
+In the **Stock** group of any setup after the first, **Stock** can instead be
+**As Setup1 leaves it**. The group then shows the size of what is left, and
+**State** says whether it is up to date with that setup. When a cut before it
+changed, it says **Out of date**, with **Regenerate** beside it, and Issues has a
+row with the same button. The fields of the setup's own block are under
+**Advanced**, at **Uncut block**: no operation of the setup cuts that block.
+
+A work zero that you set on a corner of the stock that is left stays where it is
+when the earlier cuts change. Issues then says how far that corner moved, so that
+you can check the zero. Verification, rest
 machining and the fixture checks of that setup then see the material the
 earlier setup left, not the raw stock. CamCraft refuses that choice by
 name when it cannot verify the carry, for example between setups on

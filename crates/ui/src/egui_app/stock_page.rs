@@ -41,10 +41,14 @@ const SIDES: [&str; 6] = ["Add -X", "Add +X", "Add -Y", "Add +Y", "Add bottom", 
 
 /// The stock in one screen: the shape, the size and the material.
 pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
-    let u = state.units();
+    use_row(ui, state);
+    block_rows(ui, state);
+    super::stock_material_row::stock_material_row(ui, state);
+}
+
+/// The proposed stock that waits for the user.
+pub(super) fn use_row(ui: &mut Ui, state: &mut State) {
     let active = setup::active(&state.world);
-    // Drop an answer of an earlier field: only the fields of this page count.
-    numeric::take_text_commit(ui);
     if stock_proposal::of_setup(&state.world, active.as_deref()) {
         ui.add(egui::Label::new(PROPOSED).wrap());
         // The one thing the page asks for: its primary button.
@@ -52,6 +56,14 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
             state.stock_ui.edit = Some(StockEdit::Confirm);
         }
     }
+}
+
+/// The shape and the size of the setup's own block.
+fn block_rows(ui: &mut Ui, state: &mut State) {
+    // Drop an answer of an earlier field: only the fields of this page count.
+    numeric::take_text_commit(ui);
+    let u = state.units();
+    let active = setup::active(&state.world);
     // The walk of 22 Dec: with no stock and no model the numbers below read
     // as a stock that the view did not draw. Say that there is none yet.
     let none = setup::stock_entity(&state.world, active.as_deref()).is_none() && !has_part(state);
@@ -73,7 +85,18 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
             ui.label(RichText::new("No models yet - load one to see its size.").weak());
         }
     }
-    super::stock_material_row::stock_material_row(ui, state);
+}
+
+/// The title of the fold with the block that a setup does not cut, because it takes over
+/// what the setup before it leaves.
+pub(super) const OWN_BLOCK: &str = "Uncut block";
+
+/// The setup's own block under "Advanced", while `prev` gives the stock.
+pub(super) fn unused_block(ui: &mut Ui, state: &mut State, prev: &str) {
+    let _ = says::fold(ui, state, OWN_BLOCK, false, |ui, state| {
+        ui.add(egui::Label::new(format!("No operation of this setup cuts this block: they start from what {prev} leaves. The view shows it on other pages, and in the simulation of a program with more than one setup.")).wrap());
+        block_rows(ui, state);
+    });
 }
 
 /// What a job needs now and then: the place and the turn, the room on each

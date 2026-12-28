@@ -154,7 +154,8 @@ pub(crate) fn off_line(state: &State, name: &str) -> Option<String> {
         }
     }
     let found = read(state, Some(name));
-    let cause = stock_corner::off_line(&state.world, name, &found);
+    let cause = stock_corner::off_line(&state.world, name, &found)
+        .or_else(|| camcraft_app::wcs_left_point::moved(&state.world, name, &found));
     let mut slot = state.stock_corners.lock_slot();
     if slot.stamp != stamp {
         slot.by_setup.clear();

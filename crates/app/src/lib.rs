@@ -245,6 +245,8 @@ pub mod setup_wcs_flip;
 pub mod setup_rehold;
 // #8281: a WCS origin on a stock point follows the stock.
 pub mod wcs_stock_anchor;
+// The point of an earlier setup's stock that a WCS origin was set on.
+pub mod wcs_left_point;
 // #8281: the anchored origins one command moved, for its status and answer.
 pub mod wcs_origin_watch;
 pub mod setup_post_options;

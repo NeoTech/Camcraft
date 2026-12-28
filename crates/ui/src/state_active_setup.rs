@@ -179,7 +179,3 @@ fn active_line(world: &camcraft_app::world::World, before: machine::Kind) -> Str
     let ribbon = if kind == before { "" } else { " \u{b7} the ribbon shows its operations" };
     format!("{name} is active \u{b7} {words} on {on}{ribbon}")
 }
-
-#[cfg(test)]
-#[path = "state_active_setup_tests.rs"]
-mod tests;

@@ -722,4 +722,9 @@ pub struct EntityDto {
     /// #8281: a WCS row's stock anchor (its origin's stock point); absent is a fixed origin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_anchor: Option<super::WcsStockAnchorDto>,
+    /// The point of the stock of an earlier setup that a WCS row's origin was set on
+    /// (`wcs_left_point`): 0, 1 or 2 for each axis. An older CamCraft drops the key,
+    /// and the origin is where it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_left_point: Option<[u8; 3]>,
 }
