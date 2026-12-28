@@ -231,6 +231,7 @@ pub use declared_gaps::DeclaredGaps;
 pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
 pub use laid_outline::LaidBar;
+pub use touch_top::Touched;
 pub use taper_tip::{TaperTip, FIELD_TIP_REFUSAL};
 pub use overcut::{overcut, Overcut};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};

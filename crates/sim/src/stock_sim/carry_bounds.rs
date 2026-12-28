@@ -23,7 +23,7 @@ impl Body {
     pub const FILM: f64 = 0.02;
 
     /// Is column `k` thicker than a film?
-    fn stands_at(&self, k: usize) -> bool {
+    pub(super) fn stands_at(&self, k: usize) -> bool {
         !self.empty_at(k) && self.dex.top_at(k) - self.floor_at(k) > Self::FILM
     }
 

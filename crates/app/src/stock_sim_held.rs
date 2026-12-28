@@ -42,7 +42,7 @@ use flecs_ecs::prelude::World;
 use crate::geometry::Triangle;
 use crate::stock_sim::{
     clip_columns_under, lattice_of_grid, stock_grid, Backend, Body, CarriedStock, Deviation, Dexel, FieldBody, SimOp,
-    Stock, FIELD_BAND,
+    Stock, Touched, FIELD_BAND,
 };
 
 /// The environment variable that sets the process's default carry engine
@@ -336,6 +336,15 @@ impl Held {
             Held::Plain(Stock::Column(d)) => Ok(d),
             Held::Plain(Stock::Field(_)) => Err(PLAIN_FIELD_REFUSAL.into()),
             Held::Carried(c) => c.into_body().map(|b| b.dex),
+        }
+    }
+
+    /// The stock for the touch of a probe, which must know the columns that are
+    /// cut through (#8777).
+    pub(crate) fn into_touched(self) -> Result<Touched, String> {
+        match self {
+            Held::Carried(c) => c.into_body().map(Touched::from),
+            plain @ Held::Plain(_) => plain.into_tops().map(Touched::from),
         }
     }
 }

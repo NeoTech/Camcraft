@@ -7,8 +7,12 @@
 //! and a grid that keeps none has no height there: a slot narrower than a cell
 //! can lie between two rows of columns, and then no column shows it.
 //!
+//! A column of a carried body that is cut through keeps a finite top, and after a
+//! flip that is the old face of the block. [`Touched`] knows such a column (#8777).
+//!
 //! Provenance: our own design; the rays are the ones of the exact carry (#1805).
 
+use super::carry::Body;
 use super::carry_cut::Cut;
 use super::carry_history::History;
 use super::dexel::Dexel;
@@ -42,6 +46,57 @@ impl Dexel {
             Some(h) => Ok(ray_top(h, q, floor)?.filter(stands)),
             None => Err(NOT_KEPT),
         }
+    }
+}
+
+/// The stock that a probe goes down to: its grid with the record of the cuts, and
+/// the columns where no stock stands.
+#[derive(Clone, Debug)]
+pub struct Touched {
+    grid: Dexel,
+    /// Per column: nothing stands there but a film ([`Body::FILM`]).
+    air: Vec<bool>,
+}
+
+impl From<Body> for Touched {
+    fn from(body: Body) -> Self {
+        let air = (0..body.dex.nx * body.dex.ny).map(|k| !body.stands_at(k)).collect();
+        Touched { grid: body.dex, air }
+    }
+}
+
+/// A stock that no setup carried has no floors: its caller knows the one floor.
+impl From<Dexel> for Touched {
+    fn from(grid: Dexel) -> Self {
+        let air = (0..grid.nx * grid.ny).map(|k| !grid.top_at(k).is_finite()).collect();
+        Touched { grid, air }
+    }
+}
+
+impl Touched {
+    /// The grid. A column that is cut through still has its top in it: more
+    /// stock, never less.
+    #[must_use]
+    pub fn grid(&self) -> &Dexel {
+        &self.grid
+    }
+
+    /// Does stock stand in any column?
+    #[must_use]
+    pub fn stands(&self) -> bool {
+        self.air.iter().any(|air| !air)
+    }
+
+    /// [`Dexel::touch_top`], with no top in a column that is cut through. The
+    /// record of the cuts, which a coarse grid is read with, knows that itself.
+    ///
+    /// # Errors
+    /// As [`Dexel::touch_top`].
+    pub fn top(&self, q: Point2, floor: f64, fine: f64) -> Result<Option<f64>, &'static str> {
+        let top = self.grid.touch_top(q, floor, fine)?;
+        let resolved = self.grid.cell <= fine * (1.0 + 1e-9);
+        let air = resolved && self.grid.col(q).and_then(|k| self.air.get(k)).is_some_and(|air| *air);
+        Ok(top.filter(|_| !air))
     }
 }
 
