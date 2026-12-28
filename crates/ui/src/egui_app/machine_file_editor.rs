@@ -25,9 +25,12 @@ use camcraft_app::machine::draft::MachineDraft;
 use camcraft_app::machine::fields;
 use camcraft_app::machine::store::SaveError;
 
-use super::layout::{button, button_enabled, group_open, list_row, list_row_wrapped, prop_grid, text_field};
+use super::layout::{button, group_open, list_row, list_row_wrapped, prop_grid, text_field};
 use super::machine_axis_chain::{self as axis_chain, AxisForm};
 use super::theme::Tokens;
+
+#[path = "machine_file_editor_bar.rs"]
+pub(crate) mod bar;
 
 /// The confirmation step a save is waiting on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,6 +61,8 @@ pub struct MachineFileEditor {
     /// The "add axis" form (#2756).
     pub axis_form: AxisForm,
     pub prompt: Option<Prompt>,
+    /// The machine's name as the file had it: another one now is the user's.
+    loaded: String,
     /// The last save's outcome: (it worked, the words).
     pub status: Option<(bool, String)>,
     /// The draft's refusals as the last frame drew them (#6300): rows of
@@ -84,7 +89,7 @@ pub struct EditorOut {
 impl MachineFileEditor {
     #[must_use]
     pub fn new(draft: MachineDraft) -> Self {
-        let save_as_name = draft.suggested_name();
+        let (save_as_name, loaded) = (draft.suggested_name(), draft.model());
         Self {
             draft,
             buffers: HashMap::new(),
@@ -93,6 +98,7 @@ impl MachineFileEditor {
             new_coolant_code: String::new(),
             axis_form: AxisForm::default(),
             prompt: None,
+            loaded,
             status: None,
             reasons: Vec::new(),
             save_error: None,
@@ -169,8 +175,7 @@ fn prompt(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, out: &mut
             });
             ui.horizontal(|ui| {
                 if button(ui, "Write file").clicked() {
-                    let name = ed.save_as_name.clone();
-                    let r = ed.draft.save_as(dir, &name, false);
+                    let r = bar::save_as(ed, dir, false);
                     finish(ed, out, r);
                 }
                 if button(ui, "Cancel").clicked() {
@@ -182,8 +187,7 @@ fn prompt(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, out: &mut
             list_row_wrapped(ui, format!("{path} exists. Replace it?"));
             ui.horizontal(|ui| {
                 if button(ui, "Replace file").clicked() {
-                    let name = ed.save_as_name.clone();
-                    let r = ed.draft.save_as(dir, &name, true);
+                    let r = bar::save_as(ed, dir, true);
                     finish(ed, out, r);
                 }
                 if button(ui, "Cancel").clicked() {
@@ -230,7 +234,9 @@ fn choice(ui: &mut Ui, buf: &mut String, choices: &[String], id: &str) -> egui::
 }
 
 /// Draw the editor. `dir` is the user machines folder Save As writes to.
-pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, pal: &Tokens, error: egui::Color32) -> EditorOut {
+/// `row`: the editor draws its three actions as a row (the dock pane); the
+/// Machines window has them in its footer.
+pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, (pal, error): (&Tokens, egui::Color32), row: bool) -> EditorOut {
     let mut out = EditorOut::default();
     let refusals = ed.draft.refusals();
     let groups = ed.draft.groups();
@@ -244,31 +250,9 @@ pub(crate) fn draw(ui: &mut Ui, ed: &mut MachineFileEditor, dir: Option<&Path>, 
     };
     list_row_wrapped(ui, RichText::new(at).small().color(pal.text_dim));
 
-    ui.horizontal_wrapped(|ui| {
-        let blocked = !refusals.is_empty();
-        let save = button_enabled(ui, !blocked, "Save machine")
-            .on_hover_text("Write this machine file (asks first)")
-            .on_disabled_hover_text("Save blocked - see Issues");
-        if save.clicked() {
-            ed.prompt = Some(match (&ed.draft.path, ed.draft.read_only) {
-                (Some(p), false) => Prompt::Save(p.clone()),
-                _ => Prompt::SaveAs,
-            });
-        }
-        let save_as = button_enabled(ui, !blocked, "Save machine as...")
-            .on_hover_text("Write a copy to your machines folder")
-            .on_disabled_hover_text("Save blocked - see Issues");
-        if save_as.clicked() {
-            ed.prompt = Some(Prompt::SaveAs);
-        }
-        if button(ui, "Close editor").on_hover_text("Leave the editor").clicked() {
-            if ed.draft.dirty {
-                ed.prompt = Some(Prompt::Discard);
-            } else {
-                out.close = true;
-            }
-        }
-    });
+    if row {
+        bar::buttons(ui, ed, &mut out, !refusals.is_empty());
+    }
     prompt(ui, ed, dir, &mut out, pal);
     if let Some((ok, words)) = &ed.status {
         let ink = if *ok { pal.accent } else { error };

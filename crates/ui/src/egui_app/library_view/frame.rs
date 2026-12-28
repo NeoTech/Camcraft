@@ -36,6 +36,8 @@ pub(crate) struct Frame<'a> {
     /// The words of the button beside it; empty leaves it out (an editor
     /// that draws its own footer).
     pub close: &'a str,
+    /// A third button between them (Revert, Save as); `None` leaves it out.
+    pub third: Option<&'a str>,
     /// The larger window ([`MAX_LARGE`]).
     pub large: bool,
 }
@@ -82,7 +84,7 @@ pub(crate) fn window<S>(
         frame.id,
         (frame.icon, frame.title),
         card,
-        (frame.primary, frame.close),
+        (frame.primary, frame.close, frame.third),
         frame.ready,
         |ui| {
             if let Ok(mut s) = cell.try_borrow_mut() {

@@ -150,7 +150,7 @@ pub(crate) fn library(
     id: Id,
     (icon, title): (&str, &str),
     card: egui::Rect,
-    footer: (&str, &str),
+    footer: (&str, &str, Option<&str>),
     valid: bool,
     body: impl FnOnce(&mut Ui),
     left: impl FnOnce(&mut Ui),
@@ -161,7 +161,7 @@ pub(crate) fn library(
     let window = solidcraft_ui_kit::Window::new(id, icon, title)
         .cards(cards(card.width()))
         .placed(egui::Align2::LEFT_TOP, card.min)
-        .actions(footer.0, footer.1, None)
+        .actions(footer.0, footer.1, footer.2)
         .fields();
     under_escape_rule(ctx, id, || window.show_with_left(ctx, valid, body, left))
 }

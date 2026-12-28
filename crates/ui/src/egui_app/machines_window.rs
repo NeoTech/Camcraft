@@ -19,6 +19,7 @@ use solidcraft_ui_kit::Action;
 
 use super::library_view::frame::{self, Frame};
 use super::library_view::place;
+use super::machine_file_editor::{self as file_editor, bar};
 use crate::state::{SetupPage, State, UiTarget};
 
 pub(super) mod actions;
@@ -76,6 +77,9 @@ impl State {
 #[cfg(test)]
 pub(crate) use super::library_view::frame::card;
 
+/// The footer's way out of an editor.
+pub(crate) const CLOSE_EDITOR: &str = "Close editor";
+
 fn window_id() -> Id {
     Id::unique(HOST)
 }
@@ -85,11 +89,25 @@ fn window_id() -> Id {
 /// then. The footer's primary action and its file actions belong to the
 /// Library page.
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
-    let Some(setup) = state.machines_pane.window.clone() else { return };
+    // Flow v2 slice 41: the editor of the mounted machine stands in this
+    // window, also when it was opened from another place.
+    let editing = state.machine_editor.is_some();
+    let active = || camcraft_app::setup::active(&state.world).unwrap_or_default();
+    let Some(setup) = state.machines_pane.window.clone().or_else(|| editing.then(active)) else { return };
+    if editing {
+        edit_window(ctx, state);
+        return;
+    }
     let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
     let on_library = state.machines_pane.page == Page::Library;
     let gate = if on_library { library::gate(state) } else { Default::default() };
-    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready(), close: "Close", large: false };
+    // A machine file in the editor: its save, its copy and the way out.
+    let draft = state.machines_pane.editor.as_ref().filter(|_| on_library).map(|ed| ed.reasons.is_empty());
+    let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let frame = match draft {
+        Some(ready) => Frame { id: window_id(), icon: "settings", title: &title, primary: bar::SAVE, ready, close: CLOSE_EDITOR, third: ready.then_some(bar::SAVE_AS), large: false },
+        None => Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready(), close: "Close", third: None, large: false },
+    };
     let (closed, action) = frame::window(
         ctx,
         &frame,
@@ -97,16 +115,59 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
         |ui, s, body_h| body(ui, s, &setup, body_h),
         |ui, s| {
             if on_library {
-                super::kit_window::primary_hint(ui, || gate.hint());
+                super::kit_window::primary_hint(ui, || if draft.is_some() { "Write this machine file (asks first)".to_owned() } else { gate.hint() });
                 actions::file_actions(ui, s, HOST);
             }
         },
     );
     actions::confirms(ctx, state);
+    if !closed && let (Some(_), Some(ed)) = (draft, state.machines_pane.editor.as_mut()) {
+        match action {
+            Action::Ok => bar::ask_save(ed),
+            Action::Apply => ed.prompt = Some(file_editor::Prompt::SaveAs),
+            // Escape closes the window; the draft waits for the next visit.
+            Action::Cancel if escape => state.machines_pane.window = None,
+            Action::Cancel if bar::ask_close(ed) => state.machines_pane.editor = None,
+            _ => {}
+        }
+        return;
+    }
     if closed || action == Action::Cancel {
         state.machines_pane.window = None;
     } else if action == Action::Ok && on_library {
         library::assign(state);
+    }
+}
+
+/// The window while the mounted machine is in the editor: its fields, and a
+/// footer with Close editor, Revert to mounted and Apply.
+fn edit_window(ctx: &egui::Context, state: &mut State) {
+    use super::machine_editor as editor;
+    let title = state.machine_editor.as_ref().map(editor::title).unwrap_or_default();
+    let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: "Apply", ready: true, close: CLOSE_EDITOR, third: Some(editor::REVERT), large: false };
+    let (closed, action) = frame::window(
+        ctx,
+        &frame,
+        state,
+        |ui, s, height| {
+            ScrollArea::both().id_salt("machine-editor").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+                // A dense form with wide rows, made for CamCraft's own rows.
+                ui.set_style(ui.ctx().global_style());
+                editor::body(ui, s);
+            });
+        },
+        |_, _| {},
+    );
+    match action {
+        _ if closed => {
+            state.machines_pane.window = None;
+            editor::leave(state);
+        }
+        Action::Ok => editor::apply(state),
+        Action::Apply => editor::revert(state),
+        Action::Cancel if !escape => editor::leave(state),
+        _ => {}
     }
 }
 

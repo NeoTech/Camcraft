@@ -282,7 +282,7 @@ fn editor(ui: &mut Ui, state: &mut State, host: &str) {
             let name = ed.draft.suggested_name();
             // The window has one draft for all document tabs (`swap_application`).
             let id = ed.draft.path.as_ref().map_or_else(|| format!("new {name}"), |p| p.display().to_string());
-            crate::egui_app::fields::owner::owned(ui, &id, &name, |ui| file_editor::draw(ui, ed, dir.as_deref(), &pal, inks.error))
+            crate::egui_app::fields::owner::owned(ui, &id, &name, |ui| file_editor::draw(ui, ed, dir.as_deref(), (&pal, inks.error), host != super::HOST))
         })
         .inner;
     if out.close {
