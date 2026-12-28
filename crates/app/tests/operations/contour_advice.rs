@@ -79,13 +79,7 @@ fn tilted_vise_requires_a_clearance_check_instead_of_a_fixed_bottom() {
 #[test]
 fn a_contour_that_hits_the_vise_names_a_bottom_that_posts() {
     let (world, mut h) = with_vise();
-    let contour = |bottom: f64| {
-        let mut op = contour_op(SrcRef::Entity("part".into()), AreaControls::default());
-        if let OpParams::Contour { bottom_z, .. } = &mut op.params {
-            *bottom_z = Height::fixed(bottom);
-        }
-        op.params
-    };
+    let contour = |bottom: f64| contour_params(15.0, bottom, Side::Auto);
     let out = std::env::temp_dir().join(format!("camcraft_vise_bottom_{}.nc", std::process::id()));
     h.execute(&world, CreateOperation::new(&world, "Low", TOOL, SrcRef::Entity("part".into()), contour(0.0)).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "Low").expect("generate"));
@@ -94,9 +88,7 @@ fn a_contour_that_hits_the_vise_names_a_bottom_that_posts() {
     assert!(h.undo(&world) && h.undo(&world));
     h.execute(&world, CreateOperation::new(&world, "High", TOOL, SrcRef::Entity("part".into()), contour(12.5)).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "High").expect("generate"));
-    if let Err(why) = posting::post_setup(&world, &out) {
-        assert!(!why.contains("fixture") && !why.contains("Set Bottom"), "free of the vise: {why}");
-    }
+    posting::post_setup(&world, &out).expect("free of the vise");
     let _ = std::fs::remove_file(out);
 }
 
