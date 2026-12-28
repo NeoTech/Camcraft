@@ -35,6 +35,16 @@ pub fn resolve_chain(features: &Arc<Features>, id: ChainId) -> Option<Chain> {
     resolve_chain_in(features, None, id)
 }
 
+/// Is `entry` the index of these allocations?
+fn is_of((w, s, _): &Entry, features: &Arc<Features>, sides: Option<&Arc<[SourceSides]>>) -> bool {
+    w.ptr_eq(&Arc::downgrade(features))
+        && match (s, sides) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.ptr_eq(&Arc::downgrade(b)),
+            _ => false,
+        }
+}
+
 /// Every resolvable chain of `features` with `sides`, indexed in at most
 /// one walk per `(features, sides)` allocation (#8522).
 #[must_use]
@@ -42,38 +52,34 @@ pub fn chain_index_in(
     features: &Arc<Features>,
     sides: Option<&Arc<[SourceSides]>>,
 ) -> Arc<HashMap<ChainId, Chain>> {
-    let key = Arc::downgrade(features);
-    let skey = sides.map(Arc::downgrade);
-    let same = |w: &Weak<Features>, s: &Option<Weak<[SourceSides]>>| {
-        w.ptr_eq(&key)
-            && match (s, &skey) {
-                (None, None) => true,
-                (Some(a), Some(b)) => a.ptr_eq(b),
-                _ => false,
-            }
-    };
     let hit = MEMO.with(|m| {
         let mut m = m.borrow_mut();
         m.retain(|(w, s, _)| w.strong_count() > 0 && s.as_ref().is_none_or(|s| s.strong_count() > 0));
-        m.iter().find(|(w, s, _)| same(w, s)).map(|(_, _, map)| Arc::clone(map))
+        m.iter().find(|entry| is_of(entry, features, sides)).map(|(_, _, map)| Arc::clone(map))
     });
     if let Some(index) = hit {
         return index;
     }
     WALKS.with(|n| n.set(n.get().saturating_add(1)));
     let index = Arc::new(feature::chain_index_in(features, sides.map(|s| &**s)));
+    remember_chain_index(features, sides, &index);
+    index
+}
+
+/// Keep an index. The worker that prepares a large model makes it, so the
+/// first edge under the mouse does not walk the model in the frame.
+pub(crate) fn remember_chain_index(features: &Arc<Features>, sides: Option<&Arc<[SourceSides]>>, index: &Arc<HashMap<ChainId, Chain>>) {
     MEMO.with(|m| {
         let mut m = m.borrow_mut();
-        if let Some((_, _, map)) = m.iter_mut().find(|(w, s, _)| same(w, s)) {
-            *map = Arc::clone(&index);
-        } else {
-            if m.len() >= CAP {
-                m.remove(0);
-            }
-            m.push((key.clone(), skey.clone(), Arc::clone(&index)));
+        if let Some((_, _, map)) = m.iter_mut().find(|entry| is_of(entry, features, sides)) {
+            *map = Arc::clone(index);
+            return;
         }
+        if m.len() >= CAP {
+            m.remove(0);
+        }
+        m.push((Arc::downgrade(features), sides.map(Arc::downgrade), Arc::clone(index)));
     });
-    index
 }
 
 /// [`resolve_chain`] with the source sides of the graph the pick was made
