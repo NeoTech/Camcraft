@@ -94,6 +94,21 @@ fn contact(s: &Scene, strap: &Strap, foot: Foot, tol: f64) -> Contact {
         Err(_) => return Contact::Unread,
     };
     let (low, top) = strap.z;
+    let known = |high: f64| match low - high {
+        gap if gap > tol => Contact::Air(gap),
+        gap if gap < -tol => Contact::Inside(-gap),
+        gap if gap.is_finite() => Contact::Touches,
+        _ => Contact::Unread,
+    };
+    // The crest of the stock under the strap. Columns widen a foot that is narrower than
+    // the grid, so there only a stock that is read from its own surface has one.
+    let wide = |r: Range| r.1 - r.0 >= 2.0 * s.held.cell();
+    let surface = !s.held.exact() && s.held.tol <= TOL;
+    let crest = (surface || (wide(foot.0) && wide(foot.1))).then(|| s.held.heights(&strap.plan, foot)).flatten().map(|z| z.1);
+    // With no material over the clamped face, the crest is the answer.
+    if let Some(crest) = crest.filter(|z| *z <= low + tol) {
+        return known(crest);
+    }
     let (mut high, mut deep, mut over): (Option<f64>, f64, bool) = (None, 0.0, false);
     for (x, y) in points(&strap.plan, foot) {
         let Ok(spans) = s.held.spans_at(x, y) else { return Contact::Unread };
@@ -111,20 +126,11 @@ fn contact(s: &Scene, strap: &Strap, foot: Foot, tol: f64) -> Contact {
     if deep > tol {
         return Contact::Inside(deep);
     }
-    // The crest of a round stock is seldom under a point. A cut stock widens a foot
-    // that is narrower than its grid: then the points are the answer.
-    let cell = 2.0 * s.held.cell();
-    let wide = !s.held.cut() || (foot.0.1 - foot.0.0 >= cell && foot.1.1 - foot.1.0 >= cell);
-    if let Some((_, crest)) = s.held.heights(&strap.plan, foot).filter(|_| wide && !over) {
-        high = Some(high.map_or(crest, |h| h.max(crest)));
+    // A crest over the clamped face that no point is on.
+    if let Some(crest) = crest.filter(|_| !over) {
+        return known(crest);
     }
-    match high.map(|h| low - h) {
-        None => Contact::Beside,
-        Some(gap) if gap > tol => Contact::Air(gap),
-        Some(gap) if gap < -tol => Contact::Inside(-gap),
-        Some(gap) if gap.is_finite() => Contact::Touches,
-        Some(_) => Contact::Unread,
-    }
+    high.map_or(Contact::Beside, known)
 }
 
 /// `foot`, less `by` on each side.

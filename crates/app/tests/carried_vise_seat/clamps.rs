@@ -3,6 +3,7 @@
 //! turned, Z 0 to 27.
 //! Provenance: our own fixtures over plain clamping practice.
 
+use super::own_model::{blank, on};
 use super::own_moved::{import, said};
 use super::own_stock::{Job, block as slab, hold, holds, own, stock};
 use super::*;
@@ -207,4 +208,31 @@ fn a_tilted_clamp_and_a_stock_that_waits_are_said_and_no_stock_says_nothing() {
     let mut h = History::default();
     h.execute(&world, InsertAccessory::new(&world, &strap(29.0), None, AccessoryPlacement::At(at(0.0, 0.0, 0.0))).expect("clamp"));
     quiet(&world, "no stock");
+}
+
+/// A stock whose sides are read from a grid. Its own surface is known in its own setup, so
+/// a gap under one cell is held there. Taken over, such a gap is said with its number, a
+/// wide one is held, and a touch is quiet.
+#[test]
+fn a_gap_over_a_stock_that_is_read_from_a_grid_is_never_silent() {
+    for (gap, held) in [(0.0, false), (0.2, true)] {
+        let mut j = on(blank(250.0));
+        clamp(&mut j, &strap(29.0 + gap), turned(115.0, 0.0, 0.0));
+        let all = holds(&j.0);
+        assert!(if held { all.len() == 1 && all[0].contains("0.200 mm over") } else { seat_check::findings(&j.0).is_empty() }, "{gap}: {all:?}");
+    }
+    let (world, mut h) = bare(None, Some(AlignPreset::FlipX), RAW);
+    activate(&world, &mut h, "Setup1");
+    h.execute(&world, ImportModel::from_mesh("billet", Mesh::from_facets(blank(250.0))));
+    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "billet".into() }, Location::default()).expect("stock"));
+    activate(&world, &mut h, "Setup2");
+    let stock = held_stock::rough(&world, Some("Setup2")).expect("known").expect("taken over");
+    let top = stock.whole().expect("box").max.z;
+    assert!(!stock.exact() && stock.cell() > 0.2, "the test needs a stock that is read from the grid: {}", stock.cell());
+    for (gap, level, words) in [(0.0, None, ""), (0.2, Some(Level::Unchecked), "0.200 mm under its strap"), (5.0, Some(Level::Hold), "5.000 mm over")] {
+        put(&world, &mut h, &strap(29.0), at(115.0, 0.0, top - 29.0 + gap));
+        let found: Vec<_> = seat_check::findings(&world).into_iter().filter(|f| f.fixture.contains("lamp")).collect();
+        assert!(level.map_or(found.is_empty(), |l| found.len() == 1 && found[0].level == l && found[0].what.contains(words)), "{gap}: {found:?}");
+        assert!(h.undo(&world));
+    }
 }

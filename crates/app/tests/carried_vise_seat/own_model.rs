@@ -36,12 +36,12 @@ fn seamed(a: Point3, b: Point3) -> Vec<Triangle> {
     t
 }
 
-fn blank(long: f64) -> Vec<Triangle> {
+pub(super) fn blank(long: f64) -> Vec<Triangle> {
     seamed(Point3::new(-0.5 * long, -26.86, 0.0), Point3::new(0.5 * long, 26.86, 29.0))
 }
 
 /// The part in a stock of these facets, with a face at Z 28.
-fn on(facets: Vec<Triangle>) -> Job {
+pub(super) fn on(facets: Vec<Triangle>) -> Job {
     let mut j = own(false);
     j.1.execute(&j.0, ImportModel::from_mesh("billet", Mesh::from_facets(facets)));
     stock(&mut j, StockShape::FromModel { source: "billet".into() }, 0.0);
