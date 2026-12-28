@@ -6,8 +6,7 @@
 use camcraft_app::model;
 use camcraft_app::world::Entity;
 
-use super::rows::{Fix, IssueRow, Level};
-use super::say::Say;
+use super::rows::{Fix, IssueRow, Level, Say};
 use crate::state::State;
 
 /// Read after the operation's own row, which fills the cache. An operation
