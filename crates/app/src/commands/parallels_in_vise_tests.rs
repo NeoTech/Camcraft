@@ -109,9 +109,9 @@ fn the_pair_stays_when_the_stock_changes_and_after_a_save() {
         assert_eq!(carried(&world, &vise), Some((16.0, true)), "{dz}");
         assert!((above(&world, &vise) - (before + dz - 30.0)).abs() < 1e-9);
     }
-    let text = project::to_json(&world).expect("saves");
+    let text = project::save_text(&world).expect("saves");
     let again = new_world();
-    project::from_json(&again, &text).expect("opens");
+    project::open(&again, &text).expect("opens");
     assert_eq!(carried(&again, &vise), Some((16.0, true)));
 }
 
