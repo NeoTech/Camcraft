@@ -179,8 +179,9 @@ pub fn stored_active(world: &World) -> Option<String> {
 }
 
 /// Land the active-setup choice. For [`crate::commands::ActivateSetup`]
-/// and the project loader only - the UI queues the command, never pokes
-/// this (AGENTS.md).
+/// (the command, and its view form `follow`) and the project loader only.
+/// The UI goes through those (`state_active_setup`), except for a draw or a
+/// call that puts the cursor back before it returns.
 pub fn set_active(world: &World, name: Option<String>) {
     world.set(crate::schema::ActiveSetup(name));
 }

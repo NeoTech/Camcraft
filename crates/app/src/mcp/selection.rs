@@ -47,6 +47,9 @@ pub struct SelectionContext {
     /// Names of the window's selected entities (#6894: the selection is
     /// session view state, not a tag in the document world).
     pub selected_entities: Vec<String>,
+    /// The setup that the window shows. An agent that made a setup active keeps
+    /// it for its calls while the user looks at another one.
+    pub shown_setup: Option<String>,
 }
 
 /// Read-only `get_selection` MCP handler. Without a window (headless MCP)
@@ -72,6 +75,7 @@ pub(super) fn get_selection(env: &mut Env, _a: &Map<String, Value>) -> Result<Va
     Ok(json!({
         "selected_entities": selected_entities,
         "active_setup": setup::active(w),
+        "shown_setup": env.selection.as_ref().map_or_else(|| setup::active(w), |ctx| ctx.shown_setup.clone()),
         "selected_operation": selected_operation,
         "pick_mode": pick_mode,
         "geometry_picks": geometry_picks,

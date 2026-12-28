@@ -41,7 +41,7 @@ pub struct PostRefusal {
     /// The gate's reason. The status line says only "Post refused"; the
     /// reason is here and in the Issues card.
     pub reason: String,
-    /// [`State::doc_version`] when the post was refused. Once the
+    /// `State::document_version` when the post was refused. Once the
     /// document moves on, the reason may no longer hold.
     pub doc_version: u64,
     summary: Option<summary::Summary>,
@@ -54,7 +54,7 @@ impl PostRefusal {
     pub(crate) fn new(state: &State, path: PathBuf, refusal: impl Into<Refusal>) -> Self {
         let refusal = refusal.into();
         let summary = summary::from_refusal(&state.world, &refusal);
-        Self { path, reason: refusal.reason, doc_version: state.doc_version, summary, details_open: false }
+        Self { path, reason: refusal.reason, doc_version: state.document_version(), summary, details_open: false }
     }
 
     /// Open the Details notice (the Issues card's "Show refusal", #5503).
@@ -94,7 +94,7 @@ impl PostRefusal {
 /// grouped findings and the whole gate report, and OK. OK and its close
 /// end the notice, never the refusal.
 pub(crate) fn details(ctx: &egui::Context, state: &mut State) {
-    let doc_version = state.doc_version;
+    let doc_version = state.document_version();
     let error_ink = super::colorvision::palette_of(&state.session_prefs).text_on(super::theme::current().ink).error;
     let Some(refusal) = state.post_refusal.as_mut().filter(|r| r.details_open) else {
         return;

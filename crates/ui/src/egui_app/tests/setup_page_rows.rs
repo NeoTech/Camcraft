@@ -1,6 +1,6 @@
 //! The rows of the Browser and the page of a setup, by clicks: the row that is
 //! marked is what Delete acts on, a click on a row opens its group also when
-//! the user folded it, a look at a program entry changes no setup, and what the page
+//! the user folded it, a look at a program entry makes no undo step, and what the page
 //! promises (the note in Issues, the picture of the incoming stock, the text form)
 //! holds at each of its groups.
 //! Provenance: our own tests; no vendor material.
@@ -86,8 +86,7 @@ fn delete_acts_on_the_row_that_was_clicked_last() {
             click(&mut h, &at, 0);
             assert_eq!(h.state().state.selected_names(), [picked.as_str()], "the input state");
             click(&mut h, label, nth);
-            // The row of the setup is a look; its other rows are groups that edit it.
-            assert_eq!(active(&h).as_deref(), Some(if nth == 0 { "Setup1" } else { "Setup2" }), "{label}");
+            assert_eq!(active(&h).as_deref(), Some("Setup2"), "{label}");
             let w = &h.state().state.world;
             let own = match takes {
                 Some("stock") => vec![camcraft_app::setup::stock_entity_name(w, Some("Setup2"))],

@@ -407,6 +407,15 @@ or `stock_box`, with `point: "corner"` or `"centre"`. Use `source: "vertex"`
 with a vertex `pick` to place it on a feature. Both tools accept a named
 `setup`; omission uses the active setup. Each change is one undo step.
 
+### The active setup in a window
+
+`activate_setup` makes a setup active for your calls, and the window shows it.
+When the user then looks at another setup, your calls still work on yours.
+`get_selection` gives both: `active_setup` is the one of your calls, and
+`shown_setup` is the one that the window shows. Call `activate_setup` again to
+go to the setup of the user. An agent that made no setup active works on the one
+that the window shows.
+
 ### Post options
 
 `get_post_options {}` reads the document options. Give `setup` to read a

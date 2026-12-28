@@ -178,7 +178,8 @@ fn pins_b_cut_after_its_first_move(sc: &Script) {
 #[test]
 fn a_segment_cap_behind_a_connector_ends_at_the_last_kept_move() {
     let (a, b) = (prog_a(), prog_b());
-    let sc = script_capped([("A", &a), ("B", &b)], &Traverse::default(), 3);
+    let tr = Traverse::default();
+    let sc = script_capped([("A", &a), ("B", &b)].map(|(name, path)| (name, path, &tr)), 3);
     pins_b_cut_after_its_first_move(&sc);
     // The stock: the kept move is cut, the dropped one is not.
     let ix = plan(&[("A", &a), ("B", &b)]).index();
@@ -205,7 +206,8 @@ fn a_finite_time_stop_behind_a_connector_ends_at_the_last_kept_move() {
 fn a_stop_where_only_the_connector_fits_cuts_nothing_of_the_op() {
     let (a, b) = (prog_a(), prog_b());
     let ix = plan(&[("A", &a), ("B", &b)]).index();
-    let capped = script_capped([("A", &a), ("B", &b)], &Traverse::default(), 2);
+    let tr = Traverse::default();
+    let capped = script_capped([("A", &a), ("B", &b)].map(|(name, path)| (name, path, &tr)), 2);
     let mut a_long = prog_a();
     a_long.cycles = vec![dwell(0, 1e308)];
     let mut b_long = prog_b();
@@ -223,7 +225,8 @@ fn a_stop_where_only_the_connector_fits_cuts_nothing_of_the_op() {
 fn a_stop_with_no_connector_ends_at_the_last_kept_move() {
     let b = prog_b();
     let ix = plan(&[("B", &b)]).index();
-    let capped = script_capped([("B", &b)], &Traverse::default(), 1);
+    let tr = Traverse::default();
+    let capped = script_capped([("B", &b)].map(|(name, path)| (name, path, &tr)), 1);
     let mut b_long = prog_b();
     b_long.cycles = vec![dwell(0, 1e308), dwell(1, 1e308)];
     let timed = script([("B", &b_long)], &Traverse::default());

@@ -46,6 +46,7 @@ impl State {
             request,
             stamp: self.post_stamp(),
             print,
+            active: camcraft_app::setup::stored_active(&self.world),
             copied: matches!(route, Route::Check(_)),
             dialog: None,
             since: camcraft_app::clock::Instant::now(),

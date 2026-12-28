@@ -19,9 +19,19 @@ pub(crate) fn texts(state: &State) -> [(String, &'static str); 3] {
     let post = posting::post_label(&state.world);
     [
         (state.units().suffix().to_owned(), "Units"),
-        (crate::gizmo_label::offset_words(&state.world, active.as_deref()), "Work offset"),
+        (offset_chip(state, active.as_deref()), "Work offset"),
         (post_chip(state, &post), "Post"),
     ]
+}
+
+/// The work offset. With more than one setup it names the active one first
+/// ("Setup2 \u{b7} G55"), as a click in the Browser changes it.
+fn offset_chip(state: &State, active: Option<&str>) -> String {
+    let offset = crate::gizmo_label::offset_words(&state.world, active);
+    match active {
+        Some(name) if setup::names(&state.world).len() > 1 => format!("{name} \u{b7} {offset}"),
+        _ => offset,
+    }
 }
 
 /// The word of the experimental chip (#8179).

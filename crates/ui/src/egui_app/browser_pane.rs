@@ -1,9 +1,8 @@
 //! The browser pane (#343, split from `panes`): the global view toggles,
 //! then the tree, drawn by the SolidCraft kit's Browser (#5952,
-//! `browser_kit`), with its click law here. A setup node's radio queues
-//! `ActivateSetup`, and so do the rows of its stock, work zero, tools and
-//! fixtures: their groups of the page edit the active setup. The row of the
-//! setup itself, of an operation and of an entry activate nothing.
+//! `browser_kit`), with its click law here. A click on a setup, on its radio or
+//! on a row under it makes that setup the active one, as view state
+//! (`state_active_setup`).
 //! Provenance: our own port of the imgui browser (our code) and the
 //! maintainer's per-node behaviour (#343); no HSMWorks material consulted.
 
@@ -273,7 +272,6 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
     match leaf {
         // A section header folds through the kit (`click_folds`).
         Leaf::Section | Leaf::Parent(_) => {}
-        // A look, as before: the page says that the setup is not the active one.
         Leaf::Setup(name) => state.show(UiTarget::SetupNode(name, SetupPage::Settings)),
         Leaf::Model(n) => state.show(UiTarget::Model(n)),
         Leaf::ModelGroup(key) => state.show(UiTarget::ModelGroup(key)),

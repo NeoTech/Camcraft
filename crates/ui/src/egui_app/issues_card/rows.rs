@@ -144,6 +144,9 @@ pub(crate) struct Say {
     pub(crate) title: Option<String>,
     /// The state word of the operation the row is about.
     pub(crate) state: Option<Word>,
+    /// The setup that the row is about, when the document has more than one and
+    /// the title does not name it (`of_setup`).
+    pub(crate) setup: Option<String>,
     /// After the state word: how many moves, what to do.
     pub(crate) facts: String,
     /// The post is refused while this row stands.
@@ -169,7 +172,7 @@ impl Say {
 
     pub(super) fn state(word: Word, title: String, facts: String) -> Self {
         let stops = matches!(word, Word::Blocked | Word::PostRefused | Word::Failed | Word::Stale);
-        Self { title: Some(title), state: Some(word), facts, stops, waits: false, quiet: false, groups: Arc::default() }
+        Self { title: Some(title), state: Some(word), facts, stops, ..Self::default() }
     }
 }
 
@@ -192,15 +195,16 @@ impl IssueRow {
         self.say.title.as_deref().unwrap_or(&self.cause)
     }
 
-    /// The second line: the state word, then the count and the remedy.
+    /// The second line: the setup, the state word, the count and the remedy.
     pub(crate) fn subtitle(&self) -> String {
         let word = if self.say.waits { WAITS } else { self.say.state.map_or(self.level.word(), Word::text) };
-        if self.say.facts.is_empty() { word.to_owned() } else { format!("{word} \u{b7} {}", self.say.facts) }
+        let facts = Some(self.say.facts.as_str()).filter(|f| !f.is_empty());
+        self.say.setup.as_deref().into_iter().chain([word]).chain(facts).collect::<Vec<_>>().join(" \u{b7} ")
     }
 
     /// The row's place in the list: what stops the post first, then the
     /// failed actions, the reviews and the notes.
-    fn rank(&self) -> u8 {
+    pub(super) fn rank(&self) -> u8 {
         match self.level {
             _ if self.say.stops => 0,
             Level::Failed | Level::Stale => 1,
@@ -302,7 +306,7 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
     let shown = r.shown();
     let whole = shown.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
     let whole = whole.trim_end_matches('.');
-    let since = if r.doc_version == state.doc_version { "" } else { " The document has changed since." };
+    let since = if r.doc_version == state.document_version() { "" } else { " The document has changed since." };
     let cause = format!("Post refused: {whole}. Nothing was written.{since}");
     Some(IssueRow { say: Say::stops(), ..row(Level::Failed, cause, Fix::ShowRefusal) })
 }
@@ -325,7 +329,8 @@ fn no_program_row(w: &flecs_ecs::prelude::World) -> Option<IssueRow> {
 }
 
 /// Every open issue of the document: what stops the post first, then the
-/// failed actions, the reviews and the notes; program order inside each.
+/// failed actions, the reviews and the notes; inside each the order of the setups
+/// and of the program.
 pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     let w = &state.world;
     let mut out = Vec::new();
@@ -360,7 +365,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     rest_pocket_draft_rows(state, &mut out);
     super::apply_reasons::collect(state, &mut out);
     out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(state, &out)); // #7037: the Post dialog's hold, last
-    out.sort_by_key(IssueRow::rank);
+    super::of_setup::name_and_order(state, &mut out);
     out
 }
 

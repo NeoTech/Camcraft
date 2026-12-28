@@ -230,7 +230,8 @@ fn duplicate(state: &mut State, name: &str) {
     let kept = state.operation_clipboard.take();
     actions::copy_operation(state, name);
     if state.operation_clipboard.is_some() {
-        actions::paste_operation(state);
+        let of = state.setup_of(name);
+        state.paste_operation_into(of.as_deref());
     }
     state.operation_clipboard = kept;
 }
@@ -252,7 +253,11 @@ pub(super) fn act(ctx: &egui::Context, state: &mut State, target: &TreeMenuTarge
     } else if code == MENU_PASTE {
         // A dark Paste (nothing copied) queues nothing.
         if state.operation_clipboard.is_some() {
-            actions::paste_operation(state);
+            match name.and_then(|n| state.setup_of(n)) {
+                // The menu of an operation: into its setup.
+                Some(of) => state.paste_operation_into(Some(&of)),
+                None => actions::paste_operation(state),
+            }
         }
     } else if code == MENU_APPLY_RECIPE {
         super::browser_pane::cut_recipe_dialog::open_apply(ctx, state);

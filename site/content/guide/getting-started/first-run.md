@@ -94,7 +94,8 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     the state word and the kind of the operation, and holds the row's
     warnings.
   - Rows fold with their arrows, and the eye on a row hides or shows it.
-    The radio on a setup row makes it the active setup. Drag an operation
+    A click on a setup, on its radio or on one of its operations makes it the
+    active setup. Drag an operation
     to change the program order: a drop on the top 30 percent of a row
     puts it before that row, and a drop on the rest puts it after.
   - The keyboard works in the tree: the arrow keys walk the rows, Left and
