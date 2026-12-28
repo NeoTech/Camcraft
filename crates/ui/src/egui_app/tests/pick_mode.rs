@@ -385,3 +385,28 @@ fn render_pick_routing_evidence_5866() {
         h.render().expect("render").save(out.join(format!("{tag}_{theme}_1366.png"))).expect("save image");
     }
 }
+
+/// The view says what a click picks, for which operation, and the key that
+/// stops it. Esc stops the pick and the line goes.
+#[test]
+fn the_view_names_the_pick_and_esc_stops_it() {
+    use crate::egui_app::tests::structural::painted;
+    let (mut h, _, _) = open_with_other_face();
+    h.run_steps(3);
+    let line = painted(&h).into_iter().map(|(t, _)| t).find(|t| t.starts_with("Picking faces")).expect("the pick line");
+    assert!(line.contains("Contour1"), "{line}");
+    assert!(line.ends_with(" · Esc to stop"), "{line}");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert_eq!(h.state().state.geo_pick, GeoPick::Model, "Esc goes back to picking models");
+    assert!(painted(&h).iter().all(|(t, _)| !t.starts_with("Picking faces")), "the line is gone with the pick");
+}
+
+/// With no pick armed the view says nothing about picking.
+#[test]
+fn the_view_is_quiet_when_nothing_is_armed() {
+    use crate::egui_app::tests::structural::painted;
+    let mut h = shell_harness();
+    h.run_steps(3);
+    assert!(painted(&h).iter().all(|(t, _)| !t.starts_with("Picking")));
+}

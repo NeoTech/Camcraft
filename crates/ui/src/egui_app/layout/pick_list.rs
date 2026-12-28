@@ -38,7 +38,7 @@ pub(crate) fn clear(ui: &mut Ui, count: usize, tip: &str) -> bool {
 /// Rows of one height: only the rows in view are built. `draw` gets the
 /// range inside the whole list, so an index stays the index of the pick
 /// after a scroll.
-pub(crate) fn rows(ui: &mut Ui, key: impl std::hash::Hash, count: usize, draw: impl FnOnce(&mut Ui, std::ops::Range<usize>)) {
+pub(crate) fn rows(ui: &mut Ui, key: impl std::hash::Hash + std::fmt::Debug, count: usize, draw: impl FnOnce(&mut Ui, std::ops::Range<usize>)) {
     if count <= INLINE {
         draw(ui, 0..count);
         return;
@@ -52,7 +52,7 @@ pub(crate) fn rows(ui: &mut Ui, key: impl std::hash::Hash, count: usize, draw: i
 
 /// Rows of different heights (a hole and its depths on two lines): the list
 /// scrolls in a window of its own, so the buttons above it stay in place.
-pub(crate) fn details(ui: &mut Ui, key: impl std::hash::Hash, count: usize, draw: impl FnOnce(&mut Ui)) {
+pub(crate) fn details(ui: &mut Ui, key: impl std::hash::Hash + std::fmt::Debug, count: usize, draw: impl FnOnce(&mut Ui)) {
     if count <= INLINE {
         draw(ui);
     } else {

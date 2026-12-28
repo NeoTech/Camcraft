@@ -34,7 +34,6 @@ fn prompt(state: &State) -> String {
         Some(Collector::SheetTabs) => "tab positions",
         Some(Collector::Text) => return "Picking a position for text on the stock".into(),
         Some(Collector::WireSync) => "wire sync points",
-        Some(Collector::StartHoles) => return "Picking wire start holes".into(),
         Some(Collector::WcsAnchor) => return "Picking an anchor for work zero".into(),
         Some(Collector::WcsCircle) => return "Picking a circle centre for work zero".into(),
         Some(Collector::Boundary) => match state.boundary_pick {

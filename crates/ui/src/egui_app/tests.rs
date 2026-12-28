@@ -5231,6 +5231,8 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
         model::operation_of(&st.world, &op).map(|o| o.src)
     };
     click_refused(&mut harness, p);
+    let texts = structural::painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t.contains("a point")), "the view says why the click was turned away");
     let st = &harness.state().state;
     // #7644: Contour1 is a region kind and a point bounds no region:
     // the command refuses the corner by name, and the source stands.
