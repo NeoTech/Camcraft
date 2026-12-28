@@ -37,6 +37,23 @@ pub(crate) struct DeleteAsk {
 }
 
 impl DeleteAsk {
+    /// "Its operation goes too: Contour1." / "Its 3 operations go too: Face1, ...
+    /// and 2 more." The names are the first six.
+    pub(crate) fn goes_line(&self) -> String {
+        let (subject, verb) = match self.rows.as_slice() {
+            [(_, RowKind::Operation)] => ("operation".to_owned(), "goes"),
+            [(_, RowKind::Folder)] => ("folder".to_owned(), "goes"),
+            [(_, RowKind::Entry)] => ("pause or home row".to_owned(), "goes"),
+            _ => (self.rows_phrase(), "go"),
+        };
+        let names: Vec<&str> = self.rows.iter().take(6).map(|(n, _)| n.as_str()).collect();
+        let list = match self.rows.len().saturating_sub(6) {
+            0 => names.join(", "),
+            more => format!("{} and {more} more", names.join(", ")),
+        };
+        format!("Its {subject} {verb} too: {list}.")
+    }
+
     /// "3 operations", "1 operation and 1 folder": what the button says goes.
     pub(crate) fn rows_phrase(&self) -> String {
         let count = |k: RowKind| self.rows.iter().filter(|(_, r)| *r == k).count();

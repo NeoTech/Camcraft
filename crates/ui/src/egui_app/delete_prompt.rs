@@ -15,7 +15,7 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
     let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
     let keys = kit_prompt::takes_keys(state, Prompt::DocumentDelete);
     let revision = ask.revision;
-    let goes = (!ask.rows.is_empty()).then(|| format!("Its {} go too: {}.", ask.rows_phrase(), ask.rows.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ")));
+    let goes = (!ask.rows.is_empty()).then(|| ask.goes_line());
     let answer = kit_prompt::ask(ctx, Id::unique("setup-delete-prompt"), ("delete", &format!("Delete {}?", ask.name), Tone::Danger), &labels, keys, |ui| {
         if let Some(goes) = &goes {
             kit_prompt::message(ui, goes.clone());

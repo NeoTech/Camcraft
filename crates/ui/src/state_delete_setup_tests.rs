@@ -85,6 +85,11 @@ fn a_setup_with_operations_asks_and_names_them() {
     let rows: Vec<&str> = q.rows.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(rows, ["Face1", "Face2", "Face3"]);
     assert_eq!(q.rows_phrase(), "3 operations");
+    assert_eq!(q.goes_line(), "Its 3 operations go too: Face1, Face2, Face3.");
+    let one = crate::state_delete_ask::DeleteAsk { name: String::new(), revision: 0, takers: Vec::new(), rows: vec![("Contour1".into(), crate::state_delete_ask::RowKind::Operation)] };
+    assert_eq!(one.goes_line(), "Its operation goes too: Contour1.");
+    let many = crate::state_delete_ask::DeleteAsk { rows: (1..=8).map(|n| (format!("Face{n}"), crate::state_delete_ask::RowKind::Operation)).collect(), ..one };
+    assert_eq!(many.goes_line(), "Its 8 operations go too: Face1, Face2, Face3, Face4, Face5, Face6 and 2 more.");
     assert_eq!(state.history.done_len(), steps, "nothing moves before the answer");
     assert!(has(&state, "Face1") && setup::names(&state.world) == names);
 }
