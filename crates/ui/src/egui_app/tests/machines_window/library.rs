@@ -380,14 +380,15 @@ fn escape_clears_the_search_before_it_closes_the_window() {
 }
 
 /// A draft opens in the detail's place; the actions that would replace it
-/// wait, and the list with "Use for" stays.
+/// wait, and the footer is the editor's: "Use for" is not there.
 #[test]
 fn an_open_draft_stands_in_the_details_place_and_shuts_the_file_actions() {
     let mut h = library_page();
     click_machine(&mut h, "Haas DM-1");
     act(&mut h, "Duplicate");
     assert!(h.state().state.machines_pane.editor.is_some());
-    assert!(off(&h, "Duplicate") && off(&h, "Edit machine") && !off(&h, "Use for Setup1"));
+    assert!(off(&h, "Duplicate") && off(&h, "Edit machine"));
+    assert!(h.query_by_role_and_label(Role::Button, "Use for Setup1").is_none(), "the footer is the editor's");
     assert!(h.get_by_role_and_label(Role::ComboBox, "New...").accesskit_node().is_disabled());
     assert!(h.query_by_label("Valid machine").is_none(), "the editor has the detail's place");
 }

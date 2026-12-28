@@ -121,6 +121,7 @@ fn save_as_names_the_machine_and_never_replaces_a_typed_name() {
     for (model, file, want) in [(None, Some("shop-haas"), "shop-haas"), (Some("Shop mill"), Some("shop-2"), "Shop mill"), (None, None, "Haas DM-1 copy")] {
         let dir = user_dir("save_as_name");
         let mut h = library_at(Vec2::new(1366.0, 768.0), Some(dir.clone()));
+        open_groups(&mut h);
         click_machine(&mut h, "Haas DM-1");
         act(&mut h, "Edit machine");
         if let Some(text) = model {
@@ -147,6 +148,7 @@ fn a_save_as_that_writes_nothing_keeps_the_name() {
     let dir = user_dir("save_as_taken");
     std::fs::write(dir.join("taken.mch"), "{}").expect("write");
     let mut h = library_at(Vec2::new(1366.0, 768.0), Some(dir.clone()));
+    open_groups(&mut h);
     click_machine(&mut h, "Haas DM-1");
     act(&mut h, "Edit machine");
     act(&mut h, "Save machine as...");
