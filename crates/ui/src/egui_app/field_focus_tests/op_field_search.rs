@@ -60,7 +60,7 @@ fn every_table_row_is_drawn_on_its_section_for_its_kinds() {
             let h = open(kind, f.section);
             // A Face draws Stepdown only when staged; its choice is the
             // visible door then.
-            let want = if kind == OpType::Face { "Stage down to Cut Z" } else { f.label };
+            let want = if kind == OpType::Face { "Stage down to Cut" } else { f.label };
             assert!(h.query_all_by_label_contains(want).next().is_some(), "{kind:?}: the page draws {want} on section {}", f.section);
         }
     }

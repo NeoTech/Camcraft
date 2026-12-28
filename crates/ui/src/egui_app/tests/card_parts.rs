@@ -63,6 +63,21 @@ fn a_height_has_the_same_short_name_on_each_kind() {
         assert!(!shown.iter().any(|t| t == whole), "{whole} is not painted: {shown:?}");
         assert!(h.query_by_role_and_label(Role::Button, whole).is_some(), "{whole} is read");
     }
+    // A Face says the same names in its rows.
+    let ki = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Face").expect("the kind");
+    let mut face = crate::operations::retype(&h.state().state.op_ui.params.clone(), ki);
+    let camcraft_app::operation::OpParams::Face { top_z, stepdown, .. } = &mut face else { panic!("a face") };
+    *top_z = Some(camcraft_app::operation::Height::fixed(10.0));
+    *stepdown = Some(1.0);
+    let kind = face.kind();
+    h.state_mut().state.op_ui.params = face;
+    h.run_steps(3);
+    h.state_mut().state.op_groups.show_only(kind, SEC_HEIGHTS);
+    h.run_steps(3);
+    let shown = words(&h);
+    for name in ["Clearance", "Cut", "Stage down to Cut", "Set Top", "Top (first cut level)"] {
+        assert!(shown.iter().any(|t| t == name), "{name}: {shown:?}");
+    }
 }
 
 #[test]

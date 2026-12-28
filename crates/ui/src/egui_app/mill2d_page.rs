@@ -51,7 +51,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 group(ui, LEVELS, None, |ui| {
                     let seed = Height::of(cut_z.reference, cut_z.offset + *floor_stock + 1.0);
                     let mut staged = top_z.is_some() || stepdown.is_some();
-                    if check_row(ui, "Stage down to Cut Z", &mut staged).changed() {
+                    if check_row(ui, "Stage down to Cut", &mut staged).changed() {
                         if staged {
                             *top_z = Some(seed);
                             *stepdown = Some(1.0);
@@ -64,7 +64,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     hint(ui, "A stepdown uses Top Z when set, or the stock top when Top Z is empty, then stages to the adjusted cut level.");
                     if staged {
                         let mut explicit_top = top_z.is_some();
-                        if check_row(ui, "Set Top Z", &mut explicit_top).changed() {
+                        if check_row(ui, "Set Top", &mut explicit_top).changed() {
                             *top_z = explicit_top.then_some(seed);
                         }
                         if let Some(top) = top_z {

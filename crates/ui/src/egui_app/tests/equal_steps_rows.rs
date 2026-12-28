@@ -93,9 +93,9 @@ fn an_unstaged_face_has_no_row_and_unstaging_clears_the_flag() {
     }
     harness.run();
     assert!(draft(&harness));
-    harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z").scroll_to_me();
+    harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut").scroll_to_me();
     harness.run();
-    harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z").click();
+    harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut").click();
     harness.run();
     let OpParams::Face { top_z, stepdown, picks, .. } = &harness.state().state.op_ui.params else {
         panic!("the draft is not a Face");

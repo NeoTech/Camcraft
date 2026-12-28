@@ -108,7 +108,7 @@ fn enter_on_a_face_opens_heights_and_shows_the_staged_depths_choice() {
     let before = draft(&h);
     search_enter(&mut h, "Stepdown");
     assert_eq!(h.state().state.op_tab, SEC_HEIGHTS);
-    assert!(h.query_by_label_contains("Stage down to Cut Z").is_some(), "the staged-depths choice shows");
+    assert!(h.query_by_label_contains("Stage down to Cut").is_some(), "the staged-depths choice shows");
     assert_eq!(draft(&h), before);
     // #7202: the request waits for its field up to the frame limit, then
     // ends with a status line.

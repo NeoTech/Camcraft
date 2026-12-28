@@ -141,6 +141,23 @@ fn the_mark_gives_way_to_the_words_of_the_field() {
     assert!(seen[0] > 5 && seen[1] > 5, "the walk has fields without and with a mark: {seen:?}");
 }
 
+/// The mark goes first: where the number and the word have room and the mark has none beside
+/// them, the word stays, clear of the number, and there is no mark.
+#[test]
+fn the_word_stays_and_the_mark_goes() {
+    let mut without = 0;
+    for width in (180..320).step_by(2) {
+        let h = field(width as f32, "Z +65.000", true);
+        let at = h.get_by_role_and_label(Role::SpinButton, "Offset").rect();
+        let shown = super::card_walk::texts(&h);
+        let inside = |w: &str| shown.iter().find(|t| at.contains(t.at.center()) && t.words.starts_with(w)).map(|t| t.at);
+        let (Some(number), Some(word)) = (inside("25.000"), inside("Z +")) else { continue };
+        assert!(number.right() < word.left(), "{width}: the number ends at {} and the word starts at {}", number.right(), word.left());
+        without += usize::from(arrows(&h, at).is_empty());
+    }
+    assert!(without > 2, "fields with the word and without the mark: {without}");
+}
+
 #[test]
 fn only_a_field_that_can_be_dragged_has_the_mark() {
     let marks = |enabled| {

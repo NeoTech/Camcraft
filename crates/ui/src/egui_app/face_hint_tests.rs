@@ -69,7 +69,7 @@ fn each_face_field_row_has_a_hint() {
     );
 
     heights
-        .get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z")
+        .get_by_role_and_label(Role::CheckBox, "Stage down to Cut")
         .click();
     let mut heights = heights;
     heights.run_steps(3);

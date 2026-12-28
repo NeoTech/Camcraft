@@ -39,8 +39,8 @@ pub(super) fn sub_group<R>(ui: &mut Ui, id: Id, title: &str, default_open: bool,
 /// The painted title of a part. A height has the same short name on every kind ("Clearance",
 /// "Top", "Bottom"): its Z stands in the field. A screen reader, the search and a refusal keep
 /// the whole name ("Clearance Z").
-fn short_title(title: &str) -> &str {
-    title.strip_suffix(" Z").unwrap_or(title)
+fn short_title(title: &str) -> String {
+    title.strip_suffix(" Z").unwrap_or(title).replacen(" Z (", " (", 1)
 }
 
 /// An optional feature: one row with its box in the field column and its words after the box,
