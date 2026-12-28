@@ -108,6 +108,7 @@ fn show(ctx: &egui::Context, state: &mut State, face: &frame::Face) {
         primary: &primary,
         ready: why.is_none(),
         close: if fresh { frame::CANCEL } else if editing || form { "" } else if ends { "Close" } else { "" },
+        third: None,
         large: true,
     };
     let (mut head, mut foot, mut revert) = (None, None, false);

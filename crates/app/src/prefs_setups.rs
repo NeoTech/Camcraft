@@ -229,6 +229,73 @@ pub fn load_setups(path: &Path) -> (PanelSetups, Option<String>) {
     }
 }
 
+/// Make one change of the saved set-ups: in `mine`, this window's, and in the
+/// file as it stands now, which another window may have written. Then `mine`
+/// has the file's set-ups too; one that only this window knows stays here. A
+/// file that does not read (broken, or of a newer CamCraft) is refused by name
+/// and not written; a set-up that does not read is written back as it stood.
+pub fn change_setups<T>(path: &Path, mine: &mut PanelSetups, change: impl Fn(&mut PanelSetups) -> T) -> (T, Result<(), String>) {
+    let out = change(mine);
+    let wrote = crate::file_change::alone(path, |why| why, || {
+        let (mut now, kept) = match std::fs::read_to_string(path) {
+            Ok(text) => read_with_kept(&text).map_err(|why| format!("{}: {why} - the file is not changed", path.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (PanelSetups::default(), Vec::new()),
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        };
+        change(&mut now);
+        // The last one used can be one that this window alone knows.
+        if now.last.as_deref().is_some_and(|n| now.find(n).is_none()) {
+            now.last = None;
+        }
+        crate::machine::store::write_atomic(path, &with_kept(&now, kept)?).map_err(|e| e.to_string())?;
+        Ok(now)
+    });
+    if let Err(why) = &wrote {
+        tracing::warn!("panel setups not written: {why}");
+    }
+    let wrote = wrote.map(|now| {
+        for theirs in now.setups {
+            match mine.setups.iter_mut().find(|s| s.name == theirs.name) {
+                Some(s) => *s = theirs,
+                None => mine.setups.push(theirs),
+            }
+        }
+    });
+    (out, wrote)
+}
+
+/// The set-ups of the file text, and the rows that [`PanelSetups::from_json`]
+/// drops, as they stand.
+fn read_with_kept(text: &str) -> Result<(PanelSetups, Vec<serde_json::Value>), String> {
+    let (setups, _) = PanelSetups::from_json(text)?;
+    let raw: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let mut seen: Vec<&str> = Vec::new();
+    let rows = raw.get("setups").and_then(serde_json::Value::as_array).map_or(&[][..], Vec::as_slice);
+    let kept = rows.iter().filter(|row| {
+        let name = row.get("name").and_then(serde_json::Value::as_str).and_then(|n| setup_name(n).ok());
+        match name.filter(|n| row.get("dock").is_some_and(serde_json::Value::is_object) && !seen.contains(n)) {
+            Some(n) => {
+                seen.push(n);
+                false
+            }
+            None => true,
+        }
+    });
+    let kept = kept.cloned().collect();
+    Ok((setups, kept))
+}
+
+/// The file text of `setups` with the rows `kept` at the end.
+fn with_kept(setups: &PanelSetups, kept: Vec<serde_json::Value>) -> Result<String, String> {
+    let text = setups.to_json();
+    if kept.is_empty() {
+        return Ok(text);
+    }
+    let mut doc: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    doc.get_mut("setups").and_then(serde_json::Value::as_array_mut).ok_or("the panel setups have no list")?.extend(kept);
+    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())
+}
+
 /// Write the saved panel setups atomically, like the preferences. A
 /// refusal is logged here and returned.
 pub fn save_setups(path: &Path, setups: &PanelSetups) -> Result<(), String> {
@@ -237,4 +304,70 @@ pub fn save_setups(path: &Path, setups: &PanelSetups) -> Result<(), String> {
         tracing::warn!("panel setups {why} ({})", path.display());
         why
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Two windows that read the same file save, use and delete in turn: the
+    /// file keeps what each did.
+    #[test]
+    fn two_windows_in_turn_keep_the_set_ups_of_both() {
+        let dir = std::env::temp_dir().join(format!("camcraft_two_windows_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join(SETUPS_FILE_NAME);
+        let (mut a, mut b) = (PanelSetups::default(), PanelSetups::default());
+        let save = |mine: &mut PanelSetups, name: &str| change_setups(&path, mine, |s| s.upsert(name, json!({ "by": name }))).1.expect("written");
+        let names = |s: &PanelSetups| s.setups.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        save(&mut a, "A");
+        save(&mut b, "B");
+        assert_eq!(names(&load_setups(&path).0), ["A", "B"]);
+        assert!(b.find("A").is_some(), "the second window has both now");
+        let (gone, wrote) = change_setups(&path, &mut b, |s| s.remove("A"));
+        assert!(gone && wrote.is_ok());
+        save(&mut a, "C");
+        assert_eq!(names(&load_setups(&path).0), ["B", "C"], "a deleted one does not come back");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A broken file and one of a newer CamCraft stay as they are, byte for
+    /// byte; the change is in this window only.
+    #[test]
+    fn a_file_that_does_not_read_is_not_written_over() {
+        let dir = std::env::temp_dir().join(format!("camcraft_setups_unread_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let path = dir.join(SETUPS_FILE_NAME);
+        for text in ["{ \"format\": \"camcraft-panel-setups/1\", ", "{ \"format\": \"camcraft-panel-setups/2\", \"setups\": [] }", ""] {
+            std::fs::write(&path, text).expect("write");
+            let mut mine = PanelSetups::default();
+            let why = change_setups(&path, &mut mine, |s| s.upsert("A", json!({}))).1.expect_err("refused");
+            assert!(why.contains(SETUPS_FILE_NAME) && why.contains("not changed"), "{why}");
+            assert_eq!(std::fs::read_to_string(&path).expect("reads"), text);
+            assert!(mine.find("A").is_some(), "the window keeps it");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A set-up that this version drops is written back as it stood.
+    #[test]
+    fn a_dropped_set_up_is_kept_in_the_file() {
+        let dir = std::env::temp_dir().join(format!("camcraft_setups_kept_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let path = dir.join(SETUPS_FILE_NAME);
+        let odd = [json!({ "name": "New form", "dock": "text" }), json!({ "name": "", "dock": { "x": 0.1 } }), json!({ "name": "A", "dock": { "second": true } })];
+        let good = json!({ "name": "A", "dock": { "by": "A" } });
+        let doc = json!({ "format": SETUPS_FORMAT, "setups": [odd[0], good, odd[1], odd[2]] });
+        std::fs::write(&path, doc.to_string()).expect("write");
+        let mut mine = load_setups(&path).0;
+        for name in ["B", "C"] {
+            change_setups(&path, &mut mine, |s| s.upsert(name, json!({}))).1.expect("written");
+        }
+        let now: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("reads")).expect("json");
+        let rows = now["setups"].as_array().expect("rows");
+        assert!(odd.iter().all(|o| rows.iter().filter(|r| *r == o).count() == 1), "{rows:?}");
+        assert_eq!(load_setups(&path).0.setups.len(), 3, "A, B and C");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

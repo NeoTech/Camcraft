@@ -59,6 +59,14 @@ fn click_label(h: &mut H, label: &str) {
     click_steps(h, at);
 }
 
+/// Pick `entry` in the footer's menu `menu`.
+pub(super) fn pick_menu(h: &mut H, menu: &str, entry: &str) {
+    h.get_by_role_and_label(Role::ComboBox, menu).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, entry).click();
+    h.run_steps(3);
+}
+
 fn click_machine(h: &mut H, name: &str) {
     let label = label_of(h, name);
     click_label(h, &label);
@@ -73,7 +81,7 @@ fn mounted(h: &H) -> String {
     camcraft_app::machine::of(&h.state().state.world).0
 }
 
-fn off(h: &H, label: &str) -> bool {
+pub(super) fn off(h: &H, label: &str) -> bool {
     h.get_by_role_and_label(Role::Button, label).accesskit_node().is_disabled()
 }
 
@@ -119,14 +127,14 @@ fn layout_window_machines_library() {
         ]);
         let heads = row(&["Name", "Axes", "Units", "Post", "State"].map(|n| (Role::Button, n)));
         let foot = row(&[
-            (Role::ComboBox, "New..."), (Role::Button, "Duplicate"), (Role::Button, "Edit machine"), (Role::Button, "Load other..."),
+            (Role::ComboBox, "New..."), (Role::Button, "Duplicate"), (Role::Button, "Edit machine"), (Role::ComboBox, "Import..."), (Role::ComboBox, "More"),
             (Role::Button, "Use for Setup1"),
         ]);
         assert!(pages.bottom() <= head.top() && head.bottom() <= heads.top() && heads.bottom() < foot.top(), "{size:?}: top to bottom");
         let detail = h.get_by_label("Valid machine").rect();
         let state = h.get_by_role_and_label(Role::Button, "State").rect();
         assert!(detail.left() > state.right() && detail.top() > head.bottom(), "{size:?}: the detail right of the table: {detail:?}");
-        let reach = ["New...", "Duplicate", "Load other...", "Use for Setup1", library::SEARCH, "Refresh"];
+        let reach = ["New...", "Duplicate", "Import...", "More", "Use for Setup1", library::SEARCH, "Refresh"];
         super::super::fit_rule::assert_reachable(&mut h, "Machines library", room, &reach);
     }
 }
@@ -176,8 +184,8 @@ fn each_control_queues_its_one_command() {
     assert_eq!(queue(&h), format!("{:?}", lathe()), "a double click");
 
     let mut h = undrained();
-    act(&mut h, "Load other...");
-    assert_eq!(queue(&h), format!("{:?}", [CommandKind::LoadMachineDialog]), "Load other");
+    pick_menu(&mut h, "Import...", "Machine file...");
+    assert_eq!(queue(&h), format!("{:?}", [CommandKind::LoadMachineDialog]), "Import... > Machine file...");
 
     let mut h = undrained();
     h.get_by_role_and_label(Role::ComboBox, library::USE_FOR).click();
@@ -372,14 +380,15 @@ fn escape_clears_the_search_before_it_closes_the_window() {
 }
 
 /// A draft opens in the detail's place; the actions that would replace it
-/// wait, and the list with "Use for" stays.
+/// wait, and the footer is the editor's: "Use for" is not there.
 #[test]
 fn an_open_draft_stands_in_the_details_place_and_shuts_the_file_actions() {
     let mut h = library_page();
     click_machine(&mut h, "Haas DM-1");
     act(&mut h, "Duplicate");
     assert!(h.state().state.machines_pane.editor.is_some());
-    assert!(off(&h, "Duplicate") && off(&h, "Edit machine") && !off(&h, "Use for Setup1"));
+    assert!(off(&h, "Duplicate") && off(&h, "Edit machine"));
+    assert!(h.query_by_role_and_label(Role::Button, "Use for Setup1").is_none(), "the footer is the editor's");
     assert!(h.get_by_role_and_label(Role::ComboBox, "New...").accesskit_node().is_disabled());
     assert!(h.query_by_label("Valid machine").is_none(), "the editor has the detail's place");
 }

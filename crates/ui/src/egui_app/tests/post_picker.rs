@@ -118,6 +118,9 @@ fn machine_without_match_data_shows_all_posts_naturally_sorted() {
     h.run_steps(3);
 
     open_library(&mut h);
+    // The groups are the machine kinds: open all of them.
+    h.state_mut().state.post_pane.browse.open = Some((0..10).collect());
+    h.run_steps(2);
     let (r810, r840) = (top(&h, "Siemens 810M"), top(&h, "Siemens 840D"));
     assert!(r810 < r840, "Siemens 810M ({r810}) must appear above Siemens 840D ({r840})");
     assert!(listed(&h, "Fanuc Lathe"));
@@ -156,7 +159,9 @@ fn show_all_posts_names_each_reason_and_a_hidden_post_can_be_used() {
     h.get_by_role_and_label(Role::Button, "Use for Setup1").click();
     h.run_steps(3);
     assert_eq!(posting::post_of(&h.state().state.world), PostRef::Named("Mazak".into()));
-    // The list hides the others again; the setup's post stays, marked.
+    // "Use for" closes the Library window: open it again. The list hides the
+    // others again; the setup's post stays, marked.
+    open_library(&mut h);
     show_all(&mut h);
     assert!(listed(&h, "Mazak") && among_others(&h, "Mazak"));
     assert!(!listed(&h, "Fanuc Lathe"));
