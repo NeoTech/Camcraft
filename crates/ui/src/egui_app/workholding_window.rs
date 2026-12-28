@@ -79,6 +79,8 @@ pub struct Pane {
     /// The "This setup" page's selected item and its table's view state.
     pub setup_selected: Option<usize>,
     pub setup_browse: Browse,
+    /// "My parallels": the list of the user's own pairs, and its editor.
+    pub(crate) parallels: super::parallels::Set,
 }
 
 impl State {

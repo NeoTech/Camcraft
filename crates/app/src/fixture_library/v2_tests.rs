@@ -10,7 +10,7 @@ use super::{ItemKind, shipped};
 use crate::geometry::{IDENTITY_Q, Point3, Triangle};
 use crate::schema::Location;
 
-fn mesh(name: &str) -> FixtureEntry {
+pub(super) fn mesh(name: &str) -> FixtureEntry {
     let p = Point3::new;
     FixtureEntry {
         name: name.into(),
@@ -23,13 +23,13 @@ fn mesh(name: &str) -> FixtureEntry {
     }
 }
 
-fn vise(name: &str, jaw: f64) -> LibraryItem {
+pub(super) fn vise(name: &str, jaw: f64) -> LibraryItem {
     let mut p = crate::vise::size("150 mm").expect("shipped size").half_open();
     p.jaw_width = jaw;
     LibraryItem { name: name.into(), note: Some("my own".into()), kind: ItemKind::Vise(p), fits: None }
 }
 
-fn scratch(tag: &str) -> std::path::PathBuf {
+pub(super) fn scratch(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-fixlib-v2-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
@@ -235,3 +235,6 @@ fn a_file_with_an_entry_that_does_not_read_keeps_its_version() {
     assert_eq!(load_library(&path).expect("reads").version(), 3, "a system raises it");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[path = "parallels_tests.rs"]
+mod parallels;

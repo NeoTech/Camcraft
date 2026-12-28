@@ -5,7 +5,7 @@
 //! are view state, never history.
 //! Provenance: our own dialog state over our own vise commands.
 
-use camcraft_app::commands::{Command, CommandError, ConfirmHang, InsertVise, SeatFixture, SetStock, SetVise, VisePlacement, vise_follow::StockInVise, vise_raise::RaiseInVise, vise_refit::{Closed, TurnInVise}, vise_turn_place::{TurnAdvice, TurnAndPlace, advice, tried}};
+use camcraft_app::commands::{Command, CommandError, ConfirmHang, InsertVise, SeatFixture, SetStock, SetVise, VisePlacement, vise_follow::StockInVise, vise_raise::Under, vise_refit::{Closed, TurnInVise}, vise_turn_place::{TurnAdvice, TurnAndPlace, advice, tried}};
 use camcraft_app::setup_turn::TurnPivot;
 use camcraft_app::commands::from_euler_degrees;
 use camcraft_app::geometry::Point3;
@@ -86,6 +86,8 @@ pub enum HoldingField {
     Opening,
     /// How far the top of the stock stands over the jaws.
     Above,
+    /// The free sizes of the parallels (`egui_app::parallels`).
+    BarHeight, BarThickness, BarLength,
 }
 
 /// The document and its newest history step.
@@ -96,8 +98,11 @@ type Step = (u64, Option<u64>);
 pub struct HoldingUi {
     pub edit: Option<HoldingEdit>,
     /// The document and the history step of the last move, and its line for each vise.
-    said: Option<(Step, Vec<(String, String)>)>,
+    pub(super) said: Option<(Step, Vec<(String, String)>)>,
     pub(crate) facts: crate::egui_app::ViseFacts,
+    pub(crate) rooms: crate::egui_app::parallels::Rooms,
+    /// The vise with free sizes for its parallels, and the sizes until they have a height.
+    pub other: Option<(String, camcraft_app::fixture_library::ParallelSize)>,
 }
 
 /// The moves of the part, a vise and its parallels, each one undo step.
@@ -107,18 +112,20 @@ pub enum HoldingCmd {
     Turn { setup: String, angles: [f64; 3] },
     /// The top of the stock goes `above` mm over the jaws, on parallels.
     Raise { setup: Option<String>, vise: String, above: f64 },
+    /// The stock lies on what the user chose for it.
+    Lay { setup: Option<String>, vise: String, under: Under },
     /// The part turns a quarter, and a new vise is fitted to it.
     TurnAndPlace { setup: String, params: ViseParams, yaw_deg: f64 },
 }
 
 /// "; moved: Parallels, Vise 125 mm": each fixture that a step moves is in its line.
-fn moved_words(names: &[String]) -> String {
+pub(super) fn moved_words(names: &[String]) -> String {
     if names.is_empty() { String::new() } else { format!("; moved: {}", names.join(", ")) }
 }
 
 /// "; Vise 125 mm ends below the table by 15.000 mm. Raise the stock first if it must stay
 /// on the table": what a step drove under the machine table.
-fn table_words(state: &State, setup: Option<&str>, moved: &[String]) -> String {
+pub(super) fn table_words(state: &State, setup: Option<&str>, moved: &[String]) -> String {
     let u = state.units();
     let below = camcraft_app::fixture::below_the_table(&state.world, setup);
     let words = below.iter().filter(|(n, _)| moved.contains(n)).map(|(n, by)| format!("; {n} ends below the table by {} {}", camcraft_app::units::len(*by, u, 3), u.suffix()));
@@ -184,7 +191,7 @@ impl State {
     }
 
     /// One edit of a placed fixture: one undo step.
-    fn edit_fixture(&mut self, command: impl Command + 'static) {
+    pub(super) fn edit_fixture(&mut self, command: impl Command + 'static) {
         self.history.execute(&self.world, command);
         self.doc_version += 1;
     }
@@ -223,15 +230,18 @@ impl State {
     pub(super) fn run_holding(&mut self, cmd: HoldingCmd) {
         let (done, refused) = match cmd {
             HoldingCmd::Turn { setup, angles } => (self.turn_in_vise(&setup, angles), "part not turned"),
-            HoldingCmd::Raise { setup, vise, above } => (self.raise_in_vise(setup.as_deref(), &vise, above), "stock not raised"),
+            HoldingCmd::Raise { setup, vise, above } => (self.raise_in_vise(setup.as_deref(), &vise, Under::Above(above)), "stock not raised"),
+            HoldingCmd::Lay { setup, vise, under } => (self.raise_in_vise(setup.as_deref(), &vise, under), "parallels not changed"),
             HoldingCmd::TurnAndPlace { setup, params, yaw_deg } => (self.turn_and_place(&setup, &params, yaw_deg), "vise not placed"),
         };
         match done {
             Ok(words) => *self.status = words,
             Err(err) => {
                 let msg = format!("{refused}: {err}");
-                if let Some(FixtureLibDialog::Vise(d)) = self.fixture_lib.as_mut() {
-                    d.error = Some(msg.clone());
+                match self.fixture_lib.as_mut() {
+                    Some(FixtureLibDialog::Vise(d)) => d.error = Some(msg.clone()),
+                    Some(FixtureLibDialog::Accessory(d)) => d.error = Some(msg.clone()),
+                    _ => {}
                 }
                 self.refuse(ErrorScope::Setup, msg);
             }
@@ -282,18 +292,6 @@ impl State {
         *self.status = words;
     }
 
-    fn raise_in_vise(&mut self, setup: Option<&str>, vise: &str, above: f64) -> Result<String, CommandError> {
-        let raise = RaiseInVise::new(&self.world, setup, vise, above)?;
-        let u = self.units();
-        let len = |v: f64| format!("{} {}", camcraft_app::units::len(v, u, 3), u.suffix());
-        let line = format!("the stock stands {} over the jaws, {}", len(above), vise_card::raised_words(self, &raise));
-        let all = raise.moved().to_vec();
-        self.edit_fixture(raise);
-        let moved = format!("{}{}", moved_words(&all), table_words(self, setup, &all));
-        self.holding.said = Some((self.step(), vec![(vise.to_owned(), line.clone())]));
-        Ok(format!("{vise}: {line}{moved}"))
-    }
-
     /// What the last move did to `vise`, on its row while that move is the newest
     /// step of the document: an undo or another edit takes the line away.
     pub(crate) fn holding_said(&self, vise: &str) -> Option<&str> {
@@ -303,7 +301,7 @@ impl State {
     }
 
     /// The document and its newest history step.
-    fn step(&self) -> Step {
+    pub(super) fn step(&self) -> Step {
         (self.history.identity(), self.history.top_id())
     }
 

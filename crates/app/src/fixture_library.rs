@@ -23,11 +23,13 @@ use crate::model;
 use crate::schema::Location;
 
 pub mod items;
+mod parallels;
 mod stack;
 mod store;
 pub mod system;
 
 pub use items::{ItemKind, Library, LibraryItem, Unread, check_item, shipped};
+pub use parallels::{ParallelSize, check_parallels, matching_parallel, save_parallels, starter_parallels};
 pub use stack::{SetupStack, capture};
 pub use system::{Fits, ZeroPointSystem};
 pub use store::{
@@ -47,6 +49,9 @@ pub const VERSION_2: u64 = 2;
 /// reason that the user can act on, and drop the key in silence. The entries
 /// have the shape of version 2.
 pub const VERSION_3: u64 = 3;
+/// The `version` of a library with the user's list of parallels, or with a set-up that
+/// keeps real bars: a reader of version 3 would drop the list, and resize the bars.
+pub const VERSION_4: u64 = 4;
 /// The extension of a library file.
 pub const EXTENSION: &str = "camfixtures";
 /// A sanity cap on one entry's facets (a library entry is a vise, not
@@ -213,6 +218,7 @@ pub fn library_text(lib: &Library) -> Result<String, String> {
         s(&json!(FORMAT))?,
         lib.version()
     ));
+    out.push_str(&parallels::text(lib)?);
     out.push_str("  \"fixtures\": [");
     for (i, e) in sorted.iter().enumerate() {
         check_entry(e)?;
@@ -350,8 +356,8 @@ pub fn read_library(text: &str) -> Result<Library, String> {
         None => return Err(format!("not a fixture library: no \"format\": \"{FORMAT}\"")),
     }
     let version = match o.get("version").and_then(Value::as_u64) {
-        Some(v @ (VERSION | VERSION_2 | VERSION_3)) => v,
-        Some(v) => return Err(format!("fixture library version {v} is not supported (this build reads {VERSION} to {VERSION_3})")),
+        Some(v @ (VERSION | VERSION_2 | VERSION_3 | VERSION_4)) => v,
+        Some(v) => return Err(format!("fixture library version {v} is not supported (this build reads {VERSION} to {VERSION_4})")),
         None => return Err("not a fixture library: no \"version\"".into()),
     };
     // #8342: absent, null or "mm" is mm; any other value, text or not, refuses by name.
@@ -373,6 +379,7 @@ pub fn read_library(text: &str) -> Result<Library, String> {
             out.unread.push(Unread { name, why, row: row.clone(), from: version });
         }
     }
+    parallels::read(&mut out, o.get("parallels"), version)?;
     Ok(out)
 }
 

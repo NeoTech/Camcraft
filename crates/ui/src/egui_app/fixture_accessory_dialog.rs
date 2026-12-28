@@ -12,7 +12,7 @@ use egui::{RichText, Ui};
 use camcraft_app::accessory::{self, Accessory};
 use camcraft_app::units::Unit;
 
-use crate::state::{AccessoryDraft, CommandKind};
+use crate::state::{AccessoryDraft, BarsFrom, CommandKind};
 
 use super::fields::{num_plain_row, num_row};
 use super::layout::{name_by_row, prop_row};
@@ -21,6 +21,9 @@ use super::layout::{name_by_row, prop_row};
 /// draft's yaw is not a finite angle (#6884) - the dialog shows the words
 /// and stays open rather than placing an unrotated accessory.
 pub(crate) fn place_command(d: &AccessoryDraft) -> Result<CommandKind, String> {
+    if let Some(lay) = d.lay() {
+        return Ok(CommandKind::Holding(lay));
+    }
     Ok(CommandKind::InsertAccessory {
         setup: (!d.setup.is_empty()).then(|| d.setup.clone()),
         params: d.params.clone(),
@@ -90,7 +93,8 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
 /// `kinds` is the list the kind buttons offer - `accessory::KINDS` in the
 /// app - a parameter so the caller's refusal branch has one honest test
 /// (the shape `open_accessory_dialog_on` uses for the opener's).
-pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str]) -> Option<String> {
+/// `set` and `fit`: the user's own pairs, and what the vise of the draft takes.
+pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str], set: &mut super::parallels::Set, fit: Option<&super::parallels::Shown>) -> Option<String> {
     let mut refused = None;
     ui.label(RichText::new("Generic workholding built from these figures; edit them to match yours.").small());
     ui.add_space(4.0);
@@ -120,7 +124,7 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
                     }
                 }
             });
-            prop_row(ui, "Stock top over the jaws", |ui| num_row(ui, u, &mut d.above));
+            super::parallels::dialog_rows(ui, u, d, set, fit);
         }
     }
     let chuck = accessory::chuck::is_chuck(&d.params);
@@ -135,8 +139,10 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
         }
     }
     let on_stock = d.fits_stock();
-    let fitted = if fitting { Some("height") } else { on_stock.then(|| accessory::chuck::fitted_dim(&d.params)).flatten() };
-    dims_grid(ui, u, "accessory-dims", &mut d.params, fitted);
+    let fitted = if fitting { (d.bars == BarsFrom::Fit).then_some("height") } else { on_stock.then(|| accessory::chuck::fitted_dim(&d.params)).flatten() };
+    if !(fitting && d.bars == BarsFrom::Floor) {
+        dims_grid(ui, u, "accessory-dims", &mut d.params, fitted);
+    }
     if fitting {
         ui.label(RichText::new(FIT_SINKS_HINT).small());
     } else if on_stock {

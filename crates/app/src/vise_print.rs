@@ -48,7 +48,14 @@ pub enum Fit {
         placed: Option<Stood>,
     },
     /// Parallels that a step made for the vise with this number, and how they stood.
-    Steel { made_for: u64, stood: Vec<f64> },
+    /// `chosen`: they are bars that the user has, so their height is the given number, and
+    /// not the height of the stock over the jaws.
+    Steel {
+        made_for: u64,
+        stood: Vec<f64>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        chosen: bool,
+    },
 }
 
 /// A vise on the stock, in numbers.
@@ -122,11 +129,17 @@ fn number_of(world: &World, name: &str) -> u64 {
 #[must_use]
 pub fn owns(world: &World, vise: &str, steel: &str) -> bool {
     let Some(Fit::Vise { id, .. }) = mark_of(world, vise) else { return false };
-    let Some(Fit::Steel { made_for, stood }) = mark_of(world, steel) else { return false };
+    let Some(Fit::Steel { made_for, stood, .. }) = mark_of(world, steel) else { return false };
     let now = model::find_by_name(world, steel).and_then(|e| numbers(world, &e));
     // Two vises with one number are not of our making: nobody knows whose the steel is.
     let alone = || marks(world).iter().filter(|(_, f)| matches!(f, Fit::Vise { id: other, .. } if *other == id)).count() == 1;
     made_for == id && now.is_some_and(|now| same(&stood, &now)) && alone()
+}
+
+/// Are the parallels `steel` bars that the user chose by their size?
+#[must_use]
+pub fn chosen(world: &World, steel: &str) -> bool {
+    matches!(mark_of(world, steel), Some(Fit::Steel { chosen: true, .. }))
 }
 
 /// Is `to` another place than `from`, by more than the rounding of a sum?
@@ -174,7 +187,17 @@ impl Marks {
     /// `world` for vise `vise`.
     pub(crate) fn of_steel(world: &World, vise: &str, steel: &str) -> Self {
         let Some(stood) = model::find_by_name(world, steel).and_then(|e| numbers(world, &e)) else { return Self::default() };
-        Self(vec![(steel.to_owned(), mark_of(world, steel), Some(Fit::Steel { made_for: number_of(world, vise), stood }))])
+        Self(vec![(steel.to_owned(), mark_of(world, steel), Some(Fit::Steel { made_for: number_of(world, vise), stood, chosen: chosen(world, steel) }))])
+    }
+
+    /// The user stated the bars by their size, or (`false`) a height over the jaws.
+    pub(crate) fn choose(mut self, yes: bool) -> Self {
+        for (_, _, now) in &mut self.0 {
+            if let Some(Fit::Steel { chosen, .. }) = now {
+                *chosen = yes;
+            }
+        }
+        self
     }
 
     pub(crate) fn and(mut self, more: Self) -> Self {

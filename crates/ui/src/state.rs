@@ -179,7 +179,7 @@ use locate_ui::with_warning;
 mod fixture_library;
 pub use fixture_library::{FixtureLibDialog, InsertFixtureDraft, LibraryRow, SaveFixtureDraft};
 #[path = "state_vise.rs"]
-mod vise_ui;
+mod vise_ui; #[path = "state_raise.rs"] mod raise;
 pub use vise_ui::{HoldingCmd, HoldingEdit, HoldingField, HoldingUi, ViseDraft};
 #[path = "state_plate.rs"]
 mod plate_ui;
@@ -189,7 +189,7 @@ mod modvise_ui;
 pub use modvise_ui::ModViseDraft;
 #[path = "state_accessory.rs"]
 mod accessory_ui;
-pub use accessory_ui::{AccessoryDraft, AccessorySizeDraft};
+pub use accessory_ui::{AccessoryDraft, AccessorySizeDraft, BarsFrom};
 #[path = "state_fixture_profile.rs"]
 mod fixture_profile_ui;
 #[path = "state_sketch.rs"]

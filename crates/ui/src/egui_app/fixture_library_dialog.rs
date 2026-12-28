@@ -101,7 +101,12 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
     let u = state.units();
     let browser_why = state.in_browser(crate::browser_files::NEEDS_PICKER);
     let path = state.fixture_library_path().map(|p| p.display().to_string()).unwrap_or_else(|e| e);
+    if state.workholding.parallels.window(ctx) {
+        return;
+    }
     state.read_vise_fit();
+    let fit = super::parallels::dialog_room(state);
+    let set = &mut state.workholding.parallels;
     let Some(dialog) = state.fixture_lib.as_mut() else {
         return;
     };
@@ -145,7 +150,7 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
                 }
             }
             FixtureLibDialog::Accessory(d) => {
-                refused = super::fixture_accessory_dialog::body(ui, u, d, kinds);
+                refused = super::fixture_accessory_dialog::body(ui, u, d, kinds, set, fit.as_deref());
             }
             FixtureLibDialog::Profile(d) => {
                 if let Some(ProfileDialogAct::LoadDxf) = super::fixture_profile_dialog::body(ui, u, d, browser_why) {

@@ -14,7 +14,7 @@
 use egui::{Rect, Ui};
 
 use camcraft_app::accessory::Accessory;
-use camcraft_app::commands::vise_raise::RaiseInVise;
+use camcraft_app::commands::vise_raise::{RaiseInVise, Under};
 use camcraft_app::seat_check::facts::{On, Stock, ViseFact};
 use camcraft_app::units;
 use camcraft_app::vise::ViseParams;
@@ -84,6 +84,7 @@ fn numbers(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, setup: Op
         // The stock lies on the step of the jaws: no pair goes under it.
         prop_row(ui, ABOVE, |ui| ui.label(len(above)));
     } else {
+        super::parallels::rows(ui, state, name, setup);
         field(ui, state, name, setup, ABOVE, HoldingField::Above, above);
         table_note(ui, state, name, p, setup, above);
     }
@@ -91,6 +92,7 @@ fn numbers(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, setup: Op
         if let Some(fact) = fact.as_ref() {
             unsaid(ui, state, fact);
         }
+        super::parallels::after(ui, state, name, setup);
         return;
     };
     let words = match &seat.on {
@@ -101,6 +103,7 @@ fn numbers(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, setup: Op
         On::Hangs => "Nothing under the stock: it hangs in the jaws by your word.".to_owned(),
     };
     note(ui, words);
+    super::parallels::after(ui, state, name, setup);
 }
 
 /// At the height field: the vise ends below the machine table, or a height that is typed
@@ -191,7 +194,7 @@ fn one_pair(state: &State, names: &[String]) -> bool {
 }
 
 /// One number of the vise: it shows the document, or the number of a drag.
-fn field(ui: &mut Ui, state: &mut State, vise: &str, setup: Option<&str>, label: &str, what: HoldingField, live: f64) {
+pub(super) fn field(ui: &mut Ui, state: &mut State, vise: &str, setup: Option<&str>, label: &str, what: HoldingField, live: f64) {
     let mine = |e: &&HoldingEdit| e.vise == vise && e.field == what;
     let shown = state.holding.edit.as_ref().filter(mine).map_or(live, |e| e.value);
     let mut v = shown;
@@ -212,7 +215,18 @@ pub(super) fn settle(ui: &Ui, state: &mut State, page: Rect) {
     }
     let Some(e) = state.holding.edit.take() else { return };
     let command = match e.field {
-        HoldingField::Above => CommandKind::Holding(HoldingCmd::Raise { setup: e.setup, vise: e.vise, above: e.value }),
+        HoldingField::Above => {
+            state.holding.other = None;
+            // A pair of the user's own list that gives this height is what they have.
+            CommandKind::Holding(match super::parallels::matching(state, &e.vise, e.setup.as_deref(), e.value) {
+                Some(pair) => HoldingCmd::Lay { setup: e.setup, vise: e.vise, under: Under::Pair(pair) },
+                None => HoldingCmd::Raise { setup: e.setup, vise: e.vise, above: e.value },
+            })
+        }
+        what @ (HoldingField::BarHeight | HoldingField::BarThickness | HoldingField::BarLength) => {
+            let Some(under) = super::parallels::sized(state, &e.vise, e.setup.as_deref(), what, e.value) else { return };
+            CommandKind::Holding(HoldingCmd::Lay { setup: e.setup, vise: e.vise, under })
+        }
         HoldingField::Opening => {
             let of = |s: &State| camcraft_app::model::find_by_name(&s.world, &e.vise).and_then(|v| camcraft_app::fixture::def_of(&s.world, &v))?.vise;
             let Some(p) = of(state) else { return };

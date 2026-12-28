@@ -13,7 +13,8 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::accessory::{self, Accessory};
+use crate::accessory::{self, Accessory, Rise};
+use super::parallels_in_vise::fit_under_stock;
 use super::rehearsal::after;
 use crate::commands::{Command, CommandError, InsertFixture, MoveFixture, SetVise, UpdateModel};
 use crate::fixture;
@@ -22,7 +23,7 @@ use crate::geometry::{IDENTITY_Q, Mesh, Point3};
 use crate::model;
 use crate::schema::{FixtureDef, Location};
 use crate::vise_print::{Fit, Marks};
-use crate::{held_stock, vise_grip};
+use crate::held_stock;
 
 /// Where a new accessory goes.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,6 +34,9 @@ pub enum AccessoryPlacement {
     /// `vise`, so the stock's top stands `above` mm over the jaws - the
     /// parallels' height is set to fit and the vise drops to suit.
     UnderStockInVise { vise: String, above: f64 },
+    /// Parallels only: bars that the user has, as high as their figures say, under the
+    /// stock inside built-in vise `vise`. How far the stock stands over the jaws follows.
+    PairInVise { vise: String },
     /// Lathe chucks only (#1442): closed on the setup's round stock,
     /// standing on its axis - the grip (or collet bore) set to the
     /// stock's diameter, the face at its underside (a collet chuck's
@@ -73,12 +77,14 @@ impl InsertAccessory {
         placement: AccessoryPlacement,
     ) -> Result<Self, CommandError> {
         let fitted = match &placement {
-            AccessoryPlacement::UnderStockInVise { vise, .. } => Some((vise.clone(), Fit::stands(world, vise))),
+            AccessoryPlacement::UnderStockInVise { vise, .. } | AccessoryPlacement::PairInVise { vise } => Some((vise.clone(), Fit::stands(world, vise))),
             _ => None,
         };
+        let bars = matches!(placement, AccessoryPlacement::PairInVise { .. });
         let (params, pick, lift) = match placement {
             AccessoryPlacement::At(loc) => (params.clone(), loc, None),
-            AccessoryPlacement::UnderStockInVise { vise, above } => fit_under_stock(world, params, setup, &vise, above)?,
+            AccessoryPlacement::UnderStockInVise { vise, above } => fit_under_stock(world, params, setup, &vise, Rise::Above(above))?,
+            AccessoryPlacement::PairInVise { vise } => fit_under_stock(world, params, setup, &vise, Rise::Bars(height_of(params)))?,
             AccessoryPlacement::OnStock => fit_on_stock(world, params, setup)?,
         };
         let facets = params.mesh().map_err(CommandError::Invalid)?;
@@ -95,7 +101,7 @@ impl InsertAccessory {
         let mut new = Self { inner, lift, marks: Marks::default() };
         if let Some((vise, whole)) = fitted {
             let then = after(world, &new);
-            new.marks = Marks::of_steel(&then, &vise, new.name()).and(Marks::of_vise(&then, &vise, whole));
+            new.marks = Marks::of_steel(&then, &vise, new.name()).choose(bars).and(Marks::of_vise(&then, &vise, whole));
         }
         Ok(new)
     }
@@ -119,48 +125,9 @@ impl InsertAccessory {
     }
 }
 
-/// The parallels, their pose and the vise's drop for an under-stock fit.
-pub(super) fn fit_under_stock(
-    world: &World,
-    params: &Accessory,
-    setup: Option<&str>,
-    vise: &str,
-    above: f64,
-) -> Result<(Accessory, Location, Option<Lift>), CommandError> {
-    let Accessory::Parallels { thickness, length, .. } = *params else {
-        return Err(CommandError::Invalid(format!(
-            "only parallels fit under the stock in a vise, not a {}",
-            params.label().to_lowercase()
-        )));
-    };
-    let entity = model::find_by_name(world, vise).ok_or_else(|| CommandError::NotFound(vise.to_owned()))?;
-    let vp = fixture::def_of(world, &entity)
-        .and_then(|d| d.vise)
-        .ok_or_else(|| CommandError::Invalid(format!("'{vise}' is not a built-in vise")))?;
-    // A grip jaw's frame z = 0 is its ledge, not the floor: a fit from
-    // the floor would stand the stock clear of the jaws (#1274 review).
-    if vp.seat_height() > 0.0 {
-        return Err(CommandError::Invalid(format!(
-            "'{vise}' is a grip-jaw vise: it seats the stock on its steps, parallels do not go under it"
-        )));
-    }
-    let pose = model::transform_of(world, &entity).unwrap_or_default();
-    let named = |e: String| CommandError::Invalid(format!("parallels in '{vise}': {e}"));
-    let was = vp.clone();
-    let (stock, vp, pose) = match held_stock::held(world, setup).map_err(named)? {
-        // #8305: the jaws close on what they hold once the pair lifts the part.
-        Some(h) => vise_grip::on_parallels(&h, &vp, &pose, vise_grip::Rails { thickness, length, along: 0.0 }, above).map_err(named)?,
-        None => {
-            let own = model::stock_world_aabb_for(world, setup)
-                .ok_or_else(|| CommandError::Needs(crate::vise_fit::no_stock_message(setup, "the parallels under")))?;
-            (own, vp, pose)
-        }
-    };
-    let fit = accessory::fit_parallels(&pose, &vp, &stock, thickness, above).map_err(named)?;
-    let fitted = Accessory::Parallels { height: fit.height, thickness, length, spacing: fit.spacing };
-    let jaws = if vp == was { None } else { Some(SetVise::new(world, vise, vp)?) };
-    let lift = Lift { jaws, drop: MoveFixture::locating(world, vise, fit.vise)? };
-    Ok((fitted, fit.parallels, Some(lift)))
+/// The height of parallels; no height for another accessory, which the fit refuses.
+fn height_of(params: &Accessory) -> f64 {
+    if let Accessory::Parallels { height, .. } = params { *height } else { f64::NAN }
 }
 
 /// A lathe chuck closed on the setup's round stock, and its pose.

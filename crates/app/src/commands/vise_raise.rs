@@ -1,5 +1,6 @@
-//! The stock raised in a vise: its top stands a typed height over the jaws. A pair
-//! of parallels goes under it, or the pair that is there gets the new height, and
+//! The stock raised in a vise: its top stands a typed height over the jaws, or it lies on
+//! the bars that the user chose ([`Under`]). A pair
+//! of parallels goes under it, or takes the place of the pair that is there, and
 //! the vise goes down to suit. One undo step.
 //!
 //! - **The stock stays where it is.** The part, its work zero and its operations do
@@ -20,17 +21,34 @@
 
 use flecs_ecs::prelude::World;
 
-use super::accessory::fit_under_stock;
+use super::parallels_in_vise::fit_under_stock;
 use super::rehearsal::{Placed, Rehearsal, placed_in};
 use super::vise_refit::own_steel;
-use crate::accessory::Accessory;
+use crate::accessory::{Accessory, Rise};
 use crate::commands::{AccessoryPlacement, BatchCommand, Command, CommandError, DeleteEntity, InsertAccessory, MoveFixture, SetAccessory};
+use crate::fixture_library::ParallelSize;
 use crate::held_stock::{self, Plan, TOL};
 use crate::seat_check::facts::{On, ViseFact, vise_facts};
+use crate::vise_print::Marks;
+
+/// What the user asks for under the stock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Under {
+    /// Its top stands this far over the jaws, mm: the height of the bars follows.
+    Above(f64),
+    /// The same with bars of this thickness and length.
+    Fit(ParallelSize, f64),
+    /// These bars, which the user has: how far it stands over the jaws follows.
+    Pair(ParallelSize),
+    /// Nothing: it lies on the vise floor.
+    Floor,
+}
 
 /// See the module.
 pub struct RaiseInVise {
     batch: BatchCommand,
+    above: Option<f64>,
+    pair: Option<String>,
     height: Option<f64>,
     now: Option<On>,
     was: Option<On>,
@@ -40,6 +58,11 @@ pub struct RaiseInVise {
 impl RaiseInVise {
     /// Stand the top of the stock of `setup` `above` mm over the jaws of `vise`.
     pub fn new(world: &World, setup: Option<&str>, vise: &str, above: f64) -> Result<Self, CommandError> {
+        Self::on(world, setup, vise, Under::Above(above))
+    }
+
+    /// The stock of `setup` in `vise` lies on what `under` says.
+    pub fn on(world: &World, setup: Option<&str>, vise: &str, under: Under) -> Result<Self, CommandError> {
         let placed = placed_in(world, setup);
         let v = placed.iter().find(|p| p.name == vise).ok_or_else(|| CommandError::NotFound(vise.to_owned()))?;
         let refused = |why: &str| CommandError::Invalid(format!("'{vise}': {why}"));
@@ -59,19 +82,35 @@ impl RaiseInVise {
         for o in std::iter::once(v).chain(pair) {
             r.keeps_its_shape(&o.name)?;
         }
+        let mut bars = pair.map(|p| p.name.clone());
         let (label, height) = match pair {
             None => {
-                let params = Accessory::default_of("parallels").ok_or_else(|| refused("no parallels are known"))?;
-                let to = AccessoryPlacement::UnderStockInVise { vise: vise.to_owned(), above };
+                let vise = vise.to_owned();
+                let (params, to) = match under {
+                    Under::Above(above) => {
+                        let params = Accessory::default_of("parallels").ok_or_else(|| refused("no parallels are known"))?;
+                        (params, AccessoryPlacement::UnderStockInVise { vise, above })
+                    }
+                    Under::Fit(size, above) => (size.accessory(), AccessoryPlacement::UnderStockInVise { vise, above }),
+                    Under::Pair(size) => (size.accessory(), AccessoryPlacement::PairInVise { vise }),
+                    Under::Floor => return Err(refused("no parallels stand in it")),
+                };
                 let insert = InsertAccessory::new(world, &params, setup, to)?;
                 let height = height_of(insert.params());
+                bars = Some(insert.name().to_owned());
                 r.run(insert);
                 ("raise the stock on parallels", height)
             }
             Some(pair) => {
                 // On the floor of the vise again: the pair goes.
                 let stock = held_stock::box_to_hold(world, setup, "the vise to").map_err(|e| refused(e.message()))?;
-                if p.seat_height() == 0.0 && (above - (stock.max.z - stock.min.z - p.jaw_height)).abs() <= TOL {
+                let floor = stock.max.z - stock.min.z - p.jaw_height;
+                let down = match under {
+                    Under::Above(above) | Under::Fit(_, above) => (above - floor).abs() <= TOL,
+                    Under::Pair(_) => false,
+                    Under::Floor => true,
+                };
+                if p.seat_height() == 0.0 && down {
                     let mut at = v.at;
                     at.pos.z = stock.min.z;
                     // It keeps the count of its mesh, so that an undo gives the very same one back.
@@ -79,8 +118,14 @@ impl RaiseInVise {
                     r.run(MoveFixture::locating(r.world(), vise, at)?);
                     ("put the stock on the vise floor", None)
                 } else {
-                    let params = pair.def.accessory.as_ref().ok_or_else(|| refused("no parallels stand in it"))?;
-                    let (fitted, at, lift) = fit_under_stock(world, params, setup, vise, above)?;
+                    let there = pair.def.accessory.clone().ok_or_else(|| refused("no parallels stand in it"))?;
+                    let (params, rise) = match under {
+                        Under::Above(above) => (there, Rise::Above(above)),
+                        Under::Fit(size, above) => (size.accessory(), Rise::Above(above)),
+                        Under::Pair(size) => (size.accessory(), Rise::Bars(size.height)),
+                        Under::Floor => return Err(refused("the part lies on the step of its jaws")),
+                    };
+                    let (fitted, at, lift) = fit_under_stock(world, &params, setup, vise, rise)?;
                     let height = height_of(Some(&fitted));
                     r.run(SetAccessory::new(world, &pair.name, fitted)?);
                     r.run(MoveFixture::locating(r.world(), &pair.name, at)?);
@@ -96,12 +141,31 @@ impl RaiseInVise {
         };
         let vises = [vise.to_owned()];
         r.settle(&vises);
+        if let Some(pair) = pair.filter(|_| height.is_some()) {
+            // The bars that stand there now are the ones the user chose, or no longer.
+            let mark = Marks::of_steel(r.world(), vise, &pair.name).choose(matches!(under, Under::Pair(_)));
+            r.run(mark);
+        }
         if let Some((_, why)) = r.wrong(&vises) {
             return Err(CommandError::Invalid(format!("the stock would not stand right in '{vise}': {why}")));
         }
-        let now = vise_facts(r.world(), setup).iter().find(|f| f.vise == vise).and_then(lies);
+        let facts = vise_facts(r.world(), setup);
+        let fact = facts.iter().find(|f| f.vise == vise);
+        let (now, above) = (fact.and_then(lies), fact.and_then(|f| f.above));
         let moved = r.moved();
-        Ok(Self { batch: BatchCommand::new(label, r.into_steps()), height, now, was, moved })
+        Ok(Self { batch: BatchCommand::new(label, r.into_steps()), above, pair: bars.filter(|_| height.is_some()), height, now, was, moved })
+    }
+
+    /// How far the top of the stock then stands over the jaws.
+    #[must_use]
+    pub fn above(&self) -> Option<f64> {
+        self.above
+    }
+
+    /// The parallels that the stock then lies on.
+    #[must_use]
+    pub fn pair(&self) -> Option<&str> {
+        self.pair.as_deref()
     }
 
     /// How high the parallels in the vise then are; `None` without a pair.

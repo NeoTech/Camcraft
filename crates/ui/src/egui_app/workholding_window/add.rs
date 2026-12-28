@@ -79,6 +79,10 @@ pub(crate) fn command(state: &mut State, setup: &str, e: &Entry) -> Option<Comma
             state.fixture_lib = open;
             let FixtureLibDialog::Accessory(mut d) = draft? else { return None };
             d.params = params.clone();
+            // The entry is a real pair: it keeps its height in the vise.
+            if matches!(params, camcraft_app::accessory::Accessory::Parallels { .. }) && d.in_vise.is_some() {
+                d.bars = crate::state::BarsFrom::Chosen;
+            }
             match super::super::fixture_accessory_dialog::place_command(&d) {
                 Ok(c) => Some(c),
                 Err(why) => {

@@ -222,7 +222,7 @@ mod setup_plane_pick;
 mod setup_axis_pick;
 mod setup_commit; mod setup_home; mod setup_home_fit;
 #[cfg(test)] mod fixture_menu_util; // the menu of an item
-pub(crate) mod vise_card; mod vise_facts; pub(crate) use vise_facts::ViseFacts; mod setup_orient_pick;
+pub(crate) mod vise_card; mod vise_facts; pub(crate) mod parallels; pub(crate) use vise_facts::ViseFacts; mod setup_orient_pick;
 // #555: the Setups page's lay-on-three-points row.
 mod setup_points_pick;
 // #701: the Setups page's set-WCS-from-features role row.
