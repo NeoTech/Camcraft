@@ -225,7 +225,7 @@ fn lay_bars(env: &mut Env, setup: Option<String>, vise: &str, params: &Accessory
     let size = ParallelSize { height, thickness, length: Some(length) };
     let cmd = RaiseInVise::on(env.session.world(), setup.as_deref(), vise, Under::Pair(size)).map_err(cmd_err)?;
     let gives = cmd.above();
-    if let Some((asked, gives)) = above.zip(gives).filter(|(a, g)| !((a - g).abs() <= 1e-6)) {
+    if let Some((asked, gives)) = above.zip(gives).filter(|(a, g)| (a - g).abs() > 1e-6) {
         return Err(format!("a height of {height} mm and above {asked} mm disagree: these bars give {gives:.3} mm over the jaws"));
     }
     let (name, moved) = (cmd.pair().map(str::to_owned), cmd.moved().to_vec());
@@ -348,7 +348,7 @@ fn s_add() -> Value {
             "under_stock_in_vise": { "type": "string", "description": "Parallels only: a built-in vise's fixture name; fit the parallels under the stock in it (ignores position/rotation)." },
             "fit_to_stock": { "type": "boolean", "description": "Lathe chucks only: close the chuck on the setup's round stock (ignores position/rotation and the grip or collet bore)." },
             "above": { "type": "number", "description": "With under_stock_in_vise: how far the stock's top stands over the jaws, mm (default 6.35 when no height is stated)." },
-            "height": { "type": "number", "exclusiveMinimum": 0, "description": "Parallels only: the height of real bars, mm." },
+            "height": { "type": "number", "description": "Parallels only: the height of real bars, mm (more than zero)." },
             "steps": { "type": "integer", "minimum": 1, "description": "step_block: the step count." },
             "grip": { "type": "string", "enum": accessory::chuck::Grip::KEYS, "description": "three_jaw_chuck, four_jaw_chuck: outside (default; the jaws close on the work) or inside (they open into the work's bore; grip_diameter is that bore)." },
             "dimensions": dims_schema()

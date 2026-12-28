@@ -155,7 +155,6 @@ fn lathe_chucks_are_placed_fitted_to_the_stock_and_undone_over_mcp() {
 #[test]
 fn parallels_of_a_stated_height_go_under_the_stock_over_mcp() {
     let mut c = Client::new();
-    c.ok("create_setup", json!({ "name": "Setup1" }));
     c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 30.0 } }));
     let vise = c.ok("add_builtin_vise", json!({ "size": "125 mm", "fit_to_stock": true }))["fixture"].as_str().expect("named").to_owned();
     let on = |more: Value| {
