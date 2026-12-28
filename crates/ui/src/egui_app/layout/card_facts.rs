@@ -19,7 +19,8 @@ pub fn beside(ui: &mut Ui, field: &egui::Response, own: &str, text: &str, help: 
         super::hint(ui, text);
         return;
     }
-    let room = Rect::from_min_max(egui::pos2(at.left() + 12.0, at.top()), egui::pos2(at.right() - 6.0, at.bottom()));
+    let mark = crate::egui_app::fields::numeric::drag::make_room(ui, at, small_width(ui, text) + 6.0);
+    let room = Rect::from_min_max(egui::pos2(at.left() + 12.0, at.top()), egui::pos2(at.right() - 6.0 - mark, at.bottom()));
     let mut child = ui.new_child(UiBuilder::new().max_rect(room).layout(Layout::right_to_left(Align::Center)));
     // Hover only: a click there is one in the field.
     child.add(Label::new(RichText::new(text).size(t.font_small).color(t.form_dim)).selectable(false).sense(Sense::hover())).on_hover_text(help);
@@ -28,7 +29,8 @@ pub fn beside(ui: &mut Ui, field: &egui::Response, own: &str, text: &str, help: 
 /// [`beside`] for a short form of the line `whole`, which a screen reader reads.
 pub fn beside_short(ui: &mut Ui, field: &egui::Response, text: &str, whole: &str) {
     let t = solidcraft_theme::Tokens::get();
-    let room = Rect::from_min_max(field.rect.min, egui::pos2(field.rect.right() - 6.0, field.rect.bottom()));
+    let mark = crate::egui_app::fields::numeric::drag::make_room(ui, field.rect, small_width(ui, text) + 6.0);
+    let room = Rect::from_min_max(field.rect.min, egui::pos2(field.rect.right() - 6.0 - mark, field.rect.bottom()));
     let mut child = ui.new_child(UiBuilder::new().max_rect(room).layout(Layout::right_to_left(Align::Center)));
     let r = child.add(Label::new(RichText::new(text).size(t.font_small).color(t.form_dim)).selectable(false).sense(Sense::hover()));
     reads_as(&r.on_hover_text(whole), whole);
@@ -40,6 +42,12 @@ pub(crate) fn reads_as(r: &egui::Response, whole: &str) {
         b.set_label(whole);
         b.set_value(whole);
     });
+}
+
+/// The width of the quiet word `text`.
+fn small_width(ui: &Ui, text: &str) -> f32 {
+    let t = solidcraft_theme::Tokens::get();
+    ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::proportional(t.font_small), t.form_dim).size().x
 }
 
 /// Whether `text` has its room in `field` after the text `own` of the field.

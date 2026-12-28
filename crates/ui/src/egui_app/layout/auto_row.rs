@@ -122,7 +122,8 @@ fn typed_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str, edit: impl F
         egui::Rect::from_min_max(egui::pos2(from, row.top()), row.max)
     });
     super::typed_dot(ui, field, &format!("typed: {toggle} at the right of the field gives the automatic value back"));
-    let room = egui::Rect::from_min_max(egui::pos2(field.center().x, field.top()), egui::pos2(field.right() - 4.0, field.bottom()));
+    let mark = crate::egui_app::fields::numeric::drag::make_room(ui, field, super::card::words_width(ui, toggle) + 4.0);
+    let room = egui::Rect::from_min_max(egui::pos2(field.center().x, field.top()), egui::pos2(field.right() - 4.0 - mark, field.bottom()));
     let mut end = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(egui::Layout::right_to_left(egui::Align::Center)));
     let t = solidcraft_theme::Tokens::get();
     let words = RichText::new(toggle).size(t.font_small).color(t.form_dim).underline();

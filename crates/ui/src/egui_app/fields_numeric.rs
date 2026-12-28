@@ -10,6 +10,9 @@ use egui::output::OutputEvent;
 use egui::style::NumberFormatter;
 use egui::{Id, Key, Layout, Response, Role, Ui, Vec2};
 
+#[path = "fields_drag.rs"]
+pub(in crate::egui_app) mod drag;
+
 /// How a seam number field draws.
 #[derive(Clone, Copy)]
 pub(in crate::egui_app) struct Field<'s> {
@@ -286,14 +289,28 @@ fn draw<T: Numeric>(ui: &mut Ui, draft: &mut T, range: RangeInclusive<T>, field:
         // The kit's preserving field: its draw does not clamp a stored value.
         crate::egui_app::layout::kit_number_field_preserving(ui, draft, range, field.speed, field.suffix)
     };
-    match (field.size, styled) {
+    let r = match (field.size, styled) {
         (Some(size), _) => {
             let layout = crate::egui_app::layout::number_layout(ui, Layout::centered_and_justified(ui.layout().main_dir()));
             ui.allocate_ui_with_layout(size, layout, place).inner
         }
         (None, true) => ui.scope(place).inner,
         (None, false) => place(ui),
-    }
+    };
+    drag::show(ui, &r, &shown_text(draft.to_f64(), &field), field.suffix, field.speed);
+    r
+}
+
+/// The text of `field` for `n` with its unit, for the room that it takes; egui's own
+/// number text is never longer than this.
+fn shown_text(n: f64, field: &Field<'_>) -> String {
+    let text = match (field.decimals, field.max_decimals, field.at_least) {
+        (Some(prec), _, _) => format!("{n:.prec$}"),
+        (None, Some(max), _) => egui::emath::format_with_decimals_in_range(n, max.min(1)..=max),
+        (None, None, Some(least)) => at_least(n, least),
+        (None, None, None) => egui::emath::format_with_decimals_in_range(n, 1..=4),
+    };
+    format!("{text}{}", field.suffix)
 }
 
 /// `n` with `least` decimals, or with as many up to six as it needs to be
