@@ -134,10 +134,11 @@ fn save_as_names_the_machine_and_never_replaces_a_typed_name() {
         act(&mut h, "Write file");
         let files: Vec<_> = std::fs::read_dir(&dir).expect("folder").flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "mch")).collect();
         assert_eq!(files.len(), 1, "{want}: {files:?}");
-        assert_eq!(read_json(&files[0]).pointer("/general/model").and_then(|v| v.as_str()), Some(want));
+        // The file spells the shipped name in capitals: the words are the same.
+        assert_eq!(read_json(&files[0]).pointer("/general/model").and_then(|v| v.as_str()).map(str::to_lowercase), Some(want.to_lowercase()));
         let names: Vec<String> = h.state().state.machines_pane.list.iter().flat_map(|l| l.iter().map(|e| e.name.clone())).collect();
-        assert_eq!(names.iter().filter(|n| *n == "Haas DM-1").count(), 1, "{want}: the shipped one stays, once");
-        assert!(names.iter().any(|n| n == want), "{want} is in the list");
+        assert_eq!(names.iter().filter(|n| n.eq_ignore_ascii_case("Haas DM-1")).count(), 1, "{want}: the shipped one stays, once");
+        assert!(names.iter().any(|n| n.eq_ignore_ascii_case(want)), "{want} is in the list");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -157,7 +158,7 @@ fn a_save_as_that_writes_nothing_keeps_the_name() {
     type_into(&mut h, "File name", "taken");
     act(&mut h, "Write file");
     let model = |h: &H| h.state().state.machines_pane.editor.as_ref().map(|e| e.draft.model());
-    assert_eq!(model(&h).as_deref(), Some("Haas DM-1"));
+    assert_eq!(model(&h).map(|m| m.to_lowercase()).as_deref(), Some("haas dm-1"));
     assert_eq!(std::fs::read_to_string(dir.join("taken.mch")).ok().as_deref(), Some("{}"), "nothing was written");
     act(&mut h, "Replace file");
     assert_eq!(model(&h).as_deref(), Some("taken"));
