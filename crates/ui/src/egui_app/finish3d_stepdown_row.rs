@@ -16,6 +16,7 @@ pub(super) fn stepdown_row(
     kind: OpType,
     pattern: camcraft_app::finishing3d::FinishPattern,
     stepdown: &mut Option<f64>,
+    tool: Option<&camcraft_app::tools::Tool>,
 ) {
     if pattern != camcraft_app::finishing3d::FinishPattern::Waterline {
         return;
@@ -23,4 +24,9 @@ pub(super) fn stepdown_row(
     // #6888: the app's own seed, not a page constant.
     auto_opt(ui, "Stepdown", "Auto", stepdown, "scallop law (ball-nose)", auto_seed(kind, AutoField::Stepdown, SeedInputs::new()), |ui, s| num(ui, u, s));
     hint(ui, STEPDOWN_HINT);
+    // Where the number comes from, while it still is the tool's.
+    let own = tool.and_then(camcraft_app::operation::tool_seed::finish_stepdown);
+    if stepdown.is_some() && *stepdown == own {
+        hint(ui, "from the tool: 5 % of its diameter");
+    }
 }

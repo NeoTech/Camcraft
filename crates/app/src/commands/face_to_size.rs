@@ -358,7 +358,7 @@ impl FaceToSize {
         if let Some(s) = &stock {
             s.invert(world);
         }
-        let op = op?;
+        let op = op?.stating(&["feed", "plunge_feed", "stepover", "stepdown"].map(str::to_owned));
         let stock_set = stock.is_some();
         let fixed = stock.iter().flat_map(|s| s.origin_follow().fixed().map(|w| crate::wcs_stock_anchor::posted_word(world, w)));
         let origins_fixed = fixed.collect();

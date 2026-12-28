@@ -21,13 +21,23 @@ use super::causes::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
 
 use crate::actions;
 use crate::egui_app::layout::{field_find, field_mark};
-use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
+use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS, SEC_PASSES};
 use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 
 /// One field that a refusal can name: the key the generator stores, the
 /// kind whose page draws it, and the section that holds the row. The key
 /// is the row's label on the page.
-const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO), ("Side", OpType::Contour, SEC_GEO)];
+const FIELDS: &[(&str, OpType, usize)] = &[
+    ("Side", OpType::Chamfer2D, SEC_GEO),
+    ("Side", OpType::Contour, SEC_GEO),
+    // A kind that waits for a pick lands on its Source row.
+    ("Source", OpType::Contour, SEC_GEO),
+    ("Source", OpType::Pocket, SEC_GEO),
+    ("Source", OpType::Adaptive2D, SEC_GEO),
+    ("Source", OpType::Offset2D, SEC_GEO),
+    ("Source", OpType::Slot, SEC_GEO),
+    ("Source", OpType::Circular, SEC_GEO),
+];
 
 /// The kinds whose generators name a height or the stepdown, and whose Heights
 /// section has its row. A new pair needs a row in `every_named_height_has_its_row`.
@@ -56,6 +66,8 @@ fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
         TOOL_FIELD => return kind.info().mounts_tool().then_some((TOOL_FIELD, SEC_GEO)),
         // A Rotary Offset has a clearance radius and a wire cut has none.
         CLEARANCE_FIELD if !matches!(kind, OpType::RotaryOffset | OpType::WireContour) => return Some((CLEARANCE_FIELD, SEC_HEIGHTS)),
+        // The Waterline's row stands under its pattern.
+        STEPDOWN_FIELD if kind == OpType::Finish3D => return Some((STEPDOWN_FIELD, SEC_PASSES)),
         STEPDOWN_FIELD if STEPDOWN_KINDS.contains(&kind) => return Some((STEPDOWN_FIELD, SEC_HEIGHTS)),
         _ => {}
     }

@@ -1,7 +1,7 @@
 //! Modifier-click toggle and Select-all for operation geometry picks (#6099):
 //! Cmd (macOS) / Ctrl (other systems) adds an unpicked face or vertex, or
 //! removes one already in the picked set, in one undo step. Removing the last
-//! item falls back to `SrcRef::Stock` (same as `edge_pick::toggle` and the
+//! item falls back to the kind's unpicked source (the stock, or a wait for picks; same as `edge_pick::toggle` and the
 //! Geometry chip's remove button). `select_all` selects every pickable face,
 //! edge run or vertex of the visible part bodies in one undo step so a user
 //! can select all and then remove one item.
@@ -42,11 +42,8 @@ pub(crate) fn toggle_feature_pick(state: &mut State, pick: GeoSel) {
         items.remove(idx);
         *state.status = format!("{what} removed from {name}");
         if items.is_empty() {
-            state.pending.push_back(CommandKind::EditOperationLinks {
-                name,
-                tool: None,
-                src: Some(SrcRef::Stock),
-            });
+            let src = camcraft_app::operation::unpicked_source(state.op_ui.params.kind());
+            state.pending.push_back(CommandKind::EditOperationLinks { name, tool: None, src: Some(src) });
         } else {
             state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
         }

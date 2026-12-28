@@ -23,11 +23,28 @@ pub struct LadderPicks {
     /// The equal-steps depth ladder (#2012, #2832): `false` (the default)
     /// is the remainder ladder every earlier file holds.
     pub equal_steps: bool,
+    /// Which way a Face's rows run (#7910, F4): `AlongX` (the default) is
+    /// every earlier file; a new Face states `Auto`. Every other kind
+    /// ignores it.
+    pub face_rows: crate::machining2d::FaceRows,
+    /// A Face made as a new one (#7910 walk): its rows are spaced evenly
+    /// over the band, the stepover only going down. `false` is every earlier
+    /// file, to the byte. Every other kind ignores it.
+    pub fitted: bool,
+}
+
+impl LadderPicks {
+    /// No pick, the remainder ladder, rows in the automatic direction and
+    /// spaced evenly: what a new Face starts from (#7910).
+    #[must_use]
+    pub fn auto_rows() -> Self {
+        Self { face_rows: crate::machining2d::FaceRows::Auto, fitted: true, ..Self::default() }
+    }
 }
 
 impl From<PathPicks> for LadderPicks {
     fn from(path: PathPicks) -> Self {
-        Self { path, equal_steps: false }
+        Self { path, ..Self::default() }
     }
 }
 

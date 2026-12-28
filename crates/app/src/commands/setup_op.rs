@@ -11,7 +11,8 @@ use crate::setup;
 /// position with `None`). The stamp is KEPT: resolved heights and the
 /// stock's identity re-digest on the next question, so the operation
 /// reads Ok when the placements match and Stale when they do not - the
-/// staleness law answering, not this command assuming.
+/// staleness law answering, not this command assuming. Under another material
+/// there its numbers go down (`commands::follow`): where one moves, the stamp drops.
 pub struct SetOperationSetup {
     name: String,
     prev: Operation,

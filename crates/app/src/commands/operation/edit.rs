@@ -7,7 +7,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{self, OpParams, SrcRef};
+use crate::operation::{self, OpParams, SrcRef, numbers};
 use crate::schema::Operation;
 
 pub(super) use super::spindle_gate::validate_spindle_rpm;
@@ -21,8 +21,8 @@ use super::gates::{
 /// path stays on screen, visibly marked as not matching its definition.
 pub struct EditOperationParams {
     name: String,
-    prev: Operation,
-    next: Operation,
+    pub(super) prev: Operation,
+    pub(super) next: Operation,
     review: crate::commands::turn_places::Review,
 }
 
@@ -50,7 +50,7 @@ impl EditOperationParams {
         world: &World, name: &str, params: OpParams,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
-        Self::edit(world, name, params, None, None, named_entry)
+        Self::edit(world, name, params, None, None, named_entry, &[])
     }
 
     /// Edit both parameters and the per-operation spindle speed override in one undo step (#5172).
@@ -59,7 +59,7 @@ impl EditOperationParams {
         spindle_rpm: Option<f64>,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
-        Self::edit(world, name, params, None, Some(spindle_rpm), named_entry)
+        Self::edit(world, name, params, None, Some(spindle_rpm), named_entry, &[])
     }
 
     /// The same edit carrying the area controls too (M11.5): one undo
@@ -70,12 +70,12 @@ impl EditOperationParams {
         params: OpParams,
         area: operation::AreaControls,
     ) -> Result<Self, CommandError> {
-        Self::edit(world, name, params, Some(area), None, false)
+        Self::edit(world, name, params, Some(area), None, false, &[])
     }
 
     /// Change only the per-operation spindle speed override (#5172): one
-    /// undo unit. Changing RPM shapes the post's S word and machine/power
-    /// checks without changing the cut geometry, so the stamp survives.
+    /// undo unit. A feed that nobody typed follows the speed. Where none
+    /// moves, the cut stays the same and the stamp survives.
     pub fn with_spindle_rpm(
         world: &World,
         name: &str,
@@ -85,7 +85,7 @@ impl EditOperationParams {
         if let Some(rpm) = spindle_rpm {
             validate_spindle_rpm(world, &prev.tool, &prev.params, rpm)?;
         }
-        let next = Operation { spindle_rpm, ..prev.clone() };
+        let next = numbers::after_edit(world, &prev, Operation { spindle_rpm, ..prev.clone() }, &[numbers::SPEED.to_owned()]);
         Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
     }
 
@@ -139,13 +139,15 @@ impl EditOperationParams {
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))
     }
 
+    /// `stated`: the numbers that the user gave (`numbers::after_edit`).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn edit(
         world: &World,
         name: &str,
         params: OpParams,
         area: Option<operation::AreaControls>,
         spindle_rpm: Option<Option<f64>>,
-        named_entry: bool,
+        named_entry: bool, stated: &[String],
     ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
@@ -278,13 +280,8 @@ impl EditOperationParams {
                 prev.spindle_rpm
             }
         };
-        let next = Operation {
-            params,
-            stamp: None,
-            area,
-            spindle_rpm,
-            ..prev.clone()
-        };
+        let origins = prev.origins.clone().edited(&prev.params, &params);
+        let next = numbers::after_edit(world, &prev, Operation { params, stamp: None, area, spindle_rpm, origins, ..prev.clone() }, stated);
         let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
         Ok(EditOperationParams { name: name.to_string(), prev, next, review })
     }
@@ -390,7 +387,8 @@ impl ChangeOperationKind {
             operation::AreaControls::default()
         };
         super::spindle_gate::kept_override_gate(world, &prev, &params)?;
-        let next = Operation { params, stamp: None, area, ..prev.clone() };
+        let origins = prev.origins.clone().retyped(&prev.params, &params);
+        let next = numbers::after_edit(world, &prev, Operation { params, stamp: None, area, origins, ..prev.clone() }, &[]);
         Ok(ChangeOperationKind { name: name.to_string(), prev, next })
     }
 }

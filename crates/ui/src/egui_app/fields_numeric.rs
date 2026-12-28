@@ -99,14 +99,19 @@ pub(in crate::egui_app) fn take_text_commit(ui: &Ui) -> bool {
 /// Whether a number that was typed goes in while `draw` draws its field, also
 /// when it is the number that stood there.
 pub(in crate::egui_app) fn typed_in(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> bool {
+    typed_while(ui, draw).0
+}
+
+/// [`typed_in`], with what `draw` gives.
+pub(in crate::egui_app) fn typed_while<R>(ui: &mut Ui, draw: impl FnOnce(&mut Ui) -> R) -> (bool, R) {
     let before = take_text_commit(ui);
-    draw(ui);
+    let out = draw(ui);
     let typed = take_text_commit(ui);
     if before || typed {
         // Other readers of the flag still find it.
         ui.data_mut(|d| d.insert_temp(text_commit_key(), true));
     }
-    typed
+    (typed, out)
 }
 
 /// Where a field keeps that its last text was no number.

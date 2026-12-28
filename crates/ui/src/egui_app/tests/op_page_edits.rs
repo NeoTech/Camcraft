@@ -222,7 +222,7 @@ fn an_agent_gets_the_number_that_the_page_shows() {
 fn an_agent_neither_skips_nor_drops_the_edits() {
     let mut h = passes();
     let path = temp("refused");
-    if let OpParams::Contour { stock_to_leave, stepdown, .. } = &mut h.state_mut().state.op_ui.params {
+    if let OpParams::Contour { stock_to_leave, stepdown, .. } = &mut *h.state_mut().state.op_ui.by_user() {
         *stock_to_leave = 0.7;
         *stepdown = -1.0;
     }

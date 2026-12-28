@@ -69,7 +69,8 @@ pub(crate) fn type_depth(state: &mut State, z: f64) {
 }
 
 fn type_stepdown(state: &mut State, v: f64) {
-    let OpParams::Pocket { stepdown, .. } = &mut state.op_ui.params else { panic!("a pocket page") };
+    let mut typing = state.op_ui.by_user();
+    let OpParams::Pocket { stepdown, .. } = &mut *typing else { panic!("a pocket page") };
     *stepdown = v;
 }
 
@@ -327,6 +328,8 @@ fn a_command_waits_for_the_field_that_is_typed_in() {
 mod doors;
 #[path = "op_draft_reads_tests.rs"]
 mod reads;
+#[path = "op_draft_typed_tests.rs"]
+mod typed_again;
 
 #[test]
 fn review_s12_undo_delete_restores_pending_values() {
@@ -339,7 +342,7 @@ fn review_s12_undo_delete_restores_pending_values() {
     let original_path = cached(&state).expect("generated path");
     assert!(!original_path.path.moves.is_empty());
     let initial = live(&state, "Rough").params;
-    if let OpParams::Pocket { feed, .. } = &mut state.op_ui.params {
+    if let OpParams::Pocket { feed, .. } = &mut *state.op_ui.by_user() {
         *feed = 137.0;
     }
     let pending = state.op_ui.params.clone();

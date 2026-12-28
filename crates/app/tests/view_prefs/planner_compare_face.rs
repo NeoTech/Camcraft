@@ -108,13 +108,24 @@ impl Fix {
         self.cut.or(self.part_top).unwrap_or(self.dz) + self.floor_stock
     }
 
+    fn tool_name(&self) -> &'static str {
+        match self.cutter {
+            Cutter::Mill(n) => n,
+            Cutter::FaceMill => "T",
+        }
+    }
+
+    /// The depth per pass that a new Face takes from this job's tool (owner, 23 Dec).
+    fn seeded_stepdown(&self) -> Option<f64> {
+        let (w, _) = world_of(self);
+        let OpParams::Face { stepdown, .. } = params(&w, self.tool_name(), &Fix { stepdown: None, ..self.clone() }) else { return None };
+        stepdown
+    }
+
     /// The tool of the job as the app has it: its facts (flute, shank, holder) are the real ones.
     pub(super) fn tool(&self) -> camcraft_app::tools::Tool {
         let (w, _) = world_of(self);
-        let name = match self.cutter {
-            Cutter::Mill(n) => n,
-            Cutter::FaceMill => "T",
-        };
+        let name = self.tool_name();
         model::tool_of(&w, &model::find_by_name(&w, name).expect("tool entity")).expect("tool")
     }
 
@@ -131,7 +142,7 @@ impl Fix {
             floor: self.floor(),
             flat_r: t.face_width() / 2.0,
             cut_r: full / 2.0,
-            step: self.stepdown.or(seeded.then_some(operation::FACING_STEPDOWN)),
+            step: self.stepdown.or_else(|| if seeded { self.seeded_stepdown() } else { None }),
             stepover: self.step.or(seeded.then_some(t.face_width().min(3.0))),
             bands: measure::assembly(full / 2.0, t.flute_len, t.shank_d / 2.0, t.shank_len, t.holder_d / 2.0, t.holder_len),
             bottom: Some(0.0),

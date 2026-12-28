@@ -35,9 +35,10 @@ fn clean(label: &str, f: &Fix) -> measure::Report {
 fn the_matrix_of_valid_jobs_is_clean_by_the_measure() {
     let window = Fix { part_top: Some(20.0), ..Fix::new(40.0, 40.0, 22.0, EM6) };
     let r = clean("fresh Face, 6 mm, 40 x 40, model Z20, stock Z22", &window);
-    assert_eq!(r.levels, vec![21.5, 21.0, 20.5, 20.0]);
+    // A 6 mm end mill takes 3 mm a pass (half its diameter): the 2 mm skin is one level.
+    assert_eq!(r.levels, vec![20.0]);
     let r = clean("the same with 20 mm more stock", &Fix { dz: 42.0, ..window.clone() });
-    assert_eq!((r.levels.len(), r.levels.last().copied()), (44, Some(20.0)));
+    assert_eq!((r.levels.len(), r.levels.last().copied()), (8, Some(20.0)));
     clean("floor stock +0.3", &Fix { floor_stock: 0.3, top: Some(22.0), stepdown: Some(0.5), ..window.clone() });
     clean("conventional milling", &Fix { climb: false, ..window.clone() });
     clean("explicit top, one stock over", &Fix { dz: 21.0, top: Some(21.0), stepdown: Some(0.5), ..window.clone() });
@@ -73,7 +74,7 @@ fn an_inch_document_gets_the_same_v2_path_in_mm() {
     h.execute(&world, GenerateOperation::new(&world, OP).expect("inch generates"));
     let inch = cached(&world).expect("path");
     assert_eq!(inch.moves, metric.moves, "the same physical path");
-    assert_eq!(metric.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.from.z == m.to.z).map(|m| m.to.z.to_bits()).collect::<std::collections::BTreeSet<_>>().len(), 11, "5.175 mm over the part in 0.5 mm steps");
+    assert_eq!(metric.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.from.z == m.to.z).map(|m| m.to.z.to_bits()).collect::<std::collections::BTreeSet<_>>().len(), 2, "5.175 mm over the part in 3 mm steps");
 }
 
 #[test]

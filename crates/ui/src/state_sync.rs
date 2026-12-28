@@ -214,7 +214,7 @@ impl State {
             return;
         };
         let draft = name == self.op_ui.name;
-        let current = if draft { &self.op_ui.params } else { &op.params };
+        let current = if draft { self.op_ui.params() } else { &op.params };
         // The rule (which list, the turret's radial half, the refusals)
         // lives in the app, shared with the MCP `detect_holes` tool
         // (#312), so a click and an agent store the same holes.

@@ -2,6 +2,11 @@ use super::*;
 
 use crate::machining2d::FaceHoles;
 
+// #7910: the Face row direction record.
+#[path = "face_rows_dto.rs"]
+mod face_rows_dto;
+pub use face_rows_dto::FaceRowsDto;
+
 // #6509 review: the tilt record lives in its own file (the 400-line law).
 #[path = "tilt_dto.rs"]
 mod tilt_dto;
@@ -93,6 +98,14 @@ pub enum ParamsDto {
         /// over its holes, the safe reading; no version step.
         #[serde(default, skip_serializing_if = "FaceHolesDto::is_default")]
         holes: FaceHolesDto,
+        /// #7910 row direction: absent (and written only when not the
+        /// default) is `along_x`, the rows of every earlier file.
+        #[serde(default, skip_serializing_if = "FaceRowsDto::is_default")]
+        rows: FaceRowsDto,
+        /// #7910 even rows of a new Face: absent (written only when on) is
+        /// the ladder of every earlier file.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        even_rows: bool,
         /// Declared at v22-era M5.1 B: absent is no index - the
         /// prismatic op every earlier file held.
         #[serde(default, skip_serializing_if = "Option::is_none")]

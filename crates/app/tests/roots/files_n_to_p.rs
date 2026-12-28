@@ -12,6 +12,10 @@ mod common;
 mod f0_narrow_band;
 #[path = "../neighbour_law.rs"]
 mod f0_neighbour_law;
+#[path = "../never_up.rs"]
+mod f0_never_up;
+#[path = "../number_doors.rs"]
+mod f0_number_doors;
 #[path = "../obj_vertex_records.rs"]
 mod f0_obj_vertex_records;
 #[path = "../one_wcs.rs"]

@@ -516,8 +516,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 frame.as_ref(),
             )?;
             let (turn, band) = match face_band.take() {
-                Some((forbidden, turn)) => (turn, Some(forbidden)),
-                None => (0.0, None),
+                Some((forbidden, turn)) => (boundary_turn::rows_turn(&region, picks.face_rows, turn, d, *stepover), Some(forbidden)),
+                None => (boundary_turn::rows_turn(&region, picks.face_rows, 0.0, d, *stepover), None),
             };
             let laid = boundary_turn::turn_region(&region, turn)?;
             if let Some(forbidden) = &band {
@@ -570,7 +570,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 keep_at: &keep_at,
             })?;
             machining2d::face_stepover_clears(&laid, &FaceParams { edge_over, ..fparams }, tool.face_width())?; // #8127
-            let fparams = FaceParams { edge_over, ..fparams };
+            let fparams = FaceParams { edge_over, ..fparams }.evened(&laid, picks.fitted);
             // M11.3 owed: the facer enters a radius off the footprint -
             // from air over the stock's edge; over the stock (an inner
             // patch) the entry runs on along its row out to air, or the

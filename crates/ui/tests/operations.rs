@@ -273,7 +273,7 @@ fn selecting_an_operation_mirrors_it_into_the_draft() {
     assert_eq!(state.op_ui.name, "Face1");
     assert_eq!(state.op_ui.tool, "EM-0400-2FL");
     assert_eq!(state.op_ui.src_kind, 0, "stock source reads as Stock");
-    assert_eq!(state.op_ui.params, face_params());
+    assert_eq!(*state.op_ui.params(), face_params());
 
     // With nothing selected there is no new-operation form to fall back
     // to (M9.1): the page shows its empty state and the draft holds the
@@ -340,7 +340,7 @@ fn a_work_offset_reference_survives_apply_undo_and_the_draft() {
     state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
     state.sync_ops_ui();
-    let cut = match &state.op_ui.params {
+    let cut = match state.op_ui.params() {
         OpParams::Face { cut_z, .. } => *cut_z,
         _ => panic!("still a Face"),
     };
@@ -370,7 +370,8 @@ fn retargeting_a_tool_and_bad_params() {
         src: None,
     });
     state.drain_actions();
-    assert_eq!(state.status, "links updated for Face1");
+    // The feed was stated when Face1 was made: the line says what became of it.
+    assert_eq!(state.status, "Face1: F1200 kept, not raised to F1900 (0.050 mm/tooth) \u{b7} the tool gives feed 1800, plunge feed 450 mm/min (type it or use the suggestion)");
     assert_eq!(status(&state, "Face1"), OpStatus::Stale);
     state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
@@ -378,7 +379,8 @@ fn retargeting_a_tool_and_bad_params() {
     assert_eq!(state.op_ui.tool, "EM-0600-4FL", "the draft follows the world");
 
     // Degenerate parameters are refused at construction: status explains,
-    // and the operation keeps its exact previous values and stamp.
+    // and the operation keeps the numbers that the new tool brought (#8143).
+    let before = stored_params(&state, "Face1");
     let junk = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 0.0,
@@ -391,13 +393,10 @@ fn retargeting_a_tool_and_bad_params() {
         climb: true,
         picks: Default::default(),
     };
-    state.pending.push_back(CommandKind::EditOperationParams {
-        name: "Face1".into(),
-        params: junk,
-    });
+    state.pending.push_back(CommandKind::EditOperationParams { name: "Face1".into(), params: junk });
     state.drain_actions();
     assert!(state.status.starts_with("parameters not updated"), "{:?}", state.status);
-    assert_eq!(stored_params(&state, "Face1"), face_params(), "world unchanged");
+    assert_eq!(stored_params(&state, "Face1"), before, "world unchanged");
 }
 
 #[test]
@@ -512,7 +511,7 @@ fn targeting_an_operation_mirrors_the_draft_without_selection() {
     state.sync_ops_ui();
     assert_eq!(state.op_ui.name, "Face1");
     assert_eq!(state.op_ui.tool, "EM-0400-2FL");
-    assert_eq!(state.op_ui.params, face_params());
+    assert_eq!(*state.op_ui.params(), face_params());
 }
 
 #[test]
@@ -726,7 +725,7 @@ fn apply_reports_queued_then_updated_on_drain() {
     create_face(&mut state);
     part_and_target(&mut state);
     // Spinbox typing is what this mirrors: the draft differs from live.
-    state.op_ui.params = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
+    *state.op_ui.by_user() = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -997,7 +996,7 @@ fn generate_flushes_a_dirty_draft_before_generating() {
     // Spinbox typing the frame has not Applied: the panel shows a new cut
     // height while the operation still holds the old one. Generating under
     // that draft used to cut the old numbers silently.
-    state.op_ui.params = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
+    *state.op_ui.by_user() = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -1077,7 +1076,7 @@ fn geometry_notes_report_through_the_panel_seam() {
     state.drain_actions();
     state.sync_ops_ui();
     assert_eq!(state.op_ui.src_kind, 2, "the pick reached the draft");
-    let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
+    let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, state.op_ui.params());
     assert!(
         notes.iter().any(|n| n.contains("extended to the stock boundary")),
         "the pane would draw: {notes:?}"
@@ -1092,7 +1091,7 @@ fn geometry_notes_report_through_the_panel_seam() {
     state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
     state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
-    let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
+    let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, state.op_ui.params());
     assert!(notes.is_empty(), "stale picks say nothing: {notes:?}");
 }
 

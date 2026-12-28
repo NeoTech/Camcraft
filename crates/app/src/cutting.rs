@@ -230,7 +230,7 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     if crate::cutting_turn::css_op(&op.params) {
         return crate::cutting_turn::suggest(world, &op, &tool, material);
     }
-    if crate::cutting_hole::tabulated(tool.kind) { return crate::cutting_hole::suggest(world, &op, &tool, material); }
+    if crate::cutting_hole::tabulated(tool.kind) { return crate::cutting_hole::suggest(world, &op, &tool, material).map(|mut s| { crate::operation::chip_limit::hold_suggestion(&mut s, &tool); s }); }
     if !tabulated(tool.kind) {
         return Err(format!("the cutting-data table does not speak for a {}", tool.kind));
     }
@@ -241,6 +241,7 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     let (machine, default) = crate::cutting_limits::judged_machine(world, op.setup.as_deref());
     let mut s = compute(&op.tool, &tool, z, tm, material, adaptive_load(&op.params), machine.as_ref())?;
     crate::cutting_limits::hold_to_driven_axes(&mut s, &op.params, machine.as_ref());
+    crate::operation::chip_limit::hold_suggestion(&mut s, &tool);
     if default {
         for n in &mut s.notes {
             *n = n.replace("the machine's", "the default machine's");

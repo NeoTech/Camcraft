@@ -1042,7 +1042,7 @@ pub(crate) fn height_planes(state: &State) -> Vec<HeightPlane> {
     if !crate::interact_heights::operation_shown(state) {
         return Vec::new();
     }
-    let draft = &state.op_ui.params;
+    let draft = state.op_ui.params();
     let Ok(frame) = crate::height_display::frame(state) else {
         return Vec::new();
     };

@@ -34,6 +34,13 @@ pub(crate) use esc::NextEsc;
 use esc::Discarded;
 #[path = "op_draft_names.rs"]
 mod names;
+#[path = "op_draft_tool.rs"]
+mod tool;
+pub use tool::Kept;
+#[path = "op_draft_typed.rs"]
+mod typed;
+pub use typed::ReadOnly;
+pub(crate) use typed::of_document;
 #[path = "op_draft_hold.rs"]
 mod hold;
 pub(crate) use hold::{leaves_the_caret, needs_the_page};
@@ -68,10 +75,10 @@ impl Fields {
         Fields {
             tool: ui.tool.clone(),
             src: ui.src(),
-            params: ui.params.clone(),
+            params: ui.params().clone(),
             area: ui.area.clone(),
             coolant: ui.coolant,
-            spindle_rpm: ui.spindle_rpm,
+            spindle_rpm: ui.own_speed(),
         }
     }
 
@@ -84,13 +91,15 @@ impl Fields {
             params: (tool.is_some() || self.params != from.params).then(|| self.params.clone()),
             area: (self.area != from.area).then(|| self.area.clone()),
             coolant: (self.coolant != from.coolant).then_some(self.coolant),
-            spindle_rpm: (self.spindle_rpm != from.spindle_rpm).then_some(self.spindle_rpm),
+            // As the params: the link part calculates a speed for the new tool,
+            // and the page's number (also the old one, typed again) goes over it.
+            spindle_rpm: (tool.is_some() || self.spindle_rpm != from.spindle_rpm).then_some(self.spindle_rpm),
+            origins: None,
             tool,
         }
     }
 }
 
-/// A door of the window that waits for the typed number.
 pub(crate) type HeldDoor = Box<dyn FnOnce(&mut State) + Send>;
 
 /// What the operation page keeps from one frame to the next. View state: never
@@ -139,6 +148,10 @@ pub(crate) struct PageState {
     /// What takes the next Esc in place of the page, as the last frame saw it:
     /// "closes the open window first".
     pub esc_above: Option<&'static str>,
+    /// What each operation kept at the last change of a material.
+    pub material_words: Vec<tool::MaterialWords>,
+    /// What the machine held of the tool's feeds, for the page that it was read for.
+    pub(crate) held_feed: Option<tool::HeldFeed>,
 }
 
 fn op_of(state: &State, name: &str) -> Option<Operation> {
@@ -163,50 +176,31 @@ impl State {
         model::find_by_name(&self.world, name).map_or_else(|| name.to_owned(), |e| model::operation_label(&self.world, name, &e))
     }
 
-    /// Another tool on the open page. The page shows what the document will
-    /// have: the tool's own feeds, and no speed for a tool that does not spin
-    /// (`EditOperationLinks` seeds the same).
-    pub(crate) fn put_tool_in_draft(&mut self, tool: &str) {
-        self.op_ui.tool = tool.to_owned();
-        let Some(t) = model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e)) else { return };
-        if !camcraft_app::posting::spins_spindle(t.kind) {
-            self.op_ui.spindle_rpm = None;
-        }
-        let setup = op_of(self, &self.op_ui.name).and_then(|op| op.setup);
-        let material = camcraft_app::stock_material::in_force(&self.world, setup.as_deref());
-        let document = camcraft_app::cutting::material_of(&self.world);
-        if let Some(params) = camcraft_app::cutting_rows::retargeted_params(&self.op_ui.params, &t, material, document) {
-            self.op_ui.params = params;
-        }
-    }
-
     /// The open page's draft as an operation, for the rows that read one;
     /// `op` itself on another page.
     pub(crate) fn drafted_operation(&self, name: &str, op: Operation) -> Operation {
-        if self.op_ui.name != name {
-            return op;
-        }
-        let Fields { tool, src, params, area, coolant, spindle_rpm } = Fields::of_draft(&self.op_ui);
-        Operation { tool, src, params, area, coolant, spindle_rpm, ..op }
+        if self.op_ui.name == name { self.op_ui.drafted(op) } else { op }
     }
 
     /// The document changed under the draft: the edits stay, and each field
     /// that the user did not touch takes the new value. A draft without edits
     /// is the operation as it stands.
     pub(crate) fn mirror_operation(&mut self, name: &str, op: &Operation) {
-        let now = Fields::of(op);
         let same = self.op_ui.name == name;
         let armed = if same { self.op_ui.picks } else { Default::default() };
         let role = self.op_ui.start_exit_pick.filter(|_| same);
-        let kept = self.op_ui.base.as_deref().filter(|_| same).and_then(|base| merge::onto(base, &Fields::of_draft(&self.op_ui), &now));
-        let edited = kept.is_some();
-        if same && !edited && self.op_ui.base.is_some() && self.has_page_edits_over(&now) {
+        let kept = if same { self.over_the_document(&self.op_ui, op) } else { None };
+        if same && kept.is_none() && self.op_ui.base.is_some() && self.has_page_edits_over(&Fields::of(op)) {
             *self.status = format!("the edits of {} are dropped: its kind changed", self.op_label(name));
+        }
+        if kept.as_ref().is_some_and(|k| k.tries_over) {
+            *self.status = format!("{} was changed beside its page: the tool that was tried is dropped", self.op_label(name));
         }
         self.op_ui = OpUi::from_op(name, op);
         self.op_ui.picks = armed;
+        let edited = kept.is_some();
         if let Some(kept) = kept {
-            self.op_ui.take_fields(kept);
+            self.put_on_page(kept);
         }
         // A start or exit pick writes into the draft only, so it goes on while
         // the draft does.
@@ -217,7 +211,7 @@ impl State {
     /// fields, one for each control. Empty without edits.
     pub(crate) fn page_edits(&self) -> Vec<Mark> {
         let (Some(base), true) = (self.op_ui.base.as_deref(), self.has_page_edits()) else { return Vec::new() };
-        names::changed(base, &Fields::of_draft(&self.op_ui))
+        typed::marks(base, &self.op_ui)
     }
 
     /// Does the open page hold edits that are not in the document?
@@ -227,7 +221,7 @@ impl State {
         let Some(base) = ui.base.as_deref() else { return false };
         // The page cannot edit an absent operation, another one of its name, or another kind.
         let kind = self.entity_of_draft(ui).and_then(|e| model::operation_of(&self.world, &e)).map(|op| op.params.kind());
-        kind == Some(ui.params.kind()) && Fields::of_draft(ui) != *base
+        kind == Some(ui.params().kind()) && (Fields::of_draft(ui) != *base || !ui.typed.is_empty())
     }
 
     /// The page shows `op` as it is stored, in each field: a pick in the
@@ -247,11 +241,12 @@ impl State {
     /// controls they are. `None` when there is nothing to apply.
     fn edit_of_draft(&self, draft: &OpUi) -> Option<(PageEdit, usize)> {
         let op = self.entity_of_draft(draft).and_then(|e| model::operation_of(&self.world, &e))?;
-        let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
-        let base = draft.base.as_deref()?;
-        let target = if *base == now { mine } else { merge::onto(base, &mine, &now)? };
-        let edit = target.edit_of(&now);
-        (!edit.is_empty()).then(|| (edit, names::changed(&now, &target).len().max(1)))
+        let now = Fields::of(&op);
+        let target = self.over_the_document(draft, &op)?;
+        let mut edit = target.fields.edit_of(&now);
+        let gives = !target.typed.is_empty() || target.fields.tool != now.tool;
+        edit.origins = gives.then_some(target.marks);
+        (!edit.is_empty()).then(|| (edit, names::changed(&now, &target.fields).len().max(1)))
     }
 
     /// Queue the edits of the open page before a run that was asked for from a
@@ -307,7 +302,7 @@ impl State {
                 let mine = Fields::of_draft(&self.op_ui);
                 self.op_ui.take_fields(merge::landed(self.op_ui.base.as_deref(), &before, edit, &mine, &now));
             }
-            self.op_ui.base = Some(Box::new(now));
+            self.op_ui.landed_as(now, op.origins);
         }
         let line = self.applied_line(name, n, edit);
         self.op_page.note = Some(line.clone());
@@ -352,7 +347,7 @@ impl State {
         if changed.len() > 1 {
             for mark in &changed {
                 let Some(without) = merge::without(&now, &mine, &mark.paths) else { continue };
-                let rest = without.edit_of(&now);
+                let rest = PageEdit { origins: edit.origins.clone(), ..without.edit_of(&now) };
                 if rest != *edit && EditOperationPage::new(&self.world, &draft.name, &rest).is_ok() {
                     return Some(mark.clone());
                 }
@@ -376,7 +371,7 @@ impl State {
             return;
         }
         self.op_page.left.push(self.op_ui.clone());
-        self.op_ui.base = Some(Box::new(Fields::of_draft(&self.op_ui)));
+        self.op_ui.landed_as(Fields::of_draft(&self.op_ui), self.op_ui.marks.clone());
     }
 
     /// Apply the edits of the pages that the user left. A refusal takes the
