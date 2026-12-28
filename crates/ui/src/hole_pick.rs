@@ -93,7 +93,7 @@ pub fn toggle(state: &mut State) {
 #[must_use]
 pub fn collecting(state: &State) -> bool {
     state.op_ui.picks.holes
-        && takes(&state.op_ui.params)
+        && takes(state.op_ui.params())
         && !state.op_ui.name.is_empty()
         && state.panels_open.properties
         && state.properties_shown
@@ -206,6 +206,6 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
             new_source: None,
         }));
     } else {
-        let _ = remove_from(&mut state.op_ui.params);
+        let _ = remove_from(&mut state.op_ui.by_user());
     }
 }

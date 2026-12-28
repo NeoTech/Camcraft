@@ -47,9 +47,14 @@ const HEIGHTS: [(&str, &str); 5] = [
 
 /// The controls that turn `from` into `to`, each once.
 pub(super) fn changed(from: &Fields, to: &Fields) -> Vec<Mark> {
-    let page = page_of(to.params.kind());
+    marks(to, changed_paths(from, to))
+}
+
+/// The controls of the fields `paths` on the page of `of`, each once.
+pub(super) fn marks(of: &Fields, paths: Vec<String>) -> Vec<Mark> {
+    let page = page_of(of.params.kind());
     let mut out: Vec<Mark> = Vec::new();
-    for path in changed_paths(from, to) {
+    for path in paths {
         let own = match path.as_str() {
             TOOL => Some((Field::Tool, "Tool", SEC_FEEDS)),
             SOURCE => Some((Field::Source, "Source", SEC_GEO)),

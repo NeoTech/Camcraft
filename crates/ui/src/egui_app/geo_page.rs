@@ -79,7 +79,7 @@ fn origin_mode(state: &State) -> bool {
 fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, pal: &Tokens, origin_acts: bool) {
     // #7308: a kind whose picks are not what they look like says first
     // what to pick (Rotary Guided: edges along the part, not end loops).
-    super::rotary_guided_page::pick_row(ui, &state.op_ui.params);
+    super::rotary_guided_page::pick_row(ui, state.op_ui.params());
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.
     list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
@@ -147,7 +147,7 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         }
     }
     let (notes, refusal) = crate::frame_cost::time("ui/properties.op.picks.selection_account", || {
-        operation::selection_account(&state.world, live_setup, &state.op_ui.geo.clone(), &state.op_ui.params.clone())
+        operation::selection_account(&state.world, live_setup, &state.op_ui.geo.clone(), &state.op_ui.params().clone())
     });
     for note in notes {
         list_row(ui, RichText::new(note).weak());

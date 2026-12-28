@@ -497,6 +497,8 @@ pub enum CommandKind {
     UseTool { at: u64, to: ToolUse, tool: String, add: Option<Box<CommandKind>> },
     /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
     ChangeTool { name: String, tool: Tool },
+    /// The same where the user gave a speed alone: the feed of the tool goes with it.
+    ToolSpeed { name: String, tool: Tool },
     /// #221: set (`Some`) or clear (`None`) a tool's controller number.
     SetToolNumber { name: String, number: Option<u32> },
     DeleteTool(String),
@@ -2050,14 +2052,11 @@ impl State {
             CommandKind::SetStockMaterial(m) => {
                 match camcraft_app::commands::SetStockMaterial::new(&self.world, m) {
                     Ok(command) => {
-                        let ops = command.seeded();
+                        let (said, kept) = (command.said(), command.kept().to_vec());
                         self.history.execute(&self.world, command);
+                        self.keep_words(kept);
                         self.doc_version += 1;
-                        let mut status = format!("stock material: {}", m.map_or("as the document", |m| m.label()));
-                        if ops > 0 {
-                            status.push_str(&format!(" - cutting data seeded on {ops} operation(s)"));
-                        }
-                        *self.status = status;
+                        *self.status = format!("stock material: {}{said}", m.map_or("as the document", |m| m.label()));
                     }
                     Err(err) => self.refuse(ErrorScope::Setup, format!("stock material not set: {err}")),
                 }
@@ -2217,34 +2216,16 @@ impl State {
             }
             CommandKind::Component(action) => self.run_component(action),
             CommandKind::SetComponentMesh(job) => self.run_set_component_mesh(*job),
-            CommandKind::ChangeTool { name, tool } => {
-                match ChangeTool::new(&self.world, &name, tool) {
-                    Ok(command) => {
-                        let note = command.hold_note(); // #6878: the hold's line replaces the status
-                        if command.unchanged() {
-                            // #7569: the edit lands on the tool as it is - show
-                            // the note, add no history entry, clear no redo.
-                            *self.status = note.unwrap_or_else(|| format!("tool {name} is unchanged: it has these values already"));
-                        } else {
-                            self.history.execute(&self.world, command);
-                            self.doc_version += 1;
-                            *self.status = note.unwrap_or_else(|| format!("tool {name} updated"));
-                        }
-                    }
-                    Err(err) => self.refuse(ErrorScope::Tool, format!("tool not updated: {err}")),
-                }
-            }
+            CommandKind::ChangeTool { name, tool } => self.run_tool_edit(&name, ChangeTool::new(&self.world, &name, tool)),
+            CommandKind::ToolSpeed { name, tool } => self.run_tool_edit(&name, ChangeTool::speed_alone(&self.world, &name, tool, true)),
             CommandKind::SetWorkMaterial(m) => match SetWorkMaterial::new(&self.world, m) {
                 Ok(command) => {
-                    let (tools, ops) = command.seeded();
+                    let (said, kept) = (command.said(), command.kept().to_vec());
                     self.history.execute(&self.world, command);
+                    self.keep_words(kept);
                     self.doc_version += 1;
-                    let mut status = format!("workpiece material: {}", m.map_or("not stated", |m| m.label()));
                     // #890: say what the tools' material rows moved.
-                    if tools + ops > 0 {
-                        status.push_str(&format!(" - cutting data seeded on {tools} tool(s), {ops} operation(s)"));
-                    }
-                    *self.status = status;
+                    *self.status = format!("workpiece material: {}{said}", m.map_or("not stated", |m| m.label()));
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("material not set: {err}")),
             },
@@ -2403,9 +2384,9 @@ impl State {
                 let links = EditOperationLinks::new(&self.world, &name, tool.as_deref(), src);
                 match links {
                     Ok(command) => {
+                        *self.status = command.kept().map_or_else(|| format!("links updated for {name}"), |kept| format!("{name}: {kept}"));
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        *self.status = format!("links updated for {name}");
                     }
                     Err(err) => {
                         self.refuse(ErrorScope::Operation, format!("links not updated: {err}"));

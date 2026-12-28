@@ -86,6 +86,7 @@ impl State {
             return;
         }
         let label = model::operation_label(&self.world, name, &entity);
+        let operation = camcraft_app::commands::remember(&self.world, &operation);
         self.operation_clipboard = Some(OperationClipboard {
             places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation), label: label.clone(), operation,
             needs_review: meta.needs_review,
@@ -115,7 +116,7 @@ impl State {
     /// the page where its own sentence has others.
     pub(super) fn refusal_words(&self, name: &str, why: &camcraft_app::commands::CommandError) -> String {
         let live = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e));
-        let words = crate::feedback::apply_refusal(live.as_ref().map(|op| &op.params), &self.op_ui.params)
+        let words = crate::feedback::apply_refusal(live.as_ref().map(|op| &op.params), self.op_ui.params())
             .or_else(|| crate::feedback::face_order(&self.world, live.as_ref()?.setup.as_deref(), &self.op_ui))
             .unwrap_or_else(|| why.to_string());
         words.trim_end_matches('.').to_owned()

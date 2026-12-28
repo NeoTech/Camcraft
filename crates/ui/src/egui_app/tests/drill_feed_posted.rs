@@ -158,7 +158,7 @@ fn after_use_suggestion_the_drill_card_shows_the_f_its_cycle_posts() {
     let mut st = job("DR-0600");
     st.history.execute(&st.world, camcraft_app::commands::SetStockMaterial::new(&st.world, Some(camcraft_app::tools::WorkMaterial::Aluminium6061)).expect("material"));
     let mut h = page_of(st, "Drill", "DR-0600");
-    h.get_by_role_and_label(Role::Button, "Apply suggestion").click();
+    h.get_by_role_and_label(Role::Button, "Use suggestion").click();
     h.run_steps(3);
     let st = h.state_mut();
     st.drain_actions();

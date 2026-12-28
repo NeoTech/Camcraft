@@ -377,7 +377,7 @@ fn rest_pocket_draft_rows(state: &State, out: &mut Vec<IssueRow>) {
     if !still {
         return;
     }
-    let camcraft_app::operation::OpParams::Pocket { strategy, rest: Some(_), links, .. } = &state.op_ui.params else {
+    let camcraft_app::operation::OpParams::Pocket { strategy, rest: Some(_), links, .. } = state.op_ui.params() else {
         return;
     };
     let op = &state.op_ui.name;

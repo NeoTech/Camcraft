@@ -55,10 +55,16 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
         }
     }
 
+    for words in state.feed_notes(name, op) {
+        list_row_wrapped(ui, words);
+    }
+
     // The op's tool: edge material and flutes, edited through ChangeTool
     // (the tool is shared by every op that names it - the hover says so).
     let tool_name = op.tool.clone();
     if let Some(tool) = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t)) {
+        let in_force = camcraft_app::stock_material::in_force(&state.world, op.setup.as_deref());
+        super::cutting_record::row(ui, state, op, &tool, in_force);
         let tm_names = ["Not stated", ToolMaterial::Hss.label(), ToolMaterial::Carbide.label()];
         let mut tm_idx = tool.tool_material.map_or(0, |m| m as usize + 1);
         prop_row_hint(ui, "Tool material", &format!("edits tool '{tool_name}' - every operation using it"), |ui| {
@@ -172,13 +178,36 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             } else {
                 None
             };
-            let mut ok = button_enabled(ui, !dirty && !same, "Apply suggestion")
-                .on_hover_text("write the suggested spindle and feed (one undoable command)");
+            let mut ok = button_enabled(ui, !dirty && !same, super::suggestion_own::USE)
+                .on_hover_text("this operation's own speed and feeds; Apply writes them (one undo step) - the tool and its other operations keep theirs");
             if let Some(w) = why {
                 ok = ok.on_disabled_hover_text(w);
             }
             if ok.clicked() {
-                state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
+                if s.turning.is_some() || s.hole.is_some() {
+                    // A turning suggestion's Vc and feed per rev are the tool's
+                    // G96 words, and a hole cycle posts a feed that the chip law
+                    // of the page sets: both stay main's (#891, #897, #5172).
+                    state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
+                } else {
+                    // This operation's own (owner's rule, 22 Dec): the draft.
+                    // The user confirmed the numbers: they count as typed.
+                    let own = super::suggestion_own::own_params(state.op_ui.params(), &s);
+                    *state.op_ui.by_user() = own;
+                    state.op_ui.speed_by_user(Some(s.rpm));
+                }
+            }
+            if s.turning.is_none() && s.hole.is_none() && !dirty {
+                let others = super::suggestion_own::others_on(state, name, &tool_name);
+                let moves = match others {
+                    0 => "no other operation runs it".to_owned(),
+                    1 => "1 other operation without its own speed runs it too".to_owned(),
+                    n => format!("{n} other operations without their own speed run it too"),
+                };
+                let hover = format!("writes the suggestion into the row of tool '{tool_name}' for this material: {moves}");
+                if ui.link(egui::RichText::new(super::suggestion_own::SAVE).small()).on_hover_text(hover).clicked() {
+                    state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
+                }
             }
         }
     }
@@ -196,97 +225,30 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
         units::Unit::Millimeters => (3, 0.001),
         units::Unit::Inches => (4, 0.0001),
     };
-    if let Some(feed_mut) = cutting::feed_mut(&mut state.op_ui.params) {
-        let fz = recipes_fill::feed_per_tooth(*feed_mut, tool.rpm, tool.flutes).unwrap_or_default();
-        let line = if let Some(why) = refusal {
-            why.to_owned()
-        } else {
-            format!("{} per tooth (edits cutting feed)", recipes_derived::fz_text(fz, u))
-        };
-        prop_row(ui, "Feed per tooth (fz)", |ui| {
-            if let Some(v) = recipes_speeds::field(
-                ui,
-                recipes_speeds::fz_display(fz, u),
-                recipes_speeds::fz_suffix(u),
-                prec,
-                speed,
-                refusal,
-                "Feed per tooth (fz)",
-                &line,
-            ) && let Ok(f) = recipes_speeds::feed_for(recipes_speeds::fz_metric(v, u), tool.rpm, tool.flutes)
-            {
-                *feed_mut = f;
-            }
-        });
-    }
     // A tap feeds at its pitch: a feed per tooth would write a feed that does
     // not post.
     let taps = super::holes_page::says::tap_feed(state).is_some();
-    let mut typed = None;
-    if let Some(plunge_mut) = plunge_feed_mut(&mut state.op_ui.params).filter(|_| !taps) {
-        let pfz = recipes_fill::feed_per_tooth(*plunge_mut, tool.rpm, tool.flutes).unwrap_or_default();
-        let line = if let Some(why) = refusal {
-            why.to_owned()
-        } else {
-            format!("{} per tooth (edits plunge feed)", recipes_derived::fz_text(pfz, u))
+    let mut rows = vec![("feed", "Feed per tooth (fz)", "cutting feed", cutting::feed_of(state.op_ui.params()))];
+    if !taps {
+        rows.push(("plunge_feed", "Plunge fz", "plunge feed", camcraft_app::plunge_feed::plunge_or_drill_feed(state.op_ui.params())));
+    }
+    for (what, label, edits, feed) in rows {
+        let Some(feed) = feed else { continue };
+        let fz = recipes_fill::feed_per_tooth(feed, tool.rpm, tool.flutes).unwrap_or_default();
+        let line = refusal.map_or_else(|| format!("{} per tooth (edits {edits})", recipes_derived::fz_text(fz, u)), str::to_owned);
+        let mut committed = None;
+        let typed = super::fields::numeric::typed_in(ui, |ui| {
+            prop_row(ui, label, |ui| {
+                committed = recipes_speeds::field(ui, recipes_speeds::fz_display(fz, u), recipes_speeds::fz_suffix(u), prec, speed, refusal, label, &line);
+            });
+        });
+        let feed = match committed.map(|v| recipes_speeds::feed_for(recipes_speeds::fz_metric(v, u), tool.rpm, tool.flutes)) {
+            Some(Ok(feed)) => feed,
+            // The feed per tooth that stood there, typed again.
+            None if typed && refusal.is_none() => feed,
+            _ => continue,
         };
-        let was = *plunge_mut;
-        let again = super::fields::numeric::typed_in(ui, |ui| prop_row(ui, "Plunge fz", |ui| {
-            if let Some(v) = recipes_speeds::field(
-                ui,
-                recipes_speeds::fz_display(pfz, u),
-                recipes_speeds::fz_suffix(u),
-                prec,
-                speed,
-                refusal,
-                "Plunge fz",
-                &line,
-            ) && let Ok(f) = recipes_speeds::feed_for(recipes_speeds::fz_metric(v, u), tool.rpm, tool.flutes)
-            {
-                *plunge_mut = f;
-            }
-        }));
-        typed = (again || was.to_bits() != plunge_mut.to_bits()).then_some(*plunge_mut);
-    }
-    // A drill has one feed (`holes_page::says::feed_row`).
-    if let (Some(f), camcraft_app::operation::OpParams::Drill { feed, .. }) = (typed, &mut state.op_ui.params) {
-        *feed = f;
-    }
-}
-
-fn plunge_feed_mut(p: &mut camcraft_app::operation::OpParams) -> Option<&mut f64> {
-    use camcraft_app::operation::OpParams;
-    match p {
-        OpParams::Face { plunge_feed, .. }
-        | OpParams::Contour { plunge_feed, .. }
-        | OpParams::Pocket { plunge_feed, .. }
-        | OpParams::Adaptive2D { plunge_feed, .. }
-        | OpParams::Offset2D { plunge_feed, .. }
-        | OpParams::VCarve { plunge_feed, .. }
-        | OpParams::Engrave { plunge_feed, .. }
-        | OpParams::Chamfer2D { plunge_feed, .. }
-        | OpParams::Circular { plunge_feed, .. }
-        | OpParams::Slot { plunge_feed, .. }
-        | OpParams::TrochoidalSlot { plunge_feed, .. }
-        | OpParams::Trace { plunge_feed, .. }
-        | OpParams::Pocket3D { plunge_feed, .. }
-        | OpParams::Finish3D { plunge_feed, .. }
-        | OpParams::Deburr { plunge_feed, .. }
-        | OpParams::MultiAxisDeburr { plunge_feed, .. }
-        | OpParams::Contour5D { plunge_feed, .. }
-        | OpParams::Parallel5D { plunge_feed, .. }
-        | OpParams::Swarf { plunge_feed, .. }
-        | OpParams::AdvancedSwarf { plunge_feed, .. }
-        | OpParams::RotaryContour { plunge_feed, .. }
-        | OpParams::RotaryParallel { plunge_feed, .. }
-        | OpParams::RotaryOffset { plunge_feed, .. }
-        | OpParams::MultiAxisRough { plunge_feed, .. }
-        | OpParams::Flow5D { plunge_feed, .. }
-        | OpParams::MultiAxisContour { plunge_feed, .. }
-        | OpParams::RotaryFlow { plunge_feed, .. }
-        | OpParams::Bore { plunge_feed, .. }
-        | OpParams::Drill { plunge_feed, .. } => Some(plunge_feed),
-        _ => None,
+        state.op_ui.feed_by_user(what, feed);
     }
 }
 

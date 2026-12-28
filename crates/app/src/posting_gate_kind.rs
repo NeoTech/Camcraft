@@ -6,6 +6,8 @@
 //! `op`, `move`, `kind`, `message`, `blocks_post`.
 //! Provenance: our own names for our own gate clauses (issue #5859).
 
+use flecs_ecs::prelude::World;
+
 use super::{GateWarning, Posted};
 use serde_json::{json, Value};
 
@@ -357,6 +359,20 @@ pub(super) fn posted_warnings(
         }
     }
     out
+}
+
+/// [`posted_warnings`] of the program in one file, for the post and for its preview.
+pub(crate) fn of_one_file(
+    world: &World,
+    setups: &[String],
+    mismatch: Option<String>,
+    notices: Vec<String>,
+    bake: Vec<String>,
+    mesh: Vec<String>,
+) -> (Vec<String>, Vec<PostWarningKind>) {
+    let rest = [crate::tool_body::drill_chuck::texts(world, None), crate::setup_stock_copy::texts(world, None), crate::operation::empty_block::texts(world, None)];
+    let (chip, seat) = (crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, setups));
+    posted_warnings(mismatch, notices, bake, chip, seat, crate::fixture_clearance::warnings_for_setups(world, setups), mesh, rest)
 }
 
 impl Posted {

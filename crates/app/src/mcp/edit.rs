@@ -177,6 +177,11 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
     // #6123: the same word as get_job (a refusal, `incomplete` with its count).
     super::do_not_touch::put_status(env.session.world(), &e, crate::operation::status_of(env.session.world(), &e), &mut out);
     clearance_warning(env, &key, &mut out);
+    // A stated speed raises no feed with it: what the tool gives more is named.
+    let kept = operation::feed_hold::left_behind(env.session.world(), |name, _| name == key);
+    if !kept.is_empty() {
+        out["kept"] = json!(kept);
+    }
     Ok(out)
 }
 
@@ -206,8 +211,12 @@ pub(super) fn set_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     let key = find_op(env, req_str(a, "operation")?)?;
     let tool = req_str(a, "tool")?;
     let cmd = EditOperationLinks::new(env.session.world(), &key, Some(tool), None).map_err(cmd_err)?;
+    let kept = cmd.kept().map(str::to_owned);
     env.session.execute(cmd);
     let mut out = json!({ "operation": key, "tool": tool });
+    if let Some(kept) = kept {
+        out["kept"] = json!(kept);
+    }
     clearance_warning(env, &key, &mut out);
     Ok(out)
 }
