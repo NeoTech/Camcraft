@@ -162,3 +162,39 @@ fn an_unknown_name_is_still_refused_as_not_found() {
     run(&mut state, CommandKind::DeleteByName("nobody".into()));
     assert_eq!(*state.status, "delete failed: no entity named 'nobody'");
 }
+
+/// The message of a delete has an Undo that takes back that delete.
+#[test]
+fn the_message_of_a_delete_takes_it_back() {
+    let mut state = document();
+    run(&mut state, CommandKind::DeleteByName("spare".into()));
+    assert!(!has(&state, "spare"));
+    let revision = state.delete_undo().expect("the message of the delete has an Undo");
+    run(&mut state, CommandKind::UndoDelete(revision));
+    assert!(has(&state, "spare"), "{}", *state.status);
+    assert!(state.delete_undo().is_none(), "an Undo is used once");
+}
+
+/// Two things that one action deletes come back with one Undo.
+#[test]
+fn one_undo_takes_back_all_that_one_action_deleted() {
+    let mut state = document();
+    state.delete_things(&["part".into(), "spare".into()]);
+    assert!(!has(&state, "part") && !has(&state, "spare"));
+    let revision = state.delete_undo().expect("Undo");
+    run(&mut state, CommandKind::UndoDelete(revision));
+    assert!(has(&state, "part") && has(&state, "spare"), "{}", *state.status);
+}
+
+/// An Undo of an old message does nothing after another edit: it never
+/// takes back a step that the user did not see.
+#[test]
+fn an_old_undo_does_nothing_after_another_step() {
+    let mut state = document();
+    run(&mut state, CommandKind::DeleteByName("spare".into()));
+    let revision = state.delete_undo().expect("Undo");
+    run(&mut state, CommandKind::DeleteByName("part".into()));
+    assert!(state.delete_undo().is_some_and(|r| r != revision), "the new message has its own Undo");
+    run(&mut state, CommandKind::UndoDelete(revision));
+    assert!(!has(&state, "spare") && !has(&state, "part"), "the old Undo changed nothing");
+}
