@@ -22,6 +22,10 @@ const STATED: &[&str] = &[
     "doosan-dnm.mch",
     "emco-vmc-200.mch",
     "fehlmann-picomax55.mch",
+    // #9069: the clean-room generic VMC; the author's own model is the source (its README).
+    "generic-vmc.mch",
+    // #9134: the same VMC's 4-axis file; the same authored model is the source.
+    "generic-vmc-4axis.mch",
     // #8057: the Haas documents each description names.
     "haas-dt1.mch",
     "haas-mini-mill.mch",

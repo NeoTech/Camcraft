@@ -17,6 +17,8 @@ mod job_shapes;
 mod linuxcnc_dialect;
 // #4124: the shipped machine files that nest their head under Z.
 mod shipped_nested;
+// #9069: the shipped generic VMC and its URDF model.
+mod shipped_vmc;
 // #3641: a `.mch` that states a URDF machine model.
 mod urdf;
 mod urdf_mill;

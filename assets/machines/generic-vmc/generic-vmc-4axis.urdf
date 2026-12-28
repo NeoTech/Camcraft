@@ -1,0 +1,103 @@
+<?xml version="1.0"?>
+<!-- Generic 4-axis vertical machining centre (clean-room model).
+
+     Same machine as generic-vmc.urdf with an A unit bolted to the left
+     end of the table: the unit body is part of the table link, and the
+     platter (disc and hub) is its own link on a revolute joint about X.
+
+     Provenance: original geometry authored from scratch for CamCraft in
+     a parametric CAD model (generic-vmc.sc in this folder). No vendor
+     mesh, vendor model file, or trade dress was read, copied, adapted
+     or paraphrased; only public conventions were used: the RS-274 /
+     ISO 841 axis-lettering and axis-direction convention, and the
+     moving-table architecture common to vertical machining centres.
+
+     Frames: as in generic-vmc.urdf. The modeled pose has each joint at 0,
+     lengths are metres, and the STL meshes are millimetres (scale 0.001).
+     The column is on the -Y side of the bed frame, and the .mch turns the
+     bed by 180 degrees about Z ("root_frame"), so that in the machine
+     frame the column is at +Y and the operator at -Y. X, Y and Z are the
+     same as in generic-vmc.urdf.
+
+     The rotary unit: its three meshes were made at the end of the table
+     that is on the right after that turn. The origin of each <collision>
+     turns them by 180 degrees about the middle of the table (X -0.8,
+     Y -0.058), so the unit is on the left and the platter faces +X.
+
+     The A joint: it turns about the line through its own origin, so the
+     origin is on the centerline of the platter (Y -0.058, Z 0.930), and
+     the platter meshes state the opposite offset. Its axis is +X of the
+     bed, which is -X of the machine: a positive A turns the WORK about
+     -X. The .mch states "axis" [1, 0, 0] for the tool relative to the
+     work, which is the same turn. Rotary angles are radians in URDF.
+
+     Sizes: the centerline is 155 mm above the table (axis_to_table) and
+     310 mm below the spindle nose at machine Z0 (nose_to_axis). The top
+     of the unit is as high as the centerline. The platter has a diameter
+     of 200 mm and clears the table by 55 mm; its face is 410 mm from the
+     left end of the table, and the hub is 20 mm in front of the face. -->
+<robot name="generic_vmc_4axis">
+  <link name="bed">
+    <collision><geometry><mesh filename="base.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="column.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="yrail_left.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="yrail_right.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="zrail_left.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="zrail_right.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="column_motor.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="pendant_arm.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="pendant.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <link name="saddle">
+    <collision><geometry><mesh filename="saddle.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="xrail_a.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="xrail_b.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="nut_housing.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <link name="table">
+    <collision><geometry><mesh filename="table.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><origin xyz="-1.6 -0.116 0" rpy="0 0 3.141592653589793"/><geometry><mesh filename="rotary_base.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <link name="platter">
+    <collision><origin xyz="-1.6 -0.058 -0.930" rpy="0 0 3.141592653589793"/><geometry><mesh filename="rotary_platter.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><origin xyz="-1.6 -0.058 -0.930" rpy="0 0 3.141592653589793"/><geometry><mesh filename="rotary_hub.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <link name="head">
+    <collision><geometry><mesh filename="head.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="head_motor.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <link name="spindle">
+    <collision><geometry><mesh filename="spindle.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="spindle_flange.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="spindle_nose.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <joint name="y_saddle" type="prismatic">
+    <parent link="bed"/>
+    <child link="saddle"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0" upper="0.508" effort="1" velocity="1"/>
+  </joint>
+  <joint name="x_table" type="prismatic">
+    <parent link="saddle"/>
+    <child link="table"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="0" upper="1.27" effort="1" velocity="1"/>
+  </joint>
+  <joint name="a_rotary" type="revolute">
+    <parent link="table"/>
+    <child link="platter"/>
+    <origin xyz="0 -0.058 0.930"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-6.2832" upper="6.2832" effort="1" velocity="1"/>
+  </joint>
+  <joint name="z_head" type="prismatic">
+    <parent link="bed"/>
+    <child link="head"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.635" upper="0" effort="1" velocity="1"/>
+  </joint>
+  <joint name="spindle_mount" type="fixed">
+    <parent link="head"/>
+    <child link="spindle"/>
+  </joint>
+</robot>

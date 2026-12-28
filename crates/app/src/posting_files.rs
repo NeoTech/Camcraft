@@ -232,6 +232,15 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     // the Fanuc post's G43.4 output; it matches the five-axis mill of the
     // game Milling Machine Simulator 2. Unknown values say EXAMPLE.
     ("Horizontal 5-axis A/B (G550-style, MMS2)", AssetFile("horizontal-ab-5axis-g550style.mch")),
+    // #9069: a clean-room generic 3-axis VMC with a URDF machine model for the
+    // simulator (#3638); travels X 1270, Y 508, Z 635 mm, all figures the author's
+    // own choice (sources in assets/machines/generic-vmc/README.md).
+    ("Generic VMC 3-axis (URDF model)", AssetFile("generic-vmc.mch")),
+    // #9134: the same clean-room VMC with an A unit on the left end of the
+    // table (axis [1,0,0], as the microarc4), travel ±360 deg,
+    // nose_to_axis 310 mm, axis_to_table 155 mm - all the author's own choice
+    // (sources in assets/machines/generic-vmc/README.md).
+    ("Generic VMC 4-axis A (URDF model)", AssetFile("generic-vmc-4axis.mch")),
 ];
 
 fn post_dir() -> &'static DataFiles {
@@ -522,6 +531,10 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
             Some(include_str!("../../../assets/machines/horizontal-ab-5axis-g550style.mch"))
         }
         ("machines", "3axis-vmc.mch") => Some(include_str!("../../../assets/machines/3axis-vmc.mch")),
+        ("machines", "generic-vmc.mch") => Some(include_str!("../../../assets/machines/generic-vmc.mch")),
+        ("machines", "generic-vmc-4axis.mch") => {
+            Some(include_str!("../../../assets/machines/generic-vmc-4axis.mch"))
+        }
         _ => None,
     }
 }

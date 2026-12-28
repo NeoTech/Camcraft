@@ -353,6 +353,7 @@ fn each_shipped_machine_is_drawn_on_the_floor_or_names_its_reason() {
             "Tormach PCNC 1100 (Series I)",
             "Tormach PCNC 1100 (Series II)",
             MILL,
+            "Generic VMC 3-axis (URDF model)",
         ],
         "the shipped 3-axis mills that state each size"
     );

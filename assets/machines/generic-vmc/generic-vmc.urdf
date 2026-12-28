@@ -1,0 +1,84 @@
+<?xml version="1.0"?>
+<!-- Generic 3-axis vertical machining centre (clean-room model).
+
+     Provenance: original geometry authored from scratch for CamCraft in a
+     parametric CAD model (generic-vmc.sc in this folder). No vendor mesh,
+     vendor model file, or trade dress was read, copied, adapted or
+     paraphrased; only public conventions were used: the RS-274 / ISO 841
+     axis-lettering and axis-direction convention, and the moving-table
+     architecture common to vertical machining centres. Every dimension is
+     the author's own choice.
+
+     Frames: the modeled pose has each joint at 0 (its home end). Lengths
+     are metres (URDF law); the STL meshes are millimetres, hence scale
+     0.001. No link or joint has an origin tag, so each mesh is in the
+     frame of the bed link. In that frame the column is on the -Y side.
+     The .mch turns the bed by 180 degrees about Z ("root_frame"), so
+     that in the machine frame the column is on the +Y side, and the
+     operator is on the -Y side.
+
+     Axis sense: each stroke goes in one direction from its home end. In
+     the machine frame, a positive x_table moves the table to -X and a
+     positive y_saddle moves the saddle to -Y, so the tool goes to +X and
+     +Y of the work (ISO 841); the .mch states "sign" 1 for the two. Z
+     goes down from the top of travel (Z0 = safe_retract 0.0). The .mch
+     joint "zero" values put machine X0 Y0 at mid-stroke: the joints
+     permit X -635 to 635, Y -254 to 254 and Z -635 to 0. The simulator
+     refuses a move past a joint <limit> as a mechanical limit.
+
+     Detail parts (way rails, servo housings, pendant, ballscrew nut
+     housing, spindle flange and nose) only touch their carrier body at
+     machine zero; every mesh is a closed solid. -->
+<robot name="generic_vmc">
+  <link name="bed">
+    <collision><geometry><mesh filename="base.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="column.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="yrail_left.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="yrail_right.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="zrail_left.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="zrail_right.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="column_motor.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="pendant_arm.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="pendant.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <link name="saddle">
+    <collision><geometry><mesh filename="saddle.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="xrail_a.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="xrail_b.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="nut_housing.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <link name="table">
+    <collision><geometry><mesh filename="table.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <link name="head">
+    <collision><geometry><mesh filename="head.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="head_motor.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <link name="spindle">
+    <collision><geometry><mesh filename="spindle.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="spindle_flange.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+    <collision><geometry><mesh filename="spindle_nose.stl" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <joint name="y_saddle" type="prismatic">
+    <parent link="bed"/>
+    <child link="saddle"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0" upper="0.508" effort="1" velocity="1"/>
+  </joint>
+  <joint name="x_table" type="prismatic">
+    <parent link="saddle"/>
+    <child link="table"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="0" upper="1.27" effort="1" velocity="1"/>
+  </joint>
+  <joint name="z_head" type="prismatic">
+    <parent link="bed"/>
+    <child link="head"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.635" upper="0" effort="1" velocity="1"/>
+  </joint>
+  <joint name="spindle_mount" type="fixed">
+    <parent link="head"/>
+    <child link="spindle"/>
+  </joint>
+</robot>
