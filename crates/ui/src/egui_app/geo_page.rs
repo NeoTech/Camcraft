@@ -79,7 +79,7 @@ fn origin_mode(state: &State) -> bool {
 fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, pal: &Tokens, origin_acts: bool) {
     // #7308: a kind whose picks are not what they look like says first
     // what to pick (Rotary Guided: edges along the part, not end loops).
-    super::rotary_guided_page::pick_row(ui, &state.op_ui.params);
+    super::rotary_guided_page::pick_row(ui, state.op_ui.params());
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.
     list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
@@ -147,7 +147,7 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         }
     }
     let (notes, refusal) = crate::frame_cost::time("ui/properties.op.picks.selection_account", || {
-        operation::selection_account(&state.world, live_setup, &state.op_ui.geo.clone(), &state.op_ui.params.clone())
+        operation::selection_account(&state.world, live_setup, &state.op_ui.geo.clone(), &state.op_ui.params().clone())
     });
     for note in notes {
         list_row(ui, RichText::new(note).weak());
@@ -209,13 +209,7 @@ fn sketch_layer_picks(ui: &mut Ui, state: &mut State, target: &str, sketches: &[
                         items.push(sel);
                     }
                     if items.is_empty() {
-                        state.op_ui.geo.clear();
-                        state.op_ui.src_kind = 0;
-                        state.pending.push_back(CommandKind::EditOperationLinks {
-                            name: target.to_owned(),
-                            tool: None,
-                            src: Some(SrcRef::Stock),
-                        });
+                        drop_picks(state, target);
                     } else {
                         // The pick is one command: in the draft too it would be a second step.
                         state.pending.push_back(CommandKind::SetOperationGeometry {
@@ -312,24 +306,27 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
             if i < rest.len() {
                 rest.remove(i);
                 if rest.is_empty() {
-                    state.op_ui.geo.clear();
-                    state.op_ui.src_kind = 0;
-                    state.pending.push_back(CommandKind::EditOperationLinks {
-                        name: target.to_owned(),
-                        tool: None,
-                        src: Some(SrcRef::Stock),
-                    });
+                    drop_picks(state, target);
                 } else {
                     state.pending.push_back(CommandKind::SetOperationGeometry { name: target.to_owned(), items: rest });
                 }
             }
         }
     }
-    if small_button(ui, "Clear").on_hover_text("drop every pick - the stock bounds the operation again").clicked() {
-        state.pending.push_back(CommandKind::EditOperationLinks {
-            name: target.to_owned(),
-            tool: None,
-            src: Some(SrcRef::Stock),
-        });
+    let after = match operation::unpicked_source(state.op_ui.params.kind()) {
+        SrcRef::Stock => "drop every pick - the stock bounds the operation again",
+        _ => "drop every pick - the operation then waits for new ones",
+    };
+    if small_button(ui, "Clear").on_hover_text(after).clicked() {
+        drop_picks(state, target);
     }
+}
+
+/// The last pick goes: the operation has the source of one on which nothing
+/// is picked.
+fn drop_picks(state: &mut State, target: &str) {
+    let src = operation::unpicked_source(state.op_ui.params.kind());
+    state.op_ui.geo.clear();
+    state.op_ui.src_kind = if src == SrcRef::Stock { 0 } else { 2 };
+    state.pending.push_back(CommandKind::EditOperationLinks { name: target.to_owned(), tool: None, src: Some(src) });
 }

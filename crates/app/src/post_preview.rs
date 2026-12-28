@@ -150,6 +150,7 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
     let document = req.sample.is_none();
     let mut records = Vec::new();
     let mut text = None;
+    let mut mesh_judged = Vec::new();
     let (id, post, mch, setup, setups, not_judged) = match req.sample {
         Some(s) => {
             let mch = match req.machine {
@@ -174,6 +175,7 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
             }
             let context = posting::context_or_refused(world, req.cps, req.path)?;
             records = context.records;
+            mesh_judged = context.mesh_judged;
             crate::post::cnc_line::check(&records).map_err(|e| e.to_string())?;
             let setups = crate::setup_mount::program_mounts(world, file.is_none())
                 .into_iter()
@@ -229,10 +231,16 @@ pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Resu
             let range = out.script_warning_range.clone();
             // #3596: notices and baked yaws are shown, never blocking.
             let bake = posting::bake_yaw_warnings_for_setups(world, &setups, post, Some(req.cps));
-            for (kind, texts) in [(PostWarningKind::ExampleCondition, out.notices), (PostWarningKind::YawBake, bake)] {
-                findings.extend(texts.iter().map(|t| posting::warning_finding(Some(kind), t)));
-                out.warnings.extend(texts);
-            }
+            // The document's own warnings are those of the post that writes the file; the
+            // script is the caller's choice, so no other post is named.
+            let (texts, kinds) = if document {
+                posting::of_one_file(world, &setups, None, out.notices, bake, mesh_judged)
+            } else {
+                let kinds = [vec![PostWarningKind::ExampleCondition; out.notices.len()], vec![PostWarningKind::YawBake; bake.len()]].concat();
+                ([out.notices, bake].concat(), kinds)
+            };
+            findings.extend(texts.iter().zip(kinds).map(|(t, kind)| posting::warning_finding(Some(kind), t)));
+            out.warnings.extend(texts);
             out.warnings.extend(not_judged.clone());
             ScriptPreview {
                 program: Some(out.program),

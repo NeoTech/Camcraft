@@ -284,7 +284,7 @@ mod bore_entry_group;
 mod ma_deburr_page;
 mod radial_step_field;
 mod auto_input_manual;
-mod numeric_commit;
+mod numeric_commit; mod typed_same_number;
 // #5956: typed fractions (kit parse_number) in the display unit.
 mod numeric_fraction;
 // #5038: number fields left without typing write nothing.

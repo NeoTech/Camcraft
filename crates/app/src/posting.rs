@@ -571,7 +571,7 @@ pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED, NO_PART};
 #[path = "posting_refusal.rs"]
 pub mod refusal;
 pub use refusal::Refusal; #[path = "posting_refusal_json.rs"] mod refusal_json; pub(crate) use refusal_json::{shown_findings, warning_json}; // I4: its JSON.
-pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind}; pub(crate) use gate_kind::{gate_finding_of, warning_finding};
+pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind}; pub(crate) use gate_kind::{gate_finding_of, of_one_file, warning_finding};
 
 /// Post every operation of the document, in tree order, to one NC
 /// file. Every refusal names its reason; nothing partial is ever
@@ -700,7 +700,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), mesh_judged, [crate::tool_body::drill_chuck::texts(world, None), crate::setup_stock_copy::texts(world, None), crate::operation::empty_block::texts(world, None)]); // #8467: the fixtures the real faces judged, named with their recorded mesh error.
+    let (warnings, warning_kinds) = gate_kind::of_one_file(world, &mount.setups, offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, mesh_judged); // #8467: the fixtures the real faces judged, named with their recorded mesh error.
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,

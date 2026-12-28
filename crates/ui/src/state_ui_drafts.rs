@@ -1,7 +1,10 @@
 //! The editable pane drafts: stock, WCS, setups, fixture, model, repair and operation (#6203 split).
 //! Provenance: our own app state, moved out of state.rs along its domain seams (#6203).
 
+use camcraft_app::operation::origins::NumberOrigins;
+
 use super::*;
+use crate::op_draft::{ReadOnly, of_document};
 
 /// What the user edited on the stock fields and no command carries yet
 /// (`egui_app::setup_commit`).
@@ -218,14 +221,22 @@ pub struct OpUi {
     /// fields: viewport picks and chip removal queue commands, and the
     /// next sync re-mirrors what the world actually holds.
     pub geo: Vec<GeoSel>,
-    /// The parameter set; the kind the fields show is `params.kind()`.
-    pub params: OpParams,
+    /// The parameter set; the kind the fields show is `params.kind()`. Written by
+    /// [`OpUi::by_user`], or by the page's own calculation (`op_draft`).
+    pub params: ReadOnly<OpParams>,
     /// The Boundary group's draft (M11.5): rides the same Apply as the
     /// parameters, one undo unit.
     pub area: AreaControls,
     /// The coolant and the operation's own spindle speed ride the same Apply.
     pub coolant: operation::CoolantMode,
-    pub spindle_rpm: Option<f64>,
+    pub spindle_rpm: ReadOnly<Option<f64>>,
+    /// What another tool on the page kept (owner, 23 Dec).
+    pub kept: Option<crate::op_draft::Kept>,
+    /// The numbers that the user gave on the page and that are not applied.
+    pub typed: camcraft_app::tool_change::Typed,
+    /// Who gave each number of the draft, and of the operation as it was last read.
+    pub marks: NumberOrigins,
+    pub stored_marks: NumberOrigins,
     /// The operation as the draft last read it: what differs from it is an
     /// edit of the user (`op_draft`).
     pub base: Option<Box<crate::op_draft::Fields>>,
@@ -247,7 +258,11 @@ impl Default for OpUi {
             geo: Vec::new(),
             area: AreaControls::default(),
             coolant: Default::default(),
-            spindle_rpm: None,
+            spindle_rpm: of_document(None),
+            kept: None,
+            typed: Default::default(),
+            marks: NumberOrigins::default(),
+            stored_marks: NumberOrigins::default(),
             base: None,
             entity: None,
             start_exit_pick: None,
@@ -260,7 +275,7 @@ impl Default for OpUi {
             // from the old defaults. The ribbon's quick-add does not read
             // this draft: since #6882 it calls `seed_params(kind)` on its
             // own. One seed, several readers, no copy between them.
-            params: operation::seed_params(operation::OpType::Face.ordinal()),
+            params: of_document(operation::seed_params(operation::OpType::Face.ordinal())),
         }
     }
 }
@@ -284,10 +299,14 @@ impl OpUi {
             src_kind,
             src_name,
             geo,
-            params: op.params.clone(),
+            params: of_document(op.params.clone()),
             area: op.area.clone(),
             coolant: op.coolant,
-            spindle_rpm: op.spindle_rpm,
+            spindle_rpm: of_document(op.spindle_rpm),
+            kept: None,
+            typed: Default::default(),
+            marks: op.origins.clone(),
+            stored_marks: op.origins.clone(),
             base: Some(Box::new(crate::op_draft::Fields::of(op))),
             entity: None,
             start_exit_pick: None,
@@ -295,27 +314,10 @@ impl OpUi {
         }
     }
 
-    /// The parameters of a command that the page queued itself: they are the
-    /// document's next ones, not an edit to apply on top of it.
-    pub(crate) fn queued_params(&mut self, params: OpParams) {
-        if let Some(base) = self.base.as_deref_mut() {
-            base.params = params.clone();
-        }
-        self.params = params;
-    }
-
     /// The draft was read from the operation as it is stored now. A draft over
     /// an operation that changed since is old: it is not what Apply would send.
     pub(crate) fn over(&self, op: &OperationDef) -> bool {
         self.base.as_deref().is_some_and(|base| *base == crate::op_draft::Fields::of(op))
-    }
-
-    /// Take the edited fields; `base` stays the operation as it stands.
-    pub(crate) fn take_fields(&mut self, fields: crate::op_draft::Fields) {
-        let crate::op_draft::Fields { tool, src, params, area, coolant, spindle_rpm } = fields;
-        self.tool = tool;
-        self.set_src(&src);
-        (self.params, self.area, self.coolant, self.spindle_rpm) = (params, area, coolant, spindle_rpm);
     }
 
     pub(crate) fn set_src(&mut self, src: &SrcRef) {

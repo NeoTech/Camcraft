@@ -33,7 +33,7 @@ fn tool_and_setup(state: &State) -> (Option<Tool>, Option<String>) {
 
 /// The feed of the draft when its cycle taps; `None` for another cycle.
 pub(in crate::egui_app) fn tap_feed(state: &State) -> Option<TapFeed> {
-    let OpParams::Drill { cycle, .. } = &state.op_ui.params else { return None };
+    let OpParams::Drill { cycle, .. } = state.op_ui.params() else { return None };
     let (tool, setup) = tool_and_setup(state);
     let tool = tool?;
     let taps = match cycle {
@@ -44,16 +44,11 @@ pub(in crate::egui_app) fn tap_feed(state: &State) -> Option<TapFeed> {
     taps.then(|| TapFeed { pitch: tool.pitch, rpm: camcraft_app::cutting_rows::rpm_in(&state.world, setup.as_deref(), &tool) })
 }
 
-/// A tap has no field for the feeds that it does not read, so the draft holds
-/// the stored ones: a number that is out of sight never stops Apply.
+/// A tap has no field for the feeds that it does not read: a number that was typed there
+/// is dropped, so that one that is out of sight never stops Apply.
 pub(in crate::egui_app) fn settle_tap_feeds(state: &mut State) {
-    if tap_feed(state).is_none() {
-        return;
-    }
-    let Some(OpParams::Drill { feed: f, plunge_feed: p, .. }) = state.op_ui.base.as_ref().map(|b| &b.params) else { return };
-    let (f, p) = (*f, *p);
-    if let OpParams::Drill { feed, plunge_feed, .. } = &mut state.op_ui.params {
-        (*feed, *plunge_feed) = (f, p);
+    if tap_feed(state).is_some() {
+        state.take_back(&["feed", "plunge_feed"]);
     }
 }
 
@@ -115,7 +110,7 @@ pub(in crate::egui_app) fn auto_cycle(state: &State) -> AutoCycle {
 }
 
 fn pick(state: &State) -> Option<AutoCycle> {
-    let OpParams::Drill { holes, cross, top_z, bottom_z, break_through, break_through_from, .. } = &state.op_ui.params else { return None };
+    let OpParams::Drill { holes, cross, top_z, bottom_z, break_through, break_through_from, .. } = state.op_ui.params() else { return None };
     // A radial hole starts at the R standoff, which the page would only guess.
     if !cross.is_empty() || holes.is_empty() {
         return None;

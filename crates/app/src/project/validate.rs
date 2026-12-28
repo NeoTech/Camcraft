@@ -283,7 +283,12 @@ pub(super) fn validate_kind(dto: &EntityDto, kind: EntityKind) -> Result<Option<
                     return Err(corrupt(format!("'{}': {why}", dto.name)));
                 }
             }
+            // A kind that waits for its picks (a new Contour or pocket kind) is stored
+            // with none: generation refuses it by name (`seed_part::nothing_picked`).
+            let waits = matches!(&op.src, SrcDto::Selection { items } if items.is_empty())
+                && matches!(crate::operation::unpicked_source(op.params.to_params().kind()), crate::operation::SrcRef::Selection(_));
             if let SrcDto::Selection { items } = &op.src
+                && !waits
                 && (items.is_empty()
                     || items.iter().any(|g| {
                         g.entity.is_empty()

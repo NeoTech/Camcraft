@@ -5,6 +5,9 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 use super::*;
 
+#[path = "spindle_row_kept.rs"]
+mod kept;
+
 #[test]
 fn the_feeds_tab_offers_the_spindle_speed_and_its_unit_switch() {
     let mut harness = shell_harness();
@@ -94,6 +97,8 @@ fn operation_spindle_speed_left_untouched_sends_no_command() {
                 s.history.execute(&s.world, cmd);
             }
             h.state_mut().state.spindle_as_vc = as_vc;
+            // The feeds went with the speed: the page gets its band before the click.
+            h.run_steps(3);
             h.get_by_label("Tool group").click();
             h.run_steps(3);
 
@@ -154,8 +159,9 @@ fn clamped_operation_spindle_speed_keeps_note_and_skips_noop_undo() {
     );
     apply(&mut h);
     assert_eq!(h.state().state.history.done_len(), done_before + 1, "one command for the edit");
+    // The feed and the plunge feed go with the speed.
     let status = h.state().state.status.to_string();
-    assert!(status.contains("1 edit applied") && status.contains("held to the machine's maximum 6000"), "the note stays with the apply: {status}");
+    assert!(status.contains("3 edits applied") && status.contains("held to the machine's maximum 6000"), "the note stays with the apply: {status}");
     let op = camcraft_app::model::find_by_name(&h.state().state.world, &op_name)
         .and_then(|e| camcraft_app::model::operation_of(&h.state().state.world, &e))
         .expect("op");
@@ -273,6 +279,8 @@ fn clamped_tool_spindle_speed_keeps_note_and_skips_noop_undo() {
         let cmd = camcraft_app::commands::LoadMachine::new(&s.world, "clamp.mch".into(), Some(machine)).expect("machine");
         s.history.execute(&s.world, cmd);
     }
+    // The feeds went with the speed: the page gets its band before the click.
+    h.run_steps(3);
     h.get_by_label("Tool group").click();
     h.run_steps(3);
 

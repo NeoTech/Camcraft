@@ -10,12 +10,24 @@ use super::super::layout::{self, field_find, field_mark, list_row, named_by, pro
 /// The door from the Tool field to the tool library.
 pub(crate) const CHOOSE: &str = "Choose from library\u{2026}";
 
+/// The row that says what the operation cuts, as a refusal names it.
+const SOURCE_FIELD: &str = "Source";
+
 /// Tool, Coolant, Source and Setup as label | control rows, in two grids:
 /// the tool half and the link half (#5502: the plan-B page puts each half
 /// in its own fold group).
 pub(super) fn header_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool) {
     prop_grid(ui, "op_header_tool", |ui| tool_rows(ui, state, live, exists));
+    kept_line(ui, state);
     prop_grid(ui, "op_header_link", |ui| link_rows(ui, state, target, live));
+}
+
+/// What another tool kept of this operation, while those numbers stand.
+pub(super) fn kept_line(ui: &mut Ui, state: &State) {
+    if let Some(words) = state.kept_words() {
+        layout::end_rows(ui);
+        layout::list_row_wrapped(ui, words.to_owned());
+    }
 }
 
 /// One row of the header: a kit row in a card, else a cell pair of the
@@ -100,7 +112,7 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
         Some(o) => o.setup.clone(),
         None => camcraft_app::setup::active(&state.world),
     };
-    let mut src_items = super::super::op_source::source_items(&state.world, op_setup.as_deref(), &state.op_ui.params);
+    let mut src_items = super::super::op_source::source_items(&state.world, op_setup.as_deref(), state.op_ui.params());
     let models: Vec<String> = src_items.iter().skip(1).cloned().collect();
     let mut s_idx: usize = if state.op_ui.src_kind == 2 {
         src_items.push("Selection".to_owned());
@@ -119,12 +131,17 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
     };
     // #7195: Engrave's list ends with "New text…", which opens the text
     // form under this row and leaves the Source as it is.
-    let text_entry = super::super::engrave_text::offers_text(&state.op_ui.params).then(|| {
+    let text_entry = super::super::engrave_text::offers_text(state.op_ui.params()).then(|| {
         src_items.push(super::super::engrave_text::NEW_TEXT.to_owned());
         src_items.len() - 1
     });
     let before = s_idx;
-    labelled(ui, "Source", "", |ui| combo_owned(ui, "op_src", &mut s_idx, &src_items));
+    let control = labelled(ui, "Source", "", |ui| ui.horizontal(|ui| combo_owned(ui, "op_src", &mut s_idx, &src_items)).response.rect);
+    // A refusal about the source lands here (flow design 2.7).
+    if field_find::take(ui.ctx(), SOURCE_FIELD) {
+        ui.scroll_to_rect(control, Some(egui::Align::Center));
+    }
+    field_mark::paint(ui, SOURCE_FIELD, control);
     if s_idx != before && Some(s_idx) == text_entry {
         state.start_engrave_text(target, op_setup.clone());
     } else if s_idx != before {

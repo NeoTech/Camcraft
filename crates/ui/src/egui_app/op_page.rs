@@ -140,7 +140,7 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
         // (`State::op_tab`), never a command, never saved.
         let kind = state.op_ui.params.kind();
         let tab = super::op_tabs::tab_bar(ui, kind, &mut state.op_tab);
-        if start_exit_pick::pick_tab(&state.op_ui.params) != Some(tab) {
+        if start_exit_pick::pick_tab(state.op_ui.params()) != Some(tab) {
             start_exit_pick::disarm(state);
         }
         if tab == SEC_GEO
@@ -210,7 +210,7 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
             crate::frame_cost::time("ui/properties.op.boundary", || super::boundary::boundary_group(ui, state));
         }
         if let Some(note) = crate::frame_cost::time("ui/properties.op.unresolved", || {
-            unresolved_note(&state.world, live_setup.as_deref(), Some(&state.op_ui.src()), &state.op_ui.params)
+            unresolved_note(&state.world, live_setup.as_deref(), Some(&state.op_ui.src()), state.op_ui.params())
         }) {
             ui.colored_label(text_inks(ui, &state.session_prefs).warn, note);
         }

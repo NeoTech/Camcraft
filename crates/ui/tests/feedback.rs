@@ -89,7 +89,7 @@ fn a_draft_edit_retires_the_refusal_and_its_status_mirror() {
     let mut state = two_faces();
     failed_generate(&mut state);
     // The user starts correcting: the sentence was about the old values.
-    if let OpParams::Face { stepover, .. } = &mut state.op_ui.params {
+    if let OpParams::Face { stepover, .. } = &mut *state.op_ui.by_user() {
         *stepover = 2.0;
     }
     assert_eq!(state.error_for(ErrorScope::Operation), None, "gone the moment the draft moves");

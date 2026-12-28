@@ -70,7 +70,7 @@ pub fn toggle(state: &mut State) {
 
 /// Is the open page a sheet profile with tabs, shown in the pane?
 fn page_open(state: &State) -> bool {
-    takes(&state.op_ui.params)
+    takes(state.op_ui.params())
         && !state.op_ui.name.is_empty()
         && state.panels_open.properties
         && state.properties_shown
@@ -95,7 +95,7 @@ pub(crate) fn view(state: &State) -> Option<Result<SheetTabView, String>> {
     if !page_open(state) {
         return None;
     }
-    let key = (state.op_ui.name.clone(), state.op_ui.params.clone(), state.doc_version);
+    let key = (state.op_ui.name.clone(), state.op_ui.params().clone(), state.doc_version);
     MEMO.with(|memo| {
         let mut memo = memo.borrow_mut();
         if let Some((old, view)) = memo.as_ref()

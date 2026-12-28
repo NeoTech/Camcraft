@@ -122,6 +122,8 @@ pub struct ProgramContext {
     pub machine: Value,
     pub setup: Option<String>,
     pub not_judged: Option<String>,
+    /// What the post says of the fixture meshes that it judged.
+    pub(crate) mesh_judged: Vec<String>,
 }
 
 /// Read the document stream and its coverage message after the post gate.
@@ -139,5 +141,6 @@ pub(crate) fn context_or_refused(world: &World, cps: &str, label: Option<&str>) 
         machine: mounts::posted_machine_for(&gated.mount.machine)?,
         setup: gated.setup,
         not_judged: gated.not_judged,
+        mesh_judged: gated.mesh_judged,
     })
 }

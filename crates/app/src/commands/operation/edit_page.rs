@@ -27,6 +27,9 @@ pub struct PageEdit {
     pub coolant: Option<CoolantMode>,
     /// `Some(None)` takes the operation's own speed away.
     pub spindle_rpm: Option<Option<f64>>,
+    /// Which numbers were typed, where the page knows it: then each number of a tool
+    /// (steps, speed, feeds) lands as the page shows it, and none is worked out again.
+    pub origins: Option<crate::operation::origins::NumberOrigins>,
 }
 
 impl PageEdit {
@@ -77,13 +80,13 @@ impl EditOperationPage {
             entity.entity_view(world).set(prev.clone());
             entity.entity_view(world).set(meta.clone());
         };
-        let first = Self::run(world, name, edit, &[Part::Links, Part::Cut, Part::Rest]);
+        let first = Self::run(world, name, &prev, edit, &[Part::Links, Part::Cut, Part::Rest]);
         put_back();
         let next = match first {
             // A new tool can need the new numbers first (a narrower slot, then
             // its cutter), and they land once more over the tool's own feeds.
             Err(why) if edit.links() && edit.cut() => {
-                let second = Self::run(world, name, edit, &[Part::Cut, Part::Links, Part::Cut, Part::Rest]);
+                let second = Self::run(world, name, &prev, edit, &[Part::Cut, Part::Links, Part::Cut, Part::Rest]);
                 put_back();
                 second.map_err(|_| why)?
             }
@@ -93,13 +96,17 @@ impl EditOperationPage {
         Ok(Self { name: name.to_owned(), prev, next, review })
     }
 
-    fn run(world: &World, name: &str, edit: &PageEdit, order: &[Part]) -> Result<Operation, CommandError> {
+    fn run(world: &World, name: &str, prev: &Operation, edit: &PageEdit, order: &[Part]) -> Result<Operation, CommandError> {
         for part in order {
             Self::part(world, name, edit, *part)?;
         }
-        model::find_by_name(world, name)
-            .and_then(|e| model::operation_of(world, &e))
-            .ok_or_else(|| CommandError::NotFound(name.to_owned()))
+        let mut op = model::find_by_name(world, name).and_then(|e| model::operation_of(world, &e)).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        if let Some(origins) = &edit.origins {
+            op.origins = origins.clone();
+            crate::operation::origins::copy(&mut op.params, edit.params.as_ref().unwrap_or(&prev.params), None);
+            op.spindle_rpm = edit.spindle_rpm.unwrap_or(prev.spindle_rpm);
+        }
+        Ok(op)
     }
 
     fn part(world: &World, name: &str, edit: &PageEdit, part: Part) -> Result<(), CommandError> {
@@ -108,7 +115,7 @@ impl EditOperationPage {
             Part::Cut if edit.cut() => {
                 let now = model::find_by_name(world, name).and_then(|e| model::operation_of(world, &e));
                 let params = edit.params.clone().or(now.map(|op| op.params)).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-                EditOperationParams::edit(world, name, params, edit.area.clone(), edit.spindle_rpm, false)?.apply(world);
+                EditOperationParams::edit(world, name, params, edit.area.clone(), edit.spindle_rpm, false, &[])?.apply(world);
             }
             Part::Rest => {
                 if let Some(rpm) = edit.spindle_rpm.filter(|_| !edit.cut()) {

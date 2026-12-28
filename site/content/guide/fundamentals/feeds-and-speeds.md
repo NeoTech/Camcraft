@@ -56,6 +56,21 @@ On an operation's **Feeds** tab:
   through the tool's diameter: m/min in a millimetre document, surface
   feet per minute (SFM) in an inch one. The speed lives on the tool.
 - **Feed** and **Plunge feed** are separate numbers on the operation.
+- A new operation starts with the feed of its tool, and a quarter of it as the
+  plunge feed.
+- On the open page, a number that you do not type follows the tool on the page
+  and the speed that you type. A typed speed keeps its surface speed with another
+  tool, and a typed feed its feed per tooth. You see each number before you apply
+  it. You can try tools: the first one gives your numbers back.
+- A number is yours when you type it, also when the same number is there
+  already.
+- After you apply the page, CamCraft does not raise a speed or a feed by itself.
+  When you edit the tool or change the material, the numbers of an operation can
+  only go down. To raise one, type it, click **Apply suggestion** or undo the
+  change. The page says it when the tool gives more.
+- When a tool states a maximum chip load, a feed that CamCraft gives is never
+  over it. A feed that you type can be: the post names it, and refuses it when
+  it is more than twice the maximum.
 - **Climb milling** is a check box (see
   [Toolpath strategy](@/guide/fundamentals/toolpath-strategy.md)).
 - The **Cutting data** group holds the document's workpiece material, the
