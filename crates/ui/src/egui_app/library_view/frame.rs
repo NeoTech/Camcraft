@@ -42,6 +42,7 @@ pub(crate) struct Frame<'a> {
 
 /// The window's card on a screen `screen`: its outer rect.
 #[must_use]
+#[cfg(test)]
 pub(crate) fn card(screen: Rect) -> Rect {
     card_of(screen, false)
 }

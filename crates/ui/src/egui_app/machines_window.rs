@@ -73,6 +73,7 @@ impl State {
 
 /// The window's card on a screen of `size`: its outer rect (the shared
 /// library frame's). The Post process window has the same one.
+#[cfg(test)]
 pub(crate) use super::library_view::frame::card;
 
 fn window_id() -> Id {
