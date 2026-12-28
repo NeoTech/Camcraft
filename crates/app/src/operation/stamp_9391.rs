@@ -61,7 +61,7 @@ mod tests {
         call("set_stock", json!({ "from_model": "part" }));
         for (kind, tool, name) in [("Drill", "DR-0680", "Open"), ("Thread", "TM-0600-P125", "Mill")] {
             call("add_tool", json!({ "catalog": tool }));
-            call("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+            call("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name, "params": { "holes": [] } }));
             call("add_picked_hole", json!({ "name": name, "at": [45.4, 12.0, 2.5] }));
         }
         call("generate", json!({}));
