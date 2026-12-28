@@ -121,7 +121,7 @@ pub(crate) mod import_failure;
 pub(crate) mod issues_card;
 pub(crate) mod error_text; // #867: the one copyable error widget.
 pub(crate) mod machines_pane; // pub(crate): `State::machines_pane` (#287).
-pub(crate) mod machines_window; // #6570: the Machines window (selection and setup of a machine).
+pub(crate) mod machines_window; pub(crate) mod workholding_window; // #6570, slice 42b: the Machines and the Workholding windows.
 // pub(crate) for `State::ai_chat` and its `WakeFn` (#1946).
 pub(crate) mod ai_chat;
 // pub(crate): `MachinesPane::editor` names its type (#383).
@@ -337,6 +337,7 @@ mod fixture_plate_rows;
 mod fixture_modvise_rows;
 pub(crate) mod fixture_accessory_dialog;
 mod fixture_accessory_rows;
+mod fixture_shank_rows; // workholding slice 42k
 mod fixture_profile_dialog;
 mod fixture_profile_rows;
 pub(crate) mod shell;

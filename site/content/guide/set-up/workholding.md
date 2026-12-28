@@ -66,6 +66,57 @@ ticked when the stock is round. A jaw chuck has two more choices:
   step, so a fitted chuck's face stands the step height under the stock.
   Leave both at 0 for plain jaws.
 
+## The Workholding library
+
+**From the library…** on the Fixtures page opens the Workholding window for
+that setup. It lists the shipped vises, plates and accessories and your own
+fixtures, with stars and a Favourites view. **Fits the stock** shows only the
+vises that open to the stock of the setup. **Add to** puts the picked item in
+the setup, in one undo step. Your own items live in one file; a copy of a
+shipped item is a way to keep your own figures. A library entry that this
+version cannot read is named, kept in the file and left out of the list.
+
+**Save set-up…** on the Fixtures page keeps the vise, its parallels and the
+seat of the stock (how far the stock stands over the jaws) as one item. Adding
+it to another setup fits the vise to the stock of that setup, and the parallels
+to the same seat, in one undo step.
+
+## Shank holder
+
+A shank holder is for a small part or an electrode blank: a block on the
+table takes a round shank, and the part is bolted to the end of the shank.
+Add it from the **Holders** group of the library, or with **Add
+accessory…**, **Shank holder**. With a stock in the setup it stands with the
+end of the shank under the middle of the stock; the stock does not move. The
+figures are generic: enter those of your own block and shank, or duplicate
+the library item and keep yours there.
+
+On its row, **Shank length** lowers or raises the block and leaves the part
+where it stands. **Key turn** turns the shank in the block to another
+position of its key, and the part and the stock turn with it, in one undo
+step. A setup that also holds a vise refuses the turn: the vise would not
+follow the part. **Seat under the stock** shows when the holder does not stand
+under the middle of the stock, for example after you change the stock or turn
+the part. When the setup takes over a stock that is not generated yet, the row
+names the operation to generate first and has a button for it. The block, the
+shank and its key are steel for the collision checks. The bolt that holds the
+part is not modelled. The shank stands upright only.
+
+The holder does not set the work zero: set it in the **Work zero** group as
+for each other setup.
+
+## Zero-point systems
+
+The library can also hold the zero-point system of your shop: **New…**,
+**Zero-point system…** opens its editor with the pattern (one stud with a
+key, or studs on a grid), the stud diameter, the clamping height, the datum,
+the turns that the key permits and an optional body. The three shipped
+systems are generic patterns with round figures; **Duplicate** one and enter
+yours. **Edit…** on an item of your own has **Fits**: the system it fits. The
+card of a system lists the items that fit it. A system only says what fits
+together: it is not checked for collisions, also not its body, it places no
+fixture and it sets no work zero.
+
 ## Fixture plates and mod vises
 
 **Add fixture plate…** adds a grid (tooling) plate: size, hole pitch, first

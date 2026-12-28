@@ -20,7 +20,9 @@
 //! +x toward the second bore (the way `plate::mount` seats a dowel pair).
 //! Lathe chucks (#1442: 3-jaw, 4-jaw, collet) break the underside rule:
 //! their frame's z = 0 is the face the work stands on, +z the spindle
-//! axis out of it, the body below (`camcraft_sim::chuck`).
+//! axis out of it, the body below (`camcraft_sim::chuck`). So does the shank
+//! holder (workholding slice 42k): z = 0 is the end of the shank, where the
+//! part is bolted, the shank and its block below (`shank`).
 //!
 //! Provenance: our own generic geometry and figures (common inch sizes of
 //! shop accessories); no vendor model copied.
@@ -33,11 +35,13 @@ use crate::vise::ViseParams;
 use crate::vise_grip;
 
 pub use camcraft_sim::chuck::{ColletChuck, JawChuck};
+pub use shank::ShankHolder;
 
 pub mod chuck;
 pub mod jaw;
 pub mod mesh;
 pub mod nest;
+pub mod shank;
 pub mod subplate;
 
 const IN: f64 = 25.4;
@@ -102,10 +106,13 @@ pub enum Accessory {
     FourJawChuck(JawChuck),
     /// A collet chuck (#1442).
     ColletChuck(ColletChuck),
+    /// A shank holder: a block on the table that takes a round shank, the
+    /// part on the end of the shank (workholding slice 42k).
+    ShankHolder(ShankHolder),
 }
 
 /// The kinds, in the order the dialog lists them.
-pub const KINDS: [&str; 9] = [
+pub const KINDS: [&str; 10] = [
     "parallels",
     "block",
     "step_block",
@@ -115,6 +122,7 @@ pub const KINDS: [&str; 9] = [
     "three_jaw_chuck",
     "four_jaw_chuck",
     "collet_chuck",
+    "shank_holder",
 ];
 
 /// One named dimension: the file/MCP key, the label the UI shows, and
@@ -148,6 +156,7 @@ impl Accessory {
             "soft_jaw" => Self::soft_jaw(6.0 * IN, 2.0 * IN, 0.75 * IN),
             "rotary_subplate" => subplate::generic(),
             "three_jaw_chuck" | "four_jaw_chuck" | "collet_chuck" => return chuck::generic(kind),
+            "shank_holder" => Self::ShankHolder(ShankHolder::generic()),
             _ => return None,
         })
     }
@@ -165,6 +174,7 @@ impl Accessory {
             Self::ThreeJawChuck(_) => "three_jaw_chuck",
             Self::FourJawChuck(_) => "four_jaw_chuck",
             Self::ColletChuck(_) => "collet_chuck",
+            Self::ShankHolder(_) => "shank_holder",
         }
     }
 
@@ -224,6 +234,7 @@ impl Accessory {
             ],
             Self::ThreeJawChuck(c) | Self::FourJawChuck(c) => c.dims_mut().into_iter().map(|(k, l, v)| d(k, l, v)).collect(),
             Self::ColletChuck(c) => c.dims_mut().into_iter().map(|(k, l, v)| d(k, l, v)).collect(),
+            Self::ShankHolder(h) => h.dims_mut().into_iter().map(|(k, l, v)| d(k, l, v)).collect(),
         }
     }
 
@@ -296,6 +307,7 @@ impl Accessory {
             Self::ThreeJawChuck(c) => c.check(what, 3),
             Self::FourJawChuck(c) => c.check(what, 4),
             Self::ColletChuck(c) => c.check(what),
+            Self::ShankHolder(h) => h.check(what),
             _ => Ok(()),
         }
     }
@@ -332,6 +344,7 @@ pub fn label_of(kind: &str) -> &'static str {
         "three_jaw_chuck" => "3-jaw chuck",
         "four_jaw_chuck" => "4-jaw chuck",
         "collet_chuck" => "Collet chuck",
+        "shank_holder" => "Shank holder",
         _ => "Accessory",
     }
 }

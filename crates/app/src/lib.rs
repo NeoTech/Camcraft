@@ -67,6 +67,7 @@ pub mod fixture_view;
 pub mod held_stock;
 pub mod vise_grip;
 pub mod seat_check;
+mod shank_stock;
 pub mod vise;
 pub mod vise_fit;
 pub mod accessory;
@@ -127,6 +128,8 @@ mod posting_mesh_judged;
 pub mod post_run;
 // #5859: the read-back of a posted program as structured findings.
 pub mod posting_readback;
+// One change at a time of a file that several windows share.
+pub mod file_change;
 // #2070: the user post store and the read-only post preview service.
 pub mod post_preview;
 pub mod post_store;

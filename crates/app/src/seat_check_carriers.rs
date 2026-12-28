@@ -75,6 +75,9 @@ pub(super) fn carry(d: &FixtureDef) -> Carry {
         },
         // Judged as chucks.
         Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_) => Carry::Never,
+        // The end of its shank carries, not its box; no check of that end is
+        // here yet, so the box proves nothing.
+        Accessory::ShankHolder(_) => Carry::Never,
     }
 }
 

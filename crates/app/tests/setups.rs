@@ -46,6 +46,7 @@ mod own_block_in_standing_stock;
 #[path = "setups/on_standing_top.rs"] mod on_standing_top; // #9272
 #[path = "setups/on_carried_top.rs"] mod on_carried_top; // #9330
 #[path = "setups/rotary_start_under_bar.rs"] mod rotary_start_under_bar; // #9329
+#[path = "setups/shank_holder.rs"] mod shank_holder; // workholding slice 42k
 
 use flecs_ecs::prelude::World;
 

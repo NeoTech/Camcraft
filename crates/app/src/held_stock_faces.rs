@@ -144,6 +144,22 @@ impl Held {
         out.map(|[low, high]| (self.end(plan, foot, low, -1.0), self.end(plan, foot, high, 1.0)))
     }
 
+    /// The lowest face of the held piece over a point; `None` beside it.
+    #[must_use]
+    pub(crate) fn bottom_at(&self, x: f64, y: f64) -> Option<f64> {
+        let d = &self.kept.body.dex;
+        let k = d.col(crate::geo2d::Point2::new(x, y))?;
+        // Only what belongs to the held piece: a column of it here or next to here.
+        let (i, j) = (k % d.nx, k / d.nx);
+        let round = |v: usize, n: usize| v.saturating_sub(1)..(v + 2).min(n);
+        let mine: Vec<(f64, f64)> =
+            round(j, d.ny).flat_map(|j| round(i, d.nx).map(move |i| j * d.nx + i)).filter_map(|k| self.kept.columns.get(k)).flatten().copied().collect();
+        let lowest = |spans: &[(f64, f64)]| spans.iter().filter(|s| s.1 - s.0 > TOL).map(|s| s.0).min_by(f64::total_cmp);
+        let Ok(mut exact) = self.kept.body.continuous_spans_at(x, y) else { return lowest(self.kept.columns.get(k)?) };
+        exact.retain(|e| stands(&mine, *e));
+        lowest(&exact)
+    }
+
     /// The lowest Z of each material column over a footprint in X and Y.
     #[must_use]
     pub fn lows(&self, foot: Foot) -> Vec<(f64, f64, f64)> {
