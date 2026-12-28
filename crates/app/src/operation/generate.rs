@@ -2070,7 +2070,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // path, byte for byte.
             let seam = finishing3d::RasterSeam::of(&params.path_picks());
             let (seamed_ends, boundary_link) = (std::cell::Cell::new(None), std::cell::Cell::new(None));
-            let link_ceil = super::finish_links::LinkCeiling::of(&mut verify_prior, d * 0.5, stock_top_z).under(verify::wide_bands(&geom, Some(cutter), material.excess));
+            let link_ceil = super::finish_links::LinkCeiling::of(&mut verify_prior, d * 0.5, stock_top_z).under(verify::wide_bands(&geom, Some(cutter), material.excess)).judged_part(&material.facets, material.excess);
             let seam_plan = leave.lowered_seam(seam);
             let run = |fp: &Finish3DParams| -> Result<Toolpath, GenError> {
                 let whole = match fp.pattern {

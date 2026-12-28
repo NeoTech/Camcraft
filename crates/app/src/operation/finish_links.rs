@@ -17,8 +17,9 @@ use crate::verify::WideBand;
 
 /// Written into the digest of a 3D Finish operation only: its links,
 /// plunges and under-plane retracts read the simulated prior stock (#5837),
-/// and a link's steep descents take the plunge feed (#8068).
-pub(super) const SALT: &[u8] = b"finish3d-links-retract-5837-descent-feed-8068";
+/// a link's steep descents take the plunge feed (#8068), and a lowered hop
+/// rides over the part bound that verify reads (#8922).
+pub(super) const SALT: &[u8] = b"finish3d-links-retract-5837-descent-feed-8068-part-bound-8922";
 
 /// The salt, for a 3D Finish operation only.
 pub(super) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
@@ -36,6 +37,10 @@ pub(super) struct LinkCeiling<'a> {
     raw_top_z: f64,
     /// The shank and holder bands wider than the cutter (#8959).
     bands: Vec<WideBand>,
+    /// The part that the verify law's traverse re-read judges, with its
+    /// model excess (#8922). An empty part gives no bound.
+    part: &'a [Triangle],
+    excess: f64,
 }
 
 impl<'a> LinkCeiling<'a> {
@@ -48,13 +53,19 @@ impl<'a> LinkCeiling<'a> {
     }
 
     fn of_grid(prior: Option<&'a Dexel>, r: f64, raw_top_z: f64) -> Self {
-        Self { cols: prior.map(Columns::of_grid), r, raw_top_z, bands: Vec::new() }
+        Self { cols: prior.map(Columns::of_grid), r, raw_top_z, bands: Vec::new(), part: &[], excess: 0.0 }
     }
 
     /// The same ceiling under a tool stack with these wide `bands`: a hop
     /// keeps the holder over the stock beside the cutter too (#8959).
     pub(super) fn under(self, bands: Vec<WideBand>) -> Self {
         Self { bands, ..self }
+    }
+
+    /// The same ceiling over the op's own `part` with its model `excess`,
+    /// as `clearance_stock::Reread` gives them to the verify law (#8922).
+    pub(super) fn judged_part(self, part: &'a [Triangle], excess: f64) -> Self {
+        Self { part, excess, ..self }
     }
 
     /// The rapid ceiling reads the same capsule as the verify's prior-grid
@@ -71,7 +82,21 @@ impl<'a> LinkCeiling<'a> {
     /// samples of a sampled read gives a low hop that verify convicts. No
     /// grid reads the raw stock top, a capsule over no column (off the
     /// grid) too; an unreadable capsule is no proof (`None`).
+    ///
+    /// The re-read also holds a hop under the highest vertex of a part facet
+    /// near its trace. That is coarser than the ball test of
+    /// `lift_for_model`, so the ceiling reads the same bound (#8922). A
+    /// bound that is not a number is no proof.
     fn swept(&self, a: Point2, b: Point2) -> Option<f64> {
+        let stock = self.stock_swept(a, b)?;
+        match crate::verify::part_capsule_top(self.part, (a, b), self.r, self.excess) {
+            None => Some(stock),
+            Some(top) => (!top.is_nan()).then(|| stock.max(top)),
+        }
+    }
+
+    /// The stock's half of [`Self::swept`], the wide bands included.
+    fn stock_swept(&self, a: Point2, b: Point2) -> Option<f64> {
         let Some(c) = self.cols.as_ref() else { return Some(self.raw_top_z) };
         let tip = crate::verify::prior_capsule_top(c, (a, b), self.r)?;
         let tip = if tip == f64::NEG_INFINITY { self.raw_top_z } else { tip };
@@ -89,6 +114,10 @@ impl<'a> LinkCeiling<'a> {
         finishing3d::certify_links(path, drive, fp, &stock, clip, camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT)
     }
 }
+
+#[cfg(test)]
+#[path = "finish_links_part_bound_tests.rs"]
+mod part_bound_tests;
 
 #[cfg(test)]
 mod tests {

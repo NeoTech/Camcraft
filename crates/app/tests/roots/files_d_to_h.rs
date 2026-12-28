@@ -133,6 +133,8 @@ mod f0_finish3d_roof_chords;
 mod f0_finish3d_stock_to_leave;
 #[path = "../finish3d_stock_to_leave_doc.rs"]
 mod f0_finish3d_stock_to_leave_doc;
+#[path = "../finish_hops_coarse_slope.rs"]
+mod f0_finish_hops_coarse_slope;
 #[path = "../first_4axis_part_right_side.rs"]
 mod f0_first_4axis_part_right_side;
 #[path = "../first_traverse.rs"]
