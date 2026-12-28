@@ -160,8 +160,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             };
             if open {
                 let _span = crate::frame_cost::span("ui/properties.op.group");
+                ui.add_space(super::super::layout::space().first);
                 super::super::layout::card(ui, |ui| (group.rows)(ui, state, &Rows { target, live, setup: live_setup, pal }));
-                ui.add_space(4.0);
+                ui.add_space(super::super::layout::space().group);
                 spans.push((sec, r.rect.top()..ui.cursor().top()));
             }
         }

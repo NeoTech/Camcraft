@@ -277,8 +277,9 @@ fn the_way_back_to_automatic_does_not_lie_over_the_number() {
     });
     h.run_steps(2);
     let (field, auto) = (h.get_by_role_and_label(Role::SpinButton, "Peck depth").rect(), h.get_by_role_and_label(Role::CheckBox, "Auto").rect());
-    let both = field.intersect(auto);
-    assert!(both.width() <= 0.0 || both.height() <= 0.0, "the field {field:?} and Auto {auto:?}");
+    assert!(field.contains_rect(auto), "Auto stands at the right end of the field: {auto:?} in {field:?}");
+    let number = super::super::card_walk::texts(&h).into_iter().filter(|t| field.contains(t.at.center()) && t.words != "Auto").map(|t| t.at.right()).fold(0.0, f32::max);
+    assert!(number > field.left() && number <= auto.left(), "the number ends at {number} and Auto is at {auto:?}");
 }
 
 /// Each value that moves the path has its row, with the words of the table.

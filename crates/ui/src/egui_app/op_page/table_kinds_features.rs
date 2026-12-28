@@ -218,7 +218,7 @@ pub(super) static THREAD: &[Group] = &[
         controls: &[
             param("pitch", "Thread pitch"),
             param("hand", "Hand"),
-            param("infeed", "Radial infeed per pass"),
+            param("infeed", "Radial infeed"),
             param("passes", "Pass depths"),
             param("passes.starts", "Starts"),
             param("passes.finish", "Finishing pass depth"),

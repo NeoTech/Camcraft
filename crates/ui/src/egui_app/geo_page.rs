@@ -164,9 +164,17 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     }
     if state.op_ui.src_kind == 1 && !state.op_ui.src_name.is_empty() {
         let n = state.op_ui.src_name.clone();
-        list_row(ui, format!("Whole of '{n}' - the first pick replaces this."));
+        if super::layout::in_card(ui) {
+            super::layout::fact(ui, &format!("whole of '{n}' until a pick"));
+        } else {
+            list_row(ui, format!("Whole of '{n}' - the first pick replaces this."));
+        }
     } else if state.op_ui.src_kind != 2 {
-        list_row(ui, "Whole stock contour (default) - picks bound the operation.");
+        if super::layout::in_card(ui) {
+            super::layout::fact(ui, "whole stock contour until a pick");
+        } else {
+            list_row(ui, "Whole stock contour (default) - picks bound the operation.");
+        }
     }
     let sketches = camcraft_app::sketch::placed_in(&state.world, live_setup);
     if !sketches.is_empty() {
@@ -286,7 +294,7 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
                 } else {
                     RichText::new(&label)
                 };
-                let resp = if origin_acts { list_row_truncated(ui, text) } else { list_row_wrapped(ui, text) };
+                let resp = if origin_acts && !super::layout::in_card(ui) { list_row_truncated(ui, text) } else { list_row_wrapped(ui, text) };
                 // #1507: the label, the remove button and the row's other
                 // buttons all light the pick: "which one am I removing?".
                 if resp.hovered() || x.hovered() {

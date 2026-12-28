@@ -21,8 +21,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
     }
     layout::prop_grid(ui, &format!("wcs_features_{setup}"), |ui| {
         for (role, label, pick_label, clear_label) in ROLES {
-            layout::list_row(ui, label);
-            ui.horizontal_wrapped(|ui| {
+            let name = layout::grid_row(ui, label, |ui| {
                 let draft = state.wcs_pick.as_ref().filter(|d| d.setup == setup);
                 let armed = draft.is_some_and(|d| d.picking && d.role == role);
                 let picked = draft.and_then(|d| d.picks.iter().find(|(_, r)| *r == role));
@@ -46,9 +45,9 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
                 {
                     d.picks.retain(|(_, r)| *r != role);
                 }
-                layout::list_row(ui, name.as_deref().unwrap_or("not set"));
+                name
             });
-            ui.end_row();
+            layout::fact(ui, name.as_deref().unwrap_or("not set"));
         }
     });
     let picks = state

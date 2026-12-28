@@ -103,6 +103,8 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     Tools cell, or this Browser's View menu: it lists every tool and opens,
     edits and deletes one. Under a setup, **Tools in this setup** lists the
     tools that the setup's operations use, with their tool numbers.
+  - **Comfortable rows** in the Browser's View menu makes the rows of the
+    Properties pane taller. CamCraft keeps the choice.
   - The Machine row reads **not set** with a warning mark when the setup has
     no machine; a click opens the machine page.
   - While the program has no operation, a hint at the foot of the browser

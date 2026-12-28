@@ -33,6 +33,9 @@ pub struct LibraryPrefs {
     /// D32 (slice 43c): the machine type button stands at the left of the
     /// ribbon. Off by default; a view preference, never in the document.
     pub show_machine_type: bool,
+    /// The cards of the Properties pane keep the taller rows. Off by default:
+    /// the rows are low.
+    pub comfortable_rows: bool,
 }
 
 /// The keys of the file, each written only when it holds something.
@@ -55,6 +58,8 @@ pub(crate) struct LibraryDisk {
     new_project_inch: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     show_machine_type: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    comfortable_rows: bool,
 }
 
 /// `ids` without a blank or a repeat.
@@ -79,6 +84,7 @@ impl LibraryPrefs {
             machine_stars_seeded: self.machine_stars_seeded,
             new_project_inch: self.new_project_inch,
             show_machine_type: self.show_machine_type,
+            comfortable_rows: self.comfortable_rows,
         }
     }
 
@@ -94,6 +100,7 @@ impl LibraryPrefs {
             machine_stars_seeded: d.machine_stars_seeded,
             new_project_inch: d.new_project_inch,
             show_machine_type: d.show_machine_type,
+            comfortable_rows: d.comfortable_rows,
         }
     }
 

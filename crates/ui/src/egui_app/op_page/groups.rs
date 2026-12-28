@@ -9,6 +9,7 @@
 
 use egui::{Align2, FontId, Sense, Ui, Vec2};
 
+use super::super::layout;
 use super::super::theme::Tokens;
 
 /// The size of the title and of the summary, in points.
@@ -57,16 +58,16 @@ fn fitting(ui: &Ui, summary: &str, short: &[String], room: f32) -> String {
 /// title (the group holds the field that fixes an issue). Returns the header's response (a click folds
 /// or opens it).
 pub(super) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Color32, title: &str, summary: &str, marks: &Marks<'_>, open: bool) -> egui::Response {
-    let h = pal.row_height.max(ui.spacing().interact_size.y);
+    let h = layout::space().header;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
     let painter = ui.painter_at(rect.expand2(Vec2::new(0.0, 1.0)));
     painter.hline(rect.x_range(), rect.top(), egui::Stroke::new(1.0, pal.border));
     let ink = if resp.hovered() { pal.text } else { pal.text_dim };
     super::super::icons::ensure_kit_icons();
-    let chevron = egui::pos2(rect.left() + 8.0, rect.center().y);
+    let chevron = egui::pos2(rect.left() + layout::CHEVRON_X, rect.center().y);
     solidcraft_ui_kit::disclosure(&painter, chevron, open, ink);
     let font = solidcraft_ui_kit::type_face::semibold(TITLE_PT);
-    let title_rect = painter.text(egui::pos2(rect.left() + 18.0, rect.center().y), Align2::LEFT_CENTER, title, font.clone(), pal.text);
+    let title_rect = painter.text(egui::pos2(rect.left() + layout::WORDS_X, rect.center().y), Align2::LEFT_CENTER, title, font.clone(), pal.text);
     let mut left = title_rect.right() + 6.0;
     if let Some(why) = marks.warn {
         let g = painter.text(egui::pos2(left, rect.center().y), Align2::LEFT_CENTER, "\u{26A0}", font.clone(), warn_ink);
@@ -85,14 +86,14 @@ pub(super) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Color32, title: 
     }
     let mut cut = None;
     if !summary.is_empty() {
-        let room = (rect.right() - 4.0 - left).max(0.0);
+        let room = (rect.right() - left).max(0.0);
         let shown = fitting(ui, summary, marks.short, room);
         let mut job = egui::text::LayoutJob::single_section(shown.clone(), egui::TextFormat::simple(FontId::proportional(SUMMARY_PT), pal.text_dim));
         job.wrap = egui::text::TextWrapping::truncate_at_width(room);
         let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
         // What the line leaves out is on the hover.
         cut = (galley.elided || shown != summary).then(|| format!("{summary}\n"));
-        let pos = egui::pos2(rect.right() - 4.0 - galley.size().x, rect.center().y - galley.size().y * 0.5);
+        let pos = egui::pos2(rect.right() - galley.size().x, rect.center().y - galley.size().y * 0.5);
         painter.galley(pos, galley, pal.text_dim);
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));

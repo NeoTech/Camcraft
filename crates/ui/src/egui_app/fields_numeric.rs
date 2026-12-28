@@ -25,13 +25,28 @@ pub(in crate::egui_app) struct Field<'s> {
     /// At most this many decimals in the shown text (egui's
     /// `max_decimals`); `None` keeps egui's count from the speed.
     pub max_decimals: Option<usize>,
+    /// This many decimals in the shown text, and more only where the number
+    /// itself has more (a typed 0.0125 reads so).
+    pub at_least: Option<usize>,
 }
 
 impl Field<'_> {
     /// A field with egui's number text at the layout's size.
     pub(in crate::egui_app) fn new(speed: f64) -> Self {
-        Field { speed, suffix: "", decimals: None, size: None, max_decimals: None }
+        Field { speed, suffix: "", decimals: None, size: None, max_decimals: None, at_least: None }
     }
+}
+
+/// A length field in millimetres: in a card it fills the field column and shows
+/// three decimals.
+pub(in crate::egui_app) fn mm(ui: &Ui, speed: f64) -> Field<'static> {
+    let least = crate::egui_app::layout::in_card(ui).then_some(3);
+    Field { suffix: " mm", at_least: least, ..in_row(ui, speed) }
+}
+
+/// A field with egui's number text: in a card it fills the field column.
+pub(in crate::egui_app) fn in_row(ui: &Ui, speed: f64) -> Field<'static> {
+    Field { size: crate::egui_app::layout::number_size(ui, 0.0), ..Field::new(speed) }
 }
 
 /// No range: the model and its commands own the domain (decision 4603).
@@ -258,13 +273,15 @@ fn line(ui: &mut Ui, field: Id, ink: egui::Color32, words: &str) {
 /// The kit field at `field`'s size, with the fixed-decimal text of the
 /// inch lens or a decimal cap. The kit reads its text format from the style.
 fn draw<T: Numeric>(ui: &mut Ui, draft: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
-    let styled = field.decimals.is_some() || field.max_decimals.is_some();
+    let styled = field.decimals.is_some() || field.max_decimals.is_some() || field.at_least.is_some();
     let place = |ui: &mut Ui| {
         if let Some(prec) = field.decimals {
             ui.style_mut().number_formatter = NumberFormatter::new(move |n, _| format!("{n:.prec$}"));
         } else if let Some(max) = field.max_decimals {
             ui.style_mut().number_formatter =
                 NumberFormatter::new(move |n, d| egui::emath::format_with_decimals_in_range(n, (*d.start()).min(max)..=max));
+        } else if let Some(least) = field.at_least {
+            ui.style_mut().number_formatter = NumberFormatter::new(move |n, _| at_least(n, least));
         }
         // The kit's preserving field: its draw does not clamp a stored value.
         crate::egui_app::layout::kit_number_field_preserving(ui, draft, range, field.speed, field.suffix)
@@ -276,6 +293,19 @@ fn draw<T: Numeric>(ui: &mut Ui, draft: &mut T, range: RangeInclusive<T>, field:
         }
         (None, true) => ui.scope(place).inner,
         (None, false) => place(ui),
+    }
+}
+
+/// `n` with `least` decimals, or with as many up to six as it needs to be
+/// itself. A number that six do not hold (a third) reads with `least`.
+#[must_use]
+pub(in crate::egui_app) fn at_least(n: f64, least: usize) -> String {
+    let text = (least..=6).map(|d| format!("{n:.d$}")).find(|t| t.parse::<f64>().is_ok_and(|v| (v - n).abs() < 1e-9));
+    let text = text.unwrap_or_else(|| format!("{n:.least$}"));
+    // A number that rounds to nothing has no sign.
+    match text.strip_prefix('-') {
+        Some(rest) if !rest.bytes().any(|b| (b'1'..=b'9').contains(&b)) => rest.to_owned(),
+        _ => text,
     }
 }
 

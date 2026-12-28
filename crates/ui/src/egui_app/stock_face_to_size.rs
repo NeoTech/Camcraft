@@ -15,7 +15,7 @@ use camcraft_app::model;
 use crate::state::{CommandKind, State};
 
 use super::fields::{combo_owned, num_feed_named, num_named};
-use super::layout::prop_grid;
+use super::layout::{grid_row, prop_grid};
 
 /// The group title, pinned by the page tests.
 pub(crate) const GROUP: &str = "Face to size";
@@ -95,11 +95,9 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
     }
     let mut set_stock = d.spec.stock().is_some();
     prop_grid(ui, "stock_face_to_size_tool_grid", |ui| {
-        ui.label("Tool");
         let mut idx = tools.iter().position(|t| *t == d.spec.tool()).unwrap_or(0);
-        super::fields::named(combo_owned(ui, "face_to_size_tool", &mut idx, &tools), "Facing tool");
+        grid_row(ui, "Tool", |ui| super::fields::named(combo_owned(ui, "face_to_size_tool", &mut idx, &tools), "Facing tool"));
         d.spec.set_tool(tools.get(idx).cloned().unwrap_or_default());
-        ui.end_row();
     });
     // Its own row at the group's width: in the grid's value column its
     // words ran past a narrow card's edge (UX review 4 Dec, finding 1).
@@ -107,9 +105,7 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
     prop_grid(ui, "stock_face_to_size_grid", |ui| {
         if set_stock {
             for (label, v) in ["Block length (X)", "Block width (Y)", "Block height (Z)"].into_iter().zip(d.size.iter_mut()) {
-                ui.label(label);
-                num_named(ui, u, v, label);
-                ui.end_row();
+                grid_row(ui, label, |ui| num_named(ui, u, v, label));
             }
         }
         // The sealed spec is read into locals and written back: the grid
@@ -124,29 +120,21 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
             ("Depth per pass", &mut stepdown),
             ("Stepover", &mut stepover),
         ] {
-            ui.label(label);
-            num_named(ui, u, v, label);
-            ui.end_row();
+            grid_row(ui, label, |ui| num_named(ui, u, v, label));
         }
         d.spec.set_top_z(top_z);
         d.spec.set_final_z(final_z);
         d.spec.set_stepdown(stepdown);
         d.spec.set_stepover(stepover);
-        ui.label("");
         let mut climb = d.spec.climb();
-        ui.checkbox(&mut climb, "Climb cut");
+        grid_row(ui, "Climb cut", |ui| super::fields::named(ui.checkbox(&mut climb, ""), "Climb cut"));
         d.spec.set_climb(climb);
-        ui.end_row();
-        ui.label("Feed");
         let mut feed = d.spec.feed();
-        num_feed_named(ui, u, &mut feed, "Feed");
+        grid_row(ui, "Feed", |ui| num_feed_named(ui, u, &mut feed, "Feed"));
         d.spec.set_feed(feed);
-        ui.end_row();
-        ui.label("Plunge feed");
         let mut plunge_feed = d.spec.plunge_feed();
-        num_feed_named(ui, u, &mut plunge_feed, "Plunge feed");
+        grid_row(ui, "Plunge feed", |ui| num_feed_named(ui, u, &mut plunge_feed, "Plunge feed"));
         d.spec.set_plunge_feed(plunge_feed);
-        ui.end_row();
     });
     d.spec.set_stock(set_stock.then_some(d.size));
     let passes = ((d.spec.top_z() - d.spec.final_z()) / d.spec.stepdown()).ceil();

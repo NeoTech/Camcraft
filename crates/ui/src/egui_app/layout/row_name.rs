@@ -10,7 +10,7 @@
 //! Provenance: our own helpers over egui's `Response::labelled_by` and
 //! temp memory (vendored egui 0.36 docs); no vendor material.
 
-use egui::{Id, Response, Ui, WidgetText};
+use egui::{Id, Response, Ui};
 
 /// Where `prop_row` keeps the label id of the row whose controls it
 /// draws now (#1119).
@@ -69,15 +69,31 @@ pub fn name_by_row(ui: &Ui, r: Response) -> Response {
     r
 }
 
+/// A row of a page that lays its rows itself: the label, then `add`'s controls,
+/// which take it as their accessible name through [`name_by_row`]. In a card it
+/// is the row of the card.
+pub fn named_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if super::in_card(ui) {
+        return super::prop_row(ui, label, add);
+    }
+    ui.horizontal(|ui| {
+        let lab = ui.label(label);
+        named_by(ui, lab.id, add)
+    })
+    .inner
+}
+
 /// One `label | controls` row of a `prop_grid` (#1119): the label in the
 /// first column, `add`'s controls in the second, then the end of the grid
 /// row. The seam's controls in `add` take the label as their accessible
-/// name, as in [`named_by`]. Gives the label's response (for a hover
-/// text) and `add`'s answer. Nothing visible changes against a plain
-/// `ui.label` + controls + `ui.end_row()`.
-pub fn grid_row<R>(ui: &mut Ui, label: impl Into<WidgetText>, add: impl FnOnce(&mut Ui) -> R) -> (Response, R) {
+/// name, as in [`named_by`]. Gives `add`'s answer. In a card it is the row of
+/// the card.
+pub fn grid_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if super::in_card(ui) {
+        return super::prop_row(ui, label, add);
+    }
     let lab = ui.label(label);
     let out = named_by(ui, lab.id, add);
     ui.end_row();
-    (lab, out)
+    out
 }

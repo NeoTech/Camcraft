@@ -135,6 +135,8 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
             list_row(ui, format!("Type: {}", op.params.kind()));
         }
         menu::rename_editor(ui, state, &target);
+        // The card of the fold pages, on the pages with tabs too.
+        super::layout::card(ui, |ui| {
         crate::frame_cost::time("ui/properties.op.header", || header::header_rows(ui, state, &target, live.as_ref(), exists));
         super::engrave_text::text_group(ui, state, &target, live.as_ref());
         if exists {
@@ -221,6 +223,7 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
         }) {
             ui.colored_label(text_inks(ui, &state.session_prefs).warn, note);
         }
+        });
     });
     ui.set_max_width((out.inner_rect.width() - 12.0).max(120.0));
     let top = ui.cursor().min.y;

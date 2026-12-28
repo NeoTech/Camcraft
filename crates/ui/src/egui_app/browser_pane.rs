@@ -213,6 +213,10 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     }
     ui.separator();
     checkbox(ui, &mut state.show_world_axes, "Show world origin axes");
+    // The cards of the Properties pane have low rows; this keeps the taller ones.
+    if checkbox(ui, &mut state.session_prefs.library.comfortable_rows, "Comfortable rows").changed() {
+        state.persist_prefs();
+    }
     // #4494: "Show origin names" (#645) is a per-user setting now, in the
     // Settings window's Graphics section; the door links to it.
     if super::settings_moved::link(ui, state, super::settings_moved::LINK_ORIGIN_NAMES, super::settings_window::Section::Graphics) {

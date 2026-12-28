@@ -69,7 +69,7 @@ fn the_group_lists_each_boundary_with_its_shape_and_the_way_out() {
     assert!(harness.query_by_label("1 edge, open chain").is_some());
     assert!(harness.query_by_label("stock outline, closed").is_some());
     assert!(harness.query_by_label("Extend to loop").is_some());
-    assert!(harness.query_by_label("(i) roles, picking and the fill").is_some(), "the hints ride the (i) hover");
+    assert!(harness.query_all_by_label_contains(super::hints()[0].as_str()).next().is_some(), "the hints are behind the info mark");
     assert!(harness.query_by_label_contains("Faces the stock top").is_some(), "the summary heads the group");
     harness.get_by_label("Use as open boundary").click();
     harness.run();

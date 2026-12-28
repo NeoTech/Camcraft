@@ -176,7 +176,7 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         let was: Vec<u64> = fields.iter().map(|(_, v)| v.to_bits()).collect();
         let mut first_typed = false;
         for (k, (label, v)) in fields.iter_mut().enumerate() {
-            grid_row(ui, *label, |ui| num(ui, u, v));
+            grid_row(ui, label, |ui| num(ui, u, v));
             if k == 0 {
                 first_typed = numeric::take_text_commit(ui);
             }

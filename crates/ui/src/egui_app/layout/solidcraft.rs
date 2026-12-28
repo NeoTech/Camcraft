@@ -15,6 +15,9 @@ use solidcraft_ui_kit::Button;
 use super::form::check_row_with;
 
 pub(crate) fn solidcraft_check_row(ui: &mut Ui, label: &str, value: &mut bool) -> Response {
+    if let Some(r) = super::card_parts::long_check(ui, label, value) {
+        return r;
+    }
     check_row_with(ui, label, value, |ui, value| solidcraft_ui_kit::checkbox(ui, "", value))
 }
 
@@ -63,6 +66,41 @@ pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &
     }
 }
 
+/// [`kit_dropdown`] in a card: a shown name that the column would cut stands there in whole
+/// words with "..."; its hover and a screen reader have all of it, and so has the list.
+pub(crate) fn card_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &[&str], width: f32) -> Response {
+    let whole = names.get(*selected).copied().unwrap_or_default();
+    if !super::in_card(ui) || text_want(ui, &[whole]) <= width {
+        return kit_dropdown(ui, id, selected, names, width);
+    }
+    let mut short = String::new();
+    for word in whole.split(' ') {
+        let more = if short.is_empty() { word.to_owned() } else { format!("{short} {word}") };
+        if text_want(ui, &[&format!("{more} \u{2026}")]) > width {
+            break;
+        }
+        short = more;
+    }
+    // An opened bracket is no whole word.
+    let short = match short.rfind('(') {
+        Some(at) if !short[at..].contains(')') => &short[..at],
+        _ => &short,
+    };
+    let short = format!("{} \u{2026}", short.trim_end_matches([' ', ',', '-']));
+    let rows: Vec<(usize, &str)> = names.iter().copied().enumerate().collect();
+    let mut pick = *selected;
+    let r = menu_at(ui, id, &short, width, |ui| {
+        for (i, name) in rows {
+            if ui.selectable_label(*selected == i, name).clicked() {
+                pick = i;
+            }
+        }
+    });
+    r.ctx.accesskit_node_builder(r.id, |b| b.set_value(whole));
+    *selected = pick;
+    r.on_hover_text(whole)
+}
+
 /// The width a dropdown needs for `texts`: `min` at least, grown to the
 /// widest text plus the arrow and padding, never past the room left (#6302:
 /// a long shown value is not cut).
@@ -87,9 +125,15 @@ fn text_want(ui: &Ui, texts: &[&str]) -> f32 {
 /// one of its rows, or whose rows queue a command. It is `min_width` wide
 /// and grows to fit `shown`. Keyboard and accessible names are the kit's.
 pub(crate) fn kit_menu(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, min_width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
+    let width = fit_width(ui, min_width, &[shown]);
+    // In the row of a card it fills the field column.
+    super::dropdown(ui, width, |ui, width| menu_at(ui, id, shown, width, rows))
+}
+
+/// [`kit_menu`], `width` wide.
+fn menu_at(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
     crate::egui_app::icons::ensure_kit_icons();
     let h = ui.spacing().interact_size.y;
-    let width = fit_width(ui, min_width, &[shown]);
     let r = ui.allocate_ui(Vec2::new(width, h), |ui| solidcraft_ui_kit::dropdown_menu(ui, id, shown, rows)).inner;
     clear_empty_name(&r);
     r

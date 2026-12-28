@@ -63,7 +63,7 @@ pub(super) fn filters(
                 if small_button(ui, "×").on_hover_text("break this edge again").clicked() {
                     remove = Some(i);
                 }
-                list_row_truncated(ui, camcraft_app::pick::geo_label(world, g));
+                super::layout::list_row_wrapped(ui, camcraft_app::pick::geo_label(world, g));
             });
         }
         if let Some(i) = remove

@@ -230,6 +230,14 @@ pub(super) fn height_row(
     h: &mut Height,
     tag: &str,
 ) {
+    // In a card each height is a part of its own with From and Offset.
+    if super::layout::in_card(ui) {
+        super::heights_page::card_height(ui, label, world, setup, h, tag, super::colorvision::text_inks(ui, session).warn);
+        if let Some(text) = hover {
+            super::layout::hint(ui, text);
+        }
+        return;
+    }
     let u = units::of(world);
     let src = op_src(ui);
     let tilt = op_tilt(ui);

@@ -57,7 +57,8 @@ pub fn prop_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> 
 /// a height row's reference and offset): the label takes the rest of the
 /// row. Every control `add` draws is named by the label, as in `prop_row`.
 pub fn prop_row_wide<R>(ui: &mut Ui, label: &str, ctrl_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let w = (solidcraft_ui_kit::dimension(ui.available_width()) - label_gap() - ctrl_w).max(0.0);
+    let wide = (solidcraft_ui_kit::dimension(ui.available_width()) - label_gap() - ctrl_w).max(0.0);
+    let w = super::card::label_width(ui, label, wide);
     kit_row::row(ui, label, w, None, |ui| super::card::several(ui, add)).0
 }
 
@@ -151,7 +152,10 @@ pub(super) fn consequence_indent(ui: &Ui) -> f32 {
 /// A dimmed caption under a row - the ONE consequence line a safety rule
 /// may keep visible (e.g. what stands in when an entry cannot fit).
 pub fn consequence(ui: &mut Ui, text: &str) {
-    ui.horizontal(|ui| {
+    if super::card_parts::auto_word(ui, text) {
+        return;
+    }
+    super::note_row(ui, |ui| {
         let indent = consequence_indent(ui);
         ui.add_space(indent);
         ui.add(Label::new(RichText::new(text).small().weak()).wrap());
@@ -169,8 +173,12 @@ pub fn consequence_wide(ui: &mut Ui, text: &str) {
 
 /// A two-column property grid (label | control) for pages that draw
 /// their rows inside one `egui::Grid`: `add` calls `ui.end_row()` after
-/// each row. The label column keeps the rows' floor ([`label_floor`]).
+/// each row. The label column keeps the rows' floor ([`label_floor`]). In a
+/// card there is no grid: each [`super::grid_row`] is a row of the card.
 pub fn prop_grid<R>(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if super::in_card(ui) {
+        return ui.push_id(id, add).inner;
+    }
     egui::Grid::new(id)
         .num_columns(2)
         .min_col_width(label_floor())
@@ -257,6 +265,16 @@ fn group_inner<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> GroupOut<R> {
     let id = group_id(ui, title);
+    // A card has one look for its parts.
+    if super::in_card(ui) {
+        let rows = |ui: &mut Ui| super::field_ring::in_group(ui, id, add);
+        let Some(on) = enabled else {
+            return GroupOut { toggled: false, inner: super::card_parts::sub_group(ui, id, title, default_open, rows) };
+        };
+        let tip = switch_tip.map_or_else(|| format!("use {title}"), str::to_owned);
+        let (toggled, inner) = super::card_parts::switched_group(ui, id, title, on, &tip, default_open, rows);
+        return GroupOut { toggled, inner };
+    }
     // #5962: a group without a header switch is the kit's section. The kit
     // has no header checkbox yet, so a switched group keeps the drawing
     // below (a gap to propose to SolidCraft). Where the kit's semibold face

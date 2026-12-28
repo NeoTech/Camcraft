@@ -91,7 +91,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 });
             }
             if tab == SEC_PASSES {
-                prop_row(ui, "Stepover (Y spacing)", |ui| num(ui, u, stepover));
+                prop_row(ui, "Stepover", |ui| num(ui, u, stepover));
                 hint(ui, "Stepover is the Y distance from one row to the next.");
                 // M11.1 A: row ends turn on one arc where it is legal;
                 // the status line names every turn left sharp.
@@ -108,7 +108,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 };
                 let before = h_idx;
                 prop_row(ui, "Holes", |ui| {
-                    combo(ui, "f_holes", &mut h_idx, &["Lift over", "Cut across air, lift over islands", "Cut straight through"])
+                    combo(ui, "f_holes", &mut h_idx, &["Lift over", "Cut across air", "Cut straight through"])
                 });
                 if h_idx != before {
                     *holes = match h_idx {
@@ -117,7 +117,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                         _ => FaceHoles::Lift,
                     };
                 }
-                hint(ui, "rows stop a tool radius short of a hole and cross it at clearance; cut-across runs through a bore at feed");
+                hint(ui, "rows stop a tool radius short of a hole and cross it at clearance; cut across air runs through a bore at feed and still lifts over islands");
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
@@ -193,7 +193,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // #5502: the tabs are a pass choice on the Contour.
                 let mut tabs = f64::from(*tab_count);
                 // A whole number: "0", not "0.0".
-                prop_row(ui, "Tab count", |ui| super::fields::numeric::add(ui, &mut tabs, 0.0..=99.0, super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::Field::new(1.0) }));
+                prop_row(ui, "Tab count", |ui| {
+                    let field = super::fields::numeric::in_row(ui, 1.0);
+                    super::fields::numeric::add(ui, &mut tabs, 0.0..=99.0, super::fields::numeric::Field { decimals: Some(0), ..field })
+                });
                 // A count out of the row's range stays as the file has it until
                 // the user types one: a look changes nothing.
                 if tabs != f64::from(*tab_count) {

@@ -113,7 +113,7 @@ fn a_step_typed_over_itself_is_the_users() {
         ("2D Pocket", SEC_PASSES, "Stepover", Number::Stepover),
         ("2D Pocket", SEC_HEIGHTS, "Stepdown", Number::Stepdown),
         ("2D Contour", SEC_LEADS, "Lead arc radius", Number::Lead),
-        ("Face", SEC_PASSES, "Stepover (Y spacing)", Number::Stepover),
+        ("Face", SEC_PASSES, "Stepover", Number::Stepover),
     ] {
         let mut h = section(kind, "EM-0600-4FL", tab);
         let before = h.state().op_ui.params.clone();

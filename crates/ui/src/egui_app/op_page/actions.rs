@@ -80,7 +80,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
             }
             // D34: the quiet line beside the buttons, only when it says something.
             if let Some(line) = state.esc_footer() {
-                ui.add(egui::Label::new(egui::RichText::new(line).small().weak()).truncate());
+                esc_line(ui, &line);
             }
             picked
         })
@@ -97,6 +97,22 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
         }
         Some(Verb::Close) => state.close_operation_editor(target),
         None => {}
+    }
+}
+
+/// The quiet line in the room beside the buttons: its whole parts that fit, from the left. All
+/// of it is in the hover, and a screen reader reads it.
+fn esc_line(ui: &mut Ui, line: &str) {
+    let words = |text: &str| egui::RichText::new(text.to_owned()).small().weak();
+    let room = ui.available_width();
+    let mut shown = line;
+    while egui::WidgetText::from(words(shown)).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small).size().x > room {
+        let Some((head, _)) = shown.rsplit_once(super::groups::DOT) else { return };
+        shown = head;
+    }
+    let r = ui.add(egui::Label::new(words(shown)));
+    if shown != line {
+        super::super::layout::reads_as(&r.on_hover_text(line), line);
     }
 }
 

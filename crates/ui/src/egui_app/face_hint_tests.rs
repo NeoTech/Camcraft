@@ -82,7 +82,7 @@ fn each_face_field_row_has_a_hint() {
     );
 
     let passes = page_on(SEC_PASSES);
-    let stepover = description(&passes, "Stepover (Y spacing)");
+    let stepover = description(&passes, "Stepover");
     assert!(
         stepover.contains("row") && stepover.contains("Y"),
         "{stepover}"

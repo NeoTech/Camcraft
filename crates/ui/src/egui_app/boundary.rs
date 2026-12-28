@@ -164,14 +164,14 @@ fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
         add_row(ui, state, &mut acts);
         collecting_line(ui, state, &mut acts);
         do_not_touch_ui(ui, state, u, &mut acts);
-        ui.horizontal_wrapped(|ui| {
-            list_row(ui, RichText::new("(i) roles, picking and the fill").small().weak())
-                .on_hover_text(hints().join("\n\n"));
-        });
     });
-    if small_button(ui, "Reset boundary").on_hover_text("every Boundary setting back to the kind's own law (Apply commits it)").clicked() {
-        acts.push(Act::Reset);
-    }
+    // The button row of the group, and the kit's info mark: roles, picking and the fill.
+    ui.horizontal(|ui| {
+        if super::layout::button(ui, "Reset boundary").on_hover_text("every Boundary setting back to the kind's own law (Apply commits it)").clicked() {
+            acts.push(Act::Reset);
+        }
+        solidcraft_ui_kit::help_icon(ui, &hints().join("\n\n"));
+    });
     for act in acts {
         apply(state, act);
     }

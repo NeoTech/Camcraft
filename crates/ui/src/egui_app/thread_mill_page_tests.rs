@@ -75,7 +75,7 @@ fn the_thread_page_states_the_pitch_and_the_hand_and_apply_undoes() {
     harness.run();
     assert!(harness.query_by_label("State the pitch").is_some(), "the Passes tab offers to state the pitch");
     assert!(harness.query_by_label("Thread pitch").is_none(), "an unstated pitch shows no number");
-    assert!(harness.query_by_label("Radial infeed per pass").is_some());
+    assert!(harness.query_by_label("Radial infeed").is_some());
     assert!(harness.query_by_label("Right hand").is_some() && harness.query_by_label("Left hand").is_some());
     harness.get_by_label("State the pitch").click();
     harness.run();

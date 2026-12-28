@@ -162,7 +162,7 @@ fn the_page_has_one_line_on_the_material_and_a_click_shows_the_stock() {
     let mut state = prepared();
     mirror(&mut state);
     let mut harness = show(state);
-    assert!(harness.query_by_label("Workpiece material").is_none(), "no material pick on the operation page");
+    assert!(harness.query_by_label("Material").is_none(), "no material pick on the operation page");
     assert!(harness.query_by_label("Material").is_none() && harness.query_by_label("Open Stock page").is_none());
     let picks = harness.query_all_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.label().is_some_and(|l| l == "Tool material")).count();
     assert_eq!(picks, 0, "a fact of the tool");

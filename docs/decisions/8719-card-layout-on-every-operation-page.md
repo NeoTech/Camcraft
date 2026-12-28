@@ -1,0 +1,40 @@
+# #8719: the card layout on every group of the operation page
+
+**Chosen.** Each group of an operation page is drawn as one card: one narrow label column, the field
+or the dropdown takes the rest, and the unit stands in the field. A titled part inside a group is one
+line in sentence case that folds. A height is such a part with **From** and **Offset**, and the Z that
+comes out stands in the field of the offset. The pages with tabs, the page of a tool and the page of a
+model use the same card. The rows are low; **Comfortable rows** in the View menu of the Browser keeps
+the taller ones, and the choice is stored for the user.
+
+**Why.** The heights of a Contour stood on one row each, with a dropdown and a number: the names were
+cut ("Top of mo...") and the Z had a line of its own. Capital headings with a rule read as captions.
+A machinist reads down one column of labels and one of numbers.
+
+**No word is cut.** What has no room is never shortened inside a word. A label that is wider than the
+column takes more of its row. A long name in a dropdown shows its first whole words, and its hover and
+its list have all of it. A header leaves out whole parts from the right; on the Tool line T, S and F
+stay. A test walks every kind of operation in the narrowest pane and fails on a cut word.
+
+**Numbers.** A length shows three decimals, and more only where the number has more: a typed 0.0125
+reads 0.0125 and not 0.013. The stored number never changes by a look.
+
+**An optional part** ("Tilted plane (3+2)", "Rest machining") is one row with its box in the field
+column, and its rows stand under it while it is on. The heading with a triangle of its own was one
+more look for the same thing.
+
+**Spacing.** A row and its gap take 24 points, with "Comfortable rows" 32. The words of each header
+start 16 points in, and its line ends where the fields end. The owner of the UI chose this from three
+versions, and the taller one for the switch.
+
+**Drag.** Each number field that a drag changes says so: an up-down pointer, a quiet mark at its right
+end and a label with the step. The mark is paint, no button: small arrows to click would stand beside
+the place where a click starts typing. It gives way where the field has no room for it.
+
+**Dropped.** The line with the top, the floor and the depth of a pass on a Pocket, because each number
+stands in its field. A fixed label column that cuts a long label; a line under each field for the Z; the kit's
+`section` for the parts of a group, because it writes its title in capitals; the disabled "Pass starts
+at" row on a kind that has no order of passes.
+
+**Cost to change later.** The rules are in `layout/card.rs`, `card_parts.rs` and `card_facts.rs`. The
+pages only name their rows.

@@ -43,7 +43,7 @@ pub(super) use super::heights_page::{HEIGHT_SRC_ID, LEVELS, corner_note, height_
 pub(super) use super::kind_editors::*;
 pub(super) use super::layout::{
     CTRL_W, Look, Seg, auto_opt, auto_value, button, button_enabled, check_row, consequence, drag_row, drag_sized_row, group,
-    hint, list_row, list_row_truncated, prop_row, small_button, small_button_enabled, text_row, kit_segments,
+    hint, list_row, prop_row, small_button, small_button_enabled, text_row, kit_segments,
 };
 pub(super) use super::lead_page;
 pub(super) use super::op_tabs::{SEC_ACCURACY, SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
@@ -84,18 +84,22 @@ pub(crate) fn field(ui: &mut Ui, label: &str) {
 /// [`field`] over one control: the caption names the seam's control that
 /// `add` draws under it (#1119). Nothing visible changes.
 pub(crate) fn captioned<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    // In a card the caption is the label of the row.
+    if super::layout::in_card(ui) {
+        return prop_row(ui, label, add);
+    }
     ui.add_space(3.0);
     let lab = ui.label(label);
     super::layout::named_by(ui, lab.id, add)
 }
 
 pub(crate) fn num(ui: &mut Ui, u: Unit, v: &mut f64) {
-    num_rect(ui, u, v);
+    num_at(ui, u, v);
 }
 
-/// Like `num`, with the rectangle of the field.
-pub(super) fn num_rect(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Rect {
-    num_prec(ui, u, v, 4, u.suffix()).rect
+/// Like `num`, with the response of the field.
+pub(super) fn num_at(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Response {
+    num_prec(ui, u, v, 4, u.suffix())
 }
 
 /// Like `num`, with the field's text validity for explicit submit buttons.
@@ -157,7 +161,9 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
         // In a card a whole feed reads "1413 mm/min"; one with a fraction shows it.
         let whole = super::layout::in_card(ui) && suffix.ends_with(u.feed_suffix()) && v.fract() == 0.0;
         ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
-            numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field { suffix, max_decimals: whole.then_some(0), ..numeric::Field::new(0.1) })
+            // A length reads "25.000 mm" there.
+            let length = super::layout::in_card(ui) && suffix.trim() == u.suffix();
+            numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field { suffix, max_decimals: whole.then_some(0), at_least: length.then_some(3), ..numeric::Field::new(0.1) })
         })
         .inner
     } else {
@@ -335,7 +341,8 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
     }
     let mut pick = *idx;
     // In a card a dropdown fills the field column, as a field does.
-    let mut r = super::layout::dropdown(ui, CTRL_W, |ui, w| super::layout::kit_dropdown(ui, id, &mut pick, names, w));
+    let mut r = super::layout::dropdown(ui, CTRL_W, |ui, w| super::layout::card_dropdown(ui, id, &mut pick, names, w));
+    super::layout::note_dropdown(ui, &r, names.get(*idx).copied().unwrap_or_default());
     if pick != *idx && pick < names.len() {
         *idx = pick;
     }

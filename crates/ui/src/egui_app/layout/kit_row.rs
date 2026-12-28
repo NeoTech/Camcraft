@@ -217,6 +217,7 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     let row_rect = Rect::from_min_size(ui.cursor().min, egui::vec2(kit::dimension(ui.available_width()), height));
     let wanted = start.is_some() || !top_down || ui.rect_contains_pointer(row_rect);
     let tip = kept.as_deref().or(tip).filter(|_| wanted);
+    HELP.with(|h| h.replace(kept.clone()));
     let (out, control, used) = kit::settings_form(ui, label_w, |ui| {
         let draw = |ui: &mut Ui| {
             kit::sized_row(ui, label, height, |ui| {
@@ -309,6 +310,17 @@ fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
             }
         });
     }
+}
+
+thread_local! {
+    /// The help of the row whose controls draw now.
+    static HELP: std::cell::RefCell<Option<Arc<str>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The help of the row whose controls draw now, for a control that shows the
+/// words of its row itself.
+pub(super) fn open_help() -> Option<Arc<str>> {
+    HELP.with(|h| h.borrow().clone())
 }
 
 /// The rows drawn so far this frame take no more help: a note that follows

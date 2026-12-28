@@ -15,8 +15,7 @@ use super::{CTRL_W, consequence_indent, prop_row};
 pub fn beside(ui: &mut Ui, field: &egui::Response, own: &str, text: &str, help: &str) {
     let t = solidcraft_theme::Tokens::get();
     let at = field.rect;
-    let wide = |words: &str, size: f32| ui.painter().layout_no_wrap(words.to_owned(), egui::FontId::proportional(size), t.form_dim).size().x;
-    if field.has_focus() || wide(own, t.font_label) + wide(text, t.font_small) + 16.0 > at.width() {
+    if field.has_focus() || !fits_beside(ui, field, own, text) {
         super::hint(ui, text);
         return;
     }
@@ -26,9 +25,78 @@ pub fn beside(ui: &mut Ui, field: &egui::Response, own: &str, text: &str, help: 
     child.add(Label::new(RichText::new(text).size(t.font_small).color(t.form_dim)).selectable(false).sense(Sense::hover())).on_hover_text(help);
 }
 
+/// [`beside`] for a short form of the line `whole`, which a screen reader reads.
+pub fn beside_short(ui: &mut Ui, field: &egui::Response, text: &str, whole: &str) {
+    let t = solidcraft_theme::Tokens::get();
+    let room = Rect::from_min_max(field.rect.min, egui::pos2(field.rect.right() - 6.0, field.rect.bottom()));
+    let mut child = ui.new_child(UiBuilder::new().max_rect(room).layout(Layout::right_to_left(Align::Center)));
+    let r = child.add(Label::new(RichText::new(text).size(t.font_small).color(t.form_dim)).selectable(false).sense(Sense::hover()));
+    reads_as(&r.on_hover_text(whole), whole);
+}
+
+/// The label `r` shows a short form: a screen reader reads `whole`.
+pub(crate) fn reads_as(r: &egui::Response, whole: &str) {
+    r.ctx.accesskit_node_builder(r.id, |b| {
+        b.set_label(whole);
+        b.set_value(whole);
+    });
+}
+
+/// Whether `text` has its room in `field` after the text `own` of the field.
+#[must_use]
+pub fn fits_beside(ui: &Ui, field: &egui::Response, own: &str, text: &str) -> bool {
+    let t = solidcraft_theme::Tokens::get();
+    let wide = |words: &str, size: f32| ui.painter().layout_no_wrap(words.to_owned(), egui::FontId::proportional(size), t.form_dim).size().x;
+    wide(own, t.font_label) + wide(text, t.font_small) + 16.0 <= field.rect.width()
+}
+
+/// The row of a dim line: in a card it is as high as its text, not as a field.
+pub(super) fn note_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope(|ui| {
+        if super::in_card(ui) {
+            ui.spacing_mut().interact_size.y = super::space().note;
+        }
+        ui.horizontal(add).inner
+    })
+    .inner
+}
+
+/// A line of `ink` in the field column that belongs to the row above. It wraps.
+pub fn line(ui: &mut Ui, text: &str, ink: egui::Color32) {
+    note_row(ui, |ui| {
+        ui.add_space(consequence_indent(ui));
+        let t = solidcraft_theme::Tokens::get();
+        ui.add(Label::new(RichText::new(text).size(t.font_small).color(ink)).wrap());
+    });
+}
+
+/// A fact that belongs to no one field ("= 64.000 x 53.720 x 29.000 mm" under the sizes of
+/// the stock): in a card a dim line in the field column, elsewhere a plain line.
+pub fn fact(ui: &mut Ui, text: &str) {
+    if super::in_card(ui) {
+        line(ui, text, solidcraft_theme::Tokens::get().form_dim);
+    } else {
+        ui.label(text);
+    }
+}
+
+/// A row whose controls keep their own names (buttons, a choice of words): the label in the
+/// label column, the controls from the field column on.
+pub fn plain_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let room = egui::vec2(super::pane_cut(ui).width(), ui.spacing().interact_size.y);
+    let indent = consequence_indent(ui);
+    ui.allocate_ui_with_layout(room, Layout::left_to_right(Align::Center), |ui| {
+        let left = ui.cursor().left();
+        ui.label(label);
+        ui.add_space((left + indent - ui.cursor().left()).max(0.0));
+        add(ui)
+    })
+    .inner
+}
+
 /// The result line "= text" under the row above, in the field column. It wraps.
 pub fn result(ui: &mut Ui, text: &str) {
-    ui.horizontal(|ui| {
+    note_row(ui, |ui| {
         ui.add_space(consequence_indent(ui));
         let t = solidcraft_theme::Tokens::get();
         ui.add(Label::new(RichText::new(format!("= {text}")).size(t.font_small).color(t.form_dim)).wrap());

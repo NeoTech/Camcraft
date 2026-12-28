@@ -6,7 +6,7 @@ use super::*;
 use egui::accesskit::{Role, Toggled};
 use egui_kittest::kittest::NodeT;
 
-const SPACING: &str = "Stepover (Y spacing)";
+const SPACING: &str = "Stepover";
 const EXTEND: &str = "Extend past open edges";
 
 fn row<'a>(h: &'a Harness<'static, State>, label: &str, role: Role) -> egui_kittest::Node<'a> {
@@ -30,7 +30,7 @@ fn live(st: &State) -> camcraft_app::schema::Operation {
 
 #[test]
 fn numeric_text_keeps_each_key_and_commits_only_on_enter() {
-    text_keeps_each_key(Unit::Millimeters, 1.5, "1.5 mm");
+    text_keeps_each_key(Unit::Millimeters, 1.5, "1.500 mm");
 }
 
 #[test]

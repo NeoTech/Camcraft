@@ -76,7 +76,7 @@ fn a_drill_geometry_shows_its_holes_not_the_model_pick_rows() {
     assert!(h.query_by_label("Detect holes").is_some(), "the holes are on the page");
     assert!(h.query_by_label("Click selects:").is_none(), "no model-pick selector");
     assert!(h.query_by_label(crate::egui_app::boundary::NOT_USED).is_none(), "no boundary line");
-    assert!(h.query_by_label_contains("Whole stock contour").is_none() && h.query_by_label_contains("the first pick replaces").is_none());
+    assert!(h.query_by_label_contains("Whole stock contour").is_none() && h.query_by_label_contains("until a pick").is_none());
     let rows = crate::egui_app::issues_card::rows::collect(h.state());
     assert!(!rows.iter().any(|r| r.cause.contains("boundary settings do not apply")), "no boundary note");
 }

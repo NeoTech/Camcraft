@@ -15,7 +15,7 @@ use camcraft_app::geometry::stock_axis::{StockAxis, angles_deg_of};
 use crate::state::StockUi;
 
 use super::fields::num_plain_named;
-use super::layout::{Look, Seg, choice_line, kit_segments, prop_grid};
+use super::layout::{Look, Seg, choice_line, grid_row, kit_segments, prop_grid};
 
 /// The axis row's hover text.
 const AXIS_HINT: &str = "The direction of the cylinder's axis, or of the box's height. \
@@ -50,9 +50,8 @@ pub(super) fn axis_rows(ui: &mut Ui, s: &mut StockUi) {
     if s.axis == StockAxis::Custom {
         prop_grid(ui, "stock_axis_grid", |ui| {
             for ((label, hint), v) in ANGLE_LABELS.iter().zip(ANGLE_HINTS).zip(s.angles_deg.iter_mut()) {
-                ui.label(*label).on_hover_text(hint);
-                ui.scope(|ui| num_plain_named(ui, v, &format!("{label} in degrees"))).response.on_hover_text(hint);
-                ui.end_row();
+                grid_row(ui, label, |ui| ui.scope(|ui| num_plain_named(ui, v, &format!("{label} in degrees"))).response.on_hover_text(hint));
+                super::layout::hint(ui, hint);
             }
         });
     }

@@ -15,6 +15,9 @@ use super::fields::combo;
 /// The picker's first entry, while the stock has no material.
 pub(super) const NOT_STATED: &str = "Not stated";
 
+/// The label of the row.
+pub(super) const LABEL: &str = "Material";
+
 /// Draw the row; a hint while the setup has no stock to state it on.
 pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     let active = camcraft_app::setup::active(&state.world);
@@ -26,7 +29,7 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     let now = camcraft_app::stock_material::in_force(&state.world, active.as_deref());
     // One block has one material: the setup that the stock comes from states it.
     if let Some(source) = camcraft_app::stock_material::source_setup(&state.world, active.as_deref()).filter(|s| Some(s) != active.as_ref()) {
-        super::layout::prop_row_hint(ui, "Workpiece material", &format!("this setup takes over the stock of {source}: its material is set on the stock there"), |ui| {
+        super::layout::prop_row_hint(ui, LABEL, &format!("this setup takes over the stock of {source}: its material is set on the stock there"), |ui| {
             super::layout::list_row_wrapped(ui, format!("{} (stock of {source})", now.map_or(NOT_STATED, |m| m.label())))
         });
         return;
@@ -35,13 +38,9 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     let mut names: Vec<&str> = [NOT_STATED][..first].to_vec();
     names.extend(WorkMaterial::ALL.iter().map(|m| m.label()));
     let mut idx = now.and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m)).map_or(0, |i| i + first);
-    ui.horizontal(|ui| {
-        // #1119: the label names the combo.
-        let lab = ui.label("Workpiece material");
-        super::layout::named_by(ui, lab.id, |ui| combo(ui, "stock.material", &mut idx, &names));
-    })
-    .response
-    .on_hover_text("The operations on this stock take the values of their tools for this material");
+    super::layout::prop_row_hint(ui, LABEL, "The operations on this stock take the values of their tools for this material", |ui| {
+        combo(ui, "stock.material", &mut idx, &names);
+    });
     let picked = idx.checked_sub(first).and_then(|i| WorkMaterial::ALL.get(i).copied());
     if picked != now {
         state.pending.push_back(CommandKind::SetStockMaterial(picked));

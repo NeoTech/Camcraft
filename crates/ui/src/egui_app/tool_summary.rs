@@ -17,7 +17,7 @@ use egui::Ui;
 use camcraft_app::tools::ToolKind;
 use camcraft_app::units::{self, Unit};
 
-use super::layout::{list_row_truncated, note, prop_row, small_button};
+use super::layout::{note, prop_row, small_button};
 use crate::state::{State, ToolSection};
 
 /// The button that opens the tool library window on the tool.
@@ -150,15 +150,15 @@ fn row(ui: &mut Ui, label: &str, value: &str) {
 
 /// #7414: a row with its Edit button; a click gives `field`, the label of
 /// the Tool tab's row that edits the value. The value stands where the
-/// other rows' values stand and elides in the room the button leaves (its
-/// hover shows it whole); the button follows it at the row's right end.
+/// other rows' values stand and wraps in the room the button leaves; the
+/// button follows it at the row's right end.
 /// Its accessible name is "Edit <label>", so each row's button has its own.
 fn edit_row(ui: &mut Ui, label: &'static str, value: &str, field: &'static str, hover: &str, edit: &mut Option<&'static str>) {
     prop_row(ui, label, |ui| {
         let room = (ui.available_width() - EDIT_ROOM).max(0.0);
         ui.allocate_ui(egui::vec2(room, ui.available_height()), |ui| {
             ui.set_min_width(room);
-            list_row_truncated(ui, value);
+            super::layout::list_row_wrapped(ui, value);
         });
         let r = small_button(ui, EDIT).on_hover_text(hover);
         if super::fields::named(r, &format!("{EDIT} {label}")).clicked() {

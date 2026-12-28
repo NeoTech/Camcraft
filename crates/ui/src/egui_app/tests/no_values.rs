@@ -101,7 +101,7 @@ fn the_stock_page_of_a_taken_stock_reads_its_material() {
     let picks = |st: State| {
         let mut h = page(st);
         h.run_steps(3);
-        let combos = h.query_all_by(|n| n.role() == Role::ComboBox && n.label().is_some_and(|l| l == "Workpiece material")).count();
+        let combos = h.query_all_by(|n| n.role() == Role::ComboBox && n.label().is_some_and(|l| l == "Material")).count();
         (combos, h.query_by_label_contains(&format!("Mild steel (stock of {first})")).is_some())
     };
     st.ui_target = UiTarget::Stock;
