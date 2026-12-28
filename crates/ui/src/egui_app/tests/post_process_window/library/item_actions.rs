@@ -45,6 +45,8 @@ fn own_post(h: &H) -> PostRef {
 /// "My posts"; the shipped post and the setup's post stay.
 #[test]
 fn new_and_duplicate_make_the_users_own_script() {
+    // The folder scans are counted by the process: a test that reads them again must not run beside one that counts.
+    let _g = snapshot_guard();
     let dir = folder("new");
     let mut h = with_folder(&dir);
     let before = own_post(&h);
@@ -71,6 +73,8 @@ fn new_and_duplicate_make_the_users_own_script() {
 /// removed after a question that names the setups that use it.
 #[test]
 fn edit_and_remove_are_for_the_users_own_script_and_remove_asks() {
+    // The folder scans are counted by the process: a test that reads them again must not run beside one that counts.
+    let _g = snapshot_guard();
     let dir = folder("remove");
     let mut h = with_folder(&dir);
     click_post(&mut h, "Fanuc");
@@ -167,6 +171,8 @@ fn the_page_starts_on_the_starred_posts() {
 /// never the primary. "Change..." opens the library without an old search.
 #[test]
 fn enter_presses_the_focused_footer_button_and_a_new_visit_has_no_old_search() {
+    // The folder scans are counted by the process: a test that reads them again must not run beside one that counts.
+    let _g = snapshot_guard();
     let dir = folder("enter");
     let mut h = with_folder(&dir);
     let before = own_post(&h);

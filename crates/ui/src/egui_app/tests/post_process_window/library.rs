@@ -257,6 +257,8 @@ fn a_post_whose_file_is_gone_is_a_row_that_says_file_missing() {
 /// A still frame builds no row and reads no script; Refresh reads them again.
 #[test]
 fn a_still_frame_reads_nothing_and_refresh_reads_again() {
+    // The folder scans are counted by the process: a test that reads them again must not run beside one that counts.
+    let _g = snapshot_guard();
     let mut h = page_at(Vec2::new(1280.0, 720.0), false);
     h.run_steps(5);
     let seen = |h: &H| (camcraft_app::post_store::library_reads(), h.state().state.post_pane.rows.builds);
