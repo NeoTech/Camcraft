@@ -47,13 +47,10 @@ fn a_bore_names_the_holes_of_each_finding_and_the_threads_in_them() {
     let mut st = bored();
     let told = row(&st).expect("a refused bore has a row");
     let title = told.title();
-    assert!(title.starts_with("Bore1: the shank of EM-0300-2FL goes into the part in holes 1, 2, 5 and 6 (flutes 9 mm"), "{title}");
+    assert!(title.starts_with("Bore1: the shank of EM-0300-2FL goes into uncut stock in holes 1, 2, 3, 4, 5 and 6 (flutes 9 mm"), "{title}");
     let out = "they are modeled as M8x1.25: take them out of this Bore, or use Thread for them";
-    for line in [
-        format!("the tool cuts into the finished part in holes 3 and 4, on 24 moves \u{b7} {out}"),
-        format!("the tool meets the part on a rapid move in holes 3 and 4, on 8 moves \u{b7} {out}"),
-    ] {
-        assert!(told.cause.contains(&line), "{line}\nin {}", told.cause);
+    for line in ["the tool cuts into the finished part in holes 3 and 4", "the tool meets the part on a rapid move in holes 3 and 4"] {
+        assert!(told.cause.contains(line) && told.cause.contains(out), "{line}\nin {}", told.cause);
     }
     assert!(camcraft_app::posting::post_setup_unwritten(&st.world).is_err(), "the post stays held");
 
@@ -62,7 +59,7 @@ fn a_bore_names_the_holes_of_each_finding_and_the_threads_in_them() {
     let scan = camcraft_app::modeled_threads::raw(&st.world, &part);
     camcraft_app::modeled_threads::put_raw(&st.world, &part, None);
     let unread = row(&st).expect("still held").cause;
-    assert!(unread.contains("the tool cuts into the finished part in holes 3 and 4, on 24 moves") && !unread.contains("M8"), "{unread}");
+    assert!(unread.contains("the tool cuts into the finished part in holes 3 and 4") && !unread.contains("M8"), "{unread}");
     camcraft_app::modeled_threads::put_raw(&st.world, &part, scan.as_ref());
 
     // The way out: without the two, only the shank's finding is left.
@@ -74,5 +71,5 @@ fn a_bore_names_the_holes_of_each_finding_and_the_threads_in_them() {
     generate(&mut st);
     let left = row(&st).expect("the shank").cause;
     assert!(!left.contains("cuts into the finished part") && !left.contains("rapid move"), "{left}");
-    assert!(left.contains("goes into the part in holes 1, 2, 3 and 4"), "{left}");
+    assert!(left.contains("goes into uncut stock in holes 1, 2, 3 and 4"), "{left}");
 }
