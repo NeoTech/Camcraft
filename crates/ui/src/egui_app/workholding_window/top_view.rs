@@ -20,10 +20,11 @@ use super::rows::{Entry, What};
 const MAX_DOTS: usize = 400;
 
 /// The stock as the fit holds it (slice 42d): its side along the jaws, its
-/// side between them, and its size in words.
+/// side between them, whether the part is turned, and its size in words.
 pub(super) struct Held {
     pub along: f64,
     pub across: f64,
+    pub turned: bool,
     pub words: String,
 }
 
@@ -54,6 +55,7 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
                     at.rect(0.5 * (wide - h.along), back + v.jaw_thickness, h.along, open, p, t.accent_soft, Stroke::new(1.0, t.accent));
                 }
                 match held {
+                    Some(h) if h.turned => format!("Top view · part turned 90° · stock {} between the jaws", h.words),
                     Some(h) => format!("Top view · stock {} between the jaws", h.words),
                     None => "Top view · fixed jaw at the back".to_owned(),
                 }

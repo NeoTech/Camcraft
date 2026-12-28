@@ -77,6 +77,15 @@ MCP: `add_builtin_vise` (with optional `turn_deg` and `turn_part` when
 `fit_to_stock` is true), `set_vise` (with `above` for the parallels),
 `turn_part` with `in_vise`.
 
+## How deep a cut can go
+
+The **Heights** of a Face say at once when the cut reaches the jaws, and by how much.
+Raise the stock above the jaws, or cut less deep. A Contour with a **Bottom** that
+reaches the vise gets the lowest Bottom that is free of the jaws and the housing. The
+same number stands in the message when the path hits the vise. Where another fixture
+stands higher, that fixture is named and no number is given. These lines only advise:
+the collision check judges each path.
+
 ## Your own parallels
 
 The row **Parallels** of a vise has the list of the pairs that you own. Beside each
@@ -137,7 +146,9 @@ ticked when the stock is round. A jaw chuck has two more choices:
 **From the library…**, the first row in the menu of **Add workholding…**, opens
 the Workholding window for that setup. It lists the shipped vises, plates and accessories and your own
 fixtures, with stars and a Favourites view. **Fits the stock** shows only the
-vises that open to the stock of the setup. **Add to** puts the picked item in
+vises that open to the stock of the setup, as it stands or with the part turned
+90°. For a vise that fits only then, the button is **Turn the part 90° and add**:
+the part turns and the vise is placed, in one undo step. **Add to** puts the picked item in
 the setup, in one undo step. Your own items live in one file; a copy of a
 shipped item is a way to keep your own figures. A library entry that this
 version cannot read is named, kept in the file and left out of the list.

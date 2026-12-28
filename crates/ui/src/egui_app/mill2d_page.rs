@@ -47,6 +47,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 );
                 hint(ui, "Clearance Z is the rapid height. From names what the number is measured from.");
                 height_editor(ui, "Cut Z", world, op_ctx.as_deref(), cut_z, "face.cut");
+                if tilt.is_none()
+                    && let Some(words) = camcraft_app::vise_jaws::face_advice(world, op_ctx.as_deref(), *cut_z, *floor_stock)
+                {
+                    consequence(ui, &words);
+                }
                 hint(ui, "Cut Z is the finished face. From names what the number is measured from.");
                 group(ui, LEVELS, None, |ui| {
                     let seed = Height::of(cut_z.reference, cut_z.offset + *floor_stock + 1.0);
@@ -180,6 +185,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 super::heights_row::height_row(ui, "Clearance", None, (world, &cx.session), ctx, clearance_z, "contour.clearance");
                 super::heights_row::height_row(ui, "Top", None, (world, &cx.session), ctx, top_z, "contour.top");
                 super::heights_row::height_row(ui, "Bottom", None, (world, &cx.session), ctx, bottom_z, "contour.bottom");
+                if tilt.is_none() && *side != Side::Inside
+                    && let Some(words) = camcraft_app::vise_jaws::contour_advice(world, ctx, cx.op_src, *bottom_z)
+                {
+                    consequence(ui, &words);
+                }
                 group(ui, LEVELS, None, |ui| prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown)));
             }
             if tab == adv(SEC_HEIGHTS) {

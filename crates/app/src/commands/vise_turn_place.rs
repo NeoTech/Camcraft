@@ -91,6 +91,31 @@ fn holds(params: &ViseParams, stock: &Aabb, turn_deg: f64) -> bool {
     vise::fit_to_stock_turned(params, stock, turn_deg).is_ok()
 }
 
+/// How a vise with its jaws along X holds a stock box ("Fits the stock").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FitTurn {
+    /// As the stock stands.
+    AsItStands,
+    /// Only once the part turns 90 degrees about Z.
+    Turned,
+    Neither,
+}
+
+/// [`FitTurn`] of vise `params` for `stock`, by the fit of the vise dialog, and the widths
+/// that it compared. No word on the hold: that comes after the vise is placed.
+#[must_use]
+pub fn fit_turn(params: &ViseParams, stock: &Aabb) -> (FitTurn, Widths) {
+    let widths = Widths { across: stock.max.y - stock.min.y, opens: params.max_opening, turned: stock.max.x - stock.min.x };
+    let fit = if holds(params, stock, 0.0) {
+        FitTurn::AsItStands
+    } else if holds(params, &quarter(stock), 0.0) {
+        FitTurn::Turned
+    } else {
+        FitTurn::Neither
+    };
+    (fit, widths)
+}
+
 /// The advice for vise `params` placed at `turn_deg` in `setup`, `None` when
 /// it fits as the stock stands, when there is no stock, or when the stock is
 /// not too wide (another cause: the dialog shows the fit's own refusal).

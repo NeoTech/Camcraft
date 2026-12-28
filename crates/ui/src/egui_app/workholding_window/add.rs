@@ -7,11 +7,13 @@
 //! Provenance: our own glue over this repo's fixture commands; no HSMWorks
 //! material involved.
 
+use camcraft_app::commands::vise_turn_place::{FitTurn, TurnAndPlace};
 use camcraft_app::fixture_library::ItemKind;
+use camcraft_app::vise::ViseParams;
 use camcraft_app::{fixture, vise_fit};
 
 use super::rows::{Entry, What};
-use crate::state::{CommandKind, FixtureLibDialog, State};
+use crate::state::{CommandKind, FixtureLibDialog, HoldingCmd, State};
 
 /// The primary's words with no entry picked.
 pub(crate) const PICK_FIRST: &str = "Select an item first";
@@ -42,14 +44,29 @@ pub(crate) fn selected(state: &State) -> Option<&Entry> {
     p.selected.and_then(|i| p.list.as_ref()?.get(i))
 }
 
+/// The primary's words when the picked vise holds the stock only turned.
+pub(crate) const TURN_AND_ADD: &str = "Turn the part 90° and add";
+/// Why that needs a setup of its own.
+const NO_SETUP: &str = "It fits with the part turned 90°, and this project names no setup to turn it in";
+
+/// The picked vise, when it holds the stock only with the part turned a quarter.
+fn turned_only(state: &State) -> Option<ViseParams> {
+    let e = selected(state)?;
+    let What::Item(ItemKind::Vise(p)) = &e.what else { return None };
+    let (fit, _) = super::rows::fit_of(e, super::library::stock_of(state).as_ref())?;
+    (fit == FitTurn::Turned).then(|| p.clone())
+}
+
 /// The primary now.
 pub(crate) fn gate(state: &State, setup: &str) -> Gate {
+    let turned = turned_only(state).is_some();
     let why = match selected(state) {
         None => Some(PICK_FIRST.to_owned()),
         Some(e) if super::system::of(e).is_some() => Some(super::system::NOT_PLACED.to_owned()),
+        Some(_) if turned && setup.is_empty() => Some(NO_SETUP.to_owned()),
         Some(_) => None,
     };
-    Gate { label: label(setup), why }
+    Gate { label: if turned { TURN_AND_ADD.to_owned() } else { label(setup) }, why }
 }
 
 /// The command that adds `e` to `setup`, as its dialog would with its
@@ -105,6 +122,18 @@ pub(crate) fn add(state: &mut State, setup: &str) -> bool {
     }
     if let What::Item(ItemKind::Setup(stack)) = &e.what {
         return add_stack(state, setup, &e.name, stack);
+    }
+    if let Some(params) = turned_only(state) {
+        // The part turns and the vise is placed: one undo step, or the reason and the
+        // window stays open.
+        let why = if setup.is_empty() { Some(NO_SETUP.to_owned()) } else { TurnAndPlace::new(&state.world, setup, &params, 0.0).err().map(|e| e.to_string()) };
+        if let Some(why) = why {
+            state.refuse(crate::state::ErrorScope::Setup, format!("{} not added: {why}", e.name));
+            state.workholding.note = Some(format!("Not added: {why}"));
+            return false;
+        }
+        state.pending.push_back(CommandKind::Holding(HoldingCmd::TurnAndPlace { setup: setup.to_owned(), params, yaw_deg: 0.0 }));
+        return true;
     }
     let Some(cmd) = command(state, setup, &e) else { return false };
     state.pending.push_back(cmd);

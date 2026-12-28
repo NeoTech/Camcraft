@@ -9,6 +9,7 @@
 
 use std::sync::Arc;
 
+use camcraft_app::commands::vise_turn_place::{FitTurn, Widths, fit_turn};
 use camcraft_app::fixture_library::{Fits, FixtureEntry, ItemKind, Library, LibraryError, LibraryItem};
 use camcraft_app::geometry::{Aabb, Point3};
 use camcraft_app::units::{Unit, len};
@@ -241,8 +242,8 @@ pub struct Inputs {
     pub stars: Vec<String>,
     /// Slice 42d: the setup's stock box (min, max), if it has a stock.
     pub stock: Option<[f64; 6]>,
-    /// Slice 42d: "Fits the stock" is on: a vise that does not open to the
-    /// stock is hidden.
+    /// Slice 42d: "Fits the stock" is on: a vise that holds the stock in
+    /// neither turn is hidden.
     pub fits: bool,
 }
 
@@ -254,38 +255,20 @@ impl Inputs {
     }
 }
 
-/// How a vise holds the stock (slice 42d): as it stands, or not at all.
-/// Turning the part to suit the vise is the setup page's job.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fit {
-    AsItStands,
-    Neither,
-}
-
-/// The two widths that the verdict names: the stock across the jaws and how
-/// far the vise opens (mm).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Widths {
-    pub across: f64,
-    pub opens: f64,
-}
-
 /// Slice 42d: how a vise entry (or a set-up's vise, 42e) holds the stock
 /// (`None`: no vise, or no stock).
 #[must_use]
-pub fn fit_of(e: &Entry, stock: Option<&Aabb>) -> Option<(Fit, Widths)> {
-    let (vise, stock) = (e.vise()?, stock?);
-    let widths = Widths { across: stock.max.y - stock.min.y, opens: vise.max_opening };
-    let fit = if camcraft_app::vise::fit_to_stock(vise, stock).is_ok() { Fit::AsItStands } else { Fit::Neither };
-    Some((fit, widths))
+pub fn fit_of(e: &Entry, stock: Option<&Aabb>) -> Option<(FitTurn, Widths)> {
+    Some(fit_turn(e.vise()?, stock?))
 }
 
 /// The Fit cell's words.
 #[must_use]
-pub fn fit_words(fit: Fit) -> &'static str {
+pub fn fit_words(fit: FitTurn) -> &'static str {
     match fit {
-        Fit::AsItStands => "fits",
-        Fit::Neither => "does not fit",
+        FitTurn::AsItStands => "as it stands",
+        FitTurn::Turned => "part turned 90°",
+        FitTurn::Neither => "does not fit",
     }
 }
 
@@ -319,10 +302,10 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
             continue;
         }
         if inputs.fits
-            && let Some((Fit::Neither, w)) = fit
+            && let Some((FitTurn::Neither, w)) = fit
         {
             hidden += 1;
-            narrowest = narrowest.min(w.across);
+            narrowest = narrowest.min(w.across.min(w.turned));
             continue;
         }
         rows.push((e.slot(), row));

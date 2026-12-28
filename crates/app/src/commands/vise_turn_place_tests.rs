@@ -1,6 +1,6 @@
 //! #7910: a stock that the 125 mm vise holds only turned.
 
-use super::{TurnAdvice, TurnAndPlace, Widths, advice, part_lies, tried};
+use super::{FitTurn, fit_turn, TurnAdvice, TurnAndPlace, Widths, advice, part_lies, tried};
 use crate::commands::{Command, CreateSetup, History, ImportModel, SetStock};
 use crate::geometry::{Point3, cube};
 use crate::schema::Location;
@@ -82,4 +82,21 @@ fn planning_writes_nothing() {
     assert!(fixture::tagged(&world, Some("Setup1")).is_empty());
     batch.apply(&world);
     assert!(!fixture::tagged(&world, Some("Setup1")).is_empty());
+}
+
+/// "Fits the stock" says the same as the advice of the dialog, with the same widths.
+#[test]
+fn fit_turn_agrees_with_the_advice_in_both_turns() {
+    for (sx, sy, want) in [(180.0, 100.0, FitTurn::AsItStands), (100.0, 180.0, FitTurn::Turned), (240.0, 250.0, FitTurn::Neither)] {
+        let (world, _h) = job(sx, sy);
+        let stock = crate::model::stock_world_aabb_for(&world, Some("Setup1")).expect("stock");
+        let (fit, widths) = fit_turn(&one_twenty_five(), &stock);
+        assert_eq!((fit, widths), (want, Widths { across: sy, opens: 160.0, turned: sx }));
+        let says = match advice(&world, &one_twenty_five(), Some("Setup1"), 0.0) {
+            None => FitTurn::AsItStands,
+            Some(TurnAdvice::FitsTurned { .. } | TurnAdvice::TurnRefused { .. }) => FitTurn::Turned,
+            Some(TurnAdvice::FitsNeither { .. }) => FitTurn::Neither,
+        };
+        assert_eq!(says, fit, "{sx} x {sy}");
+    }
 }

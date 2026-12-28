@@ -208,6 +208,7 @@ pub(crate) fn live_messages(
             Warning::FixtureHit { at, .. } => {
                 let hole = crate::verify::clearance::hole_for_move(path, *at);
                 let message = hit_message(hit, &names, can_be_joint, saw_move, hole);
+                let message = crate::vise_jaws::with_bottom(world, setup, op, hit, &names, message);
                 match picks.as_ref().and_then(|links| links.role(*at)) {
                     Some(role) => format!("{} {} point: {message}", op.params.kind().info().label, role.word()),
                     None => message,

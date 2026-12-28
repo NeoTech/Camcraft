@@ -9,7 +9,7 @@ use egui::Ui;
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{CheckStatus, Text, check_status_line, section, text, value_row};
 
-use super::rows::Fit;
+use camcraft_app::commands::vise_turn_place::FitTurn;
 
 use camcraft_app::fixture_library::ItemKind;
 use camcraft_app::units::{Unit, len};
@@ -44,19 +44,19 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
         // Slice 42d: the two sizes compared, nothing about grip or collision
         // (those come from the checks after the vise is placed).
         let stock = |v: f64| format!("{} {}", crate::egui_app::stock_info::shown_len(v, u), u.suffix());
-        let (n, o) = (stock(w.across), mm(w.opens, u));
+        let (n, o, tw) = (stock(w.across), mm(w.opens, u), stock(w.turned));
         let (words, status) = match fit {
-            Fit::AsItStands => (format!("Fits: {n} between the jaws, opens {o}"), CheckStatus::Ok),
-            Fit::Neither => (format!("Does not fit: {n} between the jaws, opens {o}"), CheckStatus::Error),
+            FitTurn::AsItStands => (format!("Fits as it stands: {n} between the jaws, opens {o}"), CheckStatus::Ok),
+            FitTurn::Turned => (format!("Fits with the part turned 90°: {tw} between the jaws, opens {o}"), CheckStatus::Ok),
+            FitTurn::Neither => (format!("Does not fit: {n} between the jaws ({tw} turned), opens {o}"), CheckStatus::Error),
         };
         check_status_line(ui, "workholding-verdict", &words, status);
-        let (along, across) = (super::library::stock_of(state).map(|b| b.max.x - b.min.x), w.across);
-        held = match (fit, along) {
-            (Fit::AsItStands, Some(along)) => {
-                let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
-                Some(top_view::Held { along, across, words: format!("{} × {}", shown(along), shown(across)) })
-            }
-            _ => None,
+        let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
+        let lies = |along: f64, across: f64, turned| top_view::Held { along, across, turned, words: format!("{} × {}", shown(along), shown(across)) };
+        held = match fit {
+            FitTurn::AsItStands => Some(lies(w.turned, w.across, false)),
+            FitTurn::Turned => Some(lies(w.across, w.turned, true)),
+            FitTurn::Neither => None,
         };
     }
     let list = state.workholding.list.clone().unwrap_or_default();
