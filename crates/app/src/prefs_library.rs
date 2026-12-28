@@ -127,6 +127,12 @@ impl LibraryPrefs {
         toggle(&mut self.favorite_posts, id)
     }
 
+    /// Star post `id` if it is not starred yet (a script that the user adds is
+    /// starred). Returns whether the marks changed.
+    pub fn star_post(&mut self, id: &str) -> bool {
+        !self.post_is_favorite(id) && toggle(&mut self.favorite_posts, id)
+    }
+
     /// Star or unstar tool `id` (flow slice 35). Returns whether it is starred now.
     pub fn toggle_tool(&mut self, id: &str) -> bool {
         toggle(&mut self.favorite_tools, id)

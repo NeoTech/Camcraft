@@ -52,12 +52,39 @@ fn file_manager(path: &Path) -> std::process::Command {
     command
 }
 
+/// The command that opens the file `path` in the program that the system
+/// uses for it.
+#[cfg(not(target_arch = "wasm32"))]
+fn opener(path: &Path) -> std::process::Command {
+    #[cfg(target_os = "macos")]
+    // "-t": the text editor, also for an extension that no program takes.
+    let mut command = {
+        let mut command = std::process::Command::new("open");
+        command.arg("-t");
+        command
+    };
+    #[cfg(target_os = "windows")]
+    let mut command = std::process::Command::new("notepad");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(path);
+    command
+}
+
 /// Show `path` in the system's file manager.
 pub(crate) fn show_file(path: &Path) -> Result<(), String> {
     #[cfg(not(target_arch = "wasm32"))]
     return run(path, file_manager);
     #[cfg(target_arch = "wasm32")]
     Err(format!("a browser has no file manager for {}", path.display()))
+}
+
+/// Open the text file `path` in the system's text editor.
+pub(crate) fn open_file(path: &Path) -> Result<(), String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return run(path, opener);
+    #[cfg(target_arch = "wasm32")]
+    Err(format!("a browser has no editor for {}", path.display()))
 }
 
 /// Start `program` on `path`. It runs on its own; no shell reads the path.
