@@ -32,8 +32,9 @@ plasma torch turns no spindle - its rpm must be 0 ...").
 **A plasma post.** The **Tormach PathPilot Plasma** post and the **WinCNC
 Plasma** post serve plasma tables, and only them. WinCNC Plasma is drafted
 and not verified on a control. It refuses each program until you state the
-torch on, torch off and touch-off commands of your table in the post
-options. A program in millimetre also needs the option **Heights in a
+torch commands of your table in the post options, and who touches the plate:
+the torch on macro of the table or the program. It also refuses a program
+that would touch the plate two times. A program in millimetre also needs the option **Heights in a
 millimetre program**; a program in inch does not. The machine check judges X/Y travel and feed
 against the table, and refuses a spindle word, a tilted or turned move, or
 more tools than the table carries. Z is the torch lifter: the control sets

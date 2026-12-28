@@ -91,6 +91,7 @@ fn confirm(world: &World, h: &mut History) {
     let set = [
         ("torchOnCommand", "M61"),
         ("torchOffCommand", "M62"),
+        ("touchOffBy", "program"),
         ("touchOffCommand", "M63"),
         ("heightControl", "control"),
         ("torchRaise", "control"),
@@ -111,7 +112,7 @@ fn the_sidekick_10_posts_only_after_the_torch_settings_are_confirmed() {
     let file = scratch("one").with_extension("tap");
     let _ = std::fs::remove_file(&file);
     let why = posting::post_setup(&world, &file).expect_err("no torch setting is confirmed");
-    for w in ["torchOnCommand", "torchOffCommand", "touchOffCommand", "heightControl", "torchRaise", "pierceDelay", "CNC.MAC"] {
+    for w in ["torchOnCommand", "torchOffCommand", "touchOffBy", "heightControl", "torchRaise", "pierceDelay", "CNC.MAC"] {
         assert!(why.contains(w), "{w:?} missing: {why}");
     }
     assert!(!file.exists(), "nothing written");

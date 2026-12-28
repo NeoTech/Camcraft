@@ -11,9 +11,9 @@ author has not seen a vendor post for this control. The user of the table
 says on the issue: inch units, WinCNC 3.1r9, and no manual found for this
 table. The newest public manual is for 3.1r5, so a change between 3.1r5 and
 3.1r9 is not known here. Later the user gave the settings file of the
-control (`WINCNC.INI`) and a picture of its main screen. They are private
-and are not in the repository. "The user's control file" below is that
-file.
+control (`WINCNC.INI`), a picture of its main screen and the macro files
+that its `CNC.MAC` calls. They are private: they and their values are not in
+the repository.
 
 | Short name | Document |
 |---|---|
@@ -61,11 +61,33 @@ file.
   called with user-defined M codes (M61 - M66). The maker of the table
   writes them in its `CNC.MAC` file. No public manual gives those of
   ShopSabre. A guess can fire the torch at a wrong height, so the post
-  refuses until the user states: torch on, torch off, touch-off, and who
-  does the height control, the raise after a cut and the pierce delay.
+  refuses until the user states: torch on, torch off, and who does the
+  touch-off, the height control, the raise after a cut and the pierce delay.
+- **Who touches the plate is a setting of its own** (`touchOffBy`). A user of
+  such a table confirms that its torch on macro does the touch-off itself.
+  With both macros in the options, the program wrote both, and the table
+  would touch the plate two times at each pierce. A different table can have
+  a torch on macro that only fires. Thus the user states which one it is. The
+  post refuses three cases: nothing is stated; the torch on macro does it and
+  a touch-off command is also given; the program does it and no command is
+  given. Dropped: `none` in the touch-off option as the only sign, because
+  nothing told the user to look into the torch on macro. Dropped: a fixed
+  rule for one table.
 - **`L38` needs a touch-off macro.** It is torch on only, and with no touch
-  "the torch fires from whatever height it is at" (3.1 p56). The option
-  `none` is for a torch-on macro that does the touch-off itself.
+  "the torch fires from whatever height it is at" (3.1 p56).
+- **A dry run is what the torch on macro makes of it.** A user of such a
+  table confirms this for theirs: the macro still touches the plate and goes
+  to the pierce height. It leaves out the arc, the pierce delay, the move to
+  the cutting height and the height control. The torch off macro runs as in
+  a cut, with the raise. The X Y moves, the rapids, the `F` and each `G4` of
+  the program are the same. Thus the header asks for plate under each pierce
+  point. The guide gives no dry run condition for `L38` (3.1 p152), so a
+  program with `L38` says that it can fire, and the option asks for the macro
+  if the table has one. Dropped: to refuse `L38`, because a table can have no
+  macro.
+- **The header asks to select the torch.** `G54` to `G57` select a head with
+  its offset (3.1 p140). After work with a pen or a drill, that offset can
+  still be active, and the program does not write `G54` (above).
 - **An option holds one command.** `L38` / `L39`, or `M` and a number. The M
   codes that WinCNC itself uses (M11 to M14, M17, M18, M28, M29, M37, M98,
   M99; 3.1 p165-168) are refused.
@@ -91,30 +113,30 @@ file.
 - **A stated feed is necessary.** The THC configuration has a feed rate
   (3.1 p55), but no manual says that a program with no `F` uses it.
 - **The program and the saved entry both have a feed, and the post says so.**
-  3.1 and Techno do not say which one the control uses when a program with an
-  `F` runs with a material selected (the older guides were not read again
-  for this point). The header asks the operator to compare
-  the two, and the first-test page tells how to find the answer in a dry
-  run. Dropped: to write no `F` (then the feed is not known at all), and to
-  say that the `F` wins (a guess).
+  The torch on macro of a table can set the feed of the saved entry. Each cut
+  after it has its own `F`, and an `F` sets the feed from its line on (3.1
+  p131). By the guide, the `F` of the program is then the feed of the cut.
+  This was read, not measured at a table, so the header asks the operator to
+  compare the two. Dropped: to write no `F` (then the feed is not known).
 - **The header asks for Piercing Height on Enable.** When it is disabled,
   "'Touch' is ignored and the torch fires from whatever height it is at"
   (3.1 p56). A program cannot see this setting, so the note is always
   written.
-- **The order is rapid, touch-off, torch on, pierce delay, cut.** It agrees
+- **The order is rapid, touch-off, torch on, pierce delay, cut.** The program
+  writes the touch-off and the delay only if no macro does them. It agrees
   with 3.1 p56 (touch, raise to the pierce height, pierce; the delay is a
   pause after the torch fires and before the cut) and with Techno p20-21. The
   move from the pierce height to the cutting height is the control's.
 - **Touch Distance is not a note in the program.** The control skips a touch
-  that is nearer to the last one than this distance (3.1 p56). The post
-  writes the touch-off at each pierce, and the first-test page says that the
-  control can skip it.
-- **The option for the height control says when not to confirm it.** The
-  macro list of a table can have separate macros that start and end the
-  height control. The post cannot write them, and no manual gives their
-  place in a program. If a program must call them, the option stays
-  unconfirmed and the program stays refused. Dropped: options for these
-  macros with a guessed place.
+  that is nearer to the last one than this distance (3.1 p56). The macros of
+  a table can ignore the setting: a user of such a table confirms that theirs
+  touch at each pierce.
+- **The option for the height control says when not to confirm it.** The post
+  writes no command that starts or ends the height control. A user of such a
+  table confirms that their torch macros need none: it follows the mode of
+  the saved entry. If a program for a different table must call one, the
+  option stays unconfirmed and the program stays refused. Dropped: options
+  for such commands with a guessed place.
 - **`L38` and `L39` can be replaced.** A line of `CNC.MAC` overrides a
   built-in command (3.1 p112; the example there is a G code). The options say
   where to look. Dropped: `~L38` to force the built-in command, because the
@@ -140,46 +162,36 @@ file.
 rotary axis and no spindle are from the catalog. The catalog says "65 x 122"
 and "X, Dual Y, and Z", and does not say which axis is the long one. The file
 takes the printed order, and its description asks the owner to confirm it.
-The catalog gives no Z travel and no Z speed. The file states none. The
-user's control file settles the axis: Y is the long one. Its soft limits are
-X 63 and Y 123 in, so they are not the 65 x 122 of the catalog. The shared
-file keeps the catalog, because one table is not each table, and its
-description tells the owner to compare `hilim`. A move past a soft limit is
-an error at the control, and the move does not run (3.1 p32).
+The catalog gives no Z travel and no Z speed. The file states none. A
+user of such a table confirms that Y is the long axis. The soft limits of a
+table can differ from the catalog. The shared file keeps the catalog, because
+one table is not each table, and its description tells the owner to compare
+`hilim`. A move past a soft limit is an error at the control, and the move
+does not run (3.1 p32).
 
-**What the user's control file and screen say** (it is one table; each fact
-that comes only from there stays a setting that the user confirms):
-
-| Subject | The file or the screen | Manual | Result |
-|---|---|---|---|
-| File type | `*.TAP` and `*.NC` | 3.1 p75 | confirmed |
-| Unit | no `unit=` line, the screen shows IN | 3.1 p59 | inch confirmed; the post still writes `G20` |
-| `I` `J` from the start of the arc | no `arcs=` line | 3.1 p64 | confirmed; a table with `arcs= A1` reads them as absolute |
-| Arc tolerance | 0.02 in | 3.1 p64 | more than the default 0.01; a test holds each arc of the plate goldens under 0.01 |
-| Long axis | Y (`table=`, `hilim=`, the viewer) | 3.1 p80, p92 | confirmed |
-| Size | X 63, Y 123 in | 3.1 p80 | different from the catalog (65 x 122) |
-| Soft limits | on | 3.1 p91 | a program that is too large is stopped |
-| X Y zero | the screen has "XY Zero" and shows G92 | 3.1 p142 | agrees with "no work offset in the program" |
-| Torch output | `THC=` names the output that is marked as the torch | 3.1 p93, p152 | the built-in `L38` and `L39` act on this output; the macro list of the table replaces `L38` (below) |
-| Raise after torch off | 0.5 in | 3.1 p93 | the control has a raise; "Torch raise" = control is correct if the torch off command is `L39` or a macro that uses it |
-| Pierce delay | 0 s in the file; the screen has a material list, and each material has its own delay | 3.1 p56, p93 | "Pierce delay" = control is possible; the value of the selected material must be read at the table |
-| Height control | starts at 85 percent of the programmed speed | 3.1 p93 | it exists; what switches it on (the material's mode, `L36` or a macro) is not known |
-| Touch-off | an input and an output are marked for it | - | it exists; its macro is not in this file |
-| Start and end of a file | no `cmdstart=`, no `cmdend=` | 3.1 p71 | nothing is added to the program |
-| An error in a line | `errorabort` is on | 3.1 p74 | the control stops the file and runs its abort macro |
-| Rapid | X Y 1300, Z 200 in/min | 3.1 p62 | the machine file keeps the 1000 of the catalog and no Z speed |
-
-**What a user of such a table confirmed later** (private answers and files;
-no value of them is here):
+**What a user of such a table confirmed** (private answers and files; no
+value of them is here). It is one table: each fact that comes only from there
+stays a setting that the user confirms.
 
 | Subject | Answer | Manual | Result |
 |---|---|---|---|
-| Dry run | it goes through the whole program with the torch off | not described in 3.1 or Techno | the first-test page uses it, and keeps the power supply off for the first run |
+| File type | `.TAP` and `.NC` | 3.1 p75 | confirmed |
+| Unit | inch | 3.1 p59 | confirmed; the post still writes `G20` |
+| `I` `J` from the start of the arc | yes | 3.1 p64 | confirmed; a table with `arcs= A1` reads them as absolute |
+| Arc tolerance | not smaller than the default | 3.1 p64 | a test holds each arc of the plate goldens under the default 0.01 |
+| Long axis | Y | 3.1 p80, p92 | confirmed |
+| Soft limits | on, and not the size of the catalog | 3.1 p80, p91 | a program that is too large is stopped |
+| X Y zero | the screen has "XY Zero" | 3.1 p142 | agrees with "no work offset in the program" |
 | Saved THC configuration | for each material: feed, volts, heights, delays, touch distance | 3.1 p55-57 | the post writes none of them but the feed, and the pierce delay if the user says so |
-| Height control | enabled in the settings | 3.1 p57 | not known: if a program must also start and end it |
-| Macro list (`CNC.MAC`) | separate macros for the torch, the touch-off and the start and end of the height control; `L38` is replaced by a macro | 3.1 p54, p112 | the options say to look for this; the list does not say what a macro does |
+| Touch-off | the torch on macro does it, if Piercing Height is enabled | 3.1 p54, p56 | `touchOffBy` = the torch on macro; the program writes no touch-off |
+| Pierce delay | the torch on macro waits for the delay of the saved entry | 3.1 p56 | `pierceDelay` = control; a `G4` of the program would be added to it |
+| Raise after torch off | the torch off macro does it | 3.1 p93 | `torchRaise` = control |
+| Height control | enabled in the settings; no separate start or end | 3.1 p57 | `heightControl` = control |
+| `L38` | a macro replaces it, with no touch-off and no dry run test | 3.1 p112, p152 | the option asks for the torch on macro, not for `L38` |
+| Dry run | the whole program with the torch off; the plate is still touched | not described in 3.1 | the header and the first-test page say it |
+| Start and end of a file | nothing is added | 3.1 p71 | - |
 
-The macro list calls other files, and those are not known here. Thus the
+A different table can have other macros under the same numbers. Thus the
 torch options keep no default.
 
 **The file extension (part of #1918).** The Post dialog already proposed the

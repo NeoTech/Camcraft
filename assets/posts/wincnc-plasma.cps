@@ -4,9 +4,9 @@
 // "WinCNC Plasma User Manual" 2021 ("Techno" below). Each code has its
 // manual and printed page at the place that writes it. Behaviour only, per
 // this repo's Clean-Room Protocol: no vendor post script, CAM post or CAM
-// output was read. The settings file (WINCNC.INI) of one ShopSabre SideKick
-// 10, from its owner, was compared with them: a fact of that file is a
-// setting to confirm, never a fixed word here. The hook contract is our engine's
+// output was read. The settings and the torch macros of one table were
+// compared with them: a fact of that table is a setting to confirm, never a
+// fixed word here. The hook contract is our engine's
 // (assets/posts/AGENTS.md, docs/CNC-INTERMEDIATE.md); the structure
 // follows our own tormach-plasma.cps. The code table and the decisions are
 // in docs/decisions/9537-wincnc-plasma-post.md.
@@ -32,9 +32,21 @@ programUnits = "mm inch";  // #902: writes the document's unit (postOptions.Unit
 // unset one refuses the program. A line of that file also replaces a
 // built-in command of the same name (3.1 p112).
 declaredOptions = {
-  torchOnCommand: { type: "string", title: "Torch on command", group: "Torch", description: "The command that fires the torch on this table: L38, or its macro (M and a number). Read it in the table's manual or its CNC.MAC file. If that file has a line that starts with L38=, L38 runs the macro on that line and not the built-in torch on. Empty refuses the program", default: "" },
+  torchOnCommand: { type: "string", title: "Torch on command", group: "Torch", description: "The command that fires the torch on this table: L38, or its macro (M and a number). If the table has a macro, write the macro: it can also touch the plate and keep the torch off in a dry run, and L38 does not. Read it in the table's manual or its CNC.MAC file. If that file has a line that starts with L38=, L38 runs the macro on that line and not the built-in torch on. Empty refuses the program", default: "" },
   torchOffCommand: { type: "string", title: "Torch off command", group: "Torch", description: "The command that puts the torch out on this table: L39, or its macro (M and a number). If the CNC.MAC file has a line that starts with L39=, L39 runs the macro on that line and not the built-in torch off. Empty refuses the program", default: "" },
-  touchOffCommand: { type: "string", title: "Touch-off command", group: "Torch", description: "The macro (M and a number) that finds the plate and sets the pierce height before the torch fires, or none if the torch on macro does it. Empty refuses the program", default: "" },
+  // A torch on macro can run the touch-off macro itself: a program that
+  // writes both touches the plate two times at each pierce.
+  touchOffBy: {
+    type: "enum", title: "Who touches the plate", group: "Torch",
+    description: "What finds the plate before the torch fires. Open the file that the torch on macro runs: if it moves Z down to the touch input, or runs the touch-off macro, the torch on macro does it",
+    choices: [
+      { id: "unset", title: "Not confirmed (refuses the program)" },
+      { id: "torchon", title: "The torch on macro does it" },
+      { id: "program", title: "The program (it writes the touch-off command)" },
+    ],
+    default: "unset",
+  },
+  touchOffCommand: { type: "string", title: "Touch-off command", group: "Torch", description: "The macro (M and a number) that finds the plate and sets the pierce height. Only if the program does the touch-off. If the torch on macro does it, leave this empty or write none", default: "" },
   heightControl: {
     type: "enum", title: "Torch height control", group: "Torch",
     description: "What switches the height control on and off. The post writes no height control command: if a program for this table must start or end the height control itself (L36 and L37, or macros of its CNC.MAC file), leave this not confirmed",
@@ -162,7 +174,8 @@ function command(key, title, builtin) {
   return "M" + n;
 }
 function readTorch() {
-  var keys = ["torchOnCommand", "torchOffCommand", "touchOffCommand", "heightControl", "torchRaise", "pierceDelay"];
+  var keys = ["torchOnCommand", "torchOffCommand", "touchOffBy", "heightControl", "torchRaise", "pierceDelay"];
+  var by = option("touchOffBy"), touch = option("touchOffCommand").toLowerCase() || "none";
   var unset = [];
   for (var i = 0; i < keys.length; i++) {
     var v = option(keys[i]);
@@ -176,10 +189,20 @@ function readTorch() {
     refuse("metric", "the program is in millimetre (G22), and the heights of this table are not confirmed for it - WinCNC keeps the pierce height, the cutting height and the torch raise in its own units, and no manual says what G22 does to them, so the torch could stand at a wrong height; post in inch, or check it at the table and set the post option " + declaredOptions.metricHeights.title + " (metricHeights)");
     return null;
   }
+  // The two touch-off options must agree: a second touch at each pierce,
+  // or none at all, is refused and never repaired by a guess.
+  if (by === "torchon" && touch !== "none") {
+    refuse("twice", "the torch on macro touches the plate (option touchOffBy), and the touchOffCommand option is " + JSON.stringify(option("touchOffCommand")) + " - the table would touch the plate two times at each pierce; empty the touch-off command, or state that the program does the touch-off");
+    return null;
+  }
+  if (by === "program" && touch === "none") {
+    refuse("notouch", "the program does the touch-off (option touchOffBy), but the touchOffCommand option names no command - the torch would fire from the height that it is at; write the table's touch-off macro");
+    return null;
+  }
   var t = {
     on: command("torchOnCommand", "Torch on command", "L38"),
     off: command("torchOffCommand", "Torch off command", "L39"),
-    touch: option("touchOffCommand").toLowerCase() === "none" ? "none" : command("touchOffCommand", "Touch-off command", ""),
+    touch: touch === "none" ? "none" : command("touchOffCommand", "Touch-off command", ""),
     delay: option("pierceDelay"),
   };
   if (!t.on || !t.off || !t.touch) return null;
@@ -190,7 +213,7 @@ function readTorch() {
   // L38 is torch on only; without a touch the torch fires from the height
   // it is at (3.1 p56, "Piercing Height").
   if (t.on === "L38" && t.touch === "none") {
-    refuse("notouch", "the touchOffCommand option is none, but L38 does not find the plate - the torch would fire from the height that it is at; write the table's touch-off macro");
+    refuse("notouch", "the torch on command does the touch-off (option touchOffBy), but L38 does not find the plate - the torch would fire from the height that it is at; let the program do it and write the table's touch-off macro");
     return null;
   }
   return t;
@@ -229,8 +252,13 @@ function onOpen() {
   note("DO A DRY RUN WITH THE TORCH OFF FIRST");
   note("RAISE THE TORCH AND SET THE X Y ZERO BEFORE THE START");
   note("SELECT THE MATERIAL IN THE TORCH HEIGHT CONTROL WINDOW");
+  // The torch on macro decides what a dry run leaves out: the touch-off can
+  // stay in. G54-G57 select a head and its offset (3.1 p140).
+  note("A DRY RUN CAN STILL MOVE THE TORCH DOWN TO THE PLATE: PUT PLATE UNDER EACH PIERCE POINT");
+  note("IF THE TABLE HAS A PEN OR A DRILL: SELECT THE TORCH BEFORE THE START");
   // "When disabled, 'Touch' is ignored" (3.1 p56). The saved entry also has
-  // a feed rate (3.1 p55); 3.1 and Techno do not say if it or the F wins.
+  // a feed rate (3.1 p55). A torch on macro can set it, but each cut after
+  // it has its own F, and an F sets the feed of its axes (3.1 p131).
   note("SET PIERCING HEIGHT TO ENABLE: IF IT IS DISABLED THE CONTROL IGNORES THE TOUCH-OFF");
   note("EACH CUT STATES ITS FEED (F): COMPARE IT WITH THE FEED RATE OF THE MATERIAL");
   // #4589: a partial program says so first; a malformed resume option is refused by name.
@@ -238,6 +266,8 @@ function onOpen() {
   for (var i = 0; i < resume.errors.length; i++) refuse("resume-option" + i, resume.errors[i]);
   if (cutResumeHeader(resume)) note(cutResumeHeader(resume));
   if (machineOk()) torch = readTorch();
+  // L38 is torch on (3.1 p152), and the guide names no dry run that stops it.
+  if (torch && torch.on === "L38") note("L38 CAN FIRE THE TORCH IN A DRY RUN: SET THE PLASMA POWER SUPPLY TO OFF FOR IT");
   block([inch ? "G20" : "G22"]);
   block(["G90"]);
   block(["G40"]);
@@ -352,8 +382,8 @@ function sameAsked() {
 }
 
 // ----------------------------------------------------------- the torch
-// Per contour: rapid to the pierce point, touch off, torch on, the pierce
-// delay if the program does it, the XY cut, torch off. The commands are
+// Per contour: rapid to the pierce point, touch off if the program does it,
+// torch on, the pierce delay if the program does it, the XY cut, torch off. The commands are
 // the table's own (readTorch). The control owns each Z move.
 function onTorchOn() {
   startPreamble();

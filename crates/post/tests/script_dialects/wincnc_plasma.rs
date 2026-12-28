@@ -24,12 +24,13 @@ const CPS: &str = include_str!("../../../../assets/posts/wincnc-plasma.cps");
 const MCH: &str = include_str!("../../../../assets/machines/shopsabre-sidekick-10.mch");
 const PLATE: &str = include_str!("../../../app/tests/golden/plasma_plate_with_holes.cl");
 
-/// The settings of an invented table. M61 to M63 stand for its macros: the
-/// manual says that a maker normally uses M61 to M66 (3.1r5 p. 54).
+/// The settings of an invented table, whose torch on macro only fires. M61
+/// to M63 stand for its macros: the manual says that a maker normally uses
+/// M61 to M66 (3.1r5 p. 54).
 fn table() -> Value {
     json!({
         "Units": "mm",
-        "torchOnCommand": "M61", "torchOffCommand": "M62", "touchOffCommand": "M63",
+        "torchOnCommand": "M61", "torchOffCommand": "M62", "touchOffBy": "program", "touchOffCommand": "M63",
         "heightControl": "control", "torchRaise": "control", "pierceDelay": "control",
         "metricHeights": "confirmed",
     })
@@ -38,6 +39,13 @@ fn table() -> Value {
 fn with(key: &str, value: Value) -> Value {
     let mut o = table();
     o[key] = value;
+    o
+}
+
+/// The other kind of table: the torch on macro touches the plate itself.
+fn self_touching() -> Value {
+    let mut o = with("touchOffBy", json!("torchon"));
+    o["touchOffCommand"] = json!("");
     o
 }
 
@@ -156,7 +164,7 @@ fn the_script_states_a_tap_file() {
 fn each_torch_setting_that_is_not_confirmed_refuses_the_program() {
     // The defaults: every setting is named, and no cut and no torch word is written.
     let out = post(&section("", "", CUT), &json!({ "Units": "mm" }));
-    let keys = ["torchOnCommand", "torchOffCommand", "touchOffCommand", "heightControl", "torchRaise", "pierceDelay"];
+    let keys = ["torchOnCommand", "torchOffCommand", "touchOffBy", "heightControl", "torchRaise", "pierceDelay"];
     for key in keys {
         assert!(out.warnings.iter().any(|w| w.contains("are not confirmed") && w.contains(key)), "{key}: {:?}", out.warnings);
     }
@@ -235,11 +243,62 @@ fn a_torch_command_is_one_plain_command_of_the_table() {
     l38["torchOffCommand"] = json!("L39");
     let nc = clean(&one, &l38).replace("\r\n", "\n");
     assert!(nc.contains("\nM63\nL38\nG1 "), "{nc}");
+    l38["touchOffBy"] = json!("torchon");
     l38["touchOffCommand"] = json!("none");
     refused(&one, &l38, "L38 does not find the plate");
-    // A torch on macro can do the touch-off itself.
-    let nc = clean(&one, &with("touchOffCommand", json!("none"))).replace("\r\n", "\n");
-    assert!(nc.contains("\nG0 X0.0 Y0.0\nM61\nG1 "), "{nc}");
+}
+
+/// A torch on macro can run the touch-off macro itself. A program that
+/// writes both would touch the plate two times at each pierce, and one that
+/// writes none of them would fire from an unknown height.
+#[test]
+fn the_plate_is_touched_one_time_at_each_pierce() {
+    let one = section("", "", CUT);
+    for none in ["", "none", "NONE"] {
+        let mut o = self_touching();
+        o["touchOffCommand"] = json!(none);
+        let nc = clean(&one, &o).replace("\r\n", "\n");
+        laws(&nc);
+        assert!(nc.contains("\nG0 X0.0 Y0.0\nM61\nG1 "), "{none:?}: {nc}");
+        // The program writes no touch-off for the other kind of table.
+        let mut o = with("touchOffBy", json!("program"));
+        o["touchOffCommand"] = json!(none);
+        let out = post(&one, &o);
+        assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
+        assert!(out.warnings[0].contains("names no command - the torch would fire from the height that it is at"), "{:?}", out.warnings);
+        assert!(!out.program.contains("M61"), "{}", out.program);
+    }
+    let nc = clean(&one, &table()).replace("\r\n", "\n");
+    assert!(nc.contains("\nG0 X0.0 Y0.0\nM63\nM61\nG1 "), "{nc}");
+    // Both: refused, and no torch word is written.
+    let out = post(&one, &with("touchOffBy", json!("torchon")));
+    assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
+    assert!(out.warnings[0].contains("two times at each pierce") && out.warnings[0].contains("\"M63\""), "{:?}", out.warnings);
+    assert_eq!(code(&out.program.replace("\r\n", "\n")), ["G22", "G90", "G40"]);
+    // Also in a program with more than one cut.
+    let nc = clean(PLATE, &self_touching()).replace("\r\n", "\n");
+    laws(&nc);
+    assert_eq!((nc.matches("\nM61\n").count(), nc.matches("\nM62\n").count(), nc.matches("M63").count()), (5, 5, 0));
+}
+
+/// In a dry run the torch on macro can still touch the plate, and the
+/// built-in `L38` can fire: the program says so ahead of its first command.
+#[test]
+fn the_header_says_what_a_dry_run_can_still_do() {
+    let one = section("", "", CUT);
+    let plate = "[A DRY RUN CAN STILL MOVE THE TORCH DOWN TO THE PLATE: PUT PLATE UNDER EACH PIERCE POINT]";
+    let head = "[IF THE TABLE HAS A PEN OR A DRILL: SELECT THE TORCH BEFORE THE START]";
+    let fires = "[L38 CAN FIRE THE TORCH IN A DRY RUN: SET THE PLASMA POWER SUPPLY TO OFF FOR IT]";
+    let mut l38 = with("torchOnCommand", json!("L38"));
+    l38["torchOffCommand"] = json!("L39");
+    for (options, is_l38) in [(table(), false), (self_touching(), false), (l38, true)] {
+        let nc = clean(&one, &options).replace("\r\n", "\n");
+        laws(&nc);
+        for (note, count) in [(plate, 1), (head, 1), (fires, usize::from(is_l38))] {
+            assert_eq!(nc.matches(note).count(), count, "{note}:\n{nc}");
+            assert!(count == 0 || nc.find(note) < nc.find("\nG22\n"), "ahead of the first command:\n{nc}");
+        }
+    }
 }
 
 #[test]
@@ -266,13 +325,13 @@ fn heights_are_notes_for_the_operator_and_never_commands() {
 /// The saved THC configuration also has settings that act on this program:
 /// with the piercing height disabled the control ignores the touch-off
 /// (3.1r5 p. 56), and it has a feed rate (p. 55) beside the F of each cut.
-/// The guide does not say which feed wins, so the program asks for a comparison.
+/// The program asks for a comparison of the two.
 #[test]
 fn the_header_names_the_saved_settings_that_act_on_the_program() {
     let enable = "[SET PIERCING HEIGHT TO ENABLE: IF IT IS DISABLED THE CONTROL IGNORES THE TOUCH-OFF]";
     let feed = "[EACH CUT STATES ITS FEED (F): COMPARE IT WITH THE FEED RATE OF THE MATERIAL]";
     // Also when the operation states no height, and when the torch on macro touches off.
-    for options in [table(), with("Units", json!("inch")), with("touchOffCommand", json!("none"))] {
+    for options in [table(), with("Units", json!("inch")), self_touching()] {
         let nc = clean(&section("", "", CUT), &options).replace("\r\n", "\n");
         laws(&nc);
         for note in [enable, feed] {
@@ -292,6 +351,8 @@ fn the_options_name_what_the_macro_list_of_the_table_can_change() {
     assert!(text("torchOnCommand").contains("a line that starts with L38="), "{}", text("torchOnCommand"));
     assert!(text("torchOffCommand").contains("a line that starts with L39="), "{}", text("torchOffCommand"));
     assert!(text("heightControl").contains("leave this not confirmed"), "{}", text("heightControl"));
+    assert!(text("touchOffBy").contains("Open the file that the torch on macro runs"), "{}", text("touchOffBy"));
+    assert!(text("torchOnCommand").contains("keep the torch off in a dry run, and L38 does not"), "{}", text("torchOnCommand"));
 }
 
 /// The control has one THC configuration for the whole program, and the
@@ -446,6 +507,6 @@ fn the_sidekick_10_file_states_the_catalog_and_nothing_else() {
     assert_eq!((z.travel, z.feed, z.stroke), (None, None, None), "the catalog gives no Z number");
     assert_eq!((m.safe_retract_z, m.spindle_max, m.tool_count), (None, None, Some(1)));
     assert!(MCH.contains("Drafted, not checked on a machine"));
-    // The soft limits of one table differ from the catalog: said, not stated as travel.
-    assert!(MCH.contains("X 63 and Y 123 in") && MCH.contains("hilim"));
+    // The soft limits of a table can differ from the catalog: said, not stated as travel.
+    assert!(MCH.contains("compare the hilim line of your WINCNC.INI"));
 }

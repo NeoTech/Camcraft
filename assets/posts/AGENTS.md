@@ -359,6 +359,8 @@ milling matrix.
 tables of a WinCNC control and writes `.tap`. It writes XY only. The torch
 on, torch off and touch-off commands are macros of the table's maker, so
 they are options with no default, and an unset one refuses the program.
+`touchOffBy` states who touches the plate, because a torch on macro can do
+it: a program that would touch two times, or not at all, is refused.
 A millimetre program also needs `metricHeights`: no manual says what `G22`
 does to the heights that the control keeps.
 `G21` is centimetre in WinCNC: the post writes `G20` or `G22`. It writes no
