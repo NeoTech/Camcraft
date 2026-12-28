@@ -52,6 +52,8 @@ fn a_short_list_is_open_and_has_one_clear_beside_detect_holes() {
     assert_eq!(h.query_all_by_label("Clear").count(), 1);
     h.get_by_label("Clear").click();
     h.run();
+    h.state_mut().drain_actions();
+    h.run();
     assert!(stored(h.state()).is_empty(), "Clear drops every hole");
     assert!(h.query_by_label("Clear").is_none(), "an empty list has no Clear");
     assert!(h.query_by_label("Selected holes: 0").is_some());
@@ -75,6 +77,8 @@ fn a_long_list_folds_shows_all_and_clears_in_one_step() {
     h.run();
     assert!(h.query_by_label("Remove 1").is_none(), "Fold list closes it again");
     h.get_by_label("Clear").click();
+    h.run();
+    h.state_mut().drain_actions();
     h.run();
     assert!(stored(h.state()).is_empty());
     let st = h.state_mut();

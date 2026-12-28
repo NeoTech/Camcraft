@@ -228,7 +228,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             if tab == SEC_GEO {
                 // #985: holes, or bosses for an external thread.
-                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, cx.hole_sizes.as_ref(), &mut cx.hole_ask, &mut cx.remove_hole, &mut cx.clear_holes);
+                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, cx);
             }
             if tab == SEC_HEIGHTS {
                 height_editor(

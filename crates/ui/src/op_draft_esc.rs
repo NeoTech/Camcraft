@@ -102,7 +102,7 @@ impl State {
     /// Does Esc stop the pick that the view says? The line over the view
     /// names the key only where it works.
     pub(crate) fn esc_stops_pick(&self) -> bool {
-        self.op_page.drawn && self.page_pick_armed() && self.op_page.esc_above.is_none() && !self.op_page.typing
+        (self.op_page.drawn || self.op_page.drawn_last) && self.page_pick_armed() && self.op_page.esc_above.is_none() && !self.op_page.typing
     }
 
     /// The Esc key on the open operation page, when nothing above the page

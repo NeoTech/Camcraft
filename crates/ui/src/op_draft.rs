@@ -136,6 +136,9 @@ pub(crate) struct PageState {
     pub held_calls: Vec<(camcraft_app::mcp::Request, bool)>,
     /// The page drew this frame, so Esc is its key.
     pub drawn: bool,
+    /// The page drew in the frame before: the view paints its line before the
+    /// page is drawn, so it reads the last frame.
+    pub drawn_last: bool,
     /// What takes the next Esc in place of the page, as the last frame saw it:
     /// "closes the open window first".
     pub esc_above: Option<&'static str>,

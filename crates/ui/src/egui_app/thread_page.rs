@@ -29,10 +29,7 @@ pub(super) fn geometry_rows(
     u: Unit,
     features: &mut Vec<Hole>,
     external: &mut bool,
-    sizes: Option<&super::holes_page::sizes::Shown>,
-    ask: &mut Option<super::holes_page::sizes::Ask>,
-    remove_hole: &mut Option<usize>,
-    clear: &mut bool,
+    cx: &mut super::params_page::Cx<'_>,
 ) -> bool {
     let was = *external;
     check_row(ui, "External thread (on a boss)", external);
@@ -55,8 +52,8 @@ pub(super) fn geometry_rows(
         )
     };
     field(ui, title);
-    let sizes = sizes.filter(|_| !*external && !was);
-    super::holes_page::sizes::rows(ui, sizes, features.is_empty(), ask);
+    let sizes = cx.hole_sizes.as_ref().filter(|_| !*external && !was);
+    super::holes_page::sizes::rows(ui, sizes, features.is_empty(), &mut cx.hole_ask);
     if features.is_empty() && sizes.is_none() {
         hint(ui, none);
     }
@@ -66,13 +63,13 @@ pub(super) fn geometry_rows(
     let count = features.len();
     let noun = if *external { "bosses" } else { "holes" };
     if super::layout::pick_list::expanded(ui, "thread", count, noun) {
-        super::layout::pick_list::details(ui, "thread", count, |ui| thread_rows_list(ui, u, features, *external, remove_hole));
+        super::layout::pick_list::details(ui, "thread", count, |ui| thread_rows_list(ui, u, features, *external, &mut cx.remove_hole));
     }
     let clicked = ui
         .horizontal(|ui| {
             let clicked = button(ui, button_label).clicked();
             if super::layout::pick_list::clear(ui, count, "Remove every item from this list") {
-                *clear = true;
+                cx.clear_holes = true;
             }
             clicked
         })
