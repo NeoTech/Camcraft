@@ -7,7 +7,6 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_app::machine::fields::FieldKind;
 use camcraft_app::machine::store::SaveError;
 use egui::Ui;
 
@@ -57,21 +56,13 @@ fn own_name(ed: &MachineFileEditor) -> Option<String> {
 }
 
 /// Save the draft under the typed name in `dir`. A save that writes nothing
-/// leaves the draft as it was.
+/// leaves the draft as it was (the draft keeps what a replace needs).
 pub(super) fn save_as(ed: &mut MachineFileEditor, dir: Option<&Path>, replace: bool) -> Result<PathBuf, SaveError> {
-    let (file, before) = (ed.save_as_name.clone(), ed.draft.clone());
-    if let Some(name) = own_name(ed)
-        && ed.draft.set(MODEL, FieldKind::Text, &name).is_err()
-    {
-        // A file whose name cannot be set keeps its name.
-        ed.draft = before.clone();
-    }
-    let done = ed.draft.save_as(dir, &file, replace);
+    let (file, name) = (ed.save_as_name.clone(), own_name(ed));
+    let done = ed.draft.save_as_named(dir, &file, replace, name.as_deref());
     if done.is_ok() {
         ed.buffers.remove(MODEL);
         ed.loaded = ed.draft.model();
-    } else {
-        ed.draft = before;
     }
     done
 }

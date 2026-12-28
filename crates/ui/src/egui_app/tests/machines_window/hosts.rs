@@ -162,6 +162,6 @@ fn a_save_as_that_writes_nothing_keeps_the_name() {
     assert_eq!(std::fs::read_to_string(dir.join("taken.mch")).ok().as_deref(), Some("{}"), "nothing was written");
     act(&mut h, "Replace file");
     let written = super::super::machines_edit::read_json(&dir.join("taken.mch"));
-    assert_eq!(written.pointer("/general/model").and_then(|v| v.as_str()), Some("taken"), "the replaced file names the machine; draft: {:?}", model(&h));
+    assert_eq!(written.pointer("/general/model").and_then(|v| v.as_str()), Some("taken"), "the replaced file names the machine; draft: {:?}, status: {:?}, prompt: {:?}", model(&h), h.state().state.machines_pane.editor.as_ref().and_then(|e| e.status.clone()), h.state().state.machines_pane.editor.as_ref().map(|e| e.prompt.clone()));
     let _ = std::fs::remove_dir_all(&dir);
 }
