@@ -116,7 +116,7 @@ fn use_for_is_one_undo_step() {
     click_post(&mut h, mill);
     h.get_by_role_and_label(Role::Button, "Use for Setup1").click();
     h.run_steps(4);
-    assert!(!library_open(&h) && h.state().state.post_dialog.is_some(), "the page closes, the Post window is back");
+    assert!(library_open(&h), "the window stays open for the next pick");
     assert_eq!(own_post(&h), PostRef::Named(mill.to_owned()));
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
