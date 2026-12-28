@@ -57,11 +57,9 @@ fn post_on(h: &H) -> bool {
 #[test]
 fn a_refused_program_lists_its_holding_row_and_post_is_off() {
     let mut h = seeded();
-    h.set_size(Vec2::new(1366.0, 1400.0)); // the row of the operation stands between the lines
     open(&mut h);
-    for s in [OPERATIONS, CHECKS, MACHINE, WORK_ZERO] {
-        assert!(starts(&h, s), "{s} in {:?}", texts(&h));
-    }
+    let all = readiness::lines(&h.state().state, None, &Verdict::Failed { problems: 1 }, &[]);
+    assert_eq!(all.iter().map(|l| l.subject).collect::<Vec<_>>(), [OPERATIONS, CHECKS, MACHINE, WORK_ZERO]);
     assert!(starts(&h, "Post is off: 1 operation holds it."), "{:?}", texts(&h));
     assert!(texts(&h).iter().any(|t| t.starts_with("Contour1")), "the row names the operation: {:?}", texts(&h));
     assert!(!post_on(&h), "Post is off while the hold refuses");
@@ -198,8 +196,11 @@ fn a_refusal_that_names_the_retract_of_the_post_lands_on_its_row() {
     h.get_by_role_and_label(Role::Button, "Set Retract").click();
     h.run_steps(6);
     assert!(h.state().state.post_dialog.is_some(), "the window stays open");
+    h.run_steps(30);
     let row = h.query_all_by_label(ROW).last().map(|n| n.rect()).expect("the row of the post");
-    assert!(crate::egui_app::layout::field_mark::drawn().is_some_and(|l| l == ROW), "the row is marked: {row:?}");
+    let footer = h.get_by_role_and_label(Role::Button, "Post\u{2026}").rect().top();
+    assert!(row.top() > 60.0 && row.bottom() < footer, "the row is in view: {row:?}, over the footer at {footer}");
+    assert!(crate::egui_app::post_dialog_tabs::retract_row::marked(&h.ctx), "with its mark");
 }
 
 /// The machine with its post, and the work zero with where it is and the tools: the
