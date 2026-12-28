@@ -38,8 +38,9 @@ pub(crate) mod rows;
 mod row_card;
 pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
+mod places;
 pub(crate) mod setup_refusals;
-pub(crate) mod sim_rows;
+pub(crate) mod sim_rows; mod speed_rows;
 pub(crate) mod stale_reason_cache;
 pub(crate) mod stale_lines;
 pub(crate) mod thread_fit_rows;
@@ -164,7 +165,7 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
     let inks = colorvision::text_inks(ui, &state.session_prefs);
     let ink = match row.level {
         Level::Failed => inks.error,
-        Level::Stale | Level::Review => inks.warn,
+        Level::Stale | Level::Waiting | Level::Review => inks.warn,
         Level::Note => ui.visuals().weak_text_color(),
     };
     let key = row.key();

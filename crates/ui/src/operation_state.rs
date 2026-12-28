@@ -24,6 +24,11 @@ pub enum Word {
     /// The last generation failed for these inputs (#4480; reason in
     /// `failure`). An old toolpath may stay, but it is not current.
     Failed,
+    /// The operation waits for its picks: a Drill, Bore or Thread with no
+    /// hole in its list, and no path made yet (or a refusal on its holes).
+    /// It holds the post as a path that was never made does; it is not a
+    /// failure for the user. The reason, when there is one, is in `failure`.
+    Waiting,
     /// Current, and the post refuses it: a warning that stops the post
     /// (`Warning::blocks_post`) or review notes (#6123: the same predicate
     /// as MCP's "unsafe" / "needs_review", `operation::post_hold`).
@@ -34,6 +39,8 @@ pub enum Word {
     Incomplete,
     /// Current, with advisory warnings only.
     Review,
+    /// Current path, but the workholding changed since generation.
+    CheckAgain,
     /// Current, no warnings.
     UpToDate,
     /// Left out of the program (#110): it is not judged and not posted,
@@ -52,11 +59,13 @@ impl Word {
         match self {
             Word::Never => "Never generated",
             Word::UpToDate => "Up to date",
+            Word::CheckAgain => "Check again",
             Word::Stale => "Needs regenerate",
             Word::Review => "Review",
             Word::PostRefused | Word::Blocked => "Refused",
             Word::Incomplete => "Incomplete",
             Word::Failed => "Failed",
+            Word::Waiting => "Waiting for picks",
             Word::Suppressed => "Suppressed",
         }
     }
@@ -76,7 +85,7 @@ pub struct OperationState {
     /// The setup's machine cannot run the operation's kind (#5489): the
     /// post refuses it by the same law (`posting_family::misfit`).
     pub misfit: bool,
-    /// Why the last generation failed, when `word` is `Failed`.
+    /// Why the last generation failed, when `word` is `Failed` (or the wait, when `Waiting`).
     pub failure: Option<String>,
     /// The label of the page field that the failure names (#6442).
     pub failure_field: Option<std::sync::Arc<str>>,
@@ -128,6 +137,7 @@ impl OperationState {
         let misfit_why = posting_family::misfit(w, e);
         let misfit = misfit_why.is_some();
         let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
+        let waits = model::operation_of(w, e).is_some_and(|op| operation::waits_for_picks(w, &op));
         let mut failure = None;
         let mut failure_field = None;
         let mut failure_ahead = false;
@@ -135,6 +145,7 @@ impl OperationState {
             Word::Blocked
         } else {
             match operation::status_of(w, e) {
+                OpStatus::Never if waits => Word::Waiting,
                 OpStatus::Never => Word::Never,
                 OpStatus::Stale => Word::Stale,
                 OpStatus::Failed => {
@@ -143,7 +154,9 @@ impl OperationState {
                         failure_field = f.field;
                         failure_ahead = f.ahead;
                     }
-                    Word::Failed
+                    // A refusal on its holes is only a wait while the list is
+                    // still empty (read live); the post gate keeps holding it.
+                    if waits && matches!(failure_field.as_deref(), Some("Source" | "Holes")) { Word::Waiting } else { Word::Failed }
                 }
                 OpStatus::Ok if hold.holds() => Word::PostRefused,
                 OpStatus::Ok if skipped > 0 || !lost.is_empty() => Word::Incomplete,
@@ -151,7 +164,12 @@ impl OperationState {
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        let word = if camcraft_app::active_program::is_suppressed(w, e) { Word::Suppressed } else { path };
+        let workholding_changed = matches!(path, Word::UpToDate | Word::Review | Word::Incomplete)
+            && model::with_toolpath(w, e, |tp| tp.fixture_stamp).flatten().is_some_and(|stamp| {
+                let setup = model::operation_of(w, e).and_then(|op| op.setup);
+                stamp != camcraft_app::fixture::placement_stamp(w, setup.as_deref())
+            });
+        let word = if camcraft_app::active_program::is_suppressed(w, e) { Word::Suppressed } else if workholding_changed { Word::CheckAgain } else { path };
         Self { word, path, blocked, misfit, failure, failure_field, failure_ahead, moves, warnings, refusing, review, notes, skipped, lost }
     }
 
@@ -249,7 +267,7 @@ impl OperationState {
     }
 
     fn incomplete_parts(&self, lost: Vec<String>) -> Option<String> {
-        (self.word == Word::Incomplete).then(|| {
+        (self.word == Word::Incomplete || (self.word == Word::CheckAgain && self.path == Word::Incomplete)).then(|| {
             let skipped = match self.skipped {
                 0 => None,
                 1 => Some("1 edge stretch skipped".to_owned()),
@@ -261,8 +279,9 @@ impl OperationState {
     }
 }
 
-/// One cached hold: its key, the hold and the chip-pair phrase (#8143).
-type HoldEntry = (HoldInputs, PostHold, Option<String>);
+/// One cached hold: its key, the hold, the chip-pair phrase (#8143) and the
+/// speed that nothing checked.
+type HoldEntry = (HoldInputs, PostHold, Option<String>, Option<camcraft_app::chip_pair::Unchecked>);
 
 /// The post hold of each operation, computed once per change, not per
 /// frame (#6123): `operation::post_hold` clones the path and runs the live
@@ -288,7 +307,7 @@ impl PostHoldCache {
             self.at.set(Some(doc));
         }
         let inputs = operation::hold_inputs(w, e);
-        if let Some((i, hold, _)) = self.holds.borrow().get(e)
+        if let Some((i, hold, ..)) = self.holds.borrow().get(e)
             && *i == inputs
         {
             return *hold;
@@ -302,13 +321,18 @@ impl PostHoldCache {
             phrase = Some(phrase.map_or_else(|| warning.to_owned(), |chip| format!("{chip}. {warning}")));
         }
         self.computed.set(self.computed.get() + 1);
-        self.holds.borrow_mut().insert(*e, (inputs, hold, phrase));
+        self.holds.borrow_mut().insert(*e, (inputs, hold, phrase, camcraft_app::chip_pair::unchecked(w, e)));
         hold
     }
 
     /// #8143: the chip-pair phrase of `e` as of its last hold, with no new judgement.
     pub(crate) fn chip_phrase(&self, e: &Entity) -> Option<String> {
-        self.holds.borrow().get(e).and_then(|(_, _, p)| p.clone())
+        self.holds.borrow().get(e).and_then(|(_, _, p, _)| p.clone())
+    }
+
+    /// The unchecked speed of `e` as of its last hold, with no new judgement.
+    pub(crate) fn unchecked(&self, e: &Entity) -> Option<camcraft_app::chip_pair::Unchecked> {
+        self.holds.borrow().get(e).and_then(|(.., u)| u.clone())
     }
 
     /// How many holds were computed (the frame-cost test reads it).

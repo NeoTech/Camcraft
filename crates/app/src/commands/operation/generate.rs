@@ -42,6 +42,7 @@ pub(super) struct Staged {
     prev_failure: Option<operation::GenFailure>,
     job: operation::GenJob,
     stamp: Option<operation::GenStamp>,
+    fixture_stamp: u64,
 }
 
 /// A generator refusal as the command's error, named for its operation.
@@ -112,6 +113,7 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
     let prev_cache = model::toolpath_of(world, &entity);
     let job = operation::collect_generating(world, &prev_operation, name).map_err(|e| machining(name, &e))?;
     let stamp = operation::op_stamp(world, &prev_operation, name);
+    let fixture_stamp = crate::fixture::placement_stamp(world, prev_operation.setup.as_deref());
     Ok(Staged {
         name: name.to_string(),
         entity,
@@ -119,7 +121,7 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
         prev_cache,
         prev_failure: operation::failure_of(world, &entity),
         job,
-        stamp,
+        stamp, fixture_stamp,
     })
 }
 
@@ -164,6 +166,8 @@ impl Staged {
             stamp: Some(stamp),
             ..self.prev_operation.clone()
         };
+        let mut output = Toolpath::new(path, warnings);
+        output.fixture_stamp = Some(self.fixture_stamp);
         Ok(GenerateOperation {
             name: self.name,
             entity: self.entity,
@@ -171,7 +175,7 @@ impl Staged {
             prev_cache: self.prev_cache,
             prev_failure: self.prev_failure,
             next_operation,
-            output: Toolpath::new(path, warnings),
+            output,
         })
     }
 }

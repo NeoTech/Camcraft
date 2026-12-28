@@ -10,6 +10,7 @@
 //! Provenance: our own design over the field-find request; no vendor
 //! material.
 
+use camcraft_app::chip_pair::{FLUTES_FIELD, TOOL_MATERIAL_FIELD};
 use camcraft_app::model;
 use camcraft_app::machining2d::GenError;
 use camcraft_app::operation::{self, OpType};
@@ -21,7 +22,7 @@ use super::causes::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
 
 use crate::actions;
 use crate::egui_app::layout::{field_find, field_mark};
-use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
+use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_HEIGHTS};
 use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 
 /// One field that a refusal can name: the key the generator stores, the
@@ -42,6 +43,10 @@ const HEIGHT_FIELDS: &[(&str, &[OpType])] = &[
 /// What the Face generator calls its first cut level.
 const FACE_TOP: &str = "Top Z (first cut level)";
 
+/// The hole row of the kinds that take a hole pick: a refusal on "Source"
+/// lands there, where the Pick holes button is.
+pub(crate) const HOLES_FIELD: &str = "Holes";
+
 /// Frames a click waits for its operation's page (the selection lands and
 /// the page draws in the next frames). An older want is dropped.
 const FRESH_FRAMES: u64 = 10;
@@ -54,9 +59,13 @@ fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
         // The Tool row stands in the page's header, over each section; a kind
         // that mounts a tool has it.
         TOOL_FIELD => return kind.info().mounts_tool().then_some((TOOL_FIELD, SEC_GEO)),
+        // The edge of the tool stands in the Cutting data group of the Feeds section.
+        TOOL_MATERIAL_FIELD => return (kind != OpType::WireContour && kind.info().mounts_tool()).then_some((TOOL_MATERIAL_FIELD, SEC_FEEDS)),
+        FLUTES_FIELD => return (kind != OpType::WireContour && kind.info().mounts_tool()).then_some((FLUTES_FIELD, SEC_FEEDS)),
         // A Rotary Offset has a clearance radius and a wire cut has none.
         CLEARANCE_FIELD if !matches!(kind, OpType::RotaryOffset | OpType::WireContour) => return Some((CLEARANCE_FIELD, SEC_HEIGHTS)),
         STEPDOWN_FIELD if STEPDOWN_KINDS.contains(&kind) => return Some((STEPDOWN_FIELD, SEC_HEIGHTS)),
+        "Source" | HOLES_FIELD if matches!(kind, OpType::Drill | OpType::Bore | OpType::Thread) => return Some((HOLES_FIELD, SEC_GEO)),
         _ => {}
     }
     let height = HEIGHT_FIELDS.iter().find(|(k, kinds)| *k == key && kinds.contains(&kind)).map(|&(k, _)| (k, SEC_HEIGHTS));

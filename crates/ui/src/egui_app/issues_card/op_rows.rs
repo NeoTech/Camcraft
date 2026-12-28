@@ -150,6 +150,17 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
             let say = Say::state(st.word, format!("{name}: {}.", plain(&name, &why)), String::new());
             op_row(Level::Failed, name.clone(), format!("{name} failed: {why}"), fix, say)
         }
+        // Flow slice 43w: it waits for its picks. Not a failure: the post still
+        // holds it (`Say::stops`), and the pick button is the fix.
+        Word::Waiting => {
+            let why = st.failure.unwrap_or_else(|| "it has nothing picked yet".to_owned());
+            // The button is the hole pick, whether or not a refusal is stored.
+            let fix = super::refusal_field::fix_of(w, e, name.clone(), Some(super::refusal_field::HOLES_FIELD), false);
+            let what = if model::operation_of(w, e).is_some_and(|op| crate::hole_pick::takes(&op.params)) { "holes" } else { "picks" };
+            let line = format!("{name} waits for its {what}: {}.", plain(&name, &why));
+            let say = Say::state(st.word, line.clone(), String::new());
+            op_row(Level::Waiting, name, line, fix, say)
+        }
         Word::Stale => {
             let words = super::stale_reason_cache::words_of(state, e, &name);
             let count = st.warning_count_text();
@@ -188,6 +199,19 @@ fn state_row(state: &State, name: &str, e: &Entity) -> Option<IssueRow> {
             let fix = super::refusal_field::fix_of(w, e, name.clone(), st.failure_field.as_deref(), st.failure_ahead);
             let title = format!("{name} is suppressed, and its last generation failed: {why}");
             op_row(Level::Note, name, title.clone(), fix, Say::state(st.word, title, String::new()))
+        }
+        Word::CheckAgain => {
+            let cause = format!("{name}: workholding changed since this path was made. Check again before posting.");
+            let detail = st.incomplete_detail().map_or_else(String::new, |line| format!("\n{line}"));
+            if st.warnings > 0 {
+                let mut row = found_row(state, Level::Review, st.word, name, e, cause.clone());
+                row.cause.push_str(&format!("\n{cause}{detail}"));
+                row.say.title = Some(cause);
+                row
+            } else {
+                let say = Say::state(st.word, cause.clone(), String::new());
+                op_row(Level::Review, name, format!("{cause}{detail}"), Fix::ShowChecks, say)
+            }
         }
         Word::Never | Word::UpToDate | Word::Suppressed => return None,
     })

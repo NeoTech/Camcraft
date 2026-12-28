@@ -33,7 +33,7 @@ fn a_blind_thread_with_no_turn_in_the_hole_is_refused_and_never_posts() {
     // The plain 6.8 mm hole at X42, drilled through, then the 1.25 mm pitch mill.
     for (kind, tool, name) in [("Drill", "DR-0680", "Open"), ("Thread", "TM-0600-P125", "Mill")] {
         c.ok("add_tool", json!({ "catalog": tool }));
-        c.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+        c.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name, "params": { "holes": [] } }));
         c.ok("add_picked_hole", json!({ "name": name, "at": [45.4, 12.0, 2.5] }));
     }
     c.ok("generate", json!({ "name": "Open" }));

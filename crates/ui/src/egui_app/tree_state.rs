@@ -40,9 +40,10 @@ pub(crate) fn row_state_glyph(word: crate::operation_state::Word) -> super::icon
         Word::Never => Icon::BadgeNever,
         Word::Stale => Icon::BadgeStale,
         Word::UpToDate => Icon::BadgeOk,
-        Word::Incomplete | Word::Review => Icon::BadgeWarning,
+        Word::Incomplete | Word::Review | Word::CheckAgain => Icon::BadgeWarning,
         Word::PostRefused | Word::Blocked => Icon::BadgeRefused,
         Word::Failed => Icon::BadgeFailed,
+        Word::Waiting => Icon::BadgeNever,
         Word::Suppressed => Icon::BadgeSuppressed,
     }
 }
@@ -52,7 +53,8 @@ pub(crate) fn row_tone(word: crate::operation_state::Word) -> Tone {
     use crate::operation_state::Word;
     match word {
         Word::Never | Word::UpToDate => Tone::Quiet,
-        Word::Stale | Word::Incomplete | Word::Review => Tone::Warn,
+        Word::Waiting => Tone::Warn,
+        Word::Stale | Word::Incomplete | Word::Review | Word::CheckAgain => Tone::Warn,
         Word::PostRefused | Word::Failed | Word::Blocked => Tone::Refused,
         Word::Suppressed => Tone::Out,
     }
