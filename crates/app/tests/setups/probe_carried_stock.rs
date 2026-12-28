@@ -14,7 +14,7 @@ use super::{
     History, SetStock, SrcRef, StockShape, World,
 };
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, AlignPartToSetup, CreatePatternFolder, EditOperationParams, ImportModel,
+    ActivateSetup, AddTool, AlignPartToSetup, CreatePatternFolder, EditOperationParams, ImportModel, RegenerateProgram,
     SetSetupProbeWorkOffset, SetSetupStockSource,
 };
 use camcraft_app::geo2d::Point2;
@@ -213,6 +213,7 @@ fn round_cut(world: &World, h: &mut History, radius: f64, bottom_z: f64) {
 fn face_in_a_folder(world: &World, h: &mut History) {
     let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 1.0 };
     h.execute(world, CreatePatternFolder::new(world, &kind, PatternOrder::ByTool, &["Face1".to_owned()]).expect("folder"));
+    h.execute(world, RegenerateProgram::new(world));
 }
 
 /// The simulation carries nothing into Setup2, so no top is there to state a
@@ -299,10 +300,12 @@ fn behind_a_clip(bottom_z: f64) -> World {
     h.execute(&world, ActivateSetup::new(&world, Some("Setup3")).expect("activate Setup3"));
     let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, at(40.0, 20.0, -2.0));
     h.execute(&world, stock.expect("Setup3 stock"));
-    if camcraft_app::setup_stock::effective(&world, "Setup3") != Some(StockSource::Own) {
-        h.execute(&world, SetSetupStockSource::new(&world, "Setup3", StockSource::Own).expect("own stock"));
+    // Unpicked, the source of Setup3 follows the stock: the choice is stored by a change.
+    for source in [StockSource::FromPrevious, StockSource::Own] {
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup3", source).expect("the stock source"));
     }
     h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup3"), true).expect("enable on Setup3"));
+    assert!(camcraft_app::rest::clipped_digest(&world, "ProbeWCS1", Some("Setup3")).is_some(), "a cut stands behind the clip");
     world
 }
 
