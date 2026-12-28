@@ -77,6 +77,29 @@ MCP: `add_builtin_vise` (with optional `turn_deg` and `turn_part` when
 `fit_to_stock` is true), `set_vise` (with `above` for the parallels),
 `turn_part` with `in_vise`.
 
+## Your own parallels
+
+The row **Parallels** of a vise has the list of the pairs that you own. Beside each
+pair stands how far the stock then stands above or below the jaws. A pair that does
+not go in the vise is grey, with the reason. A choice puts the pair under the stock,
+and the vise goes down to suit, in one undo step. **None** puts the stock on the vise
+floor again.
+
+The list starts with an example set. **Edit my parallels…** opens it: height,
+thickness and length of each pair, in the unit of the document. The list is in the
+file of your fixtures, not in the project. **Other height…** is for a pair that is
+not in the list.
+
+A pair that you chose stays when the stock changes: the height above the jaws
+follows. When you type a height at **Above the jaws** that one of your pairs gives,
+that pair goes under the stock. When none gives it, parallels of the exact height go
+there, and two buttons offer the nearest pairs that you own.
+
+**Add accessory…** has the same list for parallels in a vise. A saved set-up keeps
+the pair that you chose.
+
+MCP: `add_accessory` with `under_stock_in_vise` and `height`.
+
 ## Accessories
 
 **Add accessory…** adds parallels, a 1-2-3 block, a step block, a strap
@@ -121,8 +144,9 @@ version cannot read is named, kept in the file and left out of the list.
 
 **Save set-up…** beside that button keeps the vise, its parallels and the
 seat of the stock (how far the stock stands over the jaws) as one item. Adding
-it to another setup fits the vise to the stock of that setup, and the parallels
-to the same seat, in one undo step.
+it to another setup fits the vise to the stock of that setup, in one undo step.
+Parallels that you chose stay the same bars; the others are fitted to the same
+seat.
 
 ## Zero-point systems
 
