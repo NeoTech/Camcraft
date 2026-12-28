@@ -162,7 +162,7 @@ fn a_backwards_travel_is_refused_on_its_field_and_nothing_is_written() {
     // Shown under both ends of the stroke.
     assert_eq!(h.query_all_by_label("X travel: min 100 must be below max 50").count(), 2);
     press(&mut h, "Save machine");
-    press(&mut h, "Save machine as...");
+    assert!(h.query_by_label("Save machine as...").is_none(), "the copy is not offered while the file is refused");
     assert_eq!(prompt(&h), None, "both saves are blocked");
     assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0), 0, "nothing written");
     // Fixing the field unblocks it.
@@ -193,7 +193,7 @@ fn a_bare_m_code_is_refused_on_its_field_and_blocks_the_save() {
     h.get_by_label("Validation: 2 refusals - save blocked");
     h.get_by_label(r#"coolant Flood: code "M" is not an M word like M8 (no number after M)"#);
     press(&mut h, "Save machine");
-    press(&mut h, "Save machine as...");
+    assert!(h.query_by_label("Save machine as...").is_none(), "the copy is not offered while the file is refused");
     assert_eq!(prompt(&h), None, "both saves are blocked");
     assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0), 0, "nothing written");
     type_into(&mut h, "Live tool C on", "M08");
