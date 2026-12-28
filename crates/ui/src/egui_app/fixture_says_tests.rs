@@ -146,7 +146,10 @@ fn what_holds_the_part_stands_first() {
     st.drain_actions();
     let h = page_of(st, Some("Setup1"));
     assert!(name.as_str() > "Parallels");
-    assert!(h.get_by_label(&name).rect().top() < h.get_by_label("Parallels").rect().top());
+    // The vise has a row with that name too: the lowest one is the fixture.
+    let lowest = h.query_all_by_label("Parallels").map(|n| n.rect().top()).fold(f32::MIN, f32::max);
+    let rows = h.query_all_by_label("Parallels").count();
+    assert!(rows >= 2 && h.get_by_label(&name).rect().top() < lowest, "{rows}");
 }
 
 /// The place form is open while the vise is put right: its numbers are read again, so

@@ -23,6 +23,9 @@ fn type_into(h: &mut H, label: &str, text: &str) {
     h.run_steps(3);
     h.query_all_by_role_and_label(Role::SpinButton, label).last().expect("the field").click();
     h.run_steps(2);
+    // A field that had the focus already keeps its cursor on a click: take all of it.
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
     h.query_all_by(|n| n.is_focused()).next().unwrap_or_else(|| panic!("{label} took no focus")).type_text(text);
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
@@ -277,12 +280,14 @@ fn own_parallels_card_height_updates_the_vise_and_undo_restores_the_original_fit
         h.get_by_role_and_label(Role::SpinButton, "Height").scroll_to_me();
         h.run_steps(3);
         type_into(&mut h, "Height", "50");
+        pick(&mut h, "Apply sizes");
         assert_eq!(held_pair(&h), original);
         assert_eq!(above(&h), old_above);
         assert_eq!(h.state().state.history.done_len(), before);
         h.get_by_role_and_label(Role::SpinButton, "Height").scroll_to_me();
         h.run_steps(3);
         type_into(&mut h, "Height", "19");
+        pick(&mut h, "Apply sizes");
         assert_eq!(held_pair(&h), (19., original.1, true));
         assert_eq!(above(&h), Some(3.));
         let row = h.get_by_role_and_label(Role::ComboBox, "Parallels").rect();
