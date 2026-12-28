@@ -86,7 +86,7 @@ impl State {
         }
     }
 
-    fn page_pick_armed(&self) -> bool {
+    pub(crate) fn page_pick_armed(&self) -> bool {
         self.op_ui.start_exit_pick.is_some()
             || self.op_ui.picks != Default::default()
             || self.boundary_pick.is_some()

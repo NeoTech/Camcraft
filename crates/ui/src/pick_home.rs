@@ -100,6 +100,12 @@ pub(crate) fn end_hidden(state: &mut State) {
     }
 }
 
+/// Did the armed pick lose its document or its thing since the last frame? A
+/// click ends it then, so nothing lights for it.
+pub(crate) fn left(state: &State) -> bool {
+    armed_pick(state).is_some_and(|pick| state.pick_home.as_ref().is_some_and(|home| !home.is(&Home::of(pick, state))))
+}
+
 /// The first question of each click in the view: since the last frame the
 /// document or the thing can be another one.
 pub(crate) fn end_left(state: &mut State) {

@@ -60,25 +60,31 @@ pub fn collecting(state: &State) -> bool {
     state.origin_pick.as_ref().is_some_and(|d| d.picking)
 }
 
+/// What a click may take: the light under the mouse and [`take`] both ask here.
+pub(crate) fn accepts(state: &State, pick: &GeoSel) -> Result<(), String> {
+    let Some(draft) = state.origin_pick.as_ref().filter(|d| d.picking) else { return Err(String::new()) };
+    let refuse = |why: &str| Err(format!("{}: {} is {why}", draft.setup, camcraft_app::pick::geo_label(&state.world, pick)));
+    match &pick.feature {
+        FeatureSel::Vertex(_) => Ok(()),
+        FeatureSel::Face(_) => refuse("a face - an origin point takes a vertex (or use a box reading)"),
+        FeatureSel::Chain(_) => refuse("an edge - an origin point takes a vertex (or use a box reading)"),
+        FeatureSel::Patch(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
+            refuse("not a vertex - an origin point takes a vertex")
+        }
+    }
+}
+
 /// One viewport pick into the draft: a vertex lands and replaces any
 /// earlier one; anything else is refused by name and changes nothing.
 pub fn take(state: &mut State, pick: GeoSel) {
+    let checked = accepts(state, &pick);
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
     let Some(draft) = state.origin_pick.as_mut().filter(|d| d.picking) else { return };
-    let setup = draft.setup.clone();
-    *state.status = match &pick.feature {
-        FeatureSel::Vertex(_) => {
+    *state.status = match checked {
+        Ok(()) => {
             draft.pick = Some(pick);
-            format!("{setup}: {what} picked for the origin - Apply places the WCS")
+            format!("{}: {what} picked for the origin - Apply places the WCS", draft.setup)
         }
-        FeatureSel::Face(_) => format!(
-            "{setup}: {what} is a face - an origin point takes a vertex (or use a box reading)"
-        ),
-        FeatureSel::Chain(_) => format!(
-            "{setup}: {what} is an edge - an origin point takes a vertex (or use a box reading)"
-        ),
-        FeatureSel::Patch(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => format!(
-            "{setup}: {what} is not a vertex - an origin point takes a vertex"
-        ),
+        Err(why) => why,
     };
 }

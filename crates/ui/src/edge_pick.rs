@@ -8,7 +8,7 @@
 //! Provenance: our own pick law, specced from public CAM conventions
 //! (chain/loop selection); no vendor material involved.
 
-use camcraft_app::operation::{self, FeatureSel, GeoSel, SrcRef};
+use camcraft_app::operation::{self, FeatureSel, GeoSel};
 use camcraft_app::model;
 
 use crate::interact::{Mods, queue_feature_pick};
@@ -31,48 +31,25 @@ pub fn queue_edge_pick(state: &mut State, pick: GeoSel, mods: Mods) {
             take_loop(state, pick);
         }
     } else if mods.command || mods.shift {
-        toggle(state, pick);
+        crate::geo_pick_toggle::toggle_feature_pick(state, pick);
     } else {
         queue_feature_pick(state, pick, false);
     }
 }
 
-/// The open operation's applied pick list (empty when it is not a
-/// feature selection).
-fn applied(state: &State) -> Vec<GeoSel> {
-    model::find_by_name(&state.world, &state.op_ui.name)
-        .and_then(|e| model::operation_of(&state.world, &e))
-        .map_or(Vec::new(), |op| match op.src {
-            SrcRef::Selection(items) => items,
-            _ => Vec::new(),
-        })
-}
-
-fn toggle(state: &mut State, pick: GeoSel) {
-    let name = state.op_ui.name.clone();
-    let mut items = applied(state);
+/// The listed pick that a toggle of `pick` takes out.
+pub(crate) fn toggle_index(state: &State, items: &[GeoSel], pick: &GeoSel) -> Option<usize> {
     // An exact repeat, else a stored pick (a loop or chain taken with a
     // double-click) that already covers this edge: Ctrl or Shift on it takes it back out,
     // never stacks a second, overlapping pick (#1505).
-    let mine = edges_of(state, &pick);
+    let mine = edges_of(state, pick);
     let covers = |g: &GeoSel| {
         g.entity == pick.entity && !mine.is_empty() && {
             let e = edges_of(state, g);
             mine.iter().all(|x| e.contains(x))
         }
     };
-    let Some(i) = items.iter().position(|g| *g == pick).or_else(|| items.iter().position(covers)) else {
-        queue_feature_pick(state, pick, true);
-        return;
-    };
-    let what = camcraft_app::pick::geo_label(&state.world, &pick);
-    items.remove(i);
-    *state.status = format!("{what} removed from {name}");
-    if items.is_empty() {
-        state.pending.push_back(CommandKind::EditOperationLinks { name, tool: None, src: Some(SrcRef::Stock) });
-    } else {
-        state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
-    }
+    items.iter().position(|g| g == pick).or_else(|| items.iter().position(covers))
 }
 
 /// Every edge a chain pick covers (empty for a face/vertex pick or a
@@ -108,7 +85,7 @@ fn take_loop(state: &mut State, pick: GeoSel) {
     let name = state.op_ui.name.clone();
     let ring_edges: Vec<u32> = ring.iter().flat_map(|g| edges_of(state, g)).collect();
     // Picks the loop already covers drop out, so no edge rides twice.
-    let mut items: Vec<GeoSel> = applied(state)
+    let mut items: Vec<GeoSel> = crate::geo_pick_toggle::applied(state, &name)
         .into_iter()
         .filter(|g| {
             let e = edges_of(state, g);

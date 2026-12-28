@@ -2,6 +2,7 @@
 //! what the page shows; the line that says what was applied.
 //! Provenance: our own page law; no vendor material.
 
+use camcraft_app::commands::{EditOperationPage, PageEdit};
 use camcraft_app::model;
 
 use crate::state::{CommandKind, OperationClipboard, State, UiTarget};
@@ -18,6 +19,17 @@ impl State {
     /// The name that a click in the view edits; empty without an open page.
     pub(crate) fn picked_operation(&self) -> String {
         self.open_operation().unwrap_or_default().to_owned()
+    }
+
+    /// The edits of the open page that go into the document before a pick lands.
+    pub(crate) fn waiting_page_edit(&self) -> Option<PageEdit> {
+        self.has_page_edits().then(|| self.edit_of_draft(&self.op_ui))?.map(|(edit, _)| edit)
+    }
+
+    /// Does the document take the edits of the open page? A geometry pick runs
+    /// after them (`flush_open_page`), so it is refused when they are.
+    pub(crate) fn page_edits_land(&self) -> bool {
+        self.waiting_page_edit().is_none_or(|edit| EditOperationPage::new(&self.world, &self.op_ui.name, &edit).is_ok())
     }
 
     /// Behind another page the mirror follows the document too: an undo there

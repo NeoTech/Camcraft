@@ -119,12 +119,18 @@ pub fn collecting(state: &State) -> bool {
     live(state).is_some_and(|d| d.picking)
 }
 
+/// What a click may take: the light under the mouse and [`take`] both ask here.
+pub(crate) fn accepts(state: &State, pick: &GeoSel) -> Result<(), String> {
+    let Some(draft) = live(state).filter(|d| d.picking) else { return Err(String::new()) };
+    camcraft_app::pick::model_face_pick(&state.world, &draft.model, std::slice::from_ref(pick))
+}
+
 /// One viewport pick into the draft. A flat face of the draft's model
 /// replaces the pick and ends the collecting; anything else is refused
 /// by name and the last valid face stays.
 pub fn take(state: &mut State, pick: GeoSel) {
     let Some(name) = live(state).filter(|d| d.picking).map(|d| d.model.clone()) else { return };
-    let checked = camcraft_app::pick::model_face_pick(&state.world, &name, std::slice::from_ref(&pick));
+    let checked = accepts(state, &pick);
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
     let Some(draft) = state.model_align.as_mut() else { return };
     match checked {

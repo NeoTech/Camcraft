@@ -69,15 +69,6 @@ fn id() -> Id {
     Id::unique("viewport_pick_notice")
 }
 
-/// Does a click in the view pick something now? A pick of the page or of a
-/// setup draft, or the Face, Edge or Vertex mode of an open operation.
-pub(crate) fn pick_armed(state: &State) -> bool {
-    state.look_at_armed
-        || state.look_at_plane_armed
-        || pick_collectors::current(state).is_some()
-        || (!state.op_ui.name.is_empty() && state.geo_pick != GeoPick::Model && !interact::op_pick_locked(state))
-}
-
 /// A click that wrote a status line and queued no command was turned away.
 pub(in crate::egui_app) fn click(ctx: &Context, state: &mut State, p: [f32; 2], mods: Mods) {
     let count = state.pending.len();
@@ -91,7 +82,7 @@ pub(in crate::egui_app) fn click(ctx: &Context, state: &mut State, p: [f32; 2], 
         let notice = Notice {
             serial: state.status.serial(),
             pending,
-            armed: pick_armed(state),
+            armed: interact::pick_armed(state),
             until: ctx.input(|i| i.time) + 4.0,
         };
         ctx.data_mut(|d| d.insert_temp(id(), notice));
@@ -127,7 +118,8 @@ fn refusal(ctx: &Context, state: &State, armed: bool) -> Option<String> {
 }
 
 pub(in crate::egui_app) fn paint_pick(ui: &Ui, pane: Rect, state: &State, cube: Option<Rect>, bar: Rect, key: Option<Rect>, font: &FontId) {
-    let armed = pick_armed(state);
+    let armed = interact::pick_armed(state);
+    super::view_esc::note(ui.ctx());
     let line = match refusal(ui.ctx(), state, armed) {
         Some(reason) => reason,
         None if armed => prompt(state),
@@ -147,7 +139,7 @@ pub(in crate::egui_app) fn paint_pick(ui: &Ui, pane: Rect, state: &State, cube: 
         right = pane.right() - pad;
     }
     let width = right - left - 2.0 * pad;
-    let suffix = if armed && state.esc_stops_pick() { " · Esc to stop" } else { "" };
+    let suffix = if armed && (state.esc_stops_pick() || super::view_esc::stops_setup_pick(ui.ctx(), state)) { " · Esc to stop" } else { "" };
     let measure = |text: &str| ui.painter().layout_no_wrap(text.to_owned(), font.clone(), ink.text).size();
     let mut text = format!("{line}{suffix}");
     if measure(&text).x > width {
