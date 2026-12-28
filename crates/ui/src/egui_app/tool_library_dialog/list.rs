@@ -228,11 +228,15 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
         hit = list::rows(ui, table, groups, (browse, view.first), (&shown, marks), (selected, reveal));
     });
     page.browse.order = order;
-    if lift && let Some(v) = state.tool_library.as_mut() {
-        v.shelf.fits = false;
-    }
+    // "Show them": the filter of the user goes off (set at the end, the page is borrowed).
+    let lift_fits = |state: &mut State| {
+        if lift && let Some(v) = state.tool_library.as_mut() {
+            v.shelf.fits = false;
+        }
+    };
     if let Some(id) = hit.star.take() {
         super::my_tools::toggle(state, &id);
+        lift_fits(state);
         return;
     }
     let row_at = |i: usize| view.groups.iter().flat_map(|g| &g.rows).find(|r| r.index == i);
@@ -248,6 +252,7 @@ fn table(ui: &mut Ui, state: &mut State, source: ToolSource, view: &View, parts:
             }
         }
     }
+    lift_fits(state);
 }
 
 /// The heads of a page and the columns that it shows.
