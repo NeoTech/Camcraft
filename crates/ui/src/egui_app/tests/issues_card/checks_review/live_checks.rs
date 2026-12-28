@@ -164,3 +164,24 @@ fn a_dependency_row_of_an_operation_that_never_generated_does_not_say_it_was() {
     assert!(!row.cause.contains("was generated against"), "{}", row.cause);
     assert!(row.cause.contains("relies on the cut of suppressed Face1"), "{}", row.cause);
 }
+
+#[test]
+fn review_s1_moved_fixture_is_not_passed() {
+    use camcraft_app::commands::MoveFixture;
+    use camcraft_app::geometry::IDENTITY_Q;
+    let mut state = first_traverse_job(30.0, Some(10.0));
+    let w = &state.world;
+    let moved = Location { pos: Point3::new(-90.0, -110.0, 0.0), rot: IDENTITY_Q };
+    state.history.execute(w, MoveFixture::new(w, "Clamp1", moved).expect("move clamp"));
+    state.doc_version += 1;
+    let hits = camcraft_app::posting::fixture_findings(w).expect("current toolpath");
+    assert!(!hits.hits.is_empty(), "the live fixture walk finds the hit: {hits:?}");
+    let (_, fixture, word) = verdicts(&state);
+    assert_eq!(fixture, Verdict::Failed, "the Checks line must agree with the live fixture walk");
+    assert_eq!(word, Word::CheckAgain, "the cut remains current but workholding changed");
+    assert!(camcraft_app::posting::post_hold(&state.world, false).is_err(), "the post still refuses");
+    assert!(Word::CheckAgain.text() == "Check again");
+    state.history.undo(&state.world);
+    state.doc_version += 1;
+    assert_ne!(verdicts(&state).2, Word::CheckAgain, "undo restores the judged workholding");
+}

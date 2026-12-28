@@ -1,29 +1,31 @@
-## #6300 - An operation that waits for its picks says so (flow slice 43w)
+## #6300 - An operation that waits for its picks says so
 
-**Decided.** A ninth state word, "Waiting for picks" (`Word::Waiting`). A
-Drill whose tool fits no hole, and a Contour, Pocket, Slot or Circular with an
-empty pick list, no longer read "Failed". The row, the band, the Post window,
-the Issues row and the pill say the new word in an attention tone (not red).
-The Issues fix is the pick button: "Pick holes" for Drill, Bore and Thread
-(the Holes row), "Pick geometry" for the others (the Source row). No
-"generation failed" toast; the status line says "Drill1 waits for its holes -
-pick them on its page". The word is read live: the stored refusal must name
-the `Source` row and `operation::waits_for_picks` must still be true.
+**Decision.** A state word, "Waiting for picks" (`Word::Waiting`). A Drill,
+Bore or Thread with no hole in its list, and no path made yet, no longer reads
+"Never generated" or "Failed". The Browser row, the band, the Post window, the
+Issues row and the pill say the word in an attention tone, not red. The Issues
+button is "Pick holes", and it lands on the Holes row. A lathe Drill with no
+list is no wait: it cuts on the axis of the part. A refusal on the holes reads
+as a wait only while the list is still empty (read live); another refusal
+stays "Failed".
 
-**Why.** Walk 3, stumbles 1 and 2: a new operation that has nothing to cut
-yet is not a failure of the user's, and red told them they had broken
-something.
+**The post stays held.** The generation door, `OpStatus` and the post gate are
+untouched. The Issues row stops the post, as the row of a path never made
+does, and the Post window counts the operation with the refused ones. Other
+operations generate on.
 
-**The post stays held.** The generation door, `OpStatus::Failed` and the post
-gate are untouched, so a waiting operation still stops the post (Prime
-Directive: an operation is never dropped from the program silently). Other
-operations still generate on.
+**Why.** A new operation that has nothing to cut yet is not a failure of the
+user, and red told them they had broken something.
 
-**Dropped.** Letting the post go without the waiting operation: it would
-leave a hole in the program with no word to the user. A new `OpStatus`: it
-would touch the post gate and every reader of the status. Showing the word
-only on the page: the Browser and the Post window would disagree.
+**Not here.** A Contour, Pocket, Slot or Circular with nothing picked. That
+state exists only with a new operation that waits for picks, which is the
+change #9553. The word and its tests are written for the hole kinds; the
+other kinds need one line in `waits_for_picks` and one row in the field table
+(`refusal_field::FIELDS`) when that change is in.
 
-**Cost to change.** Low: one word and one helper; `Word::Waiting` is read at
-each exhaustive match. Also in this slice: `causes.rs` got its
-`BeyondReach` arm on a throwaway commit (the base did not compile).
+**Dropped.** A new `OpStatus` (it would touch the post gate and every reader of
+the status). The word on the page only (the Browser and the Post window would
+disagree).
+
+**Cost to change later.** Low: one word and one helper. `Word::Waiting` is read
+at each exhaustive match.
