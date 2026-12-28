@@ -34,9 +34,9 @@ pub struct Space {
 }
 
 /// The low rows: a row and its gap take 24.
-const LOW: Space = Space { row: 22.0, gap: 2.0, header: 22.0, first: 0.0, group: 1.0, part: 0.0, title: 18.0, note: 22.0, side: 0.0 };
-/// The preference "Comfortable rows": a row and its gap take 31.
-const TALL: Space = Space { row: 28.0, gap: 3.0, header: 28.0, first: 0.0, group: 4.0, part: 0.0, title: 18.0, note: 28.0, side: 0.0 };
+const LOW: Space = Space { row: 22.0, gap: 2.0, header: 24.0, first: 2.0, group: 4.0, part: 0.0, title: 22.0, note: 14.0, side: 0.0 };
+/// The preference "Comfortable rows": a row and its gap take 32.
+const TALL: Space = Space { row: 28.0, gap: 4.0, header: 32.0, first: 4.0, group: 8.0, part: 4.0, title: 24.0, note: 16.0, side: 2.0 };
 /// Where a chevron stands in a header, from its left edge, and where the words start.
 pub const CHEVRON_X: f32 = 6.0;
 pub const WORDS_X: f32 = 16.0;

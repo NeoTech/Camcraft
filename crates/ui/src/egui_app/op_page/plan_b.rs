@@ -121,6 +121,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
         let marked = super::super::layout::field_mark::section(ui.ctx());
         let edited = state.page_edits();
         let mut spans: Vec<(usize, std::ops::Range<f32>)> = Vec::new();
+        // The headers and the cards bring their own gaps.
+        ui.spacing_mut().item_spacing.y = 0.0;
         for group in table::page_of(kind).into_iter().flat_map(table::Page::in_order) {
             let (sec, title) = (group.id.section(), group.id.title());
             let open = state.op_groups.is_open(kind, sec);

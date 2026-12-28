@@ -132,3 +132,29 @@ fn a_length_has_three_decimals_and_more_only_where_it_has_more() {
         assert_eq!(at_least(n, 3), text);
     }
 }
+
+/// The words of each header start at one place, and the end of a header's line is the end of
+/// the fields; with "Comfortable rows" the rows and the gaps are larger.
+#[test]
+fn the_headers_stand_in_one_line_with_the_fields() {
+    let mut h = contour();
+    let mut pitch = Vec::new();
+    for tall in [false, true] {
+        h.state_mut().state.session_prefs.library.comfortable_rows = tall;
+        open_only(&mut h, SEC_HEIGHTS);
+        h.run_steps(2);
+        let pane = h.get_by_role_and_label(Role::Pane, "Properties").rect();
+        let drawn: Vec<_> = super::card_walk::texts(&h).into_iter().filter(|t| pane.contains(t.at.center())).collect();
+        let left = |words: &str| drawn.iter().find(|t| t.words == words).unwrap_or_else(|| panic!("no {words}")).at.left();
+        let first = left("Heights");
+        for words in ["Tool", "Passes", "Clearance", "Bottom", "Levels", "Advanced"] {
+            assert!((left(words) - first).abs() < 1.5, "{words} at {} and Heights at {first}", left(words));
+        }
+        let field = |n: usize| h.query_all_by_role_and_label(Role::SpinButton, "Offset").nth(n).expect("an offset").rect();
+        let end = drawn.iter().filter(|t| t.words.starts_with("Clearance ")).map(|t| t.at.right()).fold(0.0, f32::max);
+        assert!((end - field(0).right()).abs() < 2.0, "the line of the header ends at {end}, the field at {}", field(0).right());
+        let from = h.query_all_by_role_and_label(Role::ComboBox, "From").next().expect("from").rect();
+        pitch.push(field(0).top() - from.top());
+    }
+    assert_eq!(pitch, [24.0, 32.0], "a row and its gap");
+}
