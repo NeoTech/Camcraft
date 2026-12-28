@@ -316,6 +316,6 @@ mod tests {
     fn a_reason_reads_in_the_unit_of_the_document() {
         let why = "two 8.000 mm parallels do not fit in the vise's 12.700 mm jaw opening";
         assert_eq!(said(why, Unit::Millimeters), why);
-        assert_eq!(said(why, Unit::Inches), "two 0.3150 in parallels do not fit in the vise's 0.5000 in jaw opening");
+        assert_eq!(said(why, Unit::Inches), "two 0.31496 in parallels do not fit in the vise's 0.50000 in jaw opening");
     }
 }
