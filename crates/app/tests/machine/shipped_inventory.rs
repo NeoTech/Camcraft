@@ -94,6 +94,8 @@ fn every_shipped_machine_mounts_and_speaks_its_declaration() {
         ("Grbl laser cutter (template)", Kind::Laser),
         // #7522: a horizontal A swivel carrying a B table - both turn the work: a mill.
         ("Horizontal 5-axis A/B (G550-style, MMS2)", Kind::Mill),
+        // #9069: the clean-room generic VMC with the URDF machine model.
+        ("Generic VMC 3-axis (URDF model)", Kind::Mill),
     ];
     assert_eq!(camcraft_app::posting::shipped_machines().expect("the shipped machines read").len(), expectations.len(), "the pane offers what the tests pin");
     for ((name, text), (want_name, want_kind)) in camcraft_app::posting::shipped_machines().expect("the shipped machines read").iter().zip(expectations) {

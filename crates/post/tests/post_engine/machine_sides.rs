@@ -48,6 +48,8 @@ const SIDES: &[(&str, &str, &str)] = &[
     ("doosan-dnm.mch", "Z", "X Y A"),
     ("emco-vmc-200.mch", "Z", "X Y"),
     ("fehlmann-picomax55.mch", "Z", "X Y"),
+    // #9069: the clean-room generic VMC; the model itself is the source (its README).
+    ("generic-vmc.mch", "Z", "Y X"),
     ("grbl-laser.mch", "Y X", ""),
     ("grblhal-4axis.mch", "Z", "A X Y"),
     ("haas-dm1.mch", "Z", "Y X"),
