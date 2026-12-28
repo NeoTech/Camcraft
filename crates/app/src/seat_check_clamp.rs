@@ -1,0 +1,264 @@
+//! Does a strap clamp press on the stock (#8387, `seat_check`)? Its foot stands on the
+//! table at a fixed height, so its strap does not follow a stock that changes: with air
+//! under the strap the part is loose, and steel in the stock is not where it is drawn.
+//!
+//! - **The clamped face against the material under it**: the underside of the strap, from
+//!   the toe to the heel block. The highest point of the stock there is the contact, so a
+//!   face that slopes under the strap touches at its high end. That is quiet here.
+//! - **Air holds the post when nothing else holds the stock**: no vise, chuck or mod vise
+//!   that has it, no other clamp that presses on it, and no fixture with an unknown seat at
+//!   it. Beside one of those it is a warning, as a lower carrier beside one that touches.
+//! - **Stock in the strap holds the post**, with the depth. Material over the strap is no
+//!   contact: a toe can stand in a slot.
+//! - **A clamp beside the stock** can be there for a fixture. Pressed on one it is quiet,
+//!   else it is a warning; a note where a vise, a chuck or a mod vise has the stock.
+//! - **A touch is quiet**, within [`TOL`]. What a stock that is read to a grid cell
+//!   leaves open is a warning with its number.
+//!
+//! Not judged here: if the strap is level, and if its foot stands on something (#8329).
+//!
+//! Provenance: our own geometry over `held_stock`; plain clamping practice
+//! (machine-tool handbooks).
+
+use camcraft_sim::fixture_mesh::FixtureMesh;
+
+use super::{Finding, Level, Scene, Steel, beside, inside, is_plain};
+use crate::accessory::Accessory;
+use crate::fixture_carried::MESH_VISIT_BUDGET;
+use crate::held_stock::{Foot, Plan, Range, TOL};
+use crate::model;
+use crate::schema::FixtureDef;
+
+/// The kind of a clamp that does not press on the stock.
+pub(super) const LOOSE: &str = "fixture_clamp_loose";
+/// The points along each side of the contact.
+const POINTS: usize = 33;
+
+pub(super) fn is_clamp(d: &FixtureDef) -> bool {
+    matches!(d.accessory, Some(Accessory::StrapClamp { .. }))
+}
+
+/// The strap as it stands: its outline from the toe to the heel block, and its
+/// underside and top in Z.
+struct Strap {
+    plan: Plan,
+    foot: Foot,
+    z: Range,
+    /// The clamp height of the document.
+    height: f64,
+}
+
+/// How the strap stands to the stock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Contact {
+    Touches,
+    /// Air under it, mm.
+    Air(f64),
+    /// Stock in it, mm.
+    Inside(f64),
+    /// No stock under it.
+    Beside,
+    /// The stock cannot be read there.
+    Unread,
+}
+
+fn strap(t: &Steel) -> Option<Strap> {
+    let Some(Accessory::StrapClamp { strap_length, strap_width, strap_thickness, heel_length, clamp_height, .. }) = t.def.accessory else {
+        return None;
+    };
+    let (low, half) = (t.at.pos.z + clamp_height, 0.5 * strap_width);
+    let foot = ((0.0, strap_length - heel_length), (-half, half));
+    Some(Strap { plan: Plan::of(&t.at)?, foot, z: (low, low + strap_thickness), height: clamp_height })
+}
+
+/// The part of `foot` that the outline of the stock is over; `None` when that is a
+/// touch at most.
+fn shared(s: &Scene, plan: &Plan, foot: Foot) -> Result<Option<Foot>, String> {
+    let Some((along, across)) = beside::outline(s, plan, foot)? else { return Ok(None) };
+    let cut = |r: Range, on: Range| (r.0.max(on.0) + TOL, r.1.min(on.1) - TOL);
+    let (x, y) = (cut(foot.0, along), cut(foot.1, across));
+    Ok((x.0 < x.1 && y.0 < y.1).then_some((x, y)))
+}
+
+/// The points of a footprint in the world, its edges included.
+fn points(plan: &Plan, foot: Foot) -> impl Iterator<Item = (f64, f64)> + '_ {
+    let on = |r: Range, i: usize| r.0 + (r.1 - r.0) * i as f64 / (POINTS - 1) as f64;
+    (0..POINTS * POINTS).map(move |k| plan.world(on(foot.0, k % POINTS), on(foot.1, k / POINTS)))
+}
+
+/// The contact of the strap within `foot`. Less than `tol` is a touch.
+fn contact(s: &Scene, strap: &Strap, foot: Foot, tol: f64) -> Contact {
+    let foot = match shared(s, &strap.plan, foot) {
+        Ok(Some(foot)) => foot,
+        Ok(None) => return Contact::Beside,
+        Err(_) => return Contact::Unread,
+    };
+    let (low, top) = strap.z;
+    let (mut high, mut deep, mut over): (Option<f64>, f64, bool) = (None, 0.0, false);
+    for (x, y) in points(&strap.plan, foot) {
+        let Ok(spans) = s.held.spans_at(x, y) else { return Contact::Unread };
+        for (lo, hi) in spans {
+            if hi <= low + tol {
+                high = Some(high.map_or(hi, |h| h.max(hi)));
+            } else if lo < top - tol {
+                // The shorter way out of the strap: down past it, or up past it.
+                deep = deep.max((hi - low).min(top - lo));
+            } else {
+                over = true;
+            }
+        }
+    }
+    if deep > tol {
+        return Contact::Inside(deep);
+    }
+    // The crest of a round stock is seldom under a point. A cut stock widens a foot
+    // that is narrower than its grid: then the points are the answer.
+    let cell = 2.0 * s.held.cell();
+    let wide = !s.held.cut() || (foot.0.1 - foot.0.0 >= cell && foot.1.1 - foot.1.0 >= cell);
+    if let Some((_, crest)) = s.held.heights(&strap.plan, foot).filter(|_| wide && !over) {
+        high = Some(high.map_or(crest, |h| h.max(crest)));
+    }
+    match high.map(|h| low - h) {
+        None => Contact::Beside,
+        Some(gap) if gap > tol => Contact::Air(gap),
+        Some(gap) if gap < -tol => Contact::Inside(-gap),
+        Some(gap) if gap.is_finite() => Contact::Touches,
+        Some(_) => Contact::Unread,
+    }
+}
+
+/// `foot`, less `by` on each side.
+fn less(foot: Foot, by: f64) -> Foot {
+    let cut = |r: Range| (r.0 + by, r.1 - by);
+    (cut(foot.0), cut(foot.1))
+}
+
+/// The contact, and if the grid of the stock leaves it open.
+fn read(s: &Scene, strap: &Strap) -> (Contact, bool) {
+    let whole = contact(s, strap, strap.foot, TOL);
+    if s.held.tol <= TOL {
+        return (whole, false);
+    }
+    // The faces are known to a cell: the answer must be the same without the last cell
+    // under the strap, and past a cell of height.
+    let sure = contact(s, strap, less(strap.foot, s.held.cell()), s.held.tol);
+    (whole, std::mem::discriminant(&whole) != std::mem::discriminant(&sure))
+}
+
+/// The fixture that the strap presses on: steel under it that ends at its underside.
+fn pressed<'a>(s: &'a Scene, t: &Steel, strap: &Strap) -> Option<&'a Steel> {
+    let low = strap.z.0;
+    s.tagged.iter().filter(|o| o.name != t.name).find(|o| {
+        let near = o.solid.is_some_and(|b| b.min.z < low && b.max.z >= low - TOL);
+        let over = || o.footprint().is_some_and(|(plan, foot)| crate::held_stock::overlap((&strap.plan, strap.foot), (&plan, foot)));
+        if !near || !over() {
+            return false;
+        }
+        let facets = model::find_by_name(s.world, &o.name).and_then(|e| model::world_facets(s.world, &e));
+        let Some(mesh) = facets.and_then(|f| FixtureMesh::build(&f).ok()) else { return false };
+        let mut budget = MESH_VISIT_BUDGET;
+        points(&strap.plan, less(strap.foot, TOL))
+            .map_while(|(x, y)| mesh.steel_on_line(x, y, &mut budget))
+            .any(|steel| steel.iter().any(|z| (z.1 - low).abs() <= TOL))
+    })
+}
+
+/// Can `o`, which is no strap clamp, hold the stock where the document does not know its
+/// seat?
+fn can_hold(s: &Scene, o: &Steel) -> bool {
+    is_plain(&o.def) && beside::meets(s, o)
+}
+
+/// Judge each strap clamp. `holders`: the vises, chucks and mod vises that have the stock.
+pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
+    let clamps: Vec<(&Steel, Option<(Strap, Contact, bool)>)> = s
+        .tagged
+        .iter()
+        .filter(|t| is_clamp(&t.def))
+        .map(|t| {
+            let read = strap(t).map(|p| {
+                let (contact, open) = read(s, &p);
+                (p, contact, open)
+            });
+            (t, read)
+        })
+        .collect();
+    let presses = clamps.iter().any(|(_, r)| matches!(r, Some((_, Contact::Touches, false))));
+    let held = !holders.is_empty() || presses || s.tagged.iter().any(|o| can_hold(s, o));
+    for (t, read) in clamps {
+        let Some((strap, contact, open)) = read else {
+            out.push(loose(s, t, "it is tilted: if it presses on the stock is not checked".into()));
+            continue;
+        };
+        let stock = s.held.words();
+        if open && contact != Contact::Unread {
+            let what = match contact {
+                Contact::Air(gap) => format!("{stock} is {gap:.3} mm under its strap"),
+                Contact::Inside(deep) => format!("{stock} stands {deep:.3} mm in its strap"),
+                Contact::Touches => "its strap touches".into(),
+                Contact::Beside | Contact::Unread => "no stock is under its strap".into(),
+            };
+            let read = format!("the side faces of that stock are read to {:.3} mm only. Measured: {what}", s.held.cell());
+            out.push(loose(s, t, format!("if it presses on the stock is not known: {read}")));
+            continue;
+        }
+        match contact {
+            Contact::Touches => {}
+            Contact::Unread => out.push(loose(s, t, format!("if it presses on the stock is not checked: {stock} cannot be read there"))),
+            Contact::Inside(deep) => {
+                let what = format!("{stock} stands {deep:.3} mm in its strap");
+                // An uncut stock has its hold already (`inside`): one line, with the depth.
+                if let Some(f) = out.iter_mut().find(|f| f.fixture == t.name && f.setup == s.setup && f.kind == inside::IN_THE_STOCK) {
+                    f.what.push_str(&format!(". Measured: {what}"));
+                    continue;
+                }
+                let mut f = s.hold(&t.name);
+                (f.kind, f.what) = (inside::IN_THE_STOCK, what);
+                f.refusal = Some("correct its clamp height, or move it to where its strap lies on the stock".into());
+                out.push(f);
+            }
+            Contact::Air(gap) => out.push(air(s, t, &strap, gap, held)),
+            Contact::Beside => {
+                if pressed(s, t, &strap).is_some() {
+                    continue;
+                }
+                let what = "it does not press on the stock: no stock is under its strap";
+                if !holders.is_empty() {
+                    out.push(super::note(s, t, what));
+                    continue;
+                }
+                let far = beside::beside(s, t);
+                let far = if far > TOL { format!(", and the stock is {far:.3} mm beside it") } else { String::new() };
+                out.push(loose(s, t, format!("{what}{far}. Check what holds the stock")));
+            }
+        }
+    }
+}
+
+/// The finding on clamp `t` with `gap` mm of air under its strap. `held`: something else
+/// has the stock.
+fn air(s: &Scene, t: &Steel, strap: &Strap, gap: f64, held: bool) -> Finding {
+    let what = format!("its strap is {gap:.3} mm over {}, so it does not press on it", s.held.words());
+    let height = strap.height - gap;
+    let mut cure = "move it to where its strap lies on the stock".to_owned();
+    if height > TOL {
+        cure = format!("set its clamp height to {height:.3} mm, or {cure}");
+    }
+    if let Some(o) = pressed(s, t, strap) {
+        return loose(s, t, format!("{what}: it presses on '{}'. Check what holds the stock", o.name));
+    }
+    if held {
+        return loose(s, t, format!("{what}. To clamp there, {cure}"));
+    }
+    let mut f = s.hold(&t.name);
+    (f.kind, f.what) = (LOOSE, format!("{what}, and nothing else is shown to hold the stock"));
+    f.refusal = Some(cure);
+    f
+}
+
+/// A warning on clamp `t`.
+fn loose(s: &Scene, t: &Steel, what: String) -> Finding {
+    let mut f = s.unchecked(&t.name, what);
+    (f.level, f.kind) = (Level::Unchecked, LOOSE);
+    f
+}

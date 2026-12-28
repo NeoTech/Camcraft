@@ -1,0 +1,210 @@
+//! #8387: a strap clamp with air under it, or with stock in its strap, is named with the
+//! distance. The own block is 64 x 53.72 x 29, Z 0 to 29; the stock that is taken over is
+//! turned, Z 0 to 27.
+//! Provenance: our own fixtures over plain clamping practice.
+
+use super::own_moved::{import, said};
+use super::own_stock::{Job, block as slab, hold, holds, own, stock};
+use super::*;
+
+use camcraft_app::commands::{MoveFixture, SetAccessory};
+
+const LOOSE: &str = "fixture_clamp_loose";
+
+fn turned(x: f64, y: f64, deg: f64) -> Location {
+    Location { rot: quat_from_axis_angle(2, deg.to_radians()), ..at(x, y, 0.0) }
+}
+
+fn clamp(j: &mut Job, a: &Accessory, to: Location) -> String {
+    let cmd = InsertAccessory::new(&j.0, a, None, AccessoryPlacement::At(to)).expect("clamp");
+    let name = cmd.name().to_owned();
+    j.1.execute(&j.0, cmd);
+    name
+}
+
+/// Two clamps from the two sides, 10 mm on the block.
+fn two(j: &mut Job, height: f64) -> [String; 2] {
+    [clamp(j, &strap(height), turned(22.0, 0.0, 0.0)), clamp(j, &strap(height), turned(-22.0, 0.0, 180.0))]
+}
+
+fn quiet(world: &World, what: &str) {
+    assert!(seat_check::findings(world).is_empty(), "{what}: {:?}", seat_check::findings(world));
+}
+
+/// The stock is 2 mm lower than before, and the straps stayed.
+#[test]
+fn clamps_over_a_lower_stock_hold_the_post_until_they_are_set() {
+    for declared in [true, false] {
+        let mut j = own(declared);
+        let names = two(&mut j, 29.0);
+        quiet(&j.0, "as placed");
+        stock(&mut j, slab(53.72, 27.0), 0.0);
+        op(&j.0, &mut j.1, "Top", SrcRef::Stock, face(26.5));
+        let all = holds(&j.0);
+        assert!(all.len() == 2 && all.iter().all(|t| t.contains("2.000 mm over the stock") && t.contains("clamp height to 27.000 mm")), "{all:?}");
+        let gate = posting::verification_gate(&j.0);
+        assert!(all.iter().all(|t| gate.contains(t)), "{gate:?}");
+        assert!(posting::post_setup_unwritten(&j.0).is_err());
+        let why = SeatFixture::new(&j.0, &names[0]).err().expect("refused").to_string();
+        assert!(why.contains("clamp height to 27.000 mm"), "{why}");
+        // The first clamp as told: it presses, and the second one is a warning.
+        j.1.execute(&j.0, SetAccessory::new(&j.0, &names[0], strap(27.0)).expect("set"));
+        let warned = said(&j.0);
+        assert!(holds(&j.0).is_empty() && warned.len() == 1 && warned[0].contains(&names[1]) && warned[0].contains("2.000 mm"), "{warned:?}");
+        j.1.execute(&j.0, SetAccessory::new(&j.0, &names[1], strap(27.0)).expect("set"));
+        quiet(&j.0, "both set");
+    }
+}
+
+/// Beside a vise that has the stock, or an imported fixture at it, it is a warning that
+/// the gate and the written program say.
+#[test]
+fn a_loose_clamp_beside_what_can_have_the_stock_is_a_warning() {
+    for vise in [true, false] {
+        let mut j = own(true);
+        if vise {
+            hold(&mut j, false);
+        } else {
+            import(&mut j, "Riser", Point3::new(-20.0, -20.0, -20.0), Point3::new(20.0, 20.0, 0.0));
+        }
+        let name = clamp(&mut j, &strap(31.0), turned(22.0, 0.0, 0.0));
+        op(&j.0, &mut j.1, "Top", SrcRef::Stock, face(28.5));
+        let warned = said(&j.0);
+        assert!(holds(&j.0).is_empty() && warned.len() == 1 && warned[0].contains(&name) && warned[0].contains("2.000 mm over"), "{vise}: {warned:?}");
+        let report = posting::verification_report(&j.0);
+        assert!(report.warnings.iter().any(|w| w.kind == LOOSE && w.op == "Top" && w.message == warned[0]), "{vise}: {:?}", report.warnings);
+    }
+}
+
+/// The clamp presses on a block at its height, and the stock is lower than that block.
+#[test]
+fn a_clamp_that_lies_on_a_block_beside_a_lower_stock_names_the_block() {
+    let mut j = own(true);
+    // The strap is 31.75 wide: half of it is over a block at the side of the stock.
+    let to = turned(22.0, 26.86, 0.0);
+    clamp(&mut j, &strap(31.0), to);
+    j.1.execute(&j.0, InsertAccessory::new(&j.0, &block(31.0), None, AccessoryPlacement::At(at(30.0, 36.86, 0.0))).expect("block"));
+    let warned = said(&j.0);
+    assert!(holds(&j.0).is_empty() && warned.iter().any(|t| t.contains("2.000 mm over the stock") && t.contains("presses on '")), "{warned:?}");
+}
+
+/// Stock in the strap of a stock that is taken over and cut: a hold with the depth. An
+/// uncut stock had a hold before: it keeps the one line, and the depth is in it.
+#[test]
+fn stock_in_the_strap_holds_the_post_with_the_depth() {
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let name = put(&world, &mut h, &strap(27.0 - 12.36), at(22.0, 0.0, 0.0));
+    op(&world, &mut h, "Outline", part(), contour(27.0, 13.0));
+    let found = of(&world, Level::Hold);
+    assert!(found.len() == 1 && found[0].fixture == name && found[0].what.contains("12.360 mm in its strap"), "{found:?}");
+    assert!(posting::verification_gate(&world).contains(&found[0].text()));
+
+    let mut j = own(true);
+    clamp(&mut j, &strap(29.0 - 12.36), turned(22.0, 0.0, 0.0));
+    let all = holds(&j.0);
+    assert!(all.len() == 1 && all[0].contains("a part of it stands inside the stock") && all[0].contains("12.360 mm in its strap"), "{all:?}");
+}
+
+/// A touch is quiet, at each angle and on a narrow overlap; 0.03 mm is not a touch.
+#[test]
+fn a_clamp_that_touches_is_quiet() {
+    for deg in [0.0, 37.0, 90.0] {
+        // The toe `on` mm over the side at X 32, or a corner of it at another angle.
+        for on in [10.0, 0.3] {
+            for (off, quiet) in [(0.0, true), (0.015, true), (-0.015, true), (0.03, false), (-0.03, false)] {
+                let mut j = own(true);
+                let to = if deg == 90.0 { turned(0.0, 26.86 - on, deg) } else { turned(32.0 - on, 0.0, deg) };
+                clamp(&mut j, &strap(29.0 + off), to);
+                assert_eq!(seat_check::findings(&j.0).is_empty(), quiet, "own {deg} {on} {off}: {:?}", seat_check::findings(&j.0));
+                let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+                put(&world, &mut h, &strap(27.0 + off), to);
+                assert_eq!(seat_check::findings(&world).is_empty(), quiet, "taken {deg} {on} {off}: {:?}", seat_check::findings(&world));
+            }
+        }
+    }
+}
+
+/// A closed profile in X and Z, 60 long in Y, with its caps in the triangles `caps`.
+fn prism(points: &[(f64, f64)], caps: &[[usize; 3]]) -> Mesh {
+    let p = |i: usize, y: f64| Point3::new(points[i].0, y, points[i].1);
+    let mut t = Vec::new();
+    for [a, b, c] in caps {
+        t.push(Triangle::new(p(*a, -30.0), p(*b, -30.0), p(*c, -30.0)));
+        t.push(Triangle::new(p(*a, 30.0), p(*c, 30.0), p(*b, 30.0)));
+    }
+    for i in 0..points.len() {
+        let k = (i + 1) % points.len();
+        t.push(Triangle::new(p(i, -30.0), p(i, 30.0), p(k, 30.0)));
+        t.push(Triangle::new(p(i, -30.0), p(k, 30.0), p(k, -30.0)));
+    }
+    Mesh::from_facets(t)
+}
+
+fn from_model(mesh: Mesh) -> Job {
+    let mut j = own(true);
+    j.1.execute(&j.0, ImportModel::from_mesh("billet", mesh));
+    stock(&mut j, StockShape::FromModel { source: "billet".into() }, 0.0);
+    j
+}
+
+#[test]
+fn a_sloped_face_touches_at_its_high_end_and_a_slot_at_its_floor() {
+    // The top falls from Z 29 at X -32 to Z 25 at X 32.
+    let slope = || prism(&[(-32.0, 0.0), (32.0, 0.0), (32.0, 25.0), (-32.0, 29.0)], &[[0, 1, 2], [0, 2, 3]]);
+    let toe = 29.0 - 4.0 * 54.0 / 64.0;
+    for (up, words) in [(0.0, None), (1.0, Some("1.00"))] {
+        let mut j = from_model(slope());
+        clamp(&mut j, &strap(toe + up), turned(22.0, 0.0, 0.0));
+        let all = holds(&j.0);
+        assert!(words.map_or(all.is_empty(), |w| all.len() == 1 && all[0].contains(w)), "slope {up}: {all:?}");
+    }
+    // A slot in the side at X 32, 20 deep, from Z 10 to Z 20.
+    let points = [(-32.0, 0.0), (32.0, 0.0), (32.0, 10.0), (12.0, 10.0), (12.0, 20.0), (32.0, 20.0), (32.0, 29.0), (-32.0, 29.0)];
+    let slot = || prism(&points, &[[0, 1, 3], [1, 2, 3], [0, 3, 7], [3, 4, 7], [4, 6, 7], [4, 5, 6]]);
+    for (height, words) in [(10.0, None), (11.0, Some("1.000 mm over the stock")), (15.0, Some("1.000 mm in its strap"))] {
+        let mut j = from_model(slot());
+        let thin = strap(height).with_dim("strap_thickness", 6.0).expect("thin");
+        clamp(&mut j, &thin, turned(20.0, 0.0, 0.0));
+        let all = holds(&j.0);
+        assert!(words.map_or(all.is_empty(), |w| all.len() == 1 && all[0].contains(w)), "slot {height}: {all:?}");
+    }
+}
+
+/// Beside the stock: a warning with the distance, a note beside a vise that has the
+/// stock, and no word on a clamp that holds a fixture down.
+#[test]
+fn a_clamp_beside_the_stock_is_named_unless_it_holds_a_fixture() {
+    let mut j = own(true);
+    clamp(&mut j, &strap(29.0), turned(82.0, 0.0, 0.0));
+    let warned = said(&j.0);
+    assert!(holds(&j.0).is_empty() && warned.len() == 1 && warned[0].contains("50.000 mm beside it"), "{warned:?}");
+    hold(&mut j, false);
+    let found = seat_check::findings(&j.0);
+    assert!(found.len() == 1 && found[0].level == Level::Note && found[0].what.contains("no stock is under its strap"), "{found:?}");
+
+    let mut j = own(true);
+    clamp(&mut j, &strap(20.0), turned(82.0, 0.0, 0.0));
+    j.1.execute(&j.0, InsertAccessory::new(&j.0, &block(20.0), None, AccessoryPlacement::At(at(85.0, 0.0, 0.0))).expect("block"));
+    assert!(!seat_check::findings(&j.0).iter().any(|f| f.kind == LOOSE), "{:?}", seat_check::findings(&j.0));
+}
+
+#[test]
+fn a_tilted_clamp_and_a_stock_that_waits_are_said_and_no_stock_says_nothing() {
+    let mut j = own(true);
+    let name = clamp(&mut j, &strap(29.0), turned(22.0, 0.0, 0.0));
+    let tilt = Location { rot: quat_from_axis_angle(0, 0.1), ..at(22.0, 0.0, 0.0) };
+    j.1.execute(&j.0, MoveFixture::new(&j.0, &name, tilt).expect("tilt"));
+    assert!(said(&j.0).iter().any(|t| t.contains("it is tilted")), "{:?}", seat_check::findings(&j.0));
+
+    let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+    let name = put(&world, &mut h, &strap(29.0), at(22.0, 0.0, 0.0));
+    activate(&world, &mut h, "Setup1");
+    h.execute(&world, EditOperationParams::new(&world, "Top", face(26.0)).expect("edit"));
+    let found = seat_check::findings(&world);
+    assert!(found.len() == 1 && found[0].fixture == name && found[0].what.contains("Top has no current toolpath"), "{found:?}");
+
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, InsertAccessory::new(&world, &strap(29.0), None, AccessoryPlacement::At(at(0.0, 0.0, 0.0))).expect("clamp"));
+    quiet(&world, "no stock");
+}

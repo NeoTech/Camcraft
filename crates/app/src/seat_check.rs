@@ -34,6 +34,7 @@
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
 //! - **Live, never in a stamp**, as every workholding law.
+//! - **A strap clamp must press on the stock** (#8387, `clamp`).
 //! - **A setup's own stock is judged by the same rule** (#8378, `own`): a fixture
 //!   is fitted to it one time, and does not follow a change of it.
 
@@ -58,6 +59,8 @@ mod alone;
 mod beside;
 #[path = "seat_check_carriers.rs"]
 mod carriers;
+#[path = "seat_check_clamp.rs"]
+mod clamp;
 #[path = "seat_check_facts.rs"]
 pub mod facts;
 #[path = "seat_check_inside.rs"]
@@ -277,6 +280,11 @@ pub(crate) fn has_seat(d: &FixtureDef) -> bool {
     d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
 }
 
+/// Is it named when the stock of its setup is not known?
+fn asked(d: &FixtureDef) -> bool {
+    has_seat(d) || clamp::is_clamp(d)
+}
+
 /// A mesh whose seat nothing describes: an imported vise, a clamp, a fixture
 /// drawn from a profile.
 fn is_plain(d: &FixtureDef) -> bool {
@@ -306,7 +314,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         return;
     }
     if let Some(op) = held_stock::waits(world, &name) {
-        for s in tagged.iter().filter(|s| has_seat(&s.def)) {
+        for s in tagged.iter().filter(|s| asked(&s.def)) {
             let what = format!("its seat is not known yet: {op} has no current toolpath");
             out.push(finding(&s.name, &name, &from, Level::Note, "fixture_seat_waits", what));
         }
@@ -319,7 +327,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     let (held, all) = match read {
         Ok(ok) => ok,
         Err(why) => {
-            for s in tagged.iter().filter(|s| has_seat(&s.def)) {
+            for s in tagged.iter().filter(|s| asked(&s.def)) {
                 let what = format!("its seat cannot be judged: {why}");
                 out.push(finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what));
             }
@@ -340,6 +348,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     }
     let holders = if plain { Vec::new() } else { judged::steel(&scene, out) };
     inside::steel_inside(world, &scene, out);
+    clamp::judge(&scene, &holders, out);
     if !plain && !scene.held.exact() {
         // The same questions at the usual contact: what differs within the cell.
         scene.held.tol = TOL;

@@ -40,15 +40,25 @@ fn room(t: &Steel) -> Option<(Plan, Foot)> {
     }
 }
 
+/// How far the stock reaches along and across `plan`: each on the lines that `foot` has
+/// in the other direction. `None`: no stock is there.
+///
+/// # Errors
+/// The exact stock cannot be read.
+pub(super) fn outline(s: &Scene, plan: &Plan, foot: Foot) -> Result<Option<Foot>, String> {
+    let Some(turned) = Plan::through(plan.world(0.0, 0.0), plan.world(0.0, 1.0)) else { return Ok(None) };
+    let across = s.held.faces(plan, ALL, foot.0)?;
+    // Across the turned frame runs against the first one's length.
+    let along = s.held.faces(&turned, ALL, foot.1)?.map(|(lo, hi)| (-hi, -lo));
+    Ok(along.zip(across))
+}
+
 /// How far the stock stands beside `t`, seen from above; 0 where that is not a
 /// distance along one of its sides.
-fn beside(s: &Scene, t: &Steel) -> f64 {
+pub(super) fn beside(s: &Scene, t: &Steel) -> f64 {
     let far = || {
         let (plan, foot) = room(t)?;
-        let turned = Plan::through(plan.world(0.0, 0.0), plan.world(0.0, 1.0))?;
-        let across = s.held.faces(&plan, ALL, ALL).ok()??;
-        // Across the turned frame runs against the first one's length.
-        let along = s.held.faces(&turned, ALL, ALL).ok()?.map(|(lo, hi)| (-hi, -lo))?;
+        let (along, across) = outline(s, &plan, (ALL, ALL)).ok()??;
         let gap = |r: Range, on: Range| (on.0 - r.1).max(r.0 - on.1).max(0.0);
         Some(gap(foot.0, along).hypot(gap(foot.1, across)))
     };
