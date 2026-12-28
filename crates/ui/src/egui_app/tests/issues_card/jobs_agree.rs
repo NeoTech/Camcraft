@@ -48,6 +48,7 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::Dismiss(_)
         | Fix::ShowStockSource(_)
         | Fix::CheckStock(_)
+        | Fix::SetupField(..)
         | Fix::SetWorkZero(_)
         | Fix::KeepModelOrigin(_)
         | Fix::ToolLibrary(_) => None,

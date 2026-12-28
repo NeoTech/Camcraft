@@ -87,6 +87,11 @@ pub(crate) fn captioned<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -
     super::layout::named_by(ui, lab.id, add)
 }
 
+/// Like `num`, with the field's response (a menu of the field hangs on it).
+pub(crate) fn num_response(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Response {
+    num_prec(ui, u, v, 4, u.suffix())
+}
+
 pub(crate) fn num(ui: &mut Ui, u: Unit, v: &mut f64) {
     num_rect(ui, u, v);
 }

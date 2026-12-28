@@ -95,7 +95,7 @@ fn tab_fields(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
     rule_line(ui, count == rule_count, &gives, &gives);
     let was = t.width.unwrap_or(rule_width);
     let mut width = was;
-    let r = prop_row(ui, TAB_WIDTH, |ui| num(ui, u, &mut width));
+    let r = prop_row(ui, TAB_WIDTH, |ui| num_response(ui, u, &mut width));
     if width.to_bits() != was.to_bits() {
         t.width = Some(width);
     }

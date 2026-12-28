@@ -159,7 +159,7 @@ impl Collector {
         use crate::setup_groups::HomeGroup;
         match self {
             Collector::Axis | Collector::Plane | Collector::Wcs | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::WcsAnchor | Collector::WcsCircle => Some(HomeGroup::WorkZero),
-            Collector::Text => Some(HomeGroup::Stock),
+            Collector::Text | Collector::StartHoles => Some(HomeGroup::Stock),
             Collector::Locate => Some(HomeGroup::Workholding),
             Collector::ModelAlign | Collector::TiltFace | Collector::StartExit | Collector::HolePick | Collector::SheetTabs | Collector::WireSync | Collector::Boundary | Collector::Measure => None,
         }

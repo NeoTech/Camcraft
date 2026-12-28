@@ -43,7 +43,6 @@ fn hold_with_tabs_starts_from_the_rule_and_a_typed_width_says_what_it_gives() {
 /// "Back to automatic" is in the menu of a field that was typed into: a right
 /// click on the field, east of its label, opens it.
 fn back_to_automatic(h: &mut Harness<'static, State>, field: &str) {
-    use egui_kittest::kittest::NodeT;
     let label = h.get_all_by_label(field).next().expect("the field").rect().center();
     for dx in [90.0, 150.0, 210.0, 270.0] {
         let at = egui::pos2(label.x + dx, label.y);
