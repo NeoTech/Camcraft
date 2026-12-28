@@ -348,7 +348,7 @@ fn s_add() -> Value {
             "under_stock_in_vise": { "type": "string", "description": "Parallels only: a built-in vise's fixture name; fit the parallels under the stock in it (ignores position/rotation)." },
             "fit_to_stock": { "type": "boolean", "description": "Lathe chucks only: close the chuck on the setup's round stock (ignores position/rotation and the grip or collet bore)." },
             "above": { "type": "number", "description": "With under_stock_in_vise: how far the stock's top stands over the jaws, mm (default 6.35 when no height is stated)." },
-            "height": { "type": "number", "exclusiveMinimum": 0, "description": "Parallels only: the height of real bars, mm." },
+            "height": { "type": "number", "description": "Parallels only: the height of real bars, mm (more than zero)." },
             "steps": { "type": "integer", "minimum": 1, "description": "step_block: the step count." },
             "grip": { "type": "string", "enum": accessory::chuck::Grip::KEYS, "description": "three_jaw_chuck, four_jaw_chuck: outside (default; the jaws close on the work) or inside (they open into the work's bore; grip_diameter is that bore)." },
             "dimensions": dims_schema()
