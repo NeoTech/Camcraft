@@ -46,6 +46,9 @@ pub(super) struct Words {
 const MILL: Words = Words { shapes: ["Box", "Cylinder", "From model"], block: ["Length (X)", "Width (Y)", "Height (Z)"], round: ["Diameter", "Height"], plate: false };
 const WIRE: Words = Words { shapes: ["Plate", "Round", "Solid"], block: ["Length X", "Width Y", "Thickness"], round: ["Diameter", "Thickness"], plate: true };
 
+/// The row of a plate's thickness: the label of its issue fix and of its mark.
+pub(super) const THICKNESS: &str = "Thickness";
+
 /// The words of the active setup's machine.
 fn words_of(state: &State) -> &'static Words {
     if is_wire(state) { &WIRE } else { &MILL }
@@ -211,7 +214,13 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit, words: &Words) {
         let mut first_typed = false;
         let mut field = None;
         for (k, (label, v)) in fields.iter_mut().enumerate() {
+            if *label == THICKNESS && super::layout::field_find::take(ui.ctx(), THICKNESS) {
+                ui.scroll_to_cursor(Some(egui::Align::Center));
+            }
             field = Some(prop_row(ui, label, |ui| super::fields::num_rect(ui, u, v)));
+            if *label == THICKNESS && let Some(f) = field {
+                super::layout::field_mark::paint(ui, THICKNESS, f);
+            }
             if k == 0 {
                 first_typed = numeric::take_text_commit(ui);
             }

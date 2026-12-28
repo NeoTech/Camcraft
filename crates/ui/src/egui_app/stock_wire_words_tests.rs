@@ -77,9 +77,34 @@ fn a_refused_thickness_stands_at_the_field_and_in_issues_until_a_fitting_one() {
 
 #[test]
 fn the_conditions_stand_in_a_table_with_the_offset_of_each() {
-    let h = page(job("Sodick AQ600L"));
+    let mut h = Harness::builder().with_size(egui::vec2(520.0, 700.0)).build_ui_state(|ui, st: &mut State| super::super::wire_setup_rows::tool_rows(ui, st), job("Sodick AQ600L"));
+    h.run_steps(4);
     for head in super::super::edm_conditions_table::HEADS {
         assert!(h.query_by_label(head).is_some(), "{head}");
     }
     assert!(h.query_by_label(super::super::edm_conditions_table::SOURCE).is_some());
+}
+
+/// The fix of a thin plate opens the Stock group at the Thickness field.
+#[test]
+fn the_fix_of_a_thin_plate_says_open_thickness() {
+    use crate::egui_app::issues_card::rows::Fix;
+    let mut state = job("Sodick AQ600L");
+    state.stock_ui.thin = Some([1.0, 12.0]);
+    let row = collect(&state).into_iter().find(|r| r.title().contains("thinner than the part")).expect("the row");
+    assert!(matches!(&row.fix, Fix::SetupField(_, key) if *key == THICKNESS));
+    assert_eq!(row.fix.label(), "Open Thickness");
+}
+
+/// The group lines of a wire setup: the plate and its start holes, the wire
+/// and the conditions.
+#[test]
+fn the_group_lines_of_a_wire_setup_say_plate_and_conditions() {
+    use crate::egui_app::setup_home::checklist;
+    let state = job("Sodick AQ600L");
+    let ctx = camcraft_app::setup::active(&state.world);
+    let (_, tools) = checklist::tools(&state, ctx.as_deref());
+    assert_eq!(tools, "None", "no Wire Contour yet: no wire to name");
+    let (_, stock) = checklist::stock(&state, ctx.as_deref());
+    assert!(stock == "Not set" || stock.starts_with("plate "), "{stock}");
 }

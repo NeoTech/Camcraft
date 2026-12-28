@@ -35,6 +35,7 @@ pub(super) const WIRE: &str = "Wire";
 pub(super) const APPLY_WIRE: &str = "Apply the wire";
 pub(super) const CANCEL_WIRE: &str = "Keep the wire";
 
+/// The Stock group of a wire setup: the start holes.
 pub(super) fn rows(ui: &mut Ui, state: &mut State) {
     let active = setup::active(&state.world);
     if setup_mount::kind_of_setup(&state.world, active.as_deref()) != Kind::WireEdm {
@@ -43,8 +44,27 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State) {
     if let Some(name) = active.as_deref() {
         start_holes(ui, state, name);
     }
+}
+
+/// The Tools group of a wire setup: the wire, then the conditions of the
+/// machine with the offset of each.
+pub(super) fn tool_rows(ui: &mut Ui, state: &mut State) {
+    let active = setup::active(&state.world);
+    if setup_mount::kind_of_setup(&state.world, active.as_deref()) != Kind::WireEdm {
+        return;
+    }
     wire_row(ui, state, active.as_deref());
     conditions(ui, state, active.as_deref());
+}
+
+/// The conditions of the machine file of `ctx`.
+pub(super) fn condition_count(state: &State, ctx: Option<&str>) -> usize {
+    setup_mount::machine_of(&state.world, ctx).1.and_then(|m| m.edm).map_or(0, |e| e.conditions.len())
+}
+
+/// The wires of the setup's Wire Contours, each once.
+pub(super) fn wires_of(state: &State, ctx: Option<&str>) -> Vec<String> {
+    wires(state, ctx)
 }
 
 fn count(n: usize, word: &str) -> String {

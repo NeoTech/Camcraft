@@ -57,7 +57,7 @@ fn job() -> State {
 }
 
 fn page(state: State, size: egui::Vec2) -> Harness<'static, State> {
-    let mut h = Harness::builder().with_size(size).build_ui_state(rows, state);
+    let mut h = Harness::builder().with_size(size).build_ui_state(|ui, st: &mut State| { rows(ui, st); tool_rows(ui, st); }, state);
     h.run_steps(3);
     h
 }

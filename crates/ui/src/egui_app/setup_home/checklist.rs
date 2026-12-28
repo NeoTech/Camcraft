@@ -80,7 +80,9 @@ pub(in crate::egui_app) fn stock(state: &State, ctx: Option<&str>) -> (Check, St
         let s = units::len(v, u, 2);
         if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_owned() } else { s }
     };
+    let wire = setup_mount::kind_of_setup(w, ctx) == Kind::WireEdm;
     let size = match &shape {
+        StockShape::Box { dx, dy, dz } if wire => format!("plate {} \u{d7} {} \u{d7} {}", len(*dx), len(*dy), len(*dz)),
         StockShape::Box { dx, dy, dz } => format!("{} \u{d7} {} \u{d7} {}", len(*dx), len(*dy), len(*dz)),
         StockShape::Cylinder { diameter, height } => format!("\u{d8} {} \u{d7} {}", len(*diameter), len(*height)),
         StockShape::FromModel { source } => return (Check::Set, format!("The shape of {source}")),
@@ -90,6 +92,11 @@ pub(in crate::egui_app) fn stock(state: &State, ctx: Option<&str>) -> (Check, St
     }
     if beside_the_model(state, ctx) {
         return (Check::Issue, format!("{size} \u{b7} the model is not inside"));
+    }
+    if wire {
+        // A wire job counts its start holes; they are stated, not stored with the stock.
+        let holes = ctx.map_or(0, |n| camcraft_app::setup_start_holes::of(w, n).len());
+        return (Check::Set, if holes == 0 { size } else { format!("{size} \u{b7} {}", count(holes, "start hole")) });
     }
     let around = stock_fit::sides(w, ctx).is_some();
     (Check::Set, if around { format!("{size} \u{b7} around the model") } else { size })
@@ -125,9 +132,23 @@ pub(in crate::egui_app) fn work_zero(state: &State, ctx: Option<&str>) -> (Check
 /// operation page can add one.
 pub(in crate::egui_app) fn tools(state: &State, ctx: Option<&str>) -> (Check, String) {
     let used: Vec<String> = tool_list_page::tools_of(state, ctx).into_iter().map(|(tool, _)| tool).filter(|t| !t.is_empty()).collect();
-    if used.is_empty() && setup_mount::kind_of_setup(&state.world, ctx) == Kind::WireEdm {
-        // The wire is the machine's: no tool is missing.
-        return (Check::None, "None".to_owned());
+    if setup_mount::kind_of_setup(&state.world, ctx) == Kind::WireEdm {
+        // The wire is the machine's: no tool is missing. The line names the
+        // wire of the Wire Contours and the conditions of the machine file.
+        let wires = super::super::wire_setup_rows::wires_of(state, ctx);
+        let conditions = super::super::wire_setup_rows::condition_count(state, ctx);
+        if wires.is_empty() && used.is_empty() {
+            return (Check::None, "None".to_owned());
+        }
+        let wire = match wires.as_slice() {
+            [] => "no wire yet".to_owned(),
+            [one] => one.clone(),
+            many => count(many.len(), "wire"),
+        };
+        let conds = if conditions == 0 { "no conditions".to_owned() } else { count(conditions, "condition") };
+        let clash = tool_numbers::clash(&state.world, &used).is_some();
+        let set = !wires.is_empty() && conditions > 0 && !clash;
+        return (if clash { Check::Issue } else if set { Check::Set } else { Check::Open }, format!("{wire} \u{b7} {conds}"));
     }
     if used.is_empty() {
         // The walk of 22 Dec: "None yet" beside three tools in the job read as

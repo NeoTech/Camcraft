@@ -101,6 +101,8 @@ pub(super) fn work_zero_more(ui: &mut Ui, state: &mut State, ctx: Option<&str>) 
 /// operation page, so nothing here holds the work.
 pub(super) fn tools(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     tool_list_page::tool_table(ui, state, ctx);
+    // #3183: the wire and the conditions of a wire EDM setup.
+    super::super::wire_setup_rows::tool_rows(ui, state);
     if layout::button(ui, "Open tool library\u{2026}").clicked() {
         crate::actions::target(state, UiTarget::Tool(String::new()));
     }

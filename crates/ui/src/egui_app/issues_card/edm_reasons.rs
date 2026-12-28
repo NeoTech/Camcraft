@@ -35,7 +35,7 @@ fn thin_plate(state: &State) -> Option<IssueRow> {
     let len = |v: f64| format!("{} {}", crate::egui_app::stock_info::shown_len(v, u), u.suffix());
     let who = if setup.is_empty() { "The stock".to_owned() } else { format!("{setup}: the stock") };
     let cause = format!("{who} is not taken: a plate {} thick is thinner than the part; it must be at least {}.", len(typed), len(least));
-    Some(IssueRow { level: Level::Failed, cause, fix: Fix::CheckStock(setup), op: None, say: Default::default() })
+    Some(IssueRow { level: Level::Failed, cause, fix: Fix::SetupField(setup, crate::egui_app::stock_page::THICKNESS), op: None, say: Default::default() })
 }
 
 fn page_rows(state: &State) -> Vec<IssueRow> {

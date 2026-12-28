@@ -149,6 +149,12 @@ fn issue_rows(ui: &mut Ui, state: &mut State, rows: &[IssueRow]) {
         Some(Fix::ShowChecks) => CardTab::Checks.set_open(ui.ctx()),
         // #6442: the field request is view state too, so the card runs it.
         Some(Fix::Field(name, key)) => refusal_field::open(state, ui.ctx(), &name, key),
+        // The setup page shows the field: scroll to it and mark it.
+        Some(Fix::SetupField(setup, key)) => {
+            apply(state, Fix::SetupField(setup.clone(), key));
+            super::layout::field_find::request(ui.ctx(), key);
+            super::layout::field_mark::set(ui.ctx(), &setup_page(&setup), key, 0, state.doc_version);
+        }
         Some(fix) => apply(state, fix),
         None => {}
     }
@@ -254,6 +260,7 @@ fn hover(fix: &Fix) -> String {
         Fix::SetWorkZero(_) => "Open the Work zero group of the setup".to_owned(),
         Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
+        Fix::SetupField(_, key) => format!("Open the setup's Stock group at {key}"),
     }
 }
 
@@ -299,7 +306,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         // setup becomes active first.
         Fix::SetWorkZero(setup) | Fix::ChooseOffset(setup) => state.show_in(&setup, UiTarget::Wcs),
         Fix::KeepModelOrigin(setup) => keep_model_origin(state, setup),
-        Fix::CheckStock(setup) | Fix::ShowStockSource(setup) => state.show_in(&setup, UiTarget::Stock),
+        Fix::CheckStock(setup) | Fix::ShowStockSource(setup) | Fix::SetupField(setup, _) => state.show_in(&setup, UiTarget::Stock),
         Fix::ToolLibrary(_) => state.open_tool_library(),
         Fix::ConfirmGap(name) => state.confirm_fixture_gap(&name),
         Fix::SeatFixture(name) => state.seat_fixture(&name),
@@ -325,4 +332,9 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         // #6387: the same page as Open; the geometry is chosen there.
         Fix::Reselect(name) => apply(state, Fix::Open(name)),
     }
+}
+
+/// The page key of a setup's page for the field marks.
+pub(crate) fn setup_page(setup: &str) -> String {
+    format!("setup page {setup}")
 }
