@@ -76,7 +76,7 @@ fn cutting_data(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::s
     let open = wanted || !ui.ctx().data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
     let summary = feeds_page::summary(state, op);
     let warn = ui.visuals().warn_fg_color;
-    if groups::header(ui, pal, warn, CUTTING_DATA, &summary, &groups::Marks { warn: None, field: false }, open).clicked() {
+    if groups::header(ui, pal, warn, CUTTING_DATA, &summary, &groups::Marks { warn: None, field: false, short: &[] }, open).clicked() {
         ui.ctx().data_mut(|d| d.insert_temp(key, open));
     }
     if open {

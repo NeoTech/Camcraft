@@ -21,6 +21,35 @@ pub(super) struct Marks<'a> {
     pub warn: Option<&'a str>,
     /// The group holds the field that fixes an issue.
     pub field: bool,
+    /// Shorter forms of the summary, the longest first, for a header without
+    /// the room for the whole one.
+    pub short: &'a [String],
+}
+
+/// The words between two parts of a summary.
+pub(super) const DOT: &str = " \u{b7} ";
+
+/// The form of `summary` that has room in `room` points: whole, else the first
+/// of `short` that fits, else its first parts with "..." for the rest. A part is
+/// never cut while one part fits.
+fn fitting(ui: &Ui, summary: &str, short: &[String], room: f32) -> String {
+    let fits = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), FontId::proportional(SUMMARY_PT), egui::Color32::WHITE).size().x <= room;
+    if fits(summary) {
+        return summary.to_owned();
+    }
+    if let Some(form) = short.iter().find(|s| fits(s)) {
+        return form.clone();
+    }
+    let mut rest = short.last().map_or(summary, String::as_str);
+    while let Some((head, _)) = rest.rsplit_once(DOT) {
+        let form = format!("{head}{DOT}\u{2026}");
+        if fits(&form) {
+            return form;
+        }
+        rest = head;
+    }
+    // One part alone: what stands before its colon.
+    rest.split_once(": ").map(|(head, _)| format!("{head}: \u{2026}")).filter(|s| fits(s)).unwrap_or_else(|| rest.to_owned())
 }
 
 /// One group header. `marks.warn` is the reason of the group's problem (a warn
@@ -54,11 +83,15 @@ pub(super) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Color32, title: 
         solidcraft_ui_kit::attention_mark(&painter, target, None);
         left = dot.x + 10.0;
     }
+    let mut cut = None;
     if !summary.is_empty() {
         let room = (rect.right() - 4.0 - left).max(0.0);
-        let mut job = egui::text::LayoutJob::single_section(summary.to_owned(), egui::TextFormat::simple(FontId::proportional(SUMMARY_PT), pal.text_dim));
+        let shown = fitting(ui, summary, marks.short, room);
+        let mut job = egui::text::LayoutJob::single_section(shown.clone(), egui::TextFormat::simple(FontId::proportional(SUMMARY_PT), pal.text_dim));
         job.wrap = egui::text::TextWrapping::truncate_at_width(room);
         let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
+        // What the line leaves out is on the hover.
+        cut = (galley.elided || shown != summary).then(|| format!("{summary}\n"));
         let pos = egui::pos2(rect.right() - 4.0 - galley.size().x, rect.center().y - galley.size().y * 0.5);
         painter.galley(pos, galley, pal.text_dim);
     }
@@ -68,5 +101,6 @@ pub(super) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Color32, title: 
         b.set_expanded(open);
         b.set_description(summary);
     });
-    resp.on_hover_text(if open { format!("fold {title}") } else { format!("open {title}") })
+    let verb = if open { "fold" } else { "open" };
+    resp.on_hover_text(format!("{}{verb} {title}", cut.unwrap_or_default()))
 }

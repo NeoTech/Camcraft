@@ -132,10 +132,14 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             // An edit that a folded group hides is still what Apply lands.
             let edits = if open { 0 } else { edited.iter().filter(|m| m.section == Some(sec)).count() };
             let mut text = (group.summary)(state);
+            // The Tool header keeps T, S and F where there is little room.
+            let mut short = if group.id == GroupId::Tool { super::summary::short_tool(&text) } else { Vec::new() };
             if edits > 0 {
-                text = format!("{edits} not applied \u{b7} {text}");
+                for t in std::iter::once(&mut text).chain(&mut short) {
+                    *t = format!("{edits} not applied \u{b7} {t}");
+                }
             }
-            let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec) }, open);
+            let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec), short: &short }, open);
             ui.ctx().accesskit_node_builder(r.id, |b| b.set_label(group.id.name()));
             if scroll_to == Some(sec) {
                 // Only as far as it takes to show it: a header already in

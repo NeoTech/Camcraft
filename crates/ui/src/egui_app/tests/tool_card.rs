@@ -145,3 +145,26 @@ fn a_feed_reads_as_a_machinist_writes_it() {
     let now = camcraft_app::cutting_hole::hole_feed(page.op_ui.params()).expect("a feed");
     assert!(h.query_by_label(&format!("{:.3} mm/rev", now / 5000.0)).is_some(), "{now} at 5000 rpm");
 }
+
+/// "T2 EM-1000-4FL · S 5889 · F 1413 · Flood" stands on the folded line;
+/// with little room the words go from the right, and T, S and F stay.
+#[test]
+fn the_tool_header_says_t_s_and_f() {
+    let line = "T2 EM-1000-4FL \u{b7} S 5889 \u{b7} F 1413 \u{b7} Flood";
+    let short = crate::egui_app::op_page::short_tool(line);
+    assert_eq!(short, ["T2 EM-1000-4FL \u{b7} S 5889 \u{b7} F 1413", "T2 \u{b7} S 5889 \u{b7} F 1413"]);
+    assert_eq!(crate::egui_app::op_page::short_tool("no tool \u{b7} F 100 \u{b7} Off"), ["no tool \u{b7} F 100"], "no number, no short form of it");
+
+    let mut h = card("2D Contour", "EM-1000-4FL");
+    let st = &mut h.state_mut().state;
+    st.op_groups.fold_all(st.op_ui.params.kind(), SEC_FEEDS);
+    h.run_steps(3);
+    let st = &h.state().state;
+    let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("op");
+    let tool = model::find_by_name(&st.world, &op.tool).and_then(|e| model::tool_of(&st.world, &e)).expect("tool");
+    let t = camcraft_app::tool_numbers::shown_in(&st.world, op.setup.as_deref(), &op.tool).expect("a number");
+    let s = format!("S {:.0}", camcraft_app::posting::posted_rpm_in(&st.world, &op, &tool));
+    let words: Vec<String> = painted(&h).into_iter().map(|(w, _)| w).collect();
+    let head = words.iter().find(|w| w.starts_with(&format!("T{t} ")) && w.contains(&s)).unwrap_or_else(|| panic!("no T{t} and {s} in {words:?}"));
+    assert!(head.contains("F "), "{head}");
+}

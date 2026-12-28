@@ -44,6 +44,8 @@ pub(crate) use menu::MENU_NAME;
 #[cfg(test)]
 pub(crate) use plan_b::{GONE, feeds_warn};
 #[cfg(test)]
+pub(crate) use summary::short_tool;
+#[cfg(test)]
 pub(crate) use table::{names_of, summary_of as group_summary};
 use super::layout::{button, group, list_row, status_banner_located};
 use super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_LEADS, SEC_MACHINE, SEC_PASSES};

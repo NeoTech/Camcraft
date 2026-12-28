@@ -70,7 +70,7 @@ fn drill_feeds(h: &H) -> (f64, f64) {
 fn the_header_of_a_drill_names_the_feed_that_posts() {
     let h = of(OpType::Drill, ToolKind::Drill, SEC_FEEDS, |p| drill(p, |_, _, _, feed, plunge| (*feed, *plunge) = (500.0, 120.0)));
     let s = says(&h, SEC_FEEDS);
-    assert!(s.contains("F 120") && !s.contains("500"), "{s}");
+    assert!(s.contains("F 120") && !s.contains("F 500"), "{s}");
 }
 
 #[test]

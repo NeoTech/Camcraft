@@ -117,6 +117,23 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, op: &Operation, tool: &Tool) {
     }
 }
 
+/// "S 5889": the speed that the program commands for `op`, for the header of the
+/// Tool group; "G96 S185" for a constant surface speed. `None`: nothing turns.
+pub(super) fn summary(state: &State, op: &Operation, tool: &Tool) -> Option<String> {
+    if !posting::spins_spindle(tool.kind) {
+        return None;
+    }
+    let setup = op.setup.as_deref();
+    if posting::feed_depends_on_spindle(&op.params, Some(tool.kind)) {
+        return Some(format!("S {:.0}", cutting_rows::rpm_in(&state.world, setup, tool)));
+    }
+    let css = setup_workholding::css_of(&state.world, setup, cutting_turn::css_of(&op.params, tool));
+    Some(match css.filter(|_| op.spindle_rpm.is_none()) {
+        Some(css) => format!("G96 S{:.0}", units::cutting_speed_to_display(css.vc, state.units())),
+        None => format!("S {:.0}", posting::posted_rpm_in(&state.world, op, tool)),
+    })
+}
+
 /// A tap feeds at its pitch times the speed of the tool, which is set on the tool.
 fn tap_row(ui: &mut Ui, state: &mut State, op: &Operation, tool: &Tool) {
     let rpm = cutting_rows::rpm_in(&state.world, op.setup.as_deref(), tool);
