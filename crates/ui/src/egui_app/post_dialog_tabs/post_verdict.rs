@@ -205,6 +205,7 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
     let is_op = |n: &str| model::find_by_name(&state.world, n).and_then(|e| model::operation_of(&state.world, &e)).is_some();
     let fix = match cause_op(why, is_op) {
         Some(op) => Fix::Open(op.to_owned()),
+        None if why.contains(super::retract_row::WAY_OUT) => Fix::SetRetract(setup),
         None => Fix::ChoosePost(setup),
     };
     Some(IssueRow { level, cause, fix, op: None, say })

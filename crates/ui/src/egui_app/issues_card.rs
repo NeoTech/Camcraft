@@ -218,6 +218,10 @@ pub(crate) fn run_fix(ctx: &egui::Context, state: &mut State, fix: Fix) {
     match fix {
         Fix::ShowChecks => CardTab::Checks.set_open(ctx),
         Fix::Field(name, key) => refusal_field::open(state, ctx, &name, key),
+        Fix::SetRetract(setup) => {
+            apply(state, Fix::SetRetract(setup));
+            super::post_dialog_tabs::retract_row::ask(ctx, state.doc_version);
+        }
         fix => apply(state, fix),
     }
 }
@@ -244,6 +248,7 @@ fn hover(fix: &Fix) -> String {
         Fix::Dismiss(_) => "Remove this row from Issues".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
         Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
+        Fix::SetRetract(_) => "Open the Post window at the retract of the post".to_owned(),
         Fix::ConfirmGap(n) => format!("The gap under {n} is there on the machine too. Another gap asks again"),
         Fix::SeatFixture(n) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
         Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
@@ -271,6 +276,12 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
             }
             state.reveal_path(&name);
             apply(state, Fix::Open(name));
+        }
+        Fix::SetRetract(_) => {
+            // An open window keeps its draft: the row is in it.
+            if state.post_dialog.is_none() {
+                state.pending.push_back(CommandKind::PostProgramDialog);
+            }
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),

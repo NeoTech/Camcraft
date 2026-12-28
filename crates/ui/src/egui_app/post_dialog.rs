@@ -142,6 +142,7 @@ impl PostDialogState {
             setup: self.setup_target.clone(),
             program_info: Some(info),
             post_options: Some(self.options),
+            between_for_job: true,
             follow_document: false,
             script_post: Some(self.post.clone()),
             script_overrides: Some(script_overrides),
@@ -172,8 +173,9 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // words through the open window.
     let verdict = state.hold_verdict(&dlg);
     let checks = state.check_rows();
+    let ctx_setup = dlg.setup_target.clone().or_else(|| camcraft_app::setup::active(&state.world));
     state.post_dialog = Some(dlg);
-    let ready = readiness::lines(state, &verdict, &checks);
+    let ready = readiness::lines(state, ctx_setup.as_deref(), &verdict, &checks);
     let Some(mut dlg) = state.post_dialog.take() else { return };
     let (tone, line) = readiness::footer_line(&ready, &verdict);
     let (closed, answer) = super::kit_window::under_escape_rule(ctx, id, || {
@@ -377,7 +379,7 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState, (verdic
     match dlg.tab {
         PostDialogTab::Settings => {
             post_verdict::show(ui, state, verdict);
-            readiness::show(ui, state, ready); // flow slice 27a: the list says the verdict
+            readiness::show(ui, state, dlg, ready); // flow slice 27a: the list says the verdict
             super::post_dialog_tabs::programs_list::show(ui, state, dlg, verdict); // flow slice 47a
             ui.separator();
             draw_output_section(ui, dlg);
