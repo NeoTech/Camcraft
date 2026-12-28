@@ -59,6 +59,14 @@ fn click_label(h: &mut H, label: &str) {
     click_steps(h, at);
 }
 
+/// Pick `entry` in the footer's menu `menu`.
+pub(super) fn pick_menu(h: &mut H, menu: &str, entry: &str) {
+    h.get_by_role_and_label(Role::ComboBox, menu).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, entry).click();
+    h.run_steps(3);
+}
+
 fn click_machine(h: &mut H, name: &str) {
     let label = label_of(h, name);
     click_label(h, &label);
@@ -73,7 +81,7 @@ fn mounted(h: &H) -> String {
     camcraft_app::machine::of(&h.state().state.world).0
 }
 
-fn off(h: &H, label: &str) -> bool {
+pub(super) fn off(h: &H, label: &str) -> bool {
     h.get_by_role_and_label(Role::Button, label).accesskit_node().is_disabled()
 }
 
@@ -119,14 +127,14 @@ fn layout_window_machines_library() {
         ]);
         let heads = row(&["Name", "Axes", "Units", "Post", "State"].map(|n| (Role::Button, n)));
         let foot = row(&[
-            (Role::ComboBox, "New..."), (Role::Button, "Duplicate"), (Role::Button, "Edit machine"), (Role::Button, "Load other..."),
+            (Role::ComboBox, "New..."), (Role::Button, "Duplicate"), (Role::Button, "Edit machine"), (Role::ComboBox, "Import..."), (Role::ComboBox, "More"),
             (Role::Button, "Use for Setup1"),
         ]);
         assert!(pages.bottom() <= head.top() && head.bottom() <= heads.top() && heads.bottom() < foot.top(), "{size:?}: top to bottom");
         let detail = h.get_by_label("Valid machine").rect();
         let state = h.get_by_role_and_label(Role::Button, "State").rect();
         assert!(detail.left() > state.right() && detail.top() > head.bottom(), "{size:?}: the detail right of the table: {detail:?}");
-        let reach = ["New...", "Duplicate", "Load other...", "Use for Setup1", library::SEARCH, "Refresh"];
+        let reach = ["New...", "Duplicate", "Import...", "More", "Use for Setup1", library::SEARCH, "Refresh"];
         super::super::fit_rule::assert_reachable(&mut h, "Machines library", room, &reach);
     }
 }
@@ -176,8 +184,8 @@ fn each_control_queues_its_one_command() {
     assert_eq!(queue(&h), format!("{:?}", lathe()), "a double click");
 
     let mut h = undrained();
-    act(&mut h, "Load other...");
-    assert_eq!(queue(&h), format!("{:?}", [CommandKind::LoadMachineDialog]), "Load other");
+    pick_menu(&mut h, "Import...", "Machine file...");
+    assert_eq!(queue(&h), format!("{:?}", [CommandKind::LoadMachineDialog]), "Import... > Machine file...");
 
     let mut h = undrained();
     h.get_by_role_and_label(Role::ComboBox, library::USE_FOR).click();

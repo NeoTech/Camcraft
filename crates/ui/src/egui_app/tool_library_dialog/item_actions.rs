@@ -124,9 +124,12 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
         } else if let Some(name) = target {
             super::ask_tool_delete(state, &name);
         } else if let Some(r) = picked.filter(|r| r.mine)
+            && let Some(path) = state.tool_list.mine.file.clone()
+            && let Some(tool) = state.tool_list.mine.tools().iter().find(|t| t.name == r.name).cloned()
             && let Some(v) = state.tool_library.as_mut()
         {
-            v.shelf.remove = Some(r.name);
+            // The tool as it was shown: a stale removal is refused.
+            v.shelf.remove = Some((path, std::rc::Rc::new(tool)));
         }
     }
 }

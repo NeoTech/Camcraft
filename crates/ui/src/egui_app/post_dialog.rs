@@ -17,7 +17,7 @@ use camcraft_app::{posting, setup_post_options};
 use egui::RichText;
 use solidcraft_ui_kit::Action;
 
-use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict};
+use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict, process};
 use super::post_script_options;
 use crate::state::{CommandKind, State};
 
@@ -27,6 +27,8 @@ mod reload;
 pub enum PostDialogTab {
     Settings,
     Operations,
+    /// Flow slice 27b: the post of the setup (the Post process window).
+    Process,
 }
 
 #[derive(Debug, Clone)]
@@ -46,6 +48,8 @@ pub struct PostDialogState {
     pub reset_script: bool,
     pub wcs_bake_warnings: Vec<String>,
     pub error: Option<String>,
+    /// Flow slice 27b: the draft before a pick on the Process page.
+    pub reload: Option<Box<PostDialogState>>,
 }
 
 impl PostDialogState {
@@ -115,6 +119,7 @@ impl PostDialogState {
             reset_script: false,
             wcs_bake_warnings,
             error: None,
+            reload: None,
         }
     }
 
@@ -153,6 +158,9 @@ impl PostDialogState {
 /// Draw the desktop Post dialog when open (`State::post_dialog`).
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     super::layout::shelf_popup::sync(ctx, state);
+    if state.post_library_open() {
+        return; // flow v2 slice 33: the Library window stands in its place
+    }
     let Some(mut dlg) = state.post_dialog.take() else {
         return;
     };
@@ -332,14 +340,22 @@ fn queue_post_after_apply(
 /// The window's content: the tabs and the scope line, then the active tab
 /// (the error stands in the footer). The kit window scrolls it and keeps its footer in place.
 fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
+    process::follow(state, dlg);
     ui.horizontal(|ui| {
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Settings, "Settings");
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Operations, "Operations");
+        ui.selectable_value(&mut dlg.tab, PostDialogTab::Process, process::PAGE);
+        if ui.selectable_label(false, "Library").on_hover_text("Choose a post from the library").clicked() {
+            process::to_library(state, dlg);
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // #2292: show the shipped post script's name in the scope
             // line, with its full path on hover. The header row must
             // stay narrow so long install paths do not push the tab
             // buttons off-screen (the path varies per checkout).
+            if dlg.tab == PostDialogTab::Process {
+                return; // this page names its post in its first row
+            }
             let post_label = posting::post_ref_label(&dlg.post);
             let hover_path = posting::post_path(&dlg.post);
             let scope = super::post_dialog_tabs::scope_line(state, dlg, &post_label);
@@ -383,5 +399,6 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
             }
         }
         PostDialogTab::Operations => draw_operations_tab(ui, state, &verdict),
+        PostDialogTab::Process => process::draw(ui, state, dlg),
     }
 }

@@ -14,7 +14,8 @@ use crate::state::{CommandKind, State};
 
 fn frame(ui: &mut egui::Ui, st: &mut State) {
     st.drain_actions();
-    // #6571: the post options live in the Post process window.
+    // #6571, flow slice 27b: the post options live in the Post window's Post process page.
+    super::post_dialog::window(ui.ctx(), st);
     super::post_process_window::window(ui.ctx(), st);
 }
 

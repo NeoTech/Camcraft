@@ -191,7 +191,7 @@ fn an_equal_part_is_shared_and_an_unused_one_goes_with_its_tool() {
     assert_eq!((copy.as_str(), ids(&shelf).len()), ("Short (2)", 4));
     assert_whole(&stated(&two, "Short"), &shelf.tool("Short (2)"));
     let was = [stated(&two, "Short"), stated(&three, "Again")];
-    store::remove(&shelf.path(), "Long").expect("removed");
+    store::remove(&shelf.path(), &shelf.tool("Long")).expect("removed");
     assert_eq!(ids(&shelf).iter().filter(|id| id.starts_with(ARBOR)).collect::<Vec<_>>(), ["arbor-1 (2)"], "the arbor of 90 mm went with its tool");
     for t in &was {
         assert_whole(t, &shelf.tool(&t.name));
