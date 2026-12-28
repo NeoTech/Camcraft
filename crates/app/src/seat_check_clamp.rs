@@ -25,7 +25,7 @@ use camcraft_sim::fixture_mesh::FixtureMesh;
 use super::{Finding, Level, Scene, Steel, beside, inside, is_plain};
 use crate::accessory::Accessory;
 use crate::fixture_carried::MESH_VISIT_BUDGET;
-use crate::held_stock::{Foot, Plan, Range, TOL};
+use crate::held_stock::{ALL, Foot, Plan, Range, TOL};
 use crate::model;
 use crate::schema::FixtureDef;
 
@@ -74,10 +74,20 @@ fn strap(t: &Steel) -> Option<Strap> {
 /// The part of `foot` that the outline of the stock is over; `None` when that is a
 /// touch at most.
 fn shared(s: &Scene, plan: &Plan, foot: Foot) -> Result<Option<Foot>, String> {
-    let Some((along, across)) = beside::outline(s, plan, foot)? else { return Ok(None) };
-    let cut = |r: Range, on: Range| (r.0.max(on.0) + TOL, r.1.min(on.1) - TOL);
-    let (x, y) = (cut(foot.0, along), cut(foot.1, across));
-    Ok((x.0 < x.1 && y.0 < y.1).then_some((x, y)))
+    let both = |a: Foot, b: Foot| {
+        let cut = |r: Range, on: Range| (r.0.max(on.0), r.1.min(on.1));
+        let (x, y) = (cut(a.0, b.0), cut(a.1, b.1));
+        (x.1 - x.0 > 2.0 * TOL && y.1 - y.0 > 2.0 * TOL).then_some((x, y))
+    };
+    // First the outline of all the stock: a narrow overlap can be between two columns of
+    // the grid, and only a narrow foot reads the ones next to it.
+    let all = beside::outline(s, plan, (ALL, ALL))?;
+    let Some(near) = all.and_then(|all| both(foot, all)) else { return Ok(None) };
+    let there = match beside::outline(s, plan, near)? {
+        Some(on) => both(near, on),
+        None => Some(near),
+    };
+    Ok(there.map(|f| less(f, TOL)))
 }
 
 /// The points of a footprint in the world, its edges included.
@@ -169,6 +179,13 @@ fn pressed<'a>(s: &'a Scene, t: &Steel, strap: &Strap) -> Option<&'a Steel> {
     })
 }
 
+/// A clamp and what was read of it; nothing when it is tilted.
+struct Seen<'a> {
+    steel: &'a Steel,
+    /// With the contact, and if the grid of the stock leaves it open.
+    read: Option<(Strap, Contact, bool)>,
+}
+
 /// Can `o`, which is no strap clamp, hold the stock where the document does not know its
 /// seat?
 fn can_hold(s: &Scene, o: &Steel) -> bool {
@@ -177,21 +194,21 @@ fn can_hold(s: &Scene, o: &Steel) -> bool {
 
 /// Judge each strap clamp. `holders`: the vises, chucks and mod vises that have the stock.
 pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
-    let clamps: Vec<(&Steel, Option<(Strap, Contact, bool)>)> = s
+    let clamps: Vec<Seen> = s
         .tagged
         .iter()
         .filter(|t| is_clamp(&t.def))
-        .map(|t| {
-            let read = strap(t).map(|p| {
+        .map(|steel| {
+            let read = strap(steel).map(|p| {
                 let (contact, open) = read(s, &p);
                 (p, contact, open)
             });
-            (t, read)
+            Seen { steel, read }
         })
         .collect();
-    let presses = clamps.iter().any(|(_, r)| matches!(r, Some((_, Contact::Touches, false))));
+    let presses = clamps.iter().any(|c| matches!(c.read, Some((_, Contact::Touches, false))));
     let held = !holders.is_empty() || presses || s.tagged.iter().any(|o| can_hold(s, o));
-    for (t, read) in clamps {
+    for Seen { steel: t, read } in clamps {
         let Some((strap, contact, open)) = read else {
             out.push(loose(s, t, "it is tilted: if it presses on the stock is not checked".into()));
             continue;
