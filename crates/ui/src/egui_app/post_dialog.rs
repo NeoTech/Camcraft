@@ -17,7 +17,7 @@ use camcraft_app::{posting, setup_post_options};
 use egui::RichText;
 use solidcraft_ui_kit::Action;
 
-use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict};
+use super::post_dialog_tabs::{draw_operations_tab, draw_output_section, draw_program_section, post_verdict, readiness};
 use super::post_script_options;
 use crate::state::{CommandKind, State};
 
@@ -142,6 +142,7 @@ impl PostDialogState {
             setup: self.setup_target.clone(),
             program_info: Some(info),
             post_options: Some(self.options),
+            between_for_job: true,
             follow_document: false,
             script_post: Some(self.post.clone()),
             script_overrides: Some(script_overrides),
@@ -153,7 +154,7 @@ impl PostDialogState {
 /// Draw the desktop Post dialog when open (`State::post_dialog`).
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     super::layout::shelf_popup::sync(ctx, state);
-    let Some(mut dlg) = state.post_dialog.take() else {
+    let Some(dlg) = state.post_dialog.take() else {
         return;
     };
     super::icons::ensure_kit_icons();
@@ -167,6 +168,16 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     // `fields`: Enter belongs to the text fields and never picks Post or
     // Apply. Escape closes an open picker first, then the top window.
     let id = egui::Id::unique("post-dialog");
+    // Flow slice 27: the list and the footer line read the hold, and Post is
+    // off while the hold refuses the program. The list reads the hold's own
+    // words through the open window.
+    let verdict = state.hold_verdict(&dlg);
+    let checks = state.check_rows();
+    let ctx_setup = dlg.setup_target.clone().or_else(|| camcraft_app::setup::active(&state.world));
+    state.post_dialog = Some(dlg);
+    let ready = readiness::lines(state, ctx_setup.as_deref(), &verdict, &checks);
+    let Some(mut dlg) = state.post_dialog.take() else { return };
+    let (tone, line) = readiness::footer_line(&ready, &verdict);
     let (closed, answer) = super::kit_window::under_escape_rule(ctx, id, || {
         solidcraft_ui_kit::Window::new(id, "settings", "Post")
             .fields()
@@ -174,11 +185,14 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             .actions("Post…", "Cancel", Some("Apply"))
             .show_with_left(
                 ctx,
-                true,
-                |ui| body(ui, state, &mut dlg),
-                |ui| {
-                    if let Some(err) = &error {
+                !readiness::holds(&verdict),
+                |ui| body(ui, state, &mut dlg, (&verdict, &ready)),
+                |ui| match &error {
+                    Some(err) => {
                         ui.add(egui::Label::new(RichText::new(err).small().color(error_ink)).wrap());
+                    }
+                    None => {
+                        solidcraft_ui_kit::check_status_line(ui, "camcraft:post:footer", &line, tone);
                     }
                 },
             )
@@ -331,7 +345,8 @@ fn queue_post_after_apply(
 
 /// The window's content: the tabs and the scope line, then the active tab
 /// (the error stands in the footer). The kit window scrolls it and keeps its footer in place.
-fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
+fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState, (verdict, ready): (&post_verdict::Verdict, &[readiness::Line])) {
+    ui.set_max_width(ui.available_width() - readiness::SCROLL_ROOM); // flow slice 27a: nothing under the bar
     ui.horizontal(|ui| {
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Settings, "Settings");
         ui.selectable_value(&mut dlg.tab, PostDialogTab::Operations, "Operations");
@@ -361,10 +376,12 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
     // content. Keep a gutter, so that a right-aligned checkbox stays
     // clickable when the options overflow.
     super::layout::keep_scroll_gutter(ui, 0.0);
-    let verdict = state.hold_verdict(dlg);
     match dlg.tab {
         PostDialogTab::Settings => {
-            post_verdict::show(ui, state, &verdict);
+            post_verdict::show(ui, state, verdict);
+            readiness::show(ui, state, dlg, ready); // flow slice 27a: the list says the verdict
+            super::post_dialog_tabs::programs_list::show(ui, state, dlg, verdict); // flow slice 47a
+            ui.separator();
             draw_output_section(ui, dlg);
             draw_program_section(ui, dlg);
             let changed = post_script_options::render_draft(
@@ -382,6 +399,6 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
                 dlg.reset_script = false;
             }
         }
-        PostDialogTab::Operations => draw_operations_tab(ui, state, &verdict),
+        PostDialogTab::Operations => draw_operations_tab(ui, state, verdict),
     }
 }

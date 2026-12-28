@@ -109,6 +109,7 @@ fn leaf_key(leaf: &Leaf, label: &str) -> String {
         Leaf::Sketch(_, name) => format!("profile:{name}"),
         Leaf::Op(name) => format!("op:{name}"),
         Leaf::Entry(name) => format!("entry:{name}"),
+        Leaf::Program(path) => format!("program:{}", path.display()),
     }
 }
 
@@ -249,8 +250,9 @@ pub(crate) fn show_with_menus(
             let op = matches!(leaf, Leaf::Op(_) | Leaf::Entry(_));
             let state = row.state.as_ref();
             // A row in work says so in words; without the icon set (no GPU
-            // frame yet) the word stands for the glyph.
-            let own = state.filter(|s| s.glyph.is_some() && row.live.is_none()).zip(icons);
+            // frame yet) the word stands for the glyph. A program row has no
+            // eye to stand beside: the kit's mark and the word at its end say it.
+            let own = state.filter(|s| s.glyph.is_some() && row.live.is_none() && !matches!(leaf, Leaf::Program(_))).zip(icons);
             let kit = KitRow {
                 depth: row.depth,
                 fold: match row.kind {

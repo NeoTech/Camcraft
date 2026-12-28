@@ -126,6 +126,9 @@ pub struct PostView {
     /// when the sim judged it and the script said nothing. It belongs to the
     /// file, so it stays after an edit of the document (#8720).
     pub not_judged: Option<String>,
+    /// What the Program page and the Browser's program rows read of this
+    /// post (flow slices 28 and 46); `None` for a viewer that no post filled.
+    pub(crate) record: Option<crate::programs::PostRecord>,
 }
 
 impl PostView {
@@ -281,6 +284,8 @@ pub enum UiTarget {
     /// settings, machine, post, fixtures or tool list. The empty name is
     /// the implicit context of a document without setups.
     SetupNode(String, SetupPage),
+    /// Flow slice 28: the program row's page (the shown program's listing).
+    Program,
 }
 
 /// Which of a setup's browser nodes a [`UiTarget::SetupNode`] opens (#343).
@@ -317,6 +322,8 @@ impl UiTarget {
                 model::find_by_name(world, name).is_some_and(|e| model::is_operation(world, &e))
             }
             UiTarget::Setups => true,
+            // The page falls back to the Setup home when no post is shown.
+            UiTarget::Program => true,
             UiTarget::SetupNode(name, _) => {
                 if name.is_empty() {
                     camcraft_app::setup::names(world).is_empty()

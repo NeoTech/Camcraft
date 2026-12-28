@@ -89,6 +89,8 @@ pub(crate) enum Fix {
     Reselect(String),
     /// #6300: open the setup's Settings page, where its stock source is set.
     ShowStockSource(String),
+    /// Open the Post window at the retract row of the post (`post_dialog_tabs::retract_row`).
+    SetRetract(String),
     /// #8305: seat the fixture at the stock again; or the part hangs in it at this height. #8329: the gap under a fixture is right.
     SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ConfirmGap(String), CheckStock(String), // CheckStock: open the stock that is only proposed
 }
@@ -118,6 +120,7 @@ impl Fix {
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ConfirmGap(_) => "Gap is right",
             Fix::CheckStock(_) => "Check stock",
+            Fix::SetRetract(_) => "Set Retract",
         }
     }
 }
@@ -223,7 +226,7 @@ impl IssueRow {
             | Fix::OpenSettings
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
-            | Fix::ShowStockSource(_) | Fix::CheckStock(_)
+            | Fix::ShowStockSource(_) | Fix::CheckStock(_) | Fix::SetRetract(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
@@ -233,7 +236,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::SetRetract(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::ConfirmGap(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),

@@ -486,6 +486,11 @@ program gets longer. The change is one undo step.
 
 ### Stops between setups
 
+**Between setups** is one choice for the whole job: the Post window and the Post
+page of a setup write it on every setup, in one undo step. When the setups of an
+older project disagree, the Post window has the button **Write one file per
+setup**.
+
 For a setup-change stop, Haas, Mazak, Doosan DNM, Sinumerik, Heidenhain,
 grblHAL and TinyG lift Z and name the next setup before the M0 or M1.
 Ordinary operation stops keep their existing behavior. Heidenhain uses the

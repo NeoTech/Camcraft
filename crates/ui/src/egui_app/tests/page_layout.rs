@@ -363,6 +363,7 @@ fn layout_window_gcode_wrap_and_trace() {
         blocks: Vec::new(),
         trace: false,
         not_judged: None,
+        record: None,
     });
     h.run();
     let screen = h.ctx.content_rect();

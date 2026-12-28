@@ -347,5 +347,11 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
         }
         // #155: selected, so Del deletes it (undoable); no page of its own.
         Leaf::Entry(n) => state.pending.push_back(CommandKind::Select(Some(n))),
+        // Flow slice 28: the program is no entity; the selection clears.
+        Leaf::Program(path) => {
+            state.show_program(&path);
+            actions::target(state, UiTarget::Program);
+            state.pending.push_back(CommandKind::Select(None));
+        }
     }
 }

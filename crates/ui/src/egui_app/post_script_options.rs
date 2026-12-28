@@ -228,9 +228,12 @@ pub(super) fn render_draft(
                 let entry = values
                     .entry(opt.key.clone())
                     .or_insert_with(|| opt.default.clone());
+                let top = ui.cursor().min;
                 if draw_option_row(ui, id_prefix, opt, entry, commit_text_on_change) {
                     changed = true;
                 }
+                let end = egui::pos2(ui.max_rect().right(), ui.cursor().top());
+                super::post_dialog_tabs::retract_row::drew(ui, &opt.title, egui::Rect::from_min_max(top, end));
             }
         });
     }

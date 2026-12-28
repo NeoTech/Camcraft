@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use camcraft_app::{posting, project};
 
-use super::{CommandKind, PostView, State};
+use super::{CommandKind, State};
 use crate::browser_files;
 
 impl State {
@@ -112,18 +112,8 @@ impl State {
                     self.warn_post(line);
                 }
                 self.append_post_warnings(posted.warnings.iter().map(String::as_str));
-                let not_judged = PostView::header_note(posted.not_judged, &posted.warnings);
-                self.post_view = Some(PostView {
-                    path: PathBuf::from(name),
-                    program: posted.program,
-                    line_pos: posted.line_pos,
-                    open: true,
-                    line: 0,
-                    blocks: posted.blocks,
-                    trace: false,
-                    not_judged,
-                });
-                self.bind_post_warning();
+                let setups = self.program_setups();
+                self.take_programs(vec![crate::programs::Written::new(PathBuf::from(name), posted, setups)], true); // flow slice 28: the post selects the program row
             }
             Err(reason) => {
                 *self.status = camcraft_app::post_refusal_note::status_line(&reason);
