@@ -45,6 +45,26 @@ fn controls(h: &H) -> BTreeSet<String> {
     pane.children_recursive().filter(|n| roles.contains(&n.accesskit_node().role())).map(|n| format!("{:?} {}", n.accesskit_node().role(), n.accesskit_node().label().unwrap_or_default())).collect()
 }
 
+/// One name for one thing: a Pocket shows the short names of a Contour, and keeps the whole
+/// names for a screen reader and for a refusal that opens the field.
+#[test]
+fn a_height_has_the_same_short_name_on_each_kind() {
+    let mut h = contour();
+    let ki = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "2D Pocket").expect("the kind");
+    let pocket = crate::operations::retype(&h.state().state.op_ui.params.clone(), ki);
+    let kind = pocket.kind();
+    h.state_mut().state.op_ui.params = pocket;
+    h.run_steps(3);
+    h.state_mut().state.op_groups.show_only(kind, SEC_HEIGHTS);
+    h.run_steps(3);
+    let shown = words(&h);
+    for (short, whole) in [("Clearance", "Clearance Z"), ("Top", "Top Z"), ("Bottom", "Bottom Z")] {
+        assert!(shown.iter().any(|t| t == short), "{short}: {shown:?}");
+        assert!(!shown.iter().any(|t| t == whole), "{whole} is not painted: {shown:?}");
+        assert!(h.query_by_role_and_label(Role::Button, whole).is_some(), "{whole} is read");
+    }
+}
+
 #[test]
 fn a_height_is_a_part_with_from_and_offset_and_its_z_in_the_field() {
     let mut h = contour();

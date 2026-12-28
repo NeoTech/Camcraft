@@ -26,7 +26,7 @@ pub(super) fn sub_group<R>(ui: &mut Ui, id: Id, title: &str, default_open: bool,
     crate::egui_app::icons::ensure_kit_icons();
     let painter = ui.painter_at(rect);
     solidcraft_ui_kit::disclosure(&painter, egui::pos2(rect.left() + card::CHEVRON_X, rect.center().y), open, ink);
-    painter.text(egui::pos2(rect.left() + card::WORDS_X, rect.center().y), Align2::LEFT_CENTER, title, semibold(ui, t.font_label), ink);
+    painter.text(egui::pos2(rect.left() + card::WORDS_X, rect.center().y), Align2::LEFT_CENTER, short_title(title), semibold(ui, t.font_label), ink);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     if r.clicked() {
         open = !open;
@@ -34,6 +34,13 @@ pub(super) fn sub_group<R>(ui: &mut Ui, id: Id, title: &str, default_open: bool,
     }
     ui.ctx().accesskit_node_builder(r.id, |b| b.set_expanded(open));
     open.then(|| add(ui))
+}
+
+/// The painted title of a part. A height has the same short name on every kind ("Clearance",
+/// "Top", "Bottom"): its Z stands in the field. A screen reader, the search and a refusal keep
+/// the whole name ("Clearance Z").
+fn short_title(title: &str) -> &str {
+    title.strip_suffix(" Z").unwrap_or(title)
 }
 
 /// An optional feature: one row with its box in the field column and its words after the box,
