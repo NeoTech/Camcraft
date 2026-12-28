@@ -40,7 +40,7 @@ pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
 mod places;
 pub(crate) mod setup_refusals;
-pub(crate) mod sim_rows;
+pub(crate) mod sim_rows; mod speed_rows;
 pub(crate) mod stale_reason_cache;
 pub(crate) mod stale_lines;
 pub(crate) mod thread_fit_rows;

@@ -261,8 +261,9 @@ impl OperationState {
     }
 }
 
-/// One cached hold: its key, the hold and the chip-pair phrase (#8143).
-type HoldEntry = (HoldInputs, PostHold, Option<String>);
+/// One cached hold: its key, the hold, the chip-pair phrase (#8143) and the
+/// speed that nothing checked.
+type HoldEntry = (HoldInputs, PostHold, Option<String>, Option<camcraft_app::chip_pair::Unchecked>);
 
 /// The post hold of each operation, computed once per change, not per
 /// frame (#6123): `operation::post_hold` clones the path and runs the live
@@ -288,7 +289,7 @@ impl PostHoldCache {
             self.at.set(Some(doc));
         }
         let inputs = operation::hold_inputs(w, e);
-        if let Some((i, hold, _)) = self.holds.borrow().get(e)
+        if let Some((i, hold, ..)) = self.holds.borrow().get(e)
             && *i == inputs
         {
             return *hold;
@@ -302,13 +303,18 @@ impl PostHoldCache {
             phrase = Some(phrase.map_or_else(|| warning.to_owned(), |chip| format!("{chip}. {warning}")));
         }
         self.computed.set(self.computed.get() + 1);
-        self.holds.borrow_mut().insert(*e, (inputs, hold, phrase));
+        self.holds.borrow_mut().insert(*e, (inputs, hold, phrase, camcraft_app::chip_pair::unchecked(w, e)));
         hold
     }
 
     /// #8143: the chip-pair phrase of `e` as of its last hold, with no new judgement.
     pub(crate) fn chip_phrase(&self, e: &Entity) -> Option<String> {
-        self.holds.borrow().get(e).and_then(|(_, _, p)| p.clone())
+        self.holds.borrow().get(e).and_then(|(_, _, p, _)| p.clone())
+    }
+
+    /// The unchecked speed of `e` as of its last hold, with no new judgement.
+    pub(crate) fn unchecked(&self, e: &Entity) -> Option<camcraft_app::chip_pair::Unchecked> {
+        self.holds.borrow().get(e).and_then(|(.., u)| u.clone())
     }
 
     /// How many holds were computed (the frame-cost test reads it).

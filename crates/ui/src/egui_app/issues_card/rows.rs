@@ -128,6 +128,8 @@ fn field_label(key: &str) -> &'static str {
         TOOL_FIELD => "Choose tool",
         STEPDOWN_FIELD => "Open Stepdown",
         "Side" => "Open Side",
+        camcraft_app::chip_pair::TOOL_MATERIAL_FIELD => "Open Tool material",
+        camcraft_app::chip_pair::FLUTES_FIELD => "Open Flutes",
         "Clearance Z" | "Retract Z" | "Top Z" | "Bottom Z" => "Open Heights",
         _ => "Open field",
     }
@@ -334,6 +336,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     for (name, e) in program_entry::sequence(w) {
         if model::is_operation(w, &e) && !program_entry::is_entry(w, &e) {
             out.extend(operation_row(state, &name, &e));
+            out.extend(super::speed_rows::row(state, &name, &e));
         }
     }
     out.extend(no_program_row(w));
