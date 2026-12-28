@@ -43,6 +43,10 @@ const HEIGHT_FIELDS: &[(&str, &[OpType])] = &[
 /// What the Face generator calls its first cut level.
 const FACE_TOP: &str = "Top Z (first cut level)";
 
+/// The hole row of the kinds that take a hole pick: a refusal on "Source"
+/// lands there, where the Pick holes button is.
+pub(crate) const HOLES_FIELD: &str = "Holes";
+
 /// Frames a click waits for its operation's page (the selection lands and
 /// the page draws in the next frames). An older want is dropped.
 const FRESH_FRAMES: u64 = 10;
@@ -61,6 +65,7 @@ fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
         // A Rotary Offset has a clearance radius and a wire cut has none.
         CLEARANCE_FIELD if !matches!(kind, OpType::RotaryOffset | OpType::WireContour) => return Some((CLEARANCE_FIELD, SEC_HEIGHTS)),
         STEPDOWN_FIELD if STEPDOWN_KINDS.contains(&kind) => return Some((STEPDOWN_FIELD, SEC_HEIGHTS)),
+        "Source" | HOLES_FIELD if matches!(kind, OpType::Drill | OpType::Bore | OpType::Thread) => return Some((HOLES_FIELD, SEC_GEO)),
         _ => {}
     }
     let height = HEIGHT_FIELDS.iter().find(|(k, kinds)| *k == key && kinds.contains(&kind)).map(|&(k, _)| (k, SEC_HEIGHTS));

@@ -24,6 +24,11 @@ pub enum Word {
     /// The last generation failed for these inputs (#4480; reason in
     /// `failure`). An old toolpath may stay, but it is not current.
     Failed,
+    /// The operation waits for its picks: a Drill, Bore or Thread with no
+    /// hole in its list, and no path made yet (or a refusal on its holes).
+    /// It holds the post as a path that was never made does; it is not a
+    /// failure for the user. The reason, when there is one, is in `failure`.
+    Waiting,
     /// Current, and the post refuses it: a warning that stops the post
     /// (`Warning::blocks_post`) or review notes (#6123: the same predicate
     /// as MCP's "unsafe" / "needs_review", `operation::post_hold`).
@@ -57,6 +62,7 @@ impl Word {
             Word::PostRefused | Word::Blocked => "Refused",
             Word::Incomplete => "Incomplete",
             Word::Failed => "Failed",
+            Word::Waiting => "Waiting for picks",
             Word::Suppressed => "Suppressed",
         }
     }
@@ -76,7 +82,7 @@ pub struct OperationState {
     /// The setup's machine cannot run the operation's kind (#5489): the
     /// post refuses it by the same law (`posting_family::misfit`).
     pub misfit: bool,
-    /// Why the last generation failed, when `word` is `Failed`.
+    /// Why the last generation failed, when `word` is `Failed` (or the wait, when `Waiting`).
     pub failure: Option<String>,
     /// The label of the page field that the failure names (#6442).
     pub failure_field: Option<std::sync::Arc<str>>,
@@ -128,6 +134,7 @@ impl OperationState {
         let misfit_why = posting_family::misfit(w, e);
         let misfit = misfit_why.is_some();
         let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
+        let waits = model::operation_of(w, e).is_some_and(|op| operation::waits_for_picks(w, &op));
         let mut failure = None;
         let mut failure_field = None;
         let mut failure_ahead = false;
@@ -135,6 +142,7 @@ impl OperationState {
             Word::Blocked
         } else {
             match operation::status_of(w, e) {
+                OpStatus::Never if waits => Word::Waiting,
                 OpStatus::Never => Word::Never,
                 OpStatus::Stale => Word::Stale,
                 OpStatus::Failed => {
@@ -143,7 +151,9 @@ impl OperationState {
                         failure_field = f.field;
                         failure_ahead = f.ahead;
                     }
-                    Word::Failed
+                    // A refusal on its holes is only a wait while the list is
+                    // still empty (read live); the post gate keeps holding it.
+                    if waits && matches!(failure_field.as_deref(), Some("Source" | "Holes")) { Word::Waiting } else { Word::Failed }
                 }
                 OpStatus::Ok if hold.holds() => Word::PostRefused,
                 OpStatus::Ok if skipped > 0 || !lost.is_empty() => Word::Incomplete,

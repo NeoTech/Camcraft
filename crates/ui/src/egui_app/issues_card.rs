@@ -165,7 +165,7 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
     let inks = colorvision::text_inks(ui, &state.session_prefs);
     let ink = match row.level {
         Level::Failed => inks.error,
-        Level::Stale | Level::Review => inks.warn,
+        Level::Stale | Level::Waiting | Level::Review => inks.warn,
         Level::Note => ui.visuals().weak_text_color(),
     };
     let key = row.key();

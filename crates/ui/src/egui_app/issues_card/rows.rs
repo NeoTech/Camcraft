@@ -25,6 +25,9 @@ pub(crate) enum Level {
     Failed,
     /// The toolpath is older than its inputs.
     Stale,
+    /// The operation waits for its picks: it holds the post, and the pick
+    /// button is its fix.
+    Waiting,
     /// Current, with warnings to read before the post.
     Review,
     /// Information: a check that cannot run, an entry note.
@@ -38,6 +41,7 @@ impl Level {
         match self {
             Level::Failed => Word::Failed.text(),
             Level::Stale => Word::Stale.text(),
+            Level::Waiting => Word::Waiting.text(),
             Level::Review => Word::Review.text(),
             Level::Note => "Note",
         }
@@ -128,6 +132,7 @@ fn field_label(key: &str) -> &'static str {
         TOOL_FIELD => "Choose tool",
         STEPDOWN_FIELD => "Open Stepdown",
         "Side" => "Open Side",
+        super::refusal_field::HOLES_FIELD => crate::hole_pick::PICK_HOLES,
         camcraft_app::chip_pair::TOOL_MATERIAL_FIELD => "Open Tool material",
         camcraft_app::chip_pair::FLUTES_FIELD => "Open Flutes",
         "Clearance Z" | "Retract Z" | "Top Z" | "Bottom Z" => "Open Heights",
@@ -170,7 +175,7 @@ impl Say {
     }
 
     pub(super) fn state(word: Word, title: String, facts: String) -> Self {
-        let stops = matches!(word, Word::Blocked | Word::PostRefused | Word::Failed | Word::Stale);
+        let stops = matches!(word, Word::Blocked | Word::PostRefused | Word::Failed | Word::Waiting | Word::Stale);
         Self { title: Some(title), state: Some(word), facts, stops, waits: false, quiet: false, groups: Arc::default() }
     }
 }
@@ -205,7 +210,7 @@ impl IssueRow {
     fn rank(&self) -> u8 {
         match self.level {
             _ if self.say.stops => 0,
-            Level::Failed | Level::Stale => 1,
+            Level::Failed | Level::Stale | Level::Waiting => 1,
             Level::Review => 2,
             Level::Note => 3 + u8::from(self.say.quiet),
         }
