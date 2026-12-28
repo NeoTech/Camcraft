@@ -132,7 +132,7 @@ fn save_as_names_the_machine_and_never_replaces_a_typed_name() {
             type_into(&mut h, "File name", text);
         }
         act(&mut h, "Write file");
-        let files: Vec<_> = std::fs::read_dir(&dir).expect("folder").flatten().map(|e| e.path()).collect();
+        let files: Vec<_> = std::fs::read_dir(&dir).expect("folder").flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "mch")).collect();
         assert_eq!(files.len(), 1, "{want}: {files:?}");
         assert_eq!(read_json(&files[0]).pointer("/general/model").and_then(|v| v.as_str()), Some(want));
         let names: Vec<String> = h.state().state.machines_pane.list.iter().flat_map(|l| l.iter().map(|e| e.name.clone())).collect();
@@ -149,6 +149,8 @@ fn a_save_as_that_writes_nothing_keeps_the_name() {
     std::fs::write(dir.join("taken.mch"), "{}").expect("write");
     let mut h = library_at(Vec2::new(1366.0, 768.0), Some(dir.clone()));
     open_groups(&mut h);
+    // A folder with a broken file opens the page on Favourites (#7699).
+    act(&mut h, "All");
     click_machine(&mut h, "Haas DM-1");
     act(&mut h, "Edit machine");
     act(&mut h, "Save machine as...");
