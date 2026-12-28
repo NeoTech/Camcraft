@@ -29,7 +29,7 @@ pub(super) fn all() -> impl Iterator<Item = &'static Tool> {
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
         name: "add_picked_hole",
-        description: "Add ONE hole to a Drill, Bore or Thread operation's hole list by a point on it, as a viewport click does. at [x, y, z] (mm, the operation's setup frame) is a point on the hole's round wall or on its round edge; the hole's centre, axis (Z) and diameter come from the hole that recognition finds in the operation's source there, never from the point. An external Thread picks an upright boss the same way. model, when given, must be the operation's source. A point on no recognised hole, on two walls at once, or on a hole already in the list is refused by name and changes nothing; a Bore refuses a hole its tool cannot make. One undo step.",
+        description: "Add ONE hole to a Drill, Bore or Thread operation's hole list by a point on it, as a viewport click does. at [x, y, z] (mm, the operation's setup frame) is a point on the hole's round wall or on its round edge; the hole's centre, axis (Z) and diameter come from the hole that recognition finds in the operation's source there, never from the point. An external Thread picks an upright boss the same way. model, when given, must be the operation's source. A point on no recognised hole, on two walls at once, or on a hole already in the list is refused by name and changes nothing; a Bore refuses a hole its tool cannot make. A new Drill, Bore or Thread on a model has the holes that are left: to pick each hole yourself, add it with params {\"holes\": []}. One undo step.",
         schema: s_pick,
         run: add_picked_hole,
     },

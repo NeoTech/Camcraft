@@ -35,7 +35,7 @@ fn plate() -> Client {
     c.ok("set_stock", json!({ "from_model": "part" }));
     for (kind, tool, name) in [("Drill", "DR-0680", "Open"), ("Thread", "TM-0600-P125", "Mill")] {
         c.ok("add_tool", json!({ "catalog": tool }));
-        c.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+        c.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name, "params": { "holes": [] } }));
         c.ok("add_picked_hole", json!({ "name": name, "at": [45.4, 12.0, 2.5] }));
     }
     c.ok("generate", json!({ "name": "Open" }));
@@ -132,7 +132,7 @@ fn a_stated_bottom_above_the_exit_is_named_and_a_deep_or_blind_bottom_is_not() {
     b.ok("set_stock", json!({ "from_model": "part" }));
     for (kind, tool, name) in [("Drill", "DR-0680", "Open"), ("Thread", "TM-0600-P125", "Mill")] {
         b.ok("add_tool", json!({ "catalog": tool }));
-        b.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+        b.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name, "params": { "holes": [] } }));
         b.ok("detect_holes", json!({ "name": name }));
     }
     b.ok("generate", json!({ "name": "Open" }));

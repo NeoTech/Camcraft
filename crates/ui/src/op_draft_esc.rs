@@ -87,7 +87,22 @@ impl State {
     }
 
     fn page_pick_armed(&self) -> bool {
-        self.op_ui.start_exit_pick.is_some() || self.op_ui.picks != Default::default() || self.boundary_pick.is_some()
+        self.op_ui.start_exit_pick.is_some()
+            || self.op_ui.picks != Default::default()
+            || self.boundary_pick.is_some()
+            || self.geo_mode_picks()
+    }
+
+    /// The Face, Edge or Vertex mode of the open operation: a click in the
+    /// view picks for it, and Esc goes back to picking models.
+    fn geo_mode_picks(&self) -> bool {
+        !self.op_ui.name.is_empty() && self.geo_pick != crate::state::GeoPick::Model && !crate::interact::op_pick_locked(self)
+    }
+
+    /// Does Esc stop the pick that the view says? The line over the view
+    /// names the key only where it works.
+    pub(crate) fn esc_stops_pick(&self) -> bool {
+        (self.op_page.drawn || self.op_page.drawn_last) && self.page_pick_armed() && self.op_page.esc_above.is_none() && !self.op_page.typing
     }
 
     /// The Esc key on the open operation page, when nothing above the page
@@ -103,6 +118,7 @@ impl State {
                 crate::hole_pick::disarm(self);
                 self.op_ui.picks = Default::default();
                 self.boundary_pick = None;
+                self.geo_pick = crate::state::GeoPick::Model;
                 *self.status = "Stopped picking".into();
             }
             NextEsc::Edits => self.discard_page_edits(),

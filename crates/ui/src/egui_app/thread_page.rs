@@ -29,7 +29,7 @@ pub(super) fn geometry_rows(
     u: Unit,
     features: &mut Vec<Hole>,
     external: &mut bool,
-    remove_hole: &mut Option<usize>,
+    cx: &mut super::params_page::Cx<'_>,
 ) -> bool {
     let was = *external;
     check_row(ui, "External thread (on a boss)", external);
@@ -52,12 +52,35 @@ pub(super) fn geometry_rows(
         )
     };
     field(ui, title);
-    if features.is_empty() {
+    let sizes = cx.hole_sizes.as_ref().filter(|_| !*external && !was);
+    super::holes_page::sizes::rows(ui, sizes, features.is_empty(), &mut cx.hole_ask);
+    if features.is_empty() && sizes.is_none() {
         hint(ui, none);
     }
     // One row per feature, each with its own remove button: detection
     // lists every round wall (a round base is a boss too), and the
     // thread is cut only on the ones left in the list.
+    let count = features.len();
+    let noun = if *external { "bosses" } else { "holes" };
+    if super::layout::pick_list::expanded(ui, "thread", count, noun) {
+        super::layout::pick_list::details(ui, "thread", count, |ui| thread_rows_list(ui, u, features, *external, &mut cx.remove_hole));
+    }
+    let clicked = ui
+        .horizontal(|ui| {
+            let clicked = button(ui, button_label).clicked();
+            if super::layout::pick_list::clear(ui, count, "Remove every item from this list") {
+                cx.clear_holes = true;
+            }
+            clicked
+        })
+        .inner;
+    hint(ui, note);
+    clicked
+}
+
+/// One row per feature with its own Remove button.
+fn thread_rows_list(ui: &mut Ui, u: Unit, features: &[Hole], external: bool, remove_hole: &mut Option<usize>) {
+    let external = &external;
     for (i, h) in features.iter().enumerate() {
         let foot = match (*external, h.through) {
             (true, _) => format!("shoulder {}", units::len(h.floor_z, u, 3)),
@@ -82,9 +105,6 @@ pub(super) fn geometry_rows(
             }
         });
     }
-    let clicked = button(ui, button_label).clicked();
-    hint(ui, note);
-    clicked
 }
 
 /// The infeed row's hint: the depth the last pass lands on.

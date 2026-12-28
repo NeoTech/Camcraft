@@ -209,3 +209,37 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
         let _ = remove_from(&mut state.op_ui.params);
     }
 }
+
+/// Drop every hole of the open Drill, Bore or Thread operation in one step
+/// (the Clear beside Detect holes). Like `remove_at`: a clean page commits it
+/// as one undo step, a page with edits that wait keeps it in the draft.
+pub(crate) fn clear_all(state: &mut State, name: &str) {
+    let wipe = |params: &mut OpParams| -> Option<usize> {
+        match params {
+            OpParams::Drill { holes, cross, .. } => {
+                let n = holes.len() + cross.len();
+                holes.clear();
+                cross.clear();
+                Some(n)
+            }
+            OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => {
+                let n = holes.len();
+                holes.clear();
+                Some(n)
+            }
+            _ => None,
+        }
+    };
+    let stored = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e));
+    let clean = stored.as_ref().is_some_and(|op| state.page_is_stored(op));
+    if clean && let Some(op) = stored {
+        let mut next = op.params.clone();
+        let Some(n) = wipe(&mut next) else { return };
+        let said = format!("{}: {n} holes removed - none in the list", op.params.kind().info().label);
+        state.op_ui.queued_params(next.clone());
+        state.pending.push_back(CommandKind::PickedHole(Picked { name: name.to_owned(), params: next, said, what: HOLE_LIST, new_source: None }));
+    } else {
+        let _ = wipe(&mut state.op_ui.params);
+        *state.status = "Holes cleared in the draft - Apply commits it".into();
+    }
+}

@@ -276,7 +276,7 @@ mod waterjet_recipe;
 mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
-mod holes_break_through; mod holes_deep_peck; // #4095
+mod holes_break_through; mod hole_proposal; mod holes_deep_peck; // #4095
 mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
@@ -4123,7 +4123,7 @@ fn detect_holes_refuses_recognizes_and_undo_empties_again() {
         );
     }
     harness.run_steps(2);
-    harness.get_by_label("Detect holes").click();
+    harness.get_by_label("All holes").click();
     harness.run_steps(2);
     let op_params = {
         let st = &harness.state().state;
@@ -5231,6 +5231,8 @@ fn vertex_mode_hover_lights_a_corner_and_the_click_is_refused() {
         model::operation_of(&st.world, &op).map(|o| o.src)
     };
     click_refused(&mut harness, p);
+    let texts = structural::painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t.contains("a point")), "the view says why the click was turned away");
     let st = &harness.state().state;
     // #7644: Contour1 is a region kind and a point bounds no region:
     // the command refuses the corner by name, and the source stands.
