@@ -92,7 +92,12 @@ fn layout_window_post_library() {
         let mut h = page_at(size, false);
         let room = crate::egui_app::machines_window::card(h.ctx.content_rect());
         let row = |names: &[(Role, &str)]| {
-            let rects: Vec<egui::Rect> = names.iter().map(|(role, n)| h.get_by_role_and_label(*role, n).rect()).collect();
+            // The title row has a "Close" too: take the node in the row of the first.
+            let y0 = h.get_all_by_role_and_label(names[0].0, names[0].1).next().unwrap_or_else(|| panic!("no {:?}", names[0].1)).rect().center().y;
+            let rects: Vec<egui::Rect> = names
+                .iter()
+                .map(|(role, n)| h.get_all_by_role_and_label(*role, n).map(|x| x.rect()).min_by(|a, b| (a.center().y - y0).abs().total_cmp(&(b.center().y - y0).abs())).unwrap_or_else(|| panic!("no {n:?}")))
+                .collect();
             for (pair, (_, name)) in rects.windows(2).zip(&names[1..]) {
                 assert!(pair[0].right() <= pair[1].left() + 1.0, "{size:?}: {name} right of the one before it: {pair:?}");
                 assert!((pair[0].center().y - pair[1].center().y).abs() < 4.0, "{size:?}: {name} in one row: {pair:?}");
