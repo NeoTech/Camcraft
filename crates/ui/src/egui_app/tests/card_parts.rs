@@ -193,3 +193,36 @@ fn the_headers_stand_in_one_line_with_the_fields() {
     }
     assert_eq!(pitch, [24.0, 32.0], "a row and its gap");
 }
+
+/// A label is at most 16 characters and has its room in the column. The help of the row and a
+/// screen reader have the whole name.
+#[test]
+fn a_long_label_has_a_short_name_and_keeps_the_whole_one() {
+    use crate::egui_app::layout;
+    let all = layout::short_names::all();
+    assert!(all.windows(2).all(|w| w[0].0 < w[1].0), "the list is sorted by the whole name");
+    for (whole, short) in all {
+        assert!(short.chars().count() <= 16 && !short.contains('('), "{whole}: {short}");
+    }
+    let mut h: Harness<'static, f64> = Harness::builder().with_size(Vec2::new(320.0, 3000.0)).build_ui_state(
+        move |ui, v: &mut f64| {
+            layout::card(ui, |ui| {
+                for (whole, _) in all {
+                    layout::prop_row(ui, whole, |ui| crate::egui_app::fields::num_at(ui, camcraft_app::units::Unit::Millimeters, v));
+                }
+            });
+        },
+        1.0,
+    );
+    h.run_steps(3);
+    let rows = layout::short_names::probe::rows();
+    assert_eq!(rows.len(), all.len());
+    assert!(rows.iter().all(|(_, x)| (x - rows[0].1).abs() < 0.1), "one place for the fields: {rows:?}");
+    let shown: Vec<String> = super::card_walk::texts(&h).into_iter().map(|t| t.words).collect();
+    for (whole, short) in all {
+        assert!(shown.iter().any(|t| t == short), "{short} is painted");
+        assert!(h.query_by_role_and_label(Role::SpinButton, whole).is_some(), "the field is named {whole}");
+        let label = h.get_by_role_and_label(Role::Label, whole);
+        assert!(label.accesskit_node().description().is_some_and(|d| d.contains(whole)), "the help of {short} starts with {whole}");
+    }
+}

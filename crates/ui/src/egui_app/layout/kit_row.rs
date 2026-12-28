@@ -218,9 +218,13 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     let wanted = start.is_some() || !top_down || ui.rect_contains_pointer(row_rect);
     let tip = kept.as_deref().or(tip).filter(|_| wanted);
     HELP.with(|h| h.replace(kept.clone()));
+    // A short name has the whole one on top of its help.
+    let shown = super::short_names::painted(ui, label);
+    let whole = (wanted && shown != label).then(|| tip.map_or_else(|| label.to_owned(), |t| format!("{label}\n\n{t}")));
+    let tip = whole.as_deref().or(tip);
     let (out, control, used) = kit::settings_form(ui, label_w, |ui| {
         let draw = |ui: &mut Ui| {
-            kit::sized_row(ui, label, height, |ui| {
+            kit::sized_row(ui, shown, height, |ui| {
                 let control = ui.max_rect();
                 let r = super::row_name::kit_row_controls(ui, |ui| super::kit_fill::controls(ui, key, add));
                 (r.inner, control, r.response.rect.height())
@@ -237,8 +241,10 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
             None => ui.scope_builder(egui::UiBuilder::new(), draw).inner,
         }
     });
+    #[cfg(test)]
+    super::short_names::probe::note(ui, label, control.left());
     if let Some(start) = start {
-        link_names(ui, start, label, control);
+        link_names(ui, start, (label, shown), control);
     }
     // A control taller than one line (a notes field) gets a row that holds
     // it: the kit row clips its controls to its height, so the height is
@@ -279,7 +285,7 @@ fn layer_len(ui: &Ui) -> Option<usize> {
 /// `labelled_by` the row's label node instead, as the seam's rows named
 /// their controls before the kit drew them. A screen reader reads one name,
 /// and a query by the name finds the control, not also its label.
-fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
+fn link_names(ui: &Ui, start: usize, (label, shown): (&str, &str), control: Rect) {
     let layer = ui.layer_id();
     let mut found = [(Id::NULL, Rect::NOTHING); MAX_ROW_WIDGETS];
     let n = ui.ctx().viewport(|v| {
@@ -298,7 +304,13 @@ fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
     let Some(caption) = found[..n].iter().find(|(id, r)| r.right() <= control.left() + 0.5 && is_label(*id)).map(|f| f.0) else {
         return;
     };
-    let name = solidcraft_ui_text::tr_label(label);
+    if shown != label {
+        ctx.accesskit_node_builder(caption, |b| {
+            b.set_label(label);
+            b.set_value(label);
+        });
+    }
+    let name = solidcraft_ui_text::tr_label(shown);
     for (id, r) in &found[..n] {
         if *id == caption || !control.intersects(*r) || !ctx.has_accesskit_node(*id) {
             continue;

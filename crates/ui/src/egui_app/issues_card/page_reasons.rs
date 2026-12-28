@@ -6,6 +6,7 @@
 //! Provenance: our own code; no HSMWorks material involved.
 
 use super::rows::{Fix, IssueRow, Level};
+use crate::egui_app::layout::field_mark;
 use crate::state::{State, UiTarget};
 
 /// The rows of the open page, if any.
@@ -30,5 +31,75 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     {
         out.push(IssueRow { level: Level::Note, cause: format!("{n}: boundary settings do not apply to it: {why}."), fix: Fix::Open(n.clone()), op: Some(n.clone()), say: Default::default() });
     }
+    if let UiTarget::Operation(n) = state.pane_target() {
+        for hold in holds(state) {
+            let fix = hold.field.map_or_else(|| Fix::Open(n.clone()), |key| Fix::Field(n.clone(), key));
+            let cause = if hold.why.starts_with(&format!("{n}: ")) { hold.why } else { format!("{n}: Generate will be refused: {}", hold.why) };
+            out.push(IssueRow { level: Level::Failed, cause, fix, op: Some(n.clone()), say: Default::default() });
+        }
+    }
     out
+}
+
+/// The word of the page while Generate would refuse what it shows.
+pub(crate) const WILL_REFUSE: &str = "Generate will be refused";
+
+/// One reason why Generate would refuse the open page as it stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Hold {
+    /// The group of the page that has the cause.
+    pub section: usize,
+    /// The field that fixes it, where one is known.
+    pub field: Option<&'static str>,
+    pub why: String,
+}
+
+/// What Generate would refuse on the open page, before a run: a height that does not
+/// resolve, and a tool that is wider than its pocket. The page has the state word and a
+/// mark at the group; the words are Issues rows ([`rows`]).
+pub(crate) fn holds(state: &State) -> Vec<Hold> {
+    use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
+    use camcraft_app::{machining2d::GenError, model};
+    let mut out = Vec::new();
+    let UiTarget::Operation(n) = state.pane_target() else { return out };
+    if n != state.op_ui.name {
+        return out;
+    }
+    let Some(live) = model::find_by_name(&state.world, &n).and_then(|e| model::operation_of(&state.world, &e)) else {
+        return out;
+    };
+    if let Some(why) = crate::operations::unresolved_note(&state.world, live.setup.as_deref(), Some(&state.op_ui.src()), state.op_ui.params()) {
+        let names = [
+            ("Clearance Z", GenError::CLEARANCE_FIELD),
+            ("Retract Z", GenError::RETRACT_FIELD),
+            ("Bottom", GenError::BOTTOM_FIELD),
+            ("Top", field_mark::TOP),
+            ("Cut Z", field_mark::CUT),
+            ("Face floor stock", "Floor stock"),
+        ];
+        let field = names.into_iter().find(|(word, _)| why.starts_with(*word)).map(|(_, key)| key);
+        let field = field.filter(|key| super::refusal_field::find(live.params.kind(), key).is_some());
+        out.push(Hold { section: SEC_HEIGHTS, field, why });
+    }
+    if let Some(why) = crate::height_memo::pocket_fit::advice(&state.world, &n, &live) {
+        out.push(Hold { section: SEC_GEO, field: None, why });
+    }
+    out
+}
+
+/// Where a page keeps the reason of its unresolved height that is an Issues row.
+const HEIGHT_REASON_ID: &str = "camcraft.height_reason";
+
+/// Tell the height rows of this page which reason Issues has.
+pub(crate) fn keep_reason(ui: &egui::Ui, holds: &[Hold]) {
+    let why = holds.iter().find(|h| h.section == crate::egui_app::op_tabs::SEC_HEIGHTS).map(|h| h.why.clone());
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique(HEIGHT_REASON_ID), why));
+}
+
+/// Whether the reason of the unresolved line `echo` is an Issues row: then its row has a
+/// short mark. Any other reason stays on the page, so none is lost.
+pub(crate) fn has_height_reason(ui: &egui::Ui, echo: &str) -> bool {
+    let core = echo.trim_matches(['(', ')']).trim_start_matches("unresolved:").trim();
+    let kept: Option<String> = ui.data(|d| d.get_temp::<Option<String>>(egui::Id::unique(HEIGHT_REASON_ID))).flatten();
+    !core.is_empty() && kept.is_some_and(|why| why.contains(core))
 }

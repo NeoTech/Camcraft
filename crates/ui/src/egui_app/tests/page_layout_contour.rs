@@ -111,7 +111,10 @@ fn a_long_failure_reason_and_an_unresolved_height_keep_generate_on_screen_at_102
     assert!(tx.send(Err(err)).is_ok());
     h.run_steps(4);
     let card = leaf(&h);
-    assert!(h.query_all_by_label_contains("no stock yet").next().is_some(), "the unresolved height note is drawn");
+    let rows = crate::egui_app::issues_card::rows::collect(&h.state().state);
+    let row = rows.iter().find(|r| r.cause.contains("Generate will be refused") && r.cause.contains("no stock yet")).expect("the unresolved height is an Issues row");
+    assert_eq!(row.fix.label(), "Open Heights");
+    assert!(h.query_all_by_label_contains("Generate will be refused").next().is_some(), "and the band has the state word");
     let word = rect_of(&h, "Failed");
     let generate = rect_of(&h, "Generate");
     assert!(card.contains_rect(word), "the state word is on the card: {word:?} in {card:?}");

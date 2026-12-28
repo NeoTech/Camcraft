@@ -74,11 +74,19 @@ fn boundary(params: &OpParams, containment: Containment) -> CommandKind {
     }
 }
 
-fn painted_warning(h: &Harness<'static, ShellUi>) -> Option<String> {
-    painted(h)
+/// The reason as an Issues row. The page has a short mark and the state word, and never the
+/// words of the reason (docs/ui/design.md).
+fn told_warning(h: &Harness<'static, ShellUi>) -> Option<String> {
+    let words: Vec<String> = painted(h).into_iter().map(|(text, _)| text).collect();
+    let has = |part: &str| words.iter().any(|w| w.contains(part));
+    let row = crate::egui_app::issues_card::rows::collect(&h.state().state)
         .into_iter()
-        .map(|(text, _)| text)
-        .find(|text| text.contains("has no position inside the pocket"))
+        .map(|r| r.cause)
+        .find(|c| c.contains("has no position inside the pocket"));
+    assert_eq!(has("Generate will be refused"), row.is_some(), "the band has the state word: {words:?}");
+    let pane = h.get_by_role_and_label(egui::accesskit::Role::Pane, "Properties");
+    assert!(pane.query_by_label_contains("has no position inside the pocket").is_none(), "the page does not say the reason");
+    row
 }
 
 #[test]
@@ -101,9 +109,9 @@ fn pocket_fit_warning_follows_containment_on_the_operation_page() {
             "existing advice for the test fixture"
         );
         assert_eq!(
-            painted_warning(&h).as_deref(),
+            told_warning(&h).as_deref(),
             expected,
-            "warning on the Geometry tab for {containment:?}"
+            "the Issues row for {containment:?}"
         );
     }
 }
@@ -111,7 +119,7 @@ fn pocket_fit_warning_follows_containment_on_the_operation_page() {
 #[test]
 fn pocket_fit_advice_rebuilds_once_per_changed_input() {
     let (mut h, mut params) = pocket_page();
-    assert_eq!(painted_warning(&h).as_deref(), Some(WARNING));
+    assert_eq!(told_warning(&h).as_deref(), Some(WARNING));
     let before = builds();
     h.run_steps(3);
     assert_eq!(builds(), before, "still frames keep the warning");
@@ -127,7 +135,7 @@ fn pocket_fit_advice_rebuilds_once_per_changed_input() {
         boundary(&params, Containment::Outside),
         "containment changes to Outside",
     );
-    assert_eq!(painted_warning(&h), None);
+    assert_eq!(told_warning(&h), None);
     let before = builds();
     h.run_steps(3);
     assert_eq!(builds(), before, "still frames keep the absent warning");
@@ -137,9 +145,9 @@ fn pocket_fit_advice_rebuilds_once_per_changed_input() {
         boundary(&params, Containment::Inside),
         "containment changes to Inside",
     );
-    assert_eq!(painted_warning(&h).as_deref(), Some(WARNING));
+    assert_eq!(told_warning(&h).as_deref(), Some(WARNING));
     check(&mut h, stock_box(12.0), "the stock gets wider");
-    assert_eq!(painted_warning(&h), None);
+    assert_eq!(told_warning(&h), None);
 
     let OpParams::Pocket { stock_to_leave, .. } = &mut params else {
         panic!("2D Pocket parameters");
@@ -153,7 +161,7 @@ fn pocket_fit_advice_rebuilds_once_per_changed_input() {
         },
         "stock to leave changes",
     );
-    assert!(painted_warning(&h).is_some_and(|text| text.contains("1.500 mm left on each wall")));
+    assert!(told_warning(&h).is_some_and(|text| text.contains("1.500 mm left on each wall")));
 
     let (_, tool) = camcraft_app::tools::catalog()
         .into_iter()
@@ -167,5 +175,5 @@ fn pocket_fit_advice_rebuilds_once_per_changed_input() {
         },
         "the same tool record gets a smaller diameter",
     );
-    assert_eq!(painted_warning(&h), None);
+    assert_eq!(told_warning(&h), None);
 }

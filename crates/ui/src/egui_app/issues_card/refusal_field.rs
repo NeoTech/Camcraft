@@ -48,7 +48,7 @@ const FRESH_FRAMES: u64 = 10;
 
 /// The row to find and its section, for the stored `key` of an operation
 /// of `kind`; `None` when this kind's page has no such row.
-fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
+pub(super) fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
     let key = if key == FACE_TOP { field_mark::TOP } else { key };
     match key {
         // The Tool row stands in the page's header, over each section; a kind

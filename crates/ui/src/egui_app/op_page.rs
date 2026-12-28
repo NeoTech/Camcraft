@@ -17,7 +17,8 @@ use camcraft_app::model;
 use camcraft_app::schema::Operation;
 use crate::operation_state::{OperationState, Word};
 
-use crate::operations::{fold_warnings, unresolved_note};
+use crate::operations::fold_warnings;
+use super::issues_card::page_reasons;
 use crate::start_exit_pick::{self, StartExitAct, act_id, armed_id};
 use crate::state::{CommandKind, State};
 
@@ -143,6 +144,12 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
             crate::frame_cost::time("ui/properties.op.status", || status(ui, state, &target));
             needs_review_banner(ui, state, &target);
         }
+        // The reason is an Issues row; a fold page says it in its band.
+        let holds = crate::frame_cost::time("ui/properties.op.unresolved", || page_reasons::holds(state));
+        page_reasons::keep_reason(ui, &holds);
+        if !holds.is_empty() {
+            ui.colored_label(text_inks(ui, &state.session_prefs).warn, format!("{} - see Issues", page_reasons::WILL_REFUSE));
+        }
         ui.separator();
         // The named sections (M1.4's tabs): a kind shows only the sections
         // it has fields for. The open tab is transient pane state
@@ -151,13 +158,6 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
         let tab = super::op_tabs::tab_bar(ui, kind, &mut state.op_tab);
         if start_exit_pick::pick_tab(state.op_ui.params()) != Some(tab) {
             start_exit_pick::disarm(state);
-        }
-        if tab == SEC_GEO
-            && let Some(note) = live
-                .as_ref()
-                .and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, &target, op))
-        {
-            super::layout::consequence_wide(ui, &note);
         }
         if let Some(role) = state.op_ui.start_exit_pick.filter(|_| start_exit_pick::collecting(state)) {
             list_row(ui, 
@@ -217,11 +217,6 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
             // The Boundary group (M11.5): how far the area reaches, under
             // the picks that say where it is.
             crate::frame_cost::time("ui/properties.op.boundary", || super::boundary::boundary_group(ui, state));
-        }
-        if let Some(note) = crate::frame_cost::time("ui/properties.op.unresolved", || {
-            unresolved_note(&state.world, live_setup.as_deref(), Some(&state.op_ui.src()), state.op_ui.params())
-        }) {
-            ui.colored_label(text_inks(ui, &state.session_prefs).warn, note);
         }
         });
     });

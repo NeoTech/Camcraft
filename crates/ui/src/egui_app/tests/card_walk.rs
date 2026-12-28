@@ -70,6 +70,11 @@ fn faults(h: &H) -> (Vec<String>, usize, usize) {
             }
         }
     }
+    // The fields of a page start at one place.
+    let rows = crate::egui_app::layout::short_names::probe::rows();
+    if let Some((_, first)) = rows.first() {
+        bad.extend(rows.iter().filter(|(_, x)| (x - first).abs() > 0.6).map(|(l, x)| format!("the field of {l:?} starts at {x:.0}, others at {first:.0}")));
+    }
     let mut fields = 0;
     for n in pane.children_recursive() {
         let node = n.accesskit_node();

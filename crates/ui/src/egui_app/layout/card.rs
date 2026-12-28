@@ -123,7 +123,7 @@ pub(super) fn label_width(ui: &Ui, label: &str, wide: f32) -> f32 {
         return wide;
     }
     let room = solidcraft_ui_kit::dimension(ui.available_width()) - super::kit_row::label_gap() - super::kit_fill::FIELD_MIN_W;
-    LABEL_W.max(words_width(ui, label)).min(room.max(wide))
+    LABEL_W.max(words_width(ui, super::short_names::painted(ui, label))).min(room.max(wide))
 }
 
 /// The width of `label` as a row writes it.

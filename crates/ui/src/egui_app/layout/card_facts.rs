@@ -69,6 +69,16 @@ pub(super) fn note_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     .inner
 }
 
+/// [`line`] for a short form of `whole`, which a screen reader reads.
+pub fn short_line(ui: &mut Ui, text: &str, whole: &str, ink: egui::Color32) {
+    note_row(ui, |ui| {
+        ui.add_space(consequence_indent(ui));
+        let t = solidcraft_theme::Tokens::get();
+        let r = ui.add(Label::new(RichText::new(text).size(t.font_small).color(ink)).wrap());
+        reads_as(&r.on_hover_text(whole), whole);
+    });
+}
+
 /// A line of `ink` in the field column that belongs to the row above. It wraps.
 pub fn line(ui: &mut Ui, text: &str, ink: egui::Color32) {
     note_row(ui, |ui| {

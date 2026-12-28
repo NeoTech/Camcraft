@@ -12,7 +12,7 @@ cut ("Top of mo...") and the Z had a line of its own. Capital headings with a ru
 A machinist reads down one column of labels and one of numbers.
 
 **No word is cut.** What has no room is never shortened inside a word. A label that is wider than the
-column takes more of its row. A long name in a dropdown shows its first whole words, and its hover and
+column has a short name (below). A long name in a dropdown shows its first whole words, and its hover and
 its list have all of it. A header leaves out whole parts from the right; on the Tool line T, S and F
 stay. A test walks every kind of operation in the narrowest pane and fails on a cut word.
 
@@ -22,6 +22,15 @@ reads 0.0125 and not 0.013. The stored number never changes by a look.
 **An optional part** ("Tilted plane (3+2)", "Rest machining") is one row with its box in the field
 column, and its rows stand under it while it is on. The heading with a triangle of its own was one
 more look for the same thing.
+
+**Short labels.** A label that is wider than its column has a short name of at most 16 characters
+(`layout/short_names.rs`), so each field of a page starts at one place. The help of the row, a screen
+reader, the search and a refusal keep the whole name. A wider column for one row was the first
+version; it moved the fields of a page out of their line.
+
+**Reasons in Issues.** A Pocket that is narrower than its tool and a height that does not resolve are
+Issues rows from the same functions that wrote the words on the page. The page has a state word and
+a mark. A reason that Issues does not name stays on the page.
 
 **Spacing.** A row and its gap take 24 points, with "Comfortable rows" 32. The words of each header
 start 16 points in, and its line ends where the fields end. The owner of the UI chose this from three

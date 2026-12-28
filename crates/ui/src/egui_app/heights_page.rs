@@ -315,6 +315,15 @@ fn says_the_height(ui: &mut Ui, field: &egui::Response, shown: &str, echo: &str,
             return;
         }
     }
+    if unresolved && super::layout::in_card(ui) && super::issues_card::page_reasons::has_height_reason(ui, echo) {
+        const MARK: &str = "unresolved";
+        if !field.has_focus() && super::layout::fits_beside(ui, field, shown, MARK) {
+            super::layout::beside_short(ui, field, MARK, echo);
+        } else {
+            super::layout::short_line(ui, "unresolved - see Issues", echo, warn.unwrap_or(ui.visuals().warn_fg_color));
+        }
+        return;
+    }
     let ink = warn.filter(|_| unresolved).unwrap_or(ui.visuals().weak_text_color());
     if super::layout::in_card(ui) {
         super::layout::line(ui, echo, ink);

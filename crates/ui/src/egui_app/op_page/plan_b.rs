@@ -9,19 +9,19 @@
 //!
 //! Provenance: our own code; no HSMWorks material involved.
 
-use egui::{Label, RichText, ScrollArea, Sense, Ui};
+use egui::{RichText, ScrollArea, Ui};
 
 use camcraft_app::model;
 use camcraft_app::schema::Operation;
 
 use crate::operation_state::{OperationState, Word};
-use crate::operations::unresolved_note;
 use crate::start_exit_pick::{self, StartExitAct, act_id, armed_id};
 use crate::state::State;
 
 use super::super::colorvision::text_inks;
+use super::super::issues_card::page_reasons;
 use super::super::layout::{banner_details, banner_key, list_row};
-use super::super::op_tabs::{SEC_GEO, SEC_HEIGHTS, has_section};
+use super::super::op_tabs::{SEC_GEO, has_section};
 use super::super::theme::Tokens;
 use super::actions::actions;
 use super::table::{self, GroupId, Rows};
@@ -49,10 +49,12 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     let os = entity.as_ref().filter(|_| exists).map(|e| OperationState::read(state, e));
     let mut details = Vec::new();
     let mut details_open = false;
+    let holds = crate::frame_cost::time("ui/properties.op.unresolved", || page_reasons::holds(state));
+    page_reasons::keep_reason(ui, &holds);
     match &os {
         Some(os) => {
             let (_, tone, lines) = status_text(state, target);
-            let b = band::band(state, target, os, tone, lines);
+            let b = band::band(state, target, os, tone, lines).held(!holds.is_empty());
             // The sub line's own scroll: at most 40 percent of the page, and
             // never so tall that the scroll minimum and the action band
             // (its measured height) leave the card.
@@ -76,16 +78,6 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
 
     // C. Notes that never fold.
     let inks = text_inks(ui, &state.session_prefs);
-    let unresolved = crate::frame_cost::time("ui/properties.op.unresolved", || {
-        unresolved_note(&state.world, live_setup, Some(&state.op_ui.src()), state.op_ui.params())
-    });
-    if let Some(note) = &unresolved {
-        let r = ui.add(Label::new(RichText::new(note).color(inks.warn)).wrap().sense(Sense::click()));
-        if r.on_hover_text("open Heights").clicked() {
-            state.op_groups.set_open(kind, SEC_HEIGHTS, true);
-            state.op_tab = SEC_HEIGHTS;
-        }
-    }
     if !start_exit_pick::pick_tab(state.op_ui.params()).is_some_and(|t| state.op_groups.is_open(kind, t)) {
         start_exit_pick::disarm(state);
     }
@@ -128,8 +120,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             let open = state.op_groups.is_open(kind, sec);
             let warn = match group.id {
                 GroupId::Tool => feeds_warn(os.as_ref()),
-                GroupId::Heights => unresolved.clone(),
-                _ => None,
+                _ => holds.iter().any(|h| h.section == sec).then(|| format!("{} - see Issues", page_reasons::WILL_REFUSE)),
             };
             // An edit that a folded group hides is still what Apply lands.
             let edits = if open { 0 } else { edited.iter().filter(|m| m.section == Some(sec)).count() };
