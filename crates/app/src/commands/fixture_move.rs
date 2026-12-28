@@ -13,6 +13,7 @@ use crate::fixture;
 use crate::model;
 use crate::plate::RiderMove;
 use crate::schema::{FixtureDef, Location};
+use crate::vise_print::{Marks, stands_off};
 
 /// Move a fixture: the same rigid placement any model receives, named
 /// for the page that offers it. A fixture that is not a tagged model is
@@ -28,6 +29,8 @@ pub struct MoveFixture {
     /// #819: a fixture placed on a plate and then moved by hand leaves
     /// its grid location: the marker before and after.
     unmount: Option<(FixtureDef, FixtureDef)>,
+    /// The marks of CamCraft that end with the place before (`vise_print`).
+    ended: Marks,
 }
 
 impl MoveFixture {
@@ -72,6 +75,7 @@ impl MoveFixture {
             warning: None,
             moves: BodyMoves::new(world, moves)?,
             unmount,
+            ended: if stands_off(&prev, &next) { Marks::ended_by(world, name) } else { Marks::default() },
         })
     }
 
@@ -99,6 +103,7 @@ impl Command for MoveFixture {
             entity.entity_view(world).set(off.clone());
         }
         self.moves.write(world, true);
+        self.ended.write(world, true);
     }
 
     fn invert(&self, world: &World) {
@@ -108,5 +113,6 @@ impl Command for MoveFixture {
             entity.entity_view(world).set(on.clone());
         }
         self.moves.write(world, false);
+        self.ended.write(world, false);
     }
 }

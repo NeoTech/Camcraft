@@ -7,7 +7,10 @@
 
 use camcraft_app::accessory::{self, Accessory};
 use camcraft_app::commands::{AccessoryPlacement, InsertAccessory, SetAccessory, from_euler_degrees};
+use camcraft_app::commands::parallels_in_vise::vise_of;
+use camcraft_app::commands::vise_raise::Under;
 use camcraft_app::fixture;
+use camcraft_app::fixture_library::ParallelSize;
 use camcraft_app::geometry::Point3;
 use camcraft_app::model;
 use camcraft_app::schema::Location;
@@ -31,6 +34,10 @@ pub struct AccessoryDraft {
     pub in_vise: Option<String>,
     /// The stock's top over the jaws, mm (the parallels fit).
     pub above: f64,
+    /// Parallels in a vise: what decides how high they are.
+    pub bars: BarsFrom,
+    /// A pair that CamCraft made for this vise stands in it: "Place" changes that one.
+    pub pair_there: bool,
     /// A lathe chuck: fit it to the setup's stock (`false` - by pose).
     /// Opens ticked when the setup's stock is round.
     pub on_stock: bool,
@@ -38,6 +45,18 @@ pub struct AccessoryDraft {
     pub pos: [f64; 3],
     pub yaw_deg: f64,
     pub error: Option<String>,
+}
+
+/// What decides the height of parallels in a vise.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BarsFrom {
+    /// The height of the stock over the jaws.
+    #[default]
+    Fit,
+    /// The user: these are bars that they have.
+    Chosen,
+    /// No bars: the stock lies on the vise floor.
+    Floor,
 }
 
 /// Why `kind` cannot be opened: no built-in accessory of that name. The
@@ -60,6 +79,21 @@ impl AccessoryDraft {
         self.params = a;
         self.error = None;
         None
+    }
+
+    /// The change of the parallels in the vise that "Place" makes. `None`: it places a new
+    /// accessory.
+    #[must_use]
+    pub fn lay(&self) -> Option<super::HoldingCmd> {
+        let (Accessory::Parallels { height, thickness, length, .. }, Some(vise)) = (&self.params, &self.in_vise) else { return None };
+        let size = ParallelSize { height: *height, thickness: *thickness, length: Some(*length) };
+        let under = match self.bars {
+            BarsFrom::Fit if !self.pair_there => return None,
+            BarsFrom::Fit => Under::Fit(size, self.above),
+            BarsFrom::Chosen => Under::Pair(size),
+            BarsFrom::Floor => Under::Floor,
+        };
+        Some(super::HoldingCmd::Lay { setup: (!self.setup.is_empty()).then(|| self.setup.clone()), vise: vise.clone(), under })
     }
 
     /// Is this a lathe chuck the Place button fits to the stock? An
@@ -132,6 +166,8 @@ impl State {
             vises,
             in_vise,
             above: DEFAULT_ABOVE,
+            bars: BarsFrom::Fit,
+            pair_there: false,
             on_stock,
             pos: [0.0; 3],
             yaw_deg: 0.0,
@@ -162,6 +198,15 @@ impl State {
 
     /// `CommandKind::SetAccessory`: one `SetAccessory`.
     pub(super) fn set_accessory(&mut self, name: &str, params: Accessory) {
+        // Another size of the bars under the stock: the vise goes with them.
+        if let Accessory::Parallels { height, thickness, length, .. } = params
+            && let Some((setup, vise)) = vise_of(&self.world, name)
+        {
+            let under = Under::Pair(ParallelSize { height, thickness, length: Some(length) });
+            self.accessory_sizes.remove(name);
+            self.run_holding(super::HoldingCmd::Lay { setup, vise, under });
+            return;
+        }
         match SetAccessory::new(&self.world, name, params) {
             Ok(command) => {
                 self.history.execute(&self.world, command);

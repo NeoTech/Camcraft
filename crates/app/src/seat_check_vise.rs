@@ -11,7 +11,7 @@ use crate::geometry::{Point3, quat_from_axis_angle, quat_rotate_point};
 use crate::held_stock::{ALL, Foot, Plan, Range, TOL};
 use crate::schema::Location;
 use crate::vise::{ViseParams, ViseStyle};
-use crate::vise_grip::{self, Rails, around};
+use crate::vise_grip::{self, EDGE, Rails, around};
 
 const SPARE: &str = "it holds nothing: no stock stands between its jaws";
 
@@ -137,11 +137,11 @@ fn floors(s: &Scene, but: &Steel) -> Vec<(Plan, Foot)> {
 
 /// How far the faces `on` stand inside the jaws at `jaws`, on each side:
 /// positive when the jaw does not touch.
-fn gaps(jaws: Range, on: Range) -> (f64, f64) {
+pub(super) fn gaps(jaws: Range, on: Range) -> (f64, f64) {
     (on.0 - jaws.0, jaws.1 - on.1)
 }
 
-fn touches(g: (f64, f64), tol: f64) -> bool {
+pub(super) fn touches(g: (f64, f64), tol: f64) -> bool {
     g.0.abs() <= tol && g.1.abs() <= tol
 }
 
@@ -274,8 +274,6 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
 /// The undercut of a dovetail is not in the drawn jaw, so its flanks are not judged.
 const DOVETAIL: &str = "The jaws have a dovetail lip: the flanks of a dovetail are not judged";
 
-/// Material that is lower than this in the jaws is an edge and no side, mm.
-const EDGE: f64 = 1.0;
 /// How far the side can stand behind such an edge before it is said, mm.
 const BEHIND: f64 = 0.5;
 

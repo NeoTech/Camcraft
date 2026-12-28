@@ -16,12 +16,16 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use super::{FixtureEntry, check_entry, parse, to_text};
+use crate::file_change::alone;
+use super::{FixtureEntry, Library, LibraryItem, VERSION_2, check_entry, check_item, library_text, read_library};
 
 /// The override: an absolute folder holding the library file.
 pub const ENV_VAR: &str = "CAMCRAFT_FIXTURES";
 /// The library's file name inside the folder.
 pub const LIBRARY_FILE: &str = "fixtures.camfixtures";
+/// Slice 42a: the copy of a version 1 file, kept beside it before the first
+/// write of version 2 (an older CamCraft reads only version 1).
+pub const BACKUP_FILE: &str = "fixtures.v1-backup.camfixtures";
 
 /// The user fixtures folder from an environment lookup, for the named
 /// platform (`std::env::consts::OS`). Pure, so the order is testable
@@ -53,6 +57,12 @@ pub fn library_path(dir: &Path) -> PathBuf {
     dir.join(LIBRARY_FILE)
 }
 
+/// The version 1 backup beside the library file `path`.
+#[must_use]
+pub fn backup_path(path: &Path) -> PathBuf {
+    path.with_file_name(BACKUP_FILE)
+}
+
 /// Why a library edit did not happen. Nothing was written in every case.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LibraryError {
@@ -77,45 +87,94 @@ impl fmt::Display for LibraryError {
     }
 }
 
-/// The library at `path`. A missing file is the empty library (nothing
-/// saved yet); an unreadable or refused one is an error, never "empty".
+/// The library at `path` (its mesh entries). A missing file is the empty
+/// library (nothing saved yet); an unreadable or refused one is an error,
+/// never "empty".
 pub fn load(path: &Path) -> Result<Vec<FixtureEntry>, LibraryError> {
+    load_library(path).map(|lib| lib.fixtures)
+}
+
+/// The library at `path`, each entry of either version; what does not read is
+/// in `Library::unread`.
+pub fn load_library(path: &Path) -> Result<Library, LibraryError> {
     match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES) {
-        Ok(text) => parse(&text).map_err(LibraryError::Refused),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Ok(text) => read_library(&text).map_err(LibraryError::Refused),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Library::default()),
         Err(e) => Err(LibraryError::Io(format!("{}: {e}", path.display()))),
     }
 }
 
-/// Write `entries` to `path` atomically: a temp file in the same folder,
-/// flushed, then renamed over the target. The folder is created when
-/// missing; on any failure the temp file is removed and the target is
-/// as it was. A library that [`load`] would refuse for its size is not
-/// written (#8341).
+/// Replace just the meshes. A caller of the mesh-only API has never
+/// seen the parameter entries or the user's list of parallels.
 pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
-    save_within(path, entries, crate::data_dir::MAX_LIBRARY_BYTES)
+    change_library(path, |lib| {
+        for entry in entries {
+            readable(lib, &entry.name)?;
+        }
+        lib.fixtures = entries.to_vec();
+        Ok(())
+    })
 }
 
-fn save_within(path: &Path, entries: &[FixtureEntry], max_bytes: u64) -> Result<(), LibraryError> {
-    use std::io::Write;
-    let text = to_text(entries).map_err(LibraryError::Refused)?;
+/// Write `lib` to `path` atomically: a temp file in the same folder,
+/// flushed, then renamed over the target. The folder is created when
+/// missing; on any failure the temp file is removed and the target is
+/// as it was. Before the first write of version 2 over a version 1 file,
+/// that file is copied to the backup beside it (an existing backup stays).
+pub fn save_library(path: &Path, lib: &Library) -> Result<(), LibraryError> {
+    save_within(path, lib, crate::data_dir::MAX_LIBRARY_BYTES)
+}
+
+fn save_within(path: &Path, lib: &Library, max_bytes: u64) -> Result<(), LibraryError> {
+    let text = library_text(lib).map_err(LibraryError::Refused)?;
     crate::data_dir::check_written_size(path, text.len(), max_bytes)
         .map_err(|e| LibraryError::Refused(e.to_string()))?;
     let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
-    let dir = path.parent().ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
-    std::fs::create_dir_all(dir).map_err(io)?;
-    let name = path.file_name().map_or_else(|| "fixtures".into(), |n| n.to_string_lossy().into_owned());
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let wrote = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&tmp, path)
-    })();
-    if let Err(e) = wrote {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(io(e));
+    if lib.is_v2() {
+        keep_v1(path).map_err(io)?;
+    }
+    crate::machine::store::write_atomic(path, &text).map_err(|e| LibraryError::Io(format!("{}: {e}", path.display())))
+}
+
+/// Copy the file at `path` to its backup when it is a version 1 library and
+/// no backup exists yet. A missing file, or one of version 2, needs none.
+fn keep_v1(path: &Path) -> std::io::Result<()> {
+    let backup = backup_path(path);
+    if backup.exists() {
+        return Ok(());
+    }
+    let text = match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_LIBRARY_BYTES) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let v1 = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v.get("version")?.as_u64()).is_some_and(|v| v < VERSION_2);
+    if !v1 {
+        return Ok(());
+    }
+    match crate::machine::store::write_atomic_new(&backup, &text) {
+        // One that came a moment ago is a backup, too.
+        Err(_) if backup.is_file() => Ok(()),
+        done => done.map_err(|e| std::io::Error::new(e.kind(), format!("the backup {} is not written: {e}", backup.display()))),
+    }
+}
+
+/// Make one `change` of the library at `path` while no other window changes it;
+/// nothing is written when it is refused.
+pub fn change_library<T>(path: &Path, change: impl FnOnce(&mut Library) -> Result<T, LibraryError>) -> Result<T, LibraryError> {
+    alone(path, LibraryError::Io, || {
+        let mut lib = load_library(path)?;
+        let out = change(&mut lib)?;
+        save_library(path, &lib)?;
+        Ok(out)
+    })
+}
+
+/// Refuse `name` when it is an entry that this version cannot read: a second
+/// entry under it would shut the file for the version that can.
+fn readable(lib: &Library, name: &str) -> Result<(), LibraryError> {
+    if lib.cannot_read(name) {
+        return Err(LibraryError::Refused(format!("'{name}' is in the library and this version cannot read it: take another name")));
     }
     Ok(())
 }
@@ -126,6 +185,43 @@ fn save_within(path: &Path, entries: &[FixtureEntry], max_bytes: u64) -> Result<
 /// only handle the user has. Two entries of `new` with one name are
 /// refused outright.
 pub fn add_entries(path: &Path, new: Vec<FixtureEntry>, replace: bool) -> Result<(), LibraryError> {
+    add_after(path, new, |_, names| {
+        if replace || names.is_empty() { Ok(()) } else { Err(LibraryError::Exists(names)) }
+    })
+}
+
+/// Save from the model picker. A first clash returns precisely the entries
+/// to ask about. A later confirmation must match all and only those
+/// entries, including the contents of meshes and parameter entries.
+/// A changed list requires a fresh Save, even if a clash disappeared.
+pub fn add_checked(path: &Path, new: Vec<FixtureEntry>, seen: &mut Option<Library>) -> Result<(), LibraryError> {
+    let confirmed = seen.take();
+    add_after(path, new, |lib, names| {
+        if let Some(old) = confirmed {
+            if old.fixtures.len() + old.items.len() != names.len()
+                || old.fixtures.iter().any(|e| !names.contains(&e.name) || !lib.fixtures.contains(e))
+                || old.items.iter().any(|e| !names.contains(&e.name) || !lib.items.contains(e))
+            {
+                return Err(LibraryError::Refused("The fixtures changed. Choose Save to check the list again.".into()));
+            }
+        } else if !names.is_empty() {
+            // Nothing is written on refusal. Move just the clashing entries
+            // out of this read rather than copying all the mesh data.
+            lib.fixtures.retain(|e| names.contains(&e.name));
+            lib.items.retain(|e| names.contains(&e.name));
+            lib.unread.clear();
+            *seen = Some(std::mem::take(lib));
+            return Err(LibraryError::Exists(names));
+        }
+        Ok(())
+    })
+}
+
+fn add_after(
+    path: &Path,
+    new: Vec<FixtureEntry>,
+    confirm: impl FnOnce(&mut Library, Vec<String>) -> Result<(), LibraryError>,
+) -> Result<(), LibraryError> {
     if new.is_empty() {
         return Err(LibraryError::Refused("no fixture to save".into()));
     }
@@ -135,27 +231,49 @@ pub fn add_entries(path: &Path, new: Vec<FixtureEntry>, replace: bool) -> Result
             return Err(LibraryError::Refused(format!("fixture '{}' is saved twice", e.name)));
         }
     }
-    let mut lib = load(path)?;
-    let clash: Vec<String> =
-        new.iter().filter(|e| lib.iter().any(|o| o.name == e.name)).map(|e| e.name.clone()).collect();
-    if !clash.is_empty() && !replace {
-        return Err(LibraryError::Exists(clash));
-    }
-    lib.retain(|o| !new.iter().any(|e| e.name == o.name));
-    lib.extend(new);
-    save(path, &lib)
+    alone(path, LibraryError::Io, || {
+        let mut lib = load_library(path)?;
+        new.iter().try_for_each(|e| readable(&lib, &e.name))?;
+        let clash: Vec<String> = new.iter().filter(|e| lib.has(&e.name)).map(|e| e.name.clone()).collect();
+        confirm(&mut lib, clash)?;
+        lib.fixtures.retain(|o| !new.iter().any(|e| e.name == o.name));
+        lib.items.retain(|o| !new.iter().any(|e| e.name == o.name));
+        lib.fixtures.extend(new);
+        save_library(path, &lib)
+    })
+}
+
+/// Add the parameter entry `new` to the library at `path` (slice 42a): the
+/// same rules as `add_entries` (a name already there is `Exists` unless
+/// `replace`). The file becomes version 2.
+pub fn add_item(path: &Path, new: LibraryItem, replace: bool) -> Result<(), LibraryError> {
+    check_item(&new).map_err(LibraryError::Refused)?;
+    alone(path, LibraryError::Io, || {
+        let mut lib = load_library(path)?;
+        readable(&lib, &new.name)?;
+        if lib.has(&new.name) && !replace {
+            return Err(LibraryError::Exists(vec![new.name]));
+        }
+        lib.fixtures.retain(|o| o.name != new.name);
+        lib.items.retain(|o| o.name != new.name);
+        lib.items.push(new);
+        save_library(path, &lib)
+    })
 }
 
 /// Remove entry `name` from the library at `path` (a confirmed file
 /// edit; there is no undo, as for a deleted machine file).
 pub fn delete_entry(path: &Path, name: &str) -> Result<(), LibraryError> {
-    let mut lib = load(path)?;
-    let before = lib.len();
-    lib.retain(|e| e.name != name);
-    if lib.len() == before {
-        return Err(LibraryError::NotFound(name.to_owned()));
-    }
-    save(path, &lib)
+    alone(path, LibraryError::Io, || {
+        let mut lib = load_library(path)?;
+        let before = lib.fixtures.len() + lib.items.len();
+        lib.fixtures.retain(|e| e.name != name);
+        lib.items.retain(|e| e.name != name);
+        if lib.fixtures.len() + lib.items.len() == before {
+            return Err(LibraryError::NotFound(name.to_owned()));
+        }
+        save_library(path, &lib)
+    })
 }
 
 #[cfg(test)]
@@ -167,10 +285,10 @@ mod tests {
     fn a_library_over_the_read_limit_keeps_the_old_file() {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("fixtures.camfixtures");
-        save_within(&path, &[], u64::MAX).expect("the empty library");
+        save_within(&path, &super::Library::default(), u64::MAX).expect("the empty library");
         let old = std::fs::read(&path).expect("old file");
         let limit = u64::try_from(old.len()).expect("small") - 1;
-        let err = save_within(&path, &[], limit).expect_err("one byte over").to_string();
+        let err = save_within(&path, &super::Library::default(), limit).expect_err("one byte over").to_string();
         assert!(err.contains("fixtures.camfixtures") && err.contains("byte limit"), "{err}");
         assert_eq!(std::fs::read(&path).expect("old file"), old);
         assert_eq!(load(&path), Ok(Vec::new()));
