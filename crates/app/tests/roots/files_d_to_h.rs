@@ -211,6 +211,8 @@ mod f0_float_roundtrip;
 mod f0_floor_stock_recipe_base;
 #[path = "../flute_reach.rs"]
 mod f0_flute_reach;
+#[path = "../flute_reach_ops.rs"]
+mod f0_flute_reach_ops;
 #[path = "../folder_lists.rs"]
 mod f0_folder_lists;
 #[path = "../fourth_axis_pose.rs"]

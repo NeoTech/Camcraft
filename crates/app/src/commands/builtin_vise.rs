@@ -74,6 +74,7 @@ impl InsertVise {
             facets,
             step_source: None,
             profile: None,
+            fits: None,
         };
         let inner = InsertFixture::new(world, &entry, setup, pick)?.with_vise(params);
         // CamCraft put it on the stock: what stands then is on its record.

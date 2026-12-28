@@ -26,6 +26,8 @@ pub(crate) const ADDS: [&str; 7] =
     ["Add built-in vise…", "Add parallels…", "Add clamp…", "Add accessory…", "Import fixture…", "Add fixture plate…", "Add DXF / profile…"];
 /// The place of the import in [`ADDS`].
 const IMPORT: usize = 4;
+/// The first row of the menu: the Workholding library.
+pub(crate) const FROM_LIBRARY: &str = "From the library\u{2026}";
 
 /// The workholding section of the Setups and Fixtures pages (M3.2 stage
 /// B): the solids the collision law sees in this context. `ctx` is the
@@ -77,13 +79,27 @@ fn add_menu(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         .into_iter()
         .filter(|n| model::find_by_name(&state.world, n).is_some_and(|e| model::is_model(&state.world, &e)))
         .collect();
-    let mut items: Vec<Item> = (0..).zip(ADDS).map(|(i, l)| Item::action(&i.to_string(), l, "").off_because(import_off.clone().filter(|_| i == IMPORT))).collect();
+    let mut items = vec![Item::action("library", FROM_LIBRARY, ""), Item::sep()];
+    items.extend((0..).zip(ADDS).map(|(i, l)| Item::action(&i.to_string(), l, "").off_because(import_off.clone().filter(|_| i == IMPORT))));
     if let [name] = sel.as_slice() {
         items.push(Item::sep());
         items.push(Item::action("mark", &format!("Mark {name} as fixture"), ""));
     }
-    let r = super::fields::named(super::layout::button(ui, format!("{ADD}\u{2026}")), ADD);
+    let holds = !fixture::tagged(&state.world, ctx).is_empty();
+    let r = ui
+        .horizontal(|ui| {
+            let r = super::fields::named(super::layout::button(ui, format!("{ADD}\u{2026}")), ADD);
+            // The vise with its parallels as one entry of the library.
+            if holds {
+                super::workholding_window::setup_page::save_button(ui, state, ctx);
+            }
+            r
+        })
+        .inner;
     let Some(picked) = Menu::button_items(&r, &items) else { return };
+    if picked.id == "library" {
+        return state.open_workholding_library(setup);
+    }
     state.pending.push_back(match picked.id.as_str() {
         // #788: a generic parametric vise, placed in one undoable step.
         "0" => CommandKind::BuiltinViseDialog(setup),

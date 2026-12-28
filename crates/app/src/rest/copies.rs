@@ -30,7 +30,7 @@ use super::ahead::Ahead;
 use super::stock_state::load_moves;
 use super::across::{Chain, Segment, carried_block, chain_of};
 use super::one_part::OnePart;
-use super::others::{cut_ahead, shown_later, shows};
+use super::others::{cut_ahead, shown_outside, shows};
 use super::plate::{Plate, in_one_block};
 use crate::cl::{Toolpath, transform::translate};
 use crate::geometry::Point3;
@@ -237,7 +237,7 @@ pub(super) fn credited(world: &World, name: &str, setup: Option<&str>, with_move
             load_moves(world, std::slice::from_mut(a));
         }
     }
-    let seen = seen_by_each(world, &p, &chain, &shown_later(world, &p, name, &chain))?;
+    let seen = seen_by_each(world, &p, &chain, &shown_outside(world, &p, name, &chain))?;
     let turns = turns_after(&chain);
     for (s, t) in chain.segments.iter_mut().zip(&turns) {
         // A tilted one stays: a grid that cannot be read is refused, as for an operation in no folder.
@@ -259,13 +259,13 @@ pub(super) fn turns_after(chain: &Chain) -> Vec<Vec<CarryTurn>> {
     (0..chain.segments.len()).map(|i| chain.segments[i + 1..].iter().filter_map(|s| s.turn).collect()).collect()
 }
 
-/// The places of the program so far, of this folder and of the others, and the ones that only a `later` operation shows
-/// (#9299, #9356), that do not surely stand on the part of the first place: each one shows a block (#9270). In the first setup no part is
+/// The places of the program so far, of this folder and of the others, and the ones that only an operation
+/// `outside` of the chain shows (#9299, #9356, #9431), that do not surely stand on the part of the first place: each one shows a block (#9270). In the first setup no part is
 /// narrower than the uncut block.
-fn blocks_of_others(world: &World, p: &Placing, (chain, later): (&Chain, &[V]), turns: &[Vec<CarryTurn>], block: [f64; 4], part: &OnePart) -> Vec<V> {
+fn blocks_of_others(world: &World, p: &Placing, (chain, outside): (&Chain, &[V]), turns: &[Vec<CarryTurn>], block: [f64; 4], part: &OnePart) -> Vec<V> {
     let ahead = cut_ahead(p, chain, turns, |a| shows(world, a));
     let mut out: Vec<V> = Vec::new();
-    for (v, uncut) in p.own.iter().map(|(_, c)| (*c, false)).chain(ahead).chain(later.iter().map(|v| (*v, !chain.crosses()))) {
+    for (v, uncut) in p.own.iter().map(|(_, c)| (*c, false)).chain(ahead).chain(outside.iter().map(|v| (*v, !chain.crosses()))) {
         let on_the_first = near(v, [0.0; 3]) || in_one_block(v, block) && (uncut || part.holds(v, || true));
         if !on_the_first && !out.iter().any(|o| near(*o, v)) {
             out.push(v);
@@ -275,7 +275,7 @@ fn blocks_of_others(world: &World, p: &Placing, (chain, later): (&Chain, &[V]), 
 }
 
 /// What each copy sees beside the operations that cut them all; none where a copy meets nothing but what cuts them all, or where it is too much.
-fn seen_by_each(world: &World, p: &Placing, chain: &Chain, later: &[V]) -> Result<Option<Vec<Seen>>, String> {
+fn seen_by_each(world: &World, p: &Placing, chain: &Chain, outside: &[V]) -> Result<Option<Vec<Seen>>, String> {
     let origin = crate::setup::effective(world, chain.origin());
     let block = if chain.crosses() {
         carried_block(world, chain)?
@@ -294,7 +294,7 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain, later: &[V]) -> Resul
         return Ok(None);
     }
     let part = OnePart::of_chain(world, chain);
-    let others = blocks_of_others(world, p, (chain, later), &turns, block, &part);
+    let others = blocks_of_others(world, p, (chain, outside), &turns, block, &part);
     // One of them can stand where an earlier setup cut the first part. So no copy surely has that cut from the first part only.
     let in_the_first = others.iter().any(|v| in_one_block(*v, block));
     let (mut out, mut work) = (Vec::with_capacity(p.own.len()), 0usize);
@@ -375,10 +375,10 @@ pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
     if !shown.is_empty() {
         put(&mut shown.into_iter().map(|(v, _)| v), &mut h);
     }
-    let later = shown_later(world, &p, name, chain);
-    if !later.is_empty() {
+    let outside = shown_outside(world, &p, name, chain);
+    if !outside.is_empty() {
         h.write(b"blocks-of-later-folders-9299");
-        put(&mut later.into_iter(), &mut h);
+        put(&mut outside.into_iter(), &mut h);
     }
     for (s, t) in chain.segments.iter().zip(turns) {
         for a in s.ops.iter().filter(|a| a.cut) {

@@ -49,7 +49,7 @@ pub struct ThinStock<'a> {
 }
 
 /// The stock depth (mm) a descent may graze before it is convicted.
-const GRAZE: f64 = 0.01;
+pub(super) const GRAZE: f64 = 0.01;
 /// The rim margin (mm) a feed descent's prism read keeps clear of the
 /// stock, wider than the planner's own wall margin: a Zigzag Pocket's
 /// rows end 0.01 mm short of the wall in X and in Y (0.0142 mm across),
@@ -60,7 +60,7 @@ const GRAZE: f64 = 0.01;
 /// dive of #7469 still stands 3.60 mm2 of metal at this margin. The
 /// margin is the prism footprint's alone (#7469 review): the missed
 /// zone is read with the rapid's disc, no margin (main's verdict).
-const FEED_RIM_MARGIN: f64 = 0.02;
+pub(super) const FEED_RIM_MARGIN: f64 = 0.02;
 /// A tiny fixed offset of each vertical line, off the mesh's edges and
 /// vertices, so the crossing count is read off faces only.
 const JITTER: (f64, f64) = (1.3e-7, 2.9e-7);
@@ -129,7 +129,7 @@ pub(super) fn thin_stock(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutte
 /// a mesh turned inside out (every facet reversed, count 0, -1, 0) reads
 /// its metal all the same. A line whose count does not close (an open
 /// mesh) reads metal over its whole crossed span - it fails closed.
-fn metal_between(facets: &[Triangle], q: Point2, lo: f64, hi: f64) -> bool {
+pub(super) fn metal_between(facets: &[Triangle], q: Point2, lo: f64, hi: f64) -> bool {
     if !(lo.is_finite() && hi.is_finite()) || hi - lo <= GRAZE {
         return false;
     }

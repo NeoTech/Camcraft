@@ -92,9 +92,8 @@ fn write_copies(world: &World, op_name: &str, setup: Option<&str>, places: &[[f6
 
 /// #9280: the blocks that only another folder ahead shows. An operation in no folder is read beside them too, so it takes the program
 /// ahead into its stamp as a member does (`copies`: [`write_copies`] did it). The law reads no path of a rotary or a lathe kind there.
-fn write_shown(world: &World, op_name: &str, setup: Option<&str>, params: &OpParams, copies: bool, h: &mut std::hash::DefaultHasher) {
-    let others = crate::rest::places_of_others(world, op_name, setup);
-    if skip_salt() || others == Ok(Vec::new()) || matches!(params.kind().info().mode, Mode::Radial | Mode::Rotary | Mode::Revolve) {
+fn write_shown(world: &World, op_name: &str, setup: Option<&str>, (params, others): (&OpParams, &Result<Vec<[f64; 3]>, String>), copies: bool, h: &mut std::hash::DefaultHasher) {
+    if skip_salt() || *others == Ok(Vec::new()) || matches!(params.kind().info().mode, Mode::Radial | Mode::Rotary | Mode::Revolve) {
         return;
     }
     h.write(b"blocks-of-other-folders-9280");
@@ -115,7 +114,10 @@ pub(in crate::operation) fn write(
 ) {
     let places = crate::rest::places(world, op_name);
     let copies = write_copies(world, op_name, setup, &places, h);
-    write_shown(world, op_name, setup, params, copies, h);
+    let others = crate::rest::places_of_others(world, op_name, setup);
+    write_shown(world, op_name, setup, (params, &others), copies, h);
+    // #9347: a feed straight down of a tool that does not cut at its centre. It is read at each copy, and beside a block of another folder.
+    super::stamp_9347::write(world, tool_name, params, copies || others != Ok(Vec::new()), h);
     let round = super::round_cover::of(world, setup, src);
     if !skip_salt() && applies(world, tool_name, setup, src, params, round.as_deref()) {
         // #9049 changed the text: a verdict of the law before it can miss a
