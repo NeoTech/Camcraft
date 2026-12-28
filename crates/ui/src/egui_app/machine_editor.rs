@@ -18,7 +18,6 @@
 use egui::{ComboBox, TextEdit, Ui};
 use camcraft_app::machine::{self, AxisDirection, Coolant, Kind, Machine};
 use camcraft_app::units::Unit;
-use solidcraft_ui_kit::Action;
 
 use super::{fields, pages};
 #[path = "machine_stroke_row.rs"]
