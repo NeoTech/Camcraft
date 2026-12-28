@@ -38,6 +38,7 @@ pub(crate) mod rows;
 mod row_card;
 pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
+mod places;
 pub(crate) mod setup_refusals;
 pub(crate) mod sim_rows;
 pub(crate) mod stale_reason_cache;
