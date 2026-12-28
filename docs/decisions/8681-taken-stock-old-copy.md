@@ -11,7 +11,8 @@ is the axis-square box that holds the turned block. `carried_origin_stock`
 already returns that box. The NC check cuts it. It does not refuse the
 program. A rapid in that box, including a corner the turned block does not
 fill, is in stock. A bar that is not square to the axes stays refused by
-`OBLIQUE_STOCK`. A mesh stays the mesh.
+`OBLIQUE_STOCK` (#9650: an upright bar turned about its own axis is square;
+see `9650-upright-bar-turn.md`). A mesh stays the mesh.
 
 **Why.** The old copy is a block from before the source changed, so a
 program can post through stock that is there now. The one `sim_frame` call
