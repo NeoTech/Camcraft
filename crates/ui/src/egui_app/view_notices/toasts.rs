@@ -136,7 +136,7 @@ fn status(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
         if let Some(revision) = undo
             && shown.as_ref().is_some_and(|s| s.clicked == Some(0))
         {
-            state.pending.push_back(crate::state::CommandKind::UndoDelete(revision));
+            state.queue(crate::state::CommandKind::UndoDelete(revision));
         }
         shown
     };
