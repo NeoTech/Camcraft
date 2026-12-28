@@ -17,7 +17,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::CARRY_MACHINE_CHANGE_REFUSAL;
-use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::kittest::Queryable;
 
 use super::{harness, two_setups};
 use crate::egui_app::issues_card::rows::{Counts, Fix, IssueRow, Level, collect};

@@ -31,6 +31,14 @@ pub(super) fn collect(world: &World, entity: &Entity, kind: Option<EntityKind>) 
     crate::wcs_stock_anchor::of_entity(world, entity).map(|a| WcsStockAnchorDto { stock: a.stock, cell: a.cell, placed: a.placed })
 }
 
+/// The point of an earlier setup's stock that a WCS row's origin was set on.
+pub(super) fn left_point(world: &World, entity: &Entity, kind: Option<EntityKind>) -> Option<[u8; 3]> {
+    if !matches!(kind, Some(EntityKind::Wcs)) {
+        return None;
+    }
+    crate::wcs_left_point::of_entity(world, entity).map(|p| p.0)
+}
+
 /// The fields that ride a WCS row only: a flip (#1720) and an anchor,
 /// with indices 0 to 2 and a stock name.
 pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectError> {

@@ -310,7 +310,8 @@ fn a_zero_on_a_carried_corner_is_checked_when_that_corner_moves() {
     assert_eq!(stock_corner::off_line(&world, "Setup2", &stock_corner::read(&world, Some("Setup2"))), None);
     assert_eq!(zero(&world), was, "the zero stays");
     let text = project::save_text(&world).expect("saved");
-    let opened = project::load_document_text(&text).expect("opened").world;
+    let opened = new_world();
+    project::open(&opened, &text).expect("opened");
     assert_eq!(line(&opened).as_deref(), Some(said.as_str()), "a saved project keeps it");
     h.undo(&world);
     assert_eq!(line(&world), None);
