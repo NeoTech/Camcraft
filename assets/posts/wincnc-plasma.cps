@@ -92,6 +92,7 @@ var resume = null;         // #4589: the cut numbers and the partial program law
 var skipping = false;      // #4589: inside a torch span that the partial program skips
 var pending = null;        // the rapid target the next pierce stands at
 var torch = null;          // the confirmed commands (readTorch), or null
+var asked = {};            // the heights and the delay that the first cut asks of the control
 
 // ------------------------------------------------------------ helpers
 // The stream speaks mm and mm/min. WinCNC reads a value with no decimal
@@ -102,6 +103,7 @@ function num(v, places) {
   return s === "-0.0" ? "0.0" : s;
 }
 function fu(v) { return num(inch ? v / 25.4 : v, inch ? 4 : 3); }
+function fh(v) { return fu(v) + (inch ? " IN" : " MM"); }  // a value that the operator copies: with its unit
 function ff(v) { return num(inch ? v / 25.4 : v, inch ? 2 : 1); }
 function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }
 function arcWord(k, v) { return k === "Z" ? "" : wo(k, v, k === "X" ? orgX : orgY); }  // #3442: a position word as written (no Z), for arcFate
@@ -297,12 +299,12 @@ function startPreamble() {
   var p = properties;
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
   if (opName) note("OPERATION: " + opName + (opKind ? " - " + opKind.toUpperCase() : ""));
-  note((toolName ? toolName + " - " : "") + "PLASMA TORCH - KERF " + fu(p.PlasmaKerf));
+  note((toolName ? toolName + " - " : "") + "PLASMA TORCH - KERF " + fh(p.PlasmaKerf));
   // The THC configuration holds the pierce height, the cutting height and
   // the pierce delay (3.1 p56): the program states them for the operator
   // to compare and commands none of them.
-  if (has(p.PierceHeight)) note("SET AT THE CONTROL: PIERCING HEIGHT " + fu(p.PierceHeight));
-  if (has(p.CutHeight)) note("SET AT THE CONTROL: CUTTING HEIGHT " + fu(p.CutHeight));
+  if (has(p.PierceHeight)) note("SET AT THE CONTROL: PIERCING HEIGHT " + fh(p.PierceHeight));
+  if (has(p.CutHeight)) note("SET AT THE CONTROL: CUTTING HEIGHT " + fh(p.CutHeight));
   if (has(p.PierceDelay)) {
     note(torch.delay === "program"
       ? "THE PROGRAM DOES THE PIERCE DELAY: SET 0 AT THE CONTROL"
@@ -325,6 +327,25 @@ function dwell(seconds, what) {
   block(["G4", "X" + num(d, 3)]);
 }
 
+// The program runs with the one material that the operator selected (3.1
+// p54-56) and has no stop, so it can ask one height and one delay only: a
+// later cut that states a different value would run with the first one.
+function sameAsked() {
+  var p = properties;
+  var now = [["pierce height", p.PierceHeight, fh], ["cutting height", p.CutHeight, fh]];
+  if (torch.delay === "control") now.push(["pierce delay", p.PierceDelay, function (v) { return num(v, 3) + " s"; }]);
+  for (var i = 0; i < now.length; i++) {
+    if (!has(now[i][1])) continue;
+    var v = now[i][2](now[i][1]), first = asked[now[i][0]];
+    if (first === undefined) asked[now[i][0]] = v;
+    else if (first !== v) {
+      refuse("asked" + opName, who() + "states a " + now[i][0] + " of " + v + ", but an earlier cut of the program states " + first + " - the control runs the whole program with one THC configuration; post one file for each operation");
+      return false;
+    }
+  }
+  return true;
+}
+
 // ----------------------------------------------------------- the torch
 // Per contour: rapid to the pierce point, touch off, torch on, the pierce
 // delay if the program does it, the XY cut, torch off. The commands are
@@ -339,6 +360,7 @@ function onTorchOn() {
   var c = "CUT " + cut.seq + " - C" + p.Contour + " " + String(p.ContourRole || "").toUpperCase();
   if (has(p.ParentContour)) c += " IN C" + p.ParentContour;
   if (cut.skip) { note(c + " - SKIPPED AS ALREADY CUT"); skipping = true; pending = null; return; }
+  if (!sameAsked()) { sectionOk = false; return; }
   if (has(p.SmallHole)) c += " - SMALL HOLE " + Math.round(p.SmallHole * 100) + " PERCENT FEED";
   note(c);
   var x = has(p.StartX) ? p.StartX : (pending ? pending[0] : null);

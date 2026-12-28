@@ -76,7 +76,13 @@ file.
   the pierce height, the cutting height and the pierce delay (3.1 p55-57).
   The program states the values of the operation for the operator to
   compare, and commands none. The pierce delay can be a `G4` of the program
-  if the user says so.
+  if the user says so. Each height has its unit, `IN` or `MM`, because the
+  operator copies it by hand.
+- **One program asks one height and one delay.** The control runs the
+  whole program with the one material that the operator selected, and the
+  program has no stop. A later operation that states a different pierce
+  height, cutting height or (when the control does it) pierce delay is
+  refused: post one file for each operation.
 - **Each cut states its `F`.** WinCNC stores the feed of an arc apart from
   the feed of a line (3.1 p131), so a feed that changed only on a line could
   leave an old feed on the next arc.

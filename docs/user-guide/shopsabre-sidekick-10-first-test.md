@@ -65,7 +65,8 @@ M62
 - There is no Z word, no work offset and no `M30`. The program ends at the
   end of the file. The torch stays at the end of the last cut.
 - The pierce height, the cutting height and the pierce delay are notes in
-  `[ ]`. Compare them with the THC configuration of the control.
+  `[ ]`. Compare them with the THC configuration of the control. Two
+  operations with different values are refused: post one file for each.
 
 ## Step 1 - check the file
 

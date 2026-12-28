@@ -258,7 +258,40 @@ fn the_program_does_the_pierce_delay_only_if_the_user_says_so() {
 fn heights_are_notes_for_the_operator_and_never_commands() {
     let nc = clean(&section("", " PIERCE3800 CUTH1500", CUT), &with("Units", json!("inch"))).replace("\r\n", "\n");
     laws(&nc);
-    assert!(nc.contains("[SET AT THE CONTROL: PIERCING HEIGHT 0.1496]") && nc.contains("[SET AT THE CONTROL: CUTTING HEIGHT 0.0591]"), "{nc}");
+    assert!(nc.contains("[SET AT THE CONTROL: PIERCING HEIGHT 0.1496 IN]") && nc.contains("[SET AT THE CONTROL: CUTTING HEIGHT 0.0591 IN]"), "{nc}");
+    let nc = clean(&section("", " PIERCE3800 CUTH1500", CUT), &table());
+    assert!(nc.contains("PIERCING HEIGHT 3.8 MM]") && nc.contains("CUTTING HEIGHT 1.5 MM]") && nc.contains("KERF 1.5 MM]"), "{nc}");
+}
+
+/// The control has one THC configuration for the whole program, and the
+/// program has no stop: a later operation cannot ask a different one.
+#[test]
+fn two_operations_ask_the_same_heights_and_delay_of_the_control() {
+    let two = |a: &str, b: &str| {
+        let second = section("", b, CUT).replace("; HSMW-CNC v1\n", "").replace("Plasma1", "Plasma2");
+        format!("{}{second}", section("", a, CUT))
+    };
+    let t = table();
+    for (a, b, what) in [
+        (" PIERCE3800", " PIERCE5000", "operation Plasma2: states a pierce height of 5.0 MM, but an earlier cut of the program states 3.8 MM"),
+        (" CUTH1500", " CUTH2000", "a cutting height of 2.0 MM"),
+        (" PIERCE3800 DELAY500", " PIERCE3800 DELAY1500", "a pierce delay of 1.5 s, but an earlier cut of the program states 0.5 s"),
+    ] {
+        let out = post(&two(a, b), &t);
+        assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
+        assert!(out.warnings[0].contains(what), "{:?}", out.warnings);
+        assert_eq!(out.program.matches("M61").count(), 1, "the second operation fires no torch:\n{}", out.program);
+    }
+    // Equal values, and a value that only one operation states, post.
+    for (a, b) in [(" PIERCE3800 DELAY500", " PIERCE3800 DELAY500"), (" PIERCE3800", ""), ("", " PIERCE3800")] {
+        assert_eq!(clean(&two(a, b), &t).matches("M61").count(), 2);
+    }
+    // The program does the delay itself: each operation has its own.
+    let nc = clean(&two(" DELAY500", " DELAY1500"), &with("pierceDelay", json!("program")));
+    assert!(nc.contains("G4 X0.5") && nc.contains("G4 X1.5"), "{nc}");
+    // A skipped cut asks nothing.
+    let nc = clean(&two(" PIERCE3800", " PIERCE5000"), &with("resumeFrom", json!(2)));
+    assert_eq!(nc.matches("M61").count(), 1, "{nc}");
 }
 
 #[test]
