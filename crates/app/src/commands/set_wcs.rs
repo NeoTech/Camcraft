@@ -98,7 +98,7 @@ impl SetWcsOrigin {
                 cmd.left = Some(WcsLeftPoint(point.cell()));
             }
         }
-        if held == Some(location) && (cmd.anchor.is_none() || cmd.anchor == cmd.prev_anchor) && cmd.left == cmd.prev_left {
+        if held == Some(location) && (cmd.anchor.is_none() || cmd.anchor == cmd.prev_anchor) {
             return Err(CommandError::Needs(format!("setup '{setup}' already holds that origin")));
         }
         Ok(cmd)

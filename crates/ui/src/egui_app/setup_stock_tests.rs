@@ -186,7 +186,8 @@ fn a_refused_carry_is_not_offered_and_its_reason_is_an_issue() {
     assert!(h.query_by_label_contains("Cannot take what Setup1 leaves - see Issues").is_some());
     assert!(h.query_by_label("This is the raw block. The cuts of Setup1 are not in it.").is_some(), "what the block is, where the user looks");
     assert_eq!(choices(&mut h), ["Its own stock"], "a carry across a machine change cannot be picked");
-    // An own-stock setup keeps its reason as a Note while its Settings page is open.
+    // An own-stock setup keeps its reason as a Note while its page is open.
+    crate::actions::target(h.state_mut(), UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
     assert!(collect(h.state()).iter().all(|r| r.fix != Fix::ShowStockSource("Setup2".into())), "closed page: no note");
     crate::actions::target(h.state_mut(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
     let rows = collect(h.state());
@@ -265,9 +266,11 @@ fn a_stale_cut_before_makes_the_stock_out_of_date_until_it_is_regenerated() {
     h.state_mut().settle();
     h.run_steps(3);
     assert!(row(h.state()).is_none(), "the cause is gone: {}", *h.state().status);
+    // The cut of Setup2 itself waits for its own stock now.
+    h.state_mut().run(crate::state::CommandKind::GenerateOperation("Face2".into()));
+    h.run_steps(3);
     assert!(h.query_by_label("Up to date with Setup1").is_some());
 }
-
 
 /// The page of a setup that takes the stock over: the source, the size, the state and
 /// the material at the top. The fields of its own block are under "Advanced" and work.

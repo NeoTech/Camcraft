@@ -141,16 +141,10 @@ fn page(state: State, setup: &'static str) -> Harness<'static, State> {
 }
 
 #[test]
-fn the_stock_row_of_a_carried_setup_says_that_the_block_is_uncut() {
-    let h = page(turned_over(), "Setup2");
+fn the_stock_group_of_a_carried_setup_has_no_words_of_the_block_that_nothing_cuts() {
+    let h = page(turned_over(), "Setup2"); // the fold has them: setup_stock_tests
     assert!(h.query_by_label("Up to date with Setup1").is_some(), "the stock row");
     assert!(h.query_by_label_contains(ROW).is_none(), "no field of the block that nothing cuts");
-    let mut open = turned_over();
-    open.setup_groups.all_more = true;
-    let mut h = page(open, "Setup2");
-    h.get_by_label(crate::egui_app::stock_page::OWN_BLOCK).click();
-    h.run_steps(4);
-    assert!(h.query_by_label_contains(ROW).is_some(), "the block says where it is shown");
     // The first setup starts from its own stock.
     assert!(page(turned_over(), "Setup1").query_by_label_contains(ROW).is_none());
     // Setup2 on its own stock: the block is what its operations use.
