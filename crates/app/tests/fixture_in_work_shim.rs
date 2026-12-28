@@ -4,11 +4,13 @@
 //! 0.06 mm in, a shim wholly in the block, and the 0.05 mm shim itself when
 //! it goes 0.001 mm or 2e-4 mm in. The same holds 3 m from the origin,
 //! where the float pad of the meshes is about 3e-6 mm, and for a shim with
-//! the f32 corners of an STL file (#9324). Only a body of exactly the
-//! allowance thickness sunk by less than the tie `TIE_MM` (1e-4 mm) reads
-//! as touching. A 1 mm plate counts from an overlap of 0.05 - 1e-4 mm on:
-//! the pin of that is written in literals, so that a changed allowance
-//! shows.
+//! the f32 corners of an STL file (#9324), and for a touching body 0.0499
+//! mm thick, which the sample short of the depth alone refused. Only a body
+//! of exactly the allowance thickness sunk by less than the tie `TIE_MM`
+//! (1e-4 mm) reads as touching: 7.5e-5 mm in is quiet, 1.25e-4 mm in is
+//! refused, so the tie is held near 1e-4. A 1 mm plate counts from an
+//! overlap of 0.05 mm on, as before #9137: the pin of that is written in
+//! literals, so that a changed allowance shows.
 //! Provenance: our own shims and straps over plain clamping practice
 //! (machine-tool handbooks); no vendor material consulted.
 //!
@@ -176,22 +178,70 @@ fn an_imported_shim_that_touches_the_block_is_quiet() {
 }
 
 #[test]
-fn a_1_mm_plate_counts_from_0_0499_mm_in() {
-    // In literals, not from the constants: the allowance is 0.05 mm and the
-    // tie 1e-4 mm, so a plate thicker than the allowance is refused from an
-    // overlap of 0.0499 mm on (before #9137: from 0.05). By hand, the plate's
-    // lower facet samples 0.0499 mm up: 12.0001 (out of the block) when 0.0498
-    // in, 11.99995 (5e-5 in, 16 stock pads at 3 m) when 0.04995 in. The
-    // crossings need 0.02 mm clear under 0.03 mm, which neither has. 0.045
-    // and 0.055 mm turn red if the allowance is 0.04 or 0.06 mm.
+fn a_1_mm_plate_counts_from_0_05_mm_in() {
+    // In literals, not from the constants: the allowance is 0.05 mm, so a
+    // plate thicker than it is refused from an overlap of 0.05 mm on, as
+    // before #9137. By hand, the plate's lower facet samples up 0.05 mm and
+    // 0.0499 mm (the tie 1e-4 mm short), and counts only if both stand in
+    // the block (Z under 12): 0.04995 in gives 12.00005 (out, 5e-5 above
+    // it) and 11.99995, 0.05005 in gives 11.99995 and 11.99985 (5e-5 and
+    // 1.5e-4 in, 16 and 49 stock pads at 3 m). Its samples downwards are in
+    // the block in each row. The crossings need 0.02 mm clear under 0.03 mm, which none has.
+    // 0.0498 mm turns red if the allowance is 0.04 mm, 0.05005 mm if it is
+    // 0.06 mm.
     let plate = |s: f64| (p(-7.0, -8.0, 12.0 - s), p(9.0, 8.0, 13.0 - s));
-    let quiet = [("plate 0.045 in", plate(0.045)), ("plate 0.0498 in", plate(0.0498))];
-    let loud = [("plate 0.04995 in", plate(0.04995)), ("plate 0.055 in", plate(0.055))];
+    let quiet = [("plate 0.0498 in", plate(0.0498)), ("plate 0.04995 in", plate(0.04995))];
+    let loud = [("plate 0.05005 in", plate(0.05005)), ("plate 0.055 in", plate(0.055))];
     let rows = |r: &[(&'static str, (Point3, Point3))]| r.iter().map(|&(n, (lo, hi))| (n, lo, hi)).collect::<Vec<_>>();
     for (name, said, held) in read(&rows(&quiet)) {
         assert!(said.is_empty() && held.is_empty(), "{name}: {said:?} {held:?}");
     }
     for (name, _, held) in read(&rows(&loud)) {
+        assert_eq!(held.len(), 1, "{name}: {held:?}");
+        assert!(held[0].contains("the stock '"), "{name}: {held:?}");
+    }
+}
+
+#[test]
+fn a_touching_body_0_0499_mm_thick_is_quiet() {
+    // FlamingFire's case on #9324: a body as thick as the depth less the tie
+    // put the sample short of the depth on the face it shares with the
+    // block. Its top facet samples down 0.0499 mm to 12 (the face: inside)
+    // and 0.05 mm to 11.9999, which is under the body: the second reading
+    // says no, so it is quiet. In f64 at Z 12 and with the f32 corners of an
+    // STL at Z 32.3, at the origin and 3 m out, in both windings.
+    let t = 0.0499;
+    let mut loud: Vec<_> = read(&[("0.0499 on the top", p(-7.0, -8.0, TOP), p(9.0, 8.0, TOP + t))])
+        .into_iter()
+        .filter(|(_, said, held)| !said.is_empty() || !held.is_empty())
+        .collect();
+    let top = 32.3;
+    for (ox, outward) in [(0.0, true), (0.0, false), (FAR, true), (FAR, false)] {
+        let shim = body(p(ox - 7.0, -8.0, top), p(ox + 9.0, 8.0, top + t), outward);
+        let world = job(shim.iter().map(stl).collect(), ox, top);
+        let (said, held) = (judge(&world).problems, held(&world));
+        if !said.is_empty() || !held.is_empty() {
+            loud.push((format!("STL 0.0499 at Z 32.3, at x {ox}, outward {outward}"), said, held));
+        }
+    }
+    assert!(loud.is_empty(), "a body 0.0499 mm thick that only touches is refused: {loud:?}");
+}
+
+#[test]
+fn the_tie_stands_near_1e_4_mm() {
+    // The 0.05 mm shim sunk into the top by `s`: its top facet samples down
+    // 0.05 mm (on its own lower face: inside) and 0.05 mm less the tie,
+    // which stands `tie - s` above the block. 7.5e-5 mm in reads as touching
+    // under a tie of 1e-4 mm (2.5e-5 mm above the block), and is refused
+    // with a tie of 5e-5; 1.25e-4 mm in is refused (2.5e-5 mm in the block,
+    // 8 stock pads at 3 m), and is quiet with a tie of 1.5e-4.
+    let t = PENETRATION_MM;
+    let shim = |s: f64| (p(-7.0, -8.0, TOP - s), p(9.0, 8.0, TOP - s + t));
+    let rows = |r: &[(&'static str, (Point3, Point3))]| r.iter().map(|&(n, (lo, hi))| (n, lo, hi)).collect::<Vec<_>>();
+    for (name, said, held) in read(&rows(&[("shim 7.5e-5 in", shim(7.5e-5))])) {
+        assert!(said.is_empty() && held.is_empty(), "{name}: {said:?} {held:?}");
+    }
+    for (name, _, held) in read(&rows(&[("shim 1.25e-4 in", shim(1.25e-4))])) {
         assert_eq!(held.len(), 1, "{name}: {held:?}");
         assert!(held[0].contains("the stock '"), "{name}: {held:?}");
     }
