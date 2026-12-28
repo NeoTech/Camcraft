@@ -23,6 +23,8 @@ const TRACE_LIST_W: f32 = 300.0;
 /// the move that line posts, even if something edits the file after.
 pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
     let warning_current = state.post_warning_current();
+    // Flow slice 28: while the Program page is open, its line is the cursor.
+    let page_open = matches!(state.ui_target, crate::state::UiTarget::Program);
     let Some(view) = state.post_view.as_mut() else {
         return;
     };
@@ -57,6 +59,8 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
         not_judged,
         ..
     } = view;
+    let mut scratch = *line;
+    let line = if page_open { &mut scratch } else { line };
     // The trace pane's selection is DERIVED (the block owning the
     // scroll cursor), never stored - the one cursor law the viewer
     // already obeys, applied to a second view of the same evidence.

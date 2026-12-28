@@ -365,6 +365,7 @@ fn body(ui: &mut egui::Ui, state: &mut State, dlg: &mut PostDialogState) {
     match dlg.tab {
         PostDialogTab::Settings => {
             post_verdict::show(ui, state, &verdict);
+            super::post_dialog_tabs::programs_list::show(ui, state, dlg, &verdict); // flow slice 47a
             draw_output_section(ui, dlg);
             draw_program_section(ui, dlg);
             let changed = post_script_options::render_draft(

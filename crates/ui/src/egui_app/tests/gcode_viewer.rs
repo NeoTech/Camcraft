@@ -39,6 +39,7 @@ pub(super) fn viewer() -> Harness<'static, ShellUi> {
         blocks: Vec::new(),
         trace: false,
         not_judged: None,
+        record: None,
     });
     harness.run();
     harness
@@ -123,6 +124,7 @@ fn long_viewer(lines: usize) -> Harness<'static, ShellUi> {
         blocks: Vec::new(),
         trace: false,
         not_judged: None,
+        record: None,
     });
     harness.run();
     harness
@@ -356,6 +358,7 @@ fn a_new_viewer_publishes_no_cursor_row_before_it_measures_its_rows() {
         blocks: Vec::new(),
         trace: false,
         not_judged: None,
+        record: None,
     });
     harness.step();
     assert_eq!(cursor(&harness), 250, "the unmeasured first frame keeps the cursor");
