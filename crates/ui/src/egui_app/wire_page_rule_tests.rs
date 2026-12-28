@@ -40,15 +40,22 @@ fn hold_with_tabs_starts_from_the_rule_and_a_typed_width_says_what_it_gives() {
     assert_eq!(h.query_all_by_label_contains("= from the rule").count(), 2);
 }
 
-/// "Back to automatic" is in the menu of a field that was typed into.
+/// "Back to automatic" is in the menu of a field that was typed into: a right
+/// click on the field, east of its label, opens it.
 fn back_to_automatic(h: &mut Harness<'static, State>, field: &str) {
     use egui_kittest::kittest::NodeT;
-    let at = h.get_all_by_label(field).next().expect("the field").rect().center();
-    let at = egui::pos2(at.x + 200.0, at.y);
-    h.input_mut().events.push(egui::Event::PointerMoved(at));
-    h.input_mut().events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: true, modifiers: Default::default() });
-    h.input_mut().events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: false, modifiers: Default::default() });
-    h.run_steps(3);
+    let label = h.get_all_by_label(field).next().expect("the field").rect().center();
+    for dx in [90.0, 150.0, 210.0, 270.0] {
+        let at = egui::pos2(label.x + dx, label.y);
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        for pressed in [true, false] {
+            h.input_mut().events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Default::default() });
+        }
+        h.run_steps(3);
+        if h.query_by_label(super::tabs::BACK).is_some() {
+            break;
+        }
+    }
     press(h, super::tabs::BACK);
 }
 
