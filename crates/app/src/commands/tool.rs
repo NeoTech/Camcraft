@@ -342,11 +342,8 @@ impl ChangeTool {
         {
             return Err(CommandError::Invalid(msg));
         }
-        // #368: an edit that would stand the tool's body over its flutes
-        // (or retype it to a lathe insert) is refused by name.
-        if body.is_none() && next.shank_d != prev.shank_d {
-            crate::tool_body::drill_chuck::retained_fit(world, &entity, name, next.shank_d).map_err(CommandError::Invalid)?;
-        }
+        // #368: an edit that stands the body over its flutes (or retypes it to a lathe insert) is refused by name.
+        if body.is_none() && next.shank_d != prev.shank_d { crate::tool_body::drill_chuck::retained_fit(world, &entity, name, next.shank_d).map_err(CommandError::Invalid)?; }
         if let Some(body) = body.map_or_else(|| crate::tool_body::body_of(world, &entity), |b| b.cloned()) {
             crate::tool_body::fits(&next, &body)
                 .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
