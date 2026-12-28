@@ -70,7 +70,7 @@ fn add_op(s: &mut State, name: &str, kind: OpType, tool: (&str, camcraft_app::to
 }
 
 /// The job, on the page of `pick`, with the control of the pick drawn.
-fn stage(pick: Collector) -> H {
+pub(super) fn stage(pick: Collector) -> H {
     let mut h = job();
     let s = st(&mut h);
     match pick {
