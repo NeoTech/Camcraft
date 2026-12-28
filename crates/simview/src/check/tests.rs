@@ -23,11 +23,17 @@ fn a_post_failure_never_prints_pass_after_an_earlier_failure() {
     };
     let mut report = Report::default();
     report.fail("earlier check", "an earlier check failed");
-    post_checks(&program, Some(&post), None, &mut report);
+    post_checks(&program, Some(&post), false, None, &mut report);
     let out = report.text();
     assert!(
         out.contains("FAIL        post: the program states G20 (inch)"),
         "{out}"
     );
     assert!(!out.contains("PASS        post:"), "{out}");
+    // #9522: a post that is given is judged, also for a caller that states
+    // that the program has none. The word never hides a check that can run.
+    let mut report = Report::default();
+    post_checks(&program, Some(&post), true, None, &mut report);
+    let out = report.text();
+    assert!(out.contains("FAIL        post: the program states G20 (inch)") && !out.contains("post: none"), "{out}");
 }

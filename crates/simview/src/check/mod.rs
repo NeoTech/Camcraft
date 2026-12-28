@@ -35,6 +35,11 @@ use report::Report;
 
 const POST: &str = "post";
 
+/// The note of a run with no sim job (#9523). No check of this command
+/// compares the cut stock with a part, so the note says what no result of the
+/// run says. The note of a job says the same of its part model (`job::notes`).
+const NO_PART: &str = "no part model is given, and the cut stock is NOT compared with a part: no result here says that the program makes the part or spares it";
+
 /// Run the subcommand with its arguments (the word `check` removed).
 #[must_use]
 pub fn run(raw: &[String]) -> u8 {
@@ -134,8 +139,11 @@ pub fn judge(a: &Args) -> Result<Report, String> {
     let mut r = Report::default();
     r.note(&format!("program: {} ({} sections, dialect {dialect_name})", a.program, program.sections.len()));
     header(&mut r, post.as_ref(), machine.as_ref());
-    if let Some(j) = &job {
-        j.notes(&mut r);
+    match &job {
+        Some(j) => j.notes(&mut r),
+        // A note, as that of a job is: it belongs to no check, and a NOT JUDGED
+        // line would make exit code 0 impossible for each run.
+        None => r.note(NO_PART),
     }
     if let Some((line, why)) = program.first_sweep {
         r.not_judged(
@@ -143,7 +151,7 @@ pub fn judge(a: &Args) -> Result<Report, String> {
             &format!("line {line}: the starting position is unknown ({why}); only the end point can be judged"),
         );
     }
-    post_checks(&program, post.as_ref(), machine.as_ref(), &mut r);
+    post_checks(&program, post.as_ref(), a.no_post, machine.as_ref(), &mut r);
     let skipped = program.skipped_lines();
     if !skipped.is_empty() {
         let list: Vec<String> = skipped.iter().map(ToString::to_string).collect();
@@ -171,7 +179,7 @@ pub fn judge(a: &Args) -> Result<Report, String> {
         Some(j) => j.check(&program, a.cell, &mut r),
         None => {
             stock::check(&program, a.stock, &a.tools, a.cell, &job::Shapes::default(), &mut r);
-            fixtures::check(&program, &a.fixtures, &a.tools, &mut r);
+            fixtures::check(&program, &a.fixtures, a.no_fixture, &a.tools, &mut r);
         }
     }
     limits::check(&program, machine.as_ref(), tools, &mut r);
@@ -218,10 +226,19 @@ fn header(r: &mut Report, post: Option<&PostManifest>, machine: Option<&MachineF
 }
 
 /// What the post manifest states against what the program asks: the
-/// machine kind, the program units and the work offsets.
-fn post_checks(program: &Program, post: Option<&PostManifest>, machine: Option<&MachineFile>, r: &mut Report) {
+/// machine kind, the program units and the work offsets. `none` is the word
+/// of the caller that no CamCraft post wrote the program (`--post none`,
+/// #9522): there is then no post to compare with, and that is a note, not a
+/// check that did not run.
+fn post_checks(program: &Program, post: Option<&PostManifest>, none: bool, machine: Option<&MachineFile>, r: &mut Report) {
     let Some(p) = post else {
-        return r.not_judged(POST, "no post is given (--post): the units, work offsets and machine kind are not judged");
+        if none {
+            return r.note("post: none (--post none): the units and the work offsets of the program are NOT compared with a post");
+        }
+        return r.not_judged(
+            POST,
+            "no post is given (--post): the units, work offsets and machine kind are not judged (state a program that no CamCraft post wrote with --post none)",
+        );
     };
     let units = p.units.clone().unwrap_or_else(|| vec!["mm".to_owned()]);
     for (asks, word, g) in [(program.inch, "inch", "G20"), (program.mm, "mm", "G21")] {

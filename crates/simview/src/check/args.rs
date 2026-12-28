@@ -10,8 +10,9 @@ camcraft-sim check - judge a posted 3-axis G-code file (headless)
 
 USAGE:
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
-                       [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--cell <mm>]
-                       [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X] [--comp radius|wear]
+                       [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--no-fixture]
+                       [--cell <mm>] [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X]
+                       [--comp radius|wear]
     camcraft-sim check <file.nc> --job <directory|project> (--post <file.cps> | --dialect <name>)
                        [--setup <name>] [--machine <file.mch>] [--wcs G54=x,y,z]... [--cell <mm>]
                        [--start x,y,z] [--passive-m <M codes>] [--comp radius|wear]
@@ -19,12 +20,13 @@ USAGE:
     --job      the sim job of one setup, which gives the stock, the tools, the workholding
                and the work offset: a camcraft.sim-bundle.v1 directory in the setup frame, or
                a .cc or .camproj project (the camcraft-cli beside camcraft-sim writes the job
-               to a temporary folder, and it is removed). --stock, --tools, --fixture and
-               --indexed-a are refused with it, and so is a program that uses another work
-               offset than the job's, or G10, G52 or G92. What the job does not state
-               exactly is named as not judged (a mesh stock, a tool with no holder, no
-               workholding or a partial list of it). Exit 0 does not say that the program
-               matches the job's planned toolpaths or spares its part: neither is compared
+               to a temporary folder, and it is removed). --stock, --tools, --fixture,
+               --no-fixture and --indexed-a are refused with it, and so is a program that
+               uses another work offset than the job's, or G10, G52 or G92. What the job
+               does not state exactly is named as not judged (a mesh stock, a tool with no
+               holder, no workholding or a partial list of it). Exit 0 does not say that
+               the program matches the job's planned toolpaths or spares its part: neither
+               is compared
     --setup    the setup of the project; needed when it has more than one
     <box>      x0,y0,z0,x1,y1,z1 in mm, in the frame of the program's first work offset
     <T map>    T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe
@@ -34,13 +36,21 @@ USAGE:
                none; a `ball` tool has one). A straight plunge into material by a tool
                that states neither is not judged
     --post     the post's manifest gives the dialect, units, work offsets and kinds served
+    --post none  no CamCraft post wrote the program (a program of other CAM software).
+               The post check is then a note: the units and the work offsets are not
+               compared with a post, and --dialect names the dialect. With --dialect and
+               no --post the post check is not judged, and the exit is not 0
     --dialect  rs274, linuxcnc, fanuc, haas, tormach, grblhal, tinyg or carvera (overrides the post's)
     --machine  the machine file: travel limits and the machine model (its URDF model
                where the file states kinematics.default.urdf, else a generated one)
     --wcs      the machine position of a work offset (one for each offset): where the
                spindle nose is when it is at the zero of the offset. The run adds the
                whole length of each tool (flute, shank and holder of --tools) in Z
-    --fixture  a fixture box, in the frame of the stock
+    --fixture  a fixture box, in the frame of the stock: a vise, a clamp or the table.
+               The fixture law judges the tool, its shank and its holder against each box
+    --no-fixture  nothing but the stock stands in the work area. Without this word and
+               without a --fixture the fixture law is not judged, and the exit is not 0.
+               It is refused with --fixture
     --cell     the stock grid cell in mm (default: from the smallest tool)
     --start    the tool tip before the first move, in mm, in the frame of its work offset;
                without it (or when the first move is not a G0 or G1 in G90 that states
@@ -60,7 +70,11 @@ USAGE:
                it a G41/G42 program is refused: the two readings cut a full radius apart
 
 EXIT:
-    0  each check ran and passed (this needs --start)
+    0  each check ran and passed. This needs --start, --machine, a --wcs for each work
+       offset of the program, and --post (a post, or `none`). With no --job it needs also
+       --fixture or --no-fixture, and `flute=` and `holder=` for each tool of the program.
+       A check that did not run names what it needs. No check compares the cut stock with
+       a part: exit 0 does not say that the program makes the part or spares it
     1  bad input (a file that cannot be read, a malformed value, a word the slice refuses)
     2  a check failed (each finding names its NC line)
     3  one or more checks were not judged (each is named)
@@ -88,6 +102,9 @@ pub struct Args {
     pub program: String,
     pub machine: Option<String>,
     pub post: Option<String>,
+    /// `--post none` (#9522): the caller states that no CamCraft post wrote the
+    /// program. `post` is then `None`.
+    pub no_post: bool,
     pub dialect: Option<String>,
     /// x0, y0, z0, x1, y1, z1
     pub stock: [f64; 6],
@@ -95,6 +112,9 @@ pub struct Args {
     /// Offset number (1 = G54 .. 6 = G59) to its machine position.
     pub wcs: BTreeMap<u8, [f64; 3]>,
     pub fixtures: Vec<[f64; 6]>,
+    /// `--no-fixture` (#9516): the caller states that nothing but the stock
+    /// stands in the work area.
+    pub no_fixture: bool,
     pub cell: Option<f64>,
     /// The tool tip before the first move, in its work frame.
     pub start: Option<[f64; 3]>,
@@ -137,10 +157,15 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
                 }
             }
             "--machine" => a.machine = Some(value("--machine")?),
-            "--post" => a.post = Some(value("--post")?),
+            "--post" => match value("--post")?.as_str() {
+                // #9522: the word, not a file. A post file of this name is `./none`.
+                "none" => a.no_post = true,
+                file => a.post = Some(file.to_owned()),
+            },
             "--dialect" => a.dialect = Some(value("--dialect")?),
             "--stock" => stock = Some(boxed("--stock", &value("--stock")?)?),
             "--fixture" => a.fixtures.push(boxed("--fixture", &value("--fixture")?)?),
+            "--no-fixture" => a.no_fixture = true,
             "--tools" => {
                 tool_map(&value("--tools")?, &mut a.tools)?;
                 tools = true;
@@ -188,14 +213,21 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         return Err("expected a G-code file (try check --help)".into());
     }
     super::job::check_options(&a, stock.is_some(), tools)?;
+    if a.no_fixture && !a.fixtures.is_empty() {
+        return Err("--no-fixture says that nothing stands in the work area, and --fixture states a box there: give one of the two".into());
+    }
     if a.job.is_none() {
         a.stock = stock.ok_or("--stock is required: the stock box x0,y0,z0,x1,y1,z1")?;
         if !tools {
             return Err("--tools is required: a T map such as T1=6,T2=10:ball".into());
         }
     }
+    if a.no_post && a.post.is_some() {
+        return Err("--post none says that no CamCraft post wrote the program, and --post names one: give one of the two".into());
+    }
     if a.post.is_none() && a.dialect.is_none() {
-        return Err("name the post (--post <file.cps>) or the dialect (--dialect <name>)".into());
+        let what = if a.no_post { "--post none names no dialect: name it (--dialect <name>)" } else { "name the post (--post <file.cps>) or the dialect (--dialect <name>)" };
+        return Err(what.into());
     }
     Ok(Parsed::Run(Box::new(a)))
 }

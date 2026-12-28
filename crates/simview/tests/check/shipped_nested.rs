@@ -29,7 +29,7 @@ fn run(mch: &str, z: &str) -> (Option<i32>, String) {
     // `z` is where the nose of the 70 mm tool is at work Z0 (#9060).
     let wcs = format!("G54=0,0,{}", z.parse::<f64>().expect("a height") - 70.0);
     let o = check(&[
-        &nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", TOOLS, "--wcs", &wcs, "--start", "0,0,50",
+        &nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", TOOLS, "--wcs", &wcs, "--start", "0,0,50", "--no-fixture",
     ]);
     (o.status.code(), text(&o))
 }

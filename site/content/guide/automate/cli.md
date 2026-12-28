@@ -349,16 +349,44 @@ replaces a regular file.
 `camcraft-sim` is a stand-alone program. `camcraft-sim check` reads a posted
 G-code file back and judges it on the stock, the tools, the machine file and
 the fixtures, without a window. Its exit code is 0 when each check ran and
-passed (this needs `--start`), 1 for bad input, 2 when a check failed (each
-finding names its NC line) and 3 when a check was not judged.
+passed (the inputs that this needs are listed below), 1 for bad input, 2 when
+a check failed (each finding names its NC line) and 3 when a check was not
+judged.
 
 ```sh
 camcraft-sim check part.nc --stock -50,-50,-20,50,50,0 --tools T1=6 \
-    --dialect linuxcnc --start 0,0,25
+    --dialect linuxcnc --start 0,0,25 --no-fixture
 ```
 
+**What exit code 0 needs.** Each check must run. Give `--start`, `--machine`,
+a `--wcs` for each work offset that the program uses, and `--post`. When no
+`--job` is given, give also `--fixture` or `--no-fixture`, and state `flute=`
+and `holder=` for each tool that the program uses. A check that did not run
+is named as not judged, and its line says what it needs.
+
+**What exit code 0 does not say.** No check compares the cut stock with a
+part. Exit code 0 does not say that the program makes the part, or that it
+spares the part: the checks do not find a program that cuts the wrong shape
+or cuts too deep. A note of each report says so.
+
+**A program that no CamCraft post wrote.** `--post <file.cps>` names the post
+that wrote the program: the check compares the units and the work offsets of
+the program with those that the post states. For a program of other CAM
+software, give `--post none` and name the dialect with `--dialect`. The post
+check is then a note, and the exit code can be 0. With `--dialect` and no
+`--post`, the post check is named as not judged, and the exit code is not 0:
+the check does not guess that the program has no post. `--post none` is
+refused with a post file.
+
 `--stock` and each `--fixture` take a box `x0,y0,z0,x1,y1,z1` in mm, in the
-frame of the program's first work offset. `--tools` maps each tool number
+frame of the program's first work offset. A `--fixture` box is a vise, a
+clamp or the table: the fixture law judges the tool, its shank and its holder
+against each box. `--no-fixture` states that nothing but the stock stands in
+the work area, and the fixture law then has nothing to judge. With neither
+of the two words the fixture law is named as not judged, and the exit code
+is 3: the check does not guess that the work area is clear.
+
+`--tools` maps each tool number
 to its diameter in mm, with optional words: `ball`, `probe`, `flute=<length>`,
 `shank=<diameter>x<length>` and `holder=<diameter>x<length>`, for example
 `T1=6,T2=10:ball,T3=8:flute=20:holder=40x50:shank=8x30,T4=6:probe`. The
@@ -421,7 +449,8 @@ camcraft-sim check part.nc --job part-job --dialect linuxcnc --start 0,0,25
 ```
 
 With `--job` the stock, the tools, the fixtures and the work offset come from
-the sim job of one setup, so `--stock`, `--tools` and `--fixture` are refused.
+the sim job of one setup, so `--stock`, `--tools`, `--fixture` and
+`--no-fixture` are refused.
 `--job` also takes the `.cc` or `.camproj` project itself, with `--setup` when
 the project has several setups: the `camcraft-cli` in the same folder as
 `camcraft-sim` writes the job to a temporary folder, which is removed.
