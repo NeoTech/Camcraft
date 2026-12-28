@@ -36,6 +36,18 @@ fn law_before_9432() -> bool {
     before
 }
 
+#[cfg(test)]
+thread_local!(static BEFORE_8777: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+/// `true` in a test only, which makes the stamp of a file from before #8777.
+fn law_before_8777() -> bool {
+    #[cfg(test)]
+    let before = BEFORE_8777.get();
+    #[cfg(not(test))]
+    let before = false;
+    before
+}
+
 /// Whether the stock of a setup is so long that its grid has a larger cell than
 /// the probe `op_name` needs. A stock that a setup turns can lie on any side, so
 /// the longest side of each counts, its height too.
@@ -65,6 +77,10 @@ pub(in crate::operation) fn write(world: &World, op_name: &str, setup: Option<&s
     // #9432: a height made before it can be the one of a wall beside the touch.
     if !law_before_9432() && (clipped.is_some() || crate::rest::cuts_ahead(world, op_name, setup) || crate::rest::carried_placed_digest(world, op_name, setup).is_some()) && coarse_for_the_probe(world, op_name) {
         h.write(b"setup-probe-on-a-long-stock-9432");
+    }
+    // #8777: a height made before it can be one where the cuts left no stock.
+    if !law_before_8777() && crate::rest::cuts_then_a_turn(world, op_name, setup) {
+        h.write(b"setup-probe-on-cut-through-stock-8777");
     }
     // #8770: the cuts that stand in the stock of a setup in the same hold.
     if let Some(d) = clipped {
@@ -122,8 +138,21 @@ mod tests {
         assert_eq!(managed, own, "its own stock: the target did not change");
     }
 
-    /// #9432: the stamp now, and of a file from before, with a Face ahead or none.
+    /// #8777: only a cut that the stock takes along to the next setup can leave a top over nothing.
+    #[test]
+    fn a_probe_on_a_cut_and_carried_stock_reads_stale_once() {
+        for (source, cut, moves) in [(StockSource::FromPrevious, true, true), (StockSource::FromPrevious, false, false), (StockSource::Own, true, false)] {
+            let [now, old_file] = stamps_against(&BEFORE_8777, 250.0, source, cut);
+            assert_eq!(now != old_file, moves, "{source:?}, cut {cut}");
+        }
+    }
+
     fn long_stock_stamps(length: f64, source: StockSource, cut: bool) -> [Option<crate::operation::GenStamp>; 2] {
+        stamps_against(&BEFORE_9432, length, source, cut)
+    }
+
+    /// The stamp now, and of a file from `before`, with a Face ahead or none.
+    fn stamps_against(before: &'static std::thread::LocalKey<std::cell::Cell<bool>>, length: f64, source: StockSource, cut: bool) -> [Option<crate::operation::GenStamp>; 2] {
         use crate::commands::{ActivateSetup, CreateOperation, RegenerateProgram, SetSetupWorkOffset};
         use crate::operation::{Height, HeightReference};
         let world = crate::world::new_world();
@@ -158,9 +187,9 @@ mod tests {
         let op = model::operation_of(&world, &e).expect("op");
         let stamp = || current_stamp(&world, &op.tool, &SrcRef::Stock, &op.params, "ProbeWCS1", Some("Setup2"));
         let now = stamp();
-        BEFORE_9432.set(true);
+        before.set(true);
         let old_file = stamp();
-        BEFORE_9432.set(false);
+        before.set(false);
         assert!(now.is_some() && old_file.is_some(), "{length} mm, {source:?}: a stamp");
         [now, old_file]
     }

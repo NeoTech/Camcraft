@@ -4,7 +4,7 @@
 use super::*;
 use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
-use crate::stock_sim::{Body, CarryTurn, SimOp, clip_columns_under, simulate};
+use crate::stock_sim::{Body, CarryTurn, LatticeTurn, SimOp, clip_columns_under, simulate};
 
 const FLOOR: f64 = 19.6;
 const FINE: f64 = 0.25;
@@ -103,6 +103,42 @@ fn a_turned_stock_is_read_through_its_cuts() {
         let z = turned.touch_top(Point2::new(0.0, y), -100.0, FINE).expect("read").expect("stock");
         assert!((z - want).abs() < 1e-3, "Y{y}: Z{z}");
     }
+}
+
+/// A block of 20 mm with a pass at Y0 to `floor`, turned over: its bottom is at Z0.
+fn turned_over(mut dex: Dexel, floor: f64) -> Touched {
+    let m = Move::new(MoveKind::Feed, Point3::new(-60.0, 0.0, floor), Point3::new(60.0, 0.0, floor), None);
+    simulate(&mut dex, &[SimOp { moves: &[m], radius: 25.0, ball: false, cone: None, corner: None }]).expect("cut");
+    let turn = LatticeTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]], [0.0; 3]).expect("a flip");
+    Body::on_floor(dex, 0.0).carry(&turn).expect("carry").into()
+}
+
+/// #8777: the old bottom of the block is the top after the flip, and it is a top
+/// only where the pass left stock. The grid alone does not show that.
+#[test]
+fn a_column_that_is_cut_through_has_no_top_after_a_flip() {
+    let beside = Point2::new(0.0, 60.0);
+    for coarse in [false, true] {
+        for (floor, stands) in [(-1.0, false), (0.0, false), (0.5, true), (12.0, true)] {
+            let block = if coarse { long_block() } else { Dexel::block(-100.0, -100.0, 100.0, 100.0, 20.0, FINE).expect("block") };
+            let stock = turned_over(block, floor);
+            assert!(stock.stands());
+            let want = Ok(stands.then_some(0.0));
+            assert_eq!(stock.top(TOUCH, -20.0, FINE), want, "coarse {coarse}, pass to {floor}");
+            // The stock beside the pass keeps its height, also on the grid that is read with its cuts.
+            assert_eq!(stock.top(beside, -20.0, FINE), Ok(Some(0.0)), "coarse {coarse}, pass to {floor}");
+        }
+    }
+}
+
+/// #8777: a block that is cut away as a whole, or to a film.
+#[test]
+fn a_block_that_is_cut_away_does_not_stand() {
+    for (floor, stands) in [(-1.0, false), (0.0, false), (0.01, false), (0.5, true)] {
+        let block = Dexel::block(-10.0, -10.0, 10.0, 10.0, 20.0, FINE).expect("block");
+        assert_eq!(turned_over(block, floor).stands(), stands, "cut to {floor}");
+    }
+    assert!(Touched::from(long_block()).stands());
 }
 
 /// The reader samples a helix that it sees from the side, so its height there can

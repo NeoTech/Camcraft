@@ -18,7 +18,8 @@ use flecs_ecs::prelude::World;
 use super::{Chain, Entry, Segment, carry, chain_of_placed, passed};
 use crate::rest::ahead::{Ahead, all_ahead_placed, digest_of};
 use crate::stock_sim::route::blocks_differ;
-use crate::stock_sim::{Dexel, active_folder_of, plan_placed_ops, refuse_unjudged};
+use crate::stock_sim::held::Held;
+use crate::stock_sim::{Dexel, Touched, active_folder_of, plan_placed_ops, refuse_unjudged};
 
 /// The setups that the stock of `setup` passes with the cuts of the program in
 /// them, from the block that it is made of, when a cut stands behind a clip, or
@@ -126,6 +127,18 @@ pub fn clipped_digest(world: &World, name: &str, setup: Option<&str>) -> Option<
 /// # Errors
 /// Each refusal of the program sim.
 pub fn standing_stock(world: &World, name: &str, setup: Option<&str>, finest: f64) -> Result<Option<Dexel>, String> {
+    standing_held(world, name, setup, finest)?.map(Held::into_tops).transpose()
+}
+
+/// [`standing_stock`] for the touch of a probe (#8777).
+///
+/// # Errors
+/// As [`standing_stock`].
+pub fn standing_touched(world: &World, name: &str, setup: Option<&str>, finest: f64) -> Result<Option<Touched>, String> {
+    standing_held(world, name, setup, finest)?.map(Held::into_touched).transpose()
+}
+
+fn standing_held(world: &World, name: &str, setup: Option<&str>, finest: f64) -> Result<Option<Held>, String> {
     let Some(segments) = cuts_behind_a_clip(world, name, setup)? else { return Ok(None) };
     let into = segments.last().and_then(|s| s.setup.clone()).ok_or("no setup")?;
     let ops: Vec<_> = segments.iter().flat_map(|s| &s.ops).filter_map(|a| crate::model::find_by_name(world, &a.name).map(|e| (a.name.clone(), e))).collect();
@@ -137,7 +150,7 @@ pub fn standing_stock(world: &World, name: &str, setup: Option<&str>, finest: f6
     let first = planned.first().map(|p| crate::setup::effective(world, p.setup.as_deref()));
     let end = first.and_then(|first| segments.iter().position(|s| s.setup == first)).map_or(segments.len(), |i| i + 1);
     let lead = segments.into_iter().take(end).map(|s| s.setup).collect();
-    carry::walk(world, &planned, lead, Some(&into), false, finest)?.held.into_tops().map(Some)
+    Ok(Some(carry::walk(world, &planned, lead, Some(&into), false, finest)?.held))
 }
 
 fn all_disabled_folders(world: &World, ops: &[(String, flecs_ecs::prelude::Entity)]) -> bool {
@@ -185,8 +198,34 @@ struct CarriedPlaced {
     ops: Vec<(String, flecs_ecs::prelude::Entity)>,
 }
 
-/// Carried stock bounds paired with its top-down dexel grid.
-pub type CarriedBody = (super::Bounds, Dexel);
+/// Carried stock bounds, columns that are cut through included, with the stock
+/// for the touch of a probe.
+pub type CarriedBody = (super::Bounds, Touched);
+
+/// The carried stock body entering `setup` before `name`, for the touch of a
+/// probe (#8777): the bounds of `carried_stock_body`. No probe is in a pattern
+/// folder, so there is one body.
+///
+/// # Errors
+/// As `carried_stock_body`.
+pub fn carried_touched(world: &World, name: &str, setup: Option<&str>, tool_r: f64, block: super::Bounds) -> Result<Option<CarriedBody>, String> {
+    let Some((bounds, _)) = super::carried_stock_body(world, name, setup, tool_r, block)? else { return Ok(None) };
+    let body = super::entered_body(world, name, setup, tool_r)?;
+    Ok(body.map(|(_, body)| (bounds, Touched::from(body.as_ref().clone()))))
+}
+
+/// Does a cut ahead of `name` stand in a stock that takes a turn between two
+/// setups? Then a column that is cut through can read a top (#8777).
+pub fn cuts_then_a_turn(world: &World, name: &str, setup: Option<&str>) -> bool {
+    match cuts_behind_a_clip(world, name, setup) {
+        Ok(Some(segments)) => segments.iter().any(|s| s.turn.is_some()),
+        Ok(None) => {
+            let turns = |chain: &Chain| chain.segments.iter().any(|s| s.turn.is_some());
+            chain_of_placed(world, name, setup).is_ok_and(|chain| turns(&chain) && chain.ops().any(|a| a.cut))
+        }
+        Err(_) => false, // The probe is refused.
+    }
+}
 
 fn carried_placed_ops(world: &World, name: &str, setup: Option<&str>) -> Result<CarriedPlaced, String> {
     let chain = chain_of_placed(world, name, setup)?;
@@ -231,12 +270,12 @@ pub fn carried_placed_body(world: &World, name: &str, setup: Option<&str>, tool_
         .and_then(|first| chain.segments.iter().position(|s| s.setup == first))
         .map_or(chain.segments.len(), |i| i + 1);
     let lead = chain.segments.into_iter().take(end).map(|s| s.setup).collect();
-    let dex = carry::walk(world, &planned, lead, Some(&into), false, tool_r)?
+    let touched = carry::walk(world, &planned, lead, Some(&into), false, tool_r)?
         .held
-        .into_tops()?;
-    let bounds = super::bounds_in(&dex, block)
+        .into_touched()?;
+    let bounds = super::bounds_in(touched.grid(), block)
         .ok_or_else(|| "setup-managed 'Probe work offset' has no verified incoming carried stock".to_owned())?;
-    Ok(Some((bounds, dex)))
+    Ok(Some((bounds, touched)))
 }
 
 /// Digest of active pattern placements on carried stock ahead of `name`,
