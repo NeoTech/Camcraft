@@ -15,6 +15,8 @@ use crate::operation_state::OperationState;
 use crate::state::State;
 
 pub(crate) mod post_verdict;
+pub(crate) mod programs_list;
+pub(crate) mod readiness;
 
 /// The header's scope. One file per setup names every file in this post
 /// (#7053). Any other choice keeps the active setup's line (#2292).

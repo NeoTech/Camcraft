@@ -159,7 +159,7 @@ fn issue_rows(ui: &mut Ui, state: &mut State, rows: &[IssueRow]) {
 /// The opened row lists the findings of the operation, one line for each
 /// cause, with a "Show move" that goes to `show`.
 /// Returns whether the fix button was clicked, and the row's rectangle.
-fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fix>) -> (bool, egui::Rect) {
+pub(crate) fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fix>) -> (bool, egui::Rect) {
     crate::egui_app::icons::ensure_kit_icons();
     let inks = colorvision::text_inks(ui, &state.session_prefs);
     let ink = match row.level {
@@ -210,6 +210,16 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
         ui.ctx().copy_text(subject);
     }
     (clicked, card)
+}
+
+/// A fix asked for outside the card (the Post window's list): run as the card
+/// runs it, with the tab and the field request in egui's memory.
+pub(crate) fn run_fix(ctx: &egui::Context, state: &mut State, fix: Fix) {
+    match fix {
+        Fix::ShowChecks => CardTab::Checks.set_open(ctx),
+        Fix::Field(name, key) => refusal_field::open(state, ctx, &name, key),
+        fix => apply(state, fix),
+    }
 }
 
 /// What a fix button does, for its tooltip.

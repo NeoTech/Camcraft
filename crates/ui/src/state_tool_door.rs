@@ -16,7 +16,7 @@ fn needs_the_edits(action: &CommandKind, here: DocumentId) -> Option<(&'static s
     use CommandKind as C;
     Some(match action {
         C::SaveProjectDialog | C::SaveProjectAsDialog | C::SaveProjectFile(_) | C::ResolveUnsaved(crate::unsaved::UnsavedChoice::Save) => ("not saved", false),
-        C::PostProgramDialog | C::PostProgramFile(_) | C::PostProgramFolder(_) => ("not posted", false),
+        C::PostProgramDialog | C::PostProgramFile(_) | C::PostOneProgram(..) | C::PostProgramFolder(_) => ("not posted", false),
         C::ApplyPostDialog { post_path, per_op_dir, .. } if post_path.is_some() || per_op_dir.is_some() => ("not posted", false),
         C::ExportAgieInspection(_) | C::SetupSheetDialog | C::SetupSheetFile(_) | C::ToolListExportDialog(_) | C::ToolListExportFile { .. } | C::SheetReportExport { .. } => ("not exported", false),
         C::ExportStockDialog | C::ExportStockFile(_) => ("not exported", false),

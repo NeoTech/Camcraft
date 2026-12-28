@@ -129,6 +129,16 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         super::tool_settings::page(ui, state, n);
         return;
     }
+    // Flow slice 28: the program row's page owns its scroll and its footer;
+    // with no post shown it is the Setup home.
+    let t = if matches!(t, UiTarget::Program) {
+        if super::program_page::page(ui, state) {
+            return;
+        }
+        UiTarget::None
+    } else {
+        t
+    };
     let has_close = matches!(&t, UiTarget::Stock | UiTarget::Wcs | UiTarget::Model(_) | UiTarget::ModelGroup(_) | UiTarget::SetupNode(..));
     // The Close row stays fixed under the scroll:
     // its measured height is kept free (UX review 4 Dec, finding 1).
@@ -142,7 +152,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
             super::layout::keep_scroll_gutter(ui, 120.0);
             match t {
             UiTarget::None => super::op_page::no_operation_page(ui, state),
-            UiTarget::Operation(_) | UiTarget::Tool(_) => {}
+            UiTarget::Operation(_) | UiTarget::Tool(_) | UiTarget::Program => {}
             UiTarget::Stock => {
                 state.sync_setup_ui();
                 ui.heading("Stock");
