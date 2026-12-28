@@ -37,6 +37,7 @@ mod cmd;
 mod cmd_typing;
 mod gates;
 mod key_owner;
+pub(super) mod import_model;
 mod menu_bar;
 pub(in crate::egui_app) mod menu_rows;
 mod mode_button;

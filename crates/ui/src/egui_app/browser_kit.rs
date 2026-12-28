@@ -8,14 +8,14 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use egui::{Rect, Ui, pos2, vec2};
 use solidcraft_ui_kit::browser::{Browser, BrowserState, Dragged, Drops, Event, Node, NodeId, NodeMenu, Rename, Selectable, Style, Zone};
-use solidcraft_ui_kit::menu::Item;
+use super::panes::import_model;
 use solidcraft_ui_kit::{Row as KitRow, Status};
 
 use super::browser_kit_fonts::weights_bound;
 use super::browser_live::{CANCEL_GEN, RowActions, SHOW_ISSUES};
 #[cfg(test)]
 pub(crate) use super::browser_live::{cancel_label, show_issues_label};
-use super::browser_tree::Leaf;
+use super::browser_tree::{BrowserSection, Leaf};
 use super::icons::IconSet;
 use super::tree_rows::{Kind, Row, has_eye};
 pub(crate) use super::browser_state::glyph_ink;
@@ -178,7 +178,7 @@ pub(crate) fn status_of(tone: Tone) -> Option<Status> {
 
 /// Draw the rows through the kit. `setups` names the setup of each
 /// operation and entry row (a drag lands only within its own setup).
-/// `menus` builds the items of a row's menu, called only while it is open.
+/// Row-only tests omit the document and its menus.
 pub(crate) fn show_with_menus(
     ui: &mut Ui,
     browser: &mut BrowserState,
@@ -186,7 +186,7 @@ pub(crate) fn show_with_menus(
     leaves: &[Leaf],
     setups: &HashMap<usize, Option<String>>,
     icons: Option<&IconSet>,
-    menus: &dyn Fn(usize) -> Vec<Item>,
+    mut document: Option<&mut crate::state::State>,
 ) -> (Drawn, Vec<Act>) {
     if !weights_bound(ui.ctx()) {
         return (Drawn { rects: Vec::new(), labels: Vec::new(), area: Rect::NOTHING }, Vec::new());
@@ -202,6 +202,7 @@ pub(crate) fn show_with_menus(
     let mut now = (None, None);
     let owned = RowActions::new(rows, &keys);
     let actions = owned.of(rows);
+    let import_tip = import_model::tip();
     let accept = |d: &Dragged, target: NodeId, _zone: Zone| {
         d.class == OP_DRAG
             && setup_of.get(&target).is_some_and(|t| d.ids.iter().all(|id| *id != target && setup_of.get(id) == Some(t)))
@@ -223,6 +224,9 @@ pub(crate) fn show_with_menus(
             // A row in work says so in words; without the icon set (no GPU
             // frame yet) the word stands for the glyph.
             let own = state.filter(|s| s.glyph.is_some() && row.live.is_none()).zip(icons);
+            let models = matches!(leaf, Leaf::Parent(BrowserSection::Models));
+            let heading = document.as_deref().filter(|s| models && s.has_imported_models());
+            let plus = heading.map(|s| import_model::action(s, &import_tip));
             let kit = KitRow {
                 depth: row.depth,
                 fold: match row.kind {
@@ -254,10 +258,10 @@ pub(crate) fn show_with_menus(
                 },
                 count: if own.is_some() || (dots && word_on_row(state).is_empty()) { GLYPH_ROOM } else if setup { "" } else { count_on_row(row) },
                 subtitle: &row.subtitle,
-                actions: acts,
+                actions: plus.as_ref().map_or(acts.as_slice(), std::slice::from_ref),
                 ..Default::default()
             };
-            let build = || menus(ix);
+            let build = || document.as_deref().map_or_else(Vec::new, |s| super::browser_menu::items(s, leaves, ix));
             let out = list.row(Node {
                 id: *id,
                 key,
@@ -274,7 +278,7 @@ pub(crate) fn show_with_menus(
             if asked == Some(*id)
                 && let Some(response) = &out.response
             {
-                let _ = solidcraft_ui_kit::Menu::button_items_triggered(response, &menus(ix), true);
+                let _ = solidcraft_ui_kit::Menu::button_items_triggered(response, &build(), true);
             }
             if has_menu(leaf)
                 && out.response.as_ref().is_some_and(|r| {
@@ -320,6 +324,13 @@ pub(crate) fn show_with_menus(
                 paint_glyph(list.ui(), icons, row, out.label_rect, rect, inks.get(ix).copied());
                 name_controls(list.ui(), row, *id, &out, rect);
             }
+            if models && let Some(s) = document.as_deref_mut() {
+                if plus.is_none() {
+                    list.ui().indent("import_model", |ui| import_model::button(ui, s));
+                } else if let Some(response) = &out.response {
+                    import_model::recent(list.ui(), s, response);
+                }
+            }
         }
     });
     browser_state::keep_room(ui, room, next_room);
@@ -339,7 +350,7 @@ pub(crate) fn show(
     setups: &HashMap<usize, Option<String>>,
     icons: Option<&IconSet>,
 ) -> (Drawn, Vec<Act>) {
-    show_with_menus(ui, browser, rows, leaves, setups, icons, &|_| Vec::new())
+    show_with_menus(ui, browser, rows, leaves, setups, icons, None)
 }
 
 /// CamCraft's row glyph in the kit's icon slot: 16 points, left of the
