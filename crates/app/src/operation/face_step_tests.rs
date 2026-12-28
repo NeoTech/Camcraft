@@ -53,3 +53,36 @@ fn a_face_in_one_level_stays_in_one_level() {
     seed(&mut p, &mill(10.0, 22.0));
     assert!(matches!(p, OpParams::Face { stepdown: None, .. }));
 }
+
+/// The stamp of a Face moves with the row direction and the even rows (both
+/// move the path), and an earlier Face keeps the stamp it had.
+#[test]
+fn the_stamp_of_a_face_follows_its_rows() {
+    use crate::machining2d::FaceRows;
+    let world = crate::world::new_world();
+    let stamp = |p: &OpParams| {
+        let mut h = std::hash::DefaultHasher::new();
+        p.stamp_with(&world, None, None, &mut h);
+        std::hash::Hasher::finish(&h)
+    };
+    let with = |rows: FaceRows, fitted: bool| {
+        let mut p = seed_params(OpType::Face as usize);
+        if let OpParams::Face { picks, .. } = &mut p {
+            (picks.face_rows, picks.fitted) = (rows, fitted);
+        }
+        p
+    };
+    let old = with(FaceRows::AlongX, false);
+    let mut plain = seed_params(OpType::Face as usize);
+    if let OpParams::Face { picks, .. } = &mut plain {
+        *picks = Default::default();
+    }
+    assert_eq!(stamp(&old), stamp(&plain), "an earlier Face keeps its stamp");
+    let all = [with(FaceRows::AlongX, true), with(FaceRows::AlongY, false), with(FaceRows::Auto, false), with(FaceRows::Auto, true)];
+    for (i, a) in all.iter().enumerate() {
+        assert_ne!(stamp(a), stamp(&old), "case {i} moves the stamp");
+        for b in &all[i + 1..] {
+            assert_ne!(stamp(a), stamp(b));
+        }
+    }
+}

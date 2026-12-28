@@ -13,7 +13,10 @@
 //! Provenance: our own defaults, from general machining practice.
 
 use super::OpParams;
-use crate::tools::{Tool, ToolKind};
+use crate::cutting_rows::row_in;
+use crate::tools::{Tool, ToolKind, WorkMaterial};
+use crate::units::{self, Unit};
+use camcraft_tools::cutting_rows::steps_in_tool;
 
 /// An end mill's depth per pass as a share of its diameter.
 const END_MILL_SHARE: f64 = 0.5;
@@ -29,19 +32,51 @@ fn is_face_mill(tool: &Tool) -> bool {
     tool.indexable.is_some() || !tool.center_cutting
 }
 
+/// What bounds the depth per pass of a Face.
+#[derive(Clone, Copy, PartialEq)]
+enum Bound {
+    Diameter,
+    FaceMill,
+    Length,
+}
+
+/// The depth per pass that the rule gives `tool`, and what bounds it.
+fn rule(tool: &Tool) -> Option<(f64, Bound)> {
+    let half = END_MILL_SHARE * usable(tool.diameter)?;
+    let end_mill = matches!(tool.kind, ToolKind::EndMill | ToolKind::BullNose) && !is_face_mill(tool);
+    let mut step = (half, Bound::Diameter);
+    if !end_mill && FACE_MILL_DEPTH < step.0 {
+        step = (FACE_MILL_DEPTH, Bound::FaceMill);
+    }
+    if let Some(length) = usable(tool.flute_len).filter(|l| *l < step.0) {
+        step = (length, Bound::Length);
+    }
+    Some(step)
+}
+
 /// The depth per pass of a new Face with `tool`, mm; `None` for a tool with
 /// no usable diameter.
 #[must_use]
 pub fn face_step(tool: &Tool) -> Option<f64> {
-    let mut step = END_MILL_SHARE * usable(tool.diameter)?;
-    let end_mill = matches!(tool.kind, ToolKind::EndMill | ToolKind::BullNose) && !is_face_mill(tool);
-    if !end_mill {
-        step = step.min(FACE_MILL_DEPTH);
+    rule(tool).map(|(step, _)| step)
+}
+
+/// Where the depth per pass `step` comes from, for the page: the tool's own
+/// values for the material, or the rule. `None` for a number that is neither
+/// (one the user typed): the page says nothing then.
+#[must_use]
+pub fn face_step_source(tool: &Tool, material: Option<WorkMaterial>, step: f64, unit: Unit) -> Option<String> {
+    let is = |v: f64| (v - step).abs() <= 1e-6;
+    if let Some(stated) = steps_in_tool(tool, material).0 {
+        let of = row_in(tool, material).and_then(|r| r.material).map_or("general", WorkMaterial::label);
+        return is(stated).then(|| format!("from the tool's {of} values"));
     }
-    if let Some(length) = usable(tool.flute_len) {
-        step = step.min(length);
-    }
-    Some(step)
+    let (_, bound) = rule(tool).filter(|(v, _)| is(*v))?;
+    Some(match bound {
+        Bound::Diameter => format!("= {END_MILL_SHARE} x D"),
+        Bound::FaceMill => format!("= {} {} for a face mill", units::len(FACE_MILL_DEPTH, unit, 3), unit.suffix()),
+        Bound::Length => "= the cutting length".to_owned(),
+    })
 }
 
 /// Set the step of a new Face that has one (a Face in a single level keeps none).

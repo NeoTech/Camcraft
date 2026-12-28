@@ -15,6 +15,21 @@ pub(super) fn write_equal_steps(h: &mut std::hash::DefaultHasher, on: bool) {
     }
 }
 
+/// A Face's row direction and its even rows (#7910): each is written only
+/// away from the default (rows along X, the plain ladder), so every earlier
+/// Face keeps the digest it was cached under. A change of either moves the
+/// rows, so it must make the path read Stale.
+pub(super) fn write_face_rows(h: &mut std::hash::DefaultHasher, picks: &crate::operation::LadderPicks) {
+    match picks.face_rows {
+        crate::machining2d::FaceRows::AlongX => {}
+        crate::machining2d::FaceRows::AlongY => h.write_u8(0xD8),
+        crate::machining2d::FaceRows::Auto => h.write_u8(0xD9),
+    }
+    if picks.fitted {
+        h.write_u8(0xDA);
+    }
+}
+
 impl OpParams {
     /// The digest bytes of the 2D milling rides past the pocket family
     /// (offset, slots, trace, engrave, chamfer, circular); `stamp_with`

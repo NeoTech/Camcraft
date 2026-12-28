@@ -44,6 +44,11 @@ pub const LEAD_SHARE: f64 = 0.5;
 /// A twist drill's peck: a share of the diameter.
 pub const PECK_SHARE: f64 = 1.0;
 
+/// Depth per level of a 3D Finish Waterline with a flat or bull-nose end mill
+/// (provisional, 23 Dec): a share of the diameter. A ball-nose keeps "Auto":
+/// it spaces its levels by the cusp height.
+pub const FINISH_STEP: f64 = 0.05;
+
 /// What a tool proposes for one operation; `None` where the kind or the
 /// tool does not take that number.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -131,6 +136,14 @@ pub fn proposal(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>) 
     }
 }
 
+/// The stepdown of a new 3D Finish Waterline with `tool`: [`FINISH_STEP`] of
+/// the diameter where the level is cut by an edge that leaves a step, `None`
+/// ("Auto") for each other tool.
+#[must_use]
+pub fn finish_stepdown(tool: &Tool) -> Option<f64> {
+    super::finish3d_tool::is_shaped(tool.kind).then(|| usable(tool.diameter)).flatten().map(|d| mm(FINISH_STEP * d))
+}
+
 /// The fields of `params` that a [`Proposal`] speaks to.
 pub(super) struct Fields<'a> {
     pub feed: Option<&'a mut f64>,
@@ -216,6 +229,10 @@ fn put(params: &mut OpParams, p: &Proposal) {
 pub fn seed_from_tool(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>) {
     let p = proposal(params, tool, material);
     put(params, &p);
+    // The step of a 3D Finish Waterline (a ball-nose keeps Auto).
+    if let OpParams::Finish3D { pattern: crate::finishing3d::FinishPattern::Waterline, stepdown, .. } = params {
+        *stepdown = finish_stepdown(tool);
+    }
     // The rows of a Face: 3 mm, and on a small cutter half of it.
     if let (OpParams::Face { stepover, .. }, Some(d)) = (&mut *params, usable(tool.diameter)) {
         *stepover = stepover.min(mm(CLEAR_STEPOVER * d));

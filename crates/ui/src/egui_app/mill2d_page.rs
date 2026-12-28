@@ -86,6 +86,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                             *stepdown = Some(step);
                         }
                         hint(ui, "Stepdown is the depth of one staged pass.");
+                        // Where the number comes from: the tool's values or the rule.
+                        let material = camcraft_app::stock_material::in_force(world, op_ctx.as_deref());
+                        if let Some(from) = cx.tool.zip(*stepdown).and_then(|(t, step)| camcraft_app::operation::face_step_source(t, material, step, u)) {
+                            hint(ui, &from);
+                        }
                         lead_page::equal_steps_row(ui, &mut picks.equal_steps);
                     }
                 });
@@ -93,6 +98,25 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             if tab == SEC_PASSES {
                 prop_row(ui, "Stepover (Y spacing)", |ui| num(ui, u, stepover));
                 hint(ui, "Stepover is the Y distance from one row to the next.");
+                // Which way the rows run; Automatic lays them along the side that needs fewer rows.
+                use camcraft_app::machining2d::FaceRows;
+                let mut r_idx = match picks.face_rows {
+                    FaceRows::Auto => 0,
+                    FaceRows::AlongX => 1,
+                    FaceRows::AlongY => 2,
+                };
+                let r_before = r_idx;
+                prop_row(ui, "Rows", |ui| combo(ui, "f_rows", &mut r_idx, &["Automatic", "Along X", "Along Y"]));
+                if r_idx != r_before {
+                    picks.face_rows = match r_idx {
+                        0 => FaceRows::Auto,
+                        2 => FaceRows::AlongY,
+                        _ => FaceRows::AlongX,
+                    };
+                }
+                if picks.fitted {
+                    hint(ui, "The rows lie evenly, so the last row ends at the edge.");
+                }
                 // M11.1 A: row ends turn on one arc where it is legal;
                 // the status line names every turn left sharp.
                 // #3356: Face rows run edge to edge - no ring order.

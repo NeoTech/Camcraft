@@ -27,14 +27,18 @@ pub struct LadderPicks {
     /// every earlier file; a new Face states `Auto`. Every other kind
     /// ignores it.
     pub face_rows: crate::machining2d::FaceRows,
+    /// A Face made as a new one (#7910 walk): its rows are spaced evenly
+    /// over the band, the stepover only going down. `false` is every earlier
+    /// file, to the byte. Every other kind ignores it.
+    pub fitted: bool,
 }
 
 impl LadderPicks {
-    /// No pick, the remainder ladder, and rows in the automatic direction:
-    /// what a new Face starts from (#7910).
+    /// No pick, the remainder ladder, rows in the automatic direction and
+    /// spaced evenly: what a new Face starts from (#7910).
     #[must_use]
     pub fn auto_rows() -> Self {
-        Self { face_rows: crate::machining2d::FaceRows::Auto, ..Self::default() }
+        Self { face_rows: crate::machining2d::FaceRows::Auto, fitted: true, ..Self::default() }
     }
 }
 

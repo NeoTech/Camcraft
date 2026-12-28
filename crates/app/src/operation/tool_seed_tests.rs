@@ -184,3 +184,32 @@ fn a_tool_change_on_a_saved_operation_with_old_numbers_moves_nothing() {
     assert!(!follow_tool(&mut p, &mill(8.0, 22.0, 3000.0), &mill(12.0, 26.0, 2400.0), None));
     assert_eq!(p, before);
 }
+
+/// A new 3D Finish Waterline takes its step from the tool it gets: a flat end
+/// mill takes 5 % of its diameter, a ball-nose keeps its cusp rule ("Auto").
+#[test]
+fn a_waterline_takes_its_step_from_a_flat_end_mill_and_keeps_auto_for_a_ball() {
+    let step = |p: &OpParams| match p {
+        OpParams::Finish3D { stepdown, .. } => *stepdown,
+        _ => panic!("3D Finish"),
+    };
+    let flat = mill(10.0, 22.0, 3000.0);
+    let ball = Tool { kind: ToolKind::BallNose, corner_r: 5.0, ..flat.clone() };
+    assert_eq!(step(&seeded(OpType::Finish3D, &flat)), Some(0.5));
+    assert_eq!(step(&seeded(OpType::Finish3D, &mill(12.0, 26.0, 2400.0))), Some(0.6));
+    assert_eq!(step(&seeded(OpType::Finish3D, &ball)), None, "a ball spaces its levels by the cusp height");
+    let bull = Tool { kind: ToolKind::BullNose, corner_r: 1.0, ..flat.clone() };
+    assert_eq!(step(&seeded(OpType::Finish3D, &bull)), Some(0.5));
+    // A tool change moves the number while it still is the tool's; a typed one stays.
+    let mut p = seeded(OpType::Finish3D, &flat);
+    assert!(follow_tool(&mut p, &flat, &ball, None));
+    assert_eq!(step(&p), None, "a ball spaces its levels by the cusp height");
+    assert!(follow_tool(&mut p, &ball, &mill(12.0, 26.0, 2400.0), None));
+    assert_eq!(step(&p), Some(0.6));
+    let mut typed = seeded(OpType::Finish3D, &flat);
+    if let OpParams::Finish3D { stepdown, .. } = &mut typed {
+        *stepdown = Some(0.25);
+    }
+    follow_tool(&mut typed, &flat, &mill(12.0, 26.0, 2400.0), None);
+    assert_eq!(step(&typed), Some(0.25), "a typed step stays");
+}

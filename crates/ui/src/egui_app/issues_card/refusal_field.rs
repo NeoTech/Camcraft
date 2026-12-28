@@ -21,7 +21,7 @@ use super::causes::{CLEARANCE_FIELD, STEPDOWN_FIELD, TOOL_FIELD};
 
 use crate::actions;
 use crate::egui_app::layout::{field_find, field_mark};
-use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
+use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS, SEC_PASSES};
 use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 
 /// One field that a refusal can name: the key the generator stores, the
@@ -66,6 +66,8 @@ fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
         TOOL_FIELD => return kind.info().mounts_tool().then_some((TOOL_FIELD, SEC_GEO)),
         // A Rotary Offset has a clearance radius and a wire cut has none.
         CLEARANCE_FIELD if !matches!(kind, OpType::RotaryOffset | OpType::WireContour) => return Some((CLEARANCE_FIELD, SEC_HEIGHTS)),
+        // The Waterline's row stands under its pattern.
+        STEPDOWN_FIELD if kind == OpType::Finish3D => return Some((STEPDOWN_FIELD, SEC_PASSES)),
         STEPDOWN_FIELD if STEPDOWN_KINDS.contains(&kind) => return Some((STEPDOWN_FIELD, SEC_HEIGHTS)),
         _ => {}
     }

@@ -79,7 +79,7 @@ mod seed; pub mod tool_seed; pub mod origins; pub mod origins_file; pub mod feed
 pub use boundary_turn::face_corners; // the corners a Face starts and ends at
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params, seed_source};
 // Flow slice 12 and 12e: a new operation starts on the part and the stock that stands there.
-mod face_step;
+mod face_step; pub use face_step::face_step_source;
 mod seed_part;
 mod seed_model;
 pub use seed_part::{ENGRAVE_DEPTH, TRACE_DEPTH, seed_for_part, unpicked_source};

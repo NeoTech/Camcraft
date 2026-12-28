@@ -570,7 +570,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 keep_at: &keep_at,
             })?;
             machining2d::face_stepover_clears(&laid, &FaceParams { edge_over, ..fparams }, tool.face_width())?; // #8127
-            let fparams = FaceParams { edge_over, ..fparams };
+            let fparams = FaceParams { edge_over, ..fparams }.evened(&laid, picks.fitted);
             // M11.3 owed: the facer enters a radius off the footprint -
             // from air over the stock's edge; over the stock (an inner
             // patch) the entry runs on along its row out to air, or the

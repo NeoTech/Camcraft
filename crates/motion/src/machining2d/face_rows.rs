@@ -147,6 +147,31 @@ impl FaceRows {
     }
 }
 
+impl FaceParams {
+    /// These parameters with the rows spaced evenly over the band (a new
+    /// Face, #7910 walk): the ladder lays its rows at the stepover and then
+    /// snaps the last one to the edge, so the last gap can be a thin sliver.
+    /// Here the stepover goes down to the one gap that lays the same number
+    /// of rows evenly, so the last row ends at the edge and no row is added.
+    /// `on = false`, a single row, and a ladder that would change its row
+    /// count are these parameters, to the byte. The stepover never goes up.
+    #[must_use]
+    pub fn evened(self, region: &Region, on: bool) -> Self {
+        let Some((lo, hi)) = region.bounds().filter(|_| on) else { return self };
+        let Ok(rows) = face_rows(lo.y, hi.y, &self) else { return self };
+        let (Some(first), Some(last)) = (rows.first(), rows.last()) else { return self };
+        let gap = (last - first) / (rows.len().saturating_sub(1)).max(1) as f64;
+        if rows.len() < 2 || !gap.is_finite() || gap <= 0.0 || gap >= self.stepover {
+            return self;
+        }
+        let even = Self { stepover: gap, ..self };
+        match face_rows(lo.y, hi.y, &even) {
+            Ok(laid) if laid.len() == rows.len() => even,
+            _ => self,
+        }
+    }
+}
+
 /// Most passes (rows or levels) one stepping ladder may lay (#691). A
 /// step so small it would need more is refused by name before a single
 /// entry is allocated: a 1e-9 mm stepover once asked for ~10^10 rows and

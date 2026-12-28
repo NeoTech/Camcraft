@@ -78,6 +78,7 @@ impl OpParams {
                     crate::machining2d::FaceHoles::Through => h.write_u8(0xB3),
                 }
                 mill2d::write_equal_steps(h, picks.equal_steps);
+                mill2d::write_face_rows(h, picks);
             }
             OpParams::Contour {
                 stock_to_leave,
