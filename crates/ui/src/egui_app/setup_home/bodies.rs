@@ -12,7 +12,7 @@ use super::super::issues_card::{rows::Fix, setup_refusals::MODEL_ORIGIN_RIGHT};
 use super::super::layout::{self, group, group_open};
 use super::super::{
     fixtures_page, machine_grid, setup_orient_pick, setup_part_in_spindle_row, setup_relative_pick, setup_settings_page, setup_sheet_job_row,
-    setup_stock_pick, setup_wcs_pick, setup_workholding_row, stock_page, tool_list_page, wcs_footer, wcs_page, wcs_pick_row,
+    setup_stock_pick, setup_wcs_pick, setup_workholding_row, stock_material_row, stock_page, tool_list_page, wcs_footer, wcs_page, wcs_pick_row,
 };
 
 /// The button of a setup that has no machine yet.
@@ -56,10 +56,19 @@ pub(super) fn stock(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     if let Some(name) = ctx.filter(|n| setup_stock::previous(&state.world, n).is_some()) {
         setup_stock_pick::picker(ui, state, name);
     }
-    stock_page::stock_body(ui, state);
+    if crate::carried_stock::taken(state, ctx) {
+        // The setup's own block is not cut: its fields are under "Advanced".
+        stock_page::use_row(ui, state);
+        stock_material_row::stock_material_row(ui, state);
+    } else {
+        stock_page::stock_body(ui, state);
+    }
 }
 
 pub(super) fn stock_more(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
+    if let Some(prev) = ctx.filter(|n| crate::carried_stock::taken(state, Some(n))).and_then(|n| setup_stock::previous(&state.world, n)) {
+        stock_page::unused_block(ui, state, &prev);
+    }
     stock_page::stock_more(ui, state);
     // #3070: the guided sheet job, on a milling setup.
     if let Some(name) = ctx.filter(|n| setup_sheet_job_row::shown(state, n)) {

@@ -89,6 +89,7 @@ pub(crate) enum Fix {
     ShowStockSource(String), // #6300: open the setup's stock, where its source is set
     /// #8305: seat the fixture at the stock again; or the part hangs in it at this height. #8329: the gap under a fixture is right.
     SeatFixture(String), ConfirmHang(String), ConfirmHeld(String), ConfirmSeat(String), ConfirmGap(String), CheckStock(String), // CheckStock: open the stock that is only proposed
+    RegenerateSetup(String), // generate the operations of the setup that are out of date: a later one takes its stock
     SetWorkZero(String), KeepModelOrigin(String), // open the work zero that nobody placed; place it at the model origin
 }
 
@@ -117,6 +118,7 @@ impl Fix {
             Fix::ShowStockSource(_) => "Show stock source",
             Fix::SeatFixture(_) => "Seat on the stock", Fix::ConfirmHang(_) => "Part hangs here", Fix::ConfirmHeld(_) => "Held by something else", Fix::ConfirmSeat(_) => "I checked the seat", Fix::ConfirmGap(_) => "Gap is right",
             Fix::CheckStock(_) => "Check stock",
+            Fix::RegenerateSetup(_) => "Regenerate setup",
             Fix::SetWorkZero(_) => "Set work zero", Fix::KeepModelOrigin(_) => super::setup_refusals::MODEL_ORIGIN_RIGHT,
         }
     }
@@ -144,6 +146,9 @@ pub(crate) struct Say {
     pub(crate) title: Option<String>,
     /// The state word of the operation the row is about.
     pub(crate) state: Option<Word>,
+    /// The setup that the row is about, when the document has more than one and
+    /// the title does not name it (`of_setup`).
+    pub(crate) setup: Option<String>,
     /// After the state word: how many moves, what to do.
     pub(crate) facts: String,
     /// The post is refused while this row stands.
@@ -169,7 +174,7 @@ impl Say {
 
     pub(super) fn state(word: Word, title: String, facts: String) -> Self {
         let stops = matches!(word, Word::Blocked | Word::PostRefused | Word::Failed | Word::Stale);
-        Self { title: Some(title), state: Some(word), facts, stops, waits: false, quiet: false, groups: Arc::default() }
+        Self { title: Some(title), state: Some(word), facts, stops, ..Self::default() }
     }
 }
 
@@ -192,15 +197,16 @@ impl IssueRow {
         self.say.title.as_deref().unwrap_or(&self.cause)
     }
 
-    /// The second line: the state word, then the count and the remedy.
+    /// The second line: the setup, the state word, the count and the remedy.
     pub(crate) fn subtitle(&self) -> String {
         let word = if self.say.waits { WAITS } else { self.say.state.map_or(self.level.word(), Word::text) };
-        if self.say.facts.is_empty() { word.to_owned() } else { format!("{word} \u{b7} {}", self.say.facts) }
+        let facts = Some(self.say.facts.as_str()).filter(|f| !f.is_empty());
+        self.say.setup.as_deref().into_iter().chain([word]).chain(facts).collect::<Vec<_>>().join(" \u{b7} ")
     }
 
     /// The row's place in the list: what stops the post first, then the
     /// failed actions, the reviews and the notes.
-    fn rank(&self) -> u8 {
+    pub(super) fn rank(&self) -> u8 {
         match self.level {
             _ if self.say.stops => 0,
             Level::Failed | Level::Stale => 1,
@@ -223,7 +229,7 @@ impl IssueRow {
             | Fix::OpenSettings
             | Fix::Dismiss(_)
             | Fix::ToolLibrary(_)
-            | Fix::ShowStockSource(_) | Fix::CheckStock(_) | Fix::SetWorkZero(_) | Fix::KeepModelOrigin(_)
+            | Fix::ShowStockSource(_) | Fix::CheckStock(_) | Fix::RegenerateSetup(_) | Fix::SetWorkZero(_) | Fix::KeepModelOrigin(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
         })
@@ -233,7 +239,7 @@ impl IssueRow {
     /// the post. `None` for the implicit setup.
     pub(crate) fn subject(&self) -> Option<&str> {
         self.operation().or(match &self.fix {
-            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
+            Fix::ChooseMachine(s) | Fix::ChoosePost(s) | Fix::ChooseOffset(s) | Fix::ShowStockSource(s) | Fix::CheckStock(s) | Fix::RegenerateSetup(s) | Fix::SetWorkZero(s) | Fix::KeepModelOrigin(s) => Some(s.as_str()).filter(|s| !s.is_empty()),
             Fix::ShowRefusal => Some("Post"),
             Fix::ToolLibrary(site) => Some(site.as_str()),
             Fix::ShowFixture(n) | Fix::ShowModel(n) | Fix::ConfirmGap(n) | Fix::SeatFixture(n) | Fix::ConfirmHang(n) | Fix::ConfirmHeld(n) | Fix::ConfirmSeat(n) => Some(n),
@@ -302,7 +308,7 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
     let shown = r.shown();
     let whole = shown.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
     let whole = whole.trim_end_matches('.');
-    let since = if r.doc_version == state.doc_version { "" } else { " The document has changed since." };
+    let since = if r.doc_version == state.document_version() { "" } else { " The document has changed since." };
     let cause = format!("Post refused: {whole}. Nothing was written.{since}");
     Some(IssueRow { say: Say::stops(), ..row(Level::Failed, cause, Fix::ShowRefusal) })
 }
@@ -325,7 +331,8 @@ fn no_program_row(w: &flecs_ecs::prelude::World) -> Option<IssueRow> {
 }
 
 /// Every open issue of the document: what stops the post first, then the
-/// failed actions, the reviews and the notes; program order inside each.
+/// failed actions, the reviews and the notes; inside each the order of the setups
+/// and of the program.
 pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     let w = &state.world;
     let mut out = Vec::new();
@@ -360,7 +367,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
     rest_pocket_draft_rows(state, &mut out);
     super::apply_reasons::collect(state, &mut out);
     out.extend(crate::egui_app::post_dialog_tabs::post_verdict::issue_row(state, &out)); // #7037: the Post dialog's hold, last
-    out.sort_by_key(IssueRow::rank);
+    super::of_setup::name_and_order(state, &mut out);
     out
 }
 

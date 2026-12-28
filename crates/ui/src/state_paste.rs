@@ -8,22 +8,21 @@ use camcraft_app::row_names;
 use super::{CommandKind, State};
 
 impl State {
-    /// Paste into the setup that the copy came from.
+    /// Paste into the setup of the marked row. The key and each menu have this one
+    /// place, whatever setup the copy came from.
     pub(crate) fn paste_operation(&mut self) {
-        self.paste_clip(None);
+        let setup = self.marked_setup();
+        self.paste_operation_into(setup.as_deref());
     }
 
-    /// Paste at the end of the setup `setup` (`None`: the unnamed one), from its own menu.
+    /// Paste at the end of the setup `setup` (`None`: the unnamed one).
     pub(crate) fn paste_operation_into(&mut self, setup: Option<&str>) {
-        self.paste_clip(Some(setup));
-    }
-
-    fn paste_clip(&mut self, into: Option<Option<&str>>) {
         let Some(mut clip) = self.operation_clipboard.clone() else {
             *self.status = String::from("nothing to paste: copy an operation first");
             return;
         };
-        if let Some(setup) = into {
+        // An operation without a setup stands in the first one: it stays as it is there.
+        if camcraft_app::setup::effective(&self.world, clip.operation.setup.as_deref()).as_deref() != setup {
             clip.operation.setup = setup.map(str::to_owned);
         }
         let base = format!("{} Copy", clip.label);

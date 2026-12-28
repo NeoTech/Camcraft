@@ -31,11 +31,24 @@ pub(super) fn collect(world: &World, entity: &Entity, kind: Option<EntityKind>) 
     crate::wcs_stock_anchor::of_entity(world, entity).map(|a| WcsStockAnchorDto { stock: a.stock, cell: a.cell, placed: a.placed })
 }
 
+/// The point of an earlier setup's stock that a WCS row's origin was set on.
+pub(super) fn left_point(world: &World, entity: &Entity, kind: Option<EntityKind>) -> Option<[u8; 3]> {
+    if !matches!(kind, Some(EntityKind::Wcs)) {
+        return None;
+    }
+    crate::wcs_left_point::of_entity(world, entity).map(|p| p.0)
+}
+
 /// The fields that ride a WCS row only: a flip (#1720) and an anchor,
 /// with indices 0 to 2 and a stock name.
 pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectError> {
     if dto.flip.is_some() && !matches!(kind, EntityKind::Wcs) {
         return Err(super::wire::corrupt(format!("'{}' records a flipped axis but is not a WCS", dto.name)));
+    }
+    if let Some(cell) = dto.stock_left_point
+        && (!matches!(kind, EntityKind::Wcs) || cell.iter().any(|i| *i > 2))
+    {
+        return Err(super::wire::corrupt(format!("'{}' records a stock point {cell:?} that is not one of a WCS", dto.name)));
     }
     let Some(a) = &dto.stock_anchor else { return Ok(()) };
     if !matches!(kind, EntityKind::Wcs) {

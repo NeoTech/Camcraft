@@ -19,7 +19,7 @@ use crate::state::{SetupPage, State, UiTarget};
 /// The words on the card, the line over the view, and the setup's stock row.
 const CARD: &str = "Uncut stock shown (display only)";
 const LINE: &str = "The simulation shows the uncut stock, for display only";
-const ROW: &str = "show the uncut Stock node, for display only.";
+const ROW: &str = "No operation of this setup cuts this block";
 const CARRIED: &str = "the operations of Setup2 use what Setup1 leaves behind";
 
 fn regenerate(state: &mut State, op: &str) {
@@ -123,7 +123,7 @@ fn a_program_of_one_setup_does_not_say_it() {
 fn a_setup_on_its_own_stock_is_not_said_to_use_a_carried_one() {
     let h = playing(two_setups());
     assert!(says(&h, CARD) && says(&h, LINE), "the block is uncut");
-    // The Stock group offers "What Setup1 leaves behind"; no line says that it is used.
+    // The Stock group offers "As Setup1 leaves it"; no line says that it is used.
     assert!(!says(&h, "use what Setup1 leaves behind"), "Setup2 starts from its own stock");
 }
 
@@ -141,11 +141,10 @@ fn page(state: State, setup: &'static str) -> Harness<'static, State> {
 }
 
 #[test]
-fn the_stock_row_of_a_carried_setup_says_that_the_block_is_uncut() {
-    let h = page(turned_over(), "Setup2");
-    assert!(h.query_by_label_contains("Incoming from Setup1").is_some(), "the stock row");
-    let start = "The operations of this setup start from what Setup1 leaves behind.";
-    assert!(h.query_by_label_contains(&format!("{ROW} {start}")).is_some(), "the block, and what the operations use");
+fn the_stock_group_of_a_carried_setup_has_no_words_of_the_block_that_nothing_cuts() {
+    let h = page(turned_over(), "Setup2"); // the fold has them: setup_stock_tests
+    assert!(h.query_by_label("Up to date with Setup1").is_some(), "the stock row");
+    assert!(h.query_by_label_contains(ROW).is_none(), "no field of the block that nothing cuts");
     // The first setup starts from its own stock.
     assert!(page(turned_over(), "Setup1").query_by_label_contains(ROW).is_none());
     // Setup2 on its own stock: the block is what its operations use.

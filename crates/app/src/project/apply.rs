@@ -841,6 +841,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     crate::setup_wcs_flip::set(world, &entity, [f.x, f.y, f.z]);
                 }
                 super::wcs_stock_anchor_dto::apply(world, &entity, dto.stock_anchor.as_ref());
+                crate::wcs_left_point::set(world, &entity, dto.stock_left_point.map(crate::wcs_left_point::WcsLeftPoint));
             }
             EntityKind::Entry => super::program_entry_dto::apply(world, &entity, dto.entry)?,
             EntityKind::Pattern => super::pattern_dto::apply(world, &entity, dto.pattern)?,

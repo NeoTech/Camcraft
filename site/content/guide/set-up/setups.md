@@ -18,11 +18,15 @@ its name and its operations below it. The radio, shown when there is more than
 one setup, marks the active one. Hover over the row to read its stock size,
 its work offset, and how many tools and fixtures it has.
 
-A click on the row shows the setup's page. The fields of the page work on the
-active setup, so the page of another setup shows one button, which makes it
-active. The radio, and a click on the setup's Stock, Work zero, Tools or
-Fixtures row, make it active too. A click in the view for an operation of a
-setup that is not active picks nothing, and the status line names both setups.
+The setup that you work in is the active one. A click on the setup, on its
+radio, on a row under it or on one of its operations makes it active. The view,
+the heights, the stock and the ribbon are then those of that setup. The status
+line names it with its machine, and the work offset at the bottom shows it. This
+is a look: it is no undo step, and the project has nothing new to save. A pick
+that waits in the view ends when you go to another setup.
+
+**Paste** puts the copy in the setup of the marked row, from each menu and from
+the keyboard. **Undo** and **Redo** keep the setup of the page that is open.
 
 The page has five groups that open and fold:
 
@@ -322,8 +326,16 @@ Set the stock of the new setup again, or let it take what the setup before
 it leaves behind. A copy of a copy is compared with the first stock it came
 from. A stock that you set yourself is not compared.
 
-In the **Stock** group of any setup after the first, the stock source can
-instead be what the setup before it leaves behind. Verification, rest
+In the **Stock** group of any setup after the first, **Stock** can instead be
+**As Setup1 leaves it**. The group then shows the size of what is left, and
+**State** says whether it is up to date with that setup. When a cut before it
+changed, it says **Out of date**, with **Regenerate** beside it, and Issues has a
+row with the same button. The fields of the setup's own block are under
+**Advanced**, at **Uncut block**: no operation of the setup cuts that block.
+
+A work zero that you set on a corner of the stock that is left stays where it is
+when the earlier cuts change. Issues then says how far that corner moved, so that
+you can check the zero. Verification, rest
 machining and the fixture checks of that setup then see the material the
 earlier setup left, not the raw stock. CamCraft refuses that choice by
 name when it cannot verify the carry, for example between setups on

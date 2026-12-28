@@ -280,3 +280,47 @@ fn a_linked_setup_s_anchored_origin_follows_the_re_fitted_stock_of_a_turn() {
     let undone = origin(&world);
     assert!(near(undone, before), "one undo returns the origin: {undone:?} vs {before:?}");
 }
+
+/// The zero of a setup that takes the stock over keeps which corner it was set on. When an
+/// earlier change moves that corner, there is one line; the zero stays. Undo, redo, a
+/// saved file and a turn of the axes keep the corner; a typed place ends it.
+#[test]
+fn a_zero_on_a_carried_corner_is_checked_when_that_corner_moves() {
+    use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
+    use camcraft_app::{stock_corner, wcs_left_point};
+    let world = new_world();
+    let mut h = History::default();
+    let at = Location { pos: Point3::new(50.0, 30.0, 0.0), ..Location::default() };
+    let block = |dz| StockShape::Box { dx: 100.0, dy: 60.0, dz };
+    h.execute(&world, SetStock::new(&world, block(20.0), at).expect("stock 20"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    let carry = camcraft_app::setup_stock::StockSource::FromPrevious;
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", carry).expect("from previous"));
+    h.execute(&world, SetWcsOrigin::on_stock_point(&world, Some("Setup2"), [0, 0, 2], IDENTITY_Q).expect("top corner"));
+    let line = |w: &World| wcs_left_point::moved(w, "Setup2", &stock_corner::read(w, Some("Setup2")));
+    let zero = |w: &World| model::transform_of(w, &camcraft_app::setup::wcs_entity(w, Some("Setup2")).expect("a zero")).expect("placed").pos;
+    let was = zero(&world);
+    assert_eq!(line(&world), None, "it is on its corner");
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("Setup1"));
+    // Higher: the zero is inside the material now, so no other line says it.
+    h.execute(&world, SetStock::new(&world, block(21.5), at).expect("stock 21.5"));
+    let said = line(&world).expect("the corner went up");
+    assert!(said.contains("Setup2: check the work zero") && said.contains("1.50 mm higher now"), "{said}");
+    assert_eq!(stock_corner::off_line(&world, "Setup2", &stock_corner::read(&world, Some("Setup2"))), None);
+    assert_eq!(zero(&world), was, "the zero stays");
+    let text = project::save_text(&world).expect("saved");
+    let opened = new_world();
+    project::open(&opened, &text).expect("opened");
+    assert_eq!(line(&opened).as_deref(), Some(said.as_str()), "a saved project keeps it");
+    h.undo(&world);
+    assert_eq!(line(&world), None);
+    h.redo(&world);
+    assert_eq!(line(&world), Some(said));
+    // Set on the corner again: checked. A typed place has no corner.
+    h.execute(&world, SetWcsOrigin::on_stock_point(&world, Some("Setup2"), [0, 0, 2], IDENTITY_Q).expect("again"));
+    assert_eq!(line(&world), None);
+    h.execute(&world, SetWcsOrigin::for_setup(&world, Some("Setup2"), Location { pos: Point3::new(1.0, 2.0, 3.0), ..Location::default() }).expect("typed"));
+    h.execute(&world, SetStock::new(&world, block(25.0), at).expect("stock 25"));
+    assert_eq!(line(&world), None, "a typed zero is the user's");
+}

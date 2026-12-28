@@ -61,7 +61,8 @@ fn selection() -> Value {
                 "items": { "type": "string" },
                 "description": "The names of the selected entities.",
             },
-            "active_setup": name_or_null("The name of the active setup."),
+            "active_setup": name_or_null("The name of the active setup: a call that names no setup works on it."),
+            "shown_setup": name_or_null("The setup that the window shows the user. It differs from active_setup when the user looked at another setup after your activate_setup."),
             "selected_operation": name_or_null("The name of the selected operation."),
             "pick_mode": {
                 "type": ["string", "null"],
@@ -74,7 +75,7 @@ fn selection() -> Value {
                 "description": "The active geometry picks of a live session.",
             },
         },
-        "required": ["selected_entities", "active_setup", "selected_operation", "pick_mode", "geometry_picks"],
+        "required": ["selected_entities", "active_setup", "shown_setup", "selected_operation", "pick_mode", "geometry_picks"],
         "additionalProperties": false,
     })
 }

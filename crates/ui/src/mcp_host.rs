@@ -104,6 +104,10 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
         // #3608: an agent's save over the window's file meets the window's stamp.
         doc_stamp: state.save_guard.stamp.clone(),
     };
+    // The agent works on the setup that it made active, also when the user looked at
+    // another one since (`state_active_setup`).
+    let window = state.agent_works(track_ai_turn);
+    let asked = called_tool(request.line()).is_some_and(|(_, name)| name == "activate_setup");
     // #7031: a generate call of the CLI or an agent runs on the worker and
     // is answered when it ends; the AI chat's turn stays synchronous.
     let request = if track_ai_turn {
@@ -111,7 +115,10 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
     } else {
         match crate::mcp_generate::take(state, request, &options) {
             Some(request) => request,
-            None => return,
+            None => {
+                let _ = state.agent_left(track_ai_turn, window, asked);
+                return;
+            }
         }
     };
     // #8281: an agent's call (an in-window chat, an MCP client, the CLI's
@@ -124,6 +131,7 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
         request.line(),
         &options,
     );
+    let elsewhere = state.agent_left(track_ai_turn, window, asked);
     if track_ai_turn {
         state.ai_chat.note_mcp_execution(&before_entries, &state.history);
     }
@@ -134,7 +142,10 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
         state.doc_version += 1;
     }
     if let Some(tool) = &answer.tool {
-        *state.status = format!("agent: {tool}");
+        *state.status = match elsewhere {
+            Some(setup) => format!("agent: {tool} in {setup}"),
+            None => format!("agent: {tool}"),
+        };
     }
     state.tell_moved_origins(&watch);
     if before_groups != camcraft_app::model_group::groups(&state.world) {

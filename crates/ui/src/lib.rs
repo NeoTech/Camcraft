@@ -85,6 +85,7 @@ pub mod operation_state;
 pub mod issues_view;
 pub mod op_draft;
 pub mod op_groups;
+mod carried_stock;
 pub mod setup_groups;
 pub mod file_dialog;
 pub mod file_pick;

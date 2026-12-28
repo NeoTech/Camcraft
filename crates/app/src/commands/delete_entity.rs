@@ -59,6 +59,7 @@ pub struct DeleteEntity {
     wcs_flip: [bool; 3],
     /// #8281: and its stock anchor.
     wcs_anchor: Option<crate::wcs_stock_anchor::WcsStockAnchor>,
+    wcs_left: Option<crate::wcs_left_point::WcsLeftPoint>,
     /// A deleted tool's records (number, body, cutter, component stack):
     /// the one list `DeleteTool` keeps too (#4201 review).
     tool: Option<ToolRecords>,
@@ -137,6 +138,7 @@ impl DeleteEntity {
             wcs: model::is_wcs(world, &entity),
             wcs_flip: crate::setup_wcs_flip::of_entity(world, &entity),
             wcs_anchor: crate::wcs_stock_anchor::of_entity(world, &entity),
+            wcs_left: crate::wcs_left_point::of_entity(world, &entity),
             tool: ToolRecords::for_delete(world, &entity, name)?,
             operation: model::operation_of(world, &entity),
             operation_meta: crate::program_entry::is_sequenced(world, &entity)
@@ -217,6 +219,7 @@ impl Command for DeleteEntity {
             entity.entity_view(world).add(Wcs);
             crate::setup_wcs_flip::set(world, &entity, self.wcs_flip);
             crate::wcs_stock_anchor::set(world, &entity, self.wcs_anchor.as_ref());
+            crate::wcs_left_point::set(world, &entity, self.wcs_left);
         }
         if let Some(sketch) = &self.sketch {
             entity.entity_view(world).set(sketch.clone());

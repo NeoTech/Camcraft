@@ -83,7 +83,7 @@ fn stack(shown: Option<toast::Shown>, rects: &mut Vec<Rect>, free: &mut Rect) {
 
 /// A refused post: never timed, never closed here.
 fn refusal(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
-    let doc_version = state.doc_version;
+    let doc_version = state.document_version();
     let refusal = state.post_refusal.as_mut()?;
     let text = refusal.toast_text(doc_version);
     let shown = toast::show(ui, free, Place::Corner, text.clone(), Lead::Dot(true), &[(DETAILS, Action::Primary)], Extras::default());

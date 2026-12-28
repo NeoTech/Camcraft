@@ -10,6 +10,8 @@ use crate::egui_app::op_page::groups::Check;
 use crate::egui_app::setup_home::checklist;
 use crate::state::SetupPage;
 
+#[path = "setup_page_active.rs"]
+mod setup_active;
 #[path = "setup_page_doors.rs"]
 mod doors;
 #[path = "setup_page_look.rs"]

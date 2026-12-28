@@ -238,6 +238,7 @@ pub fn collect(world: &World) -> ProjectFile {
                     .filter(|f| f.iter().any(|v| *v))
                     .map(|[x, y, z]| super::WcsFlipDto { x, y, z }),
                 stock_anchor: super::wcs_stock_anchor_dto::collect(world, &entity, kind),
+                stock_left_point: super::wcs_stock_anchor_dto::left_point(world, &entity, kind),
             }
         })
         .collect();

@@ -1139,6 +1139,7 @@ pub fn register_schema(world: &World) {
     world.component::<Sketch>();
     world.component::<WcsFlip>();
     world.component::<WcsStockAnchor>();
+    world.component::<crate::wcs_left_point::WcsLeftPoint>();
     world.component::<ToolDef>();
     world.component::<ToolPickerRevisions>();
     world.component::<FirstTraverseCache>();

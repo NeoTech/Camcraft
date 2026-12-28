@@ -544,6 +544,7 @@ fn get_selection_reads_live_ui_selection_context_and_prompt_json_treats_it_read_
             active_operation: Some("Face1".to_owned()),
             // #6894: a name the document no longer has is dropped, not echoed.
             selected_entities: vec!["Face1".to_owned(), "Gone".to_owned()],
+            shown_setup: None,
         }),
         read_only: false,
         doc_stamp: None,
