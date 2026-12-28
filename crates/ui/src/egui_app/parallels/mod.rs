@@ -72,7 +72,9 @@ type Doc = (u64, u64, Option<u64>, Option<String>);
 
 /// The vises of the setup that was drawn last.
 #[derive(Default)]
-pub(crate) struct Rooms(Option<(Doc, Vec<(String, Arc<Shown>)>)>);
+pub(crate) struct Rooms(Option<(Doc, Vec<OfVise>)>);
+
+type OfVise = (String, Arc<Shown>);
 
 /// What vise `name` in `setup` takes now.
 fn shown(state: &mut State, name: &str, setup: Option<&str>) -> Arc<Shown> {

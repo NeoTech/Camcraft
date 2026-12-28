@@ -225,7 +225,7 @@ fn lay_bars(env: &mut Env, setup: Option<String>, vise: &str, params: &Accessory
     let size = ParallelSize { height, thickness, length: Some(length) };
     let cmd = RaiseInVise::on(env.session.world(), setup.as_deref(), vise, Under::Pair(size)).map_err(cmd_err)?;
     let gives = cmd.above();
-    if let Some((asked, gives)) = above.zip(gives).filter(|(a, g)| !((a - g).abs() <= 1e-6)) {
+    if let Some((asked, gives)) = above.zip(gives).filter(|(a, g)| (a - g).abs() > 1e-6) {
         return Err(format!("a height of {height} mm and above {asked} mm disagree: these bars give {gives:.3} mm over the jaws"));
     }
     let (name, moved) = (cmd.pair().map(str::to_owned), cmd.moved().to_vec());
