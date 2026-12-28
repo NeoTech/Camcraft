@@ -41,8 +41,8 @@ fn job() -> H {
 /// A click on the Browser row of an operation or a pause.
 fn look(h: &mut H, name: &str) {
     let at = row(h, name);
-    // The two pauses have the same words: the second one stands under Setup2.
-    let nth = usize::from(name != "Contour1" && name != "Contour1 Copy" && h.state().state.setup_of(name).as_deref() == Some("Setup2"));
+    // Two pauses can have the same words: the last one stands under Setup2.
+    let nth = if name.starts_with("Contour1") { 0 } else { h.query_all_by_label(&at).count().saturating_sub(1) };
     click(h, &at, nth);
 }
 

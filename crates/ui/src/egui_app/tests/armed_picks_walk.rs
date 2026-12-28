@@ -370,6 +370,7 @@ fn measure_goes_along_and_an_ended_pick_leaves_no_highlight() {
 fn three_points_of_an_inactive_setup_start_after_its_activate_button() {
     let mut h = job();
     open(&mut h, UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
+    st(&mut h).agent_activates("Setup1");
     let s = st(&mut h);
     s.hidden_paths.push("Contour1".into());
     s.pending.push_back(CommandKind::FrameAll);

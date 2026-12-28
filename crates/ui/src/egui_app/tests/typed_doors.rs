@@ -250,16 +250,17 @@ fn a_refused_edit_keeps_the_page_and_the_setup() {
 }
 
 /// A command from outside that no list names: another setup becomes active
-/// while a number is typed. The page and its field stay the same, and the number
-/// is in the draft.
+/// while a number is typed. The page of the operation is left, and its number is applied.
 #[test]
-fn a_setup_activated_from_outside_leaves_the_number_on_its_page() {
+fn a_setup_activated_from_outside_applies_the_number_of_the_page() {
     let mut h = two_setups();
     h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
     h.run_steps(6);
     assert_eq!(active(&h).as_deref(), Some("Setup2"));
-    assert_eq!(page(&h), UiTarget::Operation("P1".into()));
-    assert_eq!(pocket_stepover(&h.state().state.op_ui.params), 0.7, "{}", status(&h));
+    assert_eq!(page(&h), UiTarget::SetupNode("Setup2".into(), crate::state::SetupPage::Settings));
+    let w = &h.state().state.world;
+    let op = model::find_by_name(w, "P1").and_then(|e| model::operation_of(w, &e)).expect("P1");
+    assert_eq!(pocket_stepover(&op.params), 0.7, "{}", status(&h));
 }
 
 /// The setup changes with no command of the queue (an undo in the core, a

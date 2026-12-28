@@ -202,7 +202,7 @@ fn a_program_gouge_issue_opens_the_operation_in_another_setup() {
         .unwrap_or_else(|| panic!("program gouge issue: {:?}; {rows:?}", camcraft_app::posting::sim_clause(&st.world)));
     assert_eq!(row.fix, Fix::Open("Contour1".into()), "{row:?}");
     assert!(row.cause.contains(attribution), "{row:?}");
-    assert_eq!(camcraft_app::setup::active(&st.world).as_deref(), Some("Second"));
+    assert_eq!(camcraft_app::setup::active(&st.world).as_deref(), Some("First"), "the setup of the operation, with it");
     assert_eq!(st.pane_target(), UiTarget::Operation("Contour2".into()));
     // Its path is current, so its own word says nothing of it: the band has
     // the link and the row has the mark (flow v2, 10.2).
