@@ -72,6 +72,12 @@ impl State {
     /// Make `name` the active setup as view state (`None`: the first one). An unknown
     /// name is refused, as the command refuses it.
     pub(crate) fn follow_setup(&mut self, name: Option<String>) {
+        // The page of an operation of another setup is left with this: its edits go in
+        // first. When the document refuses them, the page and the setup stay.
+        let left = self.open_operation().is_some_and(|n| self.setup_of(n) != name);
+        if left && !self.flush_open_page("the setup stays") {
+            return;
+        }
         let before = machine::kind_of(&self.world);
         if self.look_at_setup(name.as_deref()) {
             *self.status = active_line(&self.world, before);
