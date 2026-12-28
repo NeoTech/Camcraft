@@ -136,40 +136,43 @@ fn the_ribbon_marks_what_delete_acts_on() {
     assert!(there(&h, "Contour1") && !there(&h, &stock), "{}", *h.state().state.status);
 }
 
-/// A click on an entry or an operation of another setup is a look: the active setup and
-/// the undo steps stay as they are. The entry has the page of its setup.
+/// A click on an entry or an operation of another setup makes that setup active, and the
+/// undo steps stay as they are. The entry has the page of its setup.
 #[test]
-fn a_click_on_a_program_row_of_another_setup_activates_nothing() {
+fn a_click_on_a_program_row_of_another_setup_is_no_undo_step() {
     let mut h = window();
     st(&mut h).run(CommandKind::ActivateSetup(Some("Setup2".into())));
     let name = pause(&h);
     h.run_steps(3);
     let steps = h.state().state.history.done_len();
     for (name, page) in [(name.as_str(), UiTarget::SetupNode("Setup1".into(), SetupPage::Settings)), ("Contour1", UiTarget::Operation("Contour1".into()))] {
+        crate::egui_app::browser_pane::focus(st(&mut h), "Setup2");
+        h.run_steps(3);
+        assert_eq!(active(&h).as_deref(), Some("Setup2"), "the input state");
         let at = row(&h, name);
         click(&mut h, &at, 0);
-        assert_eq!(active(&h).as_deref(), Some("Setup2"), "{name}");
+        assert_eq!(active(&h).as_deref(), Some("Setup1"), "{name}");
         assert_eq!(h.state().state.history.done_len(), steps, "{name}");
         assert_eq!(h.state().state.pane_target(), page, "{name}");
         assert_eq!(marked(&h).len(), 1, "{name}: {:?}", marked(&h));
     }
 }
 
-/// The key, the menu of an operation and Duplicate put the copy in the setup that it came
-/// from, whatever row is marked. Only the menu of a setup pastes into that setup.
+/// The key puts the copy in the setup of the marked row. The menu of an operation and
+/// Duplicate put it in the setup of that operation, whatever row is marked.
 #[test]
-fn a_copy_goes_into_the_setup_that_it_came_from() {
+fn a_copy_goes_into_the_setup_of_the_marked_row() {
     let of = |h: &H, name: &str| {
         let w = &h.state().state.world;
         model::find_by_name(w, name).and_then(|e| camcraft_app::program_entry::effective_setup(w, &e))
     };
-    for (label, nth) in [("Browser: Setup2", 0), ("Browser: Work zero", 1), ("Browser: Fixtures", 1), ("Browser: Stock", 0)] {
+    for (label, nth, to) in [("Browser: Setup2", 0, "Setup2"), ("Browser: Work zero", 1, "Setup2"), ("Browser: Fixtures", 1, "Setup2"), ("Browser: Stock", 0, "Setup1")] {
         let mut h = window();
         st(&mut h).copy_operation("Contour1");
         click(&mut h, label, nth);
         crate::actions::paste_operation(st(&mut h));
         h.run_steps(3);
-        assert_eq!(of(&h, "Contour1 Copy").as_deref(), Some("Setup1"), "{label} {nth}: {}", *h.state().state.status);
+        assert_eq!(of(&h, "Contour1 Copy").as_deref(), Some(to), "{label} {nth}: {}", *h.state().state.status);
         assert_eq!(marked(&h), ["Contour1 Copy"], "{label}: its page and its row");
         for (name, item) in [("Contour1 Copy 2", "Duplicate"), ("Contour1 Copy 3", "Paste operation")] {
             click(&mut h, label, nth);
@@ -321,7 +324,8 @@ fn a_fixture_whose_setup_is_gone_stands_under_models() {
 }
 
 /// With more setups the page says whether it is of the active one. A click on the name of
-/// a setup is a look: its page has no field until the user activates it.
+/// a setup makes it active. When an agent makes another one active, the page of this one
+/// has no field until the user activates it.
 #[test]
 fn the_page_says_which_setup_is_active() {
     let mut h = window();
@@ -329,7 +333,10 @@ fn the_page_says_which_setup_is_active() {
     click(&mut h, "Browser: Setup1", 0);
     assert!(h.query_by_label("Active setup").is_some());
     click(&mut h, "Browser: Setup2", 0);
-    assert_eq!((active(&h).as_deref(), h.state().state.history.done_len()), (Some("Setup1"), steps), "a look");
+    assert_eq!((active(&h).as_deref(), h.state().state.history.done_len()), (Some("Setup2"), steps), "a look");
+    assert!(h.query_by_label("Active setup").is_some());
+    st(&mut h).agent_activates("Setup1");
+    h.run_steps(4);
     assert!(h.query_by_label("Active setup").is_none() && h.query_by_label("Activate Setup2").is_some(), "it is of Setup2, and draws no field");
     click(&mut h, "Activate Setup2", 0);
     assert_eq!(active(&h).as_deref(), Some("Setup2"));

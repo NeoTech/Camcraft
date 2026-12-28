@@ -171,6 +171,13 @@ impl State {
         now.filter(|n| setup::active(&self.world).as_ref() != Some(n))
     }
 
+    /// Tests: an agent makes `name` active, with its undo step and past the queue.
+    #[cfg(test)]
+    pub(crate) fn agent_activates(&mut self, name: &str) {
+        self.history.execute(&self.world, ActivateSetup::new(&self.world, Some(name)).expect("a setup"));
+        self.doc_version += 1;
+    }
+
     /// The chat gets the setup that the window shows with each turn.
     pub(crate) fn chat_turn_starts(&mut self) {
         self.looks.chat = None;
