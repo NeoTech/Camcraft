@@ -43,17 +43,19 @@ fn document() -> (State, Vec<String>) {
     run(&mut state, CommandKind::SetStock { shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, pos: [0.0; 3], yaw_deg: 0.0 });
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).expect("catalog tool").1;
     run(&mut state, CommandKind::AddTool { name: TOOL.into(), tool });
+    for op in ["Face1", "Face2", "Face3", "Face4"] {
+        let params = operation::seed_params(OpType::Face.ordinal());
+        run(&mut state, CommandKind::CreateOperation { name: op.into(), tool: TOOL.into(), src: SrcRef::Stock, params });
+        assert!(has(&state, op), "{}", *state.status);
+    }
     for _ in 0..2 {
         run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     }
     let names = setup::names(&state.world);
     assert_eq!(names.len(), 2, "{names:?}");
-    for (op, at) in [("Face1", 0), ("Face2", 0), ("Face3", 0), ("Face4", 1)] {
-        let params = operation::seed_params(OpType::Face.ordinal());
-        run(&mut state, CommandKind::CreateOperation { name: op.into(), tool: TOOL.into(), src: SrcRef::Stock, params });
-        assert!(has(&state, op), "{}", *state.status);
-        run(&mut state, CommandKind::SetOperationSetup { name: op.into(), setup: Some(names[at].clone()) });
-    }
+    run(&mut state, CommandKind::SetOperationSetup { name: "Face4".into(), setup: Some(names[1].clone()) });
+    let face4 = model::find_by_name(&state.world, "Face4").expect("Face4");
+    assert_eq!(camcraft_app::program_entry::declared_setup(&state.world, &face4), Some(names[1].clone()), "{}", *state.status);
     (state, names)
 }
 
