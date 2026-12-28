@@ -35,8 +35,8 @@ pub(in crate::egui_app) fn post_section(ui: &mut Ui, state: &mut State) {
         change = super::super::fields::named(r, CHANGE).clicked();
     });
     if change {
-        state.post_pane.page = super::super::machines_window::Page::Library;
-        super::super::post_process_window::library::show(state);
+        let name = state.post_window.clone().unwrap_or_default();
+        state.open_post_library(&name);
     }
     if let Some(why) = &scan.problem {
         status_line(ui, &super::super::post_pick::folder_problem(why), StatusTone::Error);

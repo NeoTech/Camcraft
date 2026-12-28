@@ -44,6 +44,18 @@ impl State {
         self.post_window = Some(name.to_owned());
     }
 
+    /// Open the Library page for setup `name`, with the cursor in the search
+    /// box ("Change..." of the setup's post).
+    pub(crate) fn open_post_library(&mut self, name: &str) {
+        self.post_window = Some(name.to_owned());
+        self.post_pane.page = Page::Library;
+        // The library opens on the post in use, not on an older pick or search.
+        self.post_pane.selected = None;
+        self.post_pane.browse.show_all();
+        library::show(self);
+        self.post_pane.browse.focus = true;
+    }
+
     /// The door of `actions::target`: a setup's Post node opens the window
     /// for that setup (and nothing else changes). `false` for each other target.
     pub(crate) fn post_node_opens_window(&mut self, t: &UiTarget) -> bool {
@@ -76,6 +88,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             if on_library {
                 super::kit_window::primary_hint(ui, || gate.hint());
                 actions::item_actions(ui, s, HOST);
+                super::library_view::item_menu::reason(ui, gate.why.as_deref());
             }
         },
     );
