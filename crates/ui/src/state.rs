@@ -2554,6 +2554,8 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
+                        // Its page goes on over the stock of the setup that it is in now.
+                        self.seat_page();
                         *self.status = format!(
                             "moved {name} to {}",
                             setup.as_deref().map_or_else(

@@ -113,6 +113,14 @@ impl State {
         }
     }
 
+    /// The operation of the open page is in another setup now: that one is the active one.
+    pub(crate) fn seat_page(&mut self) {
+        let page = self.pane_target();
+        if matches!(page, UiTarget::Operation(_)) && let Some(of) = self.setup_of_page(&page) {
+            self.look_at_setup(Some(&of));
+        }
+    }
+
     /// Before an undo or a redo.
     pub(crate) fn setup_stands(&self) -> Stood {
         Stood(setup::active(&self.world), setup::names(&self.world))
