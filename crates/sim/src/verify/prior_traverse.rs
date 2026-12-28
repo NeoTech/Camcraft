@@ -158,6 +158,19 @@ pub fn acquit_traverses_by_prior(
     });
 }
 
+/// The part test of [`acquit_traverses_by_prior`] as a height: the highest
+/// vertex of each `part` facet whose plan comes within `tool_r` plus the
+/// model `excess` of the plan segment `a`-`b`, lifted by that excess. A
+/// lateral rapid under it (less `z_tol`) keeps its conviction. A long facet
+/// that only touches the capsule gives its far, high vertex, so a planner
+/// that lowers a hop rides over this bound, not over the part's true
+/// surface (#8922). `None`: no facet comes that near.
+#[must_use]
+pub fn part_capsule_top(part: &[Triangle], ab: (Point2, Point2), tool_r: f64, excess: f64) -> Option<f64> {
+    let e = excess.max(0.0);
+    top_within(&[part], ab, tool_r + e).map(|top| top + e)
+}
+
 /// Whether every wide band rides over the part under its own capsule, the
 /// tip at `tip`: each facet is read at its highest point over the strip
 /// that the band sweeps, so a slope that only starts under the holder is

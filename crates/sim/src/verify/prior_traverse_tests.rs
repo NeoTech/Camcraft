@@ -359,3 +359,22 @@ fn the_capsule_top_reads_one_standing_column_anywhere_on_the_segment() {
     assert_eq!(prior_capsule_top(&Columns::of_grid(&air), off, 1.0), Some(f64::NEG_INFINITY));
     assert_eq!(prior_capsule_top(&Columns::of_grid(&air), (a, Point2::new(f64::NAN, 0.0)), 1.0), None);
 }
+
+/// #8922: [`part_capsule_top`] is the part test of the re-read as a height.
+/// A rapid that is lower by more than the tolerance stands, and one at the
+/// bound is acquitted, with and without a model excess. The facet's high
+/// vertex is 60 mm off the trace, which passes 2 mm beside its near edge.
+#[test]
+fn the_part_capsule_top_is_the_height_where_the_re_read_acquits() {
+    let part = [Triangle::new(Point3::new(-10.0, 2.0, 1.0), Point3::new(10.0, 2.0, 1.0), Point3::new(0.0, 60.0, 9.0))];
+    let ab = (Point2::new(-15.0, 0.0), Point2::new(15.0, 0.0));
+    let dex = faced(0.5, 100.0);
+    for (tool_r, excess, top) in [(3.0, 0.0, 9.0), (3.0, 0.25, 9.25), (1.9, 0.25, 9.25)] {
+        assert_eq!(part_capsule_top(&part, ab, tool_r, excess), Some(top));
+        let cx = Traverse { tool_r, excess, under_plane: true, ..cx(&part, 40.0) };
+        assert!(judged(&traverse(-15.0, 15.0, top), &dex, &cx).is_empty(), "at the bound");
+        assert_eq!(judged(&traverse(-15.0, 15.0, top - 0.01), &dex, &cx).len(), 1, "under the bound");
+    }
+    assert_eq!(part_capsule_top(&part, ab, 1.9, 0.0), None, "out of reach");
+    assert_eq!(part_capsule_top(&[], ab, 3.0, 0.0), None);
+}
