@@ -19,19 +19,24 @@ use camcraft_app::operation::{WireContourOp, WireSide};
 pub(crate) const TAB_COUNT: &str = "Tab count";
 pub(crate) const TAB_WIDTH: &str = "Tab width";
 
-/// The line under a field: that the rule gives its value, or what the rule
-/// gives, with a button that takes it. True when the user asks for it.
-fn rule_line(ui: &mut Ui, stated: bool, same: bool, gives: &str, button: &str) -> bool {
-    if stated && same {
-        note(ui, format!("= from the rule: {gives}"));
-        return false;
+/// The field menu's way back to the rule's value.
+pub(crate) const BACK: &str = "Back to automatic";
+
+/// The menu of a field that the user typed into: "Back to automatic". True
+/// when it was chosen. A field that the rule fills has no such entry.
+fn back_to_rule(r: &egui::Response, typed: bool) -> bool {
+    let items = [solidcraft_ui_kit::Item::action(BACK, BACK, "").on_if(typed)];
+    typed && solidcraft_ui_kit::Menu::context_items(r, &items).is_some()
+}
+
+/// The line under a field: where its value comes from. A value of the rule
+/// says so and what the rule is; a typed one says what the rule gives.
+fn rule_line(ui: &mut Ui, from_rule: bool, rule: &str, gives: &str) {
+    if from_rule {
+        note(ui, format!("= from the rule \u{b7} {rule}"));
+    } else {
+        note(ui, format!("typed \u{b7} the rule gives {gives}"));
     }
-    let lead = if stated { "the rule gives" } else { "not stated - the rule gives" };
-    ui.horizontal_wrapped(|ui| {
-        note(ui, format!("{lead} {gives}"));
-        small_button(ui, button).clicked()
-    })
-    .inner
 }
 
 /// Places for `want` tabs: the stated ones, then automatic places at equal
@@ -75,30 +80,35 @@ fn tab_fields(ui: &mut Ui, world: &World, p: &mut WireContourOp, cx: &Cx<'_>) {
     let rule_count = u32::try_from(placed.max(1)).unwrap_or(u32::MAX);
     let was = t.count.unwrap_or(rule_count);
     let mut count = was;
-    prop_row(ui, TAB_COUNT, |ui| drag_row(ui, &mut count, 1..=1024, super::super::fields::numeric::Field::new(1.0)));
-    let gives = if placed == 0 { "1 tab".to_owned() } else { format!("{rule_count}, one for each place") };
+    // The field stands filled with the rule's count. A number is written only
+    // when the user types one or takes the rule's: a cut without one keeps none.
+    let r = prop_row(ui, TAB_COUNT, |ui| drag_row(ui, &mut count, 1..=1024, super::super::fields::numeric::Field::new(1.0)));
+    let gives = if placed == 0 { "one tab".to_owned() } else { format!("{rule_count}, one for each place") };
     let mut typed = count != was;
-    if rule_line(ui, t.count.is_some(), count == rule_count, &gives, "Take the rule's count") {
-        (count, typed) = (rule_count, false);
-        t.count = Some(count);
-    }
     if typed {
         t.count = Some(count);
     }
+    if back_to_rule(&r, count != rule_count) {
+        (count, typed) = (rule_count, false);
+        t.count = Some(count);
+    }
+    rule_line(ui, count == rule_count, &gives, &gives);
     let was = t.width.unwrap_or(rule_width);
     let mut width = was;
-    prop_row(ui, TAB_WIDTH, |ui| num(ui, u, &mut width));
+    let r = prop_row(ui, TAB_WIDTH, |ui| num(ui, u, &mut width));
     if width.to_bits() != was.to_bits() {
         t.width = Some(width);
     }
-    let len = |v: f64| format!("{} {}", units::len(v, u, 3), u.suffix());
-    let gives = match thick {
-        Some(th) => format!("{} (a tenth of the thickness {}, 1 to 5 mm)", len(rule_width), len(th)),
-        None => format!("{} (the thickness is not known)", len(rule_width)),
-    };
-    if rule_line(ui, t.width.is_some(), (width - rule_width).abs() <= 1e-6, &gives, "Take the rule's width") {
+    let same = (width - rule_width).abs() <= 1e-6;
+    if back_to_rule(&r, !same) {
         t.width = Some(rule_width);
     }
+    let len = |v: f64| format!("{} {}", units::len(v, u, 3), u.suffix());
+    let rule = match thick {
+        Some(th) => format!("a tenth of the thickness {}, 1 to 5 mm", len(th)),
+        None => "the thickness is not known".to_owned(),
+    };
+    rule_line(ui, same, &rule, &len(rule_width));
     let mut remove = None;
     for (i, xy) in t.at.iter_mut().enumerate() {
         prop_row(ui, &format!("Tab {} X", i + 1), |ui| num(ui, u, &mut xy[0]));

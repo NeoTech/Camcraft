@@ -34,12 +34,26 @@ fn hold_with_tabs_starts_from_the_rule_and_a_typed_width_says_what_it_gives() {
     tabs_of(&mut h).width = Some(3.3);
     h.run_steps(3);
     assert_eq!(h.query_all_by_label_contains("= from the rule").count(), 1);
-    press(&mut h, "Take the rule's width");
+    assert!(h.query_by_label_contains("typed \u{b7} the rule gives").is_some(), "a typed number says what the rule gives");
+    back_to_automatic(&mut h, TAB_WIDTH);
     assert_eq!(draft(&h).tabs.as_ref().and_then(|t| t.width), ruled.width);
+    assert_eq!(h.query_all_by_label_contains("= from the rule").count(), 2);
+}
+
+/// "Back to automatic" is in the menu of a field that was typed into.
+fn back_to_automatic(h: &mut Harness<'static, State>, field: &str) {
+    use egui_kittest::kittest::NodeT;
+    let at = h.get_all_by_label(field).next().expect("the field").rect().center();
+    let at = egui::pos2(at.x + 200.0, at.y);
+    h.input_mut().events.push(egui::Event::PointerMoved(at));
+    h.input_mut().events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: true, modifiers: Default::default() });
+    h.input_mut().events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: false, modifiers: Default::default() });
+    h.run_steps(3);
+    press(h, super::tabs::BACK);
 }
 
 /// Opening the group writes nothing: a stored cut without a count or a width
-/// has none until the user takes the rule's.
+/// has none until the user types one.
 #[test]
 fn the_group_writes_no_number_by_itself() {
     let mut h = wire_page();
@@ -48,10 +62,7 @@ fn the_group_writes_no_number_by_itself() {
     open(&mut h, SEC_TABS);
     h.run_steps(5);
     assert_eq!(draft(&h).tabs, Some(WireTabs::default()));
-    press(&mut h, "Take the rule's count");
-    press(&mut h, "Take the rule's width");
-    let tabs = draft(&h).tabs.clone().expect("tabs");
-    assert!(tabs.count == Some(1) && tabs.width.is_some(), "{tabs:?}");
+    assert_eq!(h.query_all_by_label_contains("= from the rule").count(), 2, "the fields stand filled with the rule");
 }
 
 #[test]
