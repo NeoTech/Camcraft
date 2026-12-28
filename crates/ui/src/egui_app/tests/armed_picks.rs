@@ -19,10 +19,16 @@ use crate::state::{BoundaryPick, State};
 type H = Harness<'static, ShellUi>;
 type Way = (&'static str, fn(&mut H));
 
+#[path = "armed_picks_cost.rs"]
+mod cost;
+#[path = "armed_picks_light.rs"]
+mod light;
 #[path = "armed_picks_said.rs"]
 mod said;
 #[path = "armed_picks_walk.rs"]
 mod walk;
+#[path = "pick_navigation.rs"]
+mod navigation;
 
 fn st(h: &mut H) -> &mut State {
     &mut h.state_mut().state

@@ -25,6 +25,9 @@ use camcraft_app::operation::{
 use crate::state::{BoundaryPick, State};
 
 mod entries;
+mod next;
+pub(crate) use next::accepts;
+use next::{next_picks, next_protected};
 pub use entries::{Entry, EntryRef, Role, entries};
 
 /// Ephemeral view state of the group (never a command, never saved):
@@ -280,29 +283,12 @@ pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: Pi
         *state.status = "that boundary is the stock outline or the silhouette - it takes no picks".into();
         return;
     };
-    let (next, verb) = if mods.close {
-        let with: Vec<GeoSel> = if current.contains(&pick) { current } else { [current, vec![pick.clone()]].concat() };
-        match operation::extend_to_loop(&state.world, &with) {
-            Ok(c) => (c, "closed around its loop"),
-            Err(_) => (with, "added (no face loop runs through these edges, so it stays open)"),
+    let (next, verb) = match next_picks(state, current, &pick, mods) {
+        Ok(next) => next,
+        Err(why) => {
+            *state.status = why;
+            return;
         }
-    } else if mods.toggle {
-        // #5890: a face and the tangent band that holds it never sit together.
-        let face_pick = matches!(pick.feature, operation::FeatureSel::Face(_) | operation::FeatureSel::Patch(_));
-        if face_pick && !current.contains(&pick) {
-            match crate::pick_overlap::fold(&state.world, current, &pick) {
-                Ok(n) => (n, "added"),
-                Err(why) => {
-                    *state.status = format!("{} {why}", camcraft_app::pick::geo_label(&state.world, &pick));
-                    return;
-                }
-            }
-        } else {
-            let (n, removed) = operation::toggle_run(&state.world, &current, &pick);
-            (n, if removed { "removed" } else { "added" })
-        }
-    } else {
-        (vec![pick.clone()], "picked")
     };
     let pick_name = camcraft_app::pick::geo_label(&state.world, &pick);
     if next.is_empty() {
@@ -327,45 +313,13 @@ pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: Pi
 }
 
 fn take_do_not_touch_pick(state: &mut State, pick: GeoSel, mods: PickMods) {
-    if matches!(pick.feature, operation::FeatureSel::Vertex(_)) {
-        *state.status = format!("{} of '{}' is a point - 'Do not touch' accepts faces or edges", pick.feature, pick.entity);
-        return;
-    }
-    let src = model::find_by_name(&state.world, &state.op_ui.name)
-        .and_then(|e| model::operation_of(&state.world, &e))
-        .map(|op| op.src);
-    if let Some(why) = operation::avoid_overlap_issue(
-        &state.world,
-        std::slice::from_ref(&pick),
-        src.as_ref(),
-        &state.op_ui.area,
-    ) {
-        *state.status = why;
-        return;
-    }
-    let picks = &mut state.op_ui.area.do_not_touch.picks;
-    let verb = if let Some(pos) = picks.iter().position(|g| g == &pick) {
-        if mods.toggle {
-            picks.remove(pos);
-            "removed from"
-        } else {
-            *state.status = format!("{} of '{}' is already protected in Do not touch", pick.feature, pick.entity);
-            return;
+    *state.status = match next_protected(state, &pick, mods) {
+        Ok((picks, verb)) => {
+            state.op_ui.area.do_not_touch.picks = picks;
+            format!("{} of '{}' {verb} Do not touch - Apply commits it", pick.feature, pick.entity)
         }
-    } else {
-        // #5890: a face and the tangent band that holds it never sit together.
-        match crate::pick_overlap::fold(&state.world, picks.clone(), &pick) {
-            Ok(items) => {
-                *picks = items;
-                "added to"
-            }
-            Err(why) => {
-                *state.status = format!("{} of '{}' {why} in Do not touch", pick.feature, pick.entity);
-                return;
-            }
-        }
+        Err(why) => why,
     };
-    *state.status = format!("{} of '{}' {verb} Do not touch - Apply commits it", pick.feature, pick.entity);
 }
 
 /// Rebuild the machined-area preview when the draft or the document

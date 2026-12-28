@@ -6,6 +6,7 @@
 //! Provenance: our own UI over the hole list model; no vendor material or text.
 
 use super::super::fields::{Ui, Unit, list_row, small_button, units};
+use super::super::layout::pick_list;
 
 /// Draw one row per axial hole with a `"Remove N"` button; writes the 0-based
 /// index into `remove_hole` when clicked.
@@ -15,6 +16,12 @@ pub(super) fn axial_hole_rows(
     holes: &[camcraft_app::drilling::Hole],
     remove_hole: &mut Option<usize>,
 ) {
+    if pick_list::expanded(ui, "axial", holes.len(), "holes") {
+        pick_list::details(ui, "axial", holes.len(), |ui| rows(ui, u, holes, remove_hole));
+    }
+}
+
+fn rows(ui: &mut Ui, u: Unit, holes: &[camcraft_app::drilling::Hole], remove_hole: &mut Option<usize>) {
     for (i, h) in holes.iter().enumerate() {
         let floor = if h.through {
             "through".to_owned()

@@ -333,3 +333,6 @@ fn the_pick_holes_button_is_reached_by_keyboard_and_shows_on_the_geometry_tab_on
     crate::start_exit_pick::arm(st, crate::start_exit_pick::StartExitRole::Start);
     assert!(!st.op_ui.picks.holes, "the start pick retires the hole pick");
 }
+
+#[path = "pick_lists_tests.rs"]
+mod pick_lists;

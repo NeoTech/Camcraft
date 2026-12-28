@@ -30,6 +30,7 @@ mod tool_attachment;
 mod world_rev;
 
 pub use chain_memo::{chain_index_in, chain_walks, resolve_chain, resolve_chain_in};
+pub(crate) use chain_memo::remember_chain_index;
 pub use face_memo::face_ids;
 pub(crate) use facet_key::facet_key;
 pub use patch_memo::{patch_builds, patch_rings, patches};

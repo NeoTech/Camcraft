@@ -45,13 +45,20 @@ pub(in crate::egui_app) fn cached(
 }
 
 /// The Holes field head: the count of listed holes, with Detect holes beside
-/// it. Sets `detect` when the button is clicked (one recognize pass per click).
-pub(super) fn head(ui: &mut Ui, count: usize, detect: &mut bool) {
+/// it and Clear. Sets `detect` or `clear` when its button is clicked (one
+/// recognize pass per click).
+pub(super) fn head(ui: &mut Ui, count: usize, detect: &mut bool, clear: &mut bool) {
     field(ui, "Holes");
     ui.horizontal(|ui| {
-        list_row(ui, count_text(count));
+        // A long list has its count on the line that folds it.
+        if count <= super::super::layout::pick_list::INLINE {
+            list_row(ui, count_text(count));
+        }
         if button(ui, "Detect holes").clicked() {
             *detect = true;
+        }
+        if super::super::layout::pick_list::clear(ui, count, "Remove every hole from this list") {
+            *clear = true;
         }
     });
 }

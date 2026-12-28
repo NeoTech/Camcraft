@@ -16,6 +16,46 @@ use camcraft_app::pick::{self, PickKinds};
 
 use crate::state::{CommandKind, GeoPick, State};
 
+/// The pick list that a click leaves.
+pub(crate) struct ListEdit {
+    pub items: Vec<GeoSel>,
+    pub removed: bool,
+}
+
+/// The open operation's applied pick list (empty when it is not a
+/// feature selection).
+pub(crate) fn applied(state: &State, name: &str) -> Vec<GeoSel> {
+    model::find_by_name(&state.world, name)
+        .and_then(|e| model::operation_of(&state.world, &e))
+        .map_or(Vec::new(), |op| match op.src {
+            SrcRef::Selection(items) => items,
+            _ => Vec::new(),
+        })
+}
+
+/// The list with `pick` in it: after the applied picks, or alone.
+pub(crate) fn added(state: &State, name: &str, pick: &GeoSel, append: bool) -> Result<Vec<GeoSel>, &'static str> {
+    let base = if append { applied(state, name) } else { Vec::new() };
+    if base.contains(pick) {
+        return Err("is already selected");
+    }
+    crate::pick_overlap::fold(&state.world, base, pick)
+}
+
+/// What a click on `pick` does to the list: with `toggle` it goes in or
+/// out, else it stands alone. The click and the light under the mouse both
+/// ask here, so they cannot disagree.
+pub(crate) fn list_edit(state: &State, name: &str, pick: &GeoSel, toggle: bool) -> Result<ListEdit, &'static str> {
+    if toggle {
+        let mut items = applied(state, name);
+        if let Some(i) = crate::edge_pick::toggle_index(state, &items, pick) {
+            items.remove(i);
+            return Ok(ListEdit { items, removed: true });
+        }
+    }
+    added(state, name, pick, toggle).map(|items| ListEdit { items, removed: false })
+}
+
 /// Toggle one face or vertex pick in or out of the open operation's geometry
 /// selection (`mods.command` without double-click, #6099). Each change queues
 /// one undoable command.
@@ -31,22 +71,11 @@ pub(crate) fn toggle_feature_pick(state: &mut State, pick: GeoSel) {
         crate::boundary_draft::take_pick(state, target, pick, mods);
         return;
     }
-    let mut items = model::find_by_name(&state.world, &name)
-        .and_then(|e| model::operation_of(&state.world, &e))
-        .map_or(Vec::new(), |op| match op.src {
-            SrcRef::Selection(items) => items,
-            _ => Vec::new(),
-        });
-    if let Some(idx) = items.iter().position(|g| g.entity == pick.entity && g.feature == pick.feature) {
+    if let Ok(ListEdit { items, removed: true }) = list_edit(state, &name, &pick, true) {
         let what = pick::geo_label(&state.world, &pick);
-        items.remove(idx);
         *state.status = format!("{what} removed from {name}");
         if items.is_empty() {
-            state.pending.push_back(CommandKind::EditOperationLinks {
-                name,
-                tool: None,
-                src: Some(SrcRef::Stock),
-            });
+            state.pending.push_back(CommandKind::EditOperationLinks { name, tool: None, src: Some(SrcRef::Stock) });
         } else {
             state.pending.push_back(CommandKind::SetOperationGeometry { name, items });
         }

@@ -2,24 +2,29 @@
 //! Provenance: CamCraft mounted feature graph and source partition laws.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::{Arc, Weak, mpsc};
 
 use super::{ARCS, EDGES, MESHES, POINTS, Tree, Triangle, feature_tree, index, mesh_tree};
+use crate::geometry::feature::{self, Chain, ChainId};
 use crate::pick::{FeatureGraph, SourcePartition, feature_graph_in, graph_cache};
 
 struct Prepared {
     mesh: Tree,
     graph: Arc<FeatureGraph>,
     features: [Option<Tree>; 3],
+    /// What the check of an edge pick looks up.
+    chains: Arc<HashMap<ChainId, Chain>>,
 }
 
 impl Prepared {
     fn build(tris: &[Triangle], part: Option<&SourcePartition>, graph: Option<Arc<FeatureGraph>>) -> Self {
         let graph = graph.unwrap_or_else(|| Arc::new(feature_graph_in(tris, part)));
         let _ = graph.runs();
+        let chains = Arc::new(feature::chain_index_in(&graph.features, graph.sides.as_deref()));
         let sizes = [graph.points.len(), graph.arcs.len(), graph.edges.len()];
         let features = std::array::from_fn(|i| (sizes[i] > 64).then(|| feature_tree(&graph, sizes[i], i)));
-        Self { mesh: mesh_tree(tris), graph, features }
+        Self { mesh: mesh_tree(tris), graph, features, chains }
     }
 
     fn land(self, tris: &Arc<[Triangle]>, part: Option<&SourcePartition>) {
@@ -34,6 +39,7 @@ impl Prepared {
         if current.is_some_and(|g| !Arc::ptr_eq(&g, &self.graph)) {
             return;
         }
+        crate::model::remember_chain_index(&self.graph.features, self.graph.sides.as_ref(), &self.chains);
         for (tree, cache) in self.features.into_iter().zip([&POINTS, &ARCS, &EDGES]) {
             if let Some(tree) = tree {
                 cache.with(|entries| index(entries, &self.graph, || tree));

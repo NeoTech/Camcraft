@@ -136,6 +136,9 @@ pub(crate) struct PageState {
     pub held_calls: Vec<(camcraft_app::mcp::Request, bool)>,
     /// The page drew this frame, so Esc is its key.
     pub drawn: bool,
+    /// The page drew in the frame before: the view paints its line before the
+    /// page is drawn, so it reads the last frame.
+    pub drawn_last: bool,
     /// What takes the next Esc in place of the page, as the last frame saw it:
     /// "closes the open window first".
     pub esc_above: Option<&'static str>,
@@ -159,7 +162,7 @@ impl State {
     }
 
     /// The label of the operation `name`, as the Browser shows it.
-    fn op_label(&self, name: &str) -> String {
+    pub(crate) fn op_label(&self, name: &str) -> String {
         model::find_by_name(&self.world, name).map_or_else(|| name.to_owned(), |e| model::operation_label(&self.world, name, &e))
     }
 

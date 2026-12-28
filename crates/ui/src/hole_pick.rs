@@ -101,6 +101,32 @@ pub fn collecting(state: &State) -> bool {
         && state.pane_target() == UiTarget::Operation(state.op_ui.name.clone())
 }
 
+/// The open page shows its operation as it is stored: only then a pick in the
+/// view can edit its list.
+pub(crate) fn page_stored(state: &State) -> bool {
+    model::find_by_name(&state.world, &state.op_ui.name)
+        .and_then(|e| model::operation_of(&state.world, &e))
+        .is_some_and(|op| state.page_is_stored(&op))
+}
+
+/// The edit that a click on `found` makes, or why it makes none. The light
+/// under the mouse asks it too.
+pub(crate) fn prepare(state: &State, found: &FeaturePick) -> Result<operation::PickedHole, String> {
+    let name = state.op_ui.name.clone();
+    let Some(op) = model::find_by_name(&state.world, &name).and_then(|e| model::operation_of(&state.world, &e)) else {
+        return Err(format!("no operation named '{name}'"));
+    };
+    let label = op.params.kind().info().label;
+    if let Some(why) = operation::hole_pick_frame_problem(&state.world, op.setup.as_deref()) {
+        return Err(format!("{label}: {why}"));
+    }
+    if !state.page_is_stored(&op) {
+        return Err(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick holes"));
+    }
+    let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
+    operation::pick_hole(&state.world, &name, &op.params, op.setup.as_deref(), &op.src, pick)
+}
+
 /// One viewport hit: the hole under it goes in or out of the open
 /// operation's list (the page draft follows, and the edit lands as one
 /// command). A refusal names why and changes nothing.
@@ -109,26 +135,10 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         return;
     }
     let name = state.op_ui.name.clone();
-    let Some(op) = model::find_by_name(&state.world, &name).and_then(|e| model::operation_of(&state.world, &e)) else {
-        state.refuse_drop(format!("no operation named '{name}'"));
-        return;
-    };
-    let label = op.params.kind().info().label;
-    if let Some(why) = operation::hole_pick_frame_problem(&state.world, op.setup.as_deref()) {
-        state.refuse_drop(format!("{label}: {why}"));
-        return;
-    }
-    if !state.page_is_stored(&op) {
-        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick holes"));
-        return;
-    }
-    let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
-    let done = match operation::pick_hole(&state.world, &name, &op.params, op.setup.as_deref(), &op.src, pick) {
+    let label = state.op_ui.params.kind().info().label;
+    let done = match prepare(state, found) {
         Ok(done) => done,
-        Err(why) => {
-            state.refuse_drop(why);
-            return;
-        }
+        Err(why) => return state.refuse_drop(why),
     };
     let u = state.units();
     let h = done.hole;
@@ -207,5 +217,39 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
         }));
     } else {
         let _ = remove_from(&mut state.op_ui.params);
+    }
+}
+
+/// Drop every hole of the open Drill, Bore or Thread operation in one step
+/// (the Clear beside Detect holes). Like `remove_at`: a clean page commits it
+/// as one undo step, a page with edits that wait keeps it in the draft.
+pub(crate) fn clear_all(state: &mut State, name: &str) {
+    let wipe = |params: &mut OpParams| -> Option<usize> {
+        match params {
+            OpParams::Drill { holes, cross, .. } => {
+                let n = holes.len() + cross.len();
+                holes.clear();
+                cross.clear();
+                Some(n)
+            }
+            OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => {
+                let n = holes.len();
+                holes.clear();
+                Some(n)
+            }
+            _ => None,
+        }
+    };
+    let stored = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e));
+    let clean = stored.as_ref().is_some_and(|op| state.page_is_stored(op));
+    if clean && let Some(op) = stored {
+        let mut next = op.params.clone();
+        let Some(n) = wipe(&mut next) else { return };
+        let said = format!("{}: {n} holes removed - none in the list", op.params.kind().info().label);
+        state.op_ui.queued_params(next.clone());
+        state.pending.push_back(CommandKind::PickedHole(Picked { name: name.to_owned(), params: next, said, what: HOLE_LIST, new_source: None }));
+    } else {
+        let _ = wipe(&mut state.op_ui.params);
+        *state.status = "Holes cleared in the draft - Apply commits it".into();
     }
 }

@@ -15,7 +15,7 @@ use super::super::kit_window;
 /// Before the panes draw: end a field that a command waits for, and read what
 /// Esc is for in this frame.
 pub(in crate::egui_app) fn before(ctx: &Context, state: &mut State) -> Option<NextEsc> {
-    state.op_page.drawn = false;
+    state.op_page.drawn_last = std::mem::take(&mut state.op_page.drawn);
     let page = super::super::pages::page_id::of(state);
     if std::mem::take(&mut state.op_page.refusals_dropped) {
         refused::discard(ctx, &page);
@@ -104,6 +104,8 @@ pub(super) fn note(ui: &Ui, state: &mut State, pane: egui::Rect) {
         Some("closes the open window first")
     } else if crate::measure_pick::collecting(state) {
         Some("stops measuring")
+    } else if state.viewport_hot && state.nav_tool.is_some() && !state.op_page.typing && !state.page_pick_armed() {
+        Some("ends the view tool")
     } else {
         None
     };

@@ -15,6 +15,7 @@ use crate::shortcut_keys::{chord, command_key};
 use crate::state::{CommandKind, ErrorScope, GeoPick, State};
 
 use super::colorvision::text_inks;
+use super::layout::pick_list;
 use super::layout::{Look, Seg, group, kit_segments, list_row, list_row_truncated, list_row_wrapped, small_button, small_button_enabled};
 use super::theme::{Tokens, clamp};
 
@@ -90,22 +91,7 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         Seg::new(GeoPick::Vertex, "Vertices"),
     ];
     kit_segments(ui, "Click selects", &mut state.geo_pick, &opts, Look::Inline);
-    if state.geo_pick != GeoPick::Model
-        && small_button(ui, "Select all")
-            .on_hover_text(format!(
-                "select every visible {} - {}+click one to remove it",
-                match state.geo_pick {
-                    GeoPick::Face => "face",
-                    GeoPick::Edge => "edge",
-                    GeoPick::Vertex => "vertex",
-                    GeoPick::Model => "item",
-                },
-                command_key()
-            ))
-            .clicked()
-    {
-        crate::geo_pick_toggle::select_all(state);
-    }
+    selection_actions(ui, state, target);
     if state.geo_pick == GeoPick::Edge {
         // Multi-select was there but nobody could find it (user hand
         // test 2026-11-06): say it where the mode is chosen.
@@ -233,9 +219,56 @@ fn sketch_layer_picks(ui: &mut Ui, state: &mut State, target: &str, sketches: &[
 /// the viewport (the shared interact law), x removes it - the last one
 /// falls back to the stock source.
 fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts: bool) {
-    let chips: Vec<(String, bool, GeoSel)> =
-        state.geo_chips().into_iter().map(|c| (c.label, c.missing, c.sel)).collect();
-    for (i, (label, missing, sel)) in chips.into_iter().enumerate() {
+    let count = state.op_ui.geo.len();
+    let noun = |g: &GeoSel| match g.feature {
+        FeatureSel::Chain(_) => "edges",
+        FeatureSel::Face(_) | FeatureSel::Patch(_) => "faces",
+        FeatureSel::Vertex(_) => "vertices",
+        _ => "picks",
+    };
+    let kind = state.op_ui.geo.first().map_or("picks", noun);
+    let kind = if state.op_ui.geo.iter().all(|g| noun(g) == kind) { kind } else { "picks" };
+    if pick_list::expanded(ui, target, count, kind) {
+        let all = state.geo_chips();
+        pick_list::rows(ui, target, count, |ui, range| chip_rows(ui, state, target, pal, origin_acts, &all, range));
+    }
+}
+
+/// The Select all and Clear buttons stand together above the picks, so a
+/// long list never pushes Clear out of reach.
+fn selection_actions(ui: &mut Ui, state: &mut State, target: &str) {
+    let count = if state.op_ui.src_kind == 2 { state.op_ui.geo.len() } else { 0 };
+    let selecting = state.geo_pick != GeoPick::Model;
+    if !selecting && count == 0 {
+        return;
+    }
+    ui.horizontal(|ui| {
+        if selecting {
+            let item = match state.geo_pick {
+                GeoPick::Face => "face",
+                GeoPick::Edge => "edge",
+                GeoPick::Vertex => "vertex",
+                GeoPick::Model => "item",
+            };
+            let tip = format!("select every visible {item} - {}+click one to remove it", command_key());
+            if small_button(ui, "Select all").on_hover_text(tip).clicked() {
+                crate::geo_pick_toggle::select_all(state);
+            }
+        }
+        if pick_list::clear(ui, count, "drop every pick - the stock bounds the operation again") {
+            state.pending.push_back(CommandKind::EditOperationLinks { name: target.to_owned(), tool: None, src: Some(SrcRef::Stock) });
+        }
+    });
+}
+
+/// The rows of `range` in the whole list; an index is the index of the pick,
+/// also after a scroll.
+fn chip_rows(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts: bool, all: &[crate::state::GeoChip], range: std::ops::Range<usize>) {
+    let single_line = origin_acts || state.op_ui.geo.len() > pick_list::INLINE;
+    let start = range.start;
+    for (offset, chip) in all.iter().skip(range.start).take(range.len()).cloned().enumerate() {
+        let crate::state::GeoChip { label, missing, sel } = chip;
+        let i = start + offset;
         let vertex = match &sel.feature {
             FeatureSel::Vertex(id) if !missing && origin_acts => Some((sel.entity.clone(), *id)),
             _ => None,
@@ -286,7 +319,7 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
                 } else {
                     RichText::new(&label)
                 };
-                let resp = if origin_acts { list_row_truncated(ui, text) } else { list_row_wrapped(ui, text) };
+                let resp = if single_line { list_row_truncated(ui, text) } else { list_row_wrapped(ui, text) };
                 // #1507: the label, the remove button and the row's other
                 // buttons all light the pick: "which one am I removing?".
                 if resp.hovered() || x.hovered() {
@@ -324,12 +357,5 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
                 }
             }
         }
-    }
-    if small_button(ui, "Clear").on_hover_text("drop every pick - the stock bounds the operation again").clicked() {
-        state.pending.push_back(CommandKind::EditOperationLinks {
-            name: target.to_owned(),
-            tool: None,
-            src: Some(SrcRef::Stock),
-        });
     }
 }

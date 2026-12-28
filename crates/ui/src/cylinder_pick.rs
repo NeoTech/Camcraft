@@ -65,26 +65,36 @@ pub fn collecting(state: &State) -> bool {
     state.cylinder_pick.as_ref().is_some_and(|d| d.picking)
 }
 
+/// What a click may take: the light under the mouse and [`take`] both ask here.
+pub(crate) fn accepts(state: &State, pick: &GeoSel) -> Result<(), String> {
+    let Some(draft) = state.cylinder_pick.as_ref().filter(|d| d.picking) else { return Err(String::new()) };
+    let setup = &draft.setup;
+    let what = || camcraft_app::pick::geo_label(&state.world, pick);
+    match &pick.feature {
+        FeatureSel::Face(_) | FeatureSel::Patch(_) => Ok(()),
+        FeatureSel::Chain(_) => Err(format!(
+            "{setup}: {} is an edge - an edge cannot name a cylinder's axis; pick its curved wall \
+             (edges set an axis: Axes)",
+            what()
+        )),
+        FeatureSel::Vertex(_) => Err(format!("{setup}: {} is a point - pick the bore's or cylinder's curved wall", what())),
+        FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
+            Err(format!("{setup}: {} is a DXF sketch pick - pick a curved wall", what()))
+        }
+    }
+}
+
 /// One viewport pick into the draft: a face lands and replaces any
 /// earlier one; anything else is refused by name and changes nothing.
 pub fn take(state: &mut State, pick: GeoSel) {
+    let checked = accepts(state, &pick);
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
     let Some(draft) = state.cylinder_pick.as_mut().filter(|d| d.picking) else { return };
-    let setup = draft.setup.clone();
-    *state.status = match &pick.feature {
-        FeatureSel::Face(_) | FeatureSel::Patch(_) => {
+    *state.status = match checked {
+        Ok(()) => {
             draft.pick = Some(pick);
-            format!("{setup}: {what} picked as wall - choose the target axis and Apply")
+            format!("{}: {what} picked as wall - choose the target axis and Apply", draft.setup)
         }
-        FeatureSel::Chain(_) => format!(
-            "{setup}: {what} is an edge - an edge cannot name a cylinder's axis; pick its curved wall \
-             (edges set an axis: Axes)"
-        ),
-        FeatureSel::Vertex(_) => {
-            format!("{setup}: {what} is a point - pick the bore's or cylinder's curved wall")
-        }
-        FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
-            format!("{setup}: {what} is a DXF sketch pick - pick a curved wall")
-        }
+        Err(why) => why,
     };
 }

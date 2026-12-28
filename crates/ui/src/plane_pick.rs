@@ -62,27 +62,36 @@ pub fn collecting(state: &State) -> bool {
     state.plane_pick.as_ref().is_some_and(|d| d.picking)
 }
 
+/// What a click may take: the light under the mouse and [`take`] both ask here.
+pub(crate) fn accepts(state: &State, pick: &GeoSel) -> Result<(), String> {
+    let Some(draft) = state.plane_pick.as_ref().filter(|d| d.picking) else { return Err(String::new()) };
+    let setup = &draft.setup;
+    let what = || camcraft_app::pick::geo_label(&state.world, pick);
+    match &pick.feature {
+        FeatureSel::Face(_) => Ok(()),
+        // #738: the kind in words, never the feature's internal id.
+        FeatureSel::Chain(_) => Err(format!(
+            "{setup}: {} is an edge - an edge cannot set a plane; pick a flat face \
+             (edges set an axis: Part axes)",
+            what()
+        )),
+        FeatureSel::Patch(_) | FeatureSel::Vertex(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
+            Err(format!("{setup}: {} is {} - pick a flat face", what(), crate::pick_words::kind(&pick.feature)))
+        }
+    }
+}
+
 /// One viewport pick into the draft: a face replaces it; anything else
 /// is refused by name and changes nothing.
 pub fn take(state: &mut State, pick: GeoSel) {
+    let checked = accepts(state, &pick);
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
     let Some(draft) = state.plane_pick.as_mut().filter(|d| d.picking) else { return };
-    let setup = draft.setup.clone();
-    *state.status = match &pick.feature {
-        FeatureSel::Face(_) => {
+    *state.status = match checked {
+        Ok(()) => {
             draft.picks = vec![pick];
-            format!("{setup}: {what} picked for the plane")
+            format!("{}: {what} picked for the plane", draft.setup)
         }
-        // #738: the kind in words, never the feature's internal id.
-        FeatureSel::Chain(_) => format!(
-            "{setup}: {what} is an edge - an edge cannot set a plane; pick a flat face \
-             (edges set an axis: Part axes)"
-        ),
-        FeatureSel::Patch(_)
-        | FeatureSel::Vertex(_)
-        | FeatureSel::SketchChain(_)
-        | FeatureSel::SketchLayer(_) => {
-            format!("{setup}: {what} is {} - pick a flat face", crate::pick_words::kind(&pick.feature))
-        }
+        Err(why) => why,
     };
 }

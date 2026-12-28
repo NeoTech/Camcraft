@@ -294,7 +294,7 @@ fn a_picked_zero_in_a_batch_names_the_origin_once_and_is_one_undo_step() {
         st.wcs_ui.pick_anchor = true;
         let uv = interact::project_uv(&st.cam.mvp(800.0 / 600.0), interact::anchor_points(&st)[NE].0).expect("in the view");
         st.pending.push_back(step);
-        assert!(crate::wcs_circle_pick::take_click(&mut st, [uv[0] * 800.0, uv[1] * 600.0]));
+        assert!(crate::wcs_circle_pick::visit(&mut st, [uv[0] * 800.0, uv[1] * 600.0], true).is_some());
         assert!(matches!(st.pending.back(), Some(CommandKind::PickedZero { .. })), "{what}: the click is in the queue");
         st.drain_actions();
         st.sync_setup_ui();

@@ -52,37 +52,46 @@ pub fn clear(state: &mut State) {
     }
 }
 
+/// What a click may take: the light under the mouse and [`take`] both ask here.
+pub(crate) fn accepts(state: &State, pick: &GeoSel) -> Result<(), String> {
+    let Some(d) = state.points_pick.as_ref() else { return Err(String::new()) };
+    let setup = &d.setup;
+    let words = || camcraft_app::pick::geo_label(&state.world, pick);
+    match &pick.feature {
+        FeatureSel::Vertex(_) | FeatureSel::Chain(_) => {
+            // #692: an edge is a point only as a round edge's centre.
+            if matches!(pick.feature, FeatureSel::Chain(_))
+                && let Err(why) = camcraft_app::pick::centre_point(&state.world, pick)
+            {
+                return Err(format!("{setup}: {}: {why} - this row takes three points", words()));
+            }
+            if d.picks.len() >= 3 {
+                return Err(format!("{setup}: three points are picked - Remove last or Clear to re-pick"));
+            }
+            Ok(())
+        }
+        FeatureSel::Face(_) | FeatureSel::Patch(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
+            Err(format!("{setup}: {} is a face - this row takes three points (the face row lays a face)", words()))
+        }
+    }
+}
+
 /// One viewport pick into the draft: a point (or, #692, a round edge's
 /// centre) joins as the next of three; anything else, or a fourth point,
 /// is refused by name and changes nothing.
 pub fn take(state: &mut State, pick: GeoSel) {
-    // #692: an edge is a point only as a round edge's centre.
-    let no_centre = match pick.feature {
-        FeatureSel::Chain(_) => camcraft_app::pick::centre_point(&state.world, &pick).err(),
-        _ => None,
-    };
+    let checked = accepts(state, &pick);
     let words = camcraft_app::pick::geo_label(&state.world, &pick);
     let Some(d) = state.points_pick.as_mut() else { return };
     let setup = d.setup.clone();
-    *state.status = match &pick.feature {
-        FeatureSel::Chain(_) if no_centre.is_some() => {
-            format!("{setup}: {words}: {} - this row takes three points", no_centre.as_deref().unwrap_or_default())
-        }
-        FeatureSel::Vertex(_) | FeatureSel::Chain(_) if d.picks.len() >= 3 => {
-            format!("{setup}: three points are picked - Remove last or Clear to re-pick")
-        }
-        FeatureSel::Vertex(_) | FeatureSel::Chain(_) => {
+    *state.status = match checked {
+        Err(why) => why,
+        Ok(()) => {
             d.picks.push(pick);
             match d.picks.len() {
                 3 => format!("{setup}: {words} — three points picked for the plane"),
                 n => format!("{setup}: {words} — point {n} picked - pick point {}", n + 1),
             }
-        }
-        FeatureSel::Face(_)
-        | FeatureSel::Patch(_)
-        | FeatureSel::SketchChain(_)
-        | FeatureSel::SketchLayer(_) => {
-            format!("{setup}: {words} is a face - this row takes three points (the face row lays a face)")
         }
     };
 }

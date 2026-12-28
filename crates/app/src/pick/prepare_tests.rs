@@ -230,3 +230,18 @@ fn the_indexes_of_a_job_that_came_second_are_dropped() {
     assert!(Arc::ptr_eq(&shown.graph, &click));
     assert!(features(&shown, [0.0, 0.0, 30.0], [0.0, 0.0, -1.0], &|_| 0.2, 0).count() > 0);
 }
+
+/// The first edge under the mouse finds the chain index that the worker made.
+#[test]
+fn a_prepared_model_answers_an_edge_without_a_walk_of_its_chains() {
+    let tris = Mesh::from_facets(solids().concat()).facets;
+    Prepared::build(&tris, None, None).land(&tris, None);
+    let graph = graph_cache::shared(&tris, None).expect("the graph landed");
+    let walks = crate::model::chain_walks();
+    let index = crate::model::chain_index_in(&graph.features, graph.sides.as_ref());
+    assert_eq!(crate::model::chain_walks(), walks, "no walk in the frame");
+    let fresh = crate::geometry::feature::chain_index_in(&graph.features, graph.sides.as_deref());
+    assert!(!fresh.is_empty());
+    assert_eq!(index.len(), fresh.len());
+    assert!(fresh.iter().all(|(id, chain)| index.get(id).is_some_and(|c| c.edges == chain.edges)));
+}

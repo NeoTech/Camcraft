@@ -194,12 +194,17 @@ pub fn set_by(state: &mut State, setup: &str, axis: InPlaneAxis, by: AxisBy) {
     arm(state, setup, axis);
 }
 
+/// Are the axes rows open with nothing armed? A click then picks nothing.
+pub(crate) fn stray(state: &State) -> bool {
+    state.axis_rows_shown && !collecting(state) && !crate::plane_pick::collecting(state)
+}
+
 /// A feature click while the axes rows are on screen but no axis is
 /// armed (and no lay-on-a-plane pick collects) would fall through to
 /// the operation pick - with no operation open on a Setups page. Say
 /// what to do instead and swallow the click. `true` when handled.
 pub fn hint_stray(state: &mut State) -> bool {
-    if !state.axis_rows_shown || collecting(state) || crate::plane_pick::collecting(state) {
+    if !stray(state) {
         return false;
     }
     let (y, x) = state.axis_pick.as_ref().map_or((AxisBy::Edge, AxisBy::Edge), |d| (d.y_by, d.x_by));
@@ -219,29 +224,20 @@ pub fn hint_stray(state: &mut State) -> bool {
 /// the axis's edge; a point joins, the last two kept. A pick of the
 /// wrong kind is refused by name and changes nothing.
 pub fn take(state: &mut State, pick: GeoSel) {
-    // #692: why an edge gives no centre (`None` for a round one or a non-edge).
-    let no_centre = match pick.feature {
-        FeatureSel::Chain(_) => camcraft_app::pick::centre_point(&state.world, &pick).err(),
-        _ => None,
-    };
+    let checked = accepts(state, &pick);
     let words = camcraft_app::pick::geo_label(&state.world, &pick);
     let Some(d) = state.axis_pick.as_mut() else { return };
     let Some(axis) = d.picking else { return };
     d.applied = false;
     let by = d.by(axis);
     let setup = d.setup.clone();
-    let refuse = |what: &str| format!("{setup}: {words} is {what} - {} takes {}", axis.label(), by.noun());
-    let status = match (by, &pick.feature) {
-        (AxisBy::Edge, FeatureSel::Chain(_)) => {
+    *state.status = match (checked, by) {
+        (Err(why), _) => why,
+        (Ok(()), AxisBy::Edge) => {
             d.slot(axis).picks = vec![pick];
             format!("{setup}: {words} picked for {}", axis.label())
         }
-        // #692: a round edge picked for its centre is a point; any other
-        // edge is refused with the reason.
-        (AxisBy::Points, FeatureSel::Chain(_)) if no_centre.is_some() => {
-            format!("{setup}: {words}: {}", no_centre.as_deref().unwrap_or_default())
-        }
-        (AxisBy::Points, FeatureSel::Vertex(_) | FeatureSel::Chain(_)) => {
+        (Ok(()), AxisBy::Points) => {
             let picks = &mut d.slot(axis).picks;
             picks.push(pick);
             let extra = picks.len().saturating_sub(2);
@@ -253,11 +249,26 @@ pub fn take(state: &mut State, pick: GeoSel) {
                 axis.label()
             )
         }
+    };
+}
+
+/// What a click may take: the light under the mouse and [`take`] both ask here.
+pub(crate) fn accepts(state: &State, pick: &GeoSel) -> Result<(), String> {
+    let Some((d, axis)) = state.axis_pick.as_ref().and_then(|d| Some((d, d.picking?))) else { return Err(String::new()) };
+    let (by, setup) = (d.by(axis), &d.setup);
+    let words = || camcraft_app::pick::geo_label(&state.world, pick);
+    let refuse = |what: &str| Err(format!("{setup}: {} is {what} - {} takes {}", words(), axis.label(), by.noun()));
+    match (by, &pick.feature) {
+        (AxisBy::Edge, FeatureSel::Chain(_)) | (AxisBy::Points, FeatureSel::Vertex(_)) => Ok(()),
+        // #692: a round edge picked for its centre is a point; any other
+        // edge is refused with the reason.
+        (AxisBy::Points, FeatureSel::Chain(_)) => camcraft_app::pick::centre_point(&state.world, pick)
+            .map(|_| ())
+            .map_err(|why| format!("{setup}: {}: {why}", words())),
         (_, FeatureSel::Face(_) | FeatureSel::Patch(_)) => refuse("a face (a face sets no direction)"),
         (AxisBy::Edge, FeatureSel::Vertex(_)) => refuse("a point"),
         (_, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)) => refuse("a DXF sketch pick"),
-    };
-    *state.status = status;
+    }
 }
 
 /// One picked point where it is (#738): "on 'block' (x, y, z) mm", in

@@ -111,8 +111,14 @@ gives that drag another action with Shift or Alt held. The choice is kept for
 you, not in the project.
 
 The Orbit, Pan and Zoom buttons latch a tool for a **physical mouse**. The
-tool owns a mouse drag with any mouse button. Direct touch and precision
-trackpad gestures do not use this latched mouse tool.
+tool owns a mouse drag with any mouse button. A left-click without dragging
+still picks. Press the button again, or Escape with the pointer over the view,
+to end the tool. Direct touch and precision trackpad gestures do not use this
+latched mouse tool.
+
+A thing in the view lights up under the pointer only when a click takes it.
+While a pick is armed, a face, edge, corner or hole that the pick cannot use
+stays dark, and a click on it changes nothing and says why.
 
 A plain click on empty space in model mode clears the selection. A
 right-click in the viewport does not open a menu; it starts the right drag
