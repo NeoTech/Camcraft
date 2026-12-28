@@ -182,6 +182,11 @@ fn keyboard_accesskit_select_all_and_remove_one_face_and_edge() {
         let all = picks(&h, &name);
         assert!(all.len() >= 2, "{mode:?}: Enter on Select all picks items: {all:?} / {}", h.state().state.status);
 
+        // A list of more than eight picks is folded: its rows come with Show all.
+        if h.query_by_label("Show all").is_some() {
+            h.get_by_label("Show all").click();
+            h.run_steps(2);
+        }
         let first_x = h.query_all_by_label("×").next().expect("chip remove button");
         first_x.focus();
         h.key_press(egui::Key::Enter);
