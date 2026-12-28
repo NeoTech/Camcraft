@@ -283,7 +283,7 @@ fn job_4_undo_keeps_the_page_and_the_setup_together() {
 /// Two shipped mills whose rapids differ.
 fn two_mills() -> [(String, camcraft_app::machine::Machine); 2] {
     let rates = |m: &(String, camcraft_app::machine::Machine)| sim::Traverse::from_machine(&posting::machine_value_for(&(m.0.clone(), Some(m.1.clone()))));
-    let all: Vec<_> = library::builtins().iter().filter_map(|e| library::read_for_assign(&e.source).ok()).filter(|(_, m)| m.kind == camcraft_app::machine::Kind::Mill).collect();
+    let all: Vec<_> = library::builtins().iter().filter(|e| e.kind == Some(camcraft_app::machine::Kind::Mill)).filter_map(|e| library::read_for_assign(&e.source).ok()).collect();
     let first = all.first().cloned().expect("a mill");
     let other = all.iter().find(|m| rates(m).xy != rates(&first).xy).cloned().expect("a mill with other rapids");
     [first, other]
