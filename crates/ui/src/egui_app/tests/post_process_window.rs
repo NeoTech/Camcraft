@@ -149,3 +149,128 @@ fn assert_setup_columns() {
     assert!(hint.y >= rect(Role::CheckBox, explain).bottom());
     assert!(hint.y < rect(Role::TextInput, "Program number").top());
 }
+/// Owner, 21 Dec: the close button at the right end of the footer closes
+/// the window, as in the Machines and Tool library windows. Flow slice 27b:
+/// the page is in the Post window, whose footer ends with Cancel, Apply and
+/// Post; Cancel closes it and the page forgets its setup.
+#[test]
+fn the_footer_close_closes_the_window() {
+    let mut h = with_setup();
+    h.state_mut().state.open_post_window("Setup1");
+    h.run_steps(3);
+    use egui_kittest::kittest::NodeT;
+    let win = h.query_all_by_role(egui::accesskit::Role::Window).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Post"))).map(|n| n.rect()).expect("the window");
+    let close = h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Cancel").find(|n| win.contains_rect(n.rect())).expect("Cancel in the footer");
+    close.click();
+    h.run_steps(3);
+    assert!(h.state().state.post_dialog.is_none(), "the window closed");
+    assert!(h.state().state.post_window.is_none(), "the page forgot its setup");
+}
+
+/// The walk of 22 Dec: the window of the post's settings also posts. Flow
+/// slice 27b: it is the Post process page of the Post window, so its footer
+/// "Post..." is the Post window's own, and the other pages are one click away.
+#[test]
+fn the_footer_post_opens_the_post_dialog() {
+    let mut h = with_setup();
+    h.state_mut().state.open_post_window("Setup1");
+    h.run_steps(3);
+    use egui_kittest::kittest::NodeT;
+    let dlg = h.state().state.post_dialog.as_ref().map(|d| d.tab);
+    assert_eq!(dlg, Some(crate::egui_app::post_dialog::PostDialogTab::Process), "the Post window opens at the page");
+    let win = h.query_all_by_role(egui::accesskit::Role::Window).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Post"))).map(|n| n.rect()).expect("the window");
+    assert!(h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Post\u{2026}").any(|n| win.contains_rect(n.rect())), "Post... in the footer");
+    assert!(h.query_all_by_label("Settings").next().is_some() && h.query_all_by_label(TITLE).next().is_some(), "the page row");
+}
+
+/// Flow slice 27b: a pick on the page is applied at once, and the window's
+/// draft follows it, so Apply on the Settings page does not undo the pick.
+#[test]
+fn a_pick_on_the_page_survives_apply_on_the_settings_page() {
+    let mut h = with_setup();
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), SetupPage::Post));
+    h.run_steps(3);
+    h.get_by_label("Skip pauses and homes").scroll_to_me();
+    h.run_steps(10);
+    h.get_by_label("Skip pauses and homes").click();
+    h.run_steps(4);
+    let skip = |h: &H| camcraft_app::setup_post_options::of(&h.state().state.world, Some("Setup1")).skip_stops
+        || camcraft_app::posting::post_options(&h.state().state.world).skip_stops;
+    assert!(skip(&h), "the pick reached the document");
+    if let Some(d) = h.state_mut().state.post_dialog.as_mut() {
+        d.tab = crate::egui_app::post_dialog::PostDialogTab::Settings;
+    }
+    h.run_steps(3);
+    use egui_kittest::kittest::NodeT;
+    let win = h.query_all_by_role(egui::accesskit::Role::Window).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Post"))).map(|n| n.rect()).expect("the window");
+    let Some(apply) = h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Apply").find(|n| win.contains_rect(n.rect())) else { panic!("Apply in the footer") };
+    apply.click();
+    h.run_steps(4);
+    assert!(skip(&h), "Apply keeps the pick");
+}
+
+/// The merge rule: a field that the user did not change takes the new
+/// value of the document; a field that the user changed keeps it.
+#[test]
+fn the_draft_takes_a_pick_and_keeps_a_typed_value() {
+    use crate::egui_app::post_dialog::PostDialogState;
+    use crate::egui_app::post_dialog_tabs::process::merge;
+    let h = with_setup();
+    let base = PostDialogState::open(&h.state().state);
+    let mut fresh = base.clone();
+    fresh.options.skip_stops = !base.options.skip_stops;
+    fresh.program_number = "77".into();
+    let mut untouched = base.clone();
+    merge(&mut untouched, &base, fresh.clone());
+    assert_eq!(untouched.options, fresh.options, "an untouched draft follows the document");
+    assert_eq!(untouched.program_number, "77", "the number typed on the Post process page reaches the draft");
+    let mut typed = base.clone();
+    typed.options.smoothing = !base.options.smoothing;
+    typed.program_number = "12".into();
+    let kept = typed.options;
+    merge(&mut typed, &base, fresh);
+    assert_eq!(typed.options, kept, "a value that the user changed in the window stays");
+    assert_eq!(typed.program_number, "12", "a number typed on the Settings page stays");
+}
+
+/// Post of the ribbon names no setup: the Post process page is about the
+/// active one, and never says that the document has no setups.
+#[test]
+fn the_ribbon_post_shows_the_post_of_the_active_setup() {
+    let mut h = with_setup();
+    crate::actions::post_program(&mut h.state_mut().state);
+    h.run_steps(3);
+    if let Some(d) = h.state_mut().state.post_dialog.as_mut() {
+        d.tab = crate::egui_app::post_dialog::PostDialogTab::Process;
+    }
+    h.run_steps(3);
+    assert!(h.query_by_label("A post for this setup only").is_some(), "the active setup's choice");
+    assert!(h.query_by_label_contains("document without setups").is_none());
+}
+
+/// The Library page stands in the place of the Post window: a post used there
+/// brings the window back with its draft on the new post, so that its Apply or
+/// Post does not put the old one back.
+#[test]
+fn a_post_used_from_the_library_page_reaches_the_waiting_draft() {
+    use camcraft_app::posting;
+    let mut h = with_setup();
+    h.state_mut().state.open_post_window("Setup1");
+    h.run_steps(3);
+    let typed = "KEEP ME";
+    if let Some(d) = h.state_mut().state.post_dialog.as_mut() {
+        d.program_comment = typed.to_owned();
+    }
+    let at = h.get_by_role_and_label(Role::Button, "Library").rect().center();
+    super::machines_pane::click_steps(&mut h, at);
+    assert!(h.state().state.post_library_open());
+    let pick = if posting::post_name(&posting::post_of(&h.state().state.world)) == Some("Haas") { "Fanuc" } else { "Haas" };
+    h.state_mut().state.post_pane.selected = Some(pick.to_owned());
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "Use for Setup1").click();
+    h.run_steps(5);
+    assert!(!h.state().state.post_library_open(), "the Library page is left");
+    let d = h.state().state.post_dialog.as_ref().expect("the Post window is back");
+    assert_eq!(posting::post_name(&d.post), Some(pick), "the draft is on the new post");
+    assert_eq!(d.program_comment, typed, "and what the user typed stays");
+}

@@ -33,9 +33,9 @@ fn page_at(size: Vec2, undrained: bool) -> H {
     h.run_steps(2);
     h.state_mut().state.open_post_window("Setup1");
     h.run_steps(3);
-    let at = h.get_by_role_and_label(Role::Tab, "Library").rect().center();
+    let at = h.get_by_role_and_label(Role::Button, "Library").rect().center();
     click_steps(&mut h, at);
-    assert_eq!(h.state().state.post_pane.page, crate::egui_app::machines_window::Page::Library);
+    assert!(h.state().state.post_library_open());
     h
 }
 

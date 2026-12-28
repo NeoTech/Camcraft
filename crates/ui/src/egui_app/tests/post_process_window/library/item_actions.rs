@@ -15,11 +15,6 @@ use camcraft_app::schema::PostRef;
 use super::*;
 use crate::egui_app::post_process_window::actions;
 
-/// The Library page of the window is open.
-fn library_open(h: &H) -> bool {
-    h.state().state.post_window.is_some() && h.state().state.post_pane.page == crate::egui_app::machines_window::Page::Library
-}
-
 /// A folder of the user's own posts for one test.
 fn folder(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-myposts-{tag}-{}", std::process::id()));
@@ -85,7 +80,7 @@ fn edit_and_remove_are_for_the_users_own_script_and_remove_asks() {
     // Escape ends the menu, not the window.
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
-    assert!(library_open(&h) && h.query_by_role_and_label(Role::Button, actions::REMOVE).is_none());
+    assert!(h.state().state.post_library_open() && h.query_by_role_and_label(Role::Button, actions::REMOVE).is_none());
     let state = &mut h.state_mut().state;
     actions::add_copy(state, &dir, "shop", posting::builtin_post_text("Fanuc").expect("shipped"));
     let file = dir.join("shop.cps");
@@ -108,10 +103,10 @@ fn edit_and_remove_are_for_the_users_own_script_and_remove_asks() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// "Use for" sets the post in one undo step; the post in use shuts it, and the
-/// line beside it says so.
+/// "Use for" sets the post in one undo step and closes the window; the post
+/// in use shuts it, and the line beside it says so.
 #[test]
-fn use_for_is_one_undo_step() {
+fn use_for_closes_the_window_and_is_one_undo_step() {
     let mut h = page_at(Vec2::new(1366.0, 768.0), false);
     let before = own_post(&h);
     h.get_by_label("Setup1 uses this post");
@@ -120,7 +115,7 @@ fn use_for_is_one_undo_step() {
     click_post(&mut h, mill);
     h.get_by_role_and_label(Role::Button, "Use for Setup1").click();
     h.run_steps(4);
-    assert!(library_open(&h), "the window stays open for the next pick");
+    assert!(!h.state().state.post_library_open() && h.state().state.post_dialog.is_some(), "the page closes, the Post window is back");
     assert_eq!(own_post(&h), PostRef::Named(mill.to_owned()));
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);
@@ -183,7 +178,7 @@ fn enter_presses_the_focused_footer_button_and_a_new_visit_has_no_old_search() {
     h.key_press(egui::Key::Enter);
     h.run_steps(4);
     assert!(dir.join(format!("{mill} copy.cps")).is_file(), "Enter pressed Duplicate: {:?}", h.state().state.post_pane.note);
-    assert!(own_post(&h) == before && library_open(&h), "and not the primary");
+    assert!(own_post(&h) == before && h.state().state.post_library_open(), "and not the primary");
     h.state_mut().state.post_pane.browse.query = "no such post".to_owned();
     h.state_mut().state.post_window = None;
     h.state_mut().state.open_post_library("Setup1");

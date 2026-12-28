@@ -1,23 +1,27 @@
-//! #6571: the Post process window. Post selection and setup are not a tab
-//! of Properties: a non-modal in-app window on the SolidCraft kit's `Window`
-//! with two pages, like the Machines window. "This setup" holds the post of
-//! one setup (the own / document choice, the post picker, the output and
-//! program options, the post's own options); "Library" holds the post
-//! library (`library`: list, search, detail, favourites). Every change is the
-//! command that the Properties page queued before; the window itself is view
-//! state, never saved, never undoable. The Browser's Post node, the
-//! Browser's View menu and the Issues card open it through
-//! `actions::target` / `open_post_window`.
-//! Provenance: our own window over the kit `Window` glue (`kit_window`) and
-//! the kit's `PageSwitch`; no HSMWorks material involved.
+//! #6571: the post of a setup. It is two pages of the Post window: "Post
+//! process" (`post_dialog_tabs::process`, flow slice 27b: the own / document
+//! choice, the post in use, the output and program options, the post's own
+//! options) and "Library" (flow v2 slice 33: the posts on the library
+//! scaffold, `library`). The Library needs the size of a library window, so
+//! it stands in the Post window's place while it is open; its page switch
+//! and "Use for" bring the Post window back. `State::post_window` names the
+//! setup that both pages edit. Every change is the command that the
+//! Properties page queued before; the window itself is view state, never
+//! saved, never undoable. The Browser's Post node, the Browser's View menu
+//! and the Issues card open it through `actions::target` /
+//! `open_post_window`; "Change..." of the setup's post opens the Library.
+//! Provenance: our own window over the shared library frame (flow v2 2.1);
+//! no HSMWorks material involved.
 
-use egui::{Id, Rect, ScrollArea, Ui, pos2};
+use egui::{Id, Rect, Ui, pos2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::Action;
 
 use super::library_view::frame::{self, Frame};
 use super::library_view::place;
-use super::machines_window::{PAGES, Page, SETUP_W};
+use super::machines_window::{PAGES, Page};
+use super::post_dialog::{PostDialogState, PostDialogTab};
+use super::post_dialog_tabs::process;
 use crate::state::{SetupPage, State, UiTarget};
 
 pub(crate) mod actions;
@@ -26,34 +30,47 @@ pub(crate) mod library;
 pub(crate) mod pane;
 pub(crate) mod rows;
 
-/// The window's title.
-pub(crate) const TITLE: &str = "Post process";
-/// What the window's ids are salted with.
-const HOST: &str = "post-window";
+/// The title of the pair of pages.
+pub(crate) const TITLE: &str = process::PAGE;
 /// The one line that Properties keeps where the post page was.
 pub(crate) const IN_WINDOW: &str = "The post of a setup is chosen in the Post process window.";
+/// What the window's ids are salted with.
+const HOST: &str = "post-window";
 
 impl State {
-    /// Open the Post process window for setup `name` (`""` - the implicit
-    /// context) on its "This setup" page. A second call retargets the open
-    /// window and keeps its page.
+    /// Open the Post window at its Post process page for setup `name` (`""`:
+    /// the implicit context). A second call retargets the open window.
     pub(crate) fn open_post_window(&mut self, name: &str) {
-        if self.post_window.is_none() {
-            self.post_pane.page = Page::Setup;
-        }
         self.post_window = Some(name.to_owned());
+        self.post_pane.page = Page::Setup;
+        let mut dlg = match self.post_dialog.take() {
+            Some(d) => d,
+            None => {
+                self.post_jobs.hold.forget();
+                PostDialogState::open(self)
+            }
+        };
+        dlg.tab = PostDialogTab::Process;
+        self.post_dialog = Some(dlg);
     }
 
     /// Open the Library page for setup `name`, with the cursor in the search
-    /// box ("Change..." of the setup's post).
+    /// box ("Change..." of the setup's post). An open Post window waits
+    /// behind it and keeps its draft.
     pub(crate) fn open_post_library(&mut self, name: &str) {
         self.post_window = Some(name.to_owned());
         self.post_pane.page = Page::Library;
-        // The library opens on the post in use, not on an older pick or search.
+        // The library opens on the post in use, not on an older
+        // pick or search.
         self.post_pane.selected = None;
         self.post_pane.browse.show_all();
         library::show(self);
         self.post_pane.browse.focus = true;
+    }
+
+    /// The Library page is open: the Post window is not drawn under it.
+    pub(crate) fn post_library_open(&self) -> bool {
+        self.post_window.is_some() && self.post_pane.page == Page::Library
     }
 
     /// The door of `actions::target`: a setup's Post node opens the window
@@ -69,64 +86,62 @@ fn window_id() -> Id {
     Id::unique(HOST)
 }
 
-/// Draw the window when it is open. The title row's close, the footer's
-/// Close, or Escape while it is the top window, closes it; nothing is queued
-/// then. The footer's primary action and its file actions belong to the
-/// Library page.
+/// Draw the Library page when it is open. The title row's close, the
+/// footer's Close, or Escape while it is the top window, leaves it; nothing is
+/// queued then. The footer holds the item actions, and "Use for" queues the
+/// post and leaves the page (flow v2 slice 33).
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
-    let Some(setup) = state.post_window.clone() else { return };
+    if !state.post_library_open() {
+        // The setup lives only while the Post window is open: a closed
+        // window (Post, Cancel, Escape, a new document) forgets it.
+        if state.post_dialog.is_none() {
+            state.post_window = None;
+        }
+        return;
+    }
+    let setup = state.post_window.clone().unwrap_or_default();
     let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
-    let on_library = state.post_pane.page == Page::Library;
-    let gate = if on_library { library::gate(state) } else { Default::default() };
-    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.why.is_none(), close: "Close", large: false };
+    let queued = state.pending.len();
+    let gate = library::gate(state);
+    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.why.is_none(), close: "Close", third: None, large: false };
     let (closed, action) = frame::window(
         ctx,
         &frame,
         state,
-        |ui, s, body_h| body(ui, s, &setup, body_h),
+        |ui, s, height| body(ui, s, &setup, height),
         |ui, s| {
-            if on_library {
-                super::kit_window::primary_hint(ui, || gate.hint());
-                actions::item_actions(ui, s, HOST);
-                super::library_view::item_menu::reason(ui, gate.why.as_deref());
-            }
+            super::kit_window::primary_hint(ui, || gate.hint());
+            actions::item_actions(ui, s, HOST);
+            super::library_view::item_menu::reason(ui, gate.why.as_deref());
         },
     );
     actions::confirms(ctx, state);
-    if closed || action == Action::Cancel {
-        state.post_window = None;
-    } else if action == Action::Ok && on_library {
-        library::assign(state);
+    let used = action == Action::Ok && library::assign(state);
+    if state.pending.len() > queued {
+        process::expect_change(state);
+    }
+    if closed || action == Action::Cancel || used {
+        leave(state);
     }
 }
 
-/// The page switch, then the page, in a block `height` tall.
+/// Leave the Library page: back to the Post window when it waits behind it.
+fn leave(state: &mut State) {
+    state.post_pane.page = Page::Setup;
+    if state.post_dialog.is_none() {
+        state.post_window = None;
+    }
+}
+
+/// The page switch, then the Library page, in a block `height` tall.
 fn body(ui: &mut Ui, state: &mut State, setup: &str, height: f32) {
     let t = Tokens::get();
-    let mut page = state.post_pane.page as usize;
+    let mut page = Page::Library as usize;
     let (changed, under) = frame::pages(ui, ("post-pages", "post_page"), &PAGES, &mut page, height);
-    if changed {
-        state.post_pane.page = if page == 0 { Page::Setup } else { Page::Library };
-        if page != 0 {
-            library::show(state);
-        }
+    if changed && page == 0 {
+        state.open_post_window(setup);
+        return;
     }
-    let page = state.post_pane.page;
-    let gap = if page == Page::Library { t.space_12 } else { t.space_4 };
-    let below = Rect::from_min_max(pos2(under.left(), under.top() + gap), under.max);
-    match page {
-        Page::Library => place(ui, "post-library", below, |ui| library::page(ui, state, HOST)),
-        Page::Setup => {
-            let half = (SETUP_W / 2.0).min(below.width() / 2.0);
-            let column = Rect::from_x_y_ranges(below.center().x - half..=below.center().x + half, below.y_range());
-            place(ui, "post-setup", column, |ui| {
-                super::kit_window::wrap_text(ui);
-                ScrollArea::vertical().id_salt("post_process_window").auto_shrink([false, false]).show(ui, |ui| {
-                    // #3390: keep the gap that the scroll bar needs on the right.
-                    super::layout::keep_scroll_gutter(ui, 120.0);
-                    solidcraft_ui_kit::scope(ui, |ui| super::setup_pages::post_body(ui, state, (!setup.is_empty()).then_some(setup)));
-                });
-            });
-        }
-    }
+    let below = Rect::from_min_max(pos2(under.left(), under.top() + t.space_12), under.max);
+    place(ui, "post-library", below, |ui| library::page(ui, state, HOST));
 }
