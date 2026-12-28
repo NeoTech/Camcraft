@@ -115,6 +115,7 @@ mod fold_shots;
 mod rest_adaptive_shots;
 mod tool_shape_shots;
 mod issues_shots;
+mod setup_delete_shots;
 mod double_click_pick;
 mod pick_toggle_deselect;
 mod compass;
