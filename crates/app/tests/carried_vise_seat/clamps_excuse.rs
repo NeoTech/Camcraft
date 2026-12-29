@@ -100,8 +100,8 @@ fn two_loose_clamps_do_not_excuse_each_other() {
     let mut j = own(true);
     stock(&mut j, slab(53.72, 31.0), 0.0);
     // Each strap is over the stud and the heel block of the other.
-    for y in [0.0, 10.0] {
-        clamp(&mut j, &strap(33.0), turned(22.0, y, 0.0));
+    for (y, deg) in [(0.0, 0.0), (10.0, -5.0)] {
+        clamp(&mut j, &strap(33.0), turned(22.0, y, deg));
     }
     let all = holds(&j.0);
     assert!(all.len() == 2 && all.iter().all(|t| t.contains("2.000 mm over the stock")), "{all:?}");
