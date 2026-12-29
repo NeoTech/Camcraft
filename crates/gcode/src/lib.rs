@@ -18,6 +18,8 @@ mod frame;
 mod index_a;
 mod interp;
 mod klartext;
+// #2226: 2-axis lathe dialects.
+mod lathe;
 mod lexer;
 mod motion;
 mod offset_data;
@@ -39,7 +41,7 @@ pub use smoothing::{SmoothingEvent, SmoothingWord};
 pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
 pub use types::{
     AAngles, ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent, IndexedA,
-    DwellUnit, FeedMode, GcodeError, IndexTurn, LineMap, ModalState, MotionMode, MoveLine, ParseOptions,
+    DwellUnit, FeedMode, GcodeError, IndexTurn, LatheDialect, LineMap, ModalState, MotionMode, MoveLine, ParseOptions,
     ParsedProgram, ParsedSection, PassiveMEvent, PathControlMode, PathToleranceEvent, ProgramEnd, ReferencePositions, SpindleDir,
     StopEvent, StopKind, WorkOffset,
 };
@@ -70,6 +72,9 @@ pub fn parse(program: &str) -> Result<ParsedProgram, GcodeError> {
 /// # Errors
 /// Returns a line-numbered [`GcodeError`] on syntax, modal, unit, reference, arc, or cycle failures.
 pub fn parse_with(program: &str, options: &ParseOptions) -> Result<ParsedProgram, GcodeError> {
+    if options.dialect.is_lathe() {
+        return lathe::interpret(program, options, None);
+    }
     interp::interpret(program, options)
 }
 
@@ -84,5 +89,8 @@ pub fn parse_with_move_limit(
     options: &ParseOptions,
     max_moves: usize,
 ) -> Result<ParsedProgram, GcodeError> {
+    if options.dialect.is_lathe() {
+        return lathe::interpret(program, options, Some(max_moves));
+    }
     interp::interpret_bounded(program, options, max_moves)
 }

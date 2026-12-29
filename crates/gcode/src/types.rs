@@ -4,7 +4,7 @@
 use camcraft_cl::cl::Toolpath;
 use camcraft_geometry::geometry::Point3;
 
-pub use crate::dialect::{Dialect, DwellUnit, IndexedA, ModalState, ParseOptions, ReferencePositions};
+pub use crate::dialect::{Dialect, DwellUnit, IndexedA, LatheDialect, ModalState, ParseOptions, ReferencePositions};
 pub use crate::error::GcodeError;
 
 /// How `I`/`J`/`K` arc center words are interpreted.
@@ -36,6 +36,8 @@ pub enum FeedMode {
     /// `G93`: F is one over the minutes of its own block (#2224). Read only with
     /// [`ParseOptions::continuous_a`].
     InverseTime,
+    /// `G95` / Fanuc System A `G99`: feed per spindle revolution (2-axis lathe).
+    PerRevolution,
 }
 
 /// Modal Group 10 canned cycle return level.
@@ -267,8 +269,12 @@ impl LineMap {
 pub struct ParsedSection {
     pub index: usize,
     pub tool_number: Option<u32>,
+    /// Lathe tool offset from `TttOO`; `None` for milling.
+    pub tool_offset: Option<u32>,
     /// Tool name of a Klartext `TOOL CALL "NAME"`; `None` for a numbered tool and for RS-274.
     pub tool_name: Option<String>,
+    /// True when parsed in a 2-axis lathe dialect.
+    pub is_lathe: bool,
     pub work_offset: WorkOffset,
     /// Machine origin of `work_offset` (mm) while the section's moves ran: the
     /// caller's value, or the value of a program `G10 L2` before the section.
@@ -283,6 +289,10 @@ pub struct ParsedSection {
     pub length_offset: Option<u32>,
     pub spindle_rpm: Option<f64>,
     pub spindle_dir: SpindleDir,
+    /// Max spindle RPM clamp (`G50 S` / `G96 D`); `None` when unset.
+    pub spindle_cap_rpm: Option<f64>,
+    /// Constant surface speed (`G96 S`) in m/min; `None` under `G97`.
+    pub css_m_min: Option<f64>,
     pub coolant: CoolantState,
     pub toolpath: Toolpath,
     /// 1-based NC line number aligned 1-to-1 with `toolpath.moves`.
@@ -346,6 +356,12 @@ pub struct IndexTurn {
 }
 
 impl ParsedProgram {
+    /// True when parsed in a 2-axis lathe dialect.
+    #[must_use]
+    pub fn is_lathe(&self) -> bool {
+        self.sections.iter().any(|s| s.is_lathe)
+    }
+
     /// Iterator over each section's `cl::Toolpath`.
     pub fn toolpaths(&self) -> impl Iterator<Item = &Toolpath> + '_ {
         self.sections.iter().map(|s| &s.toolpath)
