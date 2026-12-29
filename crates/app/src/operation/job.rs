@@ -148,6 +148,10 @@ pub struct GenJob {
     /// the machine-frame judgement down: fixed steel keeps the path-frame verdict), and whether
     /// the setup's machine posts that turn the short way (#8085, `fixture::a_turn_short_of`).
     pub(super) rotary_axis: (Option<crate::verify::RotaryAxis>, bool),
+    /// #9702: the machine axis that turns the work for fixed-fixture
+    /// verification (`Workholding::axis`); `None` when the mounted machine
+    /// tilts the head instead of turning the part about `rotary_axis`.
+    pub(super) fixed_rotary_axis: Option<crate::verify::RotaryAxis>,
     /// Whether `material` is a finished PART (a named model, or picks
     /// made only on models) rather than the setup's stock: the depth-
     /// aware verify judges the 2D kinds against its solid only then -
@@ -591,6 +595,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     let unread_steel = crate::fixture::unreadable_for(world, setup);
     let fixture_meshes = crate::fixture::meshes_for(world, setup);
     let rotary_axis = crate::fixture::rotary_axis_of(world, op);
+    let fixed_rotary_axis = crate::fixture::fixed_rotary_axis_of(world, op);
     let mounted = crate::machine::of_setup(world, setup).1;
     let spindle = mounted
         .as_ref()
@@ -693,6 +698,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         workholding,
         fixture_meshes,
         rotary_axis: (rotary_axis, crate::fixture::a_turn_short_of(world, setup)),
+        fixed_rotary_axis,
         part_solid,
         around_part,
         keep_parts,

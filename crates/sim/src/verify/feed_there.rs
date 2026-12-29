@@ -12,7 +12,7 @@
 //! The cutter is not read: a feed cuts stock. A feed of a canned cycle is not read, and no mode that the two laws do not read. A
 //! number that is not finite proves nothing: such a feed stays in the list.
 
-use super::kerf_reach::{buried, kerf_bands, stands_down};
+use super::kerf_reach::{buried, kerf_bands, left::Left, stands_down};
 use super::prior::column_ahead;
 use super::rapid_stack::{clears, over_the_top};
 use super::reach_points::reach_step;
@@ -102,18 +102,16 @@ impl<'c, 'a> FeedsThere<'c, 'a> {
         }
         self.rest.clear_law_failed();
         let kerf = kerf_bands(cx);
+        let cutter = super::Cutter::judged(cx.tool, cx.cutter);
         let step = reach_step(cx.tool.radius, &kerf, tol);
-        let wide = Law::of(cx, &self.rest, tol, true);
+        let wide = Law::of(cx, &self.rest, self.path, tol, true);
         let ahead = Ahead::of(there, cx.z_tol);
         let meets = |i: usize| {
             let Some(m) = self.path.moves.get(i) else { return true };
             // The grid comes first: it is a look at a few cells, and over air what this path cut says nothing.
-            let top = |q: Point2| match column_ahead(there, q) {
-                Some(f64::NEG_INFINITY) => f64::NEG_INFINITY,
-                Some(t) => self.rest.surface_before(q, i).min(t),
-                None => self.rest.surface_before(q, i),
-            };
-            buried(m, cx, &kerf, (tol, step), &top, &|_| true) || wide.as_ref().is_some_and(|law| law.meets(m, i, Some(&ahead)))
+            let left = Left { rest: &self.rest, path: self.path, cutter: &cutter, at: i, tol: cx.tightened(tol) };
+            let top = |q: Point2| column_ahead(there, q).map_or(cx.stock_top_z, |t| cx.stock_top_z.min(t));
+            buried(m, cx, &kerf, (tol, step), &|q, h| left.stands(q, top(q), h), &|_| true) || wide.as_ref().is_some_and(|law| law.meets(m, i, Some(&ahead)))
         };
         let mut hit = Vec::new();
         for &i in suspects {

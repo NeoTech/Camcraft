@@ -36,6 +36,26 @@ fn the_holder_is_named_only_where_the_solid_and_the_grid_have_stock() {
     });
 }
 
+/// #9716: a neck 1 mm thinner than the cutter on each side, 22 mm deep in the block on 8 mm of flute. Moves shorter than that gap
+/// get the answer of one long move. Beside a block that ends at the reach of the flutes the feed is clear.
+#[test]
+fn a_neck_in_the_block_at_a_copy_is_named_in_short_moves_too() {
+    let tool = ToolGeom { shank_radius: 2.0, shank_len: 60.0, holder_radius: 0.0, holder_len: 0.0, ..TOOL };
+    with(|cx| {
+        let cx = &VerifyContext { tool: &tool, ..cx.clone() };
+        for (top, hit) in [(30.0, true), (16.0, false)] {
+            let dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, top, 0.375).expect("grid");
+            for n in [1, 80] {
+                let at = |k: usize| Point3::new(0.0, 45.0 - 45.0 * k as f64 / n as f64, 8.0);
+                let path = Toolpath::new((0..n).map(|k| Move { from: at(k), ..feed(at(k + 1)).moves[0] }).collect());
+                let all: Vec<usize> = (0..n).collect();
+                let hits = FeedsThere::new(&path, cx, &[]).hits(&all, &Columns::of_grid(&dex));
+                assert_eq!(!hits.is_empty(), hit, "top {top}, {n} moves: {hits:?}");
+            }
+        }
+    });
+}
+
 /// A part with a hole in its side: no section of it can be read at Z8. Over air no section is asked, so the clear feed is not held.
 /// Over the block the section is asked, and then nothing is proved for any of them.
 #[test]

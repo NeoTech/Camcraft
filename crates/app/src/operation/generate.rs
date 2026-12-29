@@ -102,6 +102,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         workholding,
         fixture_meshes,
         rotary_axis: (rotary_axis, a_turn_short),
+        fixed_rotary_axis,
         part_solid,
         around_part,
         mut keep_parts,
@@ -4807,7 +4808,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // a mill-turn (#3083): the post gate judges each of its links against
     // the steel (`fixture_struck::op_hits`) and refuses a struck one, so
     // no link posts unjudged; routing them would change its program.
-    let wh = verify::Workholding { a_turn_short, turning: &workholding.0, fixed: &workholding.1, axis: rotary_axis , chain: None};
+    let wh = verify::Workholding { a_turn_short, turning: &workholding.0, fixed: &workholding.1, axis: fixed_rotary_axis, chain: None };
     let mut path = if frame.is_none() && rotary_axis.is_none() && is_mill && !lathe_tool {
         let named: Vec<_> = fixture_names.iter().cloned().zip(fixture_boxes.iter().copied()).collect();
         let stack = verify::steel_stack(&steel_geom, &holder, spindle);
@@ -5174,7 +5175,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // the revolved stock standing at each instant.
             super::turning_holder::judge(&params, &path, &meridian, lathe_body.as_deref(), &tool, &mut verify_prior, &mut warns)
                 .map_err(GenError::Invalid)?;
-            warns.extend(workholding_warnings(&path, (&steel_geom, &holder), &fixture_boxes, &workholding, (rotary_axis, a_turn_short), spindle, mesh_steel));
+            warns.extend(workholding_warnings(&path, (&steel_geom, &holder), &fixture_boxes, &workholding, (fixed_rotary_axis, a_turn_short), spindle, mesh_steel));
             for w in super::turning_pick_steel::pick_and_footprint_hits(
                 &params, &path, &material.facets, &tool, (&workholding.0, &workholding.1),
             ).map_err(GenError::Invalid)? {
@@ -5608,7 +5609,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 (&steel_geom, &holder),
                 &fixture_boxes,
                 &workholding,
-                (rotary_axis, a_turn_short),
+                (fixed_rotary_axis, a_turn_short),
                 spindle,
                 mesh_steel,
             ));

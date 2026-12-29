@@ -17,6 +17,9 @@
 //! (stored_solid, #6853).
 
 mod common;
+// #9716: a neck in stock over the flutes, in a path of short moves.
+#[path = "drill_prior/neck_short_moves_9716.rs"]
+mod neck_short_moves_9716;
 // #2443: Auto reads the depth in material over the stock the program
 // ahead leaves.
 #[path = "drill_prior/auto_material.rs"]

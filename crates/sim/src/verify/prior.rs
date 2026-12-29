@@ -124,12 +124,17 @@ pub fn acquit_plunge_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64,
 /// read as law (c)'s re-read reads a disc there: wholly past the stock
 /// it is air, at the grid's rim the boundary column answers - a body
 /// carried in smaller than the declared block leaves air round it.
+///
+/// The words from `kerf_from` on are law (c4)'s. One that only the flutes'
+/// length gives (#9716) says nothing of a wide band: it stands on (c4)'s
+/// question alone, and law (c5) reads the wide bands after it.
 pub(super) fn acquit_reach_by_prior(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
     prior: &Columns<'_>,
     z_tol: f64,
+    kerf_from: usize,
     warns: &mut Vec<Warning>,
 ) {
     let cutter = super::Cutter::judged(cx.tool, cx.cutter);
@@ -158,7 +163,9 @@ pub(super) fn acquit_reach_by_prior(
     let global_top = prior.grid().and_then(|d| crate::stock_sim::sure_top(d, None));
     // #7104: a band over its disc's block maxima is over the disc itself.
     let blocks = super::prior_bound::BlockMax::new(prior);
+    let mut k = 0;
     warns.retain(|w| {
+        k += 1;
         let Warning::ShankHit { at, .. } = *w else { return true };
         let Some(m) = path.moves.get(at) else { return true };
         if turning.get(at).is_none_or(|&t| t) {
@@ -194,15 +201,11 @@ pub(super) fn acquit_reach_by_prior(
                 }
             })
         });
-        !over
-            || rest.as_ref().is_some_and(|rest| {
-                let top = |q: Point2| {
-                    let own = rest.surface_before(q, at);
-                    column_ahead(prior, q).map_or(own, |t| own.min(t))
-                };
-                super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), &top, &|q| rest.in_stock(q))
-                    || rest.failed_slice().is_some()
-            })
+        let Some(rest) = rest.as_ref() else { return !over };
+        let left = super::kerf_reach::left::Left { rest, path, cutter: &cutter, at, tol: cx.tightened(cx.gouge_tol) };
+        let named = |stands: &dyn Fn(Point2, f64) -> bool| super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), stands, &|q| rest.in_stock(q));
+        let top = |q: Point2| column_ahead(prior, q).map_or(cx.stock_top_z, |t| cx.stock_top_z.min(t));
+        !(over || k > kerf_from && !named(&|q, h| left.stands_if_cut_whole(q, h))) || named(&|q, h| left.stands(q, top(q), h)) || rest.failed_slice().is_some()
     });
 }
 
