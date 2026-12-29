@@ -69,3 +69,21 @@ fn a_command_on_the_twin_leaves_the_document() {
     fit.apply(&world);
     assert!(crate::model::find_by_name(&world, fit.name()).is_some());
 }
+
+/// #9636: a face to size runs the feeds of its tool in the twin too, and stores the same ones.
+#[test]
+fn the_twin_has_the_marks_of_the_feeds_that_nobody_gave() {
+    use crate::{commands::{AddTool, FaceToSize, FaceToSizeSpec}, model, open_feeds};
+    let world = crate::world::new_world();
+    let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
+    AddTool::new(&world, "T", crate::tools::Tool { feed: 400.0, cutting: Vec::new(), ..mill }).expect("tool").apply(&world);
+    let spec = FaceToSizeSpec::new(Some("F".into()), "T".into(), Some([80.0, 60.0, 20.0]), 0.0, -1.0, 0.5, 6.0, true, None, None);
+    FaceToSize::new(&world, &spec).expect("face").apply(&world);
+    let read = |w: &flecs_ecs::prelude::World| {
+        let e = model::find_by_name(w, "F").expect("F");
+        let feeds = |op: Option<crate::schema::Operation>| open_feeds::pair(&op.expect("an operation").params);
+        (feeds(model::stored_operation_of(w, &e)), feeds(model::operation_of(w, &e)), open_feeds::of(w, &e))
+    };
+    assert_eq!(read(&world).1, Some((400.0, 100.0)));
+    assert_eq!((read(&of(&world)), read(&of_the_holds(&world))), (read(&world), read(&world)));
+}

@@ -14,6 +14,7 @@ use crate::sketch_model::source_profiles;
 use crate::{model, setup};
 
 mod bodies;
+mod castings;
 mod in_block;
 mod joint;
 pub(super) use joint::join;
@@ -151,7 +152,7 @@ impl Changes {
                 // A turn can put the stock at another place.
                 Frame::Stock => ridden(op, profile),
             }
-        }, |op| here(op) && Frame::of(world, op) == Frame::Setup && tag::turn_with_setup(world, op) == (true, true) || block::asks(world, op, name, next), false)
+        }, |op| here(op) && Frame::of(world, op) == Frame::Setup && (tag::turn_with_setup(world, op) == (true, true) || castings::turns_onto(world, op, new.unwrap_or_default())) || block::asks(world, op, name, next), false)
     }
 
     pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
@@ -161,7 +162,7 @@ impl Changes {
         let delta = compose(new, inverse(old));
         let fixture = model::find_by_name(world, name).is_some_and(|e| model::is_fixture(world, &e));
         // Only an operation asks for them, and each one is a solid against the stock.
-        let loose = std::cell::LazyCell::new(|| if fixture { bodies::stocks_of(world, name) } else { bodies::unnamed_stocks(world, name) });
+        let loose = std::cell::LazyCell::new(|| if fixture { castings::stocks_of(world, name, Some(new)) } else { castings::unnamed_stocks(world, name, Some(new)) });
         let stock_moves = |n: &str| ride(n).is_some();
         let follows = |op: &Operation| match &op.src {
             SrcRef::Entity(n) => n == name || stock_moves(n),
@@ -188,13 +189,13 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) || bodies::leaves_one_behind(world, op, name) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
+        }, |op| if fixture { bodies::cuts(world, op, name, &loose) || castings::in_carried_stock(world, op, name, new) } else { disputed(op) || castings::leaves_one_behind(world, op, name, delta) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
-            let Some(op) = model::operation_of(world, &e) else { continue };
+            let Some(op) = model::stored_operation_of(world, &e) else { continue };
             let delta = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))?;
             let asks = asks(&op);
             if delta.is_none() && !asks {

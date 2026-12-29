@@ -41,6 +41,8 @@ struct Copies {
     /// The places where only an operation of another folder cuts, less the ones that are proved to be on the part of the first
     /// place. None when they cannot be read.
     others: Option<Vec<V>>,
+    /// How much longer each shift can be meant than it is (#9402).
+    stretch: f64,
     /// For each copy, does it stand on the part of the first place? None where no earlier setup cut the stock: its uncut shape decides.
     one_part: Option<Vec<bool>>,
     /// How far a stock of this setup stands past its mesh.
@@ -70,8 +72,9 @@ impl Stock {
         let mut first = TrueStock::of(world, op_name, setup, src, boxed);
         let places = crate::rest::numbered_places(world, op_name);
         let mut others = crate::rest::places_of_others(world, op_name, setup).ok();
+        let stretch = crate::rest::pitch_stretch(world);
         if places.iter().all(|(_, c)| *c == [0.0; 3]) && others.as_ref().is_some_and(Vec::is_empty) {
-            return Self { first, copies: Copies { places: Vec::new(), others, one_part: None, own_error: 0.0, cuts: None, plunges: false } };
+            return Self { first, copies: Copies { places: Vec::new(), others, stretch, one_part: None, own_error: 0.0, cuts: None, plunges: false } };
         }
         let behind = crate::rest::BehindClip::of(world, op_name, setup);
         first.behind = super::rapid_clip::ClippedBlocks::of(world, &behind);
@@ -82,7 +85,7 @@ impl Stock {
         }
         let one_part = part.map(|part| places.iter().map(|(_, c)| behind.one_block(*c) && part.holds(*c, || false)).collect());
         let own_error = if boxed { 0.0 } else { super::contour_stock::allowance(world, setup).unwrap_or(0.0) };
-        Self { first, copies: Copies { places, others, one_part, own_error, cuts: crate::rest::CutsThere::of(world, op_name, setup).ok(), plunges } }
+        Self { first, copies: Copies { places, others, stretch, one_part, own_error, cuts: crate::rest::CutsThere::of(world, op_name, setup).ok(), plunges } }
     }
 }
 
@@ -103,7 +106,7 @@ impl Stock {
         let others = self.copies.others.as_ref().map(|o| o.iter().map(turned).collect::<Vec<_>>());
         let beside = others.as_ref().is_none_or(|o| !o.is_empty());
         let places = if frame.is_upright() { self.copies.places.iter().map(|(n, c)| (*n, turned(c))).collect() } else if beside { vec![(1, [0.0; 3])] } else { Vec::new() };
-        Self { first: self.first.in_plane(frame), copies: Copies { places, others, one_part: self.copies.one_part.clone(), own_error: self.copies.own_error, cuts: None, plunges: self.copies.plunges } }
+        Self { first: self.first.in_plane(frame), copies: Copies { places, others, stretch: self.copies.stretch, one_part: self.copies.one_part.clone(), own_error: self.copies.own_error, cuts: None, plunges: self.copies.plunges } }
     }
 }
 
@@ -139,7 +142,7 @@ impl Copies {
         if others.len() > MOST_OTHERS && others.len().saturating_mul(facets) > MOST_FACETS {
             return None;
         }
-        let blocks = self.blocks(others, |v| true_shape && behind.shared(v) && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
+        let blocks = self.blocks(others, |v| true_shape && behind.shared(v) && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v, self.stretch))));
         (blocks.len() <= MOST_COPIES + MOST_OTHERS).then_some(blocks)
     }
 
@@ -308,6 +311,9 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Ran
     let beside = if blocks.as_ref().is_some_and(|b| b.iter().all(|b| behind.on_the_first(*b))) { &ClippedBlocks::NONE } else { behind };
     // The true side of a round bar stands past the flats of its mesh.
     let cx = &VerifyContext { model_excess: (raw.excess.max(0.0) + error).max(copies.own_error).max(beside.error), stock_top_z: cx.stock_top_z.max(beside.top()) + rise, ..cx.clone() };
+    // Carried bodies can sit lower than the bounding box in `raw.solid` (#9539).
+    let carried_first: Vec<Triangle> = carried.map(|_| solids.iter().copied().flatten().copied().collect()).unwrap_or_default();
+    let first = if carried.is_some() { carried_first.as_slice() } else { first };
     let reach = Span::of(path.moves.iter().flat_map(|m| held(m, cx.gouge_tol))).grown(widest(cx) + 1.0);
     let near = blocks.and_then(|blocks| copies.at_copies(&blocks, (&solids, beside), reach)).filter(|_| bounded && cx.model_excess.is_finite());
     // Each copy has the box of the first place under it: nothing stands past that box, when no block of another folder is higher (#9280)

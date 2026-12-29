@@ -320,6 +320,8 @@ mod turn_casting;
 mod turn_fixture_casting;
 #[path = "setup_align_hole_kinds/turn_fixture_into_block.rs"]
 mod turn_fixture_into_block;
+#[path = "setup_align_hole_kinds/turn_into_casting.rs"]
+mod turn_into_casting;
 #[path = "setup_align_hole_kinds/turn_fixture_link.rs"]
 mod turn_fixture_link;
 #[path = "setup_align_hole_kinds/turn_fixture_origin.rs"]

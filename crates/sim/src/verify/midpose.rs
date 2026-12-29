@@ -37,6 +37,8 @@ const STEP: f64 = 0.5;
 const MAX_STEPS: usize = 4096;
 /// Two poses closer than this (radians) are one pose: no change.
 const SAME_POSE: f64 = 1e-9;
+/// The largest X of a unit pose in the YZ plane: rounding.
+const IN_PLANE: f64 = 1e-6;
 
 /// One interval of a posed move: the tip from `p0` to `p1` (`pm`
 /// their midpoint) under the pose `am` held at the midpoint, the
@@ -90,7 +92,7 @@ pub(super) fn change(from: Pose, to: Pose) -> Option<([f64; 3], [f64; 3])> {
 /// Empty when the move is nowhere (non-finite) - a caller that must
 /// fail closed reads the move's endpoints itself.
 pub(super) fn intervals(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
-    walk(m, a, b, reach, chord_tol, Cut::Travel, false)
+    walk(m, (axis_to_angles(a), axis_to_angles(b)), reach, chord_tol, Cut::Travel)
 }
 
 /// [`intervals`] cut by the travel of the letters ([`letter_rate`]) and not by
@@ -98,13 +100,25 @@ pub(super) fn intervals(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_to
 /// that angle, and it is not even. No interval then has more than [`STEP`] of
 /// travel at the stack's far end, but for a piece at its [`MAX_STEPS`].
 pub(super) fn even_intervals(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
-    walk(m, a, b, reach, chord_tol, Cut::Letters, false)
+    walk(m, (axis_to_angles(a), axis_to_angles(b)), reach, chord_tol, Cut::Letters)
+}
+
+/// [`even_intervals`] on the [`other_way_letters`]: for a turn that a machine
+/// can make in B either way round.
+pub(super) fn even_intervals_other_way(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
+    walk(m, other_way_letters(a, b), reach, chord_tol, Cut::Letters)
+}
+
+/// [`even_intervals`] on a turn about X alone, from `from` to `to` degrees (what
+/// [`turn_about_x`] gives, or a whole turn from it).
+pub(super) fn even_intervals_about_x(m: &Move, (from, to): (f64, f64), reach: f64, chord_tol: f64) -> Vec<Interval> {
+    walk(m, ([from, 0.0, 0.0], [to, 0.0, 0.0]), reach, chord_tol, Cut::Letters)
 }
 
 /// [`intervals`] on the [`short_letters`]: only for a move whose turn
 /// the machine posts about X the short way (the caller proves it).
 pub(super) fn intervals_short_way(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
-    walk(m, a, b, reach, chord_tol, Cut::Travel, true)
+    walk(m, short_letters(a, b), reach, chord_tol, Cut::Travel)
 }
 
 /// [`intervals`] cut by the pose's turn alone - [`STEP`] of travel at
@@ -113,7 +127,7 @@ pub(super) fn intervals_short_way(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64
 /// #339 slice 3) and needs the intervals only to bound the swing. A
 /// constant pose is one interval per chord piece.
 pub(crate) fn turn_intervals(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64) -> Vec<Interval> {
-    walk(m, a, b, reach, chord_tol, Cut::Turn, false)
+    walk(m, (axis_to_angles(a), axis_to_angles(b)), reach, chord_tol, Cut::Turn)
 }
 
 /// The travel at the stack's far end that a piece is cut by.
@@ -127,11 +141,11 @@ enum Cut {
     Letters,
 }
 
-fn walk(m: &Move, a: [f64; 3], b: [f64; 3], reach: f64, chord_tol: f64, cut: Cut, short: bool) -> Vec<Interval> {
+/// The walk of `m` from the letters `la` to the letters `lb`.
+fn walk(m: &Move, (la, lb): ([f64; 3], [f64; 3]), reach: f64, chord_tol: f64, cut: Cut) -> Vec<Interval> {
     if !(m.from.is_finite() && m.to.is_finite()) {
         return Vec::new();
     }
-    let (la, lb) = if short { short_letters(a, b) } else { (axis_to_angles(a), axis_to_angles(b)) };
     // The letters' whole sweep in radians: the axis turns at most this
     // much over the move, whatever path it traces on the sphere. The
     // axis is Rz(C) (cos A sin B, -sin A, cos A cos B): A and C turn it
@@ -200,6 +214,27 @@ pub(super) fn short_letters(a: [f64; 3], b: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (la, lb)
 }
 
+/// The canonical letters of the unit poses `a` and `b` with `b`'s B one whole
+/// turn away, on the far side of `a`'s: the same poses, and B runs the other way
+/// round (#9729). Over 180 degrees apart these are the [`short_letters`]. At
+/// exactly 180, where `short_letters` keeps the canonical side, they are the
+/// second half turn.
+fn other_way_letters(a: [f64; 3], b: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+    let (la, mut lb) = (axis_to_angles(a), axis_to_angles(b));
+    lb[1] += if lb[1] >= la[1] { -360.0 } else { 360.0 };
+    (la, lb)
+}
+
+/// The angles about X, in degrees from the upright, of two unit poses that lie in
+/// the YZ plane ([`IN_PLANE`]); `None` for a pose off it. This is the A of the pose
+/// with B at 0, past 90 where the pose is under the horizontal. The canonical
+/// letters do not show such a turn: their A stops at 90, and at 90 their B is any
+/// value (#9729).
+pub(super) fn turn_about_x(a: [f64; 3], b: [f64; 3]) -> Option<(f64, f64)> {
+    let about = |v: [f64; 3]| (-v[1]).atan2(v[2]).to_degrees();
+    (a[0].abs() <= IN_PLANE && b[0].abs() <= IN_PLANE).then(|| (about(a), about(b)))
+}
+
 /// The axis the letters hold `s` of the way from `a` to `b` (each
 /// letter on its own straight line); upright when no vector holds them.
 pub(super) fn pose(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
@@ -255,6 +290,24 @@ mod tests {
     fn along_short(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
         let (la, lb) = short_letters(a, b);
         pose(la, lb, s)
+    }
+
+    /// #9729: over 180 degrees the other way round is the short way. At exactly
+    /// 180 the short letters stay canonical, and the other way is the second half
+    /// turn. Each way ends at the same pose.
+    #[test]
+    fn the_other_way_round_is_the_short_way_and_the_second_half_turn() {
+        let axis = |b: f64| angles_to_axis([0.0, b, 0.0]).unwrap();
+        for (from, to) in [(100.0, -100.0), (-100.0, 100.0), (150.0, -60.0), (-179.0, 2.0)] {
+            assert_eq!(other_way_letters(axis(from), axis(to)), short_letters(axis(from), axis(to)), "B{from} to B{to}");
+        }
+        let (right, left) = ([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]);
+        for (a, b) in [(right, left), (left, right)] {
+            assert!(angle(along_short(a, b, 0.5), [0.0, 0.0, 1.0]) < 1e-6, "the short letters keep the canonical side");
+            let (la, lb) = other_way_letters(a, b);
+            assert!(angle(pose(la, lb, 0.5), [0.0, 0.0, -1.0]) < 1e-6, "the other way goes under the tip");
+            assert!(angle(pose(la, lb, 1.0), b) < 1e-6, "and ends at the same pose");
+        }
     }
 
     /// Every pose INSIDE an interval - not only its ends - stays within

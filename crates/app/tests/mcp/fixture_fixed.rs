@@ -11,7 +11,8 @@
 //! Gate map: covers app::mcp::fixture_fixed_tools, app::mcp::job (get_job),
 //! app::commands::fixture (SetFixtureFixed), app::posting (index swing),
 //! app::fixture, app::fixture_struck, app::fixture_clearance,
-//! app::operation::generate, app::operation::job.
+//! app::operation::generate, app::operation::job, app::fixture_table_head,
+//! sim::verify::table_turn.
 
 use super::super::{tmp_dir, Client};
 use serde_json::{json, Value};
@@ -341,4 +342,123 @@ fn tilting_head_and_rotary_table_fixed_clamp_controls() {
         assert!(nc.exists(), "Tilt-head 5-axis clear fixed clamp control must post");
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// #9778: the built-in Tilt-head 5-axis with its B rotary moved from the
+/// head to the table (the A rotary alone tilts the head).
+fn write_b_table_a_head(path: &Path) {
+    let text = include_str!("../../../../assets/machines/tilthead.mch");
+    let mut m: Value = serde_json::from_str(text).expect("mch");
+    let parts = &mut m["kinematics"]["default"]["parts"][0]["parts"];
+    let head = parts[1]["parts"][0]["parts"][0]["parts"][0].take();
+    parts[1]["parts"][0]["parts"] = json!([head]);
+    let travel = json!({ "min": -360.0, "max": 360.0 });
+    parts[1]["parts"][0]["travel"] = travel.clone();
+    parts[0]["parts"][0]["parts"] = json!([{
+        "id": "tlb", "name": "B", "type": "rotary", "axis": [0.0, 1.0, 0.0],
+        "travel": travel, "resolution": 0.001, "nose_to_axis": 500.0, "axis_to_table": 200.0
+    }]);
+    m["general"]["model"] = json!("B TABLE A HEAD");
+    std::fs::write(path, m.to_string()).expect("write mch");
+}
+
+/// The job of #9778: a bar X0..30 turned full round about X beside a clamp
+/// that stands still. `machine` None mounts the B table under the A head.
+fn table_head_job(dir: &Path, builtin: Option<&str>, clamp: ([f64; 3], [f64; 3])) -> Client {
+    table_head_job_about(dir, builtin, clamp, [0.0; 3])
+}
+
+/// [`table_head_job`] with the work zero at `from_pivot` from the rotary pivot.
+fn table_head_job_about(dir: &Path, builtin: Option<&str>, clamp: ([f64; 3], [f64; 3]), from_pivot: [f64; 3]) -> Client {
+    write_round_bar_x(&dir.join("bar.stl"), 0.0, 30.0, 10.0);
+    write_box(&dir.join("clamp.stl"), clamp.0, clamp.1);
+    let mut c = Client::new();
+    match builtin {
+        Some(name) => c.ok("load_machine", json!({ "builtin": name })),
+        None => {
+            let mch = dir.join("b_table_a_head.mch");
+            write_b_table_a_head(&mch);
+            c.ok("load_machine", json!({ "path": mch.display().to_string() }))
+        }
+    };
+    c.ok("import_model", json!({ "path": dir.join("bar.stl").display().to_string() }));
+    c.ok("set_stock", json!({
+        "cylinder": { "diameter": 22.0, "height": 30.0 }, "angles_deg": { "pitch": 90.0 }, "origin": [0.0, 0.0, 0.0]
+    }));
+    c.ok("add_setup", json!({ "name": "Setup1" }));
+    if builtin.is_none() {
+        c.ok("set_setup_wcs_from_pivot", json!({ "setup": "Setup1", "wcs_from_pivot": from_pivot }));
+    }
+    c.ok("import_model", json!({ "path": dir.join("clamp.stl").display().to_string() }));
+    c.ok("add_fixture", json!({ "model": "clamp" }));
+    c.ok("set_fixture_fixed", json!({ "name": "clamp", "fixed": true }));
+    c.ok("add_tool", json!({ "catalog": "BN-0600" }));
+    c.ok("add_operation", json!({
+        "kind": "rotary_parallel", "tool": "BN-0600", "name": "R1", "source": "bar",
+        "params": { "stepover": 4.0, "tolerance": 0.1, "max_tilt_deg": 90.0, "stated_axis": [1.0, 0.0, 0.0] }
+    }));
+    c.ok("generate", json!({ "name": "R1" }));
+    c
+}
+
+/// The clamp of #9778: beside the bar on -X, where only B180 brings the
+/// holder.
+const FAR_CLAMP: ([f64; 3], [f64; 3]) = ([-70.0, 40.0, -30.0], [-50.0, 200.0, 34.0]);
+
+#[test]
+fn a_clamp_that_stands_still_is_judged_at_the_posted_table_angle() {
+    let dir = tmp_dir("fixture_fixed_table_head");
+    let mut c = table_head_job(&dir, None, FAR_CLAMP);
+    let findings = c.ok("get_fixture_findings", json!({}));
+    assert_ne!(findings["findings"], json!([]), "at B180 the holder stands in the clamp: {findings}");
+    let nc = dir.join("out.nc");
+    let (err, why) = c.call("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    assert!(err && why.to_string().contains("strikes a fixture (clamp"), "{why}");
+    assert!(!nc.exists(), "a refused post writes nothing");
+    // The clearance report reads no table angle, and says so.
+    let report = c.ok("get_fixture_clearance", json!({}));
+    assert!(report.to_string().contains("turning table and a tilting head"), "{report}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The table turns about the rotary pivot of the setup and not about the work zero: only
+/// the turn about the true line brings the tool into this clamp (the row of `rock-tbacon`
+/// in the pre-read of #9810).
+#[test]
+fn a_clamp_that_stands_still_is_judged_about_the_true_pivot() {
+    let dir = tmp_dir("fixture_fixed_table_head_pivot");
+    let clamp = ([-12.206, -85.886, -42.014], [5.320, -61.910, -27.080]);
+    let mut c = table_head_job_about(&dir, None, clamp, [14.0, 6.0, 25.0]);
+    let findings = c.ok("get_fixture_findings", json!({}));
+    assert_ne!(findings["findings"], json!([]), "{findings}");
+    let nc = dir.join("out.nc");
+    let (err, why) = c.call("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    assert!(err && why.to_string().contains("strikes a fixture (clamp"), "{why}");
+    assert!(!nc.exists(), "a refused post writes nothing");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_clamp_clear_of_the_turned_table_pose_posts_with_the_table_turned() {
+    let dir = tmp_dir("fixture_fixed_table_head_clear");
+    let mut c = table_head_job(&dir, None, ([90.0, 90.0, -30.0], [110.0, 110.0, 20.0]));
+    let findings = c.ok("get_fixture_findings", json!({}));
+    assert_eq!(findings["findings"], json!([]), "{findings}");
+    let nc = dir.join("out.nc");
+    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    let g = std::fs::read_to_string(&nc).expect("nc");
+    assert!(g.contains("B180"), "the job turns the table");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// With the two rotaries in the head the part stands still: the same clamp
+/// on -X is never reached, so the verdict of #9702 stays (no finding).
+#[test]
+fn the_same_clamp_under_a_head_with_both_rotaries_keeps_its_verdict() {
+    let dir = tmp_dir("fixture_fixed_table_head_builtin");
+    let mut c = table_head_job(&dir, Some("Tilt-head 5-axis"), FAR_CLAMP);
+    let findings = c.ok("get_fixture_findings", json!({}));
+    assert_eq!(findings["judged"], json!(true), "{findings}");
+    assert_eq!(findings["findings"], json!([]), "{findings}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

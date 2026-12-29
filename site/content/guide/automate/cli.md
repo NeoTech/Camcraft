@@ -434,6 +434,21 @@ rapids before the plunge. A touch probe (`probe`) that feeds straight into
 material is named as not judged also, and needs no `center-cut` or `flute=`
 word.
 
+**The tool length compensation.** The check reads each Z of the program as
+the place of the tool tip. That is true while `G43 H<n>` is active with the
+number of the tool in the spindle, and after a `G28`, `G30` or `G53` move.
+Where a tool goes to another Z with the compensation off (no `G43`, or after
+`G49`), or with the H of another number, the `tool length` heading names the
+lines as not judged: the control does not add the length of that tool, and
+the tip is not where the check reads it. A move along X and Y before the
+`G43` block is not named. `--length-comp machine` states a machine that sets
+the tool length with no word of the program: a tool setter, a tool change
+macro that applies the length, a sender that measures each tool, or a work Z
+that is set with each tool. A Z with no `G43` is then read as the place of
+the tip, and a note says so. That is the default of the `grblhal`, `tinyg`
+and `carvera` dialects. `--length-comp program` states a control with a tool
+table, and it is the default of the other dialects.
+
 ### Check against a sim job
 
 ```sh

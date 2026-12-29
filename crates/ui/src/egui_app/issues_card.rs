@@ -22,6 +22,7 @@ pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
 pub(crate) mod seat_rows;
 mod block_rows; // #9357
+pub(crate) mod one_piece_rows; // #9632
 pub(crate) mod fixture_cover;
 pub(crate) mod gap_rows;
 pub(crate) mod jobs;
@@ -179,6 +180,10 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
     let name = (!subject.is_empty()).then_some("Copy the operation name");
     let mut clicked = false;
     let (asked, card) = row_card::draw(ui, &key, &summary, &mut expanded, name, |ui| {
+        if let Fix::OnePiece(ask) = &row.fix {
+            *show = one_piece_rows::buttons(ui, ask).or(show.take());
+            return;
+        }
         // Right to left: the second answer, then the fix, so the fix reads first.
         // Confirming model zero is only an option before placement.
         if let Some(other) = row.fix.or_else()
@@ -253,6 +258,7 @@ fn hover(fix: &Fix) -> String {
         Fix::SetWorkZero(_) => "Open the Work zero group of the setup".to_owned(),
         Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
+        Fix::OnePiece(_) => String::new(), // each of its buttons has its own
     }
 }
 
@@ -299,6 +305,7 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         Fix::SetWorkZero(setup) | Fix::ChooseOffset(setup) => state.show_in(&setup, UiTarget::Wcs),
         Fix::KeepModelOrigin(setup) => keep_model_origin(state, setup),
         Fix::CheckStock(setup) | Fix::ShowStockSource(setup) => state.show_in(&setup, UiTarget::Stock),
+        Fix::OnePiece(ask) => one_piece_rows::run(state, *ask),
         Fix::ToolLibrary(_) => state.open_tool_library(),
         Fix::ConfirmGap(name) => state.confirm_fixture_gap(&name),
         Fix::SeatFixture(name) => state.seat_fixture(&name),

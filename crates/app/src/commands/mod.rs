@@ -65,7 +65,7 @@ pub mod select_entity;
 pub mod set_stock;
 pub mod wcs_follow_stock;
 pub mod stock_source_only;
-pub mod stock_material;
+pub mod stock_material; pub mod piece_material;
 pub mod setup;
 pub mod setup_delete;
 pub mod turn_places;
@@ -185,7 +185,7 @@ pub use operation::{
     EditOperationParams, FinishedRound, GenRead, GenerateOperation, MarkOperationReviewed, PasteOperation,
     record_refusal, RecordGenerationFailure, RegenerateAll, RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation,
     FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram,
-    PickFilter, SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration,
+    PickFilter, SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration, WithOpenFeeds,
 };
 // #4444: the live progress of a background generation, for the UI.
 pub use camcraft_motion::progress::Progress as GenerationProgress;
@@ -222,7 +222,7 @@ pub use setup_wcs_pivot::SetSetupWcsFromPivot;
 pub use setup_workholding::SetSetupWorkholdingRpm;
 pub use sheet_job::SetSheetJob;
 pub use part_in_spindle::{SetPartInSpindle, SetTableStation};
-pub use face_to_size::{FaceToSize, FaceToSizeSpec};
+pub use face_to_size::{FaceToSize, FaceToSizeSpec, face_to_size_feeds};
 pub use setup_relative::SetSetupRelative;
 pub use setup_stock::SetSetupStockSource;
 pub use set_units::SetUnits;

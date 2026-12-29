@@ -327,7 +327,7 @@ instead be what the setup before it leaves behind. Verification, rest
 machining and the fixture checks of that setup then see the material the
 earlier setup left, not the raw stock. CamCraft refuses that choice by
 name when it cannot verify the carry, for example between setups on
-different machines.
+different machines. The two setups must state the same material: see [One piece has one material](@/guide/check-and-post/order-of-operations.md#one-piece-has-one-material).
 
 A side-on setup can carry the earlier stock through any turn about X, Y or Z,
 not only a quarter turn (90 degrees): a 30 degree trunnion tilt and a skew

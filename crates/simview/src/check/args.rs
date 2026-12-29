@@ -12,10 +12,11 @@ USAGE:
     camcraft-sim check <file.nc> --stock <box> --tools <T map> (--post <file.cps> | --dialect <name>)
                        [--machine <file.mch>] [--wcs G54=x,y,z]... [--fixture <box>]... [--no-fixture]
                        [--cell <mm>] [--start x,y,z] [--passive-m <M codes>] [--indexed-a +X|-X]
-                       [--comp radius|wear]
+                       [--comp radius|wear] [--length-comp program|machine]
     camcraft-sim check <file.nc> --job <directory|project> (--post <file.cps> | --dialect <name>)
                        [--setup <name>] [--machine <file.mch>] [--wcs G54=x,y,z]... [--cell <mm>]
                        [--start x,y,z] [--passive-m <M codes>] [--comp radius|wear]
+                       [--length-comp program|machine]
 
     --job      the sim job of one setup, which gives the stock, the tools, the workholding
                and the work offset: a camcraft.sim-bundle.v1 directory in the setup frame, or
@@ -69,6 +70,13 @@ USAGE:
                radius (control: D<n> is the --tools radius of T<n>, the program is the
                contour) or wear (the program is the cutter-centre path, D<n> is 0). Without
                it a G41/G42 program is refused: the two readings cut a full radius apart
+    --length-comp  how the machine gets the length of a tool: program (the program turns
+               the compensation on with G43 H<n>, where n is the T number; the default) or
+               machine (the machine sets the length with no word of the program: a tool
+               setter, a sender that measures each tool, or a work Z that is set with each
+               tool; the default of grblhal, tinyg and carvera). With program, each Z that
+               a called tool goes to with the compensation off, or with the H of another
+               number, is named as not judged: the tip is not where the run reads it
 
 EXIT:
     0  each check ran and passed (this needs --start and, with no --job, --fixture or --no-fixture)
@@ -138,6 +146,8 @@ pub struct Args {
     pub indexed_a: Option<camcraft_gcode::IndexedA>,
     /// `--comp` (#4784): what the program's D register holds.
     pub comp: Option<camcraft_gcode::DReading>,
+    /// `--length-comp` (#9518): how the machine gets the length of a tool. `None`: the dialect says.
+    pub length_comp: Option<super::length::LengthComp>,
     /// `--job` (#2588): the sim job that gives `stock`, `tools` and `fixtures`, which
     /// then stay empty.
     pub job: Option<String>,
@@ -212,6 +222,12 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
                 let reading = camcraft_gcode::DReading::from_name(&v).ok_or_else(|| format!("--comp needs radius or wear, not {v:?}"))?;
                 if a.comp.replace(reading).is_some() {
                     return Err("--comp is given two times".into());
+                }
+            }
+            "--length-comp" => {
+                let reading = super::length::LengthComp::from_name(&value("--length-comp")?)?;
+                if a.length_comp.replace(reading).is_some() {
+                    return Err("--length-comp is given two times".into());
                 }
             }
             o if o.starts_with("--") => return Err(format!("unknown option {o:?} (try check --help)")),

@@ -11,7 +11,7 @@ use camcraft_app::{fixture, model, posting, setup, setup_mount, setup_stock, sto
 use crate::state::State;
 
 use super::super::browser_tree::count;
-use super::super::issues_card::{gap_rows, rows::{Fix, IssueRow, Level}, seat_rows, setup_refusals, stock_corner_row, stock_reasons};
+use super::super::issues_card::{gap_rows, one_piece_rows, rows::{Fix, IssueRow, Level}, seat_rows, setup_refusals, stock_corner_row, stock_reasons};
 use super::super::op_page::groups::Check;
 use super::super::tool_list_page;
 
@@ -62,8 +62,13 @@ pub(super) fn beside_the_model(state: &State, ctx: Option<&str>) -> bool {
     stock_reasons::outside(state).iter().any(|n| n == ctx.unwrap_or_default())
 }
 
-/// The size of the stock and what it stands on.
+/// The size of the stock and what it stands on. No tick while its piece has two materials (#9632).
 pub(in crate::egui_app) fn stock(state: &State, ctx: Option<&str>) -> (Check, String) {
+    let (mark, size) = size_of_stock(state, ctx);
+    (if one_piece_rows::note(state, ctx).is_some() { Check::Issue } else { mark }, size)
+}
+
+fn size_of_stock(state: &State, ctx: Option<&str>) -> (Check, String) {
     let (w, u) = (&state.world, state.units());
     let taken = ctx.and_then(|n| setup_stock::previous(w, n)).filter(|_| {
         ctx.is_some_and(|n| setup_stock::effective(w, n) == Some(setup_stock::StockSource::FromPrevious))

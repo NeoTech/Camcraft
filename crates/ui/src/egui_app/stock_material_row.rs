@@ -21,6 +21,7 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     let active = camcraft_app::setup::active(&state.world);
     if camcraft_app::setup::stock_entity(&state.world, active.as_deref()).is_none() {
         ui.label("Set a stock to state its workpiece material.");
+        two_materials(ui, state, active.as_deref());
         return;
     }
     let now = camcraft_app::stock_material::of_setup(&state.world, active.as_deref());
@@ -33,8 +34,16 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
         "Picks each tool's cutting-data row for this setup's operations: the stock's material, else the document's, else the tool's Unknown row",
         |ui| combo(ui, "stock.material", &mut idx, &names),
     );
+    two_materials(ui, state, active.as_deref());
     let picked = idx.checked_sub(1).and_then(|i| WorkMaterial::ALL.get(i).copied());
     if picked != now {
         state.pending.push_back(CommandKind::SetStockMaterial(picked));
+    }
+}
+
+/// #9632: the other material that the piece of the setup has, and that the post waits.
+fn two_materials(ui: &mut Ui, state: &State, setup: Option<&str>) {
+    if let Some(note) = super::issues_card::one_piece_rows::note(state, setup) {
+        super::layout::note(ui, note);
     }
 }

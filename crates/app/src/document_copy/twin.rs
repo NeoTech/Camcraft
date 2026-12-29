@@ -19,6 +19,7 @@ use flecs_ecs::prelude::*;
 
 use crate::fixture_clearance::FixtureClearanceThreshold;
 use crate::modeled_threads::ModeledThreads;
+use crate::open_feeds::OpenFeeds;
 use crate::operation::ProbeResults;
 use crate::operation::planner_choice::PlannerChoice;
 use crate::post_source::{PostRef, PostSource};
@@ -64,7 +65,7 @@ macro_rules! carried {
 carried! {
     values: Location, Revision, GeoSig, GeomPrintMemo, ReducedFidelity, FidelityVouched, StepBudget, StepSource, ModelSource, MeshOpen,
         SolidRanges, SourceFaces, BrepFaces, StockSourceOnly, StockMaterial, Sketch, WcsFlip, WcsStockAnchor, ToolDef,
-        ToolBody, ToolCutter, ToolAssembly, Operation, OperationMeta, ProgramEntry, PatternDef, ModelGroupDef, GeometryDef,
+        ToolBody, ToolCutter, ToolAssembly, Operation, OpenFeeds, OperationMeta, ProgramEntry, PatternDef, ModelGroupDef, GeometryDef,
         ProbeResults, GenFailure, PostRef, PostSource, SetupDef, FixtureDef, ModeledThreads, PlannerChoice;
     tags: CopiedStock, ProposedStock, Wcs;
     document: DocumentComponents, Units, MachineDef, PostRef, PostSource, PostOptions, PostScriptOptions, ProgramInfo,

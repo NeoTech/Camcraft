@@ -203,6 +203,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     // no second row for one that the stock simulation says.
     let chosen = matches!(state.pane_target(), UiTarget::SetupNode(_, SetupPage::Settings));
     let mut out = proposals(state);
+    out.extend(super::one_piece_rows::rows(state)); // #9632
     out.extend(misfits(state));
     for r in list.iter() {
         let (name, prev, why) = (&r.setup, &r.prev, r.why.trim_end_matches('.'));

@@ -57,6 +57,7 @@ pub const REST_CARRY_REFUSAL: &str = "this operation reads the stock earlier set
 
 /// The operations of one setup in the chain, and the turn the body takes
 /// entering it (`None` for the setup the chain starts on).
+#[derive(Clone)]
 pub(super) struct Segment {
     pub(super) setup: Option<String>,
     pub(super) turn: Option<CarryTurn>,
@@ -64,6 +65,7 @@ pub(super) struct Segment {
 }
 
 /// The program ahead of one operation as its rest reads it.
+#[derive(Clone)]
 pub(super) struct Chain {
     pub(super) segments: Vec<Segment>,
 }

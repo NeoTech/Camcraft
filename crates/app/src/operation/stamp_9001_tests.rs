@@ -216,21 +216,30 @@ fn a_path_from_before_thin_stock_was_read_is_out_of_date() {
     h.execute(&w, GenerateOperation::new(&w, "In").expect("path"));
     let (own, others) = (crate::rest::places(&w, "In"), crate::rest::places_of_others(&w, "Out", None).expect("places"));
     assert_eq!(others.len(), 1, "copy 2 of the folder");
-    let (in_words, out_words) = ([&b"each-rapid-at-each-copy-9281"[..], b"each-feed-at-each-copy-9342"], [&b"blocks-of-other-folders-9280"[..], b"feeds-beside-blocks-of-other-folders-9342"]);
-    for (name, [word, feeds], read) in [("In", in_words, own), ("Out", out_words, others)] {
-        let by_hand = |salts: &[&[u8]]| {
+    // #9377 changed the word beside a block of another folder, and wrote the proof behind each place.
+    type Word = &'static [u8];
+    let words: [(_, [Word; 3], _, &[u8]); 2] = [
+        ("In", [b"each-rapid-at-each-copy-9281", b"each-rapid-at-each-copy-9281", b"each-feed-at-each-copy-9342"], own, &[]),
+        ("Out", [b"blocks-of-other-folders-9280", b"blocks-of-other-folders-9377", b"feeds-beside-blocks-of-other-folders-9342"], others, &[crate::rest::Proof::Uncut as u8]),
+    ];
+    for (name, [before, word, feeds], read, proof) in words {
+        let by_hand = |salts: &[&[u8]], proof: &[u8]| {
             let mut d = std::hash::DefaultHasher::new();
             salts.iter().for_each(|s| d.write(s));
             read.iter().flatten().for_each(|v| d.write_u64(v.to_bits()));
+            proof.iter().for_each(|p| d.write_u8(*p));
             crate::rest::write_ahead(&w, name, None, &mut d);
             d.finish()
         };
         let mut now = std::hash::DefaultHasher::new();
         let copies = write_copies(&w, name, None, &crate::rest::places(&w, name), &mut now);
-        write_shown(&w, name, None, (&face(11.0, None), &crate::rest::places_of_others(&w, name, None)), copies, &mut now);
-        assert_ne!(now.finish(), by_hand(&[word]), "{name}: as before");
-        assert_ne!(now.finish(), by_hand(&[word, b"thin-stock-at-a-copy-9331"]), "{name}: before the feeds were read (#9342)");
-        assert_eq!(now.finish(), by_hand(&[word, b"thin-stock-at-a-copy-9331", feeds]), "{name}: nothing else moved");
+        write_shown(&w, name, None, (&face(11.0, None), &shown(&w, name, None)), copies, &mut now);
+        assert_ne!(now.finish(), by_hand(&[before], &[]), "{name}: as before");
+        assert_ne!(now.finish(), by_hand(&[word, b"thin-stock-at-a-copy-9331"], proof), "{name}: before the feeds were read (#9342)");
+        // A member of the folder keeps the stamp of #9342.
+        let as_9342 = now.finish() == by_hand(&[before, b"thin-stock-at-a-copy-9331", feeds], &[]);
+        assert_eq!(as_9342, name == "In", "{name}: the stamp of #9342");
+        assert_eq!(now.finish(), by_hand(&[word, b"thin-stock-at-a-copy-9331", feeds], proof), "{name}: nothing else moved");
     }
 }
 
@@ -245,22 +254,25 @@ fn a_path_in_no_folder_beside_a_block_of_another_folder_reads_stale_once_more() 
     for name in ["Out", "In"] {
         h.execute(&w, CreateOperation::new(&w, name, "EM8", SrcRef::Stock, face(11.0, None)).expect("operation"));
     }
-    let shown = |others: &Result<Vec<[f64; 3]>, String>| {
+    let stamp = |others: &Shown| {
         let mut d = std::hash::DefaultHasher::new();
         write_shown(&w, "Out", None, (&face(11.0, None), others), false, &mut d);
         d.finish()
     };
     let none = std::hash::DefaultHasher::new().finish();
-    assert_eq!(shown(&crate::rest::places_of_others(&w, "Out", None)), none, "no folder: kept");
+    assert_eq!(stamp(&shown(&w, "Out", None)), none, "no folder: kept");
     let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 90.0 };
     h.execute(&w, CreatePatternFolder::new(&w, &kind, Default::default(), &["In".to_owned()]).expect("folder"));
-    let others = crate::rest::places_of_others(&w, "Out", None);
+    let others = shown(&w, "Out", None);
     let mut before = std::hash::DefaultHasher::new();
-    before.write(b"blocks-of-other-folders-9280");
+    before.write(b"blocks-of-other-folders-9377");
     before.write(b"thin-stock-at-a-copy-9331");
-    others.iter().flatten().flatten().for_each(|v| before.write_u64(v.to_bits()));
+    for (v, proof) in others.iter().flatten() {
+        v.iter().for_each(|v| before.write_u64(v.to_bits()));
+        before.write_u8(*proof as u8);
+    }
     crate::rest::write_ahead(&w, "Out", None, &mut before);
-    assert!(shown(&others) != none && shown(&others) != before.finish(), "stale");
+    assert!(stamp(&others) != none && stamp(&others) != before.finish(), "stale");
 }
 
 /// #9350: a path on a stock that leans to the tool reads Stale one time. An
@@ -294,6 +306,18 @@ fn a_stock_that_leans_to_the_tool_reads_stale_once_more() {
     assert!(!moved(&with(cube.clone(), 0.0), &low(lean(90.0))), "seen square from its side: kept");
     assert!(!moved(&with(round, 0.0), &low(None)), "an upright round: kept");
     assert!(!moved(&with(cube, 45.0), &face(60.0, None)), "over the top: kept");
+}
+
+/// #9402: a path along a tilted tool that is cut at a second place reads Stale one time more. An upright one does not.
+#[test]
+fn only_a_tilted_path_with_a_second_place_has_the_word_of_two_blocks_that_touch() {
+    let w = world(19.0);
+    let lean = |a_deg: f64| Some(Tilt { basis_version: 1, a_deg, b_deg: 0.0, origin: [0.0; 3] });
+    for (tilt, copies, wrote) in [(lean(45.0), true, true), (lean(90.0), true, true), (lean(45.0), false, false), (lean(0.0), true, false), (None, true, false)] {
+        let mut d = std::hash::DefaultHasher::new();
+        write_shown(&w, "Op", None, (&face(0.0, tilt), &Ok(Vec::new())), copies, &mut d);
+        assert_eq!(d.finish() != std::hash::DefaultHasher::new().finish(), wrote, "{tilt:?}, copies {copies}");
+    }
 }
 
 /// A side plane reads the block's own height along the tool: 50 mm of

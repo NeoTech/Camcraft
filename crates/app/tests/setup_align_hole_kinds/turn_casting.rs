@@ -9,10 +9,10 @@ use super::*;
 use camcraft_app::commands::turn_places::{LOOSE, Places};
 use camcraft_app::commands::{ImportFixture, MarkOperationReviewed, MoveModel, TagFixture, UntagFixture};
 
-const HALF: [f64; 3] = [0.0, 0.0, 180.0];
+pub(super) const HALF: [f64; 3] = [0.0, 0.0, 180.0];
 
 /// The Slot goes down to `z`: Z6 is above the plate, and Z2 is 3 mm into it.
-fn floor(world: &World, z: f64) {
+pub(super) fn floor(world: &World, z: f64) {
     let e = model::find_by_name(world, "Slot").expect("the slot");
     let mut op = model::operation_of(world, &e).expect("params");
     let OpParams::Slot { bottom_z, .. } = &mut op.params else { panic!("expected Slot") };
@@ -24,7 +24,7 @@ fn turn(world: &World, h: &mut History) {
     h.execute(world, AlignPartToSetup::angles(world, "Setup1", HALF).expect("turn Setup1"));
 }
 
-fn tag(world: &World, h: &mut History) {
+pub(super) fn tag(world: &World, h: &mut History) {
     h.execute(world, TagFixture::new(world, "part", Some("Setup2")).expect("the jaw of Setup2"));
 }
 
@@ -37,7 +37,7 @@ fn shift(world: &World, h: &mut History, name: &str) {
 }
 
 /// A review of what came before, so that only the next change is read.
-fn reviewed(world: &World, h: &mut History) {
+pub(super) fn reviewed(world: &World, h: &mut History) {
     if !own_notes(world, "Slot").is_empty() {
         h.execute(world, MarkOperationReviewed::new(world, "Slot").expect("review"));
     }
@@ -122,5 +122,23 @@ fn a_paste_after_a_move_of_the_part_in_a_casting_asks() {
         let mut notes = Vec::new();
         places.place(&world, "Pasted", &mut op, &mut notes).expect("the paste is not refused");
         assert_eq!(notes.iter().any(|n| n == LOOSE), moves, "{notes:?}");
+    }
+}
+
+/// A setup turns between the copy and the paste, and a jaw in the casting stands still.
+/// The review of the copied operation does not answer for the paste.
+#[test]
+fn a_paste_after_a_turn_beside_a_jaw_in_the_casting_asks() {
+    for turns in [false, true] {
+        let (world, mut h) = casting();
+        tag(&world, &mut h);
+        let mut op = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op")).expect("params");
+        let places = Places::copy(&world, &op);
+        if turns {
+            turn(&world, &mut h);
+        }
+        let mut notes = Vec::new();
+        places.place(&world, "Pasted", &mut op, &mut notes).expect("the paste is not refused");
+        assert_eq!(notes.iter().any(|n| n == LOOSE), turns, "{notes:?}");
     }
 }
