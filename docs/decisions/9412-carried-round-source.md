@@ -15,6 +15,14 @@ that box is lower than the bar: 0.24 mm at 100 mm, 0.72 mm at 300 mm.
   to the round. An uncut bar now has the same.
 - The refusal of a Face under the stock bottom still reads the box of the mesh. The
   true bottom is lower, and it would loosen that refusal.
+- Other readers of `stock_aabb` see the lower, true bottom of the widened box: the
+  tab height of a 2D Contour (`tab_stock::under`, where a cut below the stock bottom
+  raises `tab_height` so the tab keeps its thickness in the sheet), the note
+  "Break-through below stock:" (`break_through::judge`, which names a through-hole
+  tip below an unmodelled stock bottom), and the floor refusal of the V2 Circular
+  (`circular_v2`, which refuses a `bottom_z` under `stock_bottom`). For an uncut
+  carried bar all three compare against the true round bottom rather than the
+  higher chorded-mesh bottom.
 
 **A stamp salt.** A stored path of this source and this stock reads Stale one time,
 only where the box moved (`stamp_9412`).
@@ -29,6 +37,13 @@ a side of the mesh on top, a 6 mm hole at X27 with its R plane at Z299.5 posted
 before, with 1.43 mm of air. With a corner of the mesh on top it was refused before
 too. The way round is an R plane at or over the top of the bar. #9709 has the
 repair: read the height of the round at the hole.
+
+A second slot in a channel that Setup2 cut across the crest, with its Retract under
+the true top, is also refused when a side of the mesh is on top, although its rapid
+down is in air: `hold_carried` replaces `material.facets` with the enclosing box
+(`cube(lo, hi)`), so the rapid check holds `rapid move 1 travels through stock`
+where the corner-on-top mesh posts. Raise Retract to or above the true top as the
+way round until the cut prior clears the enclosing box too.
 
 **Some paths move too.** The generators read the same box. An operation that takes
 its outline or its top from the stock now cuts to the true round of such a bar: a
