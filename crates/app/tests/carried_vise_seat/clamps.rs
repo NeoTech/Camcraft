@@ -125,6 +125,22 @@ fn a_clamp_that_touches_is_quiet() {
     }
 }
 
+/// An old project can keep the sizes of a clamp beside another shape (#9682). The sizes
+/// would touch: they are no answer for that shape, and it does not excuse a loose clamp.
+#[test]
+fn a_clamp_that_is_drawn_with_another_shape_is_not_read_from_its_sizes() {
+    let mut j = own(true);
+    let name = clamp(&mut j, &strap(29.0), turned(22.0, 0.0, 0.0));
+    quiet(&j.0, "as built");
+    let e = camcraft_app::model::find_by_name(&j.0, &name).expect("clamp");
+    camcraft_app::model::set_facets(&j.0, &e, cube(Point3::new(0.0, -10.0, 100.0), Point3::new(40.0, 10.0, 120.0)).facets);
+    let warned = said(&j.0);
+    assert!(holds(&j.0).is_empty() && warned.len() == 1 && warned[0].contains(&name) && warned[0].contains("another shape"), "{warned:?}");
+    let other = clamp(&mut j, &strap(31.0), turned(-22.0, 0.0, 180.0));
+    let all = holds(&j.0);
+    assert!(all.len() == 1 && all[0].contains(&other) && all[0].contains("2.000 mm over the stock"), "{all:?}");
+}
+
 /// A closed profile in X and Z, 60 long in Y, with its caps in the triangles `caps`.
 fn prism(points: &[(f64, f64)], caps: &[[usize; 3]]) -> Mesh {
     let p = |i: usize, y: f64| Point3::new(points[i].0, y, points[i].1);

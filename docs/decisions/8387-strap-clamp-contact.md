@@ -22,7 +22,11 @@ This entry is for point 4 of the issue only.
 5. A tilted clamp, and a stock that is read to a grid cell only and leaves the
    answer open, are warnings. A stock that is not known names the clamp as it
    names a vise.
-6. No command seats a clamp again. The text gives the clamp height that
+6. A clamp that is drawn with another shape than its sizes make is a warning.
+   An old project can keep the sizes beside an import over the clamp (#9682),
+   and the sizes say nothing of that shape. Such a clamp does not count as one
+   that presses.
+7. No command seats a clamp again. The text gives the clamp height that
    touches.
 
 **Why.** A clamp that does not press leaves the part loose in front of a

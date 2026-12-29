@@ -62,13 +62,21 @@ enum Contact {
     Unread,
 }
 
-fn strap(t: &Steel) -> Option<Strap> {
-    let Some(Accessory::StrapClamp { strap_length, strap_width, strap_thickness, heel_length, clamp_height, .. }) = t.def.accessory else {
-        return None;
+/// The strap of clamp `t`, or why its sizes do not give one.
+fn strap(s: &Scene, t: &Steel) -> Result<Strap, &'static str> {
+    let shape = "it has another shape than its sizes make";
+    let Some(a @ Accessory::StrapClamp { strap_length, strap_width, strap_thickness, heel_length, clamp_height, .. }) = &t.def.accessory else {
+        return Err(shape);
     };
+    // An old project can keep the sizes of a clamp beside an import over it (#9682).
+    let drawn = model::find_by_name(s.world, &t.name).and_then(|e| model::facets_of(s.world, &e));
+    if !drawn.is_some_and(|d| a.is_drawn_as(&d)) {
+        return Err(shape);
+    }
     let (low, half) = (t.at.pos.z + clamp_height, 0.5 * strap_width);
     let foot = ((0.0, strap_length - heel_length), (-half, half));
-    Some(Strap { plan: Plan::of(&t.at)?, foot, z: (low, low + strap_thickness), height: clamp_height })
+    let plan = Plan::of(&t.at).ok_or("it is tilted")?;
+    Ok(Strap { plan, foot, z: (low, low + strap_thickness), height: *clamp_height })
 }
 
 /// The part of `foot` that the outline of the stock is over; `None` when that is a
@@ -179,11 +187,11 @@ fn pressed<'a>(s: &'a Scene, t: &Steel, strap: &Strap) -> Option<&'a Steel> {
     })
 }
 
-/// A clamp and what was read of it; nothing when it is tilted.
+/// A clamp and what was read of it, or why nothing was.
 struct Seen<'a> {
     steel: &'a Steel,
     /// With the contact, and if the grid of the stock leaves it open.
-    read: Option<(Strap, Contact, bool)>,
+    read: Result<(Strap, Contact, bool), &'static str>,
 }
 
 /// Can `o`, which is no strap clamp, hold the stock where the document does not know its
@@ -199,19 +207,22 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
         .iter()
         .filter(|t| is_clamp(&t.def))
         .map(|steel| {
-            let read = strap(steel).map(|p| {
+            let read = strap(s, steel).map(|p| {
                 let (contact, open) = read(s, &p);
                 (p, contact, open)
             });
             Seen { steel, read }
         })
         .collect();
-    let presses = clamps.iter().any(|c| matches!(c.read, Some((_, Contact::Touches, false))));
+    let presses = clamps.iter().any(|c| matches!(c.read, Ok((_, Contact::Touches, false))));
     let held = !holders.is_empty() || presses || s.tagged.iter().any(|o| can_hold(s, o));
     for Seen { steel: t, read } in clamps {
-        let Some((strap, contact, open)) = read else {
-            out.push(loose(s, t, "it is tilted: if it presses on the stock is not checked".into()));
-            continue;
+        let (strap, contact, open) = match read {
+            Ok(read) => read,
+            Err(why) => {
+                out.push(loose(s, t, format!("{why}: if it presses on the stock is not checked")));
+                continue;
+            }
         };
         let stock = s.held.words();
         if open && contact != Contact::Unread {
