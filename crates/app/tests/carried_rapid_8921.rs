@@ -27,7 +27,6 @@ use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::verify::Warning;
 use camcraft_app::{model, posting};
 use flecs_ecs::prelude::World;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// What the read must not open, and the stamp of what it reads.
 #[path = "carried_rapid_8921/held.rs"]
@@ -187,14 +186,9 @@ impl Job {
         assert!(found.is_empty(), "{name}: {found:?}");
     }
 
-    /// The refusal of the post, or `Ok`.
+    /// The refusal of the post, or `Ok`. No file is written.
     fn post(&self) -> Result<(), String> {
-        static COUNT: AtomicUsize = AtomicUsize::new(0);
-        let n = COUNT.fetch_add(1, Ordering::Relaxed);
-        let out = std::env::temp_dir().join(format!("camcraft-8921-{}-{n}.nc", std::process::id()));
-        let said = posting::post_setup(&self.world, &out).map(|_| ());
-        let _ = std::fs::remove_file(&out);
-        said
+        posting::post_setup_unwritten(&self.world).map(|_| ())
     }
 
     fn posts(&self) {
