@@ -4,7 +4,7 @@
 //!
 //! Provenance: the job of issue #9539, our own synthetic fixtures; no vendor material.
 //!
-//! Gate map (#9539): covers app::operation (rapid_copies), sim::stock_sim (thin_gaps),
+//! Gate map (#9539): covers app::operation (rapid_copies), sim::verify (rapid_stack),
 //! app::posting (the gate).
 //! Lane shape: all tests here run in seconds.
 
@@ -194,7 +194,7 @@ fn copy_3_lateral_rapid_through_carried_wall_is_held() {
 }
 
 #[test]
-fn uncut_carried_wall_without_prior_cuts_uses_carried_solids_and_cone() {
+fn uncut_carried_wall_without_prior_cuts_uses_cone() {
     for c in CARRIED_WALL_ROWS {
         let (warned, post_err, warns, notes) = carried_wall_case(c, false);
         assert_eq!(warned, c.want, "{} (uncut carried): warns={warns:?} notes={notes:?}", c.what);

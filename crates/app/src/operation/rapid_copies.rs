@@ -308,9 +308,6 @@ pub(super) fn judge(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Ran
     let beside = if blocks.as_ref().is_some_and(|b| b.iter().all(|b| behind.on_the_first(*b))) { &ClippedBlocks::NONE } else { behind };
     // The true side of a round bar stands past the flats of its mesh.
     let cx = &VerifyContext { model_excess: (raw.excess.max(0.0) + error).max(copies.own_error).max(beside.error), stock_top_z: cx.stock_top_z.max(beside.top()) + rise, ..cx.clone() };
-    // Carried bodies can sit lower than the bounding box in `raw.solid` (#9539).
-    let carried_first: Vec<Triangle> = carried.map(|_| solids.iter().copied().flatten().copied().collect()).unwrap_or_default();
-    let first = if carried.is_some() { carried_first.as_slice() } else { first };
     let reach = Span::of(path.moves.iter().flat_map(|m| held(m, cx.gouge_tol))).grown(widest(cx) + 1.0);
     let near = blocks.and_then(|blocks| copies.at_copies(&blocks, (&solids, beside), reach)).filter(|_| bounded && cx.model_excess.is_finite());
     // Each copy has the box of the first place under it: nothing stands past that box, when no block of another folder is higher (#9280)
