@@ -383,6 +383,7 @@ mod rotary_gate;
 mod rotary_guided_arm; // #6462: the Rotary Guided generate arm.
 mod rotary_flow_lean; // #7342: Rotary Flow's lean or shift, one or the other.
 mod rotary_traverse;
+pub(crate) mod rotary_turn_law; // #9876: a rapid on the joints that the post writes.
 mod rotary_picks;
 mod air_law;
 // #1595: the depth law an Engrave or Trace on the part carries itself.

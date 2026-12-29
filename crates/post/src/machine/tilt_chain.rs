@@ -64,6 +64,13 @@ impl JointTrack {
         self.chain.has_pair()
     }
 
+    /// The pair has A as its outer factor ([`Chain::a_outer`]): the post
+    /// writes joint angles that are not the letters.
+    #[must_use]
+    pub fn a_outer(&self) -> bool {
+        self.chain.a_outer()
+    }
+
     /// The joint solution of a leaning move, the one the post writes.
     /// None for a move that states no lean: no axis, an upright axis, or
     /// a C-axis live-tool move. A rapid is not a cut.

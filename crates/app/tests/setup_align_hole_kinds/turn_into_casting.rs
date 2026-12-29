@@ -4,10 +4,10 @@
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
 use super::turn_casting::{floor, reviewed, tag};
 use super::turn_fixture_casting::{casting, program, vise};
-use super::version_places::own_notes;
+use super::version_places::{own_notes, turned, update};
 use super::version_places_stock::stock_from;
 use super::*;
-use camcraft_app::commands::turn_places::{LOOSE, Places};
+use camcraft_app::commands::turn_places::{LOOSE, Places, VERSION};
 use camcraft_app::commands::{ActivateSetup, CreateSetup, ImportFixture, MoveFixture, MoveModel, SetSetupStockSource, TagFixture};
 use camcraft_app::setup_stock::StockSource;
 
@@ -279,4 +279,80 @@ fn a_jaw_in_the_carried_casting_asks_no_operation_of_the_first_setup() {
     assert!(middle.x.hypot(middle.y) > 120.0, "clear of the casting of Setup1: {middle:?}");
     jaw_to(&world, &mut h, middle.x, middle.y);
     assert!(own_notes(&world, "Slot").is_empty(), "the slot is in Setup1");
+}
+
+/// Setup2 takes the casting from Setup1, has no stock of its own, and is turned by
+/// `angle`. The slot is in Setup2 and `z` deep. The body "part" is a jaw of Setup3, away
+/// from the casting. The point is the middle of the casting as Setup2 holds it.
+fn carried(angle: f64, z: f64) -> (World, History, Point3) {
+    let (world, mut h) = casting();
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup3"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("the stock of Setup1"));
+    let e = model::find_by_name(&world, "Slot").expect("the slot");
+    let mut op = model::operation_of(&world, &e).expect("params");
+    op.setup = Some("Setup2".into());
+    e.entity_view(&world).set(op);
+    floor(&world, z);
+    h.execute(&world, TagFixture::new(&world, "part", Some("Setup3")).expect("the jaw of Setup3"));
+    jaw_to(&world, &mut h, 400.0, 400.0);
+    if angle != 0.0 {
+        turn(&world, &mut h, "Setup2", angle);
+    }
+    let held = setup_align::stored(&world, "Setup2").unwrap_or_default();
+    (world, h, transform_point(Point3::new(0.0, 0.0, 0.0), held.pos, held.rot))
+}
+
+/// #9827: a new version of the jaw asks where its move asks: in the casting as the setup
+/// of the operation holds it. Before, a turned Setup2 gave no note. In the clear rows of
+/// Setup2 the gouge check holds the post, so the Slot of Setup1 shows that a clear job posts.
+#[test]
+fn a_new_version_of_a_jaw_in_a_carried_casting_asks() {
+    let mut bad = Vec::new();
+    for (angle, z) in [0.0, 90.0, 180.0].into_iter().flat_map(|a| [(a, 6.0), (a, 2.0)]) {
+        for inside in [true, false] {
+            let (world, mut h, middle) = carried(angle, z);
+            if inside {
+                jaw_to(&world, &mut h, middle.x, middle.y);
+            }
+            reviewed(&world, &mut h);
+            update(&world, &mut h, "part", turned(180.0));
+            let said = own_notes(&world, "Slot");
+            let end = program(&world, &mut h);
+            let held = end.as_ref().is_err_and(|why| why.contains("Slot") && why.contains(VERSION));
+            if said.iter().any(|n| n == VERSION) != inside || said.len() != usize::from(inside) || held != inside {
+                bad.push(format!("Setup2 at {angle}, Z{z}, inside={inside}: {said:?}, {}", end.err().unwrap_or_else(|| "it posts".into())));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
+
+    let (world, mut h) = casting();
+    tag(&world, &mut h);
+    jaw_to(&world, &mut h, 400.0, 400.0);
+    floor(&world, 6.0);
+    reviewed(&world, &mut h);
+    update(&world, &mut h, "part", turned(180.0));
+    assert!(own_notes(&world, "Slot").is_empty(), "a jaw clear of the casting");
+    program(&world, &mut h).expect("a clear job posts");
+}
+
+/// #9827: the paste and the move of the casting read a jaw in the casting as the turned
+/// Setup2 holds it (`castings::sunk_for`). The casting of Setup1 is away from the jaw.
+#[test]
+fn a_paste_and_a_move_of_the_casting_read_the_jaw_as_the_turned_setup_holds_it() {
+    for (angle, inside) in [(90.0, true), (180.0, true), (90.0, false), (180.0, false)] {
+        let (world, mut h, middle) = carried(angle, 6.0);
+        reviewed(&world, &mut h);
+        let mut op = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op")).expect("params");
+        let places = Places::copy(&world, &op);
+        if inside {
+            jaw_to(&world, &mut h, middle.x, middle.y);
+        }
+        let mut notes = Vec::new();
+        places.place(&world, "Pasted", &mut op, &mut notes).expect("the paste is not refused");
+        assert_eq!(notes.iter().any(|n| n == LOOSE), inside, "paste, Setup2 at {angle}: {notes:?}");
+        reviewed(&world, &mut h);
+        to(&world, &mut h, "blank", 5.0, 0.0);
+        assert_eq!(own_notes(&world, "Slot").iter().any(|n| n == LOOSE), inside, "move of the casting, Setup2 at {angle}");
+    }
 }

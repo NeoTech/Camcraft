@@ -82,10 +82,10 @@ pub struct RotaryLaw {
 const TURN_FRACS: [f64; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
 
 /// Path fractions the off-diagonal (turn) grid samples.
-const GRID_PATH: [f64; 5] = [0.2, 0.4, 0.6, 0.8, 1.0];
+pub(super) const GRID_PATH: [f64; 5] = [0.2, 0.4, 0.6, 0.8, 1.0];
 /// Samples per move cap (a move longer than this many steps is sampled
 /// coarser, never in an unbounded loop).
-const MAX_SAMPLES: usize = 2048;
+pub(super) const MAX_SAMPLES: usize = 2048;
 
 /// The radial field law over one path; ascending, one warning per move.
 /// A degenerate axis, field or tool fails closed (#7156): an
@@ -172,16 +172,16 @@ pub fn rotary_hits(
 /// The axis the letters `deg` hold, lerped `s` of the way from `a` to
 /// `b` - each letter on its own straight line, as the controller runs
 /// them. Upright when the letters say nothing a vector can hold.
-fn pose(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
+pub(super) fn pose(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
     let l = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
     angles_to_axis(l).unwrap_or([0.0, 0.0, 1.0])
 }
 
-fn lerp(a: Point3, b: Point3, s: f64) -> Point3 {
+pub(super) fn lerp(a: Point3, b: Point3, s: f64) -> Point3 {
     Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s)
 }
 
-fn dist(a: Point3, b: Point3) -> f64 {
+pub(super) fn dist(a: Point3, b: Point3) -> f64 {
     ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt()
 }
 

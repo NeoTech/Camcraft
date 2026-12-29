@@ -319,6 +319,7 @@ mod rotary;
 // #6716: the radial field the rotary law reads, and the spots it names.
 mod rotary_field;
 mod rotary_geom;
+mod rotary_turn; // #9876: a rapid's turn on the joints that the post writes.
 pub(crate) mod seat;
 mod shaped_rest;
 mod section;
@@ -422,6 +423,7 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, RotaryAxis, RotaryLaw};
+pub use rotary_turn::{rapid_turn_hit, turns_off_the_letters, RapidTurn};
 pub use table_turn::{HeadTilt, MachinePath, TablePose, machine_path};
 pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
 pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};

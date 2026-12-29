@@ -20,9 +20,12 @@ pub(crate) type Placed = Vec<(String, Vec<String>)>;
 
 /// The operations that store a place which can come from the body `e`, named
 /// `name`. A fixture can be the part too (a soft jaw), so its new version asks
-/// where its turn asks (`Changes::model`).
+/// where its turn asks (`Changes::model`), also in a stock that the setup of the
+/// operation takes from another setup (#9827). Only the old shape is read: a new version
+/// that grows or comes into the stock asks nothing yet (#9842).
 pub(crate) fn placed_on(world: &World, name: &str, e: &Entity) -> Placed {
     let stocks = model::is_fixture(world, e).then(|| castings::stocks_of(world, name, None));
+    let at = model::transform_of(world, e).unwrap_or_default();
     let rows = setup::operation_order(world).into_iter();
     rows.filter_map(|(key, e)| {
         let op = model::operation_of(world, &e)?;
@@ -32,7 +35,7 @@ pub(crate) fn placed_on(world: &World, name: &str, e: &Entity) -> Placed {
             return None;
         }
         let on = match &stocks {
-            Some(stocks) => bodies::cuts(world, &op, name, stocks),
+            Some(stocks) => bodies::cuts(world, &op, name, stocks) || castings::in_carried_stock(world, &op, name, at),
             None => bodies::places_from(world, &op, name),
         };
         on.then_some((key, meta.needs_review))

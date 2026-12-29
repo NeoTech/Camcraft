@@ -537,8 +537,10 @@ function disableSmoothing() {
 // stream's letters with their sign conventions, so two poses the check
 // passes would post wrong: a B or C word on a machine with no rotary of
 // that name, and a non-zero A on a table stated along -X. Both are
-// refused by name here, as fanuc.cps does. (A [-1,0,0] rotary leans off
-// Z, so the mirror sets machine.rtcp and the indexing path never sees it.)
+// refused by name here, as fanuc.cps does.
+// #9870: on a control with no RTCP this post writes no G43.4, and it does
+// not turn the positions with the part. Thus an A or a B that turns is
+// refused by name there; only an upright A0 posts.
 function statesRotary(letter) {  // does the machine state a rotary of this name?
   var rs = (typeof machine !== "undefined" && machine.rotaries) || [];
   for (var j = 0; j < rs.length; j++) {
@@ -586,6 +588,18 @@ function tilt(p, cutting) {  // words to append, [] if none, null if refused
       if (!tiltRefused) { tiltRefused = true; msg("tilted move on a multi-axis machine without controller RTCP"); }
       return null;
     }
+    // #9870: before the brake codes, so that nobody declares them for a
+    // program that is refused all the same.
+    // The half turn of an A table arrives as A0 B180.
+    var lean = !(Math.abs(p.A) <= 1e-9) ? "A" : has(p.B) && !(Math.abs(p.B) <= 1e-9) ? "B" : "";
+    if (lean && rs.length) {
+      if (!tiltRefused) {
+        tiltRefused = true;
+        msg("tilted move" + (coolantOp ? " in operation " + coolantOp : "") + " to " + lean + fa(Number(p[lean])) +
+          " on a control with no tool tip control - this post tilts under G43.4 only (controller.rtcp true) and does not turn the positions with the part");
+      }
+      return null;
+    }
     var rc = getRotaryCodes();
     if (!rc.clamp || !rc.unclamp) {
       if (!rotaryRefused) {
@@ -613,20 +627,7 @@ function tilt(p, cutting) {  // words to append, [] if none, null if refused
     }
     var rotWords = [];
     var aChanged = !has(lastA) || p.A !== lastA;
-    if (aChanged) {
-      // #4513: the machine check signs a lone rotary's angle by the
-      // stated direction - a [-1,0,0] table commands the negated angle
-      // (`judge.rs` x_rotary_problem), so the judged pose A20 reads
-      // A-20 on the machine. This path owns the word, so it writes the
-      // judged sign: the stream's A negated on a lone rotary stated
-      // along -X. (The G43.4 arm cannot re-express its RTCP stream and
-      // refuses such a table instead.) rotAt keeps the stream's letter;
-      // its readers want the magnitude only. A0 is the same word on
-      // either sign.
-      var rev = reversedLoneXRotary();
-      var aVal = rev === "A" && Math.abs(p.A) > 1e-9 ? -Number(p.A) : Number(p.A);
-      rotWords.push(angleWord("A", aVal));
-    }
+    if (aChanged) rotWords.push(angleWord("A", 0));  // upright: the one A that this path writes
     return rotWords;
   }
   if (inCycle) { msg("tilted move inside a canned-cycle group"); return null; }
@@ -980,10 +981,7 @@ function zeroSweepFault(letter) {  // "" when the return to 0 stays inside the s
     var r = rs[j], t = r.travel;
     if (String(r.name || "").toUpperCase() !== letter) continue;
     if (!t || t.length !== 2 || !has(t[0]) || !has(t[1]) || !(Number(t[1]) > Number(t[0]))) return "";
-    // The posted word: the indexing path negates A on a lone rotary
-    // stated along -X (#4513; rotAt keeps the stream's letter).
     var held = (r.signConvention === "table_rh" ? -1 : 1) * Number(rotAt[letter]);
-    if (reversedLoneXRotary() === letter) held = -held;
     if (Math.min(held, 0) >= Number(t[0]) - 1e-6 && Math.max(held, 0) <= Number(t[1]) + 1e-6) return "";
     return letter + fa(held) + " to " + letter + "0. leaves the " + letter + " axis travel " + fa(Number(t[0])) + " to " + fa(Number(t[1])) + " degrees";
   }
@@ -1218,7 +1216,7 @@ function probeSeat() {
 // The frame: written after the record's own tilt(), so under G43.4 when
 // that record arms it - Z is then the tip's Z in the work offset, the
 // frame the stream states its planes and its words in - and under G43
-// otherwise (the indexing path), the frame of the record's own words,
+// otherwise (no RTCP: an upright A0 only), the frame of the record's own words,
 // with the rotary still clamped. The rotaries turn only on the record
 // itself, at its target, as before.
 var clearZ = null;            // #1633: the section's ClearancePlane, null when unstated
@@ -1303,17 +1301,16 @@ function onRapid() {
 // states, read the way the control reads F (the prelude's rotaryFeed):
 // under G43.4 F is the tool tip's speed relative to the work, the
 // rotaries carried along (FANUC 30i-B operator's manual, tool center
-// point control); without it the Fanuc 0i-F times a combined block over
-// one composite length that counts the A degrees as mm (FANUC 0i-F
-// operator's manual B-64604EN, feedrate for rotation axes). Unstated
-// rates cap nothing. The F word, or null when refused by name.
+// point control). Without it no feed of this post turns A (#9870); only
+// an A0 from an angle that the post does not know is refused there.
+// Unstated rates cap nothing. The F word, or null when refused by name.
 function feedWord(p, arc) {
   // Any rotary letter on the record, not A alone: a record that turns only
   // B or C is capped the same way (#951 review).
   if (!has(p.A) && !has(p.B) && !has(p.C)) return fw(p.FeedRate);
   if (typeof rotaryFeed !== "function") return fw(p.FeedRate);
   var tcp = typeof machine !== "undefined" && machine.rtcp === true;
-  var r = rotaryFeed(p, rotAt, tcp ? ["A", "B", "C"] : ["A"], tcp ? "path" : "composite", arc, inch ? 0.00254 : 0.001, [orgX, orgY, orgZ], inch);
+  var r = rotaryFeed(p, rotAt, tcp ? ["A", "B", "C"] : ["A"], "path", arc, inch ? 0.00254 : 0.001, [orgX, orgY, orgZ], inch);
   if (r.refuse) { rotRefuse(r.refuse); return null; }
   if (!r.capped) return fw(p.FeedRate);
   var word = rotaryFeedWord(r.feed, inch);  // the post's own unit, as ff() writes F
@@ -1331,7 +1328,7 @@ function heldAngles(p, tw) {
     if ((L === "A" || L === "B" || L === "C") && has(p[L])) rotAt[L] = Number(p[L]);
     if (L === "A") {
       heldAWord = tw[i];
-      lastA = p.A; // the indexed path also uses this modal angle
+      lastA = p.A; // the path without RTCP also uses this modal angle
     }
   }
 }

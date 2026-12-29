@@ -966,6 +966,9 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // stands on and the fixed fixtures over its length.
     let standing = swing_standing::standing_problems(world);
     gate.add(K::SwingStanding, standing.problems);
+    // #9876: a rapid of a rotary kind on the joint angles that the mounted post writes.
+    let (turns, turn_ops) = operation::rotary_turn_law::problems(world);
+    gate.add_named(K::RotaryTurn, turns, turn_ops);
 
     // The workholding clause (M3.2 B, live-gate law): the same fixture
     // bands and rapid laws generation reports early, re-run HERE against

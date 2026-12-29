@@ -18,6 +18,8 @@
 
 #[path = "rotary_verify/ladder.rs"]
 mod ladder;
+#[path = "rotary_verify/long_turn.rs"]
+mod long_turn;
 #[path = "rotary_verify/retract_seed.rs"]
 mod retract_seed;
 

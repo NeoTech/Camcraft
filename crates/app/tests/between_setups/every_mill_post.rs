@@ -25,8 +25,6 @@ use super::{doc, face, tmp, TOOL};
 
 /// Hold one setup for each program: they refuse a setup change by name.
 const ONE_SETUP: &[&str] = &["Makera Carvera", "RichAuto DSP A11", "Heidenhain Klartext"];
-/// #9798 changes these two files and pins their setup change itself.
-const OWNED_BY_9798: &[&str] = &["Siemens 810M", "Centroid CNC12 Mill"];
 /// Lift in the work offset, to the clearance height, when the machine file
 /// states no safe Z.
 const LIFT_TO_CLEARANCE: &[&str] = &["Heidenhain", "grblHAL", "TinyG", "Grbl 1.1", "FluidNC", "Mach3"];
@@ -37,10 +35,10 @@ const MARKER_ALONE: &[&str] = &["LinuxCNC", "Tormach PathPilot", "Fanuc", "Mach4
 /// The mill posts that write a setup change, from the built-in list.
 fn stopping_posts() -> Vec<&'static str> {
     let mills: Vec<&str> = BUILTINS.iter().map(|(n, _)| *n).filter(|n| post_serves(n, Kind::Mill)).collect();
-    for named in ONE_SETUP.iter().chain(OWNED_BY_9798).chain(LIFT_TO_CLEARANCE) {
+    for named in ONE_SETUP.iter().chain(LIFT_TO_CLEARANCE) {
         assert!(mills.contains(named), "{named} is a shipped mill post");
     }
-    mills.into_iter().filter(|n| !ONE_SETUP.contains(n) && !OWNED_BY_9798.contains(n)).collect()
+    mills.into_iter().filter(|n| !ONE_SETUP.contains(n)).collect()
 }
 
 /// The two-setup job of the suite on a built-in machine.
@@ -107,6 +105,7 @@ fn stop_word(line: &str) -> Option<&'static str> {
 fn gap(post: &str, program: &str) -> Vec<String> {
     let lines: Vec<String> = program.to_uppercase().lines().map(str::to_owned).collect();
     let end = lines.iter().position(|l| l.contains("FACE2")).unwrap_or_else(|| panic!("{post}: no second operation\n{program}"));
+    // Centroid and Okuma OSP write M05; word matching avoids matching M53/M54.
     let start = (0..end)
         .rfind(|&i| words(&lines[i]).iter().any(|w| matches!(*w, "M5" | "M05")))
         .unwrap_or_else(|| panic!("{post}: no spindle stop\n{program}"));
@@ -240,11 +239,12 @@ fn every_mill_post_refuses_a_setup_change_with_no_safe_z() {
             continue;
         }
         let g53: &[(&str, &str)] = match post {
-            "Fanuc" | "Haas" | "Mazak" | "Doosan DNM" | "Mach4" => &[("safeRetract", "G53")],
+            "Fanuc" | "Haas" | "Mazak" | "Doosan DNM" | "Mach4" | "Centroid CNC12 Mill" => &[("safeRetract", "G53")],
             _ => &[],
         };
         let why = try_post(&world, post, g53).expect_err(post);
-        assert!(why.contains("afe Z retract") || why.contains("safeRetractZ"), "{post}: {why}");
+        let names_it = ["afe Z retract", "safeRetractZ", "needs machine safe_retract Z"].iter().any(|w| why.contains(w));
+        assert!(names_it, "{post}: {why}");
     }
 }
 

@@ -24,3 +24,4 @@ mod wcs_flip_dialects;
 mod wcs_flip_rotated;
 mod wcs_rotate;
 mod work_offset_index;
+mod work_offset_modal_reset;

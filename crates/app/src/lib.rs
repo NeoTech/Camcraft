@@ -61,6 +61,8 @@ pub mod fixture_clash;
 pub mod fixture_housing;
 pub mod fixture_in_work;
 pub mod fixture_locate;
+// #9840: the B that the post writes where the tool lies along Y.
+mod fixture_pole_b;
 pub mod fixture_stack;
 pub mod fixture_struck;
 // #9778: steel that stands still beside a turning table under a tilting head.
@@ -125,6 +127,7 @@ pub mod pick;
 pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
+mod swing_pieces;
 pub mod posting;
 // #8467: the mesh-judged warnings of the carried clause, one scan with its refusals.
 mod posting_mesh_judged;

@@ -197,7 +197,7 @@ fn principal(a: f64, b: f64) -> [f64; 2] {
 }
 
 /// The tool axis of the joints [A, B] on the chain Rx(A)·Ry(B)·Z.
-fn chain_axis(j: [f64; 2]) -> [f64; 3] {
+pub fn chain_axis(j: [f64; 2]) -> [f64; 3] {
     let (sa, ca) = j[0].to_radians().sin_cos();
     let (sb, cb) = j[1].to_radians().sin_cos();
     [sb, -sa * cb, ca * cb]
@@ -291,6 +291,9 @@ impl Chain {
     pub fn has_pair(&self) -> bool {
         self.pair.is_some()
     }
+
+    /// A is the outer factor of the pair (#9876): its joints turn on [`chain_axis`].
+    pub fn a_outer(&self) -> bool { self.pair.as_ref().is_some_and(|(a, b)| tilt_nest(a, b) == TiltNest::AOuter) }
 
     /// The refusal of joints that leave a tilt rotary's travel, in the
     /// post's words. None on a machine without the pair.

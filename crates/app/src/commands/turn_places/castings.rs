@@ -6,7 +6,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::bodies::{Part, is_workholding, part_in, parts_with_share, sources, tagged_now};
+use super::bodies::{Part, Stocks, is_workholding, part_in, parts_with_share, sources, tagged_now};
 use super::in_block::{Moved, has_share, is_at_one_of, sinks, sinks_as_carried, sinks_in};
 use crate::commands::move_model::aligned_owner;
 use crate::model;
@@ -51,7 +51,7 @@ fn sunk_as_carried(world: &World, op: &Operation, body: &str, stock: &str, moved
 /// Whether the fixture `body` is in a stock that the operation takes from another setup,
 /// where it is now or at the place `to`.
 pub(super) fn in_carried_stock(world: &World, op: &Operation, body: &str, to: Location) -> bool {
-    sources(world, op).iter().any(|stock| places(Some(to)).any(|moved| sunk_as_carried(world, op, body, stock, moved)))
+    sources(world, op, Stocks::All).iter().any(|stock| places(Some(to)).any(|moved| sunk_as_carried(world, op, body, stock, moved)))
 }
 
 /// The bodies in the castings under the operation, without the castings. A stock that
@@ -60,8 +60,8 @@ pub(super) fn in_carried_stock(world: &World, op: &Operation, body: &str, to: Lo
 /// as in [`super::bodies::places_from`]. A stock that is made from a fixture is the jaw
 /// that is cut, so a part without a tag in it says nothing. `moved` says how a casting
 /// goes with the model that it is made from.
-pub(super) fn in_castings(world: &World, op: &Operation, moved: impl Fn(&str) -> Moved) -> Vec<String> {
-    let castings: Vec<_> = sources(world, op).into_iter().filter_map(|n| made_from(world, &n).map(|source| (n, source))).collect();
+pub(super) fn in_castings(world: &World, op: &Operation, read: Stocks, moved: impl Fn(&str) -> Moved) -> Vec<String> {
+    let castings: Vec<_> = sources(world, op, read).into_iter().filter_map(|n| made_from(world, &n).map(|source| (n, source))).collect();
     if castings.is_empty() {
         return Vec::new();
     }
@@ -78,8 +78,8 @@ pub(super) fn in_castings(world: &World, op: &Operation, moved: impl Fn(&str) ->
 /// after it: the places can belong to that one.
 pub(super) fn leaves_one_behind(world: &World, op: &Operation, body: &str, step: Location) -> bool {
     let after = |source: &str| if source == body { Moved::Block(step) } else { Moved::Nothing };
-    sources(world, op).iter().any(|n| made_from(world, n).is_some_and(|source| source == body))
-        && (!in_castings(world, op, |_| Moved::Nothing).is_empty() || !in_castings(world, op, after).is_empty())
+    sources(world, op, Stocks::All).iter().any(|n| made_from(world, n).is_some_and(|source| source == body))
+        && (!in_castings(world, op, Stocks::All, |_| Moved::Nothing).is_empty() || !in_castings(world, op, Stocks::All, after).is_empty())
 }
 
 /// Whether a casting under the operation is on a fixture when its setup holds the part
@@ -88,7 +88,7 @@ pub(super) fn leaves_one_behind(world: &World, op: &Operation, body: &str, step:
 /// itself, or take it from another setup.
 pub(super) fn turns_onto(world: &World, op: &Operation, turn: Location) -> bool {
     let turns = |stock: &String| made_from(world, stock).is_some_and(|source| !tagged_now(world, &source));
-    let castings: Vec<_> = sources(world, op).into_iter().filter(turns).collect();
+    let castings: Vec<_> = sources(world, op, Stocks::All).into_iter().filter(turns).collect();
     let mut bodies = model::model_entities(world).into_iter().filter(|(n, e)| !castings.is_empty() && model::is_fixture(world, e) && !is_workholding(world, n));
     bodies.any(|(_, body)| {
         castings.iter().any(|name| {

@@ -24,7 +24,7 @@ const MICROARC: &str = "assets/machines/tormach-770mx-microarc4-right.mch";
 /// table along Y on the A (the `Letters` nest), "b_head" a B head along
 /// Y over the spindle and the A turned to +X (an A table under a B head,
 /// `AOuter`, no travel).
-fn machine(with: Option<&str>) -> Machine {
+pub(crate) fn machine(with: Option<&str>) -> Machine {
     let mut v: Value = serde_json::from_str(&mch(MICROARC)).expect("JSON");
     let b = json!({ "id": "b", "name": "B", "type": "rotary", "axis": [0.0, 1.0, 0.0] });
     match with {
@@ -109,11 +109,11 @@ fn seam_hits_over(world: &flecs_ecs::prelude::World, (from, to): Seam, kind: Mov
 }
 
 /// One seam move's two tool axes.
-type Seam = ([f64; 3], [f64; 3]);
+pub(crate) type Seam = ([f64; 3], [f64; 3]);
 
 /// The bar, a ball and a Rotary Parallel op `OP` about X; the seams
 /// under the line at A 12 and at the bottom pole (A -0.05 to A 0.05).
-fn seam_world() -> (flecs_ecs::prelude::World, History, [Seam; 2]) {
+pub(crate) fn seam_world() -> (flecs_ecs::prelude::World, History, [Seam; 2]) {
     let world = crate::world::new_world();
     let mut h = History::default();
     let (name, tool) = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").expect("catalog ball");

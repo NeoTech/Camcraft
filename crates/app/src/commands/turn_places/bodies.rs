@@ -162,11 +162,17 @@ pub(super) fn part_now(world: &World, op: &Operation, copied: &Part) -> Part {
     copied.clone()
 }
 
+/// Which stocks of an operation on a DXF profile are read: the one of its setup, or also
+/// the one that its setup takes from the setup before it. Else the two are the same.
+#[derive(Clone, Copy)]
+pub(super) enum Stocks { Own, All }
+
 /// The bodies that an operation can cut, and where each one lay at the copy. A
 /// body that lies elsewhere at the paste asks, with a tag or without one: no
 /// place of the operation is read, so none can be forgotten.
 #[derive(Clone)]
 pub(super) struct Lay {
+    read: Stocks,
     bodies: Vec<(String, Option<Location>)>,
     /// The stocks that the operation cuts, as they were: another setup gives
     /// another one, and a stock can change in its setup.
@@ -199,9 +205,9 @@ pub(super) fn stock_at(world: &World, name: &str) -> Option<(StockShape, Locatio
 
 /// The bodies that an operation can cut: its sources, and for a stock the part
 /// in it. With several parts nothing shows which one, so each of them counts.
-pub(super) fn can_cut(world: &World, op: &Operation) -> Vec<String> {
+pub(super) fn can_cut(world: &World, op: &Operation, read: Stocks) -> Vec<String> {
     let mut names = Vec::new();
-    for source in naming_sources(world, op) {
+    for source in naming_sources(world, op, read) {
         if stock_at(world, &source).is_none() {
             names.push(source);
             continue;
@@ -219,21 +225,27 @@ pub(super) fn can_cut(world: &World, op: &Operation) -> Vec<String> {
 }
 
 impl Lay {
-    pub(super) fn of(world: &World, op: &Operation) -> Self {
-        let names = can_cut(world, op);
-        let stocks: Vec<_> = sources(world, op).into_iter().filter_map(|n| { let (shape, at) = stock_at(world, &n)?; Some((n, shape, at)) }).collect();
+    /// A second stock can hide what changed at the first one. So the stock of the setup
+    /// is read by itself too: the carried stock adds a question, and takes none (#9767).
+    pub(super) fn each(world: &World, op: &Operation) -> [Self; 2] {
+        [Stocks::Own, Stocks::All].map(|read| Self::of(world, op, read))
+    }
+
+    fn of(world: &World, op: &Operation, read: Stocks) -> Self {
+        let names = can_cut(world, op, read);
+        let stocks: Vec<_> = sources(world, op, read).into_iter().filter_map(|n| { let (shape, at) = stock_at(world, &n)?; Some((n, shape, at)) }).collect();
         let held = names.iter().filter(|n| in_stocks(world, n, &stocks)).cloned().collect();
         let at = |n: String| { let at = lies(world, &n); (n, at) };
         let fixtures: Vec<_> = model::model_entities(world).into_iter().filter(|(_, e)| model::is_fixture(world, e)).map(|(n, _)| n).collect();
         let mut others: Vec<_> = fixtures.iter().filter(|n| stocks.iter().any(|(stock, ..)| sunk_for(world, op, n, stock, Moved::Nothing))).cloned().map(at).collect();
-        let castings = in_castings(world, op, |_| Moved::Nothing).into_iter().filter(|n| !tagged_now(world, n));
+        let castings = in_castings(world, op, read, |_| Moved::Nothing).into_iter().filter(|n| !tagged_now(world, n));
         others.extend(in_carried_box(world, op).into_iter().chain(castings).map(at));
         let bodies: Vec<_> = names.into_iter().map(at).collect();
         let tagged = bodies.iter().chain(&others).map(|(n, _)| n).filter(|n| tagged_now(world, n)).cloned().collect();
         let turned = alignment(world, op.setup.as_deref()).is_some();
         let beside = fixtures.into_iter().filter(|n| stocks.iter().any(|(stock, ..)| super::tag::has_share(world, n, stock))).collect();
         let all = model::model_entities(world).into_iter().map(|(n, _)| { let tag = tagged_now(world, &n); (at(n), tag) }).collect();
-        Self { bodies, stocks, held, others, all, tagged, turned, beside }
+        Self { read, bodies, stocks, held, others, all, tagged, turned, beside }
     }
 
     /// A tag moves a body too, in a setup that holds the part turned (#8877).
@@ -243,16 +255,31 @@ impl Lay {
         self.bodies.iter().chain(&self.others).any(|(name, at)| lies(world, name) != *at || turned && self.tagged.contains(name) != tagged_now(world, name))
             || turned && self.beside.iter().any(untagged)
             || self.brought_in(world, op)
+            || self.stock_left_a_fixture(world, op)
+    }
+
+    /// Whether the copied operation could cut a fixture.
+    pub(super) fn had_fixture(&self) -> bool {
+        !self.tagged.is_empty()
+    }
+
+    /// Whether the stock of the copy stands at another place now, and a fixture is in it
+    /// or was: the fixture did not go along. An operation on a DXF profile shows it in
+    /// no other way (#9767). A stock of another shape is a question of [`Self::differs`].
+    fn stock_left_a_fixture(&self, world: &World, op: &Operation) -> bool {
+        let now = Self::of(world, op, self.read);
+        let moved = |(name, shape, at): &StockNow| now.stocks.iter().any(|(n, s, to)| n == name && s == shape && !crate::setup_relative::same(Some(*at), Some(*to)));
+        self.stocks.iter().any(moved) && self.others.iter().chain(&now.others).any(|(n, _)| tagged_now(world, n))
     }
 
     /// Whether a body came into the stock of the copy since then (#9754), by a move or by
-    /// a tag. A block of the same shape is the same one, also in another setup: a setup
-    /// that holds the part turned has its own one at another place. It can have a second
-    /// stock beside the carried one, so one of them is enough.
+    /// a tag. A block of the same name or the same shape is the same one, also in another
+    /// setup: a setup that holds the part turned has its own one at another place. It can
+    /// have a second stock beside the carried one, so one of them is enough.
     fn brought_in(&self, world: &World, op: &Operation) -> bool {
-        let now = Self::of(world, op);
+        let now = Self::of(world, op, self.read);
         let same = now.stocks.iter().map(|s| &s.0).eq(self.stocks.iter().map(|s| &s.0))
-            || now.stocks.iter().any(|s| self.stocks.iter().any(|copied| copied.1 == s.1));
+            || now.stocks.iter().any(|s| self.stocks.iter().any(|copied| copied.0 == s.0 || copied.1 == s.1));
         let turned = self.turned || now.turned;
         let was_there = |body: &(String, Option<Location>)| self.all.iter().any(|(b, tag)| b == body && (!turned || *tag == tagged_now(world, &b.0)));
         same && now.others.iter().any(|body| !was_there(body))
@@ -262,7 +289,7 @@ impl Lay {
     /// part says how its places get there: the part is known on one side only,
     /// or on none, or it is not in the stock that is there now.
     pub(super) fn differs(&self, world: &World, op: &Operation, copied: &Part, now: &Part) -> bool {
-        let there = Self::of(world, op);
+        let there = Self::of(world, op, self.read);
         // An equal block at the same place is the same one, also in another
         // setup. With no body in the old one, nothing says what the new one is.
         let same = there.stocks.iter().map(|s| (&s.1, &s.2)).eq(self.stocks.iter().map(|s| (&s.1, &s.2)));
@@ -298,8 +325,8 @@ fn lies(world: &World, name: &str) -> Option<Location> {
 
 /// The [`sources`]. Of two stocks under one operation, the one that names a part
 /// says it. A block left over from another body does not ([`standing_stocks`]).
-pub(super) fn naming_sources(world: &World, op: &Operation) -> Vec<String> {
-    let mut from = sources(world, op);
+pub(super) fn naming_sources(world: &World, op: &Operation, read: Stocks) -> Vec<String> {
+    let mut from = sources(world, op, read);
     if op.src == SrcRef::Stock {
         let none = names_none(world, &standing_stocks(world, op.setup.as_deref()).0);
         from.retain(|s| names_none(world, s) == none);
@@ -317,8 +344,9 @@ pub(super) fn picked(op: &Operation) -> Vec<String> {
 }
 
 /// Each entity that the operation cuts by its source. A DXF profile lies on
-/// the stock of the setup, so its stock is one too.
-pub(super) fn sources(world: &World, op: &Operation) -> Vec<String> {
+/// the stock of the setup, so its stock is one too. The setup can cut what the setup
+/// before it leaves: then that stock is cut below the profile (#9767).
+pub(super) fn sources(world: &World, op: &Operation, read: Stocks) -> Vec<String> {
     let mut names = picked(op);
     if op.src == SrcRef::Stock {
         let (named, second) = standing_stocks(world, op.setup.as_deref());
@@ -326,6 +354,7 @@ pub(super) fn sources(world: &World, op: &Operation) -> Vec<String> {
     }
     if !source_profiles(world, &op.src).is_empty() {
         names.push(crate::setup::stock_entity_name(world, op.setup.as_deref()));
+        names.extend(carried_stock(world, op.setup.as_deref()).filter(|_| matches!(read, Stocks::All)));
     }
     names.sort_unstable();
     names.dedup();
@@ -336,7 +365,7 @@ pub(super) fn sources(world: &World, op: &Operation) -> Vec<String> {
 /// can be the part of. Its move asks for a check of each such operation, with a
 /// stored place or not: the stock, a typed height and the work offset stay.
 pub(super) fn cuts(world: &World, op: &Operation, body: &str, stocks: &[String]) -> bool {
-    sources(world, op).iter().any(|n| n == body || stocks.contains(n))
+    sources(world, op, Stocks::All).iter().any(|n| n == body || stocks.contains(n))
 }
 
 /// Whether the places of the operation can come from the part `body` (#8811): it
@@ -344,7 +373,7 @@ pub(super) fn cuts(world: &World, op: &Operation, body: &str, stocks: &[String])
 /// made from another model (a casting) counts when the body has a share of it.
 pub(super) fn places_from(world: &World, op: &Operation, body: &str) -> bool {
     let holds = |stock: &str| made_from(world, stock).is_none_or(|source| source == body || shares(world, body, stock, Moved::Nothing));
-    sources(world, op).iter().any(|n| n == body || (stock_at(world, n).is_some() && holds(n)))
+    sources(world, op, Stocks::All).iter().any(|n| n == body || (stock_at(world, n).is_some() && holds(n)))
 }
 
 /// Whether the operation cuts one of `stocks` ([`super::castings::unnamed_stocks`]), and no other
@@ -353,7 +382,7 @@ pub(super) fn places_from(world: &World, op: &Operation, body: &str) -> bool {
 /// when the places go along with it.
 pub(super) fn cuts_unnamed(world: &World, op: &Operation, stocks: &[String], goes_along: bool) -> bool {
     let carried = || carried_stock(world, op.setup.as_deref()).filter(|n| op.src == SrcRef::Stock && stocks.contains(n));
-    naming_sources(world, op).iter().any(|n| stocks.contains(n))
+    naming_sources(world, op, Stocks::All).iter().any(|n| stocks.contains(n))
         || carried().is_some_and(|n| !goes_along || parts_with_share(world, &n).len() > 1)
 }
 

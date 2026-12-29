@@ -10,7 +10,7 @@ use crate::machine::parse_mch;
 use crate::tools::ToolGeom;
 
 /// The built-in tilt head with its B under the part. The B has no travel and unwinds.
-fn endless_b_table() -> Machine {
+pub(crate) fn endless_b_table() -> Machine {
     let mut m: Value = serde_json::from_str(include_str!("../../../assets/machines/tilthead.mch")).expect("mch");
     let parts = &mut m["kinematics"]["default"]["parts"][0]["parts"];
     let head = parts[1]["parts"][0]["parts"][0]["parts"][0].take();

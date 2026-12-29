@@ -42,6 +42,9 @@ mod low_hop_stack_8959;
 // #9056: a leaning link whose tip rides over the stock and whose holder does not.
 #[path = "drill_prior/leaning_link_9056.rs"]
 mod leaning_link_9056;
+// #9103: a drill beside the stock in a setup turned 30 degrees about Z.
+#[path = "drill_prior/r_plane_turn_9103.rs"]
+mod r_plane_turn_9103;
 
 #[path = "drill_prior/half_turn_9729.rs"]
 mod half_turn_9729;
