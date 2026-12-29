@@ -111,6 +111,10 @@ pub(crate) fn frame_at(state: &mut State, p: [f64; 3]) {
 /// simulation reads the world and writes nothing to it; a refusal
 /// leaves the cell dark and the status line says why.
 pub(crate) fn toggle_deviate(state: &mut State) {
+    if state.nc.play.is_some() {
+        crate::nc::toggle_deviate(state);
+        return;
+    }
     state.field_view = None; // either way, the old traced stock retires
     if state.program_sim.is_some() {
         state.program_sim = None;
@@ -147,6 +151,7 @@ pub(crate) fn toggle_deviate(state: &mut State) {
 /// for a picture it cannot show); a refusal is kept and said on the
 /// status line - the sheet stands, named.
 pub(crate) fn ensure_field_view(state: &mut State) {
+    crate::nc::validate(state);
     let playing = state.sim.is_some();
     let judged = state.program_sim.is_some();
     let mode = (playing || judged).then_some((playing, judged, if playing { state.doc_version } else { 0 }));
@@ -156,6 +161,11 @@ pub(crate) fn ensure_field_view(state: &mut State) {
         state.field_play = None;
     }
     if mode.is_none() || matches!(state.field_view, Some(Err(_))) {
+        return;
+    }
+    if let Err(why) = crate::nc::ensure_worker(state) {
+        state.fail("Open G-code", "stock playback failed", why.clone());
+        state.field_view = Some(Err(why));
         return;
     }
     if !playing {
@@ -214,7 +224,14 @@ fn follow_playhead(state: &mut State, judged: bool) -> Result<(), String> {
             .position_at(&p, sc.travelled(t))
             .ok_or_else(|| format!("{} is on the timeline but not in the posting plan", p.op))?,
     };
-    play.request_at(k, f);
+    // During a dwell, travelled() is 1 but the timeline still names
+    // this move. A completed NC cut belongs in the worker's prefix,
+    // including on backends that skip partial turning cuts.
+    if state.nc.play.is_some() && f >= 1.0 && k < play.index().total() {
+        play.request_at(k + 1, 0.0);
+    } else {
+        play.request_at(k, f);
+    }
     if let Some(frame) = play.take() {
         state.field_view = Some(Ok(frame?.view));
     }

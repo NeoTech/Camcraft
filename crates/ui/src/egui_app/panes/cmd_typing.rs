@@ -19,6 +19,7 @@ impl Cmd {
     pub(in crate::egui_app) const fn reads_the_page(self) -> bool {
         match self {
             Cmd::New
+            | Cmd::OpenNc
             | Cmd::Project
             | Cmd::Save
             | Cmd::SaveAs

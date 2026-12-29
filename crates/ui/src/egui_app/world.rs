@@ -161,8 +161,10 @@ pub fn collect(state: &State) -> Scene {
         let (parts, bodies, sources) = crate::frame_cost::time("scene/parts", || collect_parts(state));
         let shade = crate::frame_cost::time("scene/shade", || crate::shade_cache::collect(state, &parts, &bodies));
         let (mut arrows, mut marks) = Default::default();
-        let overlay =
-            crate::frame_cost::time("scene/overlay", || crate::overlay_parts::scene_overlay(state, &mut arrows, &mut marks));
+        let overlay = crate::frame_cost::time("scene/overlay", || match &state.nc.play {
+            Some(play) => play.scene.with_grid(state, &mut arrows, &mut marks),
+            None => crate::overlay_parts::scene_overlay(state, &mut arrows, &mut marks),
+        });
         Scene { parts, shade, overlay, arrows, marks, sources }
     }))
 }
@@ -180,7 +182,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     // #339 slice 4: the fixtures the selected op's warnings strike are
     // tinted (display only - the classes ride the vertex, nothing else).
     let models = crate::frame_cost::span("scene/parts.models");
-    let struck = state.fixture_highlight();
+    let struck = if state.nc.play.is_some() { Vec::new() } else { state.fixture_highlight() };
     // #4266: the playhead's work turn - ONE display transform for every
     // work-side scene element (`crate::work_turn::play_view`). The
     // membership rule (`work_turn::turns_with_work`) keeps fixed steel
@@ -192,9 +194,10 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     let mut bodies = Vec::new();
     let mut sources = Vec::new();
     let mut preparing = false;
+    let stock_only = state.nc.play.as_ref().is_some_and(|p| p.stock_only(state));
     let mut parts: Vec<GpuPart> = model::model_entities(&state.world)
         .into_iter()
-        .filter(|(name, _)| !state.hidden_in_view(name))
+        .filter(|(name, e)| !state.hidden_in_view(name) && (!stock_only || model::is_fixture(&state.world, e)))
         .enumerate()
         .map(|(at, (name, entity))| {
             let by = crate::move_drag::preview_offset(state, &name).unwrap_or([0.0; 3]);
@@ -294,6 +297,8 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
         }
     }
     drop(stock);
+    // The NC setup keeps the real stock, without a document operation's preview or fills.
+    if state.nc.play.is_some() { return (parts, bodies, sources); }
     // #406: the stock a carried setup starts from, while its settings
     // page is open - a stock-slot part painted teal (`INCOMING_CLASS`),
     // apart from the setup's own Stock node.
@@ -307,23 +312,18 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     (parts, bodies, sources)
 }
 
-/// #371, #743: the running tool at the playhead as a revolved body -
-/// the cutter and shank of the judged tool record and, above them, the
-/// very band stack the fixture laws sweep (the holder cylinder, a
-/// modelled body's revolved envelope, a drawn holder's bands), so what
-/// is drawn is what is checked - posed by the frame's tip and axis,
-/// world space. Only while the transport is up and its timeline is this
-/// document's (`cached_script` refreshes it before the next frame), any
-/// playhead including 0 and the end, playing or paused, the op fresh or
-/// stale (display reads the cached path). A lathe-held body (#1038) is
-/// drawn as modelled, posed in the holder law's turning frame; a lathe
-/// insert without one yields nothing (marker only); a degenerate or
-/// misfitting tool yields nothing and is logged. The mesh lives in `State::sim_tool_cache` and is
-/// dropped as soon as there is no tool to draw.
+/// #371, #743: pose the judged tool and holder at the transport's tip and
+/// axis, including when paused. A lathe body (#1038) uses the turning frame.
+/// An insert without a model has only the tip marker. External NC programs
+/// own their mapped tools, including those never added to the document.
 pub(crate) fn sim_tool_tris(state: &State) -> Option<Vec<camcraft_app::geometry::Triangle>> {
     // A poisoned lock only means a draw panicked mid-update: the cache
     // is display data, rebuilt from the world, so it is safe to reuse.
     let mut cache = state.sim_tool_cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(play) = &state.nc.play {
+        cache.clear();
+        return play.scene.posed(play.script.at(state.sim?.t));
+    }
     let Some((op, tip, axis, work)) = sim_tool_pose(state) else {
         cache.clear();
         return None;

@@ -182,6 +182,9 @@ pub(crate) fn precalc_row(ui: &mut egui::Ui, p: &Precalc) -> bool {
 /// `None` when every operation plays.
 #[must_use]
 pub(crate) fn skipped_note(state: &State, sc: &Script) -> Option<String> {
+    if state.nc.play.is_some() {
+        return None;
+    }
     let w = &state.world;
     let mut out = Vec::new();
     for (name, e) in camcraft_app::setup::operation_order(w) {

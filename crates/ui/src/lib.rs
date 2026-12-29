@@ -46,6 +46,7 @@ mod launch_file_tests;
 mod law_floor_stock_tests;
 
 pub mod actions;
+pub(crate) mod nc;
 pub mod program_readout;
 pub(crate) mod regenerate_actions;
 pub mod play_precalc;

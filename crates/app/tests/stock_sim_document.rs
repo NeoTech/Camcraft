@@ -30,6 +30,10 @@ use camcraft_app::stock_sim::{DEV_TOL, simulate_document};
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
+// #2221: the external program, source lines and native playback plan agree.
+#[path = "stock_sim_document/nc_playback.rs"]
+mod nc_playback;
+
 // #2218: external NC programs simulated against the setup.
 #[path = "stock_sim_document/nc_program.rs"]
 mod nc_program;

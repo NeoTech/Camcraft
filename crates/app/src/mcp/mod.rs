@@ -105,7 +105,7 @@ mod box_pick;
 mod pockets;
 // #1534: document and per-setup post options (`SetPostOptions` / `SetSetupPostOptions`).
 mod agie_inspection;
-mod nc_sim_tools;
+pub(crate) mod nc_sim_tools;
 mod post_options_tools;
 mod output_schemas;
 mod post_tools;

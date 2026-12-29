@@ -178,16 +178,24 @@ pub(crate) fn placed(state: &State) -> Vec<Placed> {
     state.frame_cache.machine.drawn(state).1.clone()
 }
 
-/// The playback marker's tip and tool axis and the operation there,
+/// The playback marker's tip, tool axis and tool height there,
 /// while the transport is up on this document's timeline.
-fn playhead(state: &State) -> Option<([f64; 3], [f64; 3], Option<String>)> {
+fn playhead(state: &State) -> Option<([f64; 3], [f64; 3], f64)> {
     let sim = state.sim?;
     let (version, sc) = state.sim_script_cache.as_ref()?;
     if *version != state.doc_version || sc.is_empty() {
         return None;
     }
     let (tip, axis) = crate::egui_app::shell::sim_marker_pose(sc, sim.t)?;
-    Some((tip, axis, sc.at(sim.t).op.and_then(|i| sc.ops.get(i)).cloned()))
+    let op = sc.at(sim.t).op;
+    let height = if let Some(play) = &state.nc.play {
+        op.and_then(|i| play.scene.spindle_height(i))
+    } else {
+        op.and_then(|i| sc.ops.get(i))
+            .and_then(|name| camcraft_app::sim_tool_body::for_operation(&state.world, name).ok().flatten())
+            .map(|outline| outline.top())
+    };
+    Some((tip, axis, height.unwrap_or(0.0)))
 }
 
 /// The world place of the spindle nose, the work origin and the floor.
@@ -196,11 +204,8 @@ fn place(state: &State, mill: &MillModel) -> ([f64; 3], [f64; 3], f64) {
     let (_, origin) = camcraft_app::posting::wcs_context(&state.world, active.as_deref());
     let floor = crate::floor::floor_z(state);
     let nose = match playhead(state) {
-        Some((tip, axis, op)) => {
+        Some((tip, axis, top)) => {
             // The nose is at the top of the tool that the playback draws.
-            let top = op
-                .and_then(|op| camcraft_app::sim_tool_body::for_operation(&state.world, &op).ok().flatten())
-                .map_or(0.0, |outline| outline.top());
             [tip[0] + top * axis[0], tip[1] + top * axis[1], tip[2] + top * axis[2]]
         }
         None => [origin[0], origin[1], floor + mill.z_span],

@@ -35,6 +35,8 @@ fn op_of(fix: &Fix) -> Option<String> {
     match fix {
         Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Field(n, _) | Fix::ShowMove(n, _) => Some(n.clone()),
         Fix::ChooseMachine(_)
+        | Fix::NcLine(_)
+        | Fix::NcProgram
         | Fix::ChoosePost(_)
         | Fix::ChooseOffset(_)
         | Fix::ShowRefusal

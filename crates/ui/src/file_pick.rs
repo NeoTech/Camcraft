@@ -37,6 +37,9 @@ pub enum PickFor {
     Model,
     /// A `.camproj` to open in place of the document.
     Project,
+    /// Read-only external program and optional tool library.
+    Nc,
+    NcLibrary,
     /// A `.mch` to keep for the session and mount (#2950).
     Machine,
     /// A `.cps` to keep for the session and choose as the post (#2950).
@@ -121,6 +124,8 @@ pub fn chooser_status(purpose: PickFor, in_click: bool) -> String {
     let (ask, button) = match purpose {
         PickFor::Model => ("choose a model to import…", "File > Model"),
         PickFor::Project => ("choose a project to open…", "File > Open"),
+        PickFor::Nc => ("choose an NC file…", "File > Open G-code"),
+        PickFor::NcLibrary => ("choose a tool library…", "Load library"),
         PickFor::Machine => ("choose a machine file (.mch)…", "Load machine"),
         PickFor::Post => ("choose a post script (.cps)…", "Load post"),
         PickFor::Folder => ("choose a folder of machine and post files…", "Load folder"),
@@ -156,6 +161,7 @@ pub fn too_big(name: &str, size: f64) -> Option<String> {
 pub(crate) fn too_big_for_pick(purpose: PickFor, name: &str, size: f64) -> Option<String> {
     match purpose {
         PickFor::Machine | PickFor::Post => too_big_with_limit(name, size, budget::BATCH_READ_LIMIT),
+        PickFor::Nc | PickFor::NcLibrary => too_big_with_limit(name, size, camcraft_app::nc_sim::playback::MAX_BYTES),
         PickFor::Model | PickFor::Project | PickFor::Folder => too_big(name, size),
     }
 }

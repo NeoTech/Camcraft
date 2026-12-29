@@ -168,8 +168,8 @@ fn an_indexed_operation_kind_creates_through_the_actions_layer() {
 /// "…"; a row that acts at once does not.
 #[test]
 fn menu_rows_end_with_an_ellipsis_only_where_they_open_a_dialog() {
-    const DIALOG: [&str; 6] =
-        ["file.model", "file.project", "file.save_as", "file.post", "file.settings", "operation.apply_cut_recipe"];
+    const DIALOG: [&str; 7] =
+        ["file.model", "file.project", "file.open_nc", "file.save_as", "file.post", "file.settings", "operation.apply_cut_recipe"];
     for m in panes::Menu::ALL {
         for r in panes::menu_rows(m) {
             let text = r.menu_label.unwrap_or(r.label);
@@ -201,7 +201,7 @@ fn file_and_edit_menus_list_their_groups_in_order() {
     assert_eq!(
         groups(panes::Menu::File),
         vec![
-            vec!["file.new", "file.project"],
+            vec!["file.new", "file.project", "file.open_nc"],
             vec!["file.save", "file.save_as"],
             vec!["file.model"],
             vec!["file.post"],

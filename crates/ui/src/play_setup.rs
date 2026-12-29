@@ -22,6 +22,9 @@ use crate::state::State;
 /// in a document with more than one setup.
 #[must_use]
 pub(crate) fn playing(state: &State) -> Option<(String, String)> {
+    if state.nc.play.is_some() {
+        return None;
+    }
     let sim = state.sim.as_ref()?;
     let (version, sc) = state.sim_script_cache.as_ref()?;
     if *version != state.doc_version || sc.is_empty() || setup::names(&state.world).len() < 2 {

@@ -59,6 +59,8 @@ pub(crate) enum Fix {
     Field(String, &'static str),
     /// Show the move of the operation that has the finding.
     ShowMove(String, usize),
+    NcLine(usize), // The one-based line of an external NC finding.
+    NcProgram, // A whole-program finding has no source line.
     /// Open the setup's Machine page (`""`: the implicit setup).
     ChooseMachine(String),
     /// Open the setup's Post page (`""`: the implicit setup, #6132).
@@ -101,6 +103,8 @@ impl Fix {
             Fix::Open(_) => "Open operation",
             Fix::Field(_, key) => field_label(key),
             Fix::ShowMove(..) => "Show move",
+            Fix::NcLine(_) => "Show line",
+            Fix::NcProgram => "Show G-code",
             Fix::ChooseMachine(_) => "Choose machine",
             Fix::ChoosePost(_) => "Choose post",
             Fix::ChooseOffset(_) => "Choose offset",
@@ -214,15 +218,10 @@ impl IssueRow {
         self.op.as_deref().or(match &self.fix {
             Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Field(n, _) | Fix::ShowMove(n, _) => Some(n.as_str()),
             Fix::ChooseMachine(_) | Fix::ChoosePost(_) | Fix::ChooseOffset(_)
-            | Fix::ShowModel(_)
-            | Fix::ShowRefusal
+            | Fix::ShowModel(_) | Fix::ShowRefusal | Fix::NcLine(_) | Fix::NcProgram
             | Fix::ShowFixture(_) | Fix::ConfirmGap(_) | Fix::SeatFixture(_) | Fix::ConfirmHang(_) | Fix::ConfirmHeld(_) | Fix::ConfirmSeat(_)
-            | Fix::ShowImportFailure
-            | Fix::ShowChecks
-            | Fix::SetSeparation(_)
-            | Fix::OpenSettings
-            | Fix::Dismiss(_)
-            | Fix::ToolLibrary(_)
+            | Fix::ShowImportFailure | Fix::ShowChecks | Fix::SetSeparation(_)
+            | Fix::OpenSettings | Fix::Dismiss(_) | Fix::ToolLibrary(_)
             | Fix::ShowStockSource(_) | Fix::CheckStock(_) | Fix::SetWorkZero(_) | Fix::KeepModelOrigin(_) | Fix::OnePiece(_)
             // #6387: the row of a lost selection names its operation in `op`.
             | Fix::Reselect(_) => None,
@@ -243,7 +242,8 @@ impl IssueRow {
             Fix::OpenSettings => Some("Preferences"),
             Fix::Dismiss(id) => id.area(),
             Fix::Reselect(n) => Some(n.as_str()),
-            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) | Fix::Field(..) | Fix::ShowMove(..) => None,
+            Fix::Regenerate(_) | Fix::ChooseTool(_) | Fix::Open(_) | Fix::Field(..) | Fix::ShowMove(..)
+            | Fix::NcLine(_) | Fix::NcProgram => None,
         })
     }
 
@@ -327,6 +327,7 @@ fn no_program_row(w: &flecs_ecs::prelude::World) -> Option<IssueRow> {
 /// Every open issue of the document: what stops the post first, then the
 /// failed actions, the reviews and the notes; program order inside each.
 pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
+    if let Some(play) = &state.nc.play { return super::nc_rows::current(state, &play.rows); }
     let w = &state.world;
     let mut out = Vec::new();
     out.extend(refusal_row(state));

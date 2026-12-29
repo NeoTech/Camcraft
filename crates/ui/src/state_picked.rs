@@ -96,7 +96,7 @@ impl State {
     /// Land one picked file, or refuse it by name.
     pub(crate) fn open_picked(&mut self, file: PickedFile) {
         let PickedFile { purpose, owner, name, bytes } = file;
-        if matches!(purpose, PickFor::Model | PickFor::Project)
+        if matches!(purpose, PickFor::Model | PickFor::Project | PickFor::Nc | PickFor::NcLibrary)
             && let Some(owner) = owner
             && owner != self.document_id()
             && !self.activate_document(owner)
@@ -116,6 +116,7 @@ impl State {
                 let (area, word) = match purpose {
                     PickFor::Model => ("Import", "import refused"),
                     PickFor::Project => ("Open", "open failed"),
+                    PickFor::Nc | PickFor::NcLibrary => ("Open G-code", "file not loaded"),
                     PickFor::Machine => ("Machine file", "machine not loaded"),
                     PickFor::Post | PickFor::Folder => ("Post file", "post not selected"),
                 };
@@ -126,6 +127,7 @@ impl State {
         match purpose {
             PickFor::Model => self.import_bytes(&name, &data),
             PickFor::Project => self.open_project_bytes(&name, &data),
+            PickFor::Nc | PickFor::NcLibrary => crate::nc::open_bytes(self, name.into(), data, purpose == PickFor::NcLibrary),
             // #2950: kept for the session by name, then mounted or chosen
             // through the same commands a file from disk runs.
             PickFor::Machine => match self.add_machine_file(&name, &data) {

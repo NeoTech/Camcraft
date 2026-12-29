@@ -57,6 +57,9 @@ pub(crate) fn sim_place(
 /// `doc_version` bump, shared by the transport and the traced
 /// playback, so no frame re-walks (or re-clones) every op's path.
 pub(crate) fn cached_script(state: &mut State) -> std::sync::Arc<camcraft_app::sim::Script> {
+    if let Some(play) = &state.nc.play {
+        return std::sync::Arc::clone(&play.script);
+    }
     if let Some((v, sc)) = &state.sim_script_cache
         && *v == state.doc_version
     {
@@ -159,6 +162,9 @@ fn indexed_line(state: &State, op: &camcraft_app::schema::Operation) -> Option<(
 /// closed, or a map that holds no position yet. Pure, like the readout
 /// - the viewport pass draws what this resolves, nothing more.
 pub(crate) fn gcode_segment(state: &State) -> Option<([f64; 3], [f64; 3])> {
+    if let Some(play) = &state.nc.play {
+        return play.segment(state.sim.as_ref()?.t);
+    }
     let view = state.post_view.as_ref()?;
     if !view.open {
         return None;

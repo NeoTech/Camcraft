@@ -1,0 +1,38 @@
+## #2221 - Play an external NC program in the document's 3D view
+
+**Recommended default, taken unattended** (AGENTS.md "Autonomous Work
+Law").
+
+- **Keep the program read-only.** Each document owns its playback. The
+  operator maps T numbers to document tools, catalog tools or entries in a
+  `.camtools` library for this run. Stop or a project edit ends the run.
+  Importing operations would change the job and suggest that CamCraft
+  could post the file again. Playback adds no project command or MCP tool.
+- **Use the NC runner of #2218.** The window shares the control presets
+  of `simulate_gcode`. The operator confirms the initial tool point in
+  work coordinates, in mm. When a move needs the work origin or a G28
+  or G30 reference in machine coordinates, the operator supplies it.
+  Assuming zero could put the approach on the wrong side of the stock.
+  The two lathe dialects belong to #2226.
+- **Use one playback worker and one view.** The stock worker cuts the
+  prepared moves. The timeline keeps the source line of each move so that
+  Issues can take the operator to the block and the view can highlight
+  the current segment, even when one block makes several moves. A second
+  viewer would need its own mapping and stock display. Without a target
+  model, playback shows stock removal and leaves deviation unjudged.
+  Playback hides the project solids while the stock is visible, so
+  an uncut blank or the target cannot cover a gouge. The Models switch
+  shows them again without changing the document's visibility settings.
+  Fixtures remain visible according to their existing settings.
+- **Keep the control point and cutting point separate.** For turning,
+  the program drives the touched-off point. A fitted body follows the
+  nose centre in the stock plan. We take the translation from the
+  prepared moves, in the same work frame, so the body and the stock
+  see the same offset even on a reversed axis. The conversion is the
+  inverse of CamCraft's `crates/post/src/post/nose_tip.rs` (#630).
+  Without a fitted body, a circle shows the nominal nose radius for
+  a turning insert. It says nothing about holder clearance.
+
+Cost to change later is small for a new control preset. Saving assignments
+in a project would require tool references, undo, file support and an MCP
+command.

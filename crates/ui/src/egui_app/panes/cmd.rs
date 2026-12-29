@@ -18,6 +18,7 @@ use super::gates::{NO_STOCK_TIP, browser_refusal, has_stock, no_tool_for, tool_l
 pub(in crate::egui_app) enum Cmd {
     New,
     Model,
+    OpenNc,
     Project,
     Save,
     SaveAs,
@@ -272,6 +273,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
     match c {
         Cmd::New => with_key("New document", c),
         Cmd::Model => with_key("Import a model", c),
+        Cmd::OpenNc => "Open G-code for read-only stock simulation".into(),
         Cmd::Project => with_key("Open a project", c),
         Cmd::Save => with_key("Save the project", c),
         Cmd::SaveAs => with_key("Save the project under a new name", c),
@@ -328,7 +330,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::RegenerateStale | Cmd::RegenerateAll => regeneration_tip(c, state).into(),
         Cmd::Delete => with_key("Delete the selection", c),
         Cmd::Frame => with_key("Frame all", c),
-        Cmd::Paths => if state.show_all_paths {
+        Cmd::Paths => if state.nc.play.as_ref().map_or(state.show_all_paths, |p| p.scene.visible) {
             "Hide every toolpath".into()
         } else {
             "Show every cached toolpath".into()

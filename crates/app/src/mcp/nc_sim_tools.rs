@@ -14,8 +14,8 @@ use crate::nc_sim::{self, NcFindingKind, NcSimError, NcSimOptions, NcSimReport};
 use crate::script::Env;
 
 pub(super) const HEADLESS_ONLY: &str = "simulate_gcode is available only in headless MCP";
-const MAX_NC_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_NC_MOVES: usize = 100_000;
+pub(crate) const MAX_NC_BYTES: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_NC_MOVES: usize = 100_000;
 const ORIGIN_PARAM: &str = "work_origin_machine_mm";
 const G28_PARAM: &str = "g28_machine_mm";
 const G30_PARAM: &str = "g30_machine_mm";
@@ -63,7 +63,7 @@ fn machine_point(description: &str) -> Value {
     })
 }
 
-fn dialect(name: Option<&str>) -> Result<Dialect, String> {
+pub(crate) fn dialect(name: Option<&str>) -> Result<Dialect, String> {
     Ok(match name.unwrap_or("rs274") {
         "rs274" => Dialect::rs274(),
         "fanuc" => Dialect::fanuc(),

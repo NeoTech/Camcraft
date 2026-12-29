@@ -40,6 +40,7 @@ mod boundary;
 mod pick_button;
 mod gcode_highlight;
 mod gcode_view;
+mod nc_setup;
 mod debug_info;
 pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
 mod report; // #1696: the Report door - the new-issue form window and its screenshot.

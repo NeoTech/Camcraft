@@ -107,6 +107,7 @@ impl State {
             ambient_occlusion: false,
             show_grid: true,
             sim: None,
+            nc: crate::nc::Session::default(),
             post_view: None,
             post_refusal: None,
             origin_notice: crate::origin_notice::OriginNotice::default(),

@@ -162,7 +162,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     let held = crate::play_precalc::holds_playhead(state);
     // #6372: the Fixture verdict is one stored word of the Checks cache; the
     // rest of the readout is cached in `sim_readout` (nothing is cloned).
-    let fixture = if sc.is_empty() { None } else { state.fixture_read() };
+    let fixture = if sc.is_empty() || state.nc.play.is_some() { None } else { state.fixture_read() };
     let covered = state.checks_cache.cover.clone();
     let op_tools = state.sim_readout_cache.tools.of(&state.world, sc, &starts);
     let uncut = crate::play_precalc::uncut_stock_words(state);
@@ -225,7 +225,11 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
         TOO_NARROW.to_owned()
     } else if total > 0.0 {
         timeline::draw(ui, Rows { bar, names, show_names: parts.names, tools: &op_tools }, sim, sc, &starts, held, &pal);
-        readout = crate::sim_readout::line(&mut state.sim_readout_cache, &state.world, sc, sim.t, unit, fixture);
+        readout = if let Some(play) = &state.nc.play {
+            play.readout(sim.t)
+        } else {
+            crate::sim_readout::line(&mut state.sim_readout_cache, &state.world, sc, sim.t, unit, fixture)
+        };
         let place = tools::place(sc, sim.t, sim_place(sc, sim.t, unit), &op_tools.tools);
         // #8304: with more setups the card names the one that plays.
         crate::play_setup::playing(state).map_or(place.clone(), |(_, of)| format!("{of} \u{b7} {place}"))
@@ -243,7 +247,15 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
         None => text,
     };
     ui.scope_builder(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)), |ui| {
-        ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate());
+        let label = egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate();
+        if let Some(play) = &mut state.nc.play {
+            if ui.add(label.sense(egui::Sense::click())).on_hover_text("Show G-code").clicked() {
+                play.view.open = true;
+                play.last_line = None;
+            }
+        } else {
+            ui.add(label);
+        }
         if !readout.is_empty() {
             // The whole line is the hover, so a narrow card loses nothing;
             // the card drops the least needed words first, never the verdict.

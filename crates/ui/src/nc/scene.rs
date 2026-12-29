@@ -1,0 +1,257 @@
+//! #2221: the external program's world paths and mapped tools in the native viewport.
+//! Provenance: CamCraft's NC frames, CL renderer, installed holder stacks and lathe body axes.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use camcraft_app::cl::MoveKind;
+use camcraft_app::geometry::{Point3, Triangle};
+use camcraft_app::nc_sim::{NcTool, playback::Playback};
+use camcraft_app::schema::{ToolBody, Toolpath};
+use camcraft_app::sim::Frame;
+use camcraft_app::sim_lathe_body::{self, LatheAxes};
+use camcraft_app::sim_tool_body::JudgedOutline;
+use camcraft_app::tool_body::{self, BodyFrame};
+use camcraft_app::{model, tool_body_view, tools::ToolKind};
+
+use super::Setup;
+use crate::egui_app::{colorvision, theme};
+use crate::overlay_parts::Overlay;
+use crate::path_lines::{PathDraw, cache_lines};
+use crate::path_overlay::{KEY_ORDER, PathOverlay};
+use crate::state::State;
+
+type Vertices = Arc<Vec<[f32; 6]>>;
+
+struct Drawing {
+    palette: colorvision::Semantic,
+    ground: egui::Color32,
+    arm: f64,
+    lines: Vertices,
+    arrows: Vertices,
+}
+
+enum Mesh {
+    Spindle { tris: Vec<Triangle>, top: f64 },
+    Lathe(Arc<[Triangle]>),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Pose {
+    op: usize,
+    tip: [f64; 3],
+    axis: [f64; 3],
+}
+
+struct Mount {
+    station: u32,
+    sign: [f64; 3],
+    shift: [f64; 3],
+}
+
+impl Mount {
+    fn centre(&self, point: [f64; 3]) -> [f64; 3] {
+        std::array::from_fn(|i| point[i] + self.shift[i])
+    }
+}
+
+/// The source, work frames and T bindings are frozen for the life of this
+/// scene. Replacing a run retires the complete cache even on the same tab.
+pub(crate) struct Scene {
+    pub visible: bool,
+    paths: Vec<Toolpath>,
+    kinds: Vec<MoveKind>,
+    drawing: Mutex<Option<Drawing>>,
+    tools: BTreeMap<u32, Mesh>,
+    operations: Vec<Mount>,
+    noses: BTreeMap<u32, Vec<(Point3, Point3)>>,
+    last: Mutex<Option<(Pose, Vec<Triangle>)>>,
+}
+
+impl Scene {
+    pub(crate) fn new(state: &State, setup: &Setup, run: &Playback) -> Self {
+        let _span = crate::frame_cost::span("nc/scene");
+        // External findings name NC lines, sometimes with many generated
+        // moves. Keep those in Issues rather than inventing a CL move index.
+        let paths: Vec<_> = run.paths.iter().map(|p| Toolpath::new(p.clone(), Vec::new())).collect();
+        let kinds = KEY_ORDER
+            .into_iter()
+            .filter(|kind| paths.iter().any(|path| path.path.moves.iter().any(|m| m.kind == *kind)))
+            .collect();
+        let mut tools = BTreeMap::new();
+        for tool in &run.tools.tools {
+            match mesh(state, setup, tool) {
+                Ok(Some(body)) => {
+                    tools.insert(tool.number, body);
+                }
+                Ok(None) => {}
+                Err(reason) => diag_warn!("NC display: T{} '{}': {reason}", tool.number, tool.name),
+            }
+        }
+        let operations = run
+            .stations
+            .iter()
+            .zip(&run.frames)
+            .zip(&run.cutter_shifts)
+            .map(|((&station, frame), &shift)| Mount { station, sign: frame.sign, shift })
+            .collect();
+        let mut noses = BTreeMap::new();
+        if setup.inputs.dialect.ends_with("-lathe") {
+            for tool in &run.tools.tools {
+                let radius = tool.tool.nose_radius;
+                if matches!(tool.tool.kind, ToolKind::Turning | ToolKind::Bore) && radius > 0.0 {
+                    noses.insert(tool.number, nose_circle(radius));
+                }
+            }
+        }
+        Self { visible: true, paths, kinds, tools, operations, noses, drawing: Mutex::default(), last: Mutex::default() }
+    }
+
+    /// Height used by Show Machine, including a temporary library tool.
+    pub(crate) fn spindle_height(&self, op: usize) -> Option<f64> {
+        let mount = self.operations.get(op)?;
+        match self.tools.get(&mount.station)? {
+            Mesh::Spindle { top, .. } => Some(*top),
+            Mesh::Lathe(_) => None,
+        }
+    }
+
+    pub(crate) fn kinds(&self) -> Vec<MoveKind> {
+        if self.visible { self.kinds.clone() } else { Vec::new() }
+    }
+
+    /// Keep CamCraft's normal arc chords, dashed rapids, direction arrows,
+    /// ceilings and palette. Only the source of the CL paths changes.
+    pub(crate) fn overlay(&self, state: &State) -> PathOverlay {
+        if !self.visible {
+            return PathOverlay::default();
+        }
+        let palette = *colorvision::palette_of(&state.session_prefs);
+        let ground = theme::current().viewport;
+        let arm = state.frame_cache.paths.arm(&state.world);
+        let mut cached = self.drawing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if cached.as_ref().is_none_or(|d| d.palette != palette || d.ground != ground || d.arm != arm) {
+            let _span = crate::frame_cost::span("nc/scene.paths");
+            let mut draw = PathDraw::default();
+            for path in &self.paths {
+                if !cache_lines(&mut draw, path, &palette, 1.0, arm) {
+                    break;
+                }
+            }
+            *cached = Some(Drawing { palette, ground, arm, lines: Arc::new(draw.lines), arrows: Arc::new(draw.arrows) });
+        }
+        let mut out = PathOverlay::default();
+        if let Some(d) = cached.as_ref() {
+            out.lines.share(&d.lines, d.lines.len());
+            out.arrows.share(&d.arrows, d.arrows.len());
+        }
+        out
+    }
+
+    /// Preserve the normal grid, WCS and machine without painting a selected
+    /// document operation's unrelated regions, height planes and warnings.
+    pub(crate) fn with_grid(&self, state: &State, arrows: &mut Overlay, marks: &mut Overlay) -> Overlay {
+        let mut out = Overlay::default();
+        out.own(crate::interact::ground_grid_lines(state));
+        out.own(crate::overlay_parts::furniture_lines(state));
+        let paths = self.overlay(state);
+        out.append(paths.lines);
+        *arrows = paths.arrows;
+        *marks = paths.marks;
+        out.own(crate::work_envelope::overlay_lines(state));
+        out.own(crate::machine_view::overlay_lines(state));
+        out.capped()
+    }
+
+    /// Show the cutting circle even for a catalog insert with no holder
+    /// model. Both this circle and a fitted body use the CL nose centre.
+    pub(crate) fn nose(&self, frame: Frame, mut draw: impl FnMut([f64; 3], [f64; 3])) {
+        let Some(m) = frame.op.and_then(|i| self.operations.get(i)) else { return };
+        let Some(chords) = self.noses.get(&m.station) else { return };
+        let [x, y, z] = m.centre([frame.pos.x, frame.pos.y, frame.pos.z]);
+        for (a, b) in chords {
+            draw([x + a.x, y, z + a.z], [x + b.x, y, z + b.z]);
+        }
+    }
+
+    /// A lathe body is fitted at the CL datum (set_lathe_tool_body).
+    /// The script and the cursor continue to follow the control point.
+    pub(crate) fn posed(&self, frame: Frame) -> Option<Vec<Triangle>> {
+        let key = Pose { op: frame.op?, tip: [frame.pos.x, frame.pos.y, frame.pos.z], axis: frame.axis };
+        let mount = self.operations.get(key.op)?;
+        let body = self.tools.get(&mount.station)?;
+        let mut last = self.last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((old, triangles)) = last.as_ref()
+            && *old == key
+        {
+            return Some(triangles.clone());
+        }
+        let _span = crate::frame_cost::span("nc/scene.pose");
+        let triangles = match body {
+            Mesh::Spindle { tris, .. } => tool_body_view::posed(tris, key.tip, key.axis),
+            Mesh::Lathe(tris) => {
+                let sign = mount.sign;
+                let axes = LatheAxes::new([sign[0], 0.0, 0.0], [0.0, 0.0, sign[2]])?;
+                sim_lathe_body::posed(tris, mount.centre(key.tip), &axes)
+            }
+        };
+        *last = Some((key, triangles.clone()));
+        Some(triangles)
+    }
+}
+
+fn nose_circle(radius: f64) -> Vec<(Point3, Point3)> {
+    use camcraft_app::{
+        cl::{ArcPlane, Move},
+        geo2d::Point2,
+    };
+    let p = Point3::new(radius, 0.0, 0.0);
+    let q = Point3::new(-radius, 0.0, 0.0);
+    // As in the G-code reader, two halves distinguish a full circle
+    // from an arc of zero sweep.
+    [(p, q), (q, p)]
+        .into_iter()
+        .flat_map(|(from, to)| {
+            let half = Move::new(MoveKind::Feed, from, to, None).with_arc_in(Point2::new(0.0, 0.0), true, ArcPlane::Xz);
+            crate::interact::arc_segments(&half)
+        })
+        .collect()
+}
+
+fn body_of(state: &State, setup: &Setup, tool: &NcTool) -> Option<ToolBody> {
+    // The resolver gives library rows private names. A catalog or library
+    // tool with no body must never borrow one from a document tool.
+    if let Some(row) = setup.opts.library.iter().find(|r| r.name == tool.name) {
+        return row.body.clone();
+    }
+    let entity = model::find_by_name(&state.world, &tool.name)?;
+    tool_body::body_of(&state.world, &entity)
+}
+
+fn mesh(state: &State, setup: &Setup, tool: &NcTool) -> Result<Option<Mesh>, String> {
+    let body = body_of(state, setup, tool);
+    let turning = setup.inputs.dialect.ends_with("-lathe");
+    if let Some(b) = &body
+        && matches!(b.frame, BodyFrame::Lathe { .. })
+    {
+        if !turning {
+            return Err("lathe body without a lathe frame, showing the tip only".into());
+        }
+        return Ok(Some(Mesh::Lathe(Arc::clone(&b.facets))));
+    }
+    // Bore serves both machines. A turning insert with no fitted body
+    // keeps CamCraft's tip marker, never a made-up, revolved holder.
+    if tool_body::LATHE_HELD.contains(&tool.tool.kind) || (turning && tool.tool.kind == ToolKind::Bore) {
+        return Ok(None);
+    }
+    let stack = tool.installed.stack(&tool.tool);
+    let mut outline = JudgedOutline::new(&tool.installed.judged, &stack).map_err(|e| e.to_string())?;
+    if let Some(profile) = body.filter(|b| !b.machine_default).and_then(|b| b.spun) {
+        let stored = JudgedOutline::new(&tool.tool, &stack).map_err(|e| e.to_string())?;
+        outline = outline.with_drawn(profile.outline(), stored.cutter).map_err(|e| e.to_string())?;
+    }
+    Ok(Some(Mesh::Spindle { top: outline.top(), tris: outline.mesh() }))
+}
+
+#[cfg(test)]
+mod tests;

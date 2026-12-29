@@ -20,6 +20,8 @@ mod spindle;
 mod toolless;
 mod tools;
 
+pub mod playback;
+
 pub use comp::NO_READING;
 pub use frame::{frame_for, NcFrame};
 pub use tools::{map_tools, Installed, NcTool, NcToolMap, NcToolSource};
@@ -385,15 +387,5 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
 pub fn play_seed(world: &World, program: &ParsedProgram, opts: &NcSimOptions, texels: f64) -> Result<crate::stock_play::PlaySeed, NcSimError> {
     let map = unmapped_tools(world, program, opts)?;
     let prep = prepare(world, program, opts, &map)?;
-    let tol = prep.tol;
-    let target = target_of(world, opts);
-    let part = (!target.is_empty()).then_some(target);
-    // #4990: a piloted counterbore plays as its face and its pilot.
-    let mut planned = Vec::with_capacity(prep.planned.len());
-    for (mut p, s) in prep.planned.into_iter().zip(&prep.sections) {
-        let pilot = camcraft_tools::hole_kinds::pilot(&s.tool.tool).map(|(pr, len)| crate::stock_sim::pilot_pass(&mut p, pr, len));
-        planned.push(p);
-        planned.extend(pilot);
-    }
-    crate::stock_play::PlaySeed::of_planned(world, planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
+    playback::seed(world, opts, prep, texels)
 }

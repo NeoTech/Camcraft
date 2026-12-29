@@ -9,6 +9,14 @@ use crate::stock_view::display_inputs_of;
 use super::{op_plan, PlayInputs, PlaySeed};
 
 impl PlaySeed {
+    /// Hide the target for plain playback. The retained seed can still
+    /// start a judged worker when the viewer turns on Deviate.
+    #[must_use]
+    pub fn without_target(mut self) -> Self {
+        self.0.part = None;
+        self
+    }
+
     /// A seed over `planned`, drawn on `setup`'s stock at `texels` cells,
     /// judged against `part` at `tol` when a part is given. The whole plan
     /// plays: nothing waits for generation.

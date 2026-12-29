@@ -47,6 +47,9 @@ impl ViewFrame {
     /// The frame of the machine the active setup mounts.
     #[must_use]
     pub fn of(state: &State) -> ViewFrame {
+        if state.nc.play.as_ref().is_some_and(|p| p.turning) {
+            return ViewFrame::Lathe;
+        }
         ViewFrame::for_kind(camcraft_app::machine::kind_of(&state.world))
     }
 

@@ -136,7 +136,7 @@ impl PathLineCache {
     /// The chevron arm of the document: 1% of the solid extent, floored
     /// so a small part still reads direction. Measured again only when a
     /// model's facets or pose change, or a model comes or goes.
-    fn arm(&self, world: &World) -> f64 {
+    pub(crate) fn arm(&self, world: &World) -> f64 {
         let bodies: Vec<_> = model::model_entities(world)
             .into_iter()
             .filter_map(|(_, e)| {
@@ -232,6 +232,7 @@ pub(crate) fn path_shown(state: &State, name: &str, entity: &Entity) -> bool {
 #[must_use]
 pub(crate) fn shown_move_kinds(state: &State) -> Vec<MoveKind> {
     let _span = crate::frame_cost::span("view/move_kinds");
+    if let Some(play) = &state.nc.play { return play.scene.kinds(); }
     let mut seen = [false; 3];
     for &entity in shown_paths(state).iter() {
         model::with_toolpath(&state.world, &entity, |tp: &Toolpath| {
@@ -264,10 +265,8 @@ fn kind_slot(k: MoveKind) -> usize {
     KEY_ORDER.iter().position(|o| *o == k).unwrap_or(0)
 }
 
-/// The cached CL paths as overlay segments: straight moves as one line in
-/// their kind colour, arc moves as their chord runs. The direction
-/// arrows and the warning marks are not in this list:
-/// [`toolpath_overlay`] returns them. The selected operation always draws bright; other
+/// Cached CL paths, including arc chords. [`toolpath_overlay`] also
+/// returns arrows and warning marks. The selected operation draws bright; other
 /// operations show dimmed only under "Show all toolpaths", and never at
 /// all when hidden by its browser eye. Staleness is not a display state
 /// here - what is drawn is the cache itself, and the tree's STALE badge
@@ -290,6 +289,7 @@ pub fn toolpath_lines(state: &State) -> Vec<[f32; 6]> {
 #[must_use]
 pub fn toolpath_overlay(state: &State) -> PathOverlay {
     let _span = crate::frame_cost::span("view/path_overlay");
+    if let Some(play) = &state.nc.play { return play.scene.overlay(state); }
     let cache = &state.frame_cache.paths;
     let mut out = PathOverlay::default();
     let arm = cache.arm(&state.world);

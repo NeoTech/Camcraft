@@ -10,6 +10,30 @@ the cut against the stock and model. Check the
 [order of operations](@/guide/check-and-post/order-of-operations.md)
 before posting.
 
+To inspect an existing program, choose **File > Open G-code…** or drop
+a single `.nc`, `.ngc`, `.tap`, `.gcode` or `.i` file into the view.
+Check the control, stock, work offset and fixtures. Enter the actual
+starting point in the first work coordinate system, in millimetres.
+For a return move, expand **Reference positions** and give the machine
+coordinates the control uses. Assign each missing T number to a
+document or catalog tool, or choose **Load library…** for a
+`.camtools` file. These assignments last for this run only.
+
+Confirm the starting point and choose **Start playback**. Click a line
+or a finding in **Issues** to pause there. **Follow** keeps the active
+line in view. **Models** overlays the project solids on the cut. Turn
+it off to see grooves or gouges that the finished model can hide.
+Without a target model the stock still shows the cut, but **Deviate**
+cannot measure it. **Stop** returns to the document.
+Playback leaves the project and the opened program unchanged.
+
+The clock estimates motion and dwell time. A dwell after a move keeps
+the tool at that position and highlights the pause in the program.
+Check **Issues** for pauses with no preceding move and for program
+stops whose duration is unknown. On a lathe, enter X as a radius in
+millimetres even when the program specifies diameters. When the CPU
+updates turning stock, the cut appears as each move finishes.
+
 [Posting](@/guide/check-and-post/posting.md) explains the post processors
 and the [verification checks](@/guide/check-and-post/posting.md#what-is-checked-before-anything-is-written)
 that must pass before CamCraft writes a program. Choose the appropriate
