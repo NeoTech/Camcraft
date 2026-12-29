@@ -125,7 +125,9 @@ fn carried_setup_probe_refuses_declared_stock_beyond_the_carried_block() {
     enable_setup2_probe(&world, &mut h);
     let err = generate_err(&world, "ProbeWCS1");
     assert!(
-        err.contains("ProbeWCS1: setup-managed 'Probe work offset' cannot use declared stock beyond carried stock from 'Setup1'"),
+        err.contains("ProbeWCS1: setup-managed 'Probe work offset' cannot use declared stock beyond carried stock from 'Setup1'")
+            && err.contains("shrink or remove")
+            && err.contains("turn off 'Probe work offset'"),
         "{err}"
     );
 }
@@ -232,7 +234,9 @@ fn carried_setup_probe_refuses_taller_declared_stock() {
     enable_setup2_probe(&world, &mut h);
     let err = generate_err(&world, "ProbeWCS1");
     assert!(
-        err.contains("ProbeWCS1: setup-managed 'Probe work offset' cannot use declared stock beyond carried stock from 'Setup1'"),
+        err.contains("ProbeWCS1: setup-managed 'Probe work offset' cannot use declared stock beyond carried stock from 'Setup1'")
+            && err.contains("shrink or remove")
+            && err.contains("turn off 'Probe work offset'"),
         "{err}"
     );
 

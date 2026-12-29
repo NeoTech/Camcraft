@@ -1,10 +1,9 @@
 //! The scoped salt of #9091: a setup-managed work-offset probe in a setup that
 //! carries stock from an earlier one while declaring a stock extending beyond
-//! the uncut carried stock (in XY, +Z, or at the probe column). A cache made
-//! before #9091 could aim inside the declared block with `OpStatus::Ok`, so each
-//! affected probe reads `Stale` once and cannot post before regeneration (which
-//! surfaces the refusal). A probe in a setup with no declared block, or with a
-//! declared block equal to or inside the uncut carried stock, keeps its stamp.
+//! the uncut carried stock (in XY, +Z, or at the probe column). Note that
+//! `stamp_stock.rs` already hashes the declared block into the stamp, so this
+//! salt has no extra effect on a real pre-#9748 file: an equal or smaller
+//! declared block also opens `Stale` once (which is safe).
 //! Provenance: our own staleness design (`stamp`, the #3704 law, `stamp_8755` pattern); no vendor material.
 
 use std::hash::Hasher;
@@ -109,12 +108,14 @@ mod tests {
         h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
         h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
         h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("act2"));
-        // First declare an equal 60x60x10 box: probe generates cleanly and keeps pre-#9091 stamp.
+        // First declare an equal 60x60x10 box: this salt itself does not shift the stamp
+        // (though `stamp_stock.rs` already hashes the declared block on real pre-#9748 files,
+        // so an equal or smaller block opens Stale once on load).
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 10.0 }, at(40.0, 20.0, 0.0)).expect("equal"));
         h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup2"), true).expect("probe"));
         h.execute(&world, GenerateOperation::new(&world, "ProbeWCS1").expect("gen probe"));
         let (eq_now, eq_before) = probe_stamp(&world);
-        assert_eq!(eq_now, eq_before, "declared box equal to carried block keeps pre-#9091 stamp");
+        assert_eq!(eq_now, eq_before, "stamp_9091 salt does not shift a declared box equal to carried block");
 
         // Now simulate a pre-#9091 file whose Setup2 declared a taller 60x60x30 block and cached ProbeWCS1.
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 30.0 }, at(40.0, 20.0, 0.0)).expect("taller"));

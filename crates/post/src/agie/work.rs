@@ -64,7 +64,7 @@ impl AgieWork<'_> {
         }
         // An open cut has no separation section (#2962). A closed contour keeps the 1 mm
         // separation rule of #2984.
-        let open = matches!(self, Self::Works([job]) if job.side.is_open());
+        let open = matches!(*self, Self::Works([job]) | Self::Punch(job, _) if job.side.is_open());
         separation::check(open, separation_length_mm)?;
         if !valid_name(program) {
             return Err("The job program name must be a non-reserved 1–8 character DOS name starting with a letter and using uppercase letters or digits".into());

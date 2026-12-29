@@ -11,9 +11,9 @@ use super::per_op_by_setup;
 use flecs_ecs::prelude::World;
 use std::path::Path;
 
-/// The line of an Agie Wire EDM job after its checks passed: its controller
-/// files and its job name are checked only when the job is written.
-pub const AGIE_NOT_RUN: &str = "Agie Wire EDM job: its controller files and job name are checked when the job is written";
+/// The line of an Agie Wire EDM job after its checks passed: its job name
+/// and separation cut length are checked only when the job is written.
+pub const AGIE_NOT_RUN: &str = "Agie Wire EDM job: its job name and separation cut length are checked when the job is written";
 
 /// The hold of the document's program, posted as one program
 /// (`per_op` false) or as one file per operation (`per_op` true), with
