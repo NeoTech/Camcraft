@@ -93,7 +93,8 @@ fn angle_plate(t: &Steel) -> bool {
 }
 
 /// Hold each fixture with a seat that has lost the stock, when nothing has it.
-/// `holders`: the vises, chucks and mod vises that have it.
+/// `holders`: the vises, chucks and mod vises that have it, and a chuck that has its own
+/// hold because it lost it.
 pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
     // A known top under it that touches it, or that holds the post for its gap.
     let under = |t: &Steel| carriers::has_top(&t.def) && carriers::under_the_piece(s, t);

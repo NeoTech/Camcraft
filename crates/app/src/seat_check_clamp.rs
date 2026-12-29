@@ -6,7 +6,7 @@
 //!   the toe to the heel block. The highest point of the stock there is the contact, so a
 //!   face that slopes under the strap touches at its high end. That is quiet here.
 //! - **Air holds the post when nothing else holds the stock**: no vise, chuck or mod vise
-//!   that has it, no other clamp that presses on it, and no fixture with an unknown seat at
+//!   that has it where it stands now, no other clamp that presses on it, and no fixture with an unknown seat at
 //!   it. Beside one of those it is a warning, as a lower carrier beside one that touches.
 //!   A fixture that the strap presses on is named: it keeps the strap up, and it does not
 //!   hold the stock.
@@ -188,12 +188,17 @@ fn read(s: &Scene, strap: &Strap) -> (Contact, bool) {
     // The faces are known to a cell: the answer must be the same without the last cell
     // under the strap, and past a cell of height.
     let cell = s.held.cell();
-    // A strap that is narrower than two cells goes a cell to each side instead.
-    let ways = |r: Range| if r.1 - r.0 > 2.0 * cell + 4.0 * TOL { vec![(r.0 + cell, r.1 - cell)] } else { vec![(r.0 - cell, r.1 - cell), (r.0 + cell, r.1 + cell)] };
+    // A strap that is narrower than two cells goes a cell to each side instead. A wide one
+    // that has no stock under it is also read with a cell more: the side can be under it.
+    let ways = |r: Range| match r.1 - r.0 > 2.0 * cell + 4.0 * TOL {
+        true if whole == Contact::Beside => vec![(r.0 + cell, r.1 - cell), (r.0 - cell, r.1 + cell)],
+        true => vec![(r.0 + cell, r.1 - cell)],
+        false => vec![(r.0 - cell, r.1 - cell), (r.0 + cell, r.1 + cell)],
+    };
     let (along, across) = (ways(strap.foot.0), ways(strap.foot.1));
     let mut feet = along.iter().flat_map(|a| across.iter().map(move |c| (*a, *c)));
     let kind = std::mem::discriminant(&whole);
-    let open = |c: Contact| std::mem::discriminant(&c) != kind && !matches!((whole, c), (Contact::Air(_), Contact::Beside));
+    let open = |c: Contact| std::mem::discriminant(&c) != kind && !matches!((whole, c), (Contact::Air(_), Contact::Beside) | (Contact::Beside, Contact::Air(_)));
     (whole, feet.any(|foot| open(contact(s, strap, foot, s.held.tol))))
 }
 
@@ -221,8 +226,8 @@ fn pressed<'a>(s: &'a Scene, t: &Steel, strap: &Strap) -> Option<&'a Steel> {
         let mut budget = MESH_VISIT_BUDGET;
         let mut on = false;
         for (x, y) in points(&strap.plan, less(strap.foot, TOL)) {
-            let steel = mesh.steel_on_line(x, y, &mut budget).unwrap_or_default();
-            // Not read to the end, or through the strap.
+            // Not read, or through the strap.
+            let Some(steel) = mesh.steel_on_line(x, y, &mut budget) else { return false };
             if budget == 0 || steel.iter().any(|z| z.1 > low + TOL && z.0 < top - TOL) {
                 return false;
             }
@@ -245,7 +250,8 @@ fn can_hold(s: &Scene, o: &Steel) -> bool {
     is_plain(&o.def) && beside::meets(s, o)
 }
 
-/// Judge each strap clamp. `holders`: the vises, chucks and mod vises that have the stock.
+/// Judge each strap clamp. `holders`: the vises, chucks and mod vises that have the stock
+/// where they stand now ([`super::judged::Judged::have`]), and none that lost it.
 pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
     let clamps: Vec<Seen> = s
         .tagged

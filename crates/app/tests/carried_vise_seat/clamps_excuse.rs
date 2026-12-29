@@ -34,25 +34,47 @@ fn level(world: &World, name: &str) -> Vec<Level> {
 fn a_clamp_that_does_not_press_excuses_no_lost_vise_or_chuck() {
     for vise in [true, false] {
         // The toe of the last one is 152.4 mm off, and its heel block touches the stock.
-        let rows = [("beside", 29.0, 32.03, 0.0), ("over", 31.0, 22.0, 0.0), ("in it", 25.0, 22.0, 0.0), ("its heel", 25.4, 184.4, 180.0)];
-        for (what, height, x, deg) in rows {
+        // The last word is the level of the clamp: what lost the stock excuses no clamp too.
+        let rows = [
+            ("beside", 29.0, 32.03, 0.0, Level::Unchecked),
+            ("over", 31.0, 22.0, 0.0, Level::Hold),
+            ("in it", 25.0, 22.0, 0.0, Level::Hold),
+            ("its heel", 25.4, 184.4, 180.0, Level::Unchecked),
+        ];
+        for (what, height, x, deg, right) in rows {
             let (mut j, name) = lost(vise);
-            clamp(&mut j, &strap(height), turned(x, 0.0, deg));
+            let strap_name = clamp(&mut j, &strap(height), turned(x, 0.0, deg));
             if deg > 0.0 {
                 // The strap presses on a block out there.
                 clamp(&mut j, &block(25.4), at(175.0, 0.0, 0.0));
             }
             op(&j.0, &mut j.1, "Top", SrcRef::Stock, face(28.5));
             assert_eq!(level(&j.0, &name), [Level::Hold], "{vise} {what}: {:?}", seat_check::findings(&j.0));
+            assert_eq!(level(&j.0, &strap_name), [right], "{vise} {what}: {:?}", seat_check::findings(&j.0));
             assert!(posting::post_setup_unwritten(&j.0).is_err(), "{vise} {what}: it posts");
         }
         // One that presses, and one that is not read: a warning.
-        for tilt in [0.0, 0.0005] {
+        for (tilt, own) in [(0.0, vec![]), (0.0005, vec![Level::Unchecked])] {
             let (mut j, name) = lost(vise);
             let to = Location { rot: quat_from_axis_angle(0, tilt), ..at(22.0, 0.0, 0.0) };
-            clamp(&mut j, &strap(29.0), to);
+            let strap_name = clamp(&mut j, &strap(29.0), to);
             assert_eq!(level(&j.0, &name), [Level::Unchecked], "{vise} {tilt}: {:?}", seat_check::findings(&j.0));
+            assert_eq!(level(&j.0, &strap_name), own, "{vise} {tilt}: {:?}", seat_check::findings(&j.0));
         }
+    }
+}
+
+/// The same at a stock that is taken over (Z 0 to 27): the chuck stands 500 mm away.
+#[test]
+fn a_chuck_that_lost_a_stock_that_is_taken_over_excuses_no_clamp() {
+    for (what, height, x, on, right) in [("over", 29.0, 22.0, false, Level::Hold), ("beside", 27.0, 82.0, false, Level::Unchecked), ("on a block", 27.0, 82.0, true, Level::Unchecked)] {
+        let (world, mut h) = job(false, Some(AlignPreset::FlipX));
+        put(&world, &mut h, &Accessory::default_of("three_jaw_chuck").expect("chuck"), at(500.0, 0.0, 0.0));
+        let name = put(&world, &mut h, &strap(height), at(x, 0.0, 0.0));
+        if on {
+            put(&world, &mut h, &block(height), at(x + 40.0, 0.0, 0.0));
+        }
+        assert_eq!(level(&world, &name), [right], "{what}: {:?}", seat_check::findings(&world));
     }
 }
 
@@ -270,5 +292,33 @@ fn a_narrow_strap_over_a_stock_from_a_grid_is_read() {
         let name = put(&world, &mut h, &thin, at(115.0, y, top - 29.0 + gap));
         let found: Vec<_> = seat_check::findings(&world).into_iter().filter(|f| f.fixture == name).collect();
         assert!(found.len() == 1 && found[0].level == level && found[0].what.contains(words), "{y} {gap}: {found:?}");
+    }
+}
+
+/// A strap that stands less than a cell outside the side of a stock from a grid can touch
+/// it, or can stand in it. A wide and a narrow strap get the same answer, at a side of the
+/// strap and at its toe. More than a cell outside, no stock is there. The strap presses on
+/// a block and an imported fixture is at the stock: a known answer is quiet.
+#[test]
+fn a_strap_just_outside_a_stock_from_a_grid_is_not_known_at_each_width() {
+    let thin = |h: f64| strap(h).with_dim("stud_diameter", 0.2).and_then(|a| a.with_dim("strap_width", 0.4)).expect("thin");
+    // The gap is the height of the strap over the top of the stock.
+    let rows = [(0.2, 0.0, true), (0.6, 0.0, true), (0.2, -10.0, true), (0.6, -10.0, true), (0.2, 5.0, false), (0.6, 5.0, false), (1.5, 0.0, false), (1.5, -10.0, false)];
+    for (cells, gap, open) in rows {
+        for toe in [true, false] {
+            for (kind, half) in [(strap(29.0), 0.5 * 31.75), (thin(29.0), 0.2)] {
+                let (world, mut h, top) = grid();
+                let stock = held_stock::rough(&world, Some("Setup2")).expect("known").expect("taken over");
+                let (max, off) = (stock.whole().expect("box").max, cells * stock.cell());
+                super::import(&world, &mut h, "Riser", &[(Point3::new(-20.0, -20.0, top - 49.0), Point3::new(20.0, 20.0, top - 29.0))]);
+                let (x, y) = if toe { (max.x + off, 0.0) } else { (max.x - 25.0, max.y + half + off) };
+                let z = top - 29.0 + gap;
+                let name = put(&world, &mut h, &kind, at(x, y, z));
+                put(&world, &mut h, &block(29.0), at(x + 60.0, y, z));
+                let found: Vec<_> = seat_check::findings(&world).into_iter().filter(|f| f.fixture == name).collect();
+                let right = if open { found.len() == 1 && found[0].level == Level::Unchecked && found[0].what.contains("is not known") } else { found.is_empty() };
+                assert!(right, "{cells} {gap} toe {toe} half {half}: {found:?}");
+            }
+        }
     }
 }

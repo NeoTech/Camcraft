@@ -346,15 +346,15 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             ),
         ));
     }
-    let holders = if plain { Vec::new() } else { judged::steel(&scene, out) };
+    let holders = if plain { judged::Judged { named: Vec::new(), have: Vec::new() } } else { judged::steel(&scene, out) };
     inside::steel_inside(world, &scene, out);
-    clamp::judge(&scene, &holders, out);
+    clamp::judge(&scene, &holders.have, out);
     if !plain && !scene.held.exact() {
         // The same questions at the usual contact: what differs within the cell.
         scene.held.tol = TOL;
         let mut within = Vec::new();
         judged::steel(&scene, &mut within);
-        seen::within_a_cell(&scene, &holders, &within, out);
+        seen::within_a_cell(&scene, &holders.named, &within, out);
     }
 }
 

@@ -50,8 +50,8 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
     let mut found = Vec::new();
     let holders = judged::steel(&scene, &mut found);
     inside::steel_inside(world, &scene, &mut found);
-    beside::judge(&scene, &holders, &mut found);
-    clamp::judge(&scene, &holders, &mut found);
+    beside::judge(&scene, &holders.named, &mut found);
+    clamp::judge(&scene, &holders.have, &mut found);
     if scene.held.tol > TOL {
         let read = format!("the side faces of the stock are read to {:.3} mm only", scene.held.cell());
         scene.held.tol = TOL;

@@ -11,7 +11,8 @@ This entry is for point 4 of the issue only.
 2. Air under the strap holds the post when nothing else is shown to hold the
    stock. It is a warning when a vise, a chuck or a mod vise has the stock,
    when a different strap clamp presses on it, or when an imported fixture is
-   at it. A fixture that the strap presses on in place of the stock does not
+   at it. A vise, a chuck or a mod vise that lost the stock does not count, also
+   when it has its own hold. A fixture that the strap presses on in place of the stock does not
    hold the stock, so it does not make the hold a warning. The hold and the
    warning name that fixture. The text of the hold says to take it away first:
    it keeps the strap up.
@@ -28,8 +29,11 @@ This entry is for point 4 of the issue only.
    no fixture at all is not held either.
 5. A tilted clamp, and a stock that is read to a grid cell only and leaves the
    answer open, are warnings. Air under the strap at the edge of such a stock
-   is not open: with air or with no stock there, the strap does not press. A
-   stock that is not known names the clamp as it names a vise.
+   is not open: with air or with no stock there, the strap does not press. The
+   same is true for a strap less than one cell beside such a stock: with a touch
+   or with stock in the strap one cell nearer, the answer is open; with air there,
+   the strap is beside the stock. This does not change with the width of the
+   strap. A stock that is not known names the clamp as it names a vise.
 6. A clamp that is drawn with another shape than its sizes make is a warning.
    An old project can keep the sizes beside an import over the clamp (#9682),
    and the sizes say nothing of that shape. Such a clamp does not count as one
