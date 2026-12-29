@@ -58,12 +58,10 @@ plate carries the part, and it does not hold it down.
 
 **Known limits.** A strap on a sloped face touches at the high end of it: that
 is quiet. If the foot of the clamp stands on something is not read (#8329).
-A stock in a setup that has none is not judged (#8944).
-
-A model stock with open seams reads
-as full height where a slot is in its side, so a clamp in that slot is held as
-steel in the stock. That is a hold too many, it was there before for the check
-of steel in the stock, and it is not changed here.
+A stock in a setup that has none is not judged (#8944). A model stock with open
+seams reads as full height where a slot is in its side, so a clamp in that slot
+is held as steel in the stock. That is a hold too many. The check of steel in
+the stock had it before, and it is not changed here.
 
 **Cost to change.** The levels are in one function of
 `crates/app/src/seat_check_clamp.rs`. The kind `fixture_clamp_loose` is an
