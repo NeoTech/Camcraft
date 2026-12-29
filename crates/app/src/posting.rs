@@ -700,7 +700,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), mesh_judged, [crate::tool_body::drill_chuck::texts(world, None), crate::setup_stock_copy::texts(world, None)]); // #8467: the fixtures the real faces judged, named with their recorded mesh error.
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), mesh_judged, [crate::tool_body::drill_chuck::texts(world, None), crate::setup_stock_copy::texts(world, None), crate::operation::empty_block::texts(world, None)]); // #8467: the fixtures the real faces judged, named with their recorded mesh error.
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -942,6 +942,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::CarriedStock, crate::operation::carried_problems(world));
     gate.add(K::CarriedStock, crate::operation::standing_path::problems(world)); // #9175: ... or a path into stock beside its own block.
     gate.add(K::CarriedStock, crate::setup_stock_stated::program_problems(world)); // #9217: a stated block that the simulation does not have.
+    gate.add(K::CarriedStock, crate::setup_stock_open::program_problems(world)); // #9328: a stock from an open mesh.
     gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); // #8078: a copy its source outgrew
     gate.add(K::ProposedStock, crate::stock_proposal::program_problems(world)); // a stock that nobody stated
     // The limit check (M2.3 D), each op against the machine its own
@@ -1015,7 +1016,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     gate.warnings = plasma.warnings; // #7148: and a speed outside the belt range; #8143: a chip over the table. Warned, not refused.
-    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)).chain(crate::posting_mesh_judged::warnings(&gate.mesh_judged)).chain(crate::setup_stock_copy::warnings(world))); // #8467: and a fixture the real faces judged. Warned, not refused.
+    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)).chain(crate::posting_mesh_judged::warnings(&gate.mesh_judged)).chain(crate::setup_stock_copy::warnings(world)).chain(crate::operation::empty_block::warnings(world))); // #8467: and a fixture the real faces judged. Warned, not refused.
     crate::seat_check::judge(world, &mut gate); review::judge_plan(world, &mut gate); // #8305, #8551: these can hold the post
     gate.not_judged = not_judged;
     #[cfg(test)]

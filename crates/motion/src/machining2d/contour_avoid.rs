@@ -1,13 +1,13 @@
 //! Public entry points for closed-region 2D Contour with "Do not touch" protection (#3344).
 //! Provenance: clean-room avoid-aware contour orchestration reusing `contour` and `contour_depth`; no vendor material consulted.
 
-use camcraft_sim::verify::AvoidSpec;
+use camcraft_sim::verify::{AVOID_PAD, AVOID_VERIFY_TOL, AvoidSpec};
 
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::{Loop, Region};
 use crate::geometry::{Point3, Triangle};
 
-use super::contour::{ContourParams, finish_contour, prepare_band};
+use super::contour::{ContourParams, finish_plain, prepare_band};
 use super::contour_avoid_clip::finalize_avoid;
 use super::contour_avoid_emit::{AvoidSink, emit_band_avoid};
 use super::contour_comp;
@@ -34,8 +34,14 @@ pub(super) fn finish_avoid_contour(
         );
     }
     sink.lifted.say(&mut b, "ring-to-ring");
-    let path = finish_contour(b, sink.lead_notes, &sink.tally, p)?;
-    finalize_avoid(path, avoid)
+    let path = finish_plain(b, sink.lead_notes, &sink.tally, p)?;
+    let mut path = finalize_avoid(path, avoid)?;
+    // #8648: after the links over the items and their refusals, never before.
+    if let Some(lift) = super::tab_lift::TabLift::of(p) {
+        let padded = AvoidSpec { clearance: avoid.clearance + AVOID_PAD, ..avoid.clone() };
+        lift.raise(&mut path, |legs| padded.hits_named(&Toolpath::new(legs.to_vec()), AVOID_VERIFY_TOL).map_or(true, |hits| !hits.is_empty()));
+    }
+    Ok(path)
 }
 
 /// [`contour`] with "Do not touch" protection across flutes, shank, and holder.

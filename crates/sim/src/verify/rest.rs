@@ -90,7 +90,7 @@ pub(super) struct Rest<'c, 'a> {
     /// The chords' grid broad phase (M13.7 cut order): with order a
     /// query can no longer stop at the first in-reach chord, so it walks
     /// only the chords that can reach its column.
-    index: CutIndex,
+    pub(super) index: CutIndex,
     /// The stock hidden under overhangs per plane (M13.7 B) - read by
     /// [`super::hidden`]; `None` is a failed slice, failing closed.
     pub(super) hidden_cache: RefCell<HashMap<u64, Option<Rc<super::hidden::Hidden>>>>,
@@ -306,6 +306,12 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// are monotone in z, so the island test is a point-in-region on a
     /// cached slice, run only for chords that are already within reach.
     pub(super) fn surface_before(&self, q: Point2, upto: usize) -> f64 {
+        self.surface_under(q, upto, self.cx.stock_top_z)
+    }
+
+    /// [`Self::surface_before`] with `top` as the height of the uncut stock over
+    /// q, where a law knows it better than the one top of the context (#9335).
+    pub(super) fn surface_under(&self, q: Point2, upto: usize, top: f64) -> f64 {
         let lo = self.island_threshold(q);
         // The upward test keeps the island clause: above the threshold
         // it never fires (that is the threshold's meaning), so this is
@@ -315,7 +321,7 @@ impl<'c, 'a> Rest<'c, 'a> {
             .near(q, lo)
             .find(|c| c.3 < upto && self.clears(c, q))
             .map_or(f64::INFINITY, |c| c.2);
-        cleared.min(self.cx.stock_top_z)
+        cleared.min(top)
     }
 
     /// `before` (q's surface after the completed moves, [`Steps::before`]
@@ -361,6 +367,8 @@ impl<'c, 'a> Rest<'c, 'a> {
         self.index.near(q, from).filter_map(|k| self.cut.get(k))
     }
 
+    pub(super) fn near_capsule(&self, a: Point2, b: Point2, d: f64) -> Vec<usize> { self.index.near_capsule(a, b, d) }
+
     /// Whether chord `c` cleared q's column: within the tool radius, and
     /// (model-driven) on a plane whose section leaves q open.
     pub(super) fn clears(&self, c: &Cut, q: Point2) -> bool {
@@ -377,7 +385,7 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// fails the island test whatever its reach or move index, and above
     /// it every chord clears iff it reaches. Binary-searched over log
     /// probed planes, no clones (`island_holds`).
-    fn island_threshold(&self, q: Point2) -> usize {
+    pub(super) fn island_threshold(&self, q: Point2) -> usize {
         let cut = &self.cut;
         let mut lo = 0usize;
         let mut hi = cut.len();

@@ -18,7 +18,8 @@
 //!    the cuts of this path before the rapid left. The program ahead is read
 //!    on a grid whose columns bound their whole cells from above
 //!    ([`crate::stock_sim::simulate_sure`]). With no such grid the raw stock
-//!    stands: its outline, up to its top under the capsule. The cuts of this
+//!    stands: its outline and the shadow of its facets
+//!    ([`super::rapid_shadow`]), up to its top under the capsule. The cuts of this
 //!    path are read at two points of the cell, the one nearest to the trace
 //!    and the centre, so a sliver of its own that is thinner than a cell can
 //!    pass between them.
@@ -32,10 +33,14 @@
 //! number that is not finite, and a capsule over more than [`MAX_CELLS`]
 //! cells, prove nothing: the rapid is named. Not read here: a leaning rapid
 //! ([`super::rapids_posed`]), a rapid with no travel in XY, and the modes
-//! whose bands other laws own (undercut, radial, rotary, turning).
+//! whose bands other laws own (undercut, radial, rotary, turning). A turning
+//! path that rides on the centre of its nose is one of those: its mode is
+//! `Envelope` or `Revolve`. A boring bar keeps its nose radius on a mill too,
+//! where its path is the tip's, and it is read as each other tool (#9059).
 
 use super::laws::dist2_seg;
 use super::prior_traverse::{wide_bands, WideBand};
+use super::rapid_shadow::Shadow;
 use super::rest::Rest;
 use super::stock_top::top_within;
 use super::stock_top_shell::closed_shell;
@@ -61,6 +66,9 @@ pub struct StandingStock<'a> {
     pub solid: Option<&'a [Triangle]>,
     /// The outline of the raw stock; `None` reads the context's own.
     pub outline: Option<&'a Region>,
+    /// The facets of the raw stock, with a `solid` or without one. Their shadow
+    /// is stock too: an outline from slices can end inside the metal (#9350).
+    pub facets: Option<&'a [Triangle]>,
     /// What the program ahead surely cut; `None` is the raw stock.
     pub prior: Option<&'a Columns<'a>>,
 }
@@ -90,10 +98,11 @@ fn trace(m: &Move, z_tol: f64, reads: Reads) -> Option<(Point2, Point2, f64)> {
 /// The bands this law reads: `(bottom over the tip, radius)`, the radius
 /// grown by the model excess and less the gouge tolerance, as law (d)
 /// reads the cutter's disc. The cutter is the first one of [`Reads::Whole`].
-/// None in a mode whose bands other laws own: a copy of an undercut has none,
-/// and the cutter of a boring bar with a nose counts too.
+/// None in a mode whose bands other laws own; at a copy an undercut has them,
+/// and a path on the centre of its nose has its cutter alone.
 fn bands(cx: &VerifyContext, reads: Reads) -> Vec<WideBand> {
-    let nose = cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0;
+    // The mode says that the path is a turned one, not the nose alone (#9059).
+    let nose = cx.mode == Mode::Envelope && cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0;
     if matches!(cx.mode, Mode::Radial | Mode::Rotary | Mode::Revolve) || reads == Reads::Stack && (nose || cx.mode == Mode::Undercut) {
         return Vec::new();
     }
@@ -166,13 +175,13 @@ pub fn closed_solids(solids: &[Vec<Triangle>]) -> bool {
 }
 
 /// No column stands over the stock top.
-fn over_the_top(cx: &VerifyContext, (_, _, low): (Point2, Point2, f64), (above, _): WideBand) -> bool {
+pub(super) fn over_the_top(cx: &VerifyContext, (_, _, low): (Point2, Point2, f64), (above, _): WideBand) -> bool {
     low - cx.model_excess.max(0.0) + above >= cx.stock_top_z - cx.z_tol
 }
 
 /// Whether a band rides over each facet of the closed shell `solid` under its
 /// capsule, or no facet comes near it.
-fn clears(cx: &VerifyContext, (a, b, low): (Point2, Point2, f64), (above, r): WideBand, solid: &[Triangle]) -> bool {
+pub(super) fn clears(cx: &VerifyContext, (a, b, low): (Point2, Point2, f64), (above, r): WideBand, solid: &[Triangle]) -> bool {
     let h = low - cx.model_excess.max(0.0) + above;
     h.is_finite() && r.is_finite() && top_near(solid, a, b, r).is_none_or(|top| h >= top - cx.z_tol)
 }
@@ -280,6 +289,8 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
     let half = cell * 0.5;
     // A height that is no number is stock.
     let over = |z: f64| z.partial_cmp(&(h + cx.z_tol)).is_none_or(|o| o.is_gt());
+    // With no grid ahead the lattice is the capsule's own box, all of it read.
+    let shadow = stock.facets.filter(|_| stock.prior.is_none() && over(raw)).map(|f| Shadow::of(f, (x0, y0), cell, (nx as usize, ny as usize)));
     (iy0 as usize..iy1 as usize).any(|iy| {
         (ix0 as usize..ix1 as usize).any(|ix| {
             let c = Point2::new(x0 + (ix as f64 + 0.5) * cell, y0 + (iy as f64 + 0.5) * cell);
@@ -290,7 +301,8 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Poi
                 Some(prior) => over(prior.top_at(ix, iy)),
                 None => {
                     over(raw)
-                        && (in_stock(p)
+                        && (shadow.as_ref().is_some_and(|s| s.covers(ix, iy))
+                            || in_stock(p)
                             || in_stock(c)
                             || [(-half, -half), (half, -half), (half, half), (-half, half)]
                                 .iter()

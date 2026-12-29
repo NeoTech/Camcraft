@@ -7,7 +7,7 @@ use super::{GenError, Loop, Point2, Region, Triangle, Z_TOL};
 use crate::cl::Toolpath;
 use crate::stock_sim::Columns;
 mod level_stock;
-pub(super) use level_stock::LevelStock;
+pub(super) use level_stock::{LevelStock, reads_along};
 pub use level_stock::AIR_PASS_NOTE;
 #[cfg(test)]
 use crate::stock_sim::Dexel;
@@ -137,7 +137,7 @@ pub(super) fn dives_into(
 /// #7212: half a cell diagonal of the prior grid - how far past the
 /// tool's disc a column centre can be and still answer for a sample in
 /// the disc. A cell size that no number can read pads by nothing.
-fn law_pad(cell: f64) -> f64 {
+pub(super) fn law_pad(cell: f64) -> f64 {
     if cell.is_finite() && cell > 0.0 { cell * std::f64::consts::FRAC_1_SQRT_2 } else { 0.0 }
 }
 

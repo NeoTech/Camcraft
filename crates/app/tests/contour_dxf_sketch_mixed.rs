@@ -240,3 +240,26 @@ fn a_closed_chain_skipped_as_blocked_cuts_no_tab_and_the_path_says_so() {
     let cut = tabbed("tabs-cut", true, false);
     assert!(says(&cut, "each tab's top is at") && !says(&cut, "tabs: none are cut"), "{:?}", cut.notes);
 }
+
+/// #8648: the lift beside the tabbed levels is for the rapids of the closed loop.
+/// The line has no tab: the tool goes back over it at the retract plane.
+#[test]
+fn the_rapids_of_an_open_chain_stay_where_a_closed_one_has_tabs() {
+    let (_dir, world, mut history) = sheet_world("tab-lift", &[("mixed.dxf", mixed_dxf())]);
+    let sel = |layer: &str| GeoSel { entity: "mixed".into(), feature: FeatureSel::SketchChain(chain_on_layer(&world, "mixed", layer)) };
+    let mut params = contour_params();
+    if let OpParams::Contour { retract_z, bottom_z, stepdown, tab_count, tab_width, tab_height, links, .. } = &mut params {
+        (*retract_z, *bottom_z) = (Height::of(HeightReference::TopOfStock, 2.0), Height::of(HeightReference::TopOfStock, -9.0));
+        (*stepdown, *tab_count, *tab_width, *tab_height) = (3.0, 2, 4.0, 9.0);
+        links.level = camcraft_app::links::Link::Retract;
+        links.approach.plunge_height = 5.0;
+    }
+    run(&world, &mut history, CreateOperation::new(&world, "Cut", TOOL, SrcRef::Selection(vec![sel("holes"), sel("open")]), params), "create");
+    run(&world, &mut history, GenerateOperation::new(&world, "Cut"), "generate");
+    let e = model::find_by_name(&world, "Cut").expect("op");
+    let path = model::toolpath_of(&world, &e).expect("path").path;
+    let across = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6);
+    let (line, ring): (Vec<&camcraft_app::cl::Move>, Vec<_>) = across.filter(|m| m.to.z < 19.0).partition(|m| m.from.y < 20.0 && m.to.y < 20.0);
+    assert!(!line.is_empty() && line.iter().all(|m| m.to.z == 12.0), "back over the line: {line:?}");
+    assert!(ring.iter().any(|m| m.to.z == 15.0), "the hops between the tall tabs rise: {ring:?}");
+}

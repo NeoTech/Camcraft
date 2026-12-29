@@ -171,6 +171,9 @@ mod multiaxis_deburr_rotary;
 // #6132: machine setup post mismatch warning, setup-free work offset, missing assets cause.
 #[path = "mcp/machine_setup_post.rs"]
 mod machine_setup_post;
+// #9770: load_machine with a path refuses a limit that is not a number.
+#[path = "mcp/machine_file_limits.rs"]
+mod machine_file_limits;
 #[path = "mcp/waterlines.rs"]
 mod waterlines;
 // #5639: the Deburr tilt cap and lean refused by name; their ranges listed.
@@ -208,6 +211,9 @@ mod nc_fixture_mesh;
 mod op_time;
 #[path = "mcp/probe_rect.rs"]
 mod probe_rect;
+// #8609: delete_profile over DeleteEntity.
+#[path = "mcp/profile_delete.rs"]
+mod profile_delete;
 
 use camcraft_app::mcp::{self, Server};
 

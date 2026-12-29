@@ -155,12 +155,16 @@ impl Job {
         self.add("Drill1", "Drill", SrcRef::Entity("part".into()), drill(r));
     }
 
-    /// A folder of `members` with a second copy 200 mm along X.
+    /// A folder of `members` with a second copy 200 mm along X. It shows a block more, so the operations ahead are out of date one time
+    /// (#9299) and are made again.
     fn folder(&mut self, kind: &PatternKind, members: &[&str]) -> String {
         let members: Vec<String> = members.iter().map(|m| (*m).to_owned()).collect();
         let folder = CreatePatternFolder::new(&self.world, kind, PatternOrder::ByTool, &members).expect("folder");
         let key = folder.name().to_owned();
         self.history.execute(&self.world, folder);
+        let ahead = camcraft_app::setup::operation_order(&self.world).into_iter().map(|(n, _)| n).take_while(|n| !members.contains(n));
+        let stale: Vec<String> = ahead.filter(|n| self.status(n).0 == OpStatus::Stale).collect();
+        stale.iter().for_each(|n| self.generate(n));
         key
     }
 
@@ -260,6 +264,10 @@ fn a_member_of_a_suppressed_folder_cuts_at_its_own_place() {
     job.copy_one(&folder, false);
     let edit = PatternEdit { suppressed: Some(true), ..Default::default() };
     job.history.execute(&job.world, EditPatternFolder::new(&job.world, &folder, &edit).expect("suppress"));
+    // #9299: the block of copy 2 is gone for the operations ahead too.
+    for name in ["Slot1", "Slot2"] {
+        job.generate(name);
+    }
     job.drill();
     job.posts("suppressed folder");
 }

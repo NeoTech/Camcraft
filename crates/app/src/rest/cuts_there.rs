@@ -16,7 +16,7 @@ use crate::stock_sim::{self, Dexel, SimOp};
 
 pub(crate) struct CutsThere {
     ops: Vec<Ahead>,
-    placing: Option<Placing>,
+    placing: Placing,
 }
 
 impl CutsThere {
@@ -25,15 +25,12 @@ impl CutsThere {
     pub(crate) fn of(world: &World, name: &str, setup: Option<&str>) -> Result<Self, String> {
         let own = chain_of(world, name, setup, true)?.segments.pop();
         let ops = own.map_or_else(Vec::new, |s| s.ops.into_iter().filter(|a| a.cut).collect());
-        Ok(Self { ops, placing: Placing::of(world, name) })
+        Ok(Self { ops, placing: Placing::of_each(world, name) })
     }
 
     /// Where the program cuts `a`, as the copy at `at` sees it.
     fn places(&self, a: &Ahead, at: V) -> Vec<V> {
-        match &self.placing {
-            Some(p) if !p.with(a) => p.places(a).into_iter().map(|s| sub(s, at)).collect(),
-            _ => vec![[0.0; 3]],
-        }
+        if self.placing.with(a) { vec![[0.0; 3]] } else { self.placing.places(a).into_iter().map(|s| sub(s, at)).collect() }
     }
 
     /// `dex`, in the frame of the path, less what is surely cut from it before the copy at `at`. A cut that cannot be read, or

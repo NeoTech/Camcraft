@@ -25,7 +25,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{chain_of, Ahead, Chain, Segment};
+use super::{chain_of, Ahead, CarryTurn, Chain, Segment};
 use crate::rest::ahead::{ahead_of, all_ahead};
 
 /// The program ahead of `name`, one segment for each setup that the stock
@@ -33,6 +33,11 @@ use crate::rest::ahead::{ahead_of, all_ahead};
 /// empty segment. Each operation is a stop, also one that the sim leaves out.
 pub(super) fn all_segments(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
     passed(world, all_ahead(world, name, with_moves), crate::setup::effective(world, setup))
+}
+
+/// [`all_segments`], keeping active pattern-folder members whose copy 1 is off (#9266).
+pub(super) fn all_segments_placed(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
+    passed(world, crate::rest::ahead::all_ahead_placed(world, name, with_moves), crate::setup::effective(world, setup))
 }
 
 /// The operations of `segments` that are a step of the sim or have a cut on record.
@@ -100,4 +105,12 @@ pub fn suppressed_cuts_carried_in(world: &World, name: &str, setup: Option<&str>
     let Ok(mut chain) = chain_of(world, name, setup, false) else { return Vec::new() };
     chain.segments.pop();
     chain.into_ops().into_iter().filter(|a| a.cut && a.suppressed).map(|a| a.name).collect()
+}
+
+/// #9330: the turns that the body takes on its way into the setup of `name`.
+///
+/// # Errors
+/// A refused carry.
+pub fn carried_turns(world: &World, name: &str, setup: Option<&str>) -> Result<Vec<CarryTurn>, String> {
+    Ok(chain_of(world, name, setup, false)?.segments.iter().filter_map(|s| s.turn).collect())
 }

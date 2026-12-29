@@ -22,11 +22,13 @@ pub mod cutting_bite;
 // #890: which row of a tool's per-material cutting data the document picks.
 pub mod chip_pair;
 pub mod cutting_rows;
+pub mod open_feeds; // #9636: a feed that nobody gave runs at most what the tool gives
 // #6889: the stated machine limits a feeds-and-speeds edit is judged by.
 pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
 pub mod cutting_hole;
 pub mod cutting_turn;
+pub mod turn_feed; // #9631: the feed per turn that an insert states
 pub mod smoothing;
 pub use camcraft_motion::drilling;
 // #6896: the export writers that the UI and MCP share.
@@ -61,11 +63,13 @@ pub mod fixture_in_work;
 pub mod fixture_locate;
 pub mod fixture_stack;
 pub mod fixture_struck;
+// #9778: steel that stands still beside a turning table under a tilting head.
+mod fixture_table_head;
 pub mod fixture_turning;
 pub mod fixture_view;
 // #8305: the machined stock that a fit stands on, and the vise on it.
 pub mod held_stock;
-pub mod vise_grip;
+pub mod vise_grip; pub mod vise_print;
 pub mod seat_check;
 pub mod vise;
 pub mod vise_fit;
@@ -264,6 +268,8 @@ pub mod stock_corner;
 pub mod setup_stock_copy;
 // #9217: a stated own stock that is larger than the stock that is there.
 mod setup_stock_stated;
+// #9328: an own stock that is a model with an open mesh.
+mod setup_stock_open;
 // #9140: a block that a setup in the middle of a carry declares.
 mod setup_stock_between;
 // #406: the incoming stock's sheet for the viewport.

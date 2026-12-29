@@ -276,6 +276,14 @@ pub struct VerifyContext<'a> {
     /// (d) reads that circle ([`super::RoundStock`]). `false` reads the outline
     /// alone.
     pub analytic_stock: bool,
+    /// The declared round stock as a bar in the frame of the path (#9335): law
+    /// (d) reads it where the outline is no [`super::RoundStock`]. `None` reads
+    /// the outline alone.
+    pub round_bar: Option<super::RoundBar>,
+    /// The facets of the raw stock, in the path's frame (#9360): law (d) reads
+    /// their metal where [`Self::stock`], joined from slices, has none. `None`
+    /// reads the outline alone.
+    pub stock_facets: Option<&'a [crate::geometry::Triangle]>,
 }
 
 /// The inert tool of [`VerifyContext::default`].
@@ -329,6 +337,8 @@ impl Default for VerifyContext<'_> {
             thin_stock: None,
             cap_solids: &[],
             analytic_stock: false,
+            round_bar: None,
+            stock_facets: None,
         }
     }
 }

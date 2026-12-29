@@ -30,7 +30,7 @@ fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) 
 /// `stamp_9001::lowest_and_top` with the plane that a drill rapids DOWN to.
 /// That law reads a rapid across, so it reads a drill at its hop alone. #9289
 /// judges the rapid down too, and it goes to the Top height under each hop.
-fn lowest_and_top(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<(f64, f64)> {
+pub(super) fn lowest_and_top(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<(f64, f64)> {
     let (low, top) = super::stamp_9001::lowest_and_top(world, setup, src, params)?;
     if !matches!(params, OpParams::Drill { .. }) {
         return Some((low, top));

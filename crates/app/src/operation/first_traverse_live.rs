@@ -19,7 +19,7 @@ use super::first_traverse::{
     rotaries_of, turned_axis,
 };
 use super::tilted_top::{exact_stock, tilted_stock_top};
-use super::{OpFrame, OpParams, Operation, SrcRef}; #[path = "first_traverse_member.rs"] mod member; use member::merged;
+use super::{OpFrame, OpParams, Operation, SrcRef}; #[path = "first_traverse_member.rs"] mod member; use member::merged; pub(super) use member::low_over;
 
 /// Live first-traverse clearance verdicts for one generated operation
 /// against the setup's current workholding and geometry (#5769).
@@ -31,12 +31,12 @@ use super::{OpFrame, OpParams, Operation, SrcRef}; #[path = "first_traverse_memb
 /// the caller posts through a given script: the rotary order and the entry
 /// order of the first traverse (`first_traverse_entry`) are then that
 /// script's, not the mount's (`None`: the setup's mounted post).
-fn live_warnings(
+fn live_over(
     world: &World,
     op_name: &str,
     op: &Operation,
     path: &Toolpath,
-    script: Option<&str>,
+    script: Option<&str>, standing: impl FnOnce() -> Vec<crate::geometry::Point3>,
 ) -> Option<Live> {
     if path.moves.is_empty() {
         return Some(Live::default());
@@ -70,12 +70,13 @@ fn live_warnings(
         .then(|| crate::setup_stock::effective_stock_facets(world, setup))
         .flatten();
     let mut stock_aabb = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| (b.min, b.max));
+    let beside = super::blocks_beside::points(world, op_name, setup, carried.stock.as_ref()).ok()?; // #9377
     if let Some((facets, aabb)) = carried.stock {
         stock_facets = Some(facets);
         stock_aabb = Some(aabb);
     }
-    let standing = super::standing_top::corners(world, op_name, setup); // #9164
-    let stock_top = match frame.as_ref() {
+    let standing = standing(); // #9164
+    let own_top = match frame.as_ref() {
         Some(f) => {
             let is_stock = matches!(op.src, SrcRef::Stock);
             let known = crate::model_fidelity::stock_fidelity_known(world, setup);
@@ -83,7 +84,11 @@ fn live_warnings(
             tilted_stock_top(f, stock_aabb, own, is_stock && stock_facets.is_none(), &material.facets)
         }
         None => material.top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
-    }.max(standing.iter().map(|&p| frame.as_ref().map_or(p.z, |f| f.z_local(p))).fold(f64::NEG_INFINITY, f64::max));
+    }.max(super::blocks_beside::top(&standing, frame.as_ref()));
+    let round = super::round_top::declared(world, setup, stock_facets.as_deref(), &op.src, &material.facets); // #9400
+    let own_top = super::round_top::over_in(own_top, round, frame.as_ref());
+    let beside_top = super::blocks_beside::top(&beside, frame.as_ref());
+    let stock_top = own_top.max(beside_top);
     let (names, fixtures): (Vec<String>, Vec<FixtureBox>) =
         crate::fixture::named_boxes_for(world, setup).into_iter().unzip();
     let workholding = crate::fixture::workholding_for(world, setup);
@@ -112,7 +117,7 @@ fn live_warnings(
         super::first_traverse_posed::turn_of_chain(world, setup, &op.params, mill_order, rots, wcs_origin).ok()?
     };
     let rides = if turned_axis.is_some() || posed_turn.is_some() {
-        rides_of(stock_facets.as_deref(), stock_aabb, &material.facets).into_iter().chain(standing.iter().copied()).collect()
+        super::round_top::ride(rides_of(stock_facets.as_deref(), stock_aabb, &material.facets), round).into_iter().chain(standing.iter().chain(&beside).copied()).collect()
     } else {
         Vec::new()
     };
@@ -174,7 +179,8 @@ fn live_warnings(
         rotaries: rots,
     };
     super::first_traverse_posed::judge(judged_path, &op.params, frame.as_ref(), &posed, &mut warns);
-    super::on_standing_top::judge(judged_path, &op.params, mill, frame.as_ref(), (&over, &posed), &standing, &mut warns); // #9272
+    let standing = super::blocks_beside::with_hidden(&standing, &beside, (beside_top, own_top), over.turned.is_some() || posed.turn.is_some()); // #9377
+    super::on_standing_top::judge(judged_path, &op.params, mill, frame.as_ref(), (&over, &posed), (&standing, &super::carried_top::Carried { world, op_name, setup, tool_r: tool.diameter * 0.5 }), &mut warns); // #9272, #9330
     Some(Live { warns, table_unjudged })
 }
 
@@ -268,7 +274,14 @@ pub fn post_warnings(
         .map(|w| match &m.held {
             // A kept refusal names its own generation's moves (#7469).
             Some((kept, note)) if kept.contains(w) => post_warning(op_name, format!("{op_name}: {w} - this refusal is kept from the last generation, because it cannot be judged again: {note}"), w),
-            _ => post_warning(op_name, format!("{op_name}: {w}{}", super::plunge_text::plunge_named(w, op, path)), w),
+            // #8351: a rapid held for main's walk names main's rapid, not this one.
+            _ => match *w {
+                Warning::RapidInStock { at } => match super::kept_note(path, at) {
+                    Some(n) => post_warning(op_name, format!("{op_name}: {n}"), w),
+                    None => post_warning(op_name, format!("{op_name}: {w}"), w),
+                },
+                _ => post_warning(op_name, super::blocks_unread::text(world, op_name, op, w).map_or_else(|| format!("{op_name}: {w}{}", super::plunge_text::plunge_named(w, op, path)), |t| format!("{op_name}: {t}")), w), // #9377
+            },
         })
         .collect()
 }

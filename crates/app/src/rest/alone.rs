@@ -27,13 +27,23 @@ pub(super) fn closed() -> bool {
 
 /// `read` with the door closed: each operation is in no folder.
 pub(crate) fn as_alone<T>(read: impl FnOnce() -> T) -> T {
+    with_door(true, read)
+}
+
+/// `read` with the door open, also while a member is made as if it were in no folder: the status of a path that is there already is
+/// the one of the program that posts, with its folders (#9299).
+pub(crate) fn as_posted<T>(read: impl FnOnce() -> T) -> T {
+    with_door(false, read)
+}
+
+fn with_door<T>(closed: bool, read: impl FnOnce() -> T) -> T {
     struct Before(bool);
     impl Drop for Before {
         fn drop(&mut self) {
             CLOSED.set(self.0);
         }
     }
-    let _before = Before(CLOSED.replace(true));
+    let _before = Before(CLOSED.replace(closed));
     read()
 }
 

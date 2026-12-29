@@ -60,18 +60,24 @@ mod carried_cache;
 mod copies;
 pub(crate) use copies::{numbered_places, places};
 mod alone;
-pub(crate) use alone::{as_alone, leave_ahead, same_as_alone};
+pub(crate) use alone::{as_alone, as_posted, leave_ahead, same_as_alone};
 mod copy_gap;
 pub use copy_gap::{CopyGap, copy_gap};
 pub(crate) mod credit;
 mod declared_over;
 mod declared_past;
+mod dive_places;
 mod highest;
-mod others;
 pub use declared_over::{DeclaredReach, declared_reach};
-pub(crate) use declared_past::{carried_solids, declared_gaps, stands_past};
-pub(crate) mod pilots;
-mod one_part; mod plan; mod plate;
+pub(crate) use declared_past::{Past, carried_solids, declared_gaps, gaps_between, gaps_touched, stands_past};
+mod behind_clip;
+pub(crate) use behind_clip::BehindClip;
+mod others;
+pub(crate) use others::{Proof, blocks_of_others_at, blocks_past_the_first, places_of_others};
+pub(crate) mod pilots; pub mod opened; // #4889: what a V2 hole may count on
+mod on_the_table;
+pub(crate) use on_the_table::OnTheTable;
+mod one_part; mod plan; mod plate; mod reach_box; mod cut_reading;
 pub(crate) use plan::{SharedCuts, cut_before};
 pub(crate) use one_part::{OnePart, write_ahead};
 mod cuts_there;
@@ -89,10 +95,10 @@ pub use stock_state::{chain_misses, op_sweeps};
 pub(crate) use stock_state::reset as reset_stock_chain;
 #[cfg(test)]
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
-pub use pilots::{drills_ahead, turned_ahead, DrillAhead, DrillsAhead, TurnedAhead};
+pub use pilots::{drills_ahead, turned_ahead, turned_ahead_named, DrillAhead, DrillsAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
 pub(crate) use across::standing_start;
-pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body, entered_upright_body, suppressed_cuts_ahead, suppressed_cuts_carried_in};
+pub use across::{REST_CARRY_REFUSAL, bounds_in, carried_digest, carried_placed_body, carried_placed_digest, carried_stock_block, carried_stock_body, carried_turns, clipped_digest, crosses_setup, cuts_ahead, entered_body, entered_upright_body, standing_stock, suppressed_cuts_ahead, suppressed_cuts_carried_in};
 pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
 use across::{carried_grid, chain_of};
 use ahead::{digest_of, Ahead};
@@ -297,7 +303,8 @@ impl PriorPlan {
         sweep(&mut held, &self.ahead)?;
         for (turn, ops) in &self.carried {
             held = match held {
-                Held::Carried(c) => Held::Carried(c.carry_through(turn)?),
+                // #9351: laws read this grid, so it covers what a tilt leaves between the columns.
+                Held::Carried(c) => Held::Carried(c.carry_read(turn, stock_sim::TiltRead::Covering)?),
                 // `prior_plan` builds every crossing plan carried.
                 Held::Plain(_) => return Err("a plain prior stock cannot be carried between setups".into()),
             };

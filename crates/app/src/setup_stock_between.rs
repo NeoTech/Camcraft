@@ -39,6 +39,8 @@ use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, Triangle, transform_point};
 use crate::model;
+use crate::operation::READ_AS_OUTER_BOX;
+use crate::rest::Past;
 use crate::setup;
 use crate::setup_align;
 use crate::setup_relative::transform_between;
@@ -60,13 +62,7 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
         if setup_stock::effective(world, &user) != Some(StockSource::FromPrevious) {
             continue;
         }
-        let mut origins = vec![stands_on(world, &user)];
-        for cut in &cuts {
-            let from = simulated_from(world, &user, cut);
-            if !origins.contains(&from) {
-                origins.push(from);
-            }
-        }
+        let origins = origins(world, &user, &cuts);
         for origin in &origins {
             for mid in between(world, origin, &user) {
                 if named.contains(&mid) || !setup_stock::has_declared_stock(world, Some(&mid)) {
@@ -80,6 +76,25 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
         }
     }
     out
+}
+
+/// The setups on whose stock the piece in `user` can start: where its carry
+/// starts, and where the simulation starts it with each list of `cuts`.
+fn origins(world: &World, user: &str, cuts: &[Vec<String>; 2]) -> Vec<String> {
+    let mut origins = vec![stands_on(world, user)];
+    for cut in cuts {
+        let from = simulated_from(world, user, cut);
+        if !origins.contains(&from) {
+            origins.push(from);
+        }
+    }
+    origins
+}
+
+/// The setups that the stock passes on its way into `user`, which takes it from
+/// the setup before (#9399): each one between an origin of it and `user`.
+pub(crate) fn passed(world: &World, user: &str, cuts: &[Vec<String>; 2]) -> Vec<String> {
+    origins(world, user, cuts).iter().flat_map(|origin| between(world, origin, user)).collect()
 }
 
 /// The line of a block of `mid` that is not in the stock carried from `origin`
@@ -190,10 +205,13 @@ fn past(world: &World, origin: &str, mid: &str, user: &str) -> Result<Option<Str
     if !sides.is_empty() {
         return Ok(Some(format!("stands past it by {}, seen in '{origin}'", sides.join(", "))));
     }
-    if matches!(shape, StockShape::FromModel { .. })
-        && crate::rest::stands_past(&seen(world, &declared, mid, user)?, &seen(world, &carried, origin, user)?)?
-    {
-        return Ok(Some(format!("has material where it has none, seen in '{user}'")));
+    if !matches!(shape, StockShape::FromModel { .. }) {
+        return Ok(None);
     }
-    Ok(None)
+    let what = format!("has material where it has none, seen in '{user}'");
+    Ok(match crate::rest::stands_past(&seen(world, &declared, mid, user)?, &seen(world, &carried, origin, user)?)? {
+        Past::Nothing => None,
+        Past::Material => Some(what),
+        Past::OuterBox => Some(format!("{what} ({READ_AS_OUTER_BOX})")),
+    })
 }

@@ -302,14 +302,26 @@ mod turn_pattern;
 mod turn_pattern_older_part;
 #[path = "setup_align_hole_kinds/turn_review.rs"]
 mod turn_review;
+#[path = "setup_align_hole_kinds/turn_version.rs"]
+mod turn_version;
+#[path = "setup_align_hole_kinds/version_places.rs"]
+mod version_places;
+#[path = "setup_align_hole_kinds/version_places_stock.rs"]
+mod version_places_stock;
 #[path = "setup_align_hole_kinds/turn_fixture.rs"]
 mod turn_fixture;
 #[path = "setup_align_hole_kinds/turn_fixture_aligned.rs"]
 mod turn_fixture_aligned;
 #[path = "setup_align_hole_kinds/turn_fixture_block.rs"]
 mod turn_fixture_block;
+#[path = "setup_align_hole_kinds/turn_casting.rs"]
+mod turn_casting;
+#[path = "setup_align_hole_kinds/turn_fixture_casting.rs"]
+mod turn_fixture_casting;
 #[path = "setup_align_hole_kinds/turn_fixture_into_block.rs"]
 mod turn_fixture_into_block;
+#[path = "setup_align_hole_kinds/turn_into_casting.rs"]
+mod turn_into_casting;
 #[path = "setup_align_hole_kinds/turn_fixture_link.rs"]
 mod turn_fixture_link;
 #[path = "setup_align_hole_kinds/turn_fixture_origin.rs"]

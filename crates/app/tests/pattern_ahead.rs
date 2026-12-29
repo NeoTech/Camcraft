@@ -38,6 +38,8 @@ mod first;
 mod good;
 #[path = "pattern_ahead/narrow_9319.rs"]
 mod narrow_9319;
+#[path = "pattern_ahead/next_part_9434.rs"]
+mod next_part_9434;
 #[path = "pattern_ahead/rest.rs"]
 mod rest;
 #[path = "pattern_ahead/stale.rs"]
@@ -124,9 +126,16 @@ fn job_of(part: Mesh, b: Block, what: &str, ahead: &Op, o: &Op) -> (World, Histo
     (w, h, first, alone)
 }
 
+/// The folder can show a block that the operations ahead of it did not know, so they are out of date one time (#9299). They are made
+/// again here, in order: each test reads its own operation, and no hold of the post is the one of a stale path ahead.
 fn folder(world: &World, h: &mut History, kind: &PatternKind, members: &[&str]) {
+    let ahead = camcraft_app::setup::operation_order(world).into_iter().map(|(n, _)| n).take_while(|n| !members.contains(&n.as_str()));
+    let ahead: Vec<String> = ahead.filter(|n| status(world, n) == OpStatus::Ok).collect();
     let names: Vec<String> = members.iter().map(|m| (*m).to_owned()).collect();
     h.execute(world, CreatePatternFolder::new(world, kind, Default::default(), &names).unwrap_or_else(|e| panic!("folder: {e}")));
+    for name in ahead.iter().filter(|n| status(world, n) == OpStatus::Stale).collect::<Vec<_>>() {
+        h.execute(world, GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")));
+    }
 }
 
 fn change(world: &World, member: &str, edit: impl Fn(&mut PatternDef)) {

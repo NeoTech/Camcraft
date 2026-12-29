@@ -38,11 +38,29 @@ mod copies;
 // #9212: copies on a stock that an earlier setup cut.
 #[path = "cut_carry_copies_9212.rs"]
 mod cut_carry;
+// #9258: the middle of a side of the round's mesh.
+#[path = "low_hop_round_9258.rs"]
+mod round_side;
+// #9350: a stock that does not stand square to the tool.
+#[path = "low_hop_leaning_9350.rs"]
+mod leaning;
+// #9360: the cutter along a stock that does not stand square to the tool.
+#[path = "cutter_leaning_9360.rs"]
+mod cutter_leaning;
+// #9590: the cutter past a sharp corner of a leaning, turned block.
+#[path = "corner_rapid_9590.rs"]
+mod corner_rapid;
 #[path = "trim_edited_9281.rs"]
 mod trim_edited;
 // #9281: each rapid of the whole tool at each copy.
 #[path = "plunge_copies_9281.rs"]
 mod plunges;
+// #9347: a plunge of a tool that does not cut at its centre, at each copy.
+#[path = "plunge_center_9347.rs"]
+mod plunge_center;
+// #9342: the shank and the holder on a feed, at each copy.
+#[path = "feed_copies_9342.rs"]
+mod feeds;
 
 /// In front of the round: the holder is `deep` mm in it at the middle of the hop.
 fn front(deep: f64) -> [Hole; 2] {
@@ -60,11 +78,17 @@ fn corner(side: f64) -> [Hole; 2] {
 /// The findings, the hop, and what the post says. The drill reads the part: on
 /// the Stock it has no outline, and each low rapid is named for its cutter.
 fn hop(d: &mut Doc, holes: [Hole; 2]) -> (Vec<Warning>, usize, Result<(), String>) {
+    hop_from(d, holes, 12.0, 55.0)
+}
+
+/// The same with the hop at Z`low`, and the first and the last rapid at Z`clearance`. The holder starts 12 mm over the hop.
+fn hop_from(d: &mut Doc, holes: [Hole; 2], low: f64, clearance: f64) -> (Vec<Warning>, usize, Result<(), String>) {
     let w = &d.world;
     let tool = Tool { diameter: 6.0, flute_len: 8.0, shank_d: 6.0, shank_len: 4.0, holder_d: 20.0, holder_len: 25.0, ..catalog_tool("DR-0600") };
     d.history.execute(w, AddTool::new(w, "Drill", tool).expect("tool"));
-    let mut params = drill(0.0, 12.0, 3.0);
-    if let OpParams::Drill { holes: at, .. } = &mut params {
+    let mut params = drill(0.0, low, 3.0);
+    if let OpParams::Drill { holes: at, clearance_z, .. } = &mut params {
+        *clearance_z = Height::fixed(clearance);
         for (hole, (x, y)) in at.iter_mut().zip(holes) {
             hole.xy = Point2::new(x, y);
         }
@@ -72,7 +96,7 @@ fn hop(d: &mut Doc, holes: [Hole; 2]) -> (Vec<Warning>, usize, Result<(), String
     d.add("Drill1", "Drill", SrcRef::Entity("part".into()), params);
     let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Drill1").expect("op")).expect("path");
     let long = |m: &camcraft_app::cl::Move| {
-        m.kind == MoveKind::Rapid && m.from.z.min(m.to.z) == 12.0 && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 20.0
+        m.kind == MoveKind::Rapid && m.from.z.min(m.to.z) == low && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 20.0
     };
     let link = tp.path.moves.iter().position(long).expect("a hole-to-hole rapid at Retract");
     (tp.warnings.clone(), link, posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")))
@@ -80,7 +104,10 @@ fn hop(d: &mut Doc, holes: [Hole; 2]) -> (Vec<Warning>, usize, Result<(), String
 
 /// The hop alone is named, and the post refuses it.
 fn refused(what: &str, mut d: Doc, holes: [Hole; 2]) {
-    let (warns, link, posted) = hop(&mut d, holes);
+    is_refused(what, hop(&mut d, holes));
+}
+
+fn is_refused(what: &str, (warns, link, posted): (Vec<Warning>, usize, Result<(), String>)) {
     assert_eq!(warns, vec![Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }], "{what}");
     assert!(posted.is_err_and(|e| e.contains(&format!("shank/holder at move {link}"))), "{what}");
 }
