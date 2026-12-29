@@ -59,7 +59,7 @@ use hull::hull_dist;
 use hull::{holder_approach, seg_dist};
 #[cfg(test)]
 use top::{facet_top, meets_disk};
-use top::r_plane_clear;
+use top::r_plane_clear_round;
 pub(super) use top::top_over;
 
 const TOL: f64 = 1e-6;
@@ -195,12 +195,31 @@ pub(super) fn cross_reach(
 /// reads it revolved about the axis ([`super::drill_prior::PriorRead`]).
 /// `body` is the tool's modelled band stack (#842, `Cutter::body`), the
 /// holder face law's reading where it is given.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)] // the law's inputs + the document's unit lens (#740)
 pub(super) fn axial_reach(
     t: &Toolpath,
     holes: &[Hole],
     part: &[Triangle],
     stock: Option<&[Triangle]>,
+    prior: Option<super::drill_prior::PriorRead<'_>>,
+    (tool, body): (&Tool, Option<&BodyBands>),
+    name: &str,
+    unit: Unit,
+) -> Result<Vec<f64>, GenError> {
+    axial_reach_round(t, holes, part, stock, None, prior, (tool, body), name, unit)
+}
+
+/// [`axial_reach`], with the true round of an uncut carried bar (#9709) passed
+/// to [`r_plane_clear_round`] so holes beside the crest are judged against the
+/// cylinder rather than its enclosing box.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn axial_reach_round(
+    t: &Toolpath,
+    holes: &[Hole],
+    part: &[Triangle],
+    stock: Option<&[Triangle]>,
+    carried_round: Option<crate::verify::RoundBar>,
     prior: Option<super::drill_prior::PriorRead<'_>>,
     (tool, body): (&Tool, Option<&BodyBands>),
     name: &str,
@@ -219,7 +238,7 @@ pub(super) fn axial_reach(
         let q = Point2::new(xy.x, xy.y);
         let prior_at = |r: f64| prior.and_then(|p| p.surface(q, r));
         let pb = prior_at(body);
-        r_tops.push(r_plane_clear(part, stock, c, body, pb)?);
+        r_tops.push(r_plane_clear_round(part, stock, carried_round, c, body, pb)?);
         let entry = top::cut_by(Some(c.entry_z), pb).unwrap_or(c.entry_z);
         let top = top_over(part, stock, xy.x, xy.y, body, pb).unwrap_or(entry).max(entry.min(r_z));
         let depth = top - bottom_z;

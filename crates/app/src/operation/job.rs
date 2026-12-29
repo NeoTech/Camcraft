@@ -55,6 +55,10 @@ pub struct GenJob {
     pub(super) radial: super::radial_heights::ResolvedRadial,
     pub(super) stock_facets: Option<Vec<Triangle>>,
     pub(super) stock_aabb: Option<(Point3, Point3)>,
+    /// #9709: the true round of an uncut bar carried into this setup when the
+    /// op's source is the stock, so the drill R-plane law reads the cylinder
+    /// height at the hole rather than its enclosing box.
+    pub(super) carried_round: Option<crate::verify::RoundBar>,
     /// Declared stock mesh error; None cannot prove an axial drop is in air.
     pub(super) stock_cover_allowance: Option<f64>,
     /// A contour in a setup entered with carried stock (#5438): the facets
@@ -504,6 +508,11 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     let facets = if matches!(op.src, SrcRef::Stock) { &material.facets[..] } else { stock_facets.as_deref().unwrap_or(&[]) };
     let face_stock = super::face_job::FaceStock { facets, aabb: stock_aabb, entered };
     super::face_job::floor_refusal(world, &op.params, &hs, &face_stock, frame.as_ref())?;
+    let carried_round = if uncut {
+        super::round_top::carried_round(world, setup, &op.src)
+    } else {
+        None
+    };
     if uncut {
         super::round_top::hold_carried(world, setup, &op.src, &mut material, &mut stock_aabb); // #9412
     }
@@ -664,6 +673,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         radial,
         stock_facets,
         stock_aabb,
+        carried_round,
         stock_cover_allowance,
         stock_cover_carried,
         analytic_stock,
