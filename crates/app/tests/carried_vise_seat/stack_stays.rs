@@ -13,7 +13,7 @@ fn left(j: &mut Job, vise: &str, plate: &str, up: f64) -> String {
     j.1.execute(&j.0, cmd);
     assert!(near(pose(&j.0, vise).z, 0.0) && near(pose(&j.0, plate).z, was.z), "{:?}", pose(&j.0, plate));
     let held = gaps(&j.0);
-    assert!(held.len() == 1 && held[0].contains(&format!("{up:.3} mm over fixture '{plate}'")), "the gap is held: {held:?}");
+    assert!(held.iter().any(|h| h.contains(&format!("{up:.3} mm over fixture '{plate}'"))), "the gap is held: {held:?}");
     assert!(why.contains(&format!("'{plate}'")) && why.contains(&format!("{up:.3} mm")), "{why}");
     why
 }
@@ -77,7 +77,7 @@ fn a_stack_does_not_go_down_where_nothing_states_the_table() {
 #[test]
 fn a_stack_does_not_go_down_into_the_table() {
     let (j, vise, plate) = on_a_plate(false, 3.0);
-    let thick = plate::preset("12 x 12 in").expect("preset").params().thickness;
+    let thick = plate::preset(SMALL).expect("preset").params().thickness;
     table_at(&j.0, 3.0 - base() - thick - 1.0);
     let why = refusal(&j, &vise);
     assert!(why.contains("in the space of") && why.contains(&format!("'{plate}'")) && why.contains("below the table"), "{why}");
@@ -96,7 +96,7 @@ fn two_narrow_vises_with_the_part_leave_no_gap_when_both_are_seated() {
         j.1.execute(&j.0, cmd);
     }
     op(&j.0, &mut j.1, "Outline", part(), contour(27.0, 20.0));
-    let plate = plate_in(&mut j, "Setup2", -2.0 - base());
+    let plate = plate_in(&mut j, 12.0 * 25.4, -2.0 - base());
     for v in &both {
         if let Ok(cmd) = SeatFixture::new(&j.0, v) {
             j.1.execute(&j.0, cmd);

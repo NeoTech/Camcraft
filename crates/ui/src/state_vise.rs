@@ -188,11 +188,12 @@ impl State {
         match SeatFixture::new(&self.world, name) {
             Ok(command) => {
                 let (change, all) = (command.finding().change(), command.moved().to_vec());
+                let left = command.left().map(|l| format!("; {l}")).unwrap_or_default();
                 let setup = Some(command.finding().setup.clone()).filter(|s| !s.is_empty());
                 self.edit_fixture(command);
                 let moved = format!("{}{}", moved_words(&all), table_words(self, setup.as_deref(), &all));
                 let done = vise_card::seated_words(self, name, setup.as_deref());
-                *self.status = format!("{name} {done}: {change}{moved}");
+                *self.status = format!("{name} {done}: {change}{moved}{left}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("fixture not seated: {err}")),
         }
