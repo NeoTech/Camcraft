@@ -7,12 +7,10 @@
 use camcraft_app::model;
 
 use crate::state::State;
-use crate::viewport::{Camera, ProjectionMode};
+use crate::viewport::{Camera, MAX_DIST, ProjectionMode};
 
 /// Eye margin past the far side of the scene box, in mm.
 const MARGIN: f64 = 5.0;
-/// The camera's dolly limit (`Camera::frame` clamps at the same value).
-const MAX_DIST: f64 = 50_000.0;
 
 /// The box of every named body of the world (stock, models, fixtures).
 fn scene_box(state: &State) -> Option<([f64; 3], [f64; 3])> {
@@ -59,7 +57,9 @@ pub(crate) fn cleared(cam: Camera, lo: [f64; 3], hi: [f64; 3]) -> Camera {
     if !(near.is_finite() && far.is_finite()) || far < near || cam.dist < near || cam.dist > far {
         return cam;
     }
-    Camera { dist: (far + MARGIN).clamp(cam.dist, MAX_DIST), ..cam }
+    // The eye goes out past the far side when the camera's one limit allows it; never nearer than it was
+    // (a `clamp` whose least is over its greatest panics).
+    Camera { dist: cam.dist.max((far + MARGIN).min(MAX_DIST)), ..cam }
 }
 
 fn clear(state: &State, cam: Camera) -> Camera {
@@ -132,5 +132,40 @@ mod tests {
             let e = st.cam.eye();
             assert!((0..3).any(|i| e[i] <= lo[i] || e[i] >= hi[i]), "view {view}: the eye {e:?} is inside the scene box {lo:?}..{hi:?}");
         }
+    }
+
+    /// Any distance from 0.1 to 1e6 mm against any box up to 1e6 mm: no panic (a `clamp` with its least over
+    /// its greatest did panic past 50,000 mm), never nearer than before, never past the camera's one limit
+    /// unless it started there, and the eye is outside the box whenever the limit permits it.
+    #[test]
+    fn a_standard_view_never_panics_and_never_moves_the_eye_nearer() {
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1_u64 << 53) as f64
+        };
+        let mut moved = 0;
+        for _ in 0..20_000 {
+            let dist = 0.1 * 1e7_f64.powf(next());
+            let half: [f64; 3] = std::array::from_fn(|_| 1e6 * next().powi(3) + 0.5);
+            let centre: [f64; 3] = std::array::from_fn(|_| (next() - 0.5) * 2e6 * next().powi(2));
+            let (lo, hi): ([f64; 3], [f64; 3]) = (std::array::from_fn(|i| centre[i] - half[i]), std::array::from_fn(|i| centre[i] + half[i]));
+            let target: [f64; 3] = std::array::from_fn(|i| lo[i] + (hi[i] - lo[i]) * next());
+            let cam = Camera { target, dist, ..Camera::default() }.oriented((next() - 0.5) * 6.0, (next() - 0.5) * 3.0);
+            let out = cleared(cam, lo, hi);
+            assert!(out.dist.is_finite() && out.dist >= cam.dist, "never nearer: {} -> {}", cam.dist, out.dist);
+            assert!(out.dist <= MAX_DIST.max(cam.dist), "never past the one limit: {} -> {}", cam.dist, out.dist);
+            if out.dist > cam.dist {
+                moved += 1;
+                let e = out.eye();
+                assert!((0..3).any(|i| e[i] <= lo[i] || e[i] >= hi[i]) || out.dist >= MAX_DIST, "the eye is outside the box: {e:?}");
+            }
+        }
+        assert!(moved > 100, "the sweep must move the eye often enough to mean something: {moved}");
+        // The case of the finding: past the old limit, the box reaching further than the eye.
+        let cam = Camera { target: [0.0; 3], dist: 60_000.0, ..Camera::default() }.toward([0.0, -1.0, 0.0]);
+        assert_eq!(cleared(cam, [-1e5, -1e5, -1e5], [1e5, 1e5, 1e5]).dist, 100_000.0, "held at the one limit");
     }
 }

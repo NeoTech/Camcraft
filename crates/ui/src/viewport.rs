@@ -25,6 +25,7 @@ mod wide;
 mod arrow;
 
 pub use camera::{Camera, ProjectionMode};
+pub(crate) use camera::MAX_DIST;
 
 pub use wide::{
     GUARANTEED_SAMPLES, LIFT_WIDTHS, MAX_LINE_PX, MIN_LINE_PX, SEGMENT_BYTES, effective_samples, line_px,
