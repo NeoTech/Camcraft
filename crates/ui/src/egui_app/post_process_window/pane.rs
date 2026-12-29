@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use camcraft_app::post_library::PostEntry;
 use camcraft_app::post_store;
+use camcraft_app::posting::FolderScan;
 
 use super::rows;
 use crate::egui_app::library_view::Browse;
@@ -33,9 +34,11 @@ pub struct PostPane {
     pub reveal: Option<String>,
     /// The posts as last read; `None` = read them on the next draw.
     pub entries: Option<Arc<Vec<PostEntry>>>,
+    /// The same discovery given to the picker for its fit and to the list.
+    pub scan: FolderScan,
     /// What `entries` was read for: the folder scans so far, and the posts
-    /// of this session. A new scan or a new session post reads again.
-    read_for: (u64, Vec<String>),
+    /// of this session and the file paths used by the document and setups.
+    read_for: (u64, Vec<String>, Vec<String>),
     /// The rows built from `entries`.
     pub rows: rows::Cache,
 }
@@ -43,11 +46,11 @@ pub struct PostPane {
 impl PostPane {
     /// The post list, read again only when the folder was scanned again, a
     /// session post came or went, or `entries` was dropped (Refresh).
-    pub(crate) fn refresh(&mut self) -> Arc<Vec<PostEntry>> {
-        let key = (camcraft_app::posting::scan_reads(), camcraft_app::session_files::post_names());
+    pub(crate) fn refresh(&mut self, selected: &[String]) -> Arc<Vec<PostEntry>> {
+        let key = (camcraft_app::posting::scan_reads(), camcraft_app::session_files::post_names(), selected.to_vec());
         if self.entries.is_none() || self.read_for != key {
-            let scan = super::super::post_pick::folder_scan();
-            self.entries = Some(Arc::new(post_store::library(&scan)));
+            self.scan = super::super::post_pick::scan_for(selected);
+            self.entries = Some(Arc::new(post_store::library(&self.scan)));
             self.read_for = key;
         }
         self.entries.clone().unwrap_or_default()

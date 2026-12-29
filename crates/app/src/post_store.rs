@@ -21,6 +21,10 @@ use camcraft_post::data_scan::FolderScan;
 use camcraft_post::post_library::{PostEntry, PostSource};
 use camcraft_post::session_files;
 
+#[path = "post_store_discovery.rs"]
+mod discovery;
+pub use discovery::{discover, discover_files};
+
 /// The override: an absolute folder of user `.cps` files.
 pub const ENV_VAR: &str = "CAMCRAFT_POSTS";
 
@@ -136,20 +140,20 @@ impl Listing {
         manifest_with(cps, &mut self.steps, true)
     }
 
-    fn row(&mut self, path: &Path) -> Value {
+    fn row(&mut self, path: &Path) -> (Value, bool) {
         let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-        let mut row = match self.full() {
-            Some(why) => json!({ "problem": format!("{file}: {why}") }),
+        let (mut row, missing) = match self.full() {
+            Some(why) => (json!({ "problem": format!("{file}: {why}") }), false),
             None => match crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_BYTES) {
-                Ok(cps) => self.manifest(&cps),
-                Err(e) => json!({ "problem": format!("{file}: {e}") }),
+                Ok(cps) => (self.manifest(&cps), false),
+                Err(e) => (json!({ "problem": format!("{file}: {e}") }), e.kind() == std::io::ErrorKind::NotFound),
             },
         };
         if let Some(o) = row.as_object_mut() {
             o.insert("file".into(), json!(file));
             o.insert("path".into(), json!(path.display().to_string()));
         }
-        row
+        (row, missing)
     }
 }
 
@@ -157,14 +161,14 @@ impl Listing {
 /// it declares, and the kinds its manifest states (`null` = none stated:
 /// posting then judges it by its dialect).
 pub fn user_row(path: &Path) -> Value {
-    Listing::default().row(path)
+    Listing::default().row(path).0
 }
 
 /// [`user_row`] for each file of a folder, within the total limits of one listing.
 #[must_use]
 pub fn user_rows(paths: &[PathBuf]) -> Vec<Value> {
     let mut listing = Listing::default();
-    paths.iter().map(|p| listing.row(p)).collect()
+    paths.iter().map(|p| listing.row(p).0).collect()
 }
 
 /// The `.cps` files of `dir`, by file name. A folder that does not
@@ -249,8 +253,8 @@ pub fn library_reads() -> u64 {
 }
 
 /// The library for `scan` (the post folder as last read) and the posts of
-/// this session: the shipped posts in table order, then the folder's other
-/// files, then the session's.
+/// this session: the shipped posts in table order, then the discovered files,
+/// then the session's. The caller uses [`discover`] for user and selected files.
 #[must_use]
 pub fn library(scan: &FolderScan) -> Vec<PostEntry> {
     READS.with(|r| r.set(r.get().saturating_add(1)));
@@ -262,11 +266,31 @@ pub fn library(scan: &FolderScan) -> Vec<PostEntry> {
     let mut listing = Listing::default();
     for (label, path) in &scan.extra {
         let id = path.display().to_string();
-        out.push(PostEntry::from_row(&listing.row(path), id, label.clone(), PostSource::File(path.clone())));
+        if out.iter().any(|e| e.id == id) {
+            continue;
+        }
+        let source = if session_files::post_text(&id).is_some()
+            && matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        {
+            PostSource::Session
+        } else {
+            PostSource::File(path.clone())
+        };
+        let (row, missing) = if source == PostSource::Session {
+            (session_files::post_text(&id).map_or_else(
+                || json!({ "problem": format!("{id}: this session no longer holds the script") }),
+                |cps| manifest_with(&cps, &mut 0, true),
+            ), false)
+        } else {
+            listing.row(path)
+        };
+        let mut entry = PostEntry::from_row(&row, id, label.clone(), source);
+        entry.missing = missing;
+        out.push(entry);
     }
     for name in session_files::post_names() {
-        // A session post that a folder file of that name already stands for is one entry.
-        if out.iter().any(|e| matches!(&e.source, PostSource::File(p) if p.as_path() == std::path::Path::new(&name))) {
+        // A folder file or a session entry already discovered is one post.
+        if out.iter().any(|e| e.id == name) {
             continue;
         }
         let row = session_files::post_text(&name).map_or_else(

@@ -19,6 +19,8 @@ use crate::egui_app::post_process_window::rows::{BUILT_IN, MISSING, REFUSED, SER
 
 #[path = "library/second_action.rs"]
 mod second_action;
+#[path = "library/user_file.rs"]
+mod user_file;
 
 fn page_at(size: Vec2, undrained: bool) -> H {
     let mut sh = ShellUi::seeded();

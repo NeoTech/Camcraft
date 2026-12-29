@@ -124,7 +124,7 @@ pub(crate) fn assign(state: &mut State) {
 /// The page comes to the front: the list is read, and the setup's post is
 /// the selection when there is none.
 pub(crate) fn show(state: &mut State) {
-    state.post_pane.refresh();
+    state.post_pane.refresh(&rows::paths(state));
     if state.post_pane.selected.is_none() {
         state.post_pane.selected = current_id(state);
     }
@@ -161,9 +161,16 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str) {
     library_view::place(ui, "posts-count", parts.count, |ui| scope(ui, |ui| count(ui, state, &view.count)));
     library_view::place(ui, "posts-detail", parts.detail, |ui| scope(ui, |ui| card(ui, state, &view)));
     if refresh {
-        // #2380: read the shipped folders again, then the list.
+        // #2380: read the folders again, then the list. Keep the selection
+        // and open its new group if its status moved between groups.
         posting::rescan();
         state.post_pane.entries = None;
+        let paths = rows::paths(state);
+        state.post_pane.refresh(&paths);
+        let view = rows::view(state);
+        if let Some((slot, _)) = state.post_pane.selected.as_deref().and_then(|id| view.row(id)) {
+            state.post_pane.browse.set_open(slot, true);
+        }
     }
 }
 
