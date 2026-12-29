@@ -1,0 +1,2 @@
+; lnc-mill.cps refused rotary: 1 warning(s), the program is never released
+warning: tilted move in operation Index - TILT-HEAD 5-AXIS states no single A rotary about X, and the LNC post turns no other axis

@@ -31,9 +31,10 @@ const STOP: &str = "M5";
 /// Mill posts that refuse a touch-probe section, by name, with the words
 /// of their refusal: pinned as refusing, not skipped. Heidenhain Klartext
 /// defines only cutting tool kinds; RichAuto's DSP starts the spindle in
-/// every section (#1914), so a 0 rpm section is an invalid speed.
+/// every section (#1914), so a 0 rpm section is an invalid speed; the LNC
+/// post writes no probing at all (#7094).
 const REFUSES_PROBING: &[(&str, &str)] =
-    &[("heidenhain-klartext", "unsupported tool kind touch probe"), ("richauto", "invalid spindle rpm")];
+    &[("heidenhain-klartext", "unsupported tool kind touch probe"), ("lnc-mill", "writes no probing"), ("richauto", "invalid spindle rpm")];
 
 /// Whether `stem` is pinned as refusing a probe section.
 fn refuses(stem: &str) -> bool {

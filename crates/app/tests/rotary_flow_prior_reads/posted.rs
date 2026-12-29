@@ -103,6 +103,18 @@ fn a_post_that_blends_the_path_reads_nothing() {
     script_option(&world, "Fanuc", "aiContourControl", OptionValue::Bool(true));
     assert_eq!(status(&world, "OP"), OpStatus::Stale, "AI contour control turned on");
     is_alone("Fanuc G05.1", &world);
+    // #7094: a G05 level at the operations with Smoothing on writes none here; at every operation it does.
+    let world = face_ahead(end_mill(10.0));
+    select(&world, "LNC Mill");
+    script_option(&world, "LNC Mill", "highSpeedMode", OptionValue::Str("P3".to_owned()));
+    generate(&world, "OP");
+    reads("LNC G05 P3 where Smoothing is on", &world);
+    let mut both = PostScriptOptions::default();
+    let lnc = both.by_post.entry("builtin:LNC Mill".to_owned()).or_default();
+    lnc.insert("highSpeedMode".to_owned(), OptionValue::Str("P3".to_owned()));
+    lnc.insert("highSpeedOn".to_owned(), OptionValue::Str("all".to_owned()));
+    History::default().execute(&world, SetPostScriptOptions::new(&world, both).expect("script options"));
+    is_alone("LNC G05 P3 at every operation", &world);
     let world = face_ahead(end_mill(10.0));
     select(&world, "Mach3");
     is_alone("Mach3 G64", &world);

@@ -60,6 +60,8 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     ("Mach3", AssetFile("mach3.cps")),
     // #6316: Centroid CNC12 / Acorn Mill, 3-axis (drafted; not yet verified on a machine).
     ("Centroid CNC12 Mill", AssetFile("centroid-mill.cps")),
+    // #7094: LNC milling controls (M600, M5800, M6800), 3-axis and an A axis, a variant of the Fanuc post (drafted; not yet verified on a machine).
+    ("LNC Mill", AssetFile("lnc-mill.cps")),
     ("Heidenhain Klartext", AssetFile("heidenhain-klartext.cps")),
     ("Fanuc Lathe", AssetFile("fanuc-lathe.cps")),
     // #6330: Haas classic and NGC lathe post (drafted; requires air cut report before supported).
@@ -430,6 +432,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "richauto.cps") => Some(include_str!("../../../assets/posts/richauto.cps")),
         ("posts", "mach3.cps") => Some(include_str!("../../../assets/posts/mach3.cps")),
         ("posts", "centroid-mill.cps") => Some(include_str!("../../../assets/posts/centroid-mill.cps")),
+        ("posts", "lnc-mill.cps") => Some(include_str!("../../../assets/posts/lnc-mill.cps")),
         ("posts", "fanuc-lathe.cps") => Some(include_str!("../../../assets/posts/fanuc-lathe.cps")),
         ("posts", "haas-lathe.cps") => Some(include_str!("../../../assets/posts/haas-lathe.cps")),
         ("posts", "tormach-lathe.cps") => Some(include_str!("../../../assets/posts/tormach-lathe.cps")),

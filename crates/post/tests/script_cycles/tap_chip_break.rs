@@ -115,7 +115,7 @@ fn a_plain_tap_posts_as_before_on_fanuc() {
     }
 }
 
-/// Each shipped post script but Fanuc: none declares `tapChipBreak`, so the
+/// Each shipped post script but Fanuc and LNC (#7094): none declares `tapChipBreak`, so the
 /// engine refuses the cycle by name whatever the script would write.
 #[test]
 fn each_post_that_does_not_declare_the_flag_is_refused_by_name() {
@@ -129,7 +129,7 @@ fn each_post_that_does_not_declare_the_flag_is_refused_by_name() {
         let name = path.file_name().and_then(|n| n.to_str()).expect("name").to_owned();
         let text = std::fs::read_to_string(&path).expect("post text");
         let declares = text.lines().any(|l| l.trim_start().starts_with("tapChipBreak = true"));
-        assert_eq!(declares, name == "fanuc.cps", "{name}: only the Fanuc post declares tapChipBreak");
+        assert_eq!(declares, ["fanuc.cps", "lnc-mill.cps"].contains(&name.as_str()), "{name}: only the Fanuc and LNC posts declare tapChipBreak");
         if declares {
             continue;
         }

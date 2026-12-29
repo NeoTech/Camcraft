@@ -12,7 +12,7 @@
 //! material.
 //!
 //! Gate map (#3100): covers app::posting, post::dialect
-//! (turns_rotaries_first), post::post (tormach.cps, haas.cps).
+//! (turns_rotaries_first), post::post (tormach.cps, haas.cps, lnc-mill.cps).
 
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SelectPost, SetSetupWcsFromPivot,
@@ -60,14 +60,14 @@ fn slot(a_deg: f64) -> OpParams {
 }
 
 #[test]
-fn only_the_tormach_and_haas_posts_declare_that_they_turn_the_rotaries_first() {
+fn only_the_tormach_haas_and_lnc_posts_declare_that_they_turn_the_rotaries_first() {
     // Each shipped post that declares it needs an order test below.
     let declaring: Vec<&str> = posting::BUILTINS
         .iter()
         .map(|(name, _)| *name)
         .filter(|name| posting::builtin_post_text(name).is_ok_and(|t| turns_rotaries_first(t).unwrap_or(false)))
         .collect();
-    assert_eq!(declaring, ["Haas", "Tormach PathPilot"]);
+    assert_eq!(declaring, ["Haas", "Tormach PathPilot", "LNC Mill"]);
 }
 
 #[test]
@@ -79,6 +79,12 @@ fn the_tormach_post_turns_a_at_safe_z_before_each_first_xy_traverse() {
 #[test]
 fn the_haas_post_turns_a_at_safe_z_before_each_first_xy_traverse() {
     turns_a_first("Haas VF-2 + HRT210", "Haas");
+}
+
+/// #7094: the LNC post on the same machine, the same order.
+#[test]
+fn the_lnc_post_turns_a_at_safe_z_before_each_first_xy_traverse() {
+    turns_a_first("Haas VF-2 + HRT210", "LNC Mill");
 }
 
 /// #8377: the two tests above once posted to one temp name. A folder now
@@ -121,9 +127,16 @@ fn turns_a_first(machine: &str, post: &str) {
     for section in sections {
         // The motion blocks only: a comment can name an axis ("G54 Y0 Z0").
         let lines: Vec<&str> = section.lines().filter(|l| !l.starts_with('(')).collect();
-        let turn = lines.iter().position(|l| l.starts_with("G0 A")).unwrap_or_else(|| panic!("each section turns A:\n{section}"));
+        let turn = lines.iter().position(|l| l.starts_with("G0 A") || l.starts_with("G00 A")).unwrap_or_else(|| panic!("each section turns A:\n{section}"));
         let xy = lines.iter().position(|l| l.split_whitespace().any(|w| w.starts_with('X') || w.starts_with('Y'))).unwrap_or_else(|| panic!("no X/Y move:\n{section}"));
         assert!(turn < xy, "A turns before the first X/Y traverse:\n{section}");
+        if post == "LNC Mill" {
+            // The tool change and the clamp code stand between the two; no other Z word does.
+            let z = lines[..turn].iter().rposition(|l| l.contains(" Z")).unwrap_or_else(|| panic!("no safe Z:\n{section}"));
+            assert!(lines[z].starts_with("G90 G53 G00 Z"), "A turns at the safe Z:\n{section}");
+            assert_eq!([lines[turn - 1], lines[turn + 1]], ["M11", "M10"], "the clamp is off for the turn only:\n{section}");
+            continue;
+        }
         assert!(turn > 0 && lines[turn - 1].starts_with("G53 G0 Z"), "A turns right after the safe-Z move:\n{section}");
     }
 }

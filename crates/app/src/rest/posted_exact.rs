@@ -28,7 +28,10 @@
 //!   exact path; not proved from the script, so not trusted);
 //! - Haas, Siemens 840D and 810M, Heidenhain (ISO and Klartext), Mazak,
 //!   grblHAL, Grbl 1.1, FluidNC, Makera Carvera, RichAuto, Centroid CNC12
-//!   Mill: no smoothing or blending word unless the #616 flag is on.
+//!   Mill: no smoothing or blending word unless the #616 flag is on;
+//! - LNC Mill: `highSpeedMode` writes `G05 P1` to `P5` (no tolerance word)
+//!   at the operations with the #616 flag, or at every milling operation
+//!   when `highSpeedOn` is `all`.
 //!
 //! Every other post (a script file, an edited copy of a shipped one, the
 //! lathe, plasma and EDM posts, a renamed post) is not judged here, so
@@ -66,6 +69,7 @@ const EXACT: &[&str] = &[
     "Makera Carvera",
     "RichAuto DSP A11",
     "Centroid CNC12 Mill",
+    "LNC Mill",
 ];
 
 /// The setups whose post and options shape the posted path: the active
@@ -106,9 +110,13 @@ fn why_in(name: Option<&str>, options: &Value) -> Option<String> {
     let Some(name) = name.filter(|n| EXACT.contains(n)) else {
         return Some("the post is not one whose path control is checked".to_owned());
     };
-    let exact = options.get("pathControl").and_then(Value::as_str) == Some("exact");
+    let word = |k: &str| options.get(k).and_then(Value::as_str);
+    let exact = word("pathControl") == Some("exact");
     match name {
         "Fanuc" if on("aiContourControl") => Some("AI contour control (G05.1) is on".to_owned()),
+        "LNC Mill" if word("highSpeedOn") == Some("all") && word("highSpeedMode").is_some_and(|m| m != "off") => {
+            Some("high speed mode (G05) is on for every milling operation".to_owned())
+        }
         "LinuxCNC" if !exact => Some("the header blends the path (G64 P)".to_owned()),
         _ => None,
     }

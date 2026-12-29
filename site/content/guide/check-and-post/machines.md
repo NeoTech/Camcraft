@@ -91,7 +91,7 @@ NC simulation of an external program (with the installed tool length) and
 in the simulation viewer.
 
 Posts: Fanuc (the default), Haas, Siemens 840D, Heidenhain, Mazak,
-Tormach PathPilot, Doosan DNM, Makera Carvera and Centroid CNC12 Mill (drafted). Machine files:
+Tormach PathPilot, Doosan DNM, Makera Carvera, Centroid CNC12 Mill (drafted) and LNC Mill (drafted). Machine files:
 `3axis-vmc`, `vmc`, `tilthead`, the Carvera pair and the Tormach mills.
 To exchange tool tables with Tormach PathPilot (`.csv`) or Hurco WinMax
 (`.TCM`), see

@@ -139,6 +139,14 @@ fn filters_by_machine_kind() {
     assert!(!mt.contains(&"Tormach PathPilot Plasma") && !mt.contains(&"Grbl 1.1 Laser"));
 }
 
+/// #7094: the LNC post turns one A axis, so a 4-axis machine keeps it.
+#[test]
+fn the_lnc_post_fits_three_and_four_axes_and_no_fifth() {
+    let lnc = |n| MachineFilter { axis_count: Some(n), control_family: Some(matching::ControlFamily::Lnc), ..Default::default() };
+    assert!(matching::fits_builtin("LNC Mill", &lnc(3)) && matching::fits_builtin("LNC Mill", &lnc(4)));
+    assert!(!matching::fits_builtin("LNC Mill", &lnc(5)));
+}
+
 #[test]
 fn filters_by_axis_count_both_directions() {
     let scan = full_scan();

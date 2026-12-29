@@ -63,6 +63,7 @@ const POSTS: &[(&str, Kind)] = &[
     ("heidenhain", Kind::Mill),
     ("heidenhain-klartext", Kind::Mill),
     ("linuxcnc", Kind::Mill),
+    ("lnc-mill", Kind::Mill),
     ("mach3", Kind::Mill),
     ("mach4", Kind::Mill),
     ("mazak", Kind::Mill),

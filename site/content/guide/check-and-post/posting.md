@@ -40,6 +40,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | RichAuto DSP A11 | `richauto.cps` | RichAuto DSP A11 router | None dedicated |
 | Mach3 | `mach3.cps` | Mach3 Mill | Mach3-era templates: `tormach-pcnc770.mch`, `tormach-pcnc770-s3.mch`, `tormach-pcnc1100-s1.mch`, `tormach-pcnc1100-s2.mch`, `tormach-pcnc1100-s3.mch`; select the post manually and check the installed control |
 | Centroid CNC12 Mill | `centroid-mill.cps` | Centroid CNC12 / Acorn 3-axis mill (state: drafted; not verified on a machine) | None dedicated; generic `3axis-vmc.mch` template |
+| LNC Mill | `lnc-mill.cps` | LNC (Advantech-LNC) mill, 3-axis or with an A axis, M600 / M5800 / M6800 family (state: drafted; not verified on a machine) | None dedicated; generic `3axis-vmc.mch` template |
 | Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, each NC software release that the dialect table knows, from 340422 (the Picomax has 340490-03), and TNC 640 (NC 34059x) on a manual tool change machine; an unknown release is refused | `fehlmann-picomax55.mch` |
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
 | Haas Lathe | `haas-lathe.cps` | Haas turning (`classic` and `ngc` variants; drafted, air cut required) | No control-specific file; generic `lathe.mch` template |
@@ -98,6 +99,19 @@ path in the label. Check this path when two scripts have similar names.
   `centroid-lathe.cps` are in state **drafted**. A user with a Centroid CNC12
   or Acorn machine runs an air cut above the stock and files a machine support
   report. The state changes to **supported** only after that report.
+- **LNC mill:** `lnc-mill.cps` is in state **drafted** until a user reports
+  an air cut. The control must read `(...)` comments (comment type 1). Tapping
+  writes `G84` alone; an option adds `M29` before and `M28` after it. High
+  speed mode (`G05 P1` to `P5`) is an option, off by default. An A axis along
+  X in the machine file turns the part, and `G54` Y0 Z0 must lie on its centre
+  line; check the direction of A before a cut. To drill or tap at an angle,
+  use a setup that turns the part and set the post option for it. Work offsets
+  `G54P1` and up need `controller.work_offset_max` in the machine file.
+  If parameter 50048 (the arc limit) is not 0.005 mm, state it as
+  `controller.arc_tolerance`, in the length unit of the machine file: 0.005 mm
+  is 0.0002 in an inch file. For an inch program, set the control to inch
+  before you set the offsets and tool lengths.
+  Probing, B and C tilts, fine boring and left-hand taps are refused by name.
 - **Tormach milling:** consecutive sections that use the same loaded tool
   skip the repeated G30/M6. Tool compensation and safe clearance still
   apply. A separate program starts without a known loaded tool.

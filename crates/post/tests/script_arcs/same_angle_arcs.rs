@@ -39,6 +39,7 @@ const MILLS: &[&str] = &[
     "heidenhain",
     "heidenhain-klartext",
     "linuxcnc",
+    "lnc-mill",
     "mach4",
     "mazak",
     "richauto",

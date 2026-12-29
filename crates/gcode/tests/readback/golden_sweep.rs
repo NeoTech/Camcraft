@@ -63,10 +63,11 @@ fn motion_findings(r: &Report) -> Vec<(&'static str, usize, String)> {
 #[test]
 fn no_milling_golden_is_refused_by_the_motion_rules() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/tests/golden");
-    let posts: [(&str, Dialect, Unit); 18] = [
+    let posts: [(&str, Dialect, Unit); 19] = [
         ("", Dialect::fanuc(), Unit::Millimeters),
         ("doosan-dnm", Dialect::fanuc(), Unit::Millimeters),
         ("mazak", Dialect::fanuc(), Unit::Millimeters),
+        ("lnc-mill", Dialect::fanuc(), Unit::Millimeters),
         ("haas", Dialect::haas(), Unit::Millimeters),
         ("tormach", Dialect::tormach(), Unit::Inches),
         ("linuxcnc", Dialect::linuxcnc(), Unit::Millimeters),
