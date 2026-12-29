@@ -8,6 +8,8 @@
 //! - **Air holds the post when nothing else holds the stock**: no vise, chuck or mod vise
 //!   that has it, no other clamp that presses on it, and no fixture with an unknown seat at
 //!   it. Beside one of those it is a warning, as a lower carrier beside one that touches.
+//!   A fixture that the strap presses on is named: it keeps the strap up, and it does not
+//!   hold the stock.
 //! - **Stock in the strap holds the post**, with the depth. Material over the strap is no
 //!   contact: a toe can stand in a slot.
 //! - **A clamp beside the stock** can be there for a fixture. Pressed on one it is quiet,
@@ -174,7 +176,8 @@ fn less(foot: Foot, by: f64) -> Foot {
     (cut(foot.0), cut(foot.1))
 }
 
-/// The contact, and if the grid of the stock leaves it open.
+/// The contact, and if the grid of the stock leaves it open. Air in one reading and no
+/// stock in another leave nothing open: the strap does not press.
 fn read(s: &Scene, strap: &Strap) -> (Contact, bool) {
     let whole = contact(s, strap, strap.foot, TOL);
     if s.held.tol <= TOL {
@@ -188,7 +191,8 @@ fn read(s: &Scene, strap: &Strap) -> (Contact, bool) {
     let (along, across) = (ways(strap.foot.0), ways(strap.foot.1));
     let mut feet = along.iter().flat_map(|a| across.iter().map(move |c| (*a, *c)));
     let kind = std::mem::discriminant(&whole);
-    (whole, feet.any(|foot| std::mem::discriminant(&contact(s, strap, foot, s.held.tol)) != kind))
+    let open = |c: Contact| std::mem::discriminant(&c) != kind && !matches!((whole, c), (Contact::Air(_), Contact::Beside));
+    (whole, feet.any(|foot| open(contact(s, strap, foot, s.held.tol))))
 }
 
 /// Does clamp `t` press on the stock? `None`: that is not known.
@@ -317,14 +321,19 @@ fn air(s: &Scene, t: &Steel, strap: &Strap, gap: f64, held: bool) -> Finding {
     if height > TOL {
         cure = format!("set its clamp height to {height:.3} mm, or {cure}");
     }
-    if let Some(o) = pressed(s, t, strap) {
-        return loose(s, t, format!("{what}: it presses on '{}'. Check what holds the stock", o.name));
-    }
+    let on = pressed(s, t, strap);
     if held {
-        return loose(s, t, format!("{what}. To clamp there, {cure}"));
+        let more = on.map_or_else(|| format!(". To clamp there, {cure}"), |o| format!(": it presses on '{}'. Check what holds the stock", o.name));
+        return loose(s, t, what + &more);
+    }
+    let mut on_what = String::new();
+    if let Some(o) = on {
+        // That fixture keeps the strap up: a lower clamp height alone does not help.
+        on_what = format!(": it presses on '{}'", o.name);
+        cure = format!("take '{}' away from under its strap, then {cure}", o.name);
     }
     let mut f = s.hold(&t.name);
-    (f.kind, f.what) = (LOOSE, format!("{what}, and nothing else is shown to hold the stock"));
+    (f.kind, f.what) = (LOOSE, format!("{what}{on_what}, and nothing else is shown to hold the stock"));
     f.refusal = Some(cure);
     f
 }

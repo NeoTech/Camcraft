@@ -78,15 +78,22 @@ fn a_loose_clamp_beside_what_can_have_the_stock_is_a_warning() {
 }
 
 /// The clamp presses on a block at its height, and the stock is lower than that block.
+/// Nothing holds the stock, so it is a hold; beside an imported fixture at the stock it is
+/// a warning.
 #[test]
 fn a_clamp_that_lies_on_a_block_beside_a_lower_stock_names_the_block() {
-    let mut j = own(true);
-    // The strap is 31.75 wide: half of it is over a block at the side of the stock.
-    let to = turned(22.0, 26.86, 0.0);
-    clamp(&mut j, &strap(31.0), to);
-    j.1.execute(&j.0, InsertAccessory::new(&j.0, &block(31.0), None, AccessoryPlacement::At(at(30.0, 36.86, 0.0))).expect("block"));
-    let warned = said(&j.0);
-    assert!(holds(&j.0).is_empty() && warned.iter().any(|t| t.contains("2.000 mm over the stock") && t.contains("presses on '")), "{warned:?}");
+    for riser in [false, true] {
+        let mut j = own(true);
+        if riser {
+            import(&mut j, "Riser", Point3::new(-20.0, -20.0, -20.0), Point3::new(20.0, 20.0, 0.0));
+        }
+        // The strap is 31.75 wide: half of it is over a block at the side of the stock.
+        clamp(&mut j, &strap(31.0), turned(22.0, 26.86, 0.0));
+        clamp(&mut j, &block(31.0), at(30.0, 36.86, 0.0));
+        let named = |all: &[String]| all.iter().any(|t| t.contains("2.000 mm over the stock") && t.contains("presses on '"));
+        let (all, warned) = (holds(&j.0), said(&j.0));
+        assert!(named(&all) != riser && named(&warned) == riser, "{riser}: {all:?} {warned:?}");
+    }
 }
 
 /// Stock in the strap of a stock that is taken over and cut: a hold with the depth. An

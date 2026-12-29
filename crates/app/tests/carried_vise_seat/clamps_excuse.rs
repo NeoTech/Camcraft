@@ -5,6 +5,7 @@
 use super::super::one_rule::framed;
 use super::alone::vise_at;
 use super::clamps::{clamp, grid, turned};
+use super::own_moved::{import, said};
 use super::own_stock::{Job, VISE, block as slab, hold, holds, own, stock};
 use super::skin::milled;
 use super::*;
@@ -107,15 +108,81 @@ fn two_loose_clamps_do_not_excuse_each_other() {
     assert!(all.len() == 2 && all.iter().all(|t| t.contains("2.000 mm over the stock")), "{all:?}");
 }
 
+/// Two steps of 15.5 mm along the strap of a clamp at `x`: the upper one is at Z 31.
+fn steps_under(j: &mut Job, steps: u32, x: f64) -> String {
+    clamp(j, &Accessory::StepBlock { steps, rise: 15.5, run: 15.0, width: 20.0 }, turned(x, 0.0, -90.0 * x.signum()))
+}
+
+/// The stock gets 2 mm lower. A step block under a strap keeps the strap up, and nothing
+/// holds the stock then.
+#[test]
+fn clamps_on_step_blocks_over_a_lower_stock_hold_the_post() {
+    for blocks in [0, 2, 1] {
+        for (height, held) in [(31.0, false), (29.0, true)] {
+            let mut j = own(true);
+            let long = |dz: f64| StockShape::Box { dx: 200.0, dy: 53.72, dz };
+            stock(&mut j, long(31.0), 0.0);
+            let names = [(90.0, 0.0), (-90.0, 180.0)].map(|(x, deg)| clamp(&mut j, &strap(31.0), turned(x, 0.0, deg)));
+            let under: Vec<_> = [128.0, -128.0].iter().take(blocks).map(|x| steps_under(&mut j, 2, *x)).collect();
+            stock(&mut j, long(height), 0.0);
+            // Clear of the clamps, from the top of the stock. The clearance is over them.
+            let mut cut = contour(height, 13.0);
+            if let OpParams::Contour { clearance_z, .. } = &mut cut {
+                *clearance_z = Height::fixed(90.0);
+            }
+            j.1.execute(&j.0, ImportModel::from_mesh("tall", cube(Point3::new(-28.0, -20.0, 4.0), Point3::new(28.0, 20.0, height))));
+            op(&j.0, &mut j.1, "Outline", SrcRef::Entity("tall".into()), cut);
+            let found = seat_check::findings(&j.0);
+            let posts = posting::post_setup_unwritten(&j.0);
+            if !held {
+                assert!(found.is_empty(), "{blocks} {height}: {found:?}");
+                assert!(posts.is_ok(), "{blocks} {height}: {:?}", posts.err());
+                continue;
+            }
+            assert!(posts.is_err(), "{blocks} {height}: it posts: {found:?}");
+            assert_eq!(found.len(), 2, "{blocks}: {found:?}");
+            for (i, name) in names.iter().enumerate() {
+                let f = found.iter().find(|f| f.fixture == *name).expect("named");
+                let text = f.text();
+                assert!(f.level == Level::Hold && text.contains("2.000 mm over the stock"), "{blocks}: {text}");
+                // A strap that a block keeps up does not come down with its height alone.
+                let cure = under.get(i).map_or("set its clamp height to 29.000 mm".into(), |b| format!("take '{b}' away from under its strap"));
+                assert!(text.contains(&cure) && text.contains("29.000 mm"), "{blocks}: {text}");
+                assert_eq!(text.contains("it presses on '"), i < blocks, "{blocks}: {text}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_fixture_that_goes_through_the_strap_is_not_pressed_on() {
     // Steps along the strap at Z 15.5, 31 and 46.5: the strap is at Z 31, 2 mm over the stock.
-    for (steps, held) in [(2, 0), (3, 1)] {
-        let mut j = own(true);
-        clamp(&mut j, &strap(31.0), turned(22.0, 0.0, 0.0));
-        clamp(&mut j, &Accessory::StepBlock { steps, rise: 15.5, run: 15.0, width: 20.0 }, turned(60.0, 0.0, -90.0));
-        let all = holds(&j.0);
-        assert!(all.len() == held && all.iter().all(|t| t.contains("2.000 mm over the stock")), "{steps}: {all:?}");
+    // Alone it is a hold; an imported riser at the stock makes a warning of it.
+    for riser in [false, true] {
+        for (steps, on) in [(2, true), (3, false)] {
+            let mut j = own(true);
+            if riser {
+                import(&mut j, "Riser", Point3::new(-20.0, -20.0, -20.0), Point3::new(20.0, 20.0, 0.0));
+            }
+            clamp(&mut j, &strap(31.0), turned(22.0, 0.0, 0.0));
+            let name = steps_under(&mut j, steps, 60.0);
+            let (all, warned) = (holds(&j.0), said(&j.0));
+            let (right, none) = if riser { (&warned, &all) } else { (&all, &warned) };
+            assert!(none.is_empty() && right.len() == 1 && right[0].contains("2.000 mm over the stock"), "{riser} {steps}: {all:?} {warned:?}");
+            assert_eq!(right[0].contains(&format!("presses on '{name}'")), on, "{riser} {steps}: {right:?}");
+        }
+    }
+}
+
+/// The side of the stock is known to a cell. Air in one reading and no stock in the other
+/// both say that the strap does not press.
+#[test]
+fn a_clamp_over_the_edge_of_a_stock_from_a_grid_does_not_press() {
+    for on in [0.1, 0.2, 0.5] {
+        let (world, mut h, top) = grid();
+        let name = put(&world, &mut h, &strap(29.0), at(125.0 - on, 0.0, top - 29.0 + 5.0));
+        let found: Vec<_> = seat_check::findings(&world).into_iter().filter(|f| f.fixture == name).collect();
+        assert!(found.len() == 1 && found[0].level == Level::Hold && found[0].what.contains("5.000 mm over"), "{on}: {found:?}");
     }
 }
 
@@ -132,7 +199,7 @@ fn a_stock_in_two_pieces_is_said_beside_a_clamp_alone() {
 fn a_narrow_strap_over_a_stock_from_a_grid_is_read() {
     let thin = strap(29.0).with_dim("stud_diameter", 0.2).and_then(|a| a.with_dim("strap_width", 0.4)).expect("thin");
     // In the middle, and half on the stock: its side at Y 26.86 is known to a cell only.
-    let rows = [(0.0, 5.0, Level::Hold, "5.000 mm over"), (0.0, -10.0, Level::Hold, "10.000 mm in its strap"), (26.86, 5.0, Level::Unchecked, "is not known")];
+    let rows = [(0.0, 5.0, Level::Hold, "5.000 mm over"), (0.0, -10.0, Level::Hold, "10.000 mm in its strap"), (26.86, 5.0, Level::Hold, "5.000 mm over"), (26.86, 0.0, Level::Unchecked, "is not known")];
     for (y, gap, level, words) in rows {
         let (world, mut h, top) = grid();
         let name = put(&world, &mut h, &thin, at(115.0, y, top - 29.0 + gap));

@@ -11,8 +11,10 @@ This entry is for point 4 of the issue only.
 2. Air under the strap holds the post when nothing else is shown to hold the
    stock. It is a warning when a vise, a chuck or a mod vise has the stock,
    when a different strap clamp presses on it, or when an imported fixture is
-   at it. A warning also names a fixture that the strap presses on in place of
-   the stock.
+   at it. A fixture that the strap presses on in place of the stock does not
+   hold the stock, so it does not make the hold a warning. The hold and the
+   warning name that fixture. The text of the hold says to take it away first:
+   it keeps the strap up.
 3. Stock in the strap holds the post in each case, with the depth. For a stock
    that no operation cut, the hold of before stays, and the depth is added to
    its line.
@@ -20,8 +22,9 @@ This entry is for point 4 of the issue only.
    a note when a vise, a chuck or a mod vise has the stock. It is quiet when it
    presses on a fixture: it holds that fixture.
 5. A tilted clamp, and a stock that is read to a grid cell only and leaves the
-   answer open, are warnings. A stock that is not known names the clamp as it
-   names a vise.
+   answer open, are warnings. Air under the strap at the edge of such a stock
+   is not open: with air or with no stock there, the strap does not press. A
+   stock that is not known names the clamp as it names a vise.
 6. A clamp that is drawn with another shape than its sizes make is a warning.
    An old project can keep the sizes beside an import over the clamp (#9682),
    and the sizes say nothing of that shape. Such a clamp does not count as one
@@ -56,7 +59,8 @@ plate carries the part, and it does not hold it down.
 - A command that sets the clamp height. The user can also want to move the
   clamp, and the issue asks for the name and the distance only.
 
-**Known limits.** A strap on a sloped face touches at the high end of it: that
+**Known limits.** A toe that is 0.05 mm on the stock counts as a clamp that
+presses, but in practice it holds nothing. There is no smallest overlap. A strap on a sloped face touches at the high end of it: that
 is quiet. If the foot of the clamp stands on something is not read (#8329).
 A stock in a setup that has none is not judged (#8944). A model stock with open
 seams reads as full height where a slot is in its side, so a clamp in that slot
