@@ -191,11 +191,9 @@ fn a_shank_edit_that_the_jaws_of_a_stack_cannot_grip_is_refused() {
     let tool = model::tool_of(&world, &model::find_by_name(&world, TOOL).expect("tool")).expect("record");
     assert!((tool.shank_d - 10.0).abs() < 1e-9, "the new shank is stored: {}", tool.shank_d);
 
-    // A collet is not the jaws: the same edit gets main's answer there, and none from the chuck.
+    // A collet is not the jaws: the edit is judged as before, and the chuck is not asked.
     let (world, _) = stacked(&["builtin:holder:BT40 ER32", "builtin:collet:ER32 6", "builtin:tool:EM-0400-2FL"]);
-    if let Err(e) = edit(&world, 16.0) {
-        assert!(!e.to_string().contains("cannot grip"), "{e}");
-    }
+    edit(&world, 5.5).expect("a collet stack takes the edit as before");
     // A tool with no stack is as before.
     let (world, _) = face_world();
     edit(&world, 16.0).expect("no stack, no jaws");
