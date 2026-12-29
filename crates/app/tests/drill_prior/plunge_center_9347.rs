@@ -219,3 +219,27 @@ fn a_plunge_at_more_than_256_copies_is_held() {
     assert_eq!(row(256), None);
     assert!(row(257).expect("held").contains("cannot be read"));
 }
+
+/// #9828 row 1: a copy that the program cuts later gives no credit to a plunge at an earlier copy.
+#[test]
+fn a_copy_cut_later_gives_no_credit_to_an_earlier_plunge() {
+    let v = [-13.0 - DOWN[0], -DOWN[1]];
+    let far = v[0].hypot(v[1]);
+    let back = ([-v[0] / far, -v[1] / far, 0.0], 3, far);
+    for setup in ["Setup1", "Setup2"] {
+        let said = held(&job(setup, [-72.0, 7.058], back, &[])).expect("copy 2 is held");
+        assert!(said.contains("copy 2 of the pattern folder"), "{setup}: {said}");
+        assert_eq!(held(&job(setup, [-72.0, 7.058], back, &[2, 3])), None, "{setup}: copies 2 and 3 off");
+    }
+}
+
+/// #9828 row 3: the block that a different copy of the same folder shows is read at the first place.
+#[test]
+fn a_block_of_another_copy_in_the_same_folder_is_read_at_the_first_place() {
+    let row = (BACK, 2, 40.002);
+    for setup in ["Setup1", "Setup2"] {
+        let said = held(&job(setup, [0.0, -54.001 - DOWN[1]], row, &[])).expect("copy 1 is held");
+        assert!(said.contains("copy 1 of the pattern folder"), "{setup}: {said}");
+        assert_eq!(held(&job(setup, [0.0, -54.001 - DOWN[1]], row, &[2])), None, "{setup}: copy 2 off");
+    }
+}
