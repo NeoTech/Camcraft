@@ -27,8 +27,9 @@ the workspace egui 0.37 (the SolidCraft `[patch.crates-io]` of the root
   `logo.png`, `logo.svg`), the crate's `Cargo.lock` and `Cargo.toml.orig`.
   The crate has no tests in `src/`.
 
-## Changes from upstream (all in `Cargo.toml`; no source change)
+## Changes from upstream
 
+`Cargo.toml`:
 1. `egui = "0.37"` is `egui = "=0.37.0"`, the workspace pin, so Cargo takes
    the patched workspace egui (marked `PATCHED (camcraft)`).
 2. The `[dev-dependencies]` (eframe, egui_extras, serde_json, syn,
@@ -36,6 +37,12 @@ the workspace egui 0.37 (the SolidCraft `[patch.crates-io]` of the root
 3. The optional `egui-probe` feature and its dependency are removed (not
    used); a `[lints.rust]` check-cfg line keeps its `cfg` known.
 4. `publish = false`.
+
+`src/ui.rs`:
+1. `#9919` (marked `PATCHED (camcraft)`): skip wire hit-testing and its
+   full-rect `ui.interact` when `WireLayer::BehindNodes` is active and the
+   pointer lies inside a node's `final_rect`, so a wire running behind a node
+   cannot swallow clicks on the node's editable fields.
 
 The node-selection and `request_fit` patches of the maintainer's other
 projects are not copied: the Operation graph pane does not need them

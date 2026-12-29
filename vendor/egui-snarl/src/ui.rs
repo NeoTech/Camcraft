@@ -1072,6 +1072,7 @@ where
 
     let mut nodes_bb = Rect::NOTHING;
     let mut node_rects = Vec::new();
+    let mut pointer_on_node = false;
 
     for node_idx in draw_order {
         if !snarl.nodes.contains(node_idx.0) {
@@ -1104,6 +1105,11 @@ where
             }
             drag_released |= response.drag_released;
 
+            if let Some(pos) = latest_pos
+                && response.final_rect.contains(pos)
+            {
+                pointer_on_node = true;
+            }
             nodes_bb = nodes_bb.union(response.final_rect);
             if rect_selection_ended.is_some() {
                 node_rects.push((node_idx, response.final_rect));
@@ -1114,6 +1120,7 @@ where
     let mut hovered_wire = None;
     let mut hovered_wire_disconnect = false;
     let mut wire_shapes = Vec::new();
+    let wire_behind_node = matches!(style.get_wire_layer(), WireLayer::BehindNodes) && pointer_on_node;
 
     // Draw and interact with wires
     for wire in snarl.wires.iter() {
@@ -1124,7 +1131,13 @@ where
             continue;
         };
 
-        if !snarl_state.has_new_wires() && snarl_resp.contains_pointer() && hovered_wire.is_none() {
+        // PATCHED (camcraft): #9919 - a wire drawn behind a node must not take
+        // hover or drop its click-catching interact rect over the node's fields.
+        if !snarl_state.has_new_wires()
+            && snarl_resp.contains_pointer()
+            && hovered_wire.is_none()
+            && !wire_behind_node
+        {
             // Try to find hovered wire
             // If not dragging new wire
             // And not hovering over item above.
