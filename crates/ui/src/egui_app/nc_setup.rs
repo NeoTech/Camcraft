@@ -13,13 +13,28 @@ use crate::{
 /// The dialog owns its draft, including the original bytes decoded once.
 /// The world stays untouched even if a library tool overrides a document T.
 pub(super) fn show(ctx: &egui::Context, state: &mut State) {
+    if state.nc.job.preparing() {
+        let mut cancel = false;
+        let closed = kit_window::closable(ctx, Id::unique("nc-preparing"), ("folder", "Open G-code"), 350.0, |ui| {
+            ui.label("Checking the program against stock…");
+            cancel = layout::kit_button(ui, true, false, "Cancel playback").clicked();
+        });
+        if closed || cancel {
+            nc::cancel_preparation(state);
+        }
+        return;
+    }
     let Some(mut setup) = state.nc.setup.take() else { return };
     let _span = crate::frame_cost::span("ui/nc.setup");
     setup.refresh(state);
     let mut library = false;
     let id = Id::unique("nc-setup");
     let footer = ("Start playback", "Cancel", None);
-    let (closed, action) = kit_window::dialog(ctx, id, ("folder", "Open G-code"), 490.0, footer, setup.ready(), |ui| {
+    let ready = setup.ready() && !state.nc.job.busy();
+    let (closed, action) = kit_window::dialog(ctx, id, ("folder", "Open G-code"), 490.0, footer, ready, |ui| {
+        if state.nc.job.busy() {
+            ui.weak("Finishing the previous calculation…");
+        }
         let file = setup.path.file_name().unwrap_or_default().to_string_lossy();
         ui.add(egui::Label::new(egui::RichText::new(file).strong()).truncate()).on_hover_text(setup.path.display().to_string());
         control(ui, &mut setup);

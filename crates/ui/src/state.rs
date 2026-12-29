@@ -1305,7 +1305,7 @@ pub struct State {
     /// the grid does not depend on `show_world_axes` (#3322).
     pub show_grid: bool,
     /// Read-only NC setup and playback belong to this document.
-    pub(crate) nc: crate::nc::Session,
+    pub(crate) nc: Box<crate::nc::Session>,
     /// Transport playhead for document operations or the open NC file.
     pub sim: Option<Sim>,
     /// M1.7d G-code viewer: None after any document switch or refused

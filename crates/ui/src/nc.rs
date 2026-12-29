@@ -2,6 +2,7 @@
 //! Provenance: CamCraft's NC runner, native PlayWorker and PostView contracts.
 mod cursor;
 mod files;
+pub(crate) mod job;
 mod scene;
 mod setup;
 
@@ -21,6 +22,7 @@ use std::sync::Arc;
 pub(crate) struct Session {
     pub setup: Option<Setup>,
     pub play: Option<Playback>,
+    pub job: job::Job,
 }
 
 #[derive(PartialEq, Eq)]
@@ -75,14 +77,29 @@ pub(crate) struct Playback {
 pub(crate) fn start(state: &mut State) {
     let Some(mut setup) = state.nc.setup.take() else { return };
     setup.refresh(state);
-    if !setup.stamp.current(state) || !setup.ready() {
+    if state.nc.job.busy() || !setup.stamp.current(state) || !setup.ready() {
         state.nc.setup = Some(setup);
         return;
     }
-    let Some(program) = &setup.program else { return };
     setup.opts.initial_position_known = setup.confirmed;
+    if cfg!(not(target_arch = "wasm32")) && state.post_jobs.background {
+        job::start(state, setup);
+    } else {
+        run_here(state, setup, None);
+    }
+}
+
+fn run_here(state: &mut State, setup: Setup, cause: Option<String>) {
+    let Some(program) = &setup.program else { return };
     let _span = crate::frame_cost::span("ui/nc.start");
-    let result = playback::run(&state.world, program, &setup.opts, camcraft_app::stock_view::DEFAULT_TEXELS);
+    let mut result = playback::run(&state.world, program, &setup.opts, camcraft_app::stock_view::DEFAULT_TEXELS);
+    if let (Some(why), Ok(data)) = (cause, &mut result) {
+        data.report.notes.push(format!("Prepared in the window because {why}."));
+    }
+    publish(state, setup, result);
+}
+
+fn publish(state: &mut State, setup: Setup, result: Result<playback::Playback, String>) {
     let data = match result {
         Ok(data) => data,
         Err(why) => {
@@ -167,12 +184,14 @@ pub(crate) fn start(state: &mut State) {
     });
 }
 
+const STALE: &str = "Setup changed. Open the NC file again to check its inputs.";
+
 /// End stale work before either the transport or the renderer can read it.
 pub(crate) fn validate(state: &mut State) {
     if state.nc.setup.as_ref().is_some_and(|s| !s.stamp.current(state)) {
         state.nc.setup = None;
         state.clear_reason("Open G-code");
-        *state.status = "Setup changed. Open the NC file again to check its inputs.".into();
+        *state.status = STALE.into();
     }
     if let Some(play) = &state.nc.play
         && (state.sim.is_none() || !play.stamp.current(state))
@@ -188,7 +207,17 @@ fn clear_stock(state: &mut State) {
     state.layer_play.on = false;
 }
 
+/// A new transport command supersedes a pending check even when it
+/// changes no document data, e.g. Simulate from here on a current path.
+pub(crate) fn cancel_preparation(state: &mut State) {
+    if state.nc.job.preparing() {
+        state.nc.job.cancel();
+        *state.status = "NC preparation cancelled".into();
+    }
+}
+
 pub(crate) fn stop(state: &mut State) {
+    cancel_preparation(state);
     state.sim = None;
     if state.nc.play.take().is_some() {
         clear_stock(state);

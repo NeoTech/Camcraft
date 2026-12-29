@@ -213,6 +213,7 @@ fn simulate_from(state: &mut State, name: &str) {
 
 /// Open the simulation at the start of `name`, playing. View state.
 pub(crate) fn play_from(state: &mut State, name: &str) {
+    crate::nc::cancel_preparation(state);
     // A tree command always names a project operation. Release the
     // external program before looking up its names and start times.
     if state.nc.play.is_some() {

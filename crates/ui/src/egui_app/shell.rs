@@ -94,6 +94,7 @@ pub(crate) fn shell_layout(
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
     crate::nc::validate(state);
+    crate::nc::job::poll(state);
     state.sync_theme(ui.ctx());
     // #853 Part 2: put the CJK fallback back on the frame edge if a re-theme
     // (`set_fonts`) dropped it. `add` is idempotent, so this only pays when

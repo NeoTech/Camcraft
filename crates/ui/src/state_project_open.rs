@@ -61,6 +61,7 @@ impl State {
             crate::nc::stop(self);
         }
         self.nc.setup = None;
+        self.nc.job.cancel();
         self.post_view = None; // the old document's program is not this one's
         self.post_refusal = None; self.clear_reasons(); // nor its refused post
         self.program_sim = None; // and neither is its stock verdict

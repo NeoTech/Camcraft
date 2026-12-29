@@ -2,6 +2,7 @@
 //! Provenance: CamCraft's tool_numbers, .camtools and #2218 map contracts.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use super::Stamp;
 use crate::egui_app::layout::SearchItem;
@@ -44,7 +45,7 @@ pub(crate) struct Setup {
     pub controls: Vec<(&'static str, &'static str)>,
     pub control_names: Vec<&'static str>,
     pub problem: Option<String>,
-    pub program: Option<ParsedProgram>,
+    pub program: Option<Arc<ParsedProgram>>,
     pub opts: NcSimOptions,
     parsed: Option<Inputs>,
     library: std::ops::Range<usize>,
@@ -147,7 +148,7 @@ impl Setup {
         }
         match playback::parse(&state.world, &self.text, &self.inputs) {
             Ok(program) => {
-                self.program = Some(program);
+                self.program = Some(Arc::new(program));
                 self.remap(state);
             }
             Err(why) => self.problem = Some(why),

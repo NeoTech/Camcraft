@@ -95,6 +95,7 @@ pub(crate) fn open_bytes(state: &mut State, path: PathBuf, bytes: Vec<u8>, libra
             Err(why) => state.fail("Open G-code", "library not loaded", why),
         },
         Ok(text) => {
+            state.nc.job.cancel();
             let setup = super::Setup::new(state, path, text);
             state.clear_reason("Open G-code");
             if !setup.has_stock {

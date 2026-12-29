@@ -14,6 +14,12 @@ Law").
   or G30 reference in machine coordinates, the operator supplies it.
   Assuming zero could put the approach on the wrong side of the stock.
   The two lathe dialects belong to #2226.
+- **Keep the desktop responsive.** Checking a long program against stock
+  can take seconds. Stage the document once, check the copy on a worker,
+  and match its document, revision, setup and saved contents before showing
+  the result. Cancel discards the answer and lets the calculation finish.
+  A tab holds at most one check. The browser and documents that cannot be
+  copied use the window. The latter report the reason in Issues.
 - **Use one playback worker and one view.** The stock worker cuts the
   prepared moves. The timeline keeps the source line of each move so that
   Issues can take the operator to the block and the view can highlight

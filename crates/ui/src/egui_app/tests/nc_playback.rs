@@ -18,6 +18,7 @@ use crate::actions::{ensure_field_view, toggle_deviate};
 use crate::egui_app::{issues_card, shell};
 
 mod cursor;
+mod job;
 mod shots;
 
 type H = Harness<'static, ShellUi>;
@@ -328,7 +329,7 @@ fn catalog_only_playback_without_a_part_stays_unjudged_and_cannot_follow_a_tab_s
     assert!(st.sim.is_some());
 }
 
-fn external_over_document() -> (H, Vec<String>) {
+fn external_setup_over_document() -> (H, Vec<String>) {
     let mut h = shell_harness();
     let original = shell::cached_script(&mut h.state_mut().state);
     assert!(!original.is_empty());
@@ -338,10 +339,15 @@ fn external_over_document() -> (H, Vec<String>) {
     h.state_mut().state.nc.setup.as_mut().expect("setup").inputs.initial_mm = Some([-10.0, 0.0, 45.0]);
     h.run_steps(2);
     confirm(&mut h);
+    (h, original.ops.clone())
+}
+
+fn external_over_document() -> (H, Vec<String>) {
+    let (mut h, original) = external_setup_over_document();
     start(&mut h);
     let live = shell::cached_script(&mut h.state_mut().state);
-    assert_ne!(live.ops, original.ops);
-    (h, original.ops.clone())
+    assert_ne!(live.ops, original);
+    (h, original)
 }
 
 #[test]

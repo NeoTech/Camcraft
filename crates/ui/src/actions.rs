@@ -111,6 +111,7 @@ pub(crate) fn frame_at(state: &mut State, p: [f64; 3]) {
 /// simulation reads the world and writes nothing to it; a refusal
 /// leaves the cell dark and the status line says why.
 pub(crate) fn toggle_deviate(state: &mut State) {
+    crate::nc::cancel_preparation(state);
     if state.nc.play.is_some() {
         crate::nc::toggle_deviate(state);
         return;
