@@ -10,11 +10,12 @@ counts.
 
 - A table that turns without end keeps the B that it held.
 - A chain with A outside (an A table under a B head) goes to B 0, if the
-  travel of A has A 90. If it has only A -90, see the limits.
+  travel of A has A 90 (with an A travel of -120 to 30 the solver gives
+  A -90 B 180; #9846 tracks the joint reading).
 - A machine with two rotaries whose B has a travel writes the letters as they
   come. The path is read one time there, as before.
-- A machine whose one rotary is an A table has no B. #9863 reads its turns as
-  an angle about X.
+- A machine whose one rotary is an A table has no B; #9863 reads its turns
+  about X as the posted swing there.
 
 B 180 and B -180 are one pose but two letters, and the sweep turns between
 them through B 0. The second reading takes the letter that the table holds,
@@ -31,10 +32,9 @@ into a fixture on that way, and the gate said nothing.
 leaves the way open, judge both ways, never the easier one. The second
 reading only adds findings, so no verdict gets looser. The cost is that a job
 can stay held for a swing at the stated B that the machine does not run. It
-was held for that before this change too, with one exception. Where the steel
-stands still and the table makes a half turn, the second reading solves the
-joints again from the changed letters and goes the other way round. That can
-hold a clear job. It refuses, it does not post.
+was held for that before this change too. Steel that stands still is read once
+on the source path (#9955), so re-solving from changed letters at a half turn
+cannot flip B 180 / B -180 into a false hold.
 
 **With #9833.** `fixture_lone_table::judged` acts on a machine with one rotary
 only. The gate asks it first, on the stated path, and then reads the hits of
