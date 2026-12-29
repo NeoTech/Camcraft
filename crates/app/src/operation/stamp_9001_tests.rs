@@ -353,6 +353,8 @@ fn only_a_conical_tool_at_copies_on_carried_stock_reads_stale_for_9539() {
         stamp(true) != stamp(false)
     };
     assert!(moved("DR-0600", drill(50.0, Some(29.5)), true, true), "118-deg drill, carried stock, 4 copies: stale");
+    let ball_op = seed_params(OpType::Finish3D.ordinal());
+    assert!(moved("BN-0600", ball_op, true, true), "ball end mill (lift_at(r) > 0), carried stock, 4 copies: stale");
     assert!(!moved("EM-0800-4FL", face(10.0, None), true, true), "flat end mill, carried stock, 4 copies: kept");
     assert!(!moved("DR-0600", drill(50.0, Some(29.5)), false, true), "118-deg drill, no carried stock, 4 copies: kept");
     assert!(!moved("DR-0600", drill(50.0, Some(29.5)), true, false), "118-deg drill, carried stock, no copies: kept");

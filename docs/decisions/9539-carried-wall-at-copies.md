@@ -21,9 +21,10 @@ degrees) are held. Sub-cell thin walls and ribs are already handled by
 
 **Stamp (#9860).** `stamp_9001` writes `conical-cutter-at-a-copy-9539` for
 operations that are at pattern copies (or beside blocks of other folders),
-read carried stock, and use a tool with `Cutter::lift_at(r) > 0`, so a clear
-conical-drill job saved before #9539 reads Stale once and posts after
-regenerate.
+read carried stock, and use a tool with `Cutter::lift_at(r) > 0` (including
+conical drills, ball end mills, and bull-nose tools), so a clear job saved
+before #9539 reads Stale once and posts after regenerate. An old saved path
+of a job with no carried stock stays held until Generate (the safe side).
 
 **What was dropped.**
 
