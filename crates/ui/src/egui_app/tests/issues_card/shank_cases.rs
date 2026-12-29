@@ -24,7 +24,7 @@ fn dxf() -> String {
 
 /// The word, the row and the post of a 34 mm deep contour.
 fn case(stepdown: f64, shank_d: f64) -> (Word, Option<IssueRow>, bool) {
-    let mut st = job(stepdown, shank_d);
+    let st = job(stepdown, shank_d);
     let e = model::find_by_name(&st.world, "O1").expect("op");
     let word = crate::operation_state::OperationState::of(&st.world, &e).word;
     let row = collect(&st).into_iter().find(|r| r.op.as_deref() == Some("O1"));
