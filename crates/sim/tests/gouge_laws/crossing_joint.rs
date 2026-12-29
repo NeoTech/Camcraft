@@ -346,3 +346,36 @@ fn a_retrace_guard_keeps_exact_reading_when_far_point_reach_or_walk_breaks() {
     assert!(exact_pairs(&short).contains(&[1, 3]), "short-ray fixture must cross");
     assert!(pairs(&short).contains(&[1, 3]), "short ray must keep warning");
 }
+
+/// Pre-read #8192884131 / NeoTech request on PR #9889: a hairpin whose two ends
+/// stand on different Z (across a Plunge or mid-ramp) must stay a finding.
+#[test]
+fn a_retrace_hairpin_across_a_plunge_or_ramp_still_warns() {
+    // 1. Flat hairpin across a Plunge: Move 0 is at Z=0, Move 2/4 cross at Z=-10.
+    let plunge = Move::new(MoveKind::Plunge, Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, -10.0), Some(300.0));
+    let flat_hairpin = Toolpath {
+        moves: vec![
+            feed((10.0, 0.0005), 0.0, (0.0, 0.0), 0.0),
+            plunge,
+            feed((0.0, 0.0), -10.0, (10.0, 0.0), -10.0),
+            feed((10.0, 0.0), -10.0, (0.0, -0.0005), -10.0),
+            feed((0.0, -0.0005), -10.0, (10.0, 0.0005), -10.0),
+        ],
+        ..Toolpath::default()
+    };
+    assert!(exact_pairs(&flat_hairpin).contains(&[2, 4]), "plunge hairpin fixture must cross");
+    assert!(pairs(&flat_hairpin).contains(&[2, 4]), "hairpin across a plunge must stay a finding");
+
+    // 2. Ramp + hairpin crossing at mid-ramp Z=-5 while Move 0 was at Z=0.
+    let ramp_hairpin = Toolpath {
+        moves: vec![
+            feed((10.0, 0.0005), 0.0, (0.0, 0.0), 0.0),
+            feed((0.0, 0.0), 0.0, (10.0, 0.0), -10.0),
+            feed((10.0, 0.0), -5.1, (0.0, -0.0005), -5.1),
+            feed((0.0, -0.0005), -5.1, (10.0, 0.0005), -4.9),
+        ],
+        ..Toolpath::default()
+    };
+    assert!(exact_pairs(&ramp_hairpin).contains(&[1, 3]), "ramp hairpin fixture must cross");
+    assert!(pairs(&ramp_hairpin).contains(&[1, 3]), "ramp hairpin at mismatched Z must stay a finding");
+}

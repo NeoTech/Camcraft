@@ -6,6 +6,7 @@
 //! `crossed_pairs` keeps the exact law): only `verify_crossed_pairs`.
 
 use super::laws::{CROSSING_TOUCH, dist2_seg};
+use crate::cl::{Move, MoveKind};
 use crate::geo2d::Point2;
 
 /// The share of the verifier's gouge tolerance (`chord_tol`) by which two
@@ -25,9 +26,42 @@ pub(super) type End = (Point2, Point2, Option<Point2>);
 /// The joint rule for a chord pair: some end of A and some end of B meet
 /// it ([`walks_touch`]). Then the pair only touches at that joint, as an
 /// exactly shared vertex does: moving B by no more than `snap` puts both
-/// on one vertex.
-pub(super) fn joint_touch(ends_a: [End; 2], ends_b: [End; 2], snap: f64) -> bool {
-    ends_a.iter().any(|&ea| ends_b.iter().any(|&eb| walks_touch(ea, eb, snap)))
+/// on one vertex. The retrace shortcut (#8773) is only permitted when
+/// both ends also satisfy `retrace_a`/`retrace_b` (contiguous flat `Feed`
+/// walks at the same depth, no skipped `Rapid`/`Plunge` or ramp).
+pub(super) fn joint_touch(
+    ends_a: [End; 2],
+    ends_b: [End; 2],
+    (retrace_a, retrace_b): ([bool; 2], [bool; 2]),
+    snap: f64,
+) -> bool {
+    ends_a.iter().zip(retrace_a).any(|(&ea, ra)| {
+        ends_b.iter().zip(retrace_b).any(|(&eb, rb)| walks_touch(ea, eb, ra && rb, snap))
+    })
+}
+
+/// Which chord ends of `(ia, ib)` satisfy contiguous flat same-depth walks
+/// for the retrace shortcut (#8773); `[false; 2]` unless both chords are
+/// flat at the exact same Z.
+pub(super) fn retrace_sides(moves: &[Move], ia: usize, ib: usize, (za0, za1, zb0, zb1): (f64, f64, f64, f64)) -> ([bool; 2], [bool; 2]) {
+    if !(za0 == za1 && zb0 == zb1 && za0 == zb0) {
+        return ([false; 2], [false; 2]);
+    }
+    let side = |i: usize| [flat_retrace_side(moves, i, true, za0), flat_retrace_side(moves, i, false, za0)];
+    (side(ia), side(ib))
+}
+
+/// Whether move `idx`'s neighbour on side `back` is a contiguous flat `Feed`
+/// walk at exact depth `z` (skipping no non-`Feed` move and no Z change).
+pub(super) fn flat_retrace_side(moves: &[Move], idx: usize, back: bool, z: f64) -> bool {
+    let Some(cur) = moves.get(idx) else { return false };
+    if cur.kind != MoveKind::Feed || cur.from.z != z || cur.to.z != z {
+        return false;
+    }
+    let Some(j) = (if back { idx.checked_sub(1) } else { idx.checked_add(1) }) else {
+        return false;
+    };
+    moves.get(j).is_some_and(|m| m.kind == MoveKind::Feed && m.from.z == z && m.to.z == z)
 }
 
 /// The joint rule for one pair of ends. True only when all hold:
@@ -47,7 +81,7 @@ pub(super) fn joint_touch(ends_a: [End; 2], ends_b: [End; 2], snap: f64) -> bool
 ///     pass through each other.
 ///
 /// Every other case keeps the exact reading.
-fn walks_touch((p, u, w): End, (q, v, x): End, snap: f64) -> bool {
+fn walks_touch((p, u, w): End, (q, v, x): End, allow_retrace: bool, snap: f64) -> bool {
     let (Some(w), Some(x)) = (w, x) else { return false };
     // NaN-safe: a non-finite distance never reads near; a non-finite
     // snap leaves no ray long enough below.
@@ -64,9 +98,9 @@ fn walks_touch((p, u, w): End, (q, v, x): End, snap: f64) -> bool {
     // #8773: a retrace over the same two chords (both far points match
     // within `CROSSING_TOUCH`, the joint vertex within `snap`) moves no
     // further than `snap` from the track already cut, and never leaves
-    // either far end.
+    // either far end. Only allowed on contiguous flat same-depth walks.
     let same = |a: Point2, b: Point2| (a.x - b.x).hypot(a.y - b.y) <= CROSSING_TOUCH;
-    if (same(u, v) && same(w, x)) || (same(u, x) && same(w, v)) {
+    if allow_retrace && ((same(u, v) && same(w, x)) || (same(u, x) && same(w, v))) {
         return true;
     }
     let ang = |t: Point2| (t.y - m.y).atan2(t.x - m.x);
