@@ -31,7 +31,7 @@ fn held(raw: &RawMetal<'_>, mut grid: Dexel, cuts: &[SimOp<'_>], r: f64, q: Poin
     let places = [Place { cuts: cuts.to_vec(), ..Place::default() }];
     let path = Toolpath { moves: vec![Move::new(MoveKind::Rapid, p(q.x, q.y, 200.0), p(q.x, q.y, z), None)], ..Toolpath::default() };
     let mut warns = vec![Warning::RapidInStock { at: 0 }];
-    let proof = DiveProof { raw, prior: &Columns::of_grid(&grid), places: &places, own: None, radii: (r, r - 0.01), z_tol: 1e-6 };
+    let proof = DiveProof { raw, prior: Some(&Columns::of_grid(&grid)), places: &places, own: None, radii: (r, r - 0.01), z_tol: 1e-6 };
     acquit_dives_by_proof(&path, &proof, &mut warns);
     !warns.is_empty()
 }
@@ -167,7 +167,7 @@ fn a_rapid_back_into_its_own_cut_is_clear() {
     for (moves, at) in [(vec![cut, down], 1), (vec![down, cut], 0)] {
         let path = Toolpath { moves, ..Toolpath::default() };
         let mut warns = vec![Warning::RapidInStock { at }];
-        let proof = DiveProof { raw: &raw, prior: &Columns::of_grid(&grid), places: &[], own: Some(flat(&path.moves, 3.0)), radii: (3.0, 2.99), z_tol: 1e-6 };
+        let proof = DiveProof { raw: &raw, prior: Some(&Columns::of_grid(&grid)), places: &[], own: Some(flat(&path.moves, 3.0)), radii: (3.0, 2.99), z_tol: 1e-6 };
         acquit_dives_by_proof(&path, &proof, &mut warns);
         assert_eq!(warns.is_empty(), at == 1);
     }
@@ -204,7 +204,7 @@ fn each_place_must_be_clear() {
     let read = |places: &[Place<'_>]| {
         let path = Toolpath { moves: vec![Move::new(MoveKind::Rapid, p(0.0, 0.1, 90.0), p(0.0, 0.1, 41.0), None)], ..Toolpath::default() };
         let mut warns = vec![Warning::RapidInStock { at: 0 }];
-        let proof = DiveProof { raw: &raw, prior: &Columns::of_grid(&grid), places, own: None, radii: (3.0, 2.99), z_tol: 1e-6 };
+        let proof = DiveProof { raw: &raw, prior: Some(&Columns::of_grid(&grid)), places, own: None, radii: (3.0, 2.99), z_tol: 1e-6 };
         acquit_dives_by_proof(&path, &proof, &mut warns);
         warns.is_empty()
     };

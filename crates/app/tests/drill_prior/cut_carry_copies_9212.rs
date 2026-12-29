@@ -2,6 +2,7 @@
 //! could, so the uncut shape does not prove that a copy stands on the first block.
 //! Provenance: our own synthetic fixtures, with the rows of a probe of this change.
 
+use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{CreateOperation, CreatePatternFolder, GenerateOperation, ImportModel, SetPatternInstanceEnabled};
 use camcraft_app::operation::{OpType, seed_params};
 use camcraft_app::pattern_folder::folder_of_member;
@@ -74,10 +75,11 @@ fn the_part_of_copy_2_is_read_from_copy_3() {
     assert!(held(true, -58.0, (257, 30.0), &[]), "more copies than are read one by one: the low hop is held");
 }
 
-/// Setup1 cuts a room, at the first place only or at each copy. In a setup with a carried stock the rapid of a mill in the room goes under
-/// the uncut top, and the post holds it. In a folder the answer is the same path with the same findings, whatever the copies have.
-#[test]
-fn a_path_that_is_held_in_no_folder_is_the_answer_in_a_folder() {
+/// A path, its findings and the answer of the post.
+type Read = (Vec<Move>, Vec<Warning>, Result<(), String>);
+
+/// Setup1 cuts a room, at the first place or at each copy, and `tool` goes down in it in Setup2: in no folder, and then in one.
+fn in_the_room(tool: &str, (trim, each): (bool, bool)) -> [Read; 2] {
     let mill = |radius: f64, top: f64, bottom: f64| {
         let mut p = disc_at(-20.0, -8.0);
         if let OpParams::Circular { radius: r, top_z, bottom_z, clearance_z, retract_z, .. } = &mut p {
@@ -85,24 +87,40 @@ fn a_path_that_is_held_in_no_folder_is_the_answer_in_a_folder() {
         }
         p
     };
-    let row = ([1.0, 0.0, 0.0], 2, 30.0);
-    for (trim, each) in [(false, false), (true, false), (true, true)] {
-        let mut d = trimmed(trim);
-        d.activate("Setup1");
-        d.add("Room", "Mill", SrcRef::Stock, mill(10.0, 30.0, 16.0));
-        if each {
-            folder(&mut d, "Room", row, &[]);
-        }
-        d.activate("Setup2");
-        d.add("Inside", "Mill", SrcRef::Stock, mill(6.0, 16.0, 12.0));
-        let read = |d: &Doc| {
-            let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Inside").expect("op")).expect("path");
-            (tp.path.moves.clone(), tp.warnings.clone(), posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")))
-        };
-        let alone = read(&d);
-        assert!(alone.2.is_err(), "trim {trim}: held in no folder");
-        folder(&mut d, "Inside", row, &[]);
-        assert_eq!(read(&d), alone, "trim {trim}, the room at each copy {each}");
+    let (row, mut d) = (([1.0, 0.0, 0.0], 2, 30.0), trimmed(trim));
+    d.activate("Setup1");
+    d.add("Room", "Mill", SrcRef::Stock, mill(10.0, 30.0, 16.0));
+    let _ = each.then(|| folder(&mut d, "Room", row, &[]));
+    d.activate("Setup2");
+    d.add("Inside", tool, SrcRef::Stock, mill(6.0, 16.0, 12.0));
+    let read = |d: &Doc| {
+        let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Inside").expect("op")).expect("path");
+        (tp.path.moves.clone(), tp.warnings.clone(), posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")))
+    };
+    [read(&d), { folder(&mut d, "Inside", row, &[]); read(&d) }]
+}
+
+/// The holder of the tool is wider than the room, and the post holds its path. In a folder the answer is the same path with the same findings,
+/// whatever the copies have.
+#[test]
+fn a_path_that_is_held_in_no_folder_is_the_answer_in_a_folder() {
+    for case in [(false, false), (true, false), (true, true)] {
+        let [alone, copies] = in_the_room("Short", case);
+        assert!(alone.2.is_err(), "{case:?}: held in no folder");
+        assert_eq!(copies, alone, "trim, the room at each copy: {case:?}");
+    }
+}
+
+/// #8921: the rapid in the middle of the room is clear, and posts. In a folder the path goes down from over the uncut top where copy 2
+/// has no room, and the finding stays where each copy has one: no proof reads the room of the other copy.
+#[test]
+fn a_path_that_posts_in_no_folder_is_read_at_each_copy() {
+    for case in [(false, false), (true, false), (true, true)] {
+        let [alone, copies] = in_the_room("Mill", case);
+        assert_eq!((alone.1, alone.2), (vec![], Ok(())), "{case:?}: clear in no folder");
+        let first = copies.0.iter().find(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z).map_or(f64::NAN, |m| m.to.z);
+        assert!(first >= 30.0 || copies.1.iter().any(|w| matches!(w, Warning::RapidInStock { .. })) && copies.2.is_err(), "{case:?}: a rapid to Z{first}");
+        assert_eq!(copies.2.is_err(), case.1, "{case:?}: {:?}", copies.2);
     }
 }
 
