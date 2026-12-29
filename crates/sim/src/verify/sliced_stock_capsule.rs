@@ -112,7 +112,10 @@ fn leaf_has_candidate_metal(
             let c0 = Point2::new((vs[0].x + vs[1].x + vs[2].x) / 3.0, (vs[0].y + vs[1].y + vs[2].y) / 3.0);
             let rad = vs.iter().map(|v| (v.x - c0.x).hypot(v.y - c0.y)).fold(0.0_f64, f64::max);
             let cleared = chords.iter().rev().filter_map(|&ck| cuts.get(ck)).any(|c| {
-                c.2 <= sub_tip + GRAZE && vs.iter().all(|&v| dist2_seg(v, c.0, c.1) <= r2)
+                let far_d2 = vs.iter().map(|&v| dist2_seg(v, c.0, c.1)).fold(0.0_f64, f64::max);
+                // #9789 / #9658: compare the cut surface at the piece's farthest corner, not c.2 (tip).
+                far_d2 <= r2
+                    && c.2 + cutter.lift_at(far_d2.sqrt()) <= sub_tip + GRAZE
                     && clear_of_island(rest, c, c0, rad, cap_box, islands)
             });
             if rest.law_failed() { return false; }

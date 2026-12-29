@@ -72,6 +72,30 @@ fn cut_floor_under_tip_stays_clear_and_metal_below_floor_is_held() {
 
     let low_hop = Move::new(MoveKind::Rapid, Point3::new(-40.0, y, floor - 1.0), Point3::new(40.0, y, floor - 1.0), None);
     assert_eq!(judged(vec![cut, low_hop], &block, &outline, top, &ball), vec![Warning::RapidInStock { at: 1 }], "hop below floor is held");
+
+    // Pre-read #8195150130 row 1 + NeoTech decision: with a 20 mm ball on y = edge.y + 4.996,
+    // the cut surface at the edge is floor + 1.3374 mm, NOT tip `floor`. So a hop at
+    // floor - 1.3405 (surface floor - 0.0031 mm) sits inside uncut metal left by the ball
+    // and must STAY HELD under the farthest-corner cut-surface check.
+    let y_leaf = edge.y + 4.996;
+    let cut_leaf = Move::new(MoveKind::Feed, Point3::new(-40.0, y_leaf, floor), Point3::new(40.0, y_leaf, floor), Some(500.0));
+    let hop_leaf = Move::new(MoveKind::Rapid, Point3::new(-40.0, y_leaf, floor - 1.3405), Point3::new(40.0, y_leaf, floor - 1.3405), None);
+    assert_eq!(
+        judged(vec![cut_leaf, hop_leaf], &block, &outline, top, &ball),
+        vec![Warning::RapidInStock { at: 1 }],
+        "ball hop under the rim surface of the prior ball cut stays held"
+    );
+
+    // NeoTech decision on #9915: a rapid at the rim of a ball cut stays held
+    // because the cut surface at the farthest corner rises above the hop surface.
+    let y_rim_cut = edge.y + 8.0;
+    let cut_rim = Move::new(MoveKind::Feed, Point3::new(-40.0, y_rim_cut, floor), Point3::new(40.0, y_rim_cut, floor), Some(500.0));
+    let hop_rim = Move::new(MoveKind::Rapid, Point3::new(-40.0, edge.y + 2.0, floor + 0.5), Point3::new(40.0, edge.y + 2.0, floor + 0.5), None);
+    assert_eq!(
+        judged(vec![cut_rim, hop_rim], &block, &outline, top, &ball),
+        vec![Warning::RapidInStock { at: 1 }],
+        "rapid at the rim of a ball cut must stay held"
+    );
 }
 
 /// Item 2: only cuts BEFORE the rapid count; a cut over the same track AFTER
