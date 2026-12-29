@@ -10,7 +10,10 @@
    still pass. The floor of an edge is the distance of the fitted sharp lap
    to that edge, less 1.5e-6 mm.
 2. **The old floor stays.** No edge has a floor under the least distance of
-   the whole sharp lap, so nothing that was refused passes now.
+   the whole sharp lap. In the wider probe of the #9567 counted review (beyond
+   the 54-pocket table below), 67 blends that were refused before now plan
+   through the new fit choices of item 5 while meeting the stricter per-edge
+   floors, and 16 blends that planned before are now refused (#9630).
 3. **The allowance of 1.5e-6 mm (`EMITTED`) is the rounding of an emitted
    arc.** The path puts each arc centre on a lattice of 1e-6 mm. That moves
    the centre by up to 0.71e-6 mm and each radius by up to as much. A blend
@@ -52,12 +55,22 @@ conventional, six blend radii from 0.3 to 3 mm.
 | Refused by the guard | 0 | 0 |
 | Arcs / lines in the fitted laps | 6212 / 6610 | 6160 / 6651 |
 
-**Known limit, not changed.** The measure reads an emitted arc at the radius
-of its start and at that of its end, but to the end points of the arc only,
-not to the end of the circle at the other radius. It can so miss up to about
-1e-6 mm (5e-7 mm measured on a square pocket). That is under the rounding
-of item 3. With the exact measure, the old floor of item 2 would put the
-blends of a plain square on chords.
+**Known limit, not changed.**
+- The measure reads an emitted arc at the radius of its start and at that of
+  its end, but to the end points of the arc only, not to the end of the circle
+  at the other radius. It can so miss up to about 1e-6 mm (5e-7 mm measured on
+  a square pocket). That is under the rounding of item 3. With the exact
+  measure, the old floor of item 2 would put the blends of a plain square on
+  chords.
+- Each wall edge holds one floor for the whole edge, not one per station along
+  it (#9630). Where the sharp lap dips at one end of an edge (e.g., 2.995 mm
+  at a round), a blended lap may come up to 0.0050 mm nearer at another place
+  on that same edge where the sharp lap stayed at 3.000 mm (never worse than
+  before #9567). Measured in the counted review of #9567: 14 of 1710 laps at
+  the given leave and 33 of 2595 at leave 0 (for example, boss
+  `(-14,-14) (14,-14) (14,1.645) (1.645,1.645) (1.645,14) (-10.952,14) (-14,10.952)`,
+  D6, outside, leave 0, conventional, blend 2: on `y = 1.645`, `x = 9.9..11.25`,
+  sharp `3.000000` vs blended `2.995007`).
 
 **Considered and dropped.**
 - *Say "the least distance of the whole lap" in the texts and keep the

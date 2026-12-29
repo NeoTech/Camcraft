@@ -99,3 +99,17 @@ fn the_nearest_of_an_arc_to_the_walls_is_exact() {
     assert!(nearest(&cases[2].0, &cases[2].1) == 0.0, "a crossing is 0");
     assert!((nearest(&cases[1].0, &cases[1].1) - 2.0).abs() < 1e-9, "the normal case");
 }
+
+/// #9630: `Walls::of` bounds the rounding allowance `EMITTED` (1.5e-6 mm).
+/// A second, closer wall keeps `least` below the tested wall's distance so
+/// the `least - ROUND_OFF` clamp does not mask `EMITTED`.
+#[test]
+fn walls_of_bounds_the_emitted_rounding_allowance() {
+    let edge = |y: f64| (Point2::new(-5.0, y), Point2::new(15.0, y));
+    let line = |y: f64| vec![FitPart::Line(Point2::new(0.0, y), Point2::new(10.0, y))];
+    let walls = [edge(-0.995), edge(1.0)];
+    let held = Walls::of(&walls, &line(0.0), 3.0);
+    assert!(held.clear(&line(1.0e-6)), "within EMITTED (1.5e-6 mm)");
+    assert!(!held.clear(&line(2.0e-6)), "past EMITTED (1.5e-6 mm)");
+    assert!(!held.clear(&line(1.5e-5)), "fails if EMITTED grows to 1.5e-5 mm");
+}
