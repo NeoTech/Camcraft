@@ -3,6 +3,11 @@
 
 use super::*;
 
+#[path = "vise_blocks_tests.rs"]
+mod blocks;
+#[path = "vise_angle_tests.rs"]
+mod angle;
+
 /// Parallels beside the end of the stock carry nothing: no word on them.
 #[test]
 fn no_good_word_on_parallels_beside_the_stock() {
@@ -221,33 +226,42 @@ fn an_undo_gives_the_same_pair_back() {
     assert_eq!(j.file(), was);
 }
 
-/// Bars that the user put too low and across the fixed jaw: they are in the bed of the vise,
-/// and not between its jaws. A raise takes the vise down over them, and a second pair would
-/// stand there.
+/// Bars that the user put too low and across the fixed jaw: one of them is in a jaw, and the
+/// seat check holds the post for it (#9447). A raise would take the vise down over them, and
+/// a second pair would stand there: it stops at them by name.
 #[test]
 fn a_raise_does_not_come_down_over_bars_of_the_user() {
+    let stops = |j: &Job, v: &str, bars: &str| {
+        let was = j.file();
+        let why = RaiseInVise::new(&j.w, j.setup, v, 6.0).err().expect("a second pair").to_string();
+        assert!(why.contains(&format!("'{bars}' stands in '{v}'")) && why.contains("take it out first"), "{why}");
+        assert!(j.file() == was && j.bars() == [bars.to_owned()]);
+    };
+    let in_a_jaw = |j: &Job, v: &str, bars: &str| {
+        let f = j.fact(v);
+        assert!(f.sound().is_none() && f.held().is_some_and(|s| s.what.contains(&format!("'{bars}' stand 34.500 mm in a jaw"))), "{f:?}");
+    };
     // The bars stood there from the start.
     let mut j = Job::new(Some("Setup1"), (100.0, 60.0));
     let v = j.vise(&listed("125 mm"), VisePlacement::FitStock);
     let bars = pair(&mut j, at(0.0, 34.5, -15.0), 54.0);
-    let stops = |j: &Job| {
-        assert!(j.fact(&v).steel.is_empty() && j.bars() == [bars.clone()], "the input state: {:?}", j.fact(&v));
-        let was = j.file();
-        let why = RaiseInVise::new(&j.w, j.setup, &v, 5.0).err().expect("a second pair").to_string();
-        assert!(why.contains(&format!("'{bars}' would then stand between the jaws of '{v}'")), "{why}");
-        assert_eq!(j.file(), was);
-    };
-    stops(&j);
-    // The pair that CamCraft made, slid there by the user, and the part put in the vise again.
-    let (mut j, name) = (Job::new(Some("Setup1"), (100.0, 60.0)), v.clone());
-    assert_eq!(j.vise(&listed("125 mm"), VisePlacement::FitStock), name);
+    in_a_jaw(&j, &v, &bars);
+    stops(&j, &v, &bars);
+    // The pair that CamCraft made, slid there by the user. "Put the part in the vise" takes it
+    // back between the jaws, and it stays the user's.
+    let mut j = Job::new(Some("Setup1"), (100.0, 60.0));
+    assert_eq!(j.vise(&listed("125 mm"), VisePlacement::FitStock), v);
     j.raise(&v, 5.0);
     assert_eq!(j.bars(), std::slice::from_ref(&bars));
     j.place(&bars, at(0.0, 34.5, -15.0));
+    in_a_jaw(&j, &v, &bars);
+    stops(&j, &v, &bars);
     j.h.execute(&j.w, SeatFixture::new(&j.w, &v).expect("seats"));
-    stops(&j);
+    assert!(near(j.pos(&bars), [0.0, 0.0, -15.0]) && j.fact(&v).sound().is_some(), "{:?}", j.fact(&v));
+    stops(&j, &v, &bars);
     // Out of the way they stop nothing.
     j.place(&bars, at(400.0, 0.0, -15.0));
+    j.h.execute(&j.w, SeatFixture::new(&j.w, &v).expect("down on its floor"));
     j.raise(&v, 5.0);
     assert!(j.bars().len() == 2 && j.fact(&v).steel.len() == 1);
 }
@@ -273,16 +287,16 @@ fn a_vise_does_not_open_over_bars_of_the_user() {
     assert!(said.moved.is_empty() && said.stayed.len() == 1 && said.stayed[0].1.contains(&words), "{:?}", said.stayed);
 }
 
-/// Bars that the user had put into the stock, and a vise that is then placed round them: they
-/// stand between its jaws, so no line says that it is closed on the stock and right.
+/// Bars that the user had put into the stock, and a vise that is then placed round them: one
+/// is in a jaw, and the post is held for the vise (#9447). No line says that it is right.
 #[test]
 fn no_good_word_beside_bars_in_the_stock() {
     let mut j = Job::new(Some("Setup1"), (100.0, 60.0));
     let bars = pair(&mut j, at(0.0, 34.5, 0.0), 54.0);
     let v = j.vise(&listed("125 mm"), VisePlacement::FitStock);
     let f = j.fact(&v);
-    assert!(f.placed && f.seat.is_some() && f.steel == [bars.clone()], "the input state: {f:?}");
-    assert!(f.found.iter().any(|s| s.fixture == bars) && f.sound().is_none(), "{f:?}");
+    assert!(f.placed && f.steel == [bars.clone()] && f.sound().is_none(), "{f:?}");
+    assert!(f.held().is_some_and(|s| s.what.contains(&format!("'{bars}' stand 34.500 mm in a jaw"))), "{f:?}");
 }
 
 /// A stock 60 wide with a head 80 wide past the end of the jaws: the page says the width that

@@ -10,10 +10,10 @@
 use flecs_ecs::prelude::World;
 
 use super::rehearsal::Rehearsal;
-use super::vise_refit::settled;
 use crate::commands::{BatchCommand, Command, CommandError, MoveFixture, RefitModVise, SetAccessory, SetVise};
 use crate::schema::FixtureDef;
 use crate::seat_check::{self, Finding, Level, Step};
+use crate::vise_grip::settled;
 
 /// Seat a fixture again.
 pub struct SeatFixture {

@@ -13,6 +13,8 @@
 //!   touch the stock now, the turned stock is wider than it opens, or the part
 //!   would lie at another height in it, or tip. The setup is judged as a whole on a
 //!   twin of the document (`rehearsal`) before the document changes.
+//! - **On faces, not on edges**: a turn that leaves an edge of the stock at a jaw is refused
+//!   ([`vise_edges`](super::vise_edges)).
 //! - **Other steel stays** ([`TurnInVise::left`]): the document knows no seat of an
 //!   imported fixture (also one that was imported over a vise or a pair), and a plate or a clamp has its own place on the table. The
 //!   caller names it.
@@ -25,6 +27,7 @@
 use flecs_ecs::prelude::World;
 
 use super::rehearsal::{Placed, Rehearsal, placed_in};
+use super::vise_edges;
 use crate::accessory::Accessory;
 use crate::commands::delete_entity::stock_from;
 use crate::commands::{AlignPartToSetup, BatchCommand, Command, CommandError, MoveFixture, SetAccessory, SetVise};
@@ -35,7 +38,7 @@ use crate::seat_check::facts::{On, ViseFact, vise_facts};
 use crate::setup_turn::TurnPivot;
 use crate::vise::ViseParams;
 use crate::vise_print;
-use crate::vise_grip::{self, Rails, around};
+use crate::vise_grip::{self, DUST, Rails, around, settled};
 
 /// What the turn did to one vise, as it was and as it is, mm: the caller shows it.
 #[derive(Clone, Debug, PartialEq)]
@@ -107,17 +110,16 @@ impl TurnInVise {
     pub fn new(world: &World, setup: &str, deg: [f64; 3], pivot: TurnPivot) -> Result<Self, CommandError> {
         let turn = AlignPartToSetup::turn_by(world, setup, deg, pivot)?;
         let names: Vec<String> = placed_in(world, Some(setup)).into_iter().map(|p| p.name).collect();
-        let held = match held_stock::standing(world, Some(setup)) {
-            Ok(Some(before)) => holdings(world, Some(setup), &before, |_| true).map_err(|(_, why)| CommandError::Invalid(why))?,
-            // Not known yet, or no stock: nothing says where a jaw goes.
-            _ => Vec::new(),
-        };
-        if held.is_empty() {
+        // Not known yet, or no stock: nothing says where a jaw goes.
+        let before = held_stock::standing(world, Some(setup)).ok().flatten();
+        let held = before.as_ref().map_or(Ok(Vec::new()), |b| holdings(world, Some(setup), b, |_| true)).map_err(|(_, why)| CommandError::Invalid(why))?;
+        let Some(before) = before.filter(|_| !held.is_empty()) else {
             return Ok(Self { batch: BatchCommand::new("turn the part", vec![Box::new(turn)]), refitted: Vec::new(), left: names, moved: Vec::new() });
-        }
+        };
         let mut r = Rehearsal::of(world, Some(setup));
         r.run(turn);
-        let refitted = close(&mut r, Some(setup), &held).map_err(|(_, why)| CommandError::Invalid(why))?;
+        let refitted = close(&mut r, Some(setup), &held).map_err(|(_, why)| CommandError::Invalid(vise_edges::with_the_way_out(why)))?;
+        vise_edges::after_a_turn(world, &before, r.world(), setup, &names_of(&held)).map_err(CommandError::Invalid)?;
         let moved = r.moved();
         let left = names.into_iter().filter(|n| !moved.contains(n) && !held.iter().any(|h| h.has(n))).collect();
         Ok(Self { batch: BatchCommand::new("turn the part", r.into_steps()), refitted, left, moved })
@@ -293,6 +295,9 @@ pub(super) fn close(r: &mut Rehearsal, setup: Option<&str>, held: &[Holding]) ->
         out.push(run(r, &all, v, &to).map_err(|e| refused(v, plain(&e)))?);
         there.push(to);
     }
+    for (v, now) in held.iter().zip(&there) {
+        vise_edges::on_faces(&h, &now.params, &now.plan, now.at.pos.z).map_err(|why| refused(v, why))?;
+    }
     // The vises have their places: what they give the part to lie on, all together.
     let placed = placed_in(r.world(), setup);
     for (v, now) in held.iter().zip(&there) {
@@ -314,14 +319,6 @@ pub(super) fn close(r: &mut Rehearsal, setup: Option<&str>, held: &[Holding]) ->
 
 fn plain(e: &CommandError) -> String {
     if let CommandError::Invalid(why) = e { why.clone() } else { e.to_string() }
-}
-
-/// Less than this is the rounding of a sum, mm.
-const DUST: f64 = 1e-9;
-/// `to`, or `was` when only the rounding of a sum is between them.
-pub(super) fn settled(to: Location, was: Location) -> Location {
-    let same = to.rot == was.rot && [to.pos.x - was.pos.x, to.pos.y - was.pos.y, to.pos.z - was.pos.z].iter().all(|d| d.abs() <= DUST);
-    if same { was } else { to }
 }
 
 /// Where vise `v` stands on the stock `h`, and its pair.

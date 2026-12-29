@@ -125,7 +125,7 @@ impl RoundBar {
         self.start.z.max(self.start.z + self.axis.z * self.length) + self.radius * self.lying()
     }
 
-    /// The box round the bar, along the axes of its frame (#9404).
+    /// The box round the bar, along the axes of its frame (#9404, #9412).
     #[must_use]
     pub fn bounds(&self) -> Aabb {
         let (a, u) = (self.start, self.axis);

@@ -29,7 +29,7 @@ pub(super) fn is_workholding(world: &World, body: &str) -> bool {
 
 /// The part that the places of an operation belong to. The move of a body,
 /// the paste and the load all ask here, so a tag hides the part from none.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Part {
     One(String),
     /// Nothing shows which body it is: each tagged body that can be it.
@@ -117,6 +117,26 @@ fn shares(world: &World, body: &str, stock: &str) -> bool {
     model::find_by_name(world, body).zip(model::find_by_name(world, stock)).is_some_and(|(e, block)| has_share(world, &e, stock, &block))
 }
 
+/// The bodies in the castings under the operation, without the castings. A stock that
+/// is made from a model names that model, and not the part in it (#9722): a body with
+/// a tag counts as in [`sunk`], and one without a tag when it has a share of the stock,
+/// as in [`places_from`]. A stock that is made from a fixture is the jaw that is cut,
+/// so a part without a tag in it says nothing.
+pub(super) fn in_castings(world: &World, op: &Operation) -> Vec<String> {
+    let castings: Vec<_> = sources(world, op).into_iter().filter_map(|n| made_from(world, &n).map(|source| (n, source))).collect();
+    if castings.is_empty() {
+        return Vec::new();
+    }
+    let is_in = |name: &str, tagged: bool| castings.iter().any(|(stock, source)| source != name && if tagged { sunk(world, name, stock) } else { !tagged_now(world, source) && shares(world, name, stock) });
+    model::model_entities(world).into_iter().filter(|(n, e)| is_in(n, model::is_fixture(world, e))).map(|(n, _)| n).collect()
+}
+
+/// Whether the operation goes along with `body` on a stock that is made from it,
+/// while another body in that stock stays: the places can belong to that one.
+pub(super) fn leaves_one_behind(world: &World, op: &Operation, body: &str) -> bool {
+    sources(world, op).iter().any(|n| made_from(world, n).is_some_and(|source| source == body)) && !in_castings(world, op).is_empty()
+}
+
 /// The model that a stock is made from.
 fn made_from(world: &World, stock: &str) -> Option<String> {
     match model::stock_def_of(world, &model::find_by_name(world, stock)?)? {
@@ -185,7 +205,8 @@ pub(super) struct Lay {
     /// The bodies that are in these stocks.
     held: Vec<String>,
     /// The other bodies whose move asks, and where each one lay: the tagged ones
-    /// of [`stocks_of`], and those in the carried box ([`cuts_unnamed`]).
+    /// of [`stocks_of`], those in the carried box ([`cuts_unnamed`]) and those in a
+    /// casting ([`in_castings`]).
     others: Vec<(String, Option<Location>)>,
     /// Those of `bodies` and `others` with a tag, and whether the setup held the
     /// part turned.
@@ -233,7 +254,8 @@ impl Lay {
         let at = |n: String| { let at = lies(world, &n); (n, at) };
         let fixtures: Vec<_> = model::model_entities(world).into_iter().filter(|(_, e)| model::is_fixture(world, e)).map(|(n, _)| n).collect();
         let mut others: Vec<_> = fixtures.iter().filter(|n| stocks.iter().any(|(stock, ..)| sunk(world, n, stock))).cloned().map(at).collect();
-        others.extend(in_carried_box(world, op).into_iter().map(at));
+        let castings = in_castings(world, op).into_iter().filter(|n| !tagged_now(world, n));
+        others.extend(in_carried_box(world, op).into_iter().chain(castings).map(at));
         let bodies: Vec<_> = names.into_iter().map(at).collect();
         let tagged = bodies.iter().chain(&others).map(|(n, _)| n).filter(|n| tagged_now(world, n)).cloned().collect();
         let turned = alignment(world, op.setup.as_deref()).is_some();
@@ -298,17 +320,23 @@ pub(super) fn naming_sources(world: &World, op: &Operation) -> Vec<String> {
     from
 }
 
+/// The entities that the source of an operation names itself.
+pub(super) fn picked(op: &Operation) -> Vec<String> {
+    match &op.src {
+        SrcRef::Stock => Vec::new(),
+        SrcRef::Entity(n) => vec![n.clone()],
+        SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
+    }
+}
+
 /// Each entity that the operation cuts by its source. A DXF profile lies on
 /// the stock of the setup, so its stock is one too.
 fn sources(world: &World, op: &Operation) -> Vec<String> {
-    let mut names = match &op.src {
-        SrcRef::Stock => {
-            let (named, second) = standing_stocks(world, op.setup.as_deref());
-            std::iter::once(named).chain(second).collect()
-        }
-        SrcRef::Entity(n) => vec![n.clone()],
-        SrcRef::Selection(items) => items.iter().map(|i| i.entity.clone()).collect(),
-    };
+    let mut names = picked(op);
+    if op.src == SrcRef::Stock {
+        let (named, second) = standing_stocks(world, op.setup.as_deref());
+        names.extend(std::iter::once(named).chain(second));
+    }
     if !source_profiles(world, &op.src).is_empty() {
         names.push(crate::setup::stock_entity_name(world, op.setup.as_deref()));
     }
@@ -345,7 +373,8 @@ pub(super) fn cuts_unnamed(world: &World, op: &Operation, stocks: &[String], goe
 /// The stocks that the fixture `body` can be the part of. A vise or a clamp that
 /// stands round the block or against it is the part of none while a part without a
 /// tag lies in the stock. A solid that is in the block can be the part also then:
-/// a second body in a box does not show that it is what is cut (#8952).
+/// a second body in a box does not show that it is what is cut (#8952). A casting
+/// names the model that it is made from, and not the part in it ([`sunk`]).
 pub(super) fn stocks_of(world: &World, body: &str) -> Vec<String> {
     let can_be = |name: &str| matches!(part_in(world, name), Part::Unknown(list) if list.iter().any(|n| n == body)) || sunk(world, body, name);
     let stocks = model::named_entities(world).into_iter().filter(|(_, e)| model::stock_def_of(world, e).is_some());
@@ -355,10 +384,11 @@ pub(super) fn stocks_of(world: &World, body: &str) -> Vec<String> {
 /// The stocks that name no part, and that `body`, which has no tag, can be the
 /// part of (#8906): a block with several bodies. `MoveModel` does not move such
 /// a block, so the places on it stay behind. A body away from the block is not
-/// its part while a different one is there.
+/// its part while a different one is there. A casting names the model that it is
+/// made from, so each other body with a share of it can be the part (#9722).
 pub(super) fn unnamed_stocks(world: &World, body: &str) -> Vec<String> {
     let can_be = |name: &str| match part_in(world, name) {
-        Part::One(_) => false,
+        Part::One(_) => made_from(world, name).is_some_and(|source| source != body) && shares(world, body, name),
         Part::Unknown(list) if !list.is_empty() => list.iter().any(|n| n == body),
         Part::Unknown(_) => {
             let there = parts_with_share(world, name);
@@ -369,11 +399,13 @@ pub(super) fn unnamed_stocks(world: &World, body: &str) -> Vec<String> {
     stocks.map(|(name, _)| name).filter(|name| can_be(name)).collect()
 }
 
-/// Whether the solid of the fixture `body` is in the block `stock`. A stock that
-/// is made from a model names its part.
+/// Whether the solid of the fixture `body` is in the block `stock`. A casting (a
+/// stock that is made from a different model) counts too: a soft jaw that one setup
+/// cuts out of it is no fixture there, so no other check holds the old program
+/// (#9459).
 fn sunk(world: &World, body: &str, stock: &str) -> bool {
     let found = model::find_by_name(world, body).zip(model::find_by_name(world, stock));
-    found.is_some_and(|(e, block)| made_from(world, stock).is_none() && !is_workholding(world, body) && sinks_in(world, &e, stock, &block))
+    found.is_some_and(|(e, block)| made_from(world, stock).is_none_or(|source| source != body) && !is_workholding(world, body) && sinks_in(world, &e, stock, &block))
 }
 
 pub(super) fn tagged_now(world: &World, body: &str) -> bool {

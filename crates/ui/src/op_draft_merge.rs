@@ -26,6 +26,7 @@ pub(super) const SOURCE: &str = "@source";
 pub(super) const AREA: &str = "@area";
 pub(super) const COOLANT: &str = "@coolant";
 pub(super) const SPINDLE: &str = "@spindle";
+const LOST: &str = "@lost";
 
 /// `draft`'s edits of `base`, on `now`. `None` when there are none, or when
 /// they are for another kind of operation.
@@ -49,6 +50,7 @@ pub(super) fn onto(base: &Fields, draft: &Fields, now: &Fields) -> Option<Fields
         area: pick(draft.area != base.area).area.clone(),
         coolant: pick(draft.coolant != base.coolant).coolant,
         spindle_rpm: pick(draft.spindle_rpm != base.spindle_rpm).spindle_rpm,
+        lost: pick(draft.lost != base.lost).lost,
         params,
     })
 }
@@ -66,12 +68,16 @@ pub(super) fn landed(base: Option<&Fields>, before: &Fields, edit: &PageEdit, dr
         area: edit.area.clone().unwrap_or_else(|| before.area.clone()),
         coolant: edit.coolant.unwrap_or(before.coolant),
         spindle_rpm: edit.spindle_rpm.unwrap_or(before.spindle_rpm),
+        lost: draft.lost, // it is told now, or new places answered it
     };
-    // The draft as the user means it, on the document before the edit. A
-    // draft equal to its base has nothing left to send (a parked page): it
-    // stands as it is.
+    // A draft equal to its base has nothing left to send (a parked page): it
+    // is a mirror of the document, whatever moved under it.
+    if base == Some(draft) {
+        return now.clone();
+    }
+    // The draft as the user means it, on the document before the edit.
     let meant = match base {
-        Some(base) if draft != base && base != before => onto(base, draft, before).unwrap_or_else(|| draft.clone()),
+        Some(base) if base != before => onto(base, draft, before).unwrap_or_else(|| draft.clone()),
         _ => draft.clone(),
     };
     onto(&sent, &meant, now).unwrap_or_else(|| now.clone())
@@ -91,6 +97,7 @@ pub(super) fn without(now: &Fields, draft: &Fields, paths: &[String]) -> Option<
         area: pick(own(AREA)).area.clone(),
         coolant: pick(own(COOLANT)).coolant,
         spindle_rpm: pick(own(SPINDLE)).spindle_rpm,
+        lost: pick(own(LOST)).lost,
         params: back(&draft.params, mine)?,
     })
 }
@@ -103,6 +110,7 @@ pub(super) fn changed_paths(from: &Fields, to: &Fields) -> Vec<String> {
         (AREA, from.area != to.area),
         (COOLANT, from.coolant != to.coolant),
         (SPINDLE, from.spindle_rpm != to.spindle_rpm),
+        (LOST, from.lost != to.lost),
     ];
     let mut out: Vec<String> = own.into_iter().filter(|(_, changed)| *changed).map(|(name, _)| name.to_owned()).collect();
     if from.params != to.params

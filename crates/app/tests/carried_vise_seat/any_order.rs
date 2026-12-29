@@ -388,10 +388,11 @@ fn steps_in_any_order_keep_the_word_of_the_user_and_of_the_check() {
     run(0, 32, 30);
 }
 
-/// The long run: `CAMCRAFT_JOBS` jobs from `CAMCRAFT_FROM`.
+/// The long run: `CAMCRAFT_JOBS` jobs from `CAMCRAFT_FROM`. 400 take six minutes; a gate stops
+/// a step that is silent for fifteen.
 #[test]
 #[ignore = "minutes: the same steps, many more jobs"]
 fn many_steps_in_any_order() {
     let of = |k: &str, or: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
-    run(of("CAMCRAFT_FROM", 1000), of("CAMCRAFT_JOBS", 2000), 40);
+    run(of("CAMCRAFT_FROM", 1000), of("CAMCRAFT_JOBS", 400), 40);
 }

@@ -7,7 +7,7 @@ use flecs_ecs::prelude::World;
 use super::super::carried_stock::Incoming;
 use super::{GenError, OpParams};
 use crate::geo2d::Point2;
-use crate::stock_sim::{Columns, Dexel, auto_cell};
+use crate::stock_sim::{Columns, Dexel, TiltRead, auto_cell};
 
 /// Whether the operation is the probe that a setup manages.
 fn is_setup_probe(world: &World, op_name: &str) -> bool {
@@ -32,7 +32,8 @@ pub(super) fn aim(world: &World, op_name: &str, setup: Option<&str>, (incoming, 
             incoming.origin.as_deref().unwrap_or("prior setup")
         )));
     }
-    let standing = crate::rest::standing_stock(world, op_name, setup, tool_r).map_err(refuse)?;
+    // The probe states a height that it measures, so it reads the exact stock.
+    let standing = crate::rest::standing_stock(world, op_name, setup, tool_r, TiltRead::Exact).map_err(refuse)?;
     let highest = |grid: &Dexel| {
         let cols = Columns::of_grid(grid);
         let tops = (0..cols.ny()).flat_map(|iy| (0..cols.nx()).map(move |ix| (ix, iy))).map(|(ix, iy)| cols.top_at(ix, iy));
@@ -58,7 +59,7 @@ pub(super) fn aim(world: &World, op_name: &str, setup: Option<&str>, (incoming, 
             }
             // No copy of a folder is ahead: the reading, and so the stamp, of before #9266.
             None if crate::rest::cuts_ahead(world, op_name, setup) => {
-                Some((None, crate::rest::carried_stock_body(world, op_name, setup, tool_r, incoming.block).map_err(refuse)?))
+                Some((None, crate::rest::carried_stock_body(world, op_name, setup, tool_r, incoming.block, TiltRead::Exact).map_err(refuse)?))
             }
             None => None,
         };

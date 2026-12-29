@@ -16,6 +16,11 @@
 - **Refused by name when it cannot be right**, and then nothing moves: a tilted vise, a vise that does not touch the
   stock now, a vise on the grid of a plate, a turned stock that is wider than the vise opens, a part that would lie at
   another height or tip, and steel in the vise that does not turn with the part.
+- **On faces, not on edges.** A turn in the vise after which a jaw would meet an edge of the stock is refused by name,
+  with what to do. The contact is judged (`vise_grip::on_faces`): a round stock turns by any angle, a hexagon by 60
+  degrees, a block by quarters. A box stock is made square again round the turned part, and the block in the vise is not,
+  so it is judged as it stands turned. A vise that already holds a block by its edges ("Put the part in the vise" does
+  that, as before) gets no good word, turns with no part and follows no stock. The post is not held for it, as before.
 - **Other fixtures stay and are named** in the status line and by MCP (`not_moved`). An imported fixture has no seat that
   the document knows. A stock that waits for an operation of an earlier setup is not known: the part turns, the vise
   stays, and the seat check says so.
@@ -54,9 +59,10 @@
   there as a whole setup: no two fixtures in one space that were not so before, and the seat check has nothing against a
   vise that moved. A refused step leaves the document as it was, the count of the stock included. The step names each
   fixture that it moves.
-- **The page claims little.** It has a good word on a hold ("Closed on the stock", "Grip depth", "On parallels", "On the
-  step of the jaws", "On the vise floor") only when three things are so: the seat check has no finding there, the vise
-  stands as the program placed it, and the setup starts from a plain box. For each other stock the lowest place between the
+- **The page claims little.** It has a good word on a hold ("automatic" in the jaw opening, "Grips ... of stock", "On
+  parallels", "On the step of the jaws", "on the floor") only when all of this is so: the seat check has no finding there,
+  the vise stands as the program placed it, the setup starts from a plain box, the jaws meet flat faces of it, and nothing
+  stands in the steel of the vise. For each other stock the lowest place between the
   jaws does not say what carries it. Then the page has the numbers of the vise and the words of the check, and no more.
 - **A vise with nothing in it takes no part in a turn.** Two vises that hold one part are judged together.
 - **Only what the program put into a vise goes with it.** A turn, a follow and "Above the jaws" move or take out only the
@@ -68,7 +74,7 @@
   words of the parallels dialog. The line of a step says it too. It is a warning, as in that dialog.
 - **The page says each hold of its fixtures**, in the words of the Issues card, with the same buttons. The button of a
   built-in vise is "Put the part in the vise", on the page and in Issues. Other steel keeps "Seat on the stock".
-- **"Grip depth"** is how much of the height of the stock stands between the jaws. It is a fact, not a check.
+- **"Grips ... of stock"** (the line above the buttons) is how much of the height of the stock stands between the jaws. It is a fact, not a check.
 - **"Jaw opening" has no Set button.** The number lands when its field is left, as each number of the setup page does.
   "Open to stock" stands there while the stock asks for another opening.
 - **A stock that a vise holds only turned** is offered "Turn the part 90 degrees and place" in the vise dialog: one undo

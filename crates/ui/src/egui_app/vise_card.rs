@@ -148,6 +148,8 @@ fn unsaid(ui: &mut Ui, state: &State, fact: &ViseFact) {
         Stock::From { setup, cut: false } => format!("this stock comes from {setup}"),
         Stock::Other => "the stock is not a plain box".to_owned(),
         Stock::Unknown => "the stock is not known".to_owned(),
+        Stock::Box if !fact.sunk.is_empty() => format!("{} stands in a jaw or in the bed of the vise", fact.sunk.join(", ")),
+        Stock::Box if fact.on_edges => "a jaw meets an edge of the stock and no flat face".to_owned(),
         Stock::Box if fact.placed => "a jaw does not touch the stock, or nothing carries it".to_owned(),
         Stock::Box => "you placed this vise, or changed something in it".to_owned(),
     };
@@ -180,7 +182,7 @@ pub(crate) fn raised_words(state: &State, raise: &RaiseInVise) -> String {
 /// "seated" only where the check then has the stock in it and nothing against it.
 pub(crate) fn seated_words(state: &State, name: &str, setup: Option<&str>) -> &'static str {
     match vise_facts::of(state, name, setup) {
-        Some(f) if f.seat.is_none() || f.held().is_some() => "moved to the stock",
+        Some(f) if f.seat.is_none() || f.held().is_some() || !f.sunk.is_empty() || f.on_edges => "moved to the stock",
         _ => "seated on the stock",
     }
 }

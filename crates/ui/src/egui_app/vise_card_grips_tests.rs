@@ -6,6 +6,8 @@ use egui::Vec2;
 use egui_kittest::kittest::Queryable;
 
 use camcraft_app::commands::VisePlacement;
+use camcraft_app::geometry::{Point3, quat_from_axis_angle};
+use camcraft_app::schema::Location;
 use crate::egui_app::test_harness::Harness;
 use crate::state::State;
 
@@ -64,4 +66,49 @@ fn each_sound_vise_has_a_line_of_its_grip_with_its_name() {
         assert_eq!(grip_lines_of(&h, &a), 1, "inches {inches}: the vise with a sound hold has its line");
         assert_eq!(h.query_all_by_label_contains(&format!("{b}: grips")).count(), 0, "inches {inches}: the vise that was moved has none");
     }
+}
+
+/// A block of the user beside the stock reaches into the fixed jaw, where a vise is placed:
+/// the page has no good word on that hold, says why, and the dialog that places the vise
+/// says it before. On the vise floor and clear of the jaws the block takes no word away.
+#[test]
+fn a_block_in_a_jaw_takes_the_good_words_away() {
+    use camcraft_app::accessory::Accessory;
+    use camcraft_app::commands::{AccessoryPlacement, InsertAccessory};
+    for (y, width, good) in [(45.0, 40.0, false), (0.0, 10.0, true)] {
+        let made = || {
+            let mut st = job(true, (100.0, 60.0));
+            let block = Accessory::Block { length: 10.0, width, height: 10.0 };
+            let cmd = InsertAccessory::new(&st.world, &block, Some("Setup1"), AccessoryPlacement::At(at(65.0, y, 0.0))).expect("a block");
+            let name = cmd.name().to_owned();
+            st.history.execute(&st.world, cmd);
+            st.doc_version += 1;
+            (st, name)
+        };
+        let (mut st, name) = made();
+        let h = super::dialog(made().0, "Setup1", "125 mm", 0.0);
+        let clash = format!("would stand in the space of '{name}'");
+        assert_eq!(h.query_by_label_contains(&clash).is_none(), good, "{y}");
+        let v = place(&mut st, &listed("125 mm"), Some("Setup1"), VisePlacement::FitStock);
+        assert_eq!(super::super::seated_words(&st, &v, Some("Setup1")) == "seated on the stock", good, "{y}");
+        let h = super::page_of(st, Some("Setup1"));
+        assert_eq!(!super::good(&h).is_empty(), good, "{y}: {:?}", super::good(&h));
+        let why = format!("The hold is not judged: {name} stands in a jaw or in the bed of the vise.");
+        assert_eq!(h.query_by_label(&why).is_none(), good, "{y}");
+    }
+}
+
+/// A vise at 37 degrees that "Put the part in the vise" closed on two edges of the block: the
+/// page has no good word and says why, and the line of that step does not say "seated".
+#[test]
+fn a_block_held_by_its_edges_has_no_good_word() {
+    let mut st = job(true, (100.0, 60.0));
+    let a = 37.0_f64.to_radians();
+    let to = Location { pos: Point3::new(-60.0 * a.sin(), 60.0 * a.cos(), 0.0), rot: quat_from_axis_angle(2, a) };
+    let v = place(&mut st, &listed("125 mm").with_opening(120.0), Some("Setup1"), VisePlacement::At(to));
+    st.seat_fixture(&v);
+    assert!(st.status.starts_with(&format!("{v} moved to the stock")), "{}", *st.status);
+    let h = super::page_of(st, Some("Setup1"));
+    assert!(super::good(&h).is_empty(), "{:?}", super::good(&h));
+    assert!(h.query_by_label("The hold is not judged: a jaw meets an edge of the stock and no flat face.").is_some());
 }

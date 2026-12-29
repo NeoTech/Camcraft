@@ -36,8 +36,9 @@ Each vise has these rows:
 - **Jaw opening:** the number lands when you leave the field. **Open to stock**
   shows when the stock asks for another opening, and moves the jaw against it.
 - **Part turned:** how the part lies. **Stock** opens the group where you turn it.
-- **Grip depth:** how much of the height of the stock the jaws hold. A small
-  number is normal for jaws with a step or with stamped teeth.
+- **Grips ... of stock**, the line above the buttons: how much of the height of
+  the stock the jaws hold. A small number is normal for jaws with a step or with
+  stamped teeth. With more than one vise, each line starts with the name of its vise.
 - **Above the jaws:** how far the top of the stock stands over the jaws. Type a
   height to raise the stock: CamCraft puts parallels of the right height under
   it and moves the vise down. The stock, the work zero and the operations stay
@@ -47,9 +48,10 @@ Each vise has these rows:
   stands in the vise, also parallels that you placed or moved yourself, it names
   it: take it out first. The same goes for parallels that are the stock of a setup. When the vise would end below
   the machine table, the page says so: raise the stock first.
-- **How the vise holds the stock** ("Closed on the stock", "On parallels of ...",
-  **Grip depth**) shows for a box stock in a vise that CamCraft placed, while no
-  check has a remark. In each other case, as in a second setup that takes over
+- **How the vise holds the stock** ("automatic" in the jaw opening, "on the floor",
+  "On parallels of ...", the line of the grip) shows for a box stock in a vise that
+  CamCraft placed, while no check has a remark, the jaws meet flat faces, and nothing
+  stands in a jaw or in the bed of the vise. In each other case, as in a second setup that takes over
   the cut stock, the page says **The hold is not judged** with the reason: look
   at the vise yourself.
 
@@ -57,7 +59,8 @@ The {{ <icon name="tree-stock" /> }} **Stock** group turns the part: **Part turn
 **Turn over** about X or Y for the second side. You can turn it before you add
 a vise. A vise that holds the stock closes on it again, with its parallels, in
 the same undo step. When the vise cannot hold the turned stock, the turn is
-refused and nothing moves. A jaw opening that you typed is not changed by a turn:
+refused and nothing moves. The same goes for a turn that would put an edge of a
+block at the jaws: a block turns by 90 degrees, a round stock by any angle. A jaw opening that you typed is not changed by a turn:
 if it is not the width of the stock, the turn is refused. The status line and the
 row of the vise show the old and the new values. Other fixtures stay; the status
 line names them.

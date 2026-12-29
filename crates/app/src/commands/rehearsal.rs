@@ -22,7 +22,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::document_copy::twin;
-use crate::fixture_clash::{PENETRATION_MM, Solid, place};
+use crate::fixture_clash::{Solid, meet, place};
 use crate::geometry::Triangle;
 use crate::schema::{FixtureDef, Location};
 use crate::seat_check::facts::{ViseFact, vise_facts};
@@ -210,11 +210,6 @@ impl Rehearsal {
     pub(super) fn into_steps(self) -> Steps {
         self.steps
     }
-}
-
-/// Do two solids share a space? One that has no inside is judged by its box.
-fn meet(a: &Solid, b: &Solid) -> bool {
-    a.unread(b, PENETRATION_MM) || a.clash(b, PENETRATION_MM).is_some()
 }
 
 /// The document once `step` ran, which it has not seen.

@@ -256,6 +256,13 @@ fn the_part_turns_in_the_vise_and_the_stock_goes_up_over_mcp() {
     assert!(why.contains("\"by\": true"), "{why}");
     let mut by = quarter;
     by["by"] = json!(true);
+    // At another angle the jaws would close on two edges of the block, and the answer said "closed".
+    for deg in [37.0, 0.5] {
+        let mut skew = by.clone();
+        skew["deg"] = json!([0.0, 0.0, deg]);
+        let why = c.refused("turn_part", skew);
+        assert!(why.contains(&vise) && why.contains("no flat face: turn the part by 90 degrees, or without the vise"), "{why}");
+    }
     let turned = c.ok("turn_part", by);
     assert_eq!((&turned["closed"][0]["fixture"], &turned["closed"][0]["opening"], &turned["not_moved"]), (&json!(vise), &json!([40.0, 120.0]), &json!([])), "{turned}");
     let now = c.ok("set_vise", json!({ "name": vise, "from_stock": true }));

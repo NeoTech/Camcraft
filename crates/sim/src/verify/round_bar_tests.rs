@@ -166,6 +166,13 @@ fn the_rims_reach_the_true_top_in_each_frame() {
         let bar = RoundBar::of(&facets).expect("a bar");
         let high = bar.rims().iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
         assert!((bar.top() - high).abs() < 5e-4 && high <= bar.top() + 1e-9, "{high} of {}", bar.top());
+        // #9412: the box of the bar is the box of its rims, on each side.
+        let Aabb { min: lo, max: hi } = bar.bounds();
+        for (at, side) in [(|p: Point3| p.x) as fn(Point3) -> f64, |p| p.y, |p| p.z].into_iter().zip(["x", "y", "z"]) {
+            let (low, high) = bar.rims().into_iter().map(at).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(v), h.max(v)));
+            assert!((at(lo) - low).abs() < 5e-4 && at(lo) <= low + 1e-9, "{side}: {} of {low}", at(lo));
+            assert!((at(hi) - high).abs() < 5e-4 && at(hi) >= high - 1e-9, "{side}: {} of {high}", at(hi));
+        }
         // A quarter turn about X, then a shift.
         let to = |p: Point3| Point3::new(p.x + 1.0, 2.0 - p.z, p.y + 3.0);
         let turned: Vec<Triangle> = facets.iter().map(|t| Triangle::new(to(t.a), to(t.b), to(t.c))).collect();

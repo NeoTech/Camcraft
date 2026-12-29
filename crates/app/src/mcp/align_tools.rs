@@ -165,7 +165,7 @@ fn s_turn_part() -> Value {
         "deg": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "Degrees about X, then Y, then Z." },
         "by": { "type": "boolean", "default": false, "description": "Turn by the angles from where the parts sit now, not to them from as modelled." },
         "pivot": { "type": "string", "enum": ["wcs_origin", "part_centre"], "default": "wcs_origin" },
-        "in_vise": { "type": "boolean", "default": false, "description": "With by: each built-in vise that holds the stock closes on the turned stock, with its parallels, in the same undo step (the setup page's Part turned row); closed gives each value as [before, after]. Refused by name when a vise cannot hold it, or when its opening is not the width of the stock now. The turned setup is checked first: no two fixtures in one space, and the seat check finds nothing against a vise that moved. moved names each fixture that moved; the others are in not_moved." }
+        "in_vise": { "type": "boolean", "default": false, "description": "With by: each built-in vise that holds the stock closes on the turned stock, with its parallels, in the same undo step (the setup page's Part turned row); closed gives each value as [before, after]. Refused by name when a vise cannot hold it, when its opening is not the width of the stock now, or when a jaw would meet an edge of the turned stock and no flat face (a block turns by quarters, a round stock by any angle). The turned setup is checked first: no two fixtures in one space, and the seat check finds nothing against a vise that moved. moved names each fixture that moved; the others are in not_moved." }
     }), &["deg"])
 }
 

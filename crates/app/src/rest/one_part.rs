@@ -19,7 +19,7 @@ use super::copies::{MOST_MOVES, Placing, V, all_places, moved, places};
 use super::declared_past::{CLOSE_TOL, turned_facets};
 use super::stock_state::load_moves;
 use crate::pick::winding::closed_bodies;
-use crate::stock_sim::CarryTurn;
+use crate::stock_sim::{CarryTurn, TiltRead};
 use crate::stock_sim::carry_overlap::Solid;
 
 pub(crate) enum OnePart {
@@ -43,7 +43,8 @@ impl OnePart {
         }
         let chain = &Chain { segments: laid };
         let min_r = chain.ops().map(|a| a.radius).fold(f64::INFINITY, f64::min);
-        let body = Some(min_r).filter(|r| r.is_finite()).and_then(|r| carried_body(world, chain, r, false).ok());
+        // The exact read (#9351): a wider body could meet itself where the part does not.
+        let body = Some(min_r).filter(|r| r.is_finite()).and_then(|r| carried_body(world, chain, r, false, TiltRead::Exact).ok());
         let tipped = chain.segments.iter().filter_map(|s| s.turn.as_ref()).any(CarryTurn::tips);
         let body = body.filter(|b| !tipped || !b.is_hull());
         let uncut = turned_facets(world, chain, crate::setup::effective(world, chain.origin()).as_deref());

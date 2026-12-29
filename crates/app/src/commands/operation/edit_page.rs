@@ -27,6 +27,11 @@ pub struct PageEdit {
     pub coolant: Option<CoolantMode>,
     /// `Some(None)` takes the operation's own speed away.
     pub spindle_rpm: Option<Option<f64>>,
+    /// Places of the page that did not lie on the part any more. The stored ones
+    /// are back, and the operation waits for a look at them.
+    pub lost: crate::commands::turn_places::Lost,
+    /// The source on which the places in `params` were made.
+    pub made_on: Option<SrcRef>,
 }
 
 impl PageEdit {
@@ -79,7 +84,7 @@ impl EditOperationPage {
         };
         let first = Self::run(world, name, edit, &[Part::Links, Part::Cut, Part::Rest]);
         put_back();
-        let next = match first {
+        let mut next = match first {
             // A new tool can need the new numbers first (a narrower slot, then
             // its cutter), and they land once more over the tool's own feeds.
             Err(why) if edit.links() && edit.cut() => {
@@ -89,8 +94,15 @@ impl EditOperationPage {
             }
             other => other?,
         };
-        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
+        let lost = edit.lost.and(crate::commands::turn_places::landed(world, edit.made_on.as_ref(), &prev, &mut next));
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next, lost);
         Ok(Self { name: name.to_owned(), prev, next, review })
+    }
+
+    /// The review note that this edit adds: the post waits.
+    #[must_use]
+    pub fn asks(&self) -> Option<&str> {
+        self.review.asks()
     }
 
     fn run(world: &World, name: &str, edit: &PageEdit, order: &[Part]) -> Result<Operation, CommandError> {

@@ -58,6 +58,7 @@ pub fn outline_is_exact(facets: &[Triangle]) -> bool {
 pub struct SlicedStock<'a> {
     facets: &'a [Triangle],
     lo: Point2,
+    hi: Point2,
     /// The sides of one bin.
     side: (f64, f64),
     n: usize,
@@ -76,7 +77,15 @@ impl<'a> SlicedStock<'a> {
         let ((x0, x1), (y0, y1)) = (ends(corners().map(|p| p.x)), ends(corners().map(|p| p.y)));
         let n = ((facets.len() as f64).sqrt().ceil() as usize).clamp(1, MOST_BINS);
         let side = |lo: f64, hi: f64| ((hi - lo) / n as f64).max(PAST);
-        let mut s = Self { facets, lo: Point2::new(x0, y0), side: (side(x0, x1), side(y0, y1)), n, bins: vec![Vec::new(); n * n], unread };
+        let mut s = Self {
+            facets,
+            lo: Point2::new(x0, y0),
+            hi: Point2::new(x1, y1),
+            side: (side(x0, x1), side(y0, y1)),
+            n,
+            bins: vec![Vec::new(); n * n],
+            unread,
+        };
         if unread {
             return Some(s);
         }
@@ -117,6 +126,12 @@ fn ends(v: impl Iterator<Item = f64>) -> (f64, f64) {
     v.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
 }
 
+#[path = "sliced_stock_capsule.rs"]
+mod capsule;
+
 #[cfg(test)]
 #[path = "sliced_stock_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "sliced_stock_capsule_tests.rs"]
+mod capsule_tests;

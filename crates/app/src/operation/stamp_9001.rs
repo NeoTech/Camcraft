@@ -86,6 +86,8 @@ fn write_copies(world: &World, op_name: &str, setup: Option<&str>, places: &[[f6
         h.write(b"each-rapid-at-each-copy-9281");
         // Stock that is thinner than a column, and a part with a hollow, are read since then.
         h.write(b"thin-stock-at-a-copy-9331");
+        // The shank and the holder on a feed are read since then.
+        h.write(b"each-feed-at-each-copy-9342");
         places.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
         crate::rest::write_ahead(world, op_name, setup, h);
     }
@@ -100,6 +102,7 @@ fn write_shown(world: &World, op_name: &str, setup: Option<&str>, (params, other
     }
     h.write(b"blocks-of-other-folders-9280");
     h.write(b"thin-stock-at-a-copy-9331"); // Thin stock of such a block is read too.
+    h.write(b"feeds-beside-blocks-of-other-folders-9342"); // The shank and the holder on a feed beside such a block too.
     others.iter().flatten().flatten().for_each(|v| h.write_u64(v.to_bits()));
     if !copies {
         crate::rest::write_ahead(world, op_name, setup, h);
