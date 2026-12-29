@@ -26,6 +26,14 @@ use crate::geometry::Point3;
 /// (mm): far over the rounding of a coordinate, far under any tolerance.
 const CHORD_IN: f64 = 1e-9;
 
+/// Safe-side margin at a helical flat piece's end floor and flank top (mm).
+/// A level ray within `RAY_EPS` (`1e-4 mm`) of an end disc cannot clear an
+/// interval before `RAY_EPS`, so bisection spends `RAY_BUDGET` on one chord
+/// (including setup-translation rounding `(z + t) - t > z`). Keeping rays
+/// within `5e-4 mm` (`0.5 um`) of either end whole leaves at most that hair
+/// of stock (safe side) and keeps deeper rays well inside `RAY_BUDGET`.
+const HELICAL_END_MARGIN: f64 = 5e-4;
+
 /// A level flat end mill's arc section: the arc swept by the tool disc
 /// of radius `r`, from `floor` up to `top`.
 pub(super) struct LevelFlatArc {
@@ -48,24 +56,32 @@ impl Cut {
         Some(section.chord(p, direction).into_iter().fold(vec![span], minus))
     }
 
-    /// A helical flat arc piece read side-on along a level ray: outside the
-    /// outer level section `span` is kept whole, inside the inner one it is
-    /// removed whole, and only what lies in the transition band is returned
-    /// as `pending` for bisection. `None` for any other cut.
+    /// A helical flat arc piece read side-on along a level ray: inside the
+    /// inner level section `span` is cut whole, outside the outer one (or
+    /// within [`HELICAL_END_MARGIN`] of its ends, safe side) it is kept whole,
+    /// and only what lies in the remaining transition band is returned as
+    /// `pending` for bisection. `None` for any other cut or non-finite ray Z.
     pub(super) fn helical_flat_bracket(&self, span: Span, p: Point3, direction: [f64; 3]) -> Option<(Vec<Span>, Vec<Span>)> {
+        if !p.z.is_finite() {
+            return None;
+        }
         let Shape::Sweep(s) = &self.shape else { return None };
         let Sweep::Arc(piece) = s.as_ref() else { return None };
         let (outer, inner) = LevelFlatArc::helical_bounds(piece)?;
+        if inner.between(p.z) {
+            let kept = inner.chord(p, direction).into_iter().fold(vec![span], minus);
+            return Some((kept, Vec::new()));
+        }
+        if p.z <= outer.floor + HELICAL_END_MARGIN || p.z >= outer.top - HELICAL_END_MARGIN {
+            return Some((vec![span], Vec::new()));
+        }
         let may = outer.chord(p, direction);
         let kept = may.iter().copied().fold(vec![span], minus);
-        let pending = if inner.between(p.z) {
-            Vec::new()
-        } else {
-            may.into_iter()
-                .map(|c| (c.0.max(span.0), c.1.min(span.1)))
-                .filter(|c| c.0 < c.1)
-                .collect()
-        };
+        let pending = may
+            .into_iter()
+            .map(|c| (c.0.max(span.0), c.1.min(span.1)))
+            .filter(|c| c.0 < c.1)
+            .collect();
         Some((kept, pending))
     }
 }

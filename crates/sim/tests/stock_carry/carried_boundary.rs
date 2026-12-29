@@ -350,7 +350,7 @@ fn a_faced_off_rim_read_side_on_is_empty_whatever_the_row_rounds_to() {
         let got = body.classify_region((-49.5, -49.4), (-16.0, -15.0), (y - 6.0, y + 12.0), 0.01, 0.01, &mut budget);
         assert_eq!(got, RegionStock::Empty, "row {n} at Y {y}");
         let beside = body.classify_region((-49.5, -49.4), (-16.0, -15.0), (y + 12.4, y + 12.45), 0.01, 0.01, &mut budget);
-        assert!(y + 12.45 > 40.0 || beside != RegionStock::Empty, "beside row {n} at Y {y}");
+        assert_ne!(beside, RegionStock::Empty, "beside row {n} at Y {y}");
     }
 }
 

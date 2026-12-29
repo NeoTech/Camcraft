@@ -68,6 +68,28 @@ struct ResolveState {
     thin: bool,
 }
 
+impl ResolveState {
+    fn child(inside: bool, split_x: bool, halved: bool) -> Self {
+        Self { inside, prefer_x: !split_x, thin: halved }
+    }
+}
+
+/// Guided boundary split plane along one axis. Steel that only touches a
+/// region edge is split off when `thin` is true (once between two halvings),
+/// so the flat contact is read at once rather than in leaf squares.
+fn boundary_split_plane(span: (f64, f64), hit: (f64, f64), thin: bool) -> Option<f64> {
+    const GUARD: f64 = 1e-4;
+    const STEP: f64 = 1e-6;
+    let wide = |w: f64| w > if thin { STEP * 0.5 } else { GUARD };
+    if hit.0 - span.0 > GUARD && wide(span.1 - hit.0) {
+        Some(hit.0 - STEP)
+    } else if span.1 - hit.1 > GUARD && wide(hit.1 - span.0) {
+        Some(hit.1 + STEP)
+    } else {
+        None
+    }
+}
+
 struct MeshQuery<'a> {
     body: &'a Body,
     mesh: &'a FixtureMesh,
@@ -183,23 +205,9 @@ impl<'a> MeshQuery<'a> {
                             if d <= self.tol || worst.is_some_and(|w| d <= w) {
                                 return;
                             }
-                            let plane = |span: (f64, f64), hit: (f64, f64)| -> Option<f64> {
-                                const GUARD: f64 = 1e-4;
-                                const STEP: f64 = 1e-6;
-                                // Steel that only touches the region's edge is split
-                                // off too: the thin side is then read along the whole
-                                // contact at once, not in squares of the leaf's size.
-                                // Once only: the rest is halved before the next one.
-                                let wide = |w: f64| w > if state.thin { STEP * 0.5 } else { GUARD };
-                                if hit.0 - span.0 > GUARD && wide(span.1 - hit.0) {
-                                    Some(hit.0 - STEP)
-                                } else if span.1 - hit.1 > GUARD && wide(hit.1 - span.0) {
-                                    Some(hit.1 + STEP)
-                                } else {
-                                    None
-                                }
-                            };
-                            let split = plane(x, hx).map(|m| (true, m)).or_else(|| plane(y, hy).map(|m| (false, m)));
+                            let split = boundary_split_plane(x, hx, state.thin)
+                                .map(|m| (true, m))
+                                .or_else(|| boundary_split_plane(y, hy, state.thin).map(|m| (false, m)));
                             (false, split)
                         }
                         BoxSteel::WhollyInside(d) => {
@@ -237,7 +245,7 @@ impl<'a> MeshQuery<'a> {
                         (sx, m)
                     }
                 };
-                let child = ResolveState { inside: inside_next, prefer_x: !split_x, thin: halved };
+                let child = ResolveState::child(inside_next, split_x, halved);
                 if split_x {
                     self.resolve([(x.0, mid), y, z], child, budget, worst, work);
                     if !worst.is_some_and(|w| w >= max_reach - 1e-12) {
@@ -312,4 +320,25 @@ fn spent_reach(body: &Body, b: &FixtureBox, found: Option<f64>) -> Option<f64> {
         .filter(|r| r.is_finite() && *r > 0.0)
         .unwrap_or(f64::MIN_POSITIVE);
     Some(found.map_or(reach, |f| f.max(reach)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ResolveState, boundary_split_plane};
+
+    #[test]
+    fn a_thin_split_runs_once_until_the_region_is_halved() {
+        let span = (-46.000_005, 49.99);
+        let touch = (-46.000_005, -46.0);
+        let mid = boundary_split_plane(span, touch, true).expect("first thin split fires");
+        assert!((mid - (-46.0 + 1e-6)).abs() < 1e-12);
+        // After a guided split (`halved = false`), another thin edge waits for a halving.
+        let after_guided = ResolveState::child(false, true, false);
+        assert_eq!(boundary_split_plane(span, touch, after_guided.thin), None);
+        // An interior boundary (> GUARD on both sides) still splits before halving.
+        assert!(boundary_split_plane(span, (-46.000_005, -45.0), after_guided.thin).is_some());
+        // Once halved (`halved = true`), a thin split is permitted again.
+        let after_halve = ResolveState::child(false, true, true);
+        assert!(boundary_split_plane(span, touch, after_halve.thin).is_some());
+    }
 }

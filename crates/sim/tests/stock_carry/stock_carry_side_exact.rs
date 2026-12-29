@@ -358,12 +358,17 @@ fn a_helix_read_side_on_is_the_union_of_its_poses() {
     stock.simulate(&[SimOp { moves: &helix, radius: r, ball: false, cone: None, corner: None }]).expect("helix");
     let tilted = stock.clone().carry_through(&CarryTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.866_025_403_784_438_6, -0.5], [0.0, 0.5, 0.866_025_403_784_438_6]], [0.0; 3]).expect("tilt")).expect("tilted carry").into_body().expect("tilted body");
     assert!(top(&tilted, 0.0, -4.0) < 8.0, "slanted ray sees the helix cut: {}", top(&tilted, 0.0, -4.0));
+    let shifted = stock.clone().carry_through(&CarryTurn::from_matrix(X_P90, [0.0, 1.37, 0.0]).expect("shift")).expect("shifted carry").into_body().expect("shifted body");
     let body = turn(stock, X_P90).into_body().expect("body");
-    // Ray along the final disc's floor plane: without level bounds, bisection spends RAY_BUDGET.
+    // Rays at and within 1e-4 mm above the end floor (and after a setup translation) stay within RAY_BUDGET.
     let floor_z = z_top - 1.5 * drop;
-    let floor_ray = body.continuous_spans_at(-rad, -floor_z).expect("floor-plane ray stays within RAY_BUDGET");
-    assert_eq!(floor_ray.len(), 1, "floor-plane tie keeps the block intact: {floor_ray:?}");
-    assert!((floor_ray[0].0 + 10.0).abs() < 2e-3 && (floor_ray[0].1 - 10.0).abs() < 2e-3, "{floor_ray:?}");
+    for dz in [0.0, 1e-12, 1e-4] {
+        let r_span = body.continuous_spans_at(-rad, -(floor_z + dz)).expect("near-floor ray stays within RAY_BUDGET");
+        assert_eq!(r_span.len(), 1, "near-floor tie at +{dz} keeps the block intact: {r_span:?}");
+        assert!((r_span[0].0 + 10.0).abs() < 2e-3 && (r_span[0].1 - 10.0).abs() < 2e-3, "{r_span:?}");
+    }
+    let sh = shifted.continuous_spans_at(-rad, -floor_z + 1.37).expect("translated floor ray stays within RAY_BUDGET");
+    assert_eq!(sh.len(), 1, "translated floor ray keeps the block intact: {sh:?}");
     let poses: Vec<Point3> = (0..=6 * N).map(|i| at(q * i as f64 / N as f64)).collect();
     let mut crossed = 0;
     for i in 0..23 {
