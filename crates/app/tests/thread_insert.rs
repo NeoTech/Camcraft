@@ -177,7 +177,8 @@ fn flipped_through(insert: Option<ThreadInsert>) -> (flecs_ecs::prelude::World, 
     let long = Tool { material_group: "steel".into(), ..camcraft_app::thread_mill::thread_mill(2.4, 0.5, 0.0, 25.0) };
     let (world, mut h) = bare_world_of(disc_through(NOMINAL), &[(MILL, long)]);
     h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
-    h.execute(&world, camcraft_app::commands::AddTool::new(&world, DRILL, tap_drill(3.15)).expect("drill"));
+    let deep_drill = Tool { flute_len: 30.0, ..tap_drill(3.15) };
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, DRILL, deep_drill).expect("drill"));
     let mut through = drill(3.15 * 0.5, BOTTOM);
     if let OpParams::Drill { holes, break_through, .. } = &mut through {
         holes[0].through = true;
@@ -224,7 +225,8 @@ fn a_through_insert_bore_with_stock_below_the_part_needs_the_tap_drills_reach() 
     let deep_stock = Location { pos: Point3::new(0.0, 0.0, -3.0), ..Location::default() };
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP + 3.0 }, deep_stock).expect("deep stock"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
-    h.execute(&world, camcraft_app::commands::AddTool::new(&world, DRILL, tap_drill(3.15)).expect("drill"));
+    let deep_drill = Tool { flute_len: 30.0, ..tap_drill(3.15) };
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, DRILL, deep_drill).expect("drill"));
     let mut through = drill(3.15 * 0.5, BOTTOM);
     if let OpParams::Drill { holes, break_through, .. } = &mut through {
         holes[0].through = true;
@@ -261,7 +263,8 @@ fn a_fork_with_a_lower_ear_keeps_the_threads_floor_in_one_setup_and_after_a_flip
     let long = Tool { material_group: "steel".into(), ..camcraft_app::thread_mill::thread_mill(2.4, 0.5, 0.0, 25.0) };
     let (world, mut h) = bare_world_of(fork_mesh(NOMINAL), &[(MILL, long)]);
     h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
-    h.execute(&world, camcraft_app::commands::AddTool::new(&world, DRILL, tap_drill(3.15)).expect("drill"));
+    let deep_drill = Tool { flute_len: 30.0, ..tap_drill(3.15) };
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, DRILL, deep_drill).expect("drill"));
     h.execute(&world, camcraft_app::commands::AddTool::new(&world, "WIDE-DRILL", tap_drill(3.4)).expect("wide drill"));
     let mut through = drill(3.15 * 0.5, BOTTOM);
     if let OpParams::Drill { holes, break_through, .. } = &mut through {

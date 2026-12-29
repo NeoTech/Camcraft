@@ -28,7 +28,7 @@ const Z_EPS: f64 = 1e-3;
 const R_TOL: f64 = 0.01;
 
 /// Build the planned `(InsertBore, Option<exit_z>)` entries for one operation (#9908).
-pub(super) fn planned_inserts(
+pub(crate) fn planned_inserts(
     tool: &crate::tools::Tool,
     params: &crate::operation::OpParams,
 ) -> Vec<(InsertBore, Option<f64>)> {
@@ -43,7 +43,7 @@ pub(super) fn planned_inserts(
 /// `(b.nominal, b.major]`, provided the model has no material in that ring
 /// between the thread's exit face and the deeper floor (#9908). Blind bores
 /// (`exit_z == None`) keep their thread floor.
-pub(super) fn reach_through_bores(world: &World, planned: &mut [Planned], drill_radius: &[Option<f64>]) {
+pub(crate) fn reach_through_bores(world: &World, planned: &mut [Planned], drill_radius: &[Option<f64>]) {
     let mut facets_by_setup: HashMap<Option<String>, Vec<Triangle>> = HashMap::new();
     for i in 0..planned.len() {
         if !planned[i].insert_bores.iter().any(|(_, exit_z)| exit_z.is_some()) {
@@ -98,7 +98,7 @@ pub(super) fn reach_through_bores(world: &World, planned: &mut [Planned], drill_
 /// Checks both triangle overlap with the annular cylinder and vertical ray
 /// parity at `z_mid` (catching solids spanning across `[deepest, exit_z]` with
 /// no horizontal cap inside the interval).
-pub(super) fn ring_clear_below(facets: &[Triangle], b: &InsertBore, exit_z: f64, deepest: f64) -> bool {
+fn ring_clear_below(facets: &[Triangle], b: &InsertBore, exit_z: f64, deepest: f64) -> bool {
     if facets.is_empty() || !exit_z.is_finite() || !deepest.is_finite() || deepest >= exit_z {
         return false;
     }

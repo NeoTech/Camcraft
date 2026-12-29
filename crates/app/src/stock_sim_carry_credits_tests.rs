@@ -103,8 +103,8 @@ fn reach_through_bores_enforces_radius_axis_setup_blind_and_model_clearance() {
     // Upper ear z 12..20, gap z 5..12, lower ear z 0..5 (fork).
     let world = new_world();
     let mut h = History::default();
-    let mut fork = cube(Point3::new(-10.0, -10.0, 12.0), Point3::new(10.0, 10.0, 20.0)).facets;
-    fork.extend(cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 5.0)).facets);
+    let mut fork = cube(Point3::new(-10.0, -10.0, 12.0), Point3::new(10.0, 10.0, 20.0)).facets.to_vec();
+    fork.extend_from_slice(&cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 5.0)).facets);
     h.execute(&world, ImportModel::from_mesh("fork", Mesh::from_facets(fork)));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
