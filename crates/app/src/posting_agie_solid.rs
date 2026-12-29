@@ -27,7 +27,7 @@ pub(super) fn opening(
     let (Some(walls), [job]) = (walls.pop(), jobs) else { return (None, None) };
     let AgieJob { side, start, stock_min, stock_max, .. } = *job;
     let bare = AgieJob { side, contour: Vec::new(), start, stock_min, stock_max };
-    match camcraft_post::agie::check_opening(&bare, &walls) {
+    match camcraft_post::agie::AgieWork::Opening(&bare, &walls).check() {
         Ok(()) => (Some((bare, AgieSketch::Die(walls))), None),
         Err(why) => (None, Some(format!("The arcs of the solid cannot be written as arcs: {why}"))),
     }

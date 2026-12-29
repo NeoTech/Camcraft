@@ -19,7 +19,7 @@ use std::sync::Arc;
 use super::*;
 
 #[path = "setup_probe_aim.rs"]
-mod setup_probe_aim;
+pub(super) mod setup_probe_aim;
 
 /// Everything one generation reads from the world, and nothing else.
 /// The world-touching precomputes ride as stored `Result`s, taken at
@@ -629,7 +629,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
     let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
     let mut params = super::waterjet_recipe::resolved(world, op, &tool, &hs)?;
-    let standing = setup_probe_aim::aim(world, op_name, setup, (carried.incoming.as_ref(), carried.distrust_prior), tool.diameter * 0.5, &mut params, &mut hs.clearance)?;
+    let standing = setup_probe_aim::aim(world, op_name, setup, (carried.incoming.as_ref(), carried.distrust_prior, carried.declared_taller), tool.diameter * 0.5, &mut params, &mut hs.clearance)?;
     // #8770: the box of what stands, as a carried body is judged (#319).
     if let (Some(top), Some((lo, hi))) = (standing, stock_aabb) {
         let hi = Point3::new(hi.x, hi.y, top);

@@ -236,6 +236,7 @@ fn stamp_full(
     // #5821: the 2D start-side air entry reads a model stock's whole silhouette.
     super::stamp_air_stock::write(world, setup, params, &mut h);
     super::stamp_8755::write(world, op_name, setup, params, &mut h); // #8755: the setup probe on the stock that its setup stands on
+    super::stamp_9091::write(world, op_name, setup, params, &mut h); // #9091: setup probe with declared stock beyond uncut carried stock
     super::stamp_8118::write(params, &mut h); // #8118: the finishing march's run ends; the traverse-law salts (#2965 to #3100, #6021), in their old order
     traverse::write(world, setup, params, &mut h);
     super::stamp_8367::write(params, &mut h); // #8367: the ridge under a vertical lead-in height

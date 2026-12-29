@@ -352,7 +352,7 @@ mod drill_prior; mod deep_start_note; // #4095: the note of a deepened start wit
 mod carried_stock;
 pub(crate) mod standing_path; // #9175: a path in the stock beside the own block
 mod standing_way; pub mod empty_block; // #9357: the note about a block that no law reads
-pub(crate) use carried_stock::READ_AS_OUTER_BOX;
+pub(crate) use carried_stock::{READ_AS_OUTER_BOX, distrusts_carried_prior};
 pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, DECLARED_GAPS_NOTED, DECLARED_OVER_NOTED, carried_problems};
 pub(crate) use drill_prior::reads_prior;
 // #9475 blocker: the post gate's ahead walk asks this per operation.
