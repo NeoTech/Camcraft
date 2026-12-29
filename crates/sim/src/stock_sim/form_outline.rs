@@ -102,6 +102,16 @@ impl FormPiece {
         };
         z.clamp(self.z0, self.z1)
     }
+
+    /// Slope of a cone's side; `None` for a flat face and for an arc.
+    pub(super) fn slope(&self) -> Option<f64> {
+        if let Shape::Line { cot } = self.shape { Some(cot) } else { None }
+    }
+
+    /// True for a flat face, whose lowest steel is one height.
+    pub(super) fn is_face(&self) -> bool {
+        self.shape == Shape::Face
+    }
 }
 
 /// Add `p` unless an earlier piece already covers it (a straight side
@@ -119,7 +129,7 @@ pub struct FormOutline {
     exact: Vec<FormPiece>,
     outer: Vec<FormPiece>,
     inner: Vec<FormPiece>,
-    /// Slope of the widest cone from the tip that stays inside the bit.
+    /// Slope of the widest cone from the tip inside the inner bound.
     cot: f64,
     pilot: bool,
     feature: f64,
@@ -175,17 +185,22 @@ impl FormOutline {
             Ok(out)
         };
         let (outer, inner) = (split(Bound::Outer)?, split(Bound::Inner)?);
-        // The cone inside: as steep as the steepest line from the tip to
-        // a corner of the inner outline. A convex arc's steepest line is
-        // at one of its ends, as a frustum's is.
-        let mut cot = MIN_COT;
-        for (z, r) in pts.iter().map(|p| (p.z, p.r)).chain(inner.iter().flat_map(|p| [(p.z0, p.r0), (p.z1, p.r1)])) {
-            if z > EPS && r <= EPS {
-                return Err("the form outline climbs along the tool axis with no radius".into());
+        // The cone inside: as steep as the steepest line from the tip to the
+        // lowest steel of the inner outline. On a line and on a convex arc
+        // that line is steepest at an end of the radii that the piece adds.
+        // The top of a straight side is not lowest steel: a wall adds none.
+        let (mut cot, mut within) = (MIN_COT, 0.0_f64);
+        for p in &inner {
+            for d in [within, p.r1] {
+                let z = p.lift(d);
+                if z > EPS && d <= EPS {
+                    return Err("the form outline climbs along the tool axis with no radius".into());
+                }
+                if z > EPS {
+                    cot = cot.max(z / d);
+                }
             }
-            if z > EPS {
-                cot = cot.max(z / r);
-            }
+            within = within.max(p.r1);
         }
         if !cot.is_finite() {
             return Err("the form outline is not finite".into());
@@ -209,8 +224,10 @@ impl FormOutline {
     }
 
     /// Slope (cot of the half angle) of the widest cone from the tip that
-    /// stays inside the bit: what a reader with no outline cuts, so it
-    /// never counts standing stock as gone.
+    /// stays inside the inner bound, so inside the bit. A reader that
+    /// credits or carries stock and knows no outline cuts it: it never
+    /// counts standing stock as gone. A reader that judges a gouge must
+    /// not: the bit cuts more than the cone.
     #[must_use]
     pub fn inside_cone(&self) -> f64 {
         self.cot
@@ -238,6 +255,11 @@ pub(super) struct FormCut {
 }
 
 impl FormCut {
+    /// The cut that a gouge verdict reads: the outer bound.
+    pub(super) fn verdict(outline: &Arc<FormOutline>) -> Self {
+        Self { outline: Arc::clone(outline), bound: Bound::Outer }
+    }
+
     /// The exact pieces: a level move's.
     pub(super) fn exact(&self) -> &[FormPiece] {
         &self.outline.exact

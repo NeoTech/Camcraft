@@ -1,5 +1,5 @@
 //! When the program gate judges the wall cells again on a finer lattice
-//! (#2846, `camcraft_sim::stock_sim::refine_walls`).
+//! (#2846, `camcraft_sim::stock_sim::refine_wall_cuts`).
 //!
 //! Provenance: our own design (docs/decisions/2846-sim-wall-overcut.md),
 //! from the chord sagitta `r * (1 - cos(theta / 2))` of elementary
@@ -23,7 +23,7 @@
 //! - **Only the one-frame grid.** The plain column grid holds the moves
 //!   in their own frame; a carried body or a block left behind does not.
 
-use super::{refine_walls, Deviation, Dexel, Planned, SimOp};
+use super::{refine_wall_cuts, Deviation, Dexel, Planned, SimOp, WallCut};
 use crate::geometry::Triangle;
 use crate::model;
 use flecs_ecs::prelude::World;
@@ -47,15 +47,24 @@ pub(super) fn refine(
     if facets.is_empty() || !facets_are_the_surface(world) || planned.iter().any(declares_credit) {
         return None;
     }
+    // `refine_wall_cuts` refuses its budget before it touches the verdict.
+    refine_wall_cuts(dev, dex, facets, &cuts(planned)).err().map(|e| e.to_string())
+}
+
+/// What the refinement cuts again.
+fn cuts(planned: &[Planned]) -> Vec<WallCut<'_>> {
     // An electrode's burn and a drill's cycle are cut by their own atoms;
     // left out, they can only hide a cut from the patch, never invent one.
-    let ops: Vec<SimOp> = planned
+    // A form mill is cut by its outline (#3371): the cone in its `op` is
+    // inside the bit, and a verdict that cut the cone would miss an overcut.
+    planned
         .iter()
         .filter(|p| p.electrode.is_none() && !p.drill)
-        .map(|p| SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner })
-        .collect();
-    // `refine_walls` refuses its budget before it touches the verdict.
-    refine_walls(dev, dex, facets, &ops).err().map(|e| e.to_string())
+        .map(|p| WallCut {
+            op: SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner },
+            form: p.form.as_ref().map(|f| &f.outline),
+        })
+        .collect()
 }
 
 /// Each part (not a fixture) is a full-fidelity B-rep import.
@@ -70,4 +79,21 @@ fn facets_are_the_surface(world: &World) -> bool {
 /// An operation whose cut the verdict credits on the coarse columns.
 fn declares_credit(p: &Planned) -> bool {
     !p.breaks.is_empty() || p.mark.is_some() || !p.corner_reliefs.is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::setup_stock::StockSource;
+
+    /// #3371: the verdict cuts a form mill by its outline beside a wall, not by
+    /// the cone inside it (`gouge_laws::wall_refine` has the gouge that it finds).
+    #[test]
+    fn a_form_mill_goes_to_the_refinement_with_its_outline() {
+        let (world, e) = crate::stock_sim::form::tests::job(StockSource::Own, 0.0);
+        let planned = crate::stock_sim::plan_ops(&world, &[("Drill1".to_owned(), e)]).expect("a plan");
+        let cuts = super::cuts(&planned);
+        let want = &planned[0].form.as_ref().expect("the outline").outline;
+        assert_eq!(cuts.len(), 1);
+        assert!(cuts[0].form.is_some_and(|f| std::sync::Arc::ptr_eq(f, want)));
+    }
 }

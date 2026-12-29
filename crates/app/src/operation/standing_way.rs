@@ -339,3 +339,21 @@ pub(super) fn walk(world: &World, before: &[(String, Entity)], setup: Option<&st
     }
     way.held?.into_tops().map(Some)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::setup_stock::StockSource;
+
+    /// #3371: the inner bound refuses a pilot by name; the outer bound cuts it.
+    #[test]
+    fn the_way_reads_the_inner_bound_of_a_form_mill() {
+        let read = |pilot_len: f64| {
+            let (world, e) = crate::stock_sim::form::tests::job(StockSource::Own, pilot_len);
+            walk(&world, &[("Drill1".to_owned(), e)], Some("Setup2"), 0).map(|d| d.is_some())
+        };
+        assert_eq!(read(0.0), Ok(true));
+        let why = read(1.0).expect_err("cut with the outer bound");
+        assert!(why.contains(crate::stock_sim::FORM_PILOT_REFUSAL), "{why}");
+    }
+}

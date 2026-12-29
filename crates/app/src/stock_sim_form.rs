@@ -5,8 +5,10 @@
 //! - The gouge verdict reads the OUTER bound: it hides no cut.
 //! - Stock that a later setup takes over reads the INNER bound
 //!   ([`left_standing`]): it counts no standing stock as gone.
-//! - A reader that knows no outline reads the plan's own atom, the cone
-//!   inside the bit: less removal, the safe side for it.
+//! - A reader that credits or carries stock and knows no outline reads the
+//!   plan's own atom, the cone inside the bit: less removal, the safe side
+//!   for it. It is the wrong side for a gouge: each reader that judges one
+//!   cuts the outline (the wall refinement too, `stock_sim_refine`).
 //!
 //! Provenance: our own design over `camcraft_sim::stock_sim::FormOutline`
 //! (`docs/decisions/3371-column-form-mill.md`).
@@ -39,6 +41,15 @@ pub(crate) fn left_standing(planned: &mut [Planned]) {
     planned.iter_mut().filter_map(|p| p.form.as_mut()).for_each(|f| f.bound = Bound::Inner);
 }
 
+/// The program's plan as a later setup takes it over: without what a pattern
+/// folder cuts at its other copies only (#9101), and in the inner bound.
+pub(super) fn left_of(world: &flecs_ecs::prelude::World, mut planned: Vec<Planned>) -> Vec<Planned> {
+    let off = crate::pattern_folder::off_their_place(world, None);
+    planned.retain(|p| !off.contains(&p.name));
+    left_standing(&mut planned);
+    planned
+}
+
 impl Planned {
     /// The radius the cell of a column grid must resolve (`auto_cell`):
     /// the tool's, or the smallest that a form mill's outline shows.
@@ -46,3 +57,7 @@ impl Planned {
         self.form.as_ref().map_or(self.radius, |f| f.outline.feature())
     }
 }
+
+#[cfg(test)]
+#[path = "stock_sim_form_tests.rs"]
+pub(crate) mod tests;

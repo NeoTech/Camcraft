@@ -242,7 +242,7 @@ pub use overcut::{overcut, Overcut};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
 pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
 pub use edge_break::credit_breaks;
-pub use wall_refine::{refine_walls, WALL_REFINE_REFUSAL};
+pub use wall_refine::{refine_wall_cuts, refine_walls, WallCut, WALL_REFINE_REFUSAL};
 pub use corner_relief::credit_corner_reliefs;
 pub use true_bore::{credit_through_bores, ThroughBore, BORE_FIT_LIMIT, BORE_SAGITTA_LIMIT};
 pub use insert_bore::{credit_insert_bores, InsertBore};

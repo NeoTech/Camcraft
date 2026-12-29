@@ -39,6 +39,8 @@
 //! - **Resolution.** The sub-cell is `2 * tol` (at most `MAX_SUB` sub-cells
 //!   for each cell edge), so a cut more than `3 * tol` past a wall always
 //!   holds a sub-column centre beyond the slack.
+//! - **A form mill is cut by its outline** (#3371), in the outer bound:
+//!   the cone inside the bit removes less, so it would hide an overcut.
 //! - **Budget.** The (wall cell, move) pairs and the sub-cells they cut
 //!   are counted. Past `PAIR_BUDGET` or `WORK_BUDGET` the refinement is a
 //!   stated refusal (`WALL_REFINE_REFUSAL`), never a silent pass.
@@ -46,10 +48,12 @@
 use super::cut::{subtract_moves, SimOp};
 use super::deviate::{deviate, Deviation};
 use super::dexel::Dexel;
+use super::form_outline::{FormCut, FormOutline};
 use super::kernel::{part_surface, StockError};
 
 use crate::cl::{Move, MoveKind};
 use crate::geometry::{Point3, Triangle};
+use std::sync::Arc;
 
 /// Sub-cells along one edge of a cell, at most.
 pub const MAX_SUB: usize = 32;
@@ -70,6 +74,20 @@ pub const WALL_REFINE_REFUSAL: &str =
 /// dev.tol)`). `ops` are the cuts that made `dex`, in the same frame.
 /// Returns the count of columns that the refinement convicted.
 pub fn refine_walls(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], ops: &[SimOp]) -> Result<usize, StockError> {
+    let cuts: Vec<WallCut> = ops.iter().map(|op| WallCut { op: *op, form: None }).collect();
+    refine_wall_cuts(dev, dex, facets, &cuts)
+}
+
+/// One operation's cut, as the refinement repeats it: `form` is the outline
+/// of a form mill (#3371), which then cuts in place of `op`'s own atom.
+#[derive(Clone, Copy, Debug)]
+pub struct WallCut<'a> {
+    pub op: SimOp<'a>,
+    pub form: Option<&'a Arc<FormOutline>>,
+}
+
+/// [`refine_walls`] for a program that can hold a form mill.
+pub fn refine_wall_cuts(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], ops: &[WallCut]) -> Result<usize, StockError> {
     let n = dex.nx.saturating_mul(dex.ny);
     if dev.cells_x != dex.nx || dev.cells_y != dex.ny || dev.dev.len() != n {
         return Err(StockError::Invalid(format!(
@@ -108,6 +126,7 @@ pub fn refine_walls(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], ops: 
     let chord_tol = (fine * 0.25).max(1e-9);
     let a2 = dex.cell * dex.cell;
     let mut convicted = 0usize;
+    let forms: Vec<Option<FormCut>> = ops.iter().map(|c| c.form.map(FormCut::verdict)).collect();
     for (w, &k) in walls.iter().enumerate() {
         let Some(cuts) = moves.get(w).filter(|m| !m.is_empty()) else { continue };
         let (ix, iy) = (k % dex.nx, k / dex.nx);
@@ -115,10 +134,11 @@ pub fn refine_walls(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], ops: 
         let mut patch = Dexel::block(x0, y0, x0 + dex.cell, y0 + dex.cell, dex.stock_z, fine)?;
         patch.history = None; // a verdict patch, never carried
         for &(oi, mi) in cuts {
-            if let Some(op) = ops.get(oi)
-                && let Some(one) = op.moves.get(mi..=mi)
-            {
-                subtract_moves(&mut patch, op, one, chord_tol);
+            let Some(op) = ops.get(oi).map(|c| &c.op) else { continue };
+            let Some(one) = op.moves.get(mi..=mi) else { continue };
+            match forms.get(oi) {
+                Some(Some(form)) => one.iter().for_each(|m| patch.subtract_form(m, form, chord_tol)),
+                _ => subtract_moves(&mut patch, op, one, chord_tol),
             }
         }
         let local: Vec<Triangle> = near.get(w).into_iter().flatten().filter_map(|fi| facets.get(*fi).copied()).collect();
@@ -189,13 +209,13 @@ fn pair_moves(
     dex: &Dexel,
     slot: &[usize],
     walls: usize,
-    ops: &[SimOp],
+    ops: &[WallCut],
     per_pair: usize,
 ) -> Result<Vec<Vec<(usize, usize)>>, StockError> {
     let mut moves: Vec<Vec<(usize, usize)>> = vec![Vec::new(); walls];
     let mut seen: Vec<(usize, usize)> = vec![(usize::MAX, usize::MAX); walls];
     let (mut pairs, mut work) = (0usize, 0usize);
-    for (oi, op) in ops.iter().enumerate() {
+    for (oi, WallCut { op, .. }) in ops.iter().enumerate() {
         if !(op.radius.is_finite() && op.radius >= 0.0) {
             continue;
         }

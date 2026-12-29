@@ -23,10 +23,18 @@ issue stays open for the field engine.
   that it goes through, so a pilot in the part is a gouge. The inner bound
   refuses a bit with a pilot by name, and the rest grid gives it no credit.
   The check of a pilot against uncut stock stays with #3375.
-- *A reader with no outline gets the widest cone inside the bit.* The plan
-  puts that cone in `cone`. It removes less than the bit, so it never
-  counts standing stock as gone. The side rays of the carried history, the
-  wall refinement, the mark credits, the rim check and the rest grid read it.
+- *A reader that judges a gouge cuts the outline, in the outer bound.* The
+  wall refinement (#2846) does so too (`refine_wall_cuts`): the cone inside
+  the bit removes less, so it would hide an overcut beside a wall.
+- *A reader that credits or carries stock, and knows no outline, gets a cone
+  inside the bit.* It is the widest cone from the tip that stays inside the
+  inner bound. The plan puts it in `cone`. It removes less than the bit, so it
+  never counts standing stock as gone. The side rays of the carried history,
+  the mark credits, the rim check and the rest grid read it.
+- *A climbing chord needs no search on a cone.* The lowest steel of a cone
+  over a column has a closed form (`cone_low`). A split concave arc is some 40
+  cones, and one search for each made a climbing move slow. A helix still
+  searches.
 - *The rest digest* hashes the outline of a form mill, under a new byte
   that no other tool writes. The generation stamp did so already (#3369).
 - *The cell of the grid* resolves the smallest radius of the outline
