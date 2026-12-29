@@ -75,7 +75,18 @@ function trim(s) {
   return s === "-0" ? "0" : s;
 }
 function fu(v) { return trim(Number(inch ? v / 25.4 : v).toFixed(inch ? 4 : 3)); }
-function ff(v) { return inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3)); }  // #9426: the mm feed keeps three decimals, so a low feed posts as its own value
+var feedRefused = false;
+function ff(v) {  // #9426: the mm feed keeps three decimals; #9660: refuse below step
+  var s = inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  if (Number(s) === 0) {
+    if (!feedRefused) {
+      msg("tormach-plasma: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
+      feedRefused = true;
+    }
+    return "";
+  }
+  return s;
+}
 function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }
 function arcWord(k, v) { return k === "Z" ? "" : wo(k, v, k === "X" ? orgX : orgY); }  // #3442: a position word as written (no Z), for arcFate
 function block(words) {
@@ -452,7 +463,9 @@ function feedWord(p) {
     refuse("nofeed" + opName, who() + "a lit move states no feed while the op states one - refused");
     return "";
   }
-  var f = "F" + ff(p.FeedRate);
+  var fv = ff(p.FeedRate);
+  if (!fv) return "";
+  var f = "F" + fv;
   if (f === lastF) return "";
   lastF = f;
   return f;

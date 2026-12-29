@@ -95,10 +95,26 @@ function trim(s) {
   return s === "-0" ? "0" : s;
 }
 function fu(v) { return has(v) ? trim(Number(v).toFixed(3)) : "0"; }
-function ff(v) { return has(v) && v > 0 ? trim(Number(v).toFixed(3)) : "0"; }  // #9426: the mm feed keeps three decimals, the step fu() writes for coordinates
+var feedRefused = false;
+function ff(v) {  // #9426: the mm feed keeps three decimals; #9660: refuse below step
+  if (!(has(v) && v > 0)) return "0";
+  var s = trim(Number(v).toFixed(3));
+  if (Number(s) === 0) {
+    if (!feedRefused) {
+      msg("carvera: feed " + v + " mm/min is below the post's output step 0.001 mm/min - refused, never posted as F0");
+      feedRefused = true;
+    }
+    return "";
+  }
+  return s;
+}
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
-function fw(v) { return has(v) ? "F" + ff(v) : ""; }
+function fw(v) {
+  if (!has(v)) return "";
+  var f = ff(v);
+  return f ? "F" + f : "";
+}
 var seqNum = 0;
 var seqNextForce = false;
 function optBool(k, def) {

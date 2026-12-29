@@ -90,19 +90,30 @@ function fu(v) {  // a length, in the document's unit
   if (!has(v)) return "0";
   return trim(Number(len(v)).toFixed(4));
 }
+var feedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
   if (!has(v) || v <= 0) return "0";
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
   // own value instead of a whole mm/min that rounds it to F0.
-  return inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  var s = inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  // #9660: refuse a feed below the post's output step, never write F0.
+  if (Number(s) === 0) {
+    if (!feedRefused) {
+      msg("tinyg: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " after rounding - refused, never posted as F0");
+      feedRefused = true;
+    }
+    return "";
+  }
+  return s;
 }
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
 function fw(v) {
   if (v === null || v === undefined) return ""; // retain a stated modal feed
   var formatted = ff(v);
+  if (formatted === "") return "";
   if (!has(v) || !(v > 0) || !(Number(formatted) > 0)) {
-    msg("the cutting feed must remain positive after rounding in the machine unit");
+    msg("tinyg: feed " + v + " mm/min must remain positive after rounding in the machine unit (step " + (inch ? "0.01 in/min" : "0.001 mm/min") + ")");
     return "";
   }
   return "F" + formatted;

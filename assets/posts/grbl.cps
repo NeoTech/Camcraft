@@ -95,15 +95,29 @@ function fu(v) {  // a length, in the document's unit
   if (!has(v)) return "0";
   return trim(Number(len(v)).toFixed(inch ? 4 : 3));
 }
+var feedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
   if (!has(v) || v <= 0) return "0";
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
   // own value instead of a whole mm/min that rounds it to F0.
-  return inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  var s = inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  // #9660: refuse a feed below the post's output step, never write F0.
+  if (Number(s) === 0) {
+    if (!feedRefused) {
+      msg("grbl: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
+      feedRefused = true;
+    }
+    return "";
+  }
+  return s;
 }
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
-function fw(v) { return has(v) ? "F" + ff(v) : ""; }
+function fw(v) {
+  if (!has(v)) return "";
+  var f = ff(v);
+  return f ? "F" + f : "";
+}
 var seqNum = 0;
 var seqNextForce = false;
 var secStarted = 0;

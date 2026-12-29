@@ -236,3 +236,102 @@ fn a_lathe_never_posts_a_zero_f_word() {
         }
     }
 }
+
+/// The inch-capable mill posts in #9426 (excludes mm-only `carvera` and
+/// `sinumerik-810m`).
+const INCH_KEEP_FRACTION_MILLS: &[&str] = &[
+    "doosan-dnm",
+    "fluidnc",
+    "fanuc",
+    "grbl",
+    "grblhal",
+    "linuxcnc",
+    "mach3",
+    "mazak",
+    "sinumerik",
+    "tinyg",
+    "tormach",
+];
+
+/// #9660: in inch mode (two decimals, step 0.01 in/min), 0.1 mm/min
+/// (0.00394 in/min, F100 in the CL stream) rounds to 0 and must be
+/// refused by name with post, feed value, and step - never posted as F0.
+#[test]
+fn an_inch_feed_below_the_step_is_refused_by_name() {
+    let stream = MILL_STREAM.replace("F419", "F100");
+    let opts = json!({ "Units": "inch" });
+    for stem in INCH_KEEP_FRACTION_MILLS {
+        let cps = read(&format!("assets/posts/{stem}.cps"));
+        let out = engine::run_with(&cps, &machine("assets/machines/3axis-vmc.mch"), &stream, &opts)
+            .unwrap_or_else(|e| panic!("{stem}: post failed: {e}"));
+        let fs = f_words(&out.program);
+        let ctx = || format!("{stem}: {:?}\n{}", out.warnings, out.program);
+        assert!(fs.iter().all(|v| *v > 0.0), "no F0 word in inch mode\n{}", ctx());
+        assert!(
+            out.warnings
+                .iter()
+                .any(|w| w.contains(stem) && w.contains("0.1") && w.contains("0.01 in/min")),
+            "refusal must name post, feed, and step\n{}",
+            ctx()
+        );
+    }
+    let plasma = read("assets/posts/tormach-plasma.cps");
+    let plasma_stream = "START 0 0 15000\n; PLASMA KERF1500 PIERCE3800 DELAY500\nRapid 0 0 6000\n; TORCH ON C0 INNER PARENT2 SMALL650\nFeed 10000 0 6000 F100\n; TORCH OFF C0\nRapid 10000 0 15000\n";
+    let out = engine::run_with(&plasma, &machine("assets/machines/tormach-1300pl.mch"), plasma_stream, &opts)
+        .expect("plasma post runs");
+    let fs = f_words(&out.program);
+    let ctx = || format!("tormach-plasma: {:?}\n{}", out.warnings, out.program);
+    assert!(fs.iter().all(|v| *v > 0.0), "no F0 word in inch plasma\n{}", ctx());
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("tormach-plasma") && w.contains("0.1") && w.contains("0.01 in/min")),
+        "refusal must name post, feed, and step\n{}",
+        ctx()
+    );
+}
+
+/// #9660: in mm mode (three decimals, step 0.001 mm/min), 0.0004 mm/min
+/// rounds to 0 and must be refused by name with post, feed value, and
+/// step - never returned as F0.
+#[test]
+fn an_mm_feed_below_the_step_is_refused_by_name() {
+    let opts = json!({ "Units": "mm" });
+    for stem in KEEP_FRACTION_MILLS {
+        let cps = format!(
+            "{}\nvar _open9660 = onOpen; onOpen = function() {{ _open9660(); var w = fw(0.0004); if (w !== \"\") message(\"unexpected:\" + w); }};",
+            read(&format!("assets/posts/{stem}.cps"))
+        );
+        let out = engine::run_with(&cps, &machine("assets/machines/3axis-vmc.mch"), MILL_STREAM, &opts)
+            .unwrap_or_else(|e| panic!("{stem}: post failed: {e}"));
+        let ctx = || format!("{stem}: {:?}\n{}", out.warnings, out.program);
+        assert!(
+            !out.warnings.iter().any(|w| w.starts_with("unexpected:")),
+            "fw(0.0004) must return empty string\n{}",
+            ctx()
+        );
+        assert!(
+            out.warnings
+                .iter()
+                .any(|w| w.contains(stem) && w.contains("0.0004") && w.contains("0.001 mm/min")),
+            "refusal must name post, feed, and step\n{}",
+            ctx()
+        );
+    }
+    let plasma = format!(
+        "{}\nvar _open9660 = onOpen; onOpen = function() {{ _open9660(); var w = feedWord({{ FeedRate: 0.0004 }}); if (w !== \"\") message(\"unexpected:\" + w); }};",
+        read("assets/posts/tormach-plasma.cps")
+    );
+    let plasma_stream = "START 0 0 15000\n; PLASMA KERF1500 PIERCE3800 DELAY500\nRapid 0 0 6000\n; TORCH ON C0 INNER PARENT2 SMALL650\nFeed 10000 0 6000 F419\n; TORCH OFF C0\nRapid 10000 0 15000\n";
+    let out = engine::run_with(&plasma, &machine("assets/machines/tormach-1300pl.mch"), plasma_stream, &opts)
+        .expect("plasma post runs");
+    let ctx = || format!("tormach-plasma: {:?}\n{}", out.warnings, out.program);
+    assert!(!out.warnings.iter().any(|w| w.starts_with("unexpected:")), "{}", ctx());
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("tormach-plasma") && w.contains("0.0004") && w.contains("0.001 mm/min")),
+        "refusal must name post, feed, and step\n{}",
+        ctx()
+    );
+}

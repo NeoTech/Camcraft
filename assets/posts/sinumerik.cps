@@ -101,18 +101,30 @@ function fu(v) {  // a length: mm at three decimals, or inch at four
   if (!has(v)) return "0";
   return trimNum(Number(inch ? v / 25.4 : v).toFixed(inch ? 4 : 3));
 }
+var feedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
   if (!(has(v) && v > 0)) return "0";
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
   // own value instead of a whole mm/min that rounds it to F0.
-  return inch ? trimNum((v / 25.4).toFixed(2)) : trimNum(Number(v).toFixed(3));
+  var s = inch ? trimNum((v / 25.4).toFixed(2)) : trimNum(Number(v).toFixed(3));
+  // #9660: refuse a feed below the post's output step, never write F0.
+  if (Number(s) === 0) {
+    if (!feedRefused) {
+      msg("sinumerik: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
+      feedRefused = true;
+    }
+    return "";
+  }
+  return s;
 }
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; }
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
 function fw(v) {
   if (!has(v)) return "";
+  var f = ff(v);
+  if (!f) return "";
   if (Number(v) > 0) modalFeed = Number(v);
-  return "F" + ff(v);
+  return "F" + f;
 }
 // #7076: resolve the active language mode (`iso_dialect_m` default keeps #4313).
 function langMode() {
@@ -974,7 +986,9 @@ function secDwell(v) {
 function ensureFeed(feed) {
   var v = Number(feed);
   if (modalFeed === null || Math.abs(modalFeed - v) > 1e-6) {
-    block(["F" + ff(v)]);
+    var f = ff(v);
+    if (!f) return;
+    block(["F" + f]);
     modalFeed = v;
   }
 }
@@ -1064,6 +1078,7 @@ function siemensCycle(p) {
     call = "CYCLE84(" + rtp + "," + rfp + ",0," + dp + ",," + dtb + ",3,," + pitStr + ",0," + spd + "," + spd + ")";
   } else if (label === "CYCLE85") {
     var ffr = ff(feed);
+    if (!ffr) { holdHoleSwallow(p); return; }
     call = "CYCLE85(" + rtp + "," + rfp + ",0," + dp + ",," + dtb + "," + ffr + "," + ffr + ")";
   }
   if (!xyFirst(p.X, p.Y, p.R, true)) { holdHoleSwallow(p); return; }

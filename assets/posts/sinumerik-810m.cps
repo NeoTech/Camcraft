@@ -114,11 +114,27 @@ function trimNum(s) {
 }
 function fu(v) { return has(v) ? trimNum(Number(v).toFixed(3)) : "0"; }
 function f4(v) { return has(v) ? trimNum(Number(v).toFixed(4)) : "0"; }
-function ff(v) { return has(v) && v > 0 ? trimNum(Number(v).toFixed(3)) : "0"; }  // #9426: the mm feed keeps three decimals, the step fu()/f4() write for coordinates
+var feedRefused = false;
+function ff(v) {  // #9426: the mm feed keeps three decimals; #9660: refuse below step
+  if (!(has(v) && v > 0)) return "0";
+  var s = trimNum(Number(v).toFixed(3));
+  if (Number(s) === 0) {
+    if (!feedRefused) {
+      msg("sinumerik-810m: feed " + v + " mm/min is below the post's output step 0.001 mm/min - refused, never posted as F0");
+      feedRefused = true;
+    }
+    return "";
+  }
+  return s;
+}
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; }
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
 function wo(letter, v, org) { return has(v) ? letter + fu(Number(v) - org) : ""; }
-function fw(v) { return has(v) ? "F" + ff(v) : ""; }
+function fw(v) {
+  if (!has(v)) return "";
+  var f = ff(v);
+  return f ? "F" + f : "";
+}
 
 function optBool(k, def) {
   return typeof postOptions !== "undefined" && postOptions && typeof postOptions[k] === "boolean" ? postOptions[k] : def;
@@ -804,7 +820,9 @@ function onCycle() {
     }
     block(["L84", "P1"]);
   } else if (lCode === "L85") {
-    block([rRef, rDep, "R04=" + fu(dwell), rRet, "R16=" + ff(feed), "R17=" + ff(feed), fw(feed)]);
+    var f85 = ff(feed);
+    if (!f85) return;
+    block([rRef, rDep, "R04=" + fu(dwell), rRet, "R16=" + f85, "R17=" + f85, "F" + f85]);
     block(["L85", "P1"]);
   } else if (lCode === "L86") {
     block([rRef, rDep, "R04=" + fu(dwell), "R07=" + (spinRev ? "4" : "3"), rRet, "R12=0", "R13=0", fw(feed)]);
