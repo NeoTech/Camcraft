@@ -80,6 +80,12 @@ impl SeatFixture {
         &self.moved
     }
 
+    /// Why what the vise stands on does not go along, or where a gap is left.
+    #[must_use]
+    pub fn left(&self) -> Option<&str> {
+        None
+    }
+
     /// What was found, and what the command changes.
     #[must_use]
     pub fn finding(&self) -> &Finding {
