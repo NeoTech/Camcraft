@@ -89,7 +89,7 @@ fn mill_bore_params(radius: f64, floor_z: f64) -> OpParams {
         top_z: Height::fixed(10.0),
         bottom_z: Some(Height::fixed(floor_z)),
         stock_to_leave: 0.0,
-        stepdown: 2.0,
+        stepdown: 0.5,
         feed: 400.0,
         plunge_feed: 150.0,
         climb: true,
