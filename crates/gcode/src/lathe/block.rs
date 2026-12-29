@@ -4,6 +4,7 @@
 use crate::dialect::LatheDialect;
 use crate::lexer::{CodeNum, ParsedLine, Word};
 use crate::types::GcodeError;
+use super::interp::LatheMotion;
 
 /// Decoded words on a single 2-axis lathe block.
 #[derive(Clone, Debug)]
@@ -31,6 +32,92 @@ pub(super) struct LatheBlock {
 }
 
 impl LatheBlock {
+    /// A block cannot change one modal group twice. Several words in
+    /// the two posts have different meanings on the other controller.
+    fn check_modes(&self, dialect: LatheDialect) -> Result<(), GcodeError> {
+        let line = self.line;
+        let mut groups = [None; 9];
+        for g in &self.g_codes {
+            if matches!((dialect, g.major),
+                (LatheDialect::FanucSystemA, 7 | 8 | 33 | 90 | 91 | 94 | 95)
+                | (LatheDialect::Tormach, 32 | 50 | 98 | 99))
+            {
+                return Err(GcodeError::UnsupportedCode {
+                    line, code: g.label('G'), reason: "outside the selected lathe dialect".into(),
+                });
+            }
+            let group = match (g.major, g.minor) {
+                (0..=4 | 28 | 30 | 32 | 33 | 50 | 70..=72 | 76 | 80 | 83, None) => 0,
+                (7 | 8, None) => 1,
+                (20 | 21, None) => 2,
+                (54..=59, None) => 3,
+                (61 | 64, None) => 4,
+                (90 | 91, None) => 5,
+                (90 | 91, Some(1)) => 6,
+                (94 | 95 | 98 | 99, None) => 7,
+                (96 | 97, None) => 8,
+                _ => continue,
+            };
+            if let Some(prev) = groups[group].replace(g.major) {
+                return Err(GcodeError::InvalidModal {
+                    line, message: format!("G{prev} and {} conflict on one lathe block", g.label('G')),
+                });
+            }
+        }
+        if self.m_codes.iter().filter(|m| matches!(m.major, 3..=5)).count() > 1 {
+            return Err(GcodeError::InvalidModal { line, message: "conflicting spindle M codes".into() });
+        }
+        if self.has_g(50, None) && self.has_axis_words() {
+            return Err(GcodeError::InvalidModal { line, message: "G50 coordinate presets are not supported".into() });
+        }
+        if dialect == LatheDialect::Tormach && (self.u.is_some() || self.w.is_some()) {
+            return Err(GcodeError::InvalidModal { line, message: "Tormach accepts X/Z, not U/W axes".into() });
+        }
+        Ok(())
+    }
+
+    /// Check parameters against the motion in force, including modal
+    /// continuations. For example, G1 R is a corner, not a straight cut.
+    pub(super) fn check_parameters(
+        &self, dialect: LatheDialect, motion: LatheMotion, cycle: Option<u32>,
+    ) -> Result<(), GcodeError> {
+        let line = self.line;
+        let arc = cycle.is_none() && matches!(motion, LatheMotion::ArcCw | LatheMotion::ArcCcw);
+        let drill = cycle.is_none() && motion == LatheMotion::DrillG83 && (self.has_g(83, None) || self.has_axis_words());
+        let g76 = cycle == Some(76);
+        let pathpilot = g76 && dialect == LatheDialect::Tormach;
+        let contour = matches!(cycle, Some(70..=72));
+        let rough = matches!(cycle, Some(71 | 72));
+        let sync = cycle.is_none() && motion == LatheMotion::ThreadG33;
+        let dwell = cycle == Some(4);
+        let tolerance = self.has_g(64, None);
+        for (letter, present, allowed) in [
+            ('I', self.i.is_some(), arc || pathpilot),
+            ('K', self.k.is_some(), arc || pathpilot || sync),
+            ('P', self.p.is_some(), dwell || tolerance || contour || g76 || drill),
+            ('Q', self.q.is_some(), contour || g76 || drill),
+            ('R', self.r.is_some(), arc || drill || g76 || (rough && self.p.is_none() && self.q.is_none())),
+        ] {
+            if present && !allowed {
+                return Err(GcodeError::UnsupportedCode {
+                    line, code: letter.to_string(), reason: "word is not supported for this lathe motion".into(),
+                });
+            }
+        }
+        if dwell && (self.z.is_some() || self.w.is_some()
+            || [self.x.is_some(), self.u.is_some(), self.p.is_some()].into_iter().filter(|b| *b).count() != 1)
+        {
+            return Err(GcodeError::InvalidModal { line, message: "G4 needs one duration (P, X or U) and no motion".into() });
+        }
+        if contour && (self.x.is_some() || self.z.is_some()
+            || (!rough && self.has_axis_words())
+            || (self.p.is_none() && ((cycle == Some(71) && self.w.is_some()) || (cycle == Some(72) && self.u.is_some()))))
+        {
+            return Err(GcodeError::InvalidCycle { line, message: "unsupported axis word on G70/G71/G72".into() });
+        }
+        Ok(())
+    }
+
     pub(super) fn has_executable_words(&self) -> bool {
         !self.g_codes.is_empty()
             || !self.m_codes.is_empty()
@@ -103,6 +190,7 @@ pub(super) fn decode_lathe_block(
     for w in &parsed.words {
         decode_word(line, w, &mut b)?;
     }
+    b.check_modes(dialect)?;
 
     // J and H are only valid on Tormach G76; D only on Tormach G96 clamp.
     let is_tormach_g76 = dialect == LatheDialect::Tormach && b.has_g(76, None);

@@ -191,6 +191,12 @@ pub(crate) fn interpret(
     max_moves: Option<usize>,
 ) -> Result<ParsedProgram, GcodeError> {
     check_options(options)?;
+    if options.dialect.initial_position.y != 0.0 {
+        return Err(GcodeError::InvalidOptions {
+            field: "dialect.initial_position".into(),
+            message: "a 2-axis lathe requires Y = 0 in the XZ work plane".into(),
+        });
+    }
     let dialect = options.dialect.lathe.ok_or_else(|| GcodeError::InvalidOptions {
         field: "dialect.lathe".to_string(),
         message: "lathe interpreter called without a lathe dialect".to_string(),

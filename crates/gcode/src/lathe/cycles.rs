@@ -3,11 +3,10 @@
 
 use camcraft_cl::cl::MoveKind;
 use camcraft_geometry::geometry::Point3;
-use camcraft_geometry::geometry::units::from_display;
 
 use crate::dialect::LatheDialect;
-use crate::domain::{check_dwell, check_len};
-use crate::types::{DistanceMode, DwellEvent, GcodeError};
+use crate::domain::check_dwell;
+use crate::types::{DwellEvent, GcodeError};
 
 use super::interp::LatheInterp;
 use super::thread::fanuc_incr_to_mm;
@@ -20,51 +19,32 @@ impl LatheInterp<'_> {
     pub(super) fn exec_g83(&mut self, b: &LatheBlock) -> Result<(), GcodeError> {
         let line = b.line;
         let unit = self.require_unit(line)?;
-        if let Some(xv) = b.x {
-            let r = self.x_to_radius_mm(line, 'X', xv, unit)?;
-            if r.abs() > 1e-6 {
-                return Err(GcodeError::InvalidCycle {
-                    line,
-                    message: format!("G83 face drilling must be on spindle axis X0, got radius {r:.4} mm"),
-                });
-            }
+        if self.dialect != LatheDialect::FanucSystemA {
+            return Err(GcodeError::UnsupportedCode {
+                line, code: "G83".into(),
+                reason: "Tormach lathe drilling requires expanded G0/G1 moves along X0".into(),
+            });
         }
+        // The Fanuc post seats the tool before the cycle. Do not silently
+        // replace an off-axis start or an incremental U by a diagonal to X0.
+        let target = self.target_point(b, unit)?;
+        if self.pos.x != 0.0 || target.x != 0.0 {
+            return Err(GcodeError::InvalidCycle {
+                line, message: "G83 face drilling must start and remain on the spindle axis X0".into(),
+            });
+        }
+        if b.z.is_none() && b.w.is_none() {
+            return Err(GcodeError::InvalidCycle { line, message: "G83 requires a Z or W hole bottom".into() });
+        }
+        let z_bottom = target.z;
         let z_init = self.pos.z;
-        let z_bottom = match (b.z, b.w) {
-            (Some(zv), None) => self.z_to_mm(line, 'Z', zv, unit)?,
-            (None, Some(wv)) => z_init + self.z_to_mm(line, 'W', wv, unit)?,
-            (Some(_), Some(_)) => {
-                return Err(GcodeError::Syntax {
-                    line,
-                    message: "cannot specify both Z and W on G83".to_string(),
-                });
-            }
-            (None, None) => {
-                return Err(GcodeError::InvalidCycle {
-                    line,
-                    message: "G83 requires a Z or W hole bottom".to_string(),
-                });
-            }
-        };
         let z_retract = match b.r {
-            Some(rv) => {
-                let r_mm = self.z_to_mm(line, 'R', rv, unit)?;
-                match self.dialect {
-                    LatheDialect::FanucSystemA => z_init + r_mm,
-                    LatheDialect::Tormach => match self.distance {
-                        DistanceMode::Absolute => r_mm,
-                        DistanceMode::Incremental => z_init + r_mm,
-                    },
-                }
-            }
+            Some(rv) => z_init + self.z_to_mm(line, 'R', rv, unit)?,
             None => z_init,
         };
         let peck = match b.q {
             Some((v, ref raw)) => {
-                let q = match self.dialect {
-                    LatheDialect::FanucSystemA => fanuc_incr_to_mm(line, "G83 Q peck", v, raw, unit)?,
-                    LatheDialect::Tormach => check_len(line, "G83 Q peck", from_display(v, unit))?,
-                };
+                let q = fanuc_incr_to_mm(line, "G83 Q peck", v, raw, unit)?;
                 if q <= 0.0 {
                     return Err(GcodeError::OutOfRange {
                         line,
@@ -83,7 +63,7 @@ impl LatheInterp<'_> {
             None => None,
         };
         let feed = self.resolve_feed(line, self.pos, Point3::new(0.0, 0.0, z_bottom), "G83")?;
-        if self.pos.x.abs() > 1e-9 || (z_retract - self.pos.z).abs() > 1e-9 {
+        if (z_retract - self.pos.z).abs() > 1e-9 {
             self.emit_move(line, MoveKind::Rapid, Point3::new(0.0, 0.0, z_retract), None)?;
         }
         let span = z_retract - z_bottom;

@@ -17,6 +17,7 @@ use super::{LatheBlock, MAX_CYCLE_PASSES};
 pub(super) struct G76First {
     pub(super) line: usize,
     pub(super) finish_passes: usize,
+    pub(super) infeed_slope: f64,
     pub(super) dmin_mm: f64,
     pub(super) finish_allow_mm: f64,
 }
@@ -41,6 +42,20 @@ pub(super) fn fanuc_incr_to_mm(line: usize, name: &str, val: f64, raw: &str, uni
 }
 
 impl LatheInterp<'_> {
+    /// The Fanuc post uses axial lead through 45 degrees (0i-TD,
+    /// constant lead threading §3.2). CL stores speed along the path.
+    fn fanuc_thread_feed(&mut self, line: usize, to: Point3, pitch: f64, code: &str) -> Result<f64, GcodeError> {
+        let dz = (to.z - self.pos.z).abs();
+        let dr = (to.x - self.pos.x).abs();
+        if dz == 0.0 || dr > dz {
+            return Err(GcodeError::InvalidCycle { line, message: format!("{code} needs an axial thread or a taper up to 45 degrees") });
+        }
+        let rpm = self.effective_rpm(line, self.pos, to, code)?;
+        let feed = check_feed(line, pitch * rpm * (dr / dz).hypot(1.0))?;
+        self.feed_mm_min = Some(feed);
+        Ok(feed)
+    }
+
     /// Fanuc `G32 [X/U] [Z/W] F(lead)` synchronized axial or tapered thread pass.
     pub(super) fn exec_g32(&mut self, b: &LatheBlock) -> Result<(), GcodeError> {
         let line = b.line;
@@ -59,9 +74,7 @@ impl LatheInterp<'_> {
             message: "G32 threading requires a positive F lead".to_string(),
         })?;
         let to = self.target_point(b, unit)?;
-        let rpm = self.effective_rpm(line, self.pos, to, "G32 threading")?;
-        let feed = check_feed(line, from_display(lead_raw, unit) * rpm)?;
-        self.feed_mm_min = Some(feed);
+        let feed = self.fanuc_thread_feed(line, to, from_display(lead_raw, unit), "G32")?;
         self.emit_move(line, MoveKind::Feed, to, Some(feed))
     }
 
@@ -120,6 +133,21 @@ impl LatheInterp<'_> {
                 line,
                 message: format!("invalid G76 finishing pass count in {p_raw}"),
             })?;
+            // GSK988TA §2.20.4, figures 2-63 and 2-64. The middle
+            // digits request a run-out in tenths of the lead. The last
+            // pair is the included angle of the infeed.
+            if finish_passes == 0 || &p_digits[2..4] != "00" {
+                return Err(GcodeError::InvalidCycle {
+                    line, message: format!("G76 {p_raw} needs at least one finish pass and zero run-out"),
+                });
+            }
+            let angle = p_digits[4..6].parse::<u8>().map_err(|_| GcodeError::InvalidCycle {
+                line, message: format!("invalid G76 angle in {p_raw}"),
+            })?;
+            if !matches!(angle, 0 | 29 | 30 | 55 | 60 | 80) {
+                return Err(GcodeError::InvalidCycle { line, message: format!("unsupported G76 angle in {p_raw}") });
+            }
+            let infeed_slope = (f64::from(angle) * 0.5).to_radians().tan();
             let dmin_mm = match b.q {
                 Some((v, ref raw)) => {
                     if v < 0.0 {
@@ -144,7 +172,7 @@ impl LatheInterp<'_> {
                 }
                 None => 0.0,
             };
-            self.pending_g76 = Some(G76First { line, finish_passes, dmin_mm, finish_allow_mm });
+            self.pending_g76 = Some(G76First { line, finish_passes, infeed_slope, dmin_mm, finish_allow_mm });
             return Ok(());
         }
 
@@ -152,6 +180,9 @@ impl LatheInterp<'_> {
             line,
             message: "G76 block 2 requires preceding G76 P Q R block 1".to_string(),
         })?;
+        if (b.x.is_none() && b.u.is_none()) || (b.z.is_none() && b.w.is_none()) {
+            return Err(GcodeError::InvalidCycle { line, message: "G76 block 2 requires X or U and Z or W".into() });
+        }
         let target = self.target_point(b, unit)?;
         let (p_val, ref p_raw) = b.p.clone().ok_or_else(|| GcodeError::InvalidCycle {
             line,
@@ -190,10 +221,13 @@ impl LatheInterp<'_> {
             None => 0.0,
         };
         let start = self.pos;
-        let rpm = self.effective_rpm(line, start, target, "G76 threading")?;
-        let feed = check_feed(line, from_display(f_raw, unit) * rpm)?;
-        self.feed_mm_min = Some(feed);
-
+        let dz = target.z - start.z;
+        if taper_i != 0.0 && first.infeed_slope != 0.0 {
+            return Err(GcodeError::InvalidCycle { line, message: "G76 taper R with angled infeed is not supported".into() });
+        }
+        if dz.abs() <= k_mm * first.infeed_slope || start.x == target.x {
+            return Err(GcodeError::InvalidCycle { line, message: "G76 needs radial clearance and Z travel beyond the infeed".into() });
+        }
         // External thread when start radius > target root radius; internal otherwise.
         let sign = if start.x >= target.x { -1.0 } else { 1.0 };
         let r_crest_end = target.x - sign * k_mm;
@@ -214,16 +248,18 @@ impl LatheInterp<'_> {
             }
             prev = next;
         }
-        let fin_count = first.finish_passes.max(1);
-        for _ in 0..fin_count {
+        for _ in 0..first.finish_passes {
             depths.push(k_mm);
         }
         self.charge_budget(line, depths.len().saturating_mul(4))?;
         for d in depths {
             let r_end = r_crest_end + sign * d;
             let r_start_cut = r_end + taper_i;
-            self.emit_move(line, MoveKind::Rapid, Point3::new(r_start_cut, 0.0, start.z), None)?;
-            self.emit_move(line, MoveKind::Feed, Point3::new(r_end, 0.0, target.z), Some(feed))?;
+            let z_cut = start.z + dz.signum() * d * first.infeed_slope;
+            self.emit_move(line, MoveKind::Rapid, Point3::new(r_start_cut, 0.0, z_cut), None)?;
+            let to = Point3::new(r_end, 0.0, target.z);
+            let feed = self.fanuc_thread_feed(line, to, from_display(f_raw, unit), "G76")?;
+            self.emit_move(line, MoveKind::Feed, to, Some(feed))?;
             self.emit_move(line, MoveKind::Rapid, Point3::new(start.x, 0.0, target.z), None)?;
             self.emit_move(line, MoveKind::Rapid, start, None)?;
         }
@@ -233,11 +269,25 @@ impl LatheInterp<'_> {
     fn exec_g76_tormach(&mut self, b: &LatheBlock) -> Result<(), GcodeError> {
         let line = b.line;
         let unit = self.require_unit(line)?;
+        // PathPilot 15L, Threading Cycle. Q moves the individual passes
+        // along the drive line. A radial infeed cannot stand in for it.
+        if b.q.as_ref().is_some_and(|(q, _)| *q != 0.0) {
+            return Err(GcodeError::InvalidCycle {
+                line,
+                message: "Tormach G76 compound infeed Q is not supported (radial Q0 only)".into(),
+            });
+        }
+        if b.x.is_some() || b.u.is_some() || b.w.is_some() || b.f.is_some() {
+            return Err(GcodeError::InvalidCycle {
+                line,
+                message: "Tormach G76 uses the initial X drive line, Z end and P pitch. X, U, W and F are not supported".into(),
+            });
+        }
         let (p_val, _) = b.p.clone().ok_or_else(|| GcodeError::InvalidCycle {
             line,
             message: "Tormach G76 requires P thread pitch".to_string(),
         })?;
-        let z_raw = b.z.ok_or_else(|| GcodeError::InvalidCycle {
+        b.z.ok_or_else(|| GcodeError::InvalidCycle {
             line,
             message: "Tormach G76 requires Z end position".to_string(),
         })?;
@@ -293,15 +343,13 @@ impl LatheInterp<'_> {
             }
             None => 0,
         };
-        let z_end = self.z_to_mm(line, 'Z', z_raw, unit)?;
+        let z_end = self.target_point(b, unit)?.z;
         let start = self.pos;
+        if z_end == start.z {
+            return Err(GcodeError::InvalidCycle { line, message: "Tormach G76 needs a nonzero Z travel".into() });
+        }
         let r_peak = start.x + i_rad;
         let sign = if i_rad < 0.0 { -1.0 } else { 1.0 };
-        let r_root = r_peak + sign * k_rad;
-        let rpm = self.effective_rpm(line, start, Point3::new(r_root, 0.0, z_end), "Tormach G76")?;
-        let feed = check_feed(line, from_display(p_val, unit) * rpm)?;
-        self.feed_mm_min = Some(feed);
-
         let mut depths = Vec::new();
         for n in 1..=MAX_CYCLE_PASSES {
             let d = (j_rad * (n as f64).powf(1.0 / r_deg)).min(k_rad);
@@ -319,13 +367,21 @@ impl LatheInterp<'_> {
         for _ in 0..spring {
             depths.push(k_rad);
         }
-        self.charge_budget(line, depths.len().saturating_mul(4))?;
-        for d in depths {
+        // Return to the start only BETWEEN passes. The final position
+        // is the end of the drive line (initial X, programmed Z).
+        self.charge_budget(line, depths.len().saturating_mul(4).saturating_sub(1))?;
+        for (pass, d) in depths.into_iter().enumerate() {
+            if pass != 0 {
+                self.emit_move(line, MoveKind::Rapid, start, None)?;
+            }
             let r_cut = r_peak + sign * d;
             self.emit_move(line, MoveKind::Rapid, Point3::new(r_cut, 0.0, start.z), None)?;
-            self.emit_move(line, MoveKind::Feed, Point3::new(r_cut, 0.0, z_end), Some(feed))?;
+            let to = Point3::new(r_cut, 0.0, z_end);
+            let rpm = self.effective_rpm(line, self.pos, to, "Tormach G76")?;
+            let feed = check_feed(line, from_display(p_val, unit) * rpm)?;
+            self.feed_mm_min = Some(feed);
+            self.emit_move(line, MoveKind::Feed, to, Some(feed))?;
             self.emit_move(line, MoveKind::Rapid, Point3::new(start.x, 0.0, z_end), None)?;
-            self.emit_move(line, MoveKind::Rapid, start, None)?;
         }
         Ok(())
     }

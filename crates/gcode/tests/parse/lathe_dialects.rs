@@ -23,19 +23,11 @@ const TORMACH_TOOL_CHANGE: &str =
     include_str!("../../../post/tests/recorded/golden/tormach-lathe/tool_change.nc");
 
 fn fanuc_opts() -> ParseOptions {
-    ParseOptions {
-        dialect: Dialect::fanuc_lathe(),
-        references: ReferencePositions::zero(),
-        ..Default::default()
-    }
+    ParseOptions { dialect: Dialect::fanuc_lathe(), references: ReferencePositions::zero(), ..Default::default() }
 }
 
 fn tormach_opts() -> ParseOptions {
-    ParseOptions {
-        dialect: Dialect::tormach_lathe(),
-        references: ReferencePositions::zero(),
-        ..Default::default()
-    }
+    ParseOptions { dialect: Dialect::tormach_lathe(), references: ReferencePositions::zero(), ..Default::default() }
 }
 
 fn parse_ok(nc: &str, opts: &ParseOptions) -> ParsedProgram {
@@ -56,6 +48,16 @@ fn lathe_dialect_presets_keep_milling_defaults_untouched() {
     assert!(!Dialect::tormach().is_lathe());
     assert_eq!(Dialect::fanuc_lathe().lathe, Some(LatheDialect::FanucSystemA));
     assert_eq!(Dialect::tormach_lathe().lathe, Some(LatheDialect::Tormach));
+}
+
+#[test]
+fn a_lathe_start_outside_the_xz_plane_is_refused_before_motion() {
+    for mut opts in [fanuc_opts(), tormach_opts()] {
+        opts.dialect.initial_position.y = 1.0;
+        let err = parse_err("G21 G18\nG0 X10. Z4.\nM30\n", &opts);
+        assert!(matches!(&err, GcodeError::InvalidOptions { field, message }
+            if field == "dialect.initial_position" && message.contains('Y')), "{err}");
+    }
 }
 
 #[test]
@@ -95,6 +97,23 @@ fn golden_fanuc_lathe_catalog_programs_parse_into_meridian_toolpaths() {
     let feed_mv = &s0.toolpath.moves[1];
     assert_eq!(feed_mv.kind, MoveKind::Feed);
     assert!((feed_mv.feed.unwrap_or(0.0) - 40.0).abs() < 1e-6);
+}
+
+#[test]
+fn golden_fanuc_lathe_tool_change_and_g32_parse() {
+    let nc = include_str!("../../../post/tests/recorded/golden/fanuc-lathe/tool_change.nc");
+    let p = parse_ok(nc, &fanuc_opts());
+    assert_eq!(p.tools, [1, 2]);
+    let face = &p.sections[0].toolpath.moves[1];
+    assert_eq!((face.from.x, face.to.x, face.to.z, face.feed), (12.0, 0.0, 15.0, Some(150.0)));
+    let thread = &p.sections[1];
+    assert_eq!((thread.tool_number, thread.tool_offset, thread.spindle_dir), (Some(2), Some(2), SpindleDir::Ccw));
+    assert_eq!(&thread.move_lines[2..8], &[23, 24, 25, 26, 27, 28]);
+    for (m, z) in thread.toolpath.moves[2..8].iter().zip((8..=13).rev()) {
+        assert_eq!((m.kind, m.feed), (MoveKind::Feed, Some(1600.0)));
+        assert!((m.from.x - 5.6).abs() < 1e-6 && (m.to.x - 5.6).abs() < 1e-6);
+        assert_eq!((m.from.z, m.to.z), (f64::from(z + 1), f64::from(z)));
+    }
 }
 
 #[test]
@@ -151,6 +170,26 @@ fn g18_xz_arcs_keep_radial_i_under_g7_diameter_mode() {
     assert!((arc_mv.to.x - 12.0).abs() < 1e-6);
     assert!((arc.center.x - 12.0).abs() < 1e-6);
     assert!((arc.center.y - 10.0).abs() < 1e-6);
+    let radial = parse_ok(&nc.replace("I2. K0.", "R2."), &tormach_opts());
+    let by_r = radial.sections[0].toolpath.moves.iter().find_map(|m| m.arc).expect("G2 R arc");
+    assert_eq!(by_r.plane, ArcPlane::Xz);
+    assert!(!by_r.ccw);
+    assert!((by_r.center.x - arc.center.x).abs() < 1e-6);
+    assert!((by_r.center.y - arc.center.y).abs() < 1e-6);
+}
+
+#[test]
+fn tormach_requires_a_new_f_only_when_the_feed_units_change() {
+    for (first, next) in [("G94 F120", "G95"), ("G95 F0.12", "G94")] {
+        let nc = format!("G7 G18 G21 G90\nT0101\nG97 S1000 M3\nG0 X22. Z5.\nG1 Z4. {first}\n{next} G1 Z3.");
+        let err = parse_err(&nc, &tormach_opts());
+        assert_eq!(err.line(), 6, "{err}");
+        assert!(err.to_string().contains('F'), "{err}");
+        let fresh = if next == "G95" { "F0.15" } else { "F150" };
+        let p = parse_ok(&format!("{nc} {fresh}\n{next} G1 Z2.\nM30\n"), &tormach_opts());
+        let feeds: Vec<_> = p.sections.iter().flat_map(|s| &s.toolpath.moves).filter_map(|m| m.feed).collect();
+        assert_eq!(feeds, [120.0, 150.0, 150.0]);
+    }
 }
 
 #[test]
@@ -187,16 +226,23 @@ G76 P020060 Q100 R0.05
 G76 X18.16 Z-20. P920 Q300 F1.5
 M30
 ";
-    let pf = parse_ok(fanuc_g76, &fanuc_opts());
-    let feeds: Vec<_> = pf.sections[0].toolpath.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
-    assert!(feeds.len() >= 4, "expected roughing + 2 finish passes, got {}", feeds.len());
-    for mv in &feeds {
-        assert!(mv.arc.is_none(), "G76 axial passes must have no helical arc");
-        assert!((mv.from.z - 5.0).abs() < 1e-6 && (mv.to.z - (-20.0)).abs() < 1e-6);
-        assert!((mv.feed.unwrap_or(0.0) - 1200.0).abs() < 1e-6);
+    // GSK988TA §2.20.4, Fig. 2-64. The 60° included angle gives a 30° flank.
+    // The start shifts along the cut with depth. The exit stays at the programmed Z.
+    for (direction, end) in [(-1.0, -20.0), (1.0, 30.0)] {
+        let nc = fanuc_g76.replace("Z-20.", &format!("Z{end}."));
+        let pf = parse_ok(&nc, &fanuc_opts());
+        let feeds: Vec<_> = pf.sections[0].toolpath.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+        assert!(feeds.len() >= 4, "expected roughing + 2 finish passes, got {}", feeds.len());
+        for mv in &feeds {
+            let depth = 10.0 - mv.to.x;
+            let start = 5.0 + direction * depth * 30_f64.to_radians().tan();
+            assert!(mv.arc.is_none(), "G76 axial passes must have no helical arc");
+            assert!((mv.from.z - start).abs() < 1e-6 && (mv.to.z - end).abs() < 1e-6, "{mv:?}");
+            assert!((mv.feed.unwrap_or(0.0) - 1200.0).abs() < 1e-6);
+        }
+        let last_r = feeds.last().expect("last pass").to.x;
+        assert!((last_r - 9.08).abs() < 1e-6, "root dia 18.16 -> radius 9.08, got {last_r}");
     }
-    let last_r = feeds.last().expect("last pass").to.x;
-    assert!((last_r - 9.08).abs() < 1e-6, "root dia 18.16 -> radius 9.08, got {last_r}");
 
     let tormach_g76 = "\
 G7 G18 G21 G90 G95
@@ -204,6 +250,7 @@ T0303
 G97 S800 M3
 G0 X22. Z5.
 G76 P1.5 Z-20. I-2. J0.6 K1.8 R1 Q0 H1
+G0 X30.
 M30
 ";
     let pt = parse_ok(tormach_g76, &tormach_opts());
@@ -214,6 +261,43 @@ M30
     assert!((tfeeds[0].to.x - 9.7).abs() < 1e-6);
     assert!((tfeeds[2].to.x - 9.1).abs() < 1e-6);
     assert!((tfeeds[3].to.x - 9.1).abs() < 1e-6);
+    // The last spring pass retracts to the drive line at the thread end.
+    // A Z return here would move the start of the following X-only rapid.
+    let sec = &pt.sections[0];
+    let exit = sec.toolpath.moves.last().expect("G0 X30 after the cycle");
+    assert_eq!(sec.move_lines.last(), Some(&6));
+    assert_eq!(exit.kind, MoveKind::Rapid);
+    assert_eq!((exit.from.x, exit.from.z, exit.to.x, exit.to.z), (11.0, -20.0, 15.0, -20.0));
+    assert_eq!(sec.move_lines.iter().filter(|&&line| line == 5).count(), 4 * 4 - 1);
+    let err = parse_err(&tormach_g76.replace("Q0", "Q29.5"), &tormach_opts());
+    assert_eq!(err.line(), 5, "{err}");
+    assert!(err.to_string().contains('Q'), "{err}");
+}
+
+#[test]
+fn fanuc_g72_stops_at_the_shoulder_and_refuses_a_pocket() {
+    let nc = "\
+G21 G18 G99
+T0101
+G97 S1000 M3
+G0 X30. Z2.
+G72 W2. R0.5
+G72 P10 Q20 U0. W0. F0.15
+N10 G0 Z-4.
+N15 G1 X20.
+N18 Z0.
+N20 X0.
+M30
+";
+    let p = parse_ok(nc, &fanuc_opts());
+    let stops: Vec<_> = p.sections[0].toolpath.moves.iter()
+        .filter(|m| m.kind == MoveKind::Feed).map(|m| (m.to.x, m.to.z)).collect();
+    assert_eq!(stops, [(0.0, 0.0), (10.0, -2.0), (10.0, -4.0)]);
+    for pocket in ["N19 Z-1.", "N19 X22."] {
+        let err = parse_err(&nc.replace("N20 X0.", &format!("{pocket}\nN20 X0.")), &fanuc_opts());
+        assert_eq!(err.line(), 6, "{err}");
+        assert!(err.to_string().contains("G72"), "{err}");
+    }
 }
 
 #[test]
@@ -288,6 +372,8 @@ fn milling_words_and_missing_spindle_speed_are_refused_with_line_numbers() {
         ("H word", "G21 G18\nT0101\nH1\n", 3),
         ("G99 missing S", "G21 G18 G99\nT0101\nG0 X20. Z2.\nG1 Z-5. F0.1\n", 4),
         ("G95 missing S", "G7 G18 G21 G90 G95\nT0101\nG0 X20. Z2.\nG1 Z-5. F0.1\n", 4),
+        ("G99 S0", "G21 G18 G99\nT0101\nG97 S0 M03\nG1 Z-5. F0.1\n", 3),
+        ("G95 S0", "G7 G18 G21 G90 G95\nT0101\nG97 S0 M3\nG1 Z-5. F0.1\n", 3),
         ("G28 missing ref", "G21 G18\nG28 U0 W0\n", 2),
     ];
     for (label, nc, expected_line) in cases {
@@ -297,6 +383,9 @@ fn milling_words_and_missing_spindle_speed_are_refused_with_line_numbers() {
         }
         let err = parse_err(nc, &opts);
         assert_eq!(err.line(), expected_line, "{label}: wrong error line in {err}");
+        if label.contains(" S") {
+            assert!(err.to_string().contains('S'), "{label}: {err}");
+        }
     }
 }
 

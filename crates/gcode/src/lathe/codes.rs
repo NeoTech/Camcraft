@@ -71,8 +71,17 @@ impl LatheInterp<'_> {
             (91, None) => self.distance = DistanceMode::Incremental,
             (90, Some(1)) => self.arc_center = ArcCenterMode::Absolute,
             (91, Some(1)) => self.arc_center = ArcCenterMode::Incremental,
-            (94, None) | (98, None) => self.feed_mode = FeedMode::PerMinute,
-            (95, None) | (99, None) => self.feed_mode = FeedMode::PerRevolution,
+            (94 | 95 | 98 | 99, None) => {
+                let mode = if matches!(g.major, 94 | 98) { FeedMode::PerMinute } else { FeedMode::PerRevolution };
+                // PathPilot 15L, Feed Rate Mode. A length per minute cannot
+                // be reused as a length per revolution or vice versa. An F
+                // on this block is installed after the modal words.
+                if mode != self.feed_mode {
+                    self.feed_raw = None;
+                    self.feed_mm_min = None;
+                    self.feed_mode = mode;
+                }
+            }
             (96, None) => *g96_on = true,
             (97, None) => *g97_on = true,
             (17, None) | (19, None) => {
@@ -200,6 +209,10 @@ impl LatheInterp<'_> {
             }
             let unit = self.require_unit(line)?;
             let css_m_min = match unit { Unit::Millimeters => s, Unit::Inches => s * 0.3048 };
+            // A preceding constant RPM cannot predict the speed at
+            // which CSS ends. G97 alone can cancel CSS after M5, but
+            // a subsequent feed per turn needs a new spindle speed.
+            self.spindle_rpm = None;
             self.css_mode = true;
             self.css_m_min = Some(css_m_min);
             return Ok(());

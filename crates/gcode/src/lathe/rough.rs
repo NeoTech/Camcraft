@@ -7,7 +7,7 @@ use camcraft_geometry::geometry::units::{Unit, from_display};
 
 use crate::dialect::LatheDialect;
 use crate::domain::check_len;
-use crate::types::GcodeError;
+use crate::types::{DistanceMode, GcodeError};
 
 use super::interp::LatheInterp;
 use super::{LatheBlock, MAX_CYCLE_PASSES, decode_lathe_block};
@@ -87,38 +87,52 @@ impl LatheInterp<'_> {
         let start = self.pos;
         let r_min = pts.iter().map(|p| p.r).fold(f64::INFINITY, f64::min);
         let r_max = pts.iter().map(|p| p.r).fold(f64::NEG_INFINITY, f64::max);
-        let is_od = start.x >= r_max - 1e-6;
+        let is_od = start.x >= r_max;
+        // Type I starts radially, then feeds towards -Z without pockets.
+        // A reversal needs a different intersection and retraction strategy.
+        let direction = if is_od { 1.0 } else { -1.0 };
+        if pts.len() < 2 || (!is_od && start.x > r_min)
+            || w_fin < 0.0 || direction * u_fin < 0.0
+            || pts.first().is_none_or(|p| p.z != start.z)
+            || pts.windows(2).any(|s| s[1].z > s[0].z || direction * (s[1].r - s[0].r) < 0.0)
+        {
+            return Err(GcodeError::InvalidCycle {
+                line,
+                message: "G71 needs a monotone Type I profile, radial entry and matching allowances".into(),
+            });
+        }
         let finish_r = if is_od { r_min + u_fin.abs() } else { r_max - u_fin.abs() };
         let span = if is_od { start.x - finish_r } else { finish_r - start.x };
-        if span > 1e-9 {
-            let passes_f = (span / first.depth_mm - 1e-9).ceil();
-            if !(passes_f.is_finite() && passes_f >= 1.0 && passes_f <= MAX_CYCLE_PASSES as f64) {
-                return Err(GcodeError::OutOfRange {
-                    line,
-                    message: format!("G71 exceeded {MAX_CYCLE_PASSES} roughing passes"),
-                });
-            }
-            let passes = passes_f as usize;
-            self.charge_budget(line, passes.saturating_mul(4) + 1)?;
-            let sign = if is_od { -1.0 } else { 1.0 };
-            for k in 1..=passes {
-                let r_cut = if is_od {
-                    (start.x - (k as f64) * first.depth_mm).max(finish_r)
-                } else {
-                    (start.x + (k as f64) * first.depth_mm).min(finish_r)
-                };
-                let r_query = r_cut + sign * u_fin.abs();
-                let z_stop = profile_z_at_r(&pts, r_query, is_od) + w_fin;
-                let cut_to = Point3::new(r_cut, 0.0, z_stop);
-                let feed = self.resolve_feed(line, Point3::new(r_cut, 0.0, start.z), cut_to, "G71")?;
-                self.emit_move(line, MoveKind::Rapid, Point3::new(r_cut, 0.0, start.z), None)?;
-                self.emit_move(line, MoveKind::Feed, cut_to, Some(feed))?;
-                let r_ret = r_cut - sign * first.retract_mm;
-                self.emit_move(line, MoveKind::Rapid, Point3::new(r_ret, 0.0, z_stop), None)?;
-                self.emit_move(line, MoveKind::Rapid, Point3::new(r_ret, 0.0, start.z), None)?;
-            }
-            self.emit_move(line, MoveKind::Rapid, start, None)?;
+        if span <= 1e-9 {
+            return Err(GcodeError::InvalidCycle { line, message: "G71 has no radial stock left after the U allowance".into() });
         }
+        let passes_f = (span / first.depth_mm - 1e-9).ceil();
+        if !(passes_f.is_finite() && passes_f >= 1.0 && passes_f <= MAX_CYCLE_PASSES as f64) {
+            return Err(GcodeError::OutOfRange {
+                line,
+                message: format!("G71 exceeded {MAX_CYCLE_PASSES} roughing passes"),
+            });
+        }
+        let passes = passes_f as usize;
+        self.charge_budget(line, passes.saturating_mul(4) + 1)?;
+        let sign = if is_od { -1.0 } else { 1.0 };
+        for k in 1..=passes {
+            let r_cut = if is_od {
+                (start.x - (k as f64) * first.depth_mm).max(finish_r)
+            } else {
+                (start.x + (k as f64) * first.depth_mm).min(finish_r)
+            };
+            let r_query = (r_cut + sign * u_fin.abs()).clamp(r_min, r_max);
+            let z_stop = profile_z_at_r(&pts, r_query, is_od) + w_fin;
+            let cut_to = Point3::new(r_cut, 0.0, z_stop);
+            let feed = self.resolve_feed(line, Point3::new(r_cut, 0.0, start.z), cut_to, "G71")?;
+            self.emit_move(line, MoveKind::Rapid, Point3::new(r_cut, 0.0, start.z), None)?;
+            self.emit_move(line, MoveKind::Feed, cut_to, Some(feed))?;
+            let r_ret = r_cut - sign * first.retract_mm;
+            self.emit_move(line, MoveKind::Rapid, Point3::new(r_ret, 0.0, z_stop), None)?;
+            self.emit_move(line, MoveKind::Rapid, Point3::new(r_ret, 0.0, start.z), None)?;
+        }
+        self.emit_move(line, MoveKind::Rapid, start, None)?;
         Ok((start_idx > cur_idx).then_some(end_idx))
     }
 
@@ -168,31 +182,52 @@ impl LatheInterp<'_> {
             None => 0.0,
         };
         let start = self.pos;
-        let z_min = pts.iter().map(|p| p.z).fold(f64::INFINITY, f64::min) + w_fin;
-        let r_min = pts.iter().map(|p| p.r).fold(f64::INFINITY, f64::min) + u_fin.abs();
+        // The supported G72 face goes from the outside towards the
+        // spindle, in increasing Z after the axial approach (Haas G72,
+        // End Face Stock Removal, example 2). Pockets need a different
+        // cycle. Never cut them through to the profile's smallest X.
+        let Some(first_pt) = pts.first() else {
+            return Err(GcodeError::InvalidCycle { line, message: "G72 has no profile".into() });
+        };
+        if pts.len() < 2 || first_pt.r != start.x || u_fin < 0.0 || w_fin < 0.0
+            || pts.windows(2).any(|p| p[1].r > p[0].r || p[1].z < p[0].z)
+        {
+            return Err(GcodeError::InvalidCycle {
+                line,
+                message: "G72 needs an axial approach, a monotone profile towards smaller X and increasing Z, and non-negative U/W allowances".into(),
+            });
+        }
+        let z_min = first_pt.z + w_fin;
         let span = start.z - z_min;
-        if span > 1e-9 {
-            let passes_f = (span / first.depth_mm - 1e-9).ceil();
-            if !(passes_f.is_finite() && passes_f >= 1.0 && passes_f <= MAX_CYCLE_PASSES as f64) {
-                return Err(GcodeError::OutOfRange {
-                    line,
-                    message: format!("G72 exceeded {MAX_CYCLE_PASSES} roughing passes"),
+        if span <= 1e-9 {
+            return Err(GcodeError::InvalidCycle { line, message: "G72 must start above the first face plus W".into() });
+        }
+        let passes_f = (span / first.depth_mm - 1e-9).ceil();
+        if !(passes_f.is_finite() && passes_f >= 1.0 && passes_f <= MAX_CYCLE_PASSES as f64) {
+            return Err(GcodeError::OutOfRange {
+                line,
+                message: format!("G72 exceeded {MAX_CYCLE_PASSES} roughing passes"),
+            });
+        }
+        let passes = passes_f as usize;
+        self.charge_budget(line, passes.saturating_mul(4) + 1)?;
+        for k in 1..=passes {
+            let z_cut = (start.z - (k as f64) * first.depth_mm).max(z_min);
+            let r_stop = face_radius(&pts, z_cut, w_fin, line)? + u_fin;
+            if r_stop > start.x {
+                return Err(GcodeError::InvalidCycle {
+                    line, message: "G72 profile plus U exceeds the starting radius".into(),
                 });
             }
-            let passes = passes_f as usize;
-            self.charge_budget(line, passes.saturating_mul(4) + 1)?;
-            for k in 1..=passes {
-                let z_cut = (start.z - (k as f64) * first.depth_mm).max(z_min);
-                let cut_to = Point3::new(r_min, 0.0, z_cut);
-                let feed = self.resolve_feed(line, Point3::new(start.x, 0.0, z_cut), cut_to, "G72")?;
-                self.emit_move(line, MoveKind::Rapid, Point3::new(start.x, 0.0, z_cut), None)?;
-                self.emit_move(line, MoveKind::Feed, cut_to, Some(feed))?;
-                let z_ret = z_cut + first.retract_mm;
-                self.emit_move(line, MoveKind::Rapid, Point3::new(r_min, 0.0, z_ret), None)?;
-                self.emit_move(line, MoveKind::Rapid, Point3::new(start.x, 0.0, z_ret), None)?;
-            }
-            self.emit_move(line, MoveKind::Rapid, start, None)?;
+            let cut_to = Point3::new(r_stop, 0.0, z_cut);
+            let feed = self.resolve_feed(line, Point3::new(start.x, 0.0, z_cut), cut_to, "G72")?;
+            self.emit_move(line, MoveKind::Rapid, Point3::new(start.x, 0.0, z_cut), None)?;
+            self.emit_move(line, MoveKind::Feed, cut_to, Some(feed))?;
+            let z_ret = z_cut + first.retract_mm;
+            self.emit_move(line, MoveKind::Rapid, Point3::new(r_stop, 0.0, z_ret), None)?;
+            self.emit_move(line, MoveKind::Rapid, Point3::new(start.x, 0.0, z_ret), None)?;
         }
+        self.emit_move(line, MoveKind::Rapid, start, None)?;
         Ok((start_idx > cur_idx).then_some(end_idx))
     }
 
@@ -207,7 +242,10 @@ impl LatheInterp<'_> {
             });
         }
         let unit = self.require_unit(line)?;
-        let (pts, _, _) = self.read_profile(line, b, unit)?;
+        let (pts, start_idx, _) = self.read_profile(line, b, unit)?;
+        if start_idx >= line {
+            return Err(GcodeError::InvalidCycle { line, message: "G70 needs a preceding contour to avoid a second inline execution".into() });
+        }
         let start = self.pos;
         self.charge_budget(line, pts.len() + 1)?;
         for pt in pts {
@@ -231,6 +269,9 @@ impl LatheInterp<'_> {
         b: &LatheBlock,
         unit: Unit,
     ) -> Result<(Vec<ProfilePt>, usize, usize), GcodeError> {
+        if self.distance != DistanceMode::Absolute {
+            return Err(GcodeError::InvalidCycle { line, message: "G70/G71/G72 needs absolute X/Z".into() });
+        }
         let (p_val, _) = b.p.clone().ok_or_else(|| GcodeError::InvalidCycle {
             line,
             message: "cycle requires P start sequence number".to_string(),
@@ -241,12 +282,24 @@ impl LatheInterp<'_> {
         })?;
         let ns = parse_seq_num(line, 'P', p_val)?;
         let nf = parse_seq_num(line, 'Q', q_val)?;
-        let start_idx = self.lines.iter().position(|l| l.seq == Some(ns)).ok_or_else(|| {
-            GcodeError::InvalidCycle { line, message: format!("contour start block N{ns} not found") }
-        })?;
-        let end_idx = self.lines.iter().position(|l| l.seq == Some(nf)).ok_or_else(|| {
-            GcodeError::InvalidCycle { line, message: format!("contour end block N{nf} not found") }
-        })?;
+        let locate = |n| {
+            let mut indices = self.lines.iter().enumerate().filter(|(_, l)| l.seq == Some(n));
+            match (indices.next(), indices.next()) {
+                (Some((idx, _)), None) => Ok(idx),
+                _ => Err(GcodeError::InvalidCycle { line, message: format!("contour needs exactly one N{n} block") }),
+            }
+        };
+        let (start_idx, end_idx) = (locate(ns)?, locate(nf)?);
+        // Line numbers start at one, so `line` indexes the following
+        // block. Never jump past a spindle stop or other command.
+        if let Some(gap) = self.lines.get(line..start_idx) {
+            for ll in gap {
+                let cb = decode_lathe_block(&ll.parsed, self.dialect)?;
+                if cb.has_executable_words() || cb.program_number.is_some() || cb.is_percent {
+                    return Err(GcodeError::InvalidCycle { line: cb.line, message: "command before the contour".into() });
+                }
+            }
+        }
         if end_idx < start_idx {
             return Err(GcodeError::InvalidCycle {
                 line,
@@ -259,6 +312,17 @@ impl LatheInterp<'_> {
         let mut out = Vec::with_capacity(end_idx - start_idx + 1);
         for ll in &self.lines[start_idx..=end_idx] {
             let cb = decode_lathe_block(&ll.parsed, self.dialect)?;
+            if !cb.m_codes.is_empty() || cb.t.is_some() || cb.s.is_some()
+                || cb.i.is_some() || cb.j.is_some() || cb.k.is_some() || cb.r.is_some()
+                || cb.p.is_some() || cb.q.is_some() || cb.d.is_some() || cb.h.is_some()
+                || (cb.x.is_some() && cb.u.is_some()) || (cb.z.is_some() && cb.w.is_some())
+                || cb.g_codes.len() > 1 || cb.program_number.is_some() || cb.is_percent
+            {
+                return Err(GcodeError::InvalidCycle {
+                    line: cb.line,
+                    message: "contour permits G00/G01, X or U, Z or W and F only. No M, S or T".into(),
+                });
+            }
             for g in &cb.g_codes {
                 match (g.major, g.minor) {
                     (0, None) => rapid = true,
@@ -295,6 +359,19 @@ impl LatheInterp<'_> {
     }
 }
 
+/// Intersect the facing pass with the shifted profile. At a face the
+/// tool can follow the full flat to its inner edge. Between faces the
+/// first rising segment sets the stop, including on a taper.
+fn face_radius(pts: &[ProfilePt], z: f64, w: f64, line: usize) -> Result<f64, GcodeError> {
+    let n = pts.partition_point(|p| p.z + w <= z);
+    let Some(a) = pts.get(..n).and_then(|flat| flat.last()) else {
+        return Err(GcodeError::InvalidCycle { line, message: "G72 pass goes beyond the profile".into() });
+    };
+    let Some(b) = pts.get(n) else { return Ok(a.r) };
+    let t = ((z - (a.z + w)) / (b.z - a.z)).clamp(0.0, 1.0);
+    Ok(a.r + t * (b.r - a.r))
+}
+
 fn parse_seq_num(line: usize, letter: char, val: f64) -> Result<u32, GcodeError> {
     if !val.is_finite() || val < 0.0 || (val - val.round()).abs() > 1e-6 || val > f64::from(u32::MAX) {
         return Err(GcodeError::InvalidCycle {
@@ -307,21 +384,9 @@ fn parse_seq_num(line: usize, letter: char, val: f64) -> Result<u32, GcodeError>
 
 /// Find the deepest axial Z where a monotonic contour crosses radius `r_cut`.
 fn profile_z_at_r(pts: &[ProfilePt], r_cut: f64, is_od: bool) -> f64 {
-    let mut best_z = pts.first().map_or(0.0, |p| p.z);
-    for seg in pts.windows(2) {
-        let (a, b) = (seg[0], seg[1]);
-        let (lo, hi) = (a.r.min(b.r), a.r.max(b.r));
-        if r_cut >= lo - 1e-9 && r_cut <= hi + 1e-9 {
-            let z_hit = if (b.r - a.r).abs() <= 1e-9 {
-                a.z.min(b.z)
-            } else {
-                let t = ((r_cut - a.r) / (b.r - a.r)).clamp(0.0, 1.0);
-                a.z + t * (b.z - a.z)
-            };
-            best_z = best_z.min(z_hit);
-        } else if (is_od && a.r <= r_cut && b.r <= r_cut) || (!is_od && a.r >= r_cut && b.r >= r_cut) {
-            best_z = best_z.min(a.z.min(b.z));
-        }
-    }
-    best_z
+    let n = pts.partition_point(|p| if is_od { p.r <= r_cut } else { p.r >= r_cut });
+    let Some(a) = pts.get(..n).and_then(|flat| flat.last()) else { return pts.first().map_or(0.0, |p| p.z) };
+    let Some(b) = pts.get(n) else { return a.z };
+    let t = ((r_cut - a.r) / (b.r - a.r)).clamp(0.0, 1.0);
+    a.z + t * (b.z - a.z)
 }

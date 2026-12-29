@@ -26,6 +26,7 @@ mod grbl_indexed_a;
 mod haas_left_tap;
 // #2226: 2-axis lathe dialects (Fanuc and Tormach).
 mod lathe_dialects;
+mod lathe_safety;
 mod linuxcnc_tap;
 mod macro_b;
 mod numeric_domain;

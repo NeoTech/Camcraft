@@ -225,8 +225,15 @@ impl<'a> LatheInterp<'a> {
             let cap = self.spindle_cap_rpm.filter(|v| v.is_finite() && *v > 0.0).ok_or_else(|| {
                 GcodeError::InvalidModal { line, message: format!("{what} under G96 requires a spindle speed clamp (G50 S or G96 D)") }
             })?;
-            let r_eff = from.x.abs().max(to.x.abs());
-            return Ok(if r_eff > 1e-6 { (1000.0 * css / (TAU * r_eff)).min(cap) } else { cap });
+            // One feed value serves the machine limit check. Under CSS
+            // use the peak on a straight segment: the closest radius,
+            // or the clamp at a centre crossing. An arc can come closer
+            // than both ends, so bound its feed by the clamp.
+            if matches!(self.motion, LatheMotion::ArcCw | LatheMotion::ArcCcw) || from.x.signum() != to.x.signum() {
+                return Ok(cap);
+            }
+            let radius = from.x.abs().min(to.x.abs());
+            return Ok(if radius > 0.0 { (1000.0 * css / (TAU * radius)).min(cap) } else { cap });
         }
         self.spindle_rpm.filter(|v| v.is_finite() && *v > 0.0).ok_or_else(|| {
             GcodeError::InvalidModal { line, message: format!("{what} requires a positive spindle speed S") }
@@ -286,6 +293,14 @@ impl<'a> LatheInterp<'a> {
         let mut g97_on = false;
         for g in &b.g_codes {
             self.apply_g_code(line, g, b, &mut non_modal_g, &mut g50_clamp, &mut g96_on, &mut g97_on)?;
+        }
+        b.check_parameters(self.dialect, self.motion, non_modal_g)?;
+        let pending = self.pending_g71.map(|_| 71)
+            .or(self.pending_g72.map(|_| 72)).or(self.pending_g76.map(|_| 76));
+        if let Some(code) = pending
+            && (non_modal_g != Some(code) || (code != 76 && b.p.is_none()))
+        {
+            return Err(GcodeError::InvalidCycle { line, message: format!("expected block 2 of G{code}") });
         }
         if let Some((v, ref raw)) = b.t {
             self.apply_tool(line, v, raw)?;
