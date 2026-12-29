@@ -5,11 +5,16 @@
 `tinyg`, `tormach`, `tormach-plasma`), when a positive feed rounds to `0` at the post's
 output step (`0.001 mm/min` in mm, `0.01 in/min` in inch):
 
-- `ff()` emits one refusal via `msg()` naming the post stem, the feed value in mm/min, and
-  the output step (`0.001 mm/min` or `0.01 in/min`), sets `feedRefused = true`, and returns `""`.
-- `fw()` (and the direct `ff()` call sites in `sinumerik.cps`, `sinumerik-810m.cps`, and
-  `tormach-plasma.cps`) returns `""` / skips emitting the block so no silent `F0` reaches
-  the program.
+- `ff()` emits one refusal via `msg()` (or `refuse("tinyfeed" + opName, ...)` in
+  `tormach-plasma.cps`) naming the post stem, the feed value in mm/min, and the output step
+  (`0.001 mm/min` or `0.01 in/min`), sets `belowStepFeedRefused = true`, and returns `""`.
+  A stated non-positive feed (including mm feeds `< 0.0005 mm/min` quantized to `F 0` by
+  `cnc.rs`) is refused the same way.
+- Following `haas.cps` (`#3695`), `fw()` (and `feedWord()` in `tormach-plasma.cps`)
+  returns `""` when feed is omitted and `null` when refused. Every move, arc, probe, and
+  cycle caller skips emitting the block on `null` (and cycle callers swallow expanded hole
+  moves) so neither the app nor the standalone `post` CLI writes a move without `F`.
+- `crates/post/src/post/rotary_a.rs` checks `Number(h.feed(...)) > 0` instead of `!== "0"`.
 - `tinyg.cps` keeps `"rounding"` in its refusal message so `tinyg_post.rs` continues to match.
 - `haas.cps` is unchanged (it already refuses below-step feeds since #3694/#3695).
 
@@ -20,7 +25,7 @@ step must be refused by name rather than posted as `F0`.
 
 **Dropped.**
 - Changing `haas.cps` (already refuses).
-- Changing `mach4.cps` / `centroid.cps` (tracked separately by #9785).
+- Changing `mach4.cps` / `centroid-mill.cps` (tracked separately by #9785).
 - Changing lathe posts (`feedWord()` already refuses zero F words since #9426).
 - Changing the inch decimal precision (keeps the shipped #3690 two-decimal inch step and
   refuses below it).

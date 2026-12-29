@@ -146,9 +146,15 @@ function fn(v) {  // a length as text (comments): mm at three decimals, or inch 
 }
 function fu(v) { return pt(fn(v)); }  // a length word, with its point
 function fa(v) { return pt(has(v) ? trimNum(Number(v).toFixed(3)) : "0"); }  // angle (deg) at 3 decimals with point
-var feedRefused = false;
+var belowStepFeedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
-  if (!(has(v) && v > 0)) return "0";
+  if (!(has(v) && v > 0)) {
+    if (v !== null && v !== undefined && !belowStepFeedRefused) {
+      msg("mazak: feed " + v + " mm/min is not positive (step " + (inch ? "0.01 in/min" : "0.001 mm/min") + ") - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
   // #3690: a whole inch F without a point can use 0.01 in/min units.
   // MAZATROL MATRIX EIA/ISO programming manual, sections 7-2 and 7-3.
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
@@ -156,9 +162,9 @@ function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
   var s = inch ? trimNum((v / 25.4).toFixed(2)) : trimNum(Number(v).toFixed(3));
   // #9660: refuse a feed below the post's output step, never write F0.
   if (Number(s) === 0) {
-    if (!feedRefused) {
+    if (!belowStepFeedRefused) {
       msg("mazak: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
-      feedRefused = true;
+      belowStepFeedRefused = true;
     }
     return "";
   }
@@ -167,10 +173,12 @@ function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
 function eps() { return inch ? "0.0001" : "0.001"; } // one output step, the probe checks' band
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; }
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
+// Returns "" when feed is omitted (modal feed stands), "F<num>" when valid,
+// or null when a stated feed is refused (caller must not emit the move).
 function fw(v) {
-  if (!has(v)) return "";
+  if (v === null || v === undefined) return "";
   var f = ff(v);
-  return f ? "F" + f : "";
+  return f ? "F" + f : null;
 }
 // #3699: a tap feed is pitch x rpm, kept at 0.001 mm/min by the stream, and
 // the control cuts the pitch F / S. G84 writes the feed at three mm or four
@@ -917,11 +925,13 @@ function onLinear() {
   startPreamble();
   if (!tiltOk(properties) || chainCut()) return;
   if (spindleStopped("feed move G01")) return;
+  var fwd = fw(properties.FeedRate);
+  if (fwd === null) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   // The pending comp word rides this straight block (#39).
   var cg = compG, cd = compD;
   compG = ""; compD = "";
-  block([compPlaneWord(cg), "G01", cg].concat(xyz(properties), [cd, fw(properties.FeedRate)]));
+  block([compPlaneWord(cg), "G01", cg].concat(xyz(properties), [cd, fwd]));
 }
 function emitArcWithRadius(p, g, fwd) {
   var c = p.IJKIncrement || {};
@@ -1003,14 +1013,16 @@ function onCircular() {
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G02" : "G03"))) return;
   var p = properties;
   if (compPlaneRefuse(planeOf(p))) return;
+  var fwd = fw(p.FeedRate);
+  if (fwd === null) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var g = p.CircularDirection === "CW" ? "G02" : "G03";
-  if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, fw(p.FeedRate))) return;
+  if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, fwd)) return;
   block([
     planeWord(planeOf(p)),
     g,
     wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
-  ].concat(centerWords(p)).concat([fw(p.FeedRate)]));
+  ].concat(centerWords(p)).concat([fwd]));
 }
 
 // ------------------------------------------------------- canned cycles
@@ -1126,9 +1138,10 @@ function onCycle() {
   if (spindleStopped("canned cycle " + g)) return;
   if (g === "G84" && !tapModeKnown()) return;
   if (g === "G84" && !(tapMode() === "synchronous" ? tapPitchFits(Number(p.FeedRate)) : tapPitchHolds(Number(p.FeedRate)))) return;
+  var feedWord = g === "G84" ? tapWord(Number(p.FeedRate)) : fw(p.FeedRate);
+  if (feedWord === null) { cycX = p.X; cycY = p.Y; cycR = p.R; inCycle = true; return; }
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   cycleSeat(p);
-  var feedWord = g === "G84" ? tapWord(Number(p.FeedRate)) : fw(p.FeedRate);
   // #2360 (as #2350 for Haas): P is modal in the dwell cycles, so a
   // changed dwell reopens the cycle and each hole posts its own P.
   // #4531: all hole data is modal (MAZATROL MATRIX EIA/ISO programming
@@ -1228,7 +1241,8 @@ function onProbeMove() {
   var p = properties;
   var label = probeLabels(1, "a probing move (G31)");
   if (!label) return;
-  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   var ai = travelAxis(p);
   var tgt = [p.X - orgX, p.Y - orgY, p.Z - orgZ][ai];
   alarmUnless("ABS[" + minusU("#" + (5061 + ai), tgt) + "]GE" + eps(), ALARM_NO_CONTACT, "PROBE NO CONTACT", label[0]);
@@ -1242,7 +1256,8 @@ function onProbeMove() {
 function onProbeRetreat() {
   probeSeat();               // #1028
   var p = properties;
-  block(["G91", "G01", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G91", "G01", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), pf]);
   block(["G90"]);
 }
 // #174. A protected positioning move (the descent to a touch's start,
@@ -1276,7 +1291,8 @@ function onProbeGuard() {
   }
   var labels = probeLabels(moving.length, "a protected probe move (G31)");
   if (!labels) return;
-  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   for (var m = 0; m < moving.length; m++) {
     var mi = moving[m];
     alarmUnless("ABS[" + minusU("#" + (5061 + mi), to[mi] - org[mi]) + "]LE" + eps(), ALARM_GUARD_HIT, "PROBE HIT ON POSITIONING", labels[m]);

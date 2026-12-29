@@ -75,14 +75,14 @@ function trim(s) {
   return s === "-0" ? "0" : s;
 }
 function fu(v) { return trim(Number(inch ? v / 25.4 : v).toFixed(inch ? 4 : 3)); }
-var feedRefused = false;
-function ff(v) {  // #9426: the mm feed keeps three decimals; #9660: refuse below step
+function ff(v) {  // #9426: the mm feed keeps three decimals; #9660: refuse below step or non-positive
+  if (!(has(v) && v > 0)) {
+    refuse("tinyfeed" + opName, who() + "tormach-plasma: feed " + v + " mm/min is not positive (step " + (inch ? "0.01 in/min" : "0.001 mm/min") + ") - refused, never posted as F0");
+    return "";
+  }
   var s = inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
   if (Number(s) === 0) {
-    if (!feedRefused) {
-      msg("tormach-plasma: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
-      feedRefused = true;
-    }
+    refuse("tinyfeed" + opName, who() + "tormach-plasma: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
     return "";
   }
   return s;
@@ -461,10 +461,10 @@ function feedWord(p) {
   if (p.PlasmaFeed === "auto") return "";       // AutoFS's feed (§6.2.2)
   if (!has(p.FeedRate) || p.FeedRate <= 0) {
     refuse("nofeed" + opName, who() + "a lit move states no feed while the op states one - refused");
-    return "";
+    return null;
   }
   var fv = ff(p.FeedRate);
-  if (!fv) return "";
+  if (!fv) return null;
   var f = "F" + fv;
   if (f === lastF) return "";
   lastF = f;
@@ -490,8 +490,10 @@ function cutOk(p) {
 function onLinear() {
   var p = properties;
   if (!cutOk(p)) return;
+  var fwd = feedWord(p);
+  if (fwd === null) return;
   flushComp();
-  block(["G1", wo("X", p.X, orgX), wo("Y", p.Y, orgY), feedWord(p)]);
+  block(["G1", wo("X", p.X, orgX), wo("Y", p.Y, orgY), fwd]);
 }
 
 function onCircular() {
@@ -508,13 +510,15 @@ function onCircular() {
   // #3442: an arc whose written ends coincide is no arc block (arcFate, PRELUDE).
   var fate = arcFate(arcWord, arcIncOf(fu));  // #3474: I J K are increments from the start
   if (fate !== "arc") { if (fate === "linear") onLinear(); return; }
+  var fwd = feedWord(p);
+  if (fwd === null) return;
   var c = p.IJKIncrement || {};
   block([
     p.CircularDirection === "CW" ? "G2" : "G3",
     wo("X", p.X, orgX), wo("Y", p.Y, orgY),
     has(c.I) && has(p.StartX) ? "I" + fu(c.I - p.StartX) : "",
     has(c.J) && has(p.StartY) ? "J" + fu(c.J - p.StartY) : "",
-    feedWord(p),
+    fwd,
   ]);
 }
 

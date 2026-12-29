@@ -219,9 +219,15 @@ function minusU(expr, v) {
   if (s === "0") return expr;
   return s.charAt(0) === "-" ? expr + "+" + s.substring(1) : expr + "-" + s;
 }
-var feedRefused = false;
+var belowStepFeedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
-  if (!(has(v) && v > 0)) return "0";
+  if (!(has(v) && v > 0)) {
+    if (v !== null && v !== undefined && !belowStepFeedRefused) {
+      msg("doosan-dnm: feed " + v + " mm/min is not positive (step " + (inch ? "0.01 in/min" : "0.001 mm/min") + ") - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
   // #3690: a whole inch F without a point can use 0.01 in/min units.
   // FANUC B-64604EN-2/01, section 5.2.1, Unit of F command.
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
@@ -229,9 +235,9 @@ function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
   var s = inch ? trimNum((v / 25.4).toFixed(2)) : trimNum(Number(v).toFixed(3));
   // #9660: refuse a feed below the post's output step, never write F0.
   if (Number(s) === 0) {
-    if (!feedRefused) {
+    if (!belowStepFeedRefused) {
       msg("doosan-dnm: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
-      feedRefused = true;
+      belowStepFeedRefused = true;
     }
     return "";
   }
@@ -240,10 +246,12 @@ function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
 function eps() { return inch ? "0.0001" : "0.001"; } // one output step, the probe checks' band
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word (rpm)
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
+// Returns "" when feed is omitted (modal feed stands), "F<num>" when valid,
+// or null when a stated feed is refused (caller must not emit the move).
 function fw(v) {
-  if (!has(v)) return "";
+  if (v === null || v === undefined) return "";
   var f = ff(v);
-  return f ? "F" + f : "";
+  return f ? "F" + f : null;
 }
 // #3699: a tap feed is pitch x rpm, kept at 0.001 mm/min by the stream, and
 // the control cuts the pitch F / S. G84 writes the feed at three mm or four
@@ -1574,6 +1582,8 @@ function onCycle() {
     return;
   }
   if (g === "G84" && !tapPitchHolds(Number(p.FeedRate))) return;
+  var cycleFwd = g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate);
+  if (cycleFwd === null) { cycX = p.X; cycY = p.Y; cycR = p.R; inCycle = true; return; }
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   cycleSeat(p);
   var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q;
@@ -1593,7 +1603,7 @@ function onCycle() {
       words.push(w("Q", p.Q));
     }
     if (ms > 0 && g !== "G73" && g !== "G84") words.push("P" + ms);
-    words.push(g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate));
+    words.push(cycleFwd);
     block(words);
     cycleSig = sig;
   }
@@ -1674,10 +1684,12 @@ function onProbeMove() {
     var ai = d[0] >= d[1] && d[0] >= d[2] ? 0 : (d[1] >= d[2] ? 1 : 2);
     var ax = ["X", "Y", "Z"][ai];
     var pos = [p.X - orgX, p.Y - orgY, p.Z - orgZ][ai];
-    block(["G65", "P9811", ax + fu(pos), fw(p.Feed)]);
+    var pf = fw(p.Feed); if (pf === null) return;
+    block(["G65", "P9811", ax + fu(pos), pf]);
     return;
   }
-  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   var d = [Math.abs(p.X - p.ExpectX), Math.abs(p.Y - p.ExpectY), Math.abs(p.Z - p.ExpectZ)];
   var ai = d[0] >= d[1] && d[0] >= d[2] ? 0 : (d[1] >= d[2] ? 1 : 2);
   var tgt = [p.X - orgX, p.Y - orgY, p.Z - orgZ][ai];
@@ -1692,7 +1704,8 @@ function onProbeMove() {
 function onProbeRetreat() {
   probeSeat();               // #1028
   var p = properties;
-  block(["G91", "G01", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G91", "G01", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), pf]);
   block(["G90"]);
 }
 function onProbeGuard() {
@@ -1704,7 +1717,8 @@ function onProbeGuard() {
   var p = properties;
   if (isInspectionPlus()) {
     ensureProbeOn();
-    block(["G65", "P9810", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+    var pf = fw(p.Feed); if (pf === null) return;
+    block(["G65", "P9810", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
     return;
   }
   var to = [p.X, p.Y, p.Z], from = [p.StartX, p.StartY, p.StartZ], org = [orgX, orgY, orgZ];
@@ -1720,7 +1734,8 @@ function onProbeGuard() {
     note("PROTECTED PROBE MOVE OF NO LENGTH - NOT WRITTEN");
     return;
   }
-  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   for (var m = 0; m < moving.length; m++) {
     var mi = moving[m];
     block(["IF[ABS[" + minusU("#" + (5061 + mi), to[mi] - org[mi]) + "]GT" + eps() + "]THEN#3000=3(PROBE HIT ON POSITIONING)"]);

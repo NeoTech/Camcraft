@@ -178,9 +178,15 @@ function minusU(expr, v) {
   if (s === "0") return expr;
   return s.charAt(0) === "-" ? expr + "+" + s.substring(1) : expr + "-" + s;
 }
-var feedRefused = false;
+var belowStepFeedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
-  if (!(has(v) && v > 0)) return "0";
+  if (!(has(v) && v > 0)) {
+    if (v !== null && v !== undefined && !belowStepFeedRefused) {
+      msg("fanuc: feed " + v + " mm/min is not positive (step " + (inch ? "0.01 in/min" : "0.001 mm/min") + ") - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
   // #3690: a whole inch F without a point can use 0.01 in/min units.
   // FANUC B-64604EN-2/01, section 5.2.1, Unit of F command.
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
@@ -188,9 +194,9 @@ function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
   var s = inch ? trimNum((v / 25.4).toFixed(2)) : trimNum(Number(v).toFixed(3));
   // #9660: refuse a feed below the post's output step, never write F0.
   if (Number(s) === 0) {
-    if (!feedRefused) {
+    if (!belowStepFeedRefused) {
       msg("fanuc: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
-      feedRefused = true;
+      belowStepFeedRefused = true;
     }
     return "";
   }
@@ -199,10 +205,12 @@ function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word (rpm)
 function eps() { return inch ? "0.0001" : "0.001"; } // one output step, the probe checks' band
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
+// Returns "" when feed is omitted (modal feed stands), "F<num>" when valid,
+// or null when a stated feed is refused (caller must not emit the move).
 function fw(v) {
-  if (!has(v)) return "";
+  if (v === null || v === undefined) return "";
   var f = ff(v);
-  return f ? "F" + f : "";
+  return f ? "F" + f : null;
 }
 // #3699: a tap feed is pitch x rpm, kept at 0.001 mm/min by the stream, and
 // the control cuts the pitch F / S. G84 writes the feed at three mm or four
@@ -1587,6 +1595,8 @@ function onCycle() {
       " posts as Q0. - refused: the control reads Q0 as no peck and would tap the hole in one cut");
     return;
   }
+  var cycleFwd = g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate);
+  if (cycleFwd === null) { cycX = p.X; cycY = p.Y; cycR = p.R; inCycle = true; return; }
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   cycleSeat(p);
   aiccOff();                 // #2603: no canned cycle under AI contour control
@@ -1617,7 +1627,7 @@ function onCycle() {
     // dwell; P0 clears one an earlier G82 or G89 left.
     if (fine) words.push("P" + ms);
     else if (ms > 0 && g !== "G73" && g !== "G84") words.push("P" + ms);
-    words.push(g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate));
+    words.push(cycleFwd);
     block(words);
     cycleSig = sig;
   }
@@ -1648,7 +1658,8 @@ function onProbeMove() {
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
   aiccOff();                 // #3321: no G31 skip under AI contour control
-  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   // The travel axis: where the target and the nominal trip differ most.
   var d = [Math.abs(p.X - p.ExpectX), Math.abs(p.Y - p.ExpectY), Math.abs(p.Z - p.ExpectZ)];
   var ai = d[0] >= d[1] && d[0] >= d[2] ? 0 : (d[1] >= d[2] ? 1 : 2);
@@ -1664,7 +1675,8 @@ function onProbeMove() {
 function onProbeRetreat() {
   probeSeat();               // #1028
   var p = properties;
-  block(["G91", "G01", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G91", "G01", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), pf]);
   block(["G90"]);
 }
 // #174. A protected positioning move (the descent to a touch's start,
@@ -1694,7 +1706,8 @@ function onProbeGuard() {
     return;
   }
   aiccOff();                 // #3321: no G31 skip under AI contour control
-  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G31", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   for (var m = 0; m < moving.length; m++) {
     var mi = moving[m];
     block(["IF[ABS[" + minusU("#" + (5061 + mi), to[mi] - org[mi]) + "]GT" + eps() + "]THEN#3000=3(PROBE HIT ON POSITIONING)"]);

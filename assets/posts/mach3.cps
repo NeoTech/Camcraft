@@ -96,17 +96,23 @@ function fu(v) {  // a length, in the document's unit
   if (!has(v)) return "0";
   return trim(Number(len(v)).toFixed(inch ? 4 : 3));
 }
-var feedRefused = false;
+var belowStepFeedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
-  if (!has(v) || v <= 0) return "0";
+  if (!(has(v) && v > 0)) {
+    if (v !== null && v !== undefined && !belowStepFeedRefused) {
+      msg("mach3: feed " + v + " mm/min is not positive (step " + (inch ? "0.01 in/min" : "0.001 mm/min") + ") - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
   // own value instead of a whole mm/min that rounds it to F0.
   var s = inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
   // #9660: refuse a feed below the post's output step, never write F0.
   if (Number(s) === 0) {
-    if (!feedRefused) {
+    if (!belowStepFeedRefused) {
       msg("mach3: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
-      feedRefused = true;
+      belowStepFeedRefused = true;
     }
     return "";
   }
@@ -114,10 +120,12 @@ function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
 }
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
+// Returns "" when feed is omitted (modal feed stands), "F<num>" when valid,
+// or null when a stated feed is refused (caller must not emit the move).
 function fw(v) {
-  if (!has(v)) return "";
+  if (v === null || v === undefined) return "";
   var f = ff(v);
-  return f ? "F" + f : "";
+  return f ? "F" + f : null;
 }
 var seqNum = 0;
 var seqNextForce = false;
@@ -684,8 +692,10 @@ function onLinear() {
     return;
   }
   if (spindleStopped("feed move G1")) return;
+  var fwd = fw(properties.FeedRate);
+  if (fwd === null) return;
   if (!startXY(properties)) return;  // #1682: refused - the move is not written
-  block(["G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
+  block(["G1"].concat(xyz(properties), [fwd]));
 }
 function onCircular() {
   startPreamble();
@@ -697,14 +707,16 @@ function onCircular() {
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G2" : "G3"))) return;
   var p = properties;
   seeZ(p.Z); seeZ(p.StartZ);
+  var fwd = fw(p.FeedRate);
+  if (fwd === null) return;
   if (!startXY(p)) return;  // #1682: refused - the move is not written
   var g = p.CircularDirection === "CW" ? "G2" : "G3";
-  if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, fw(p.FeedRate))) return;
+  if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, fwd)) return;
   block([
     planeWord(planeOf(p)),
     g,
     wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
-  ].concat(centerWords(p)).concat([fw(p.FeedRate)]));
+  ].concat(centerWords(p)).concat([fwd]));
 }
 function emitArcWithRadius(p, g, fwd) {
   var c = p.IJKIncrement || {};
@@ -866,6 +878,8 @@ function onCycle() {
     return;
   }
   if (spindleStopped("canned cycle " + g)) return;
+  var cycleFwd = fw(p.FeedRate);
+  if (cycleFwd === null) { cycX = p.X; cycY = p.Y; cycR = p.R; inCycle = true; return; }
   if (!cycleSeat(p)) return;
   var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q + "|" + p.FeedRate;
   // #2360 (as #2350 for Haas): P is sticky in the dwell cycles, so a
@@ -883,7 +897,7 @@ function onCycle() {
     }
     // #3530: Using Mach3Mill 10.7.24.7 (G86): P word is optional; zero dwell omits P.
     if (dwell > 0 && (g === "G82" || g === "G86" || g === "G89")) words.push("P" + secs(dwell));
-    words.push(fw(p.FeedRate));
+    words.push(cycleFwd);
     block(words);
     cycleSig = sig;
   }
