@@ -297,4 +297,48 @@ impl Outline {
         self.work.set(self.work.get().saturating_add(self.segs.len() as u64));
         best
     }
+
+    /// Exact per-edge check that `dist(c(t), seg) >= rho(t) - spare` for every
+    /// `t` in `[t0, t1]` and every outline edge, with zero subdivision (#9261).
+    ///
+    /// On a fixed edge `AB`, `f(t, u) = |P(t) - Q(u)| - need(t)` can attain a
+    /// negative minimum only at: (1) a segment crossing (`d = 0 < need`),
+    /// (2) an endpoint `t in {t0, t1}` (already checked by the caller), or
+    /// (3) a vertex `u in {0, 1}`, where `g(t) = |P(t) - Q| - (n0 + dr*t)` has
+    /// unique stationary point
+    /// `t* = tc + dr * p_perp / (len * sqrt(len^2 - dr^2))` when `|dr| < len`.
+    pub(super) fn link_clears(
+        &self,
+        a: Point2,
+        (dx, dy, len): (f64, f64, f64),
+        (t0, t1): (f64, f64),
+        (rho0, dr, spare): (f64, f64, f64),
+    ) -> bool {
+        self.work.set(self.work.get().saturating_add(self.segs.len() as u64));
+        let len2 = len * len;
+        let interior_slope = (dr.abs() < len).then(|| (len2 - dr * dr).sqrt());
+        for s in &self.segs {
+            let (wx, wy) = (a.x - s.a.x, a.y - s.a.y);
+            let beta = dx * s.n.0 + dy * s.n.1;
+            if beta != 0.0 {
+                let t = -(wx * s.n.0 + wy * s.n.1) / beta;
+                if t >= t0 && t <= t1 {
+                    let u = ((wx + t * dx) * s.e.0 + (wy + t * dy) * s.e.1) / s.len2;
+                    if (0.0..=1.0).contains(&u) {
+                        return false;
+                    }
+                }
+            }
+            if let Some(root) = interior_slope {
+                let tc = -(wx * dx + wy * dy) / len2;
+                let p_perp = (wx * dy - wy * dx).abs() / len;
+                let t_star = (tc + (dr * p_perp) / (len * root)).clamp(t0, t1);
+                let d = (wx + t_star * dx).hypot(wy + t_star * dy);
+                if d < rho0 + t_star * dr - spare {
+                    return false;
+                }
+            }
+        }
+        true
+    }
 }
