@@ -109,6 +109,42 @@ fn a_body_that_is_not_in_the_casting_asks_nothing() {
     }
 }
 
+/// #9768 (1): a two-jaw vise mesh beside the casting (gap 0 mm or 8 mm) asks nothing
+/// when moved before tagging, tagged, untagged, or re-imported via `ImportFixture`
+/// in a turned setup. A jaw that actually shares the casting still asks.
+#[test]
+fn a_two_jaw_vise_beside_a_casting_asks_nothing_on_move_tag_untag_or_reimport() {
+    for gap in [0.0, 8.0] {
+        let (world, mut h) = casting();
+        let import = || ImportModel::from_mesh("Vise", Mesh::from_facets(vise(gap, 50.0)));
+        h.execute(&world, import());
+        turn(&world, &mut h);
+        reviewed(&world, &mut h);
+
+        let nudge = Location { pos: Point3::new(0.0, 1.0, 0.0), rot: [0.0, 0.0, 0.0, 1.0] };
+        h.execute(&world, MoveModel::new(&world, "Vise", nudge).expect("move untagged vise"));
+        assert!(own_notes(&world, "Slot").is_empty(), "gap {gap}: move of untagged vise asked");
+
+        h.execute(&world, ImportFixture::new(&world, import(), None).expect("re-import untagged vise as fixture"));
+        assert!(own_notes(&world, "Slot").is_empty(), "gap {gap}: ImportFixture asked");
+
+        h.execute(&world, UntagFixture::new(&world, "Vise").expect("untag vise"));
+        assert!(own_notes(&world, "Slot").is_empty(), "gap {gap}: untag vise asked");
+
+        h.execute(&world, TagFixture::new(&world, "Vise", None).expect("tag vise"));
+        assert!(own_notes(&world, "Slot").is_empty(), "gap {gap}: tag vise asked");
+    }
+
+    // A jaw that overlaps the casting's solid still asks when tagged.
+    let (world, mut h) = casting();
+    let overlapping = ImportModel::from_mesh("Jaw", Mesh::from_facets(vise(-5.0, 50.0)));
+    h.execute(&world, overlapping);
+    turn(&world, &mut h);
+    reviewed(&world, &mut h);
+    h.execute(&world, TagFixture::new(&world, "Jaw", None).expect("tag overlapping jaw"));
+    assert_eq!(own_notes(&world, "Slot"), [LOOSE], "overlapping jaw must still ask when tagged");
+}
+
 /// The part in the casting moves between the copy of the operation and its paste.
 #[test]
 fn a_paste_after_a_move_of_the_part_in_a_casting_asks() {

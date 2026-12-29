@@ -137,6 +137,10 @@ struct State(Operation, OperationMeta);
 impl Changes {
     /// `name` is one of the setups that the command turns.
     pub(super) fn setup(world: &World, name: &str, next: &Next, profile: Option<Ride>) -> Result<Self, CommandError> {
+        in_block::with_cache(|| Self::setup_inner(world, name, next, profile))
+    }
+
+    fn setup_inner(world: &World, name: &str, next: &Next, profile: Option<Ride>) -> Result<Self, CommandError> {
         let new = next.turned.iter().find(|(n, _)| n == name).and_then(|(_, a)| *a);
         let delta = compose(new.unwrap_or_default(), inverse(crate::setup_align::stored(world, name).unwrap_or_default()));
         let folders = pattern::folders(world, Some(name), delta);
@@ -156,6 +160,10 @@ impl Changes {
     }
 
     pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
+        in_block::with_cache(|| Self::model_inner(world, name, old, new, ride))
+    }
+
+    fn model_inner(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
         if new == old {
             return Ok(Self(Vec::new(), Vec::new()));
         }
