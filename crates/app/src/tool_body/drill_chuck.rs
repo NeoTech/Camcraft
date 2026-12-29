@@ -5,6 +5,7 @@ use camcraft_tools::connection_code::ConnectionCode;
 use camcraft_tools::holder_library::{Clamp, HolderEntry, HolderRef};
 use flecs_ecs::prelude::{Entity, World};
 
+use crate::commands::CommandError;
 use crate::posting::GateWarning;
 use crate::tools::ToolKind;
 use crate::{model, tool_assembly};
@@ -135,9 +136,13 @@ pub(crate) fn stack_fit(
     Ok(())
 }
 
-pub(crate) fn retained_fit(world: &World, tool: &Entity, name: &str, shank_d: f64) -> Result<(), String> {
-    if let Some(stack) = tool_assembly::assembly_of(world, tool) {
-        stack_fit(name, shank_d, &stack, &tool_assembly::components(world))?;
+/// #8719: a shank edit of a tool whose stack has keyless jaws round the solid cutter is refused when the jaws cannot grip the new size.
+pub(crate) fn retained_fit(world: &World, tool: &Entity, name: &str, was: f64, now: f64) -> Result<(), CommandError> {
+    if now == was {
+        return Ok(());
     }
-    Ok(())
+    match tool_assembly::assembly_of(world, tool) {
+        Some(stack) => stack_fit(name, now, &stack, &tool_assembly::components(world)).map_err(CommandError::Invalid),
+        None => Ok(()),
+    }
 }
