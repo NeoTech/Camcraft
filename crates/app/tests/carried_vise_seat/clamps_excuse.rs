@@ -109,11 +109,11 @@ fn two_loose_clamps_do_not_excuse_each_other() {
 
 #[test]
 fn a_fixture_that_goes_through_the_strap_is_not_pressed_on() {
-    // Steps at Z 15.5, 31 and 46.5: the strap is at Z 31, 2 mm over the stock.
+    // Steps along the strap at Z 15.5, 31 and 46.5: the strap is at Z 31, 2 mm over the stock.
     for (steps, held) in [(2, 0), (3, 1)] {
         let mut j = own(true);
         clamp(&mut j, &strap(31.0), turned(22.0, 0.0, 0.0));
-        clamp(&mut j, &Accessory::StepBlock { steps, rise: 15.5, run: 15.0, width: 20.0 }, at(60.0, 0.0, 0.0));
+        clamp(&mut j, &Accessory::StepBlock { steps, rise: 15.5, run: 15.0, width: 20.0 }, turned(60.0, 0.0, -90.0));
         let all = holds(&j.0);
         assert!(all.len() == held && all.iter().all(|t| t.contains("2.000 mm over the stock")), "{steps}: {all:?}");
     }
@@ -131,8 +131,8 @@ fn a_stock_in_two_pieces_is_said_beside_a_clamp_alone() {
 #[test]
 fn a_narrow_strap_over_a_stock_from_a_grid_is_read() {
     let thin = strap(29.0).with_dim("stud_diameter", 0.2).and_then(|a| a.with_dim("strap_width", 0.4)).expect("thin");
-    // In the middle, and 0.1 mm from the side at Y 26.86, which is known to a cell.
-    let rows = [(0.0, 5.0, Level::Hold, "5.000 mm over"), (0.0, -10.0, Level::Hold, "10.000 mm in its strap"), (26.76, 5.0, Level::Unchecked, "is not known")];
+    // In the middle, and half on the stock: its side at Y 26.86 is known to a cell only.
+    let rows = [(0.0, 5.0, Level::Hold, "5.000 mm over"), (0.0, -10.0, Level::Hold, "10.000 mm in its strap"), (26.86, 5.0, Level::Unchecked, "is not known")];
     for (y, gap, level, words) in rows {
         let (world, mut h, top) = grid();
         let name = put(&world, &mut h, &thin, at(115.0, y, top - 29.0 + gap));
