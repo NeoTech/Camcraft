@@ -65,3 +65,18 @@ the page shows them before the user adds the Face.
 
 **Cost to change later.** The rule is in `open_feeds.rs`. #9497 has marks for more numbers
 and can take its place; the stored numbers need no change then.
+
+**Known limits (#9836, open review points of #9677).**
+- Two material changes (`r5076015940`): with rows unknown S4000 F400, mild steel S2000 F150,
+  stainless S1500 F80, switching mild steel -> brass (no row) -> stainless leaves a face to
+  size at F150 (plunge F100) rather than moving to F80, because `reseeded_params` only moves
+  a feed matching the previous row or the start value 1200. The statement "this change only
+  lowers a feed" does not hold for that sequence (same as `add_operation` on `main`).
+- Order of steps (`r5083669238`): the chip-load refusal in `tool_hold.rs` judges only
+  operations that exist at edit time on their setup's material at that time. If a tool edit
+  happens before the operation is created or before the stock material changes, a held pair
+  that comes into force later posts with `chip_pair.rs`'s warning when between 1x and 2x the
+  upper chip-load limit.
+- No-op held edit (`r5083669243`, fixed in `#9836`): `tool_hold::chip_load_refusal` now skips
+  operations whose effective `(rpm, feed)` are identical before and after the edit.
+- Feeds under 0.5 mm/min posting `F0` on Fanuc (`r5076015951`): tracked separately by `#9785`.
