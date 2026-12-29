@@ -57,9 +57,9 @@ pub(crate) fn reach_through_bores(world: &World, planned: &mut [Planned], drill_
             if !b.is_sane() || !exit_z.is_finite() {
                 continue;
             }
-            let deepest = planned
+            let deepest = planned[..i]
                 .iter()
-                .zip(drill_radius.iter().copied())
+                .zip(drill_radius[..i].iter().copied())
                 .filter(|(p, r)| {
                     r.is_some_and(|rad| rad.is_finite() && rad > b.nominal && rad <= b.major)
                         && crate::setup::effective(world, p.setup.as_deref()) == setup

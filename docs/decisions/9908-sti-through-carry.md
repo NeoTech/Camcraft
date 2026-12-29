@@ -1,7 +1,7 @@
 ## #9908 - Carry declared wire-insert bore credits across setups and extend through-bore floor into clear air below exit
 
 **What was decided.**
-1. In `crates/app/src/stock_sim_plan.rs` and `crates/app/src/stock_sim_insert_reach.rs`, store `(InsertBore, Option<f64>)` (`Some(exit_z)` for through holes, `None` for blind holes) on `Planned::insert_bores` and extend each through bore's `floor` via `reach_through_bores` to the deepest upright on-axis non-rapid drill move in the same setup ONLY when:
+1. In `crates/app/src/stock_sim_plan.rs` and `crates/app/src/stock_sim_insert_reach.rs`, store `(InsertBore, Option<f64>)` (`Some(exit_z)` for through holes, `None` for blind holes) on `Planned::insert_bores` and extend each through bore's `floor` via `reach_through_bores` to the deepest upright on-axis non-rapid drill move ahead of the thread in the same setup (applying in both single-setup and flipped programs) ONLY when:
    - the drill's true physical radius lies in `(b.nominal, b.major]` (reaches the insert ring without exceeding the declared major radius), and
    - `ring_clear_below` proves the model solid has no material in the ring `[b.nominal, b.major]` between the thread's exit face `exit_z` and the deeper drill floor (checked by both triangle overlap and vertical ray parity).
    Otherwise, the bore keeps the thread's own floor.

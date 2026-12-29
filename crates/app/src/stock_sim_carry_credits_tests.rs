@@ -83,6 +83,12 @@ fn blind_insert_bore_credits_only_entry_face_and_through_credits_both() {
     let inverted = InsertBore { top: 8.0, floor: 20.0, ..b };
     assert!(insert_on_face(&own_scope, Some("Setup1"), false, &inverted, true).is_none());
     assert!(insert_on_face(&own_scope, Some("Setup1"), true, &inverted, true).is_none());
+    let non_finite = InsertBore { x: f64::NAN, ..b };
+    assert!(insert_on_face(&own_scope, Some("Setup1"), false, &non_finite, true).is_none());
+
+    // Unspanned single-setup bottom face is never credited.
+    let unspanned = CreditScope { world: &world, ops: &[], spanned: false, frame: &own, tol: 0.005 };
+    assert!(insert_on_face(&unspanned, Some("Setup1"), true, &b, true).is_none());
 }
 
 #[test]
@@ -133,4 +139,39 @@ fn reach_through_bores_enforces_radius_axis_setup_blind_and_model_clearance() {
     assert!((run(Some(1.575), (0.0, 0.0), 9.0, "Setup2", Some(12.0)) - 11.5).abs() < 1e-9);
     // Blind bore (exit = None) -> keeps 11.5.
     assert!((run(Some(1.575), (0.0, 0.0), 9.0, "Setup1", None) - 11.5).abs() < 1e-9);
+    // Non-drill operation (drill_r = None) -> keeps 11.5.
+    assert!((run(None, (0.0, 0.0), 9.0, "Setup1", Some(12.0)) - 11.5).abs() < 1e-9);
+
+    // Rapid, arc, rotary, tilted, and post-thread drills never extend the floor.
+    let run_move = |mv: Move| {
+        let mut ops = vec![
+            planned_op("Drill1", Some("Setup1"), vec![mv], Vec::new()),
+            planned_op("Thread1", Some("Setup1"), Vec::new(), vec![(bore, Some(12.0))]),
+        ];
+        reach_through_bores(&world, &mut ops, &[Some(1.575), None]);
+        ops[1].insert_bores[0].0.floor
+    };
+    let mut rapid = drill_move(0.0, 0.0, 20.0, 9.0);
+    rapid.kind = MoveKind::Rapid;
+    assert!((run_move(rapid) - 11.5).abs() < 1e-9, "rapid move denied");
+
+    let mut arced = drill_move(0.0, 0.0, 20.0, 9.0);
+    arced.arc = Some(ArcMove::xy(Point2::new(1.0, 0.0), true));
+    assert!((run_move(arced) - 11.5).abs() < 1e-9, "arc move denied");
+
+    let mut rotated = drill_move(0.0, 0.0, 20.0, 9.0);
+    rotated.rotary = Some(15.0);
+    assert!((run_move(rotated) - 11.5).abs() < 1e-9, "rotary move denied");
+
+    let mut tilted = drill_move(0.0, 0.0, 20.0, 9.0);
+    tilted.axis = Some([0.0, 0.6, 0.8]);
+    assert!((run_move(tilted) - 11.5).abs() < 1e-9, "tilted move denied");
+
+    // A drill appearing AFTER the thread op in program order never extends the floor.
+    let mut late = vec![
+        planned_op("Thread1", Some("Setup1"), Vec::new(), vec![(bore, Some(12.0))]),
+        planned_op("LateDrill", Some("Setup1"), vec![drill_move(0.0, 0.0, 20.0, 9.0)], Vec::new()),
+    ];
+    reach_through_bores(&world, &mut late, &[None, Some(1.575)]);
+    assert!((late[0].insert_bores[0].0.floor - 11.5).abs() < 1e-9, "post-thread drill denied");
 }

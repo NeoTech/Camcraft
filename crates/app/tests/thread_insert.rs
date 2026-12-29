@@ -147,11 +147,11 @@ fn disc_through(radius: f64) -> Mesh {
     Mesh::from_facets(disc_slab(radius, BOTTOM, TOP))
 }
 
-/// Two-ear fork: upper ear z 12..20 and lower ear z 0..5, both with a drawn
-/// `radius` through hole, separated by a 7 mm air gap (z 5..12).
-fn fork_mesh(radius: f64) -> Mesh {
-    let mut f = disc_slab(radius, 12.0, TOP);
-    f.extend(disc_slab(radius, BOTTOM, 5.0));
+/// Two-ear clevis/fork: upper ear z 12..20 with drawn `upper_r` through hole,
+/// 7 mm air gap (z 5..12), and lower ear z 0..5 with drawn `lower_r` through hole.
+fn fork_mesh(upper_r: f64, lower_r: f64) -> Mesh {
+    let mut f = disc_slab(upper_r, 12.0, TOP);
+    f.extend(disc_slab(lower_r, BOTTOM, 5.0));
     Mesh::from_facets(f)
 }
 
@@ -231,7 +231,7 @@ fn a_through_insert_bore_with_stock_below_the_part_needs_the_tap_drills_reach() 
     if let OpParams::Drill { holes, break_through, .. } = &mut through {
         holes[0].through = true;
         let mut waste = holes[0];
-        waste.xy = Point2::new(19.0, 0.0);
+        waste.xy = Point2::new(19.0, 19.0);
         holes.push(waste);
         *break_through = Some(1.0);
     }
@@ -255,17 +255,21 @@ fn a_through_insert_bore_with_stock_below_the_part_needs_the_tap_drills_reach() 
 
 #[test]
 fn a_fork_with_a_lower_ear_keeps_the_threads_floor_in_one_setup_and_after_a_flip() {
-    // Upper ear z 12..20 (through STI M3, exit at z=12, run-out to z=11.5),
-    // air gap z 5..12, lower ear z 0..5 (plain drawn 3.0 mm hole). A drill
-    // through both ears must NOT extend the upper ear's insert credit down
-    // through the lower ear; an oversized D3.4 cutter (r=1.7 inside [1.5, 1.8354])
+    // Upper ear z 12..20 (drawn 3.0 mm, through STI M3, exit at z=12, run-out to z=11.5),
+    // air gap z 5..12, lower ear z 0..5 (drawn 3.2 mm). A 3.15 tap drill and a 1.0 mm
+    // pilot drill through both ears must NOT extend the upper ear's insert credit down
+    // through the lower ear; an oversized D3.6 cutter (r=1.8 inside [1.5, 1.8354])
     // through the lower ear must convict in both single-setup and flipped programs.
     let long = Tool { material_group: "steel".into(), ..camcraft_app::thread_mill::thread_mill(2.4, 0.5, 0.0, 25.0) };
-    let (world, mut h) = bare_world_of(fork_mesh(NOMINAL), &[(MILL, long)]);
+    let (world, mut h) = bare_world_of(fork_mesh(NOMINAL, 1.6), &[(MILL, long)]);
     h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
     let deep_drill = Tool { flute_len: 30.0, ..tap_drill(3.15) };
     h.execute(&world, camcraft_app::commands::AddTool::new(&world, DRILL, deep_drill).expect("drill"));
-    h.execute(&world, camcraft_app::commands::AddTool::new(&world, "WIDE-DRILL", tap_drill(3.4)).expect("wide drill"));
+    let small_drill = Tool { flute_len: 30.0, ..tap_drill(1.0) };
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, "SMALL-DRILL", small_drill).expect("small drill"));
+    let wide_drill = Tool { flute_len: 30.0, ..tap_drill(3.6) };
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, "WIDE-DRILL", wide_drill).expect("wide drill"));
+
     let mut through = drill(3.15 * 0.5, BOTTOM);
     if let OpParams::Drill { holes, break_through, .. } = &mut through {
         holes[0].through = true;
@@ -282,12 +286,20 @@ fn a_fork_with_a_lower_ear_keeps_the_threads_floor_in_one_setup_and_after_a_flip
     }
     make(&world, &mut h, MILL, p);
 
-    let mut overcut = drill(1.7, BOTTOM);
+    let mut overcut = drill(1.8, BOTTOM);
     if let OpParams::Drill { holes, .. } = &mut overcut {
         holes[0].through = true;
     }
     h.execute(&world, CreateOperation::new(&world, "Overcut", "WIDE-DRILL", SrcRef::Stock, overcut).expect("overcut op"));
     h.execute(&world, GenerateOperation::new(&world, "Overcut").expect("generate overcut"));
+
+    let mut late_small = drill(0.5, BOTTOM);
+    if let OpParams::Drill { holes, break_through, .. } = &mut late_small {
+        holes[0].through = true;
+        *break_through = Some(1.0);
+    }
+    h.execute(&world, CreateOperation::new(&world, "LateSmall", "SMALL-DRILL", SrcRef::Stock, late_small).expect("small op"));
+    h.execute(&world, GenerateOperation::new(&world, "LateSmall").expect("generate small op"));
 
     let sim1 = simulate_document(&world).expect("fork single setup simulates");
     assert!(sim1.dev.gouge_cells > 0, "lower ear overcut must convict in single setup");
