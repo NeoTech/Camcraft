@@ -12,11 +12,11 @@ use camcraft_app::commands::{MoveFixture, SetAccessory};
 
 const LOOSE: &str = "fixture_clamp_loose";
 
-fn turned(x: f64, y: f64, deg: f64) -> Location {
+pub(super) fn turned(x: f64, y: f64, deg: f64) -> Location {
     Location { rot: quat_from_axis_angle(2, deg.to_radians()), ..at(x, y, 0.0) }
 }
 
-fn clamp(j: &mut Job, a: &Accessory, to: Location) -> String {
+pub(super) fn clamp(j: &mut Job, a: &Accessory, to: Location) -> String {
     let cmd = InsertAccessory::new(&j.0, a, None, AccessoryPlacement::At(to)).expect("clamp");
     let name = cmd.name().to_owned();
     j.1.execute(&j.0, cmd);
@@ -106,20 +106,26 @@ fn stock_in_the_strap_holds_the_post_with_the_depth() {
     assert!(all.len() == 1 && all[0].contains("a part of it stands inside the stock") && all[0].contains("12.360 mm in its strap"), "{all:?}");
 }
 
-/// A touch is quiet, at each angle and on a narrow overlap; 0.03 mm is not a touch.
+/// A touch is quiet, at each angle and on a narrow overlap; 0.03 mm is not a touch: it
+/// holds the post with its number.
 #[test]
 fn a_clamp_that_touches_is_quiet() {
     for deg in [0.0, 37.0, 90.0] {
         // The toe `on` mm over the side at X 32, or a corner of it at another angle.
         for on in [10.0, 0.3] {
-            for (off, quiet) in [(0.0, true), (0.015, true), (-0.015, true), (0.03, false), (-0.03, false)] {
+            for (off, words) in [(0.0, None), (0.015, None), (-0.015, None), (0.03, Some("0.030 mm over")), (-0.03, Some("0.030 mm in its strap"))] {
+                let right = |world: &World, what: &str| {
+                    let found = seat_check::findings(world);
+                    let ok = words.map_or(found.is_empty(), |w| found.len() == 1 && found[0].level == Level::Hold && found[0].what.contains(w));
+                    assert!(ok, "{what} {deg} {on} {off}: {found:?}");
+                };
                 let mut j = own(true);
                 let to = if deg == 90.0 { turned(0.0, 26.86 - on, deg) } else { turned(32.0 - on, 0.0, deg) };
                 clamp(&mut j, &strap(29.0 + off), to);
-                assert_eq!(seat_check::findings(&j.0).is_empty(), quiet, "own {deg} {on} {off}: {:?}", seat_check::findings(&j.0));
+                right(&j.0, "own");
                 let (world, mut h) = job(false, Some(AlignPreset::FlipX));
                 put(&world, &mut h, &strap(27.0 + off), to);
-                assert_eq!(seat_check::findings(&world).is_empty(), quiet, "taken {deg} {on} {off}: {:?}", seat_check::findings(&world));
+                right(&world, "taken");
             }
         }
     }
@@ -226,6 +232,19 @@ fn a_tilted_clamp_and_a_stock_that_waits_are_said_and_no_stock_says_nothing() {
     quiet(&world, "no stock");
 }
 
+/// A stock 250 long that is taken over and read from the grid, and its top.
+pub(super) fn grid() -> (World, History, f64) {
+    let (world, mut h) = bare(None, Some(AlignPreset::FlipX), RAW);
+    activate(&world, &mut h, "Setup1");
+    h.execute(&world, ImportModel::from_mesh("billet", Mesh::from_facets(blank(250.0))));
+    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "billet".into() }, Location::default()).expect("stock"));
+    activate(&world, &mut h, "Setup2");
+    let stock = held_stock::rough(&world, Some("Setup2")).expect("known").expect("taken over");
+    let top = stock.whole().expect("box").max.z;
+    assert!(!stock.exact() && stock.cell() > 0.2, "the test needs a stock that is read from the grid: {}", stock.cell());
+    (world, h, top)
+}
+
 /// A stock whose sides are read from a grid. Its own surface is known in its own setup, so
 /// a gap under one cell is held there. Taken over, such a gap is said with its number, a
 /// wide one is held, and a touch is quiet.
@@ -237,14 +256,7 @@ fn a_gap_over_a_stock_that_is_read_from_a_grid_is_never_silent() {
         let all = holds(&j.0);
         assert!(if held { all.len() == 1 && all[0].contains("0.200 mm over") } else { seat_check::findings(&j.0).is_empty() }, "{gap}: {all:?}");
     }
-    let (world, mut h) = bare(None, Some(AlignPreset::FlipX), RAW);
-    activate(&world, &mut h, "Setup1");
-    h.execute(&world, ImportModel::from_mesh("billet", Mesh::from_facets(blank(250.0))));
-    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "billet".into() }, Location::default()).expect("stock"));
-    activate(&world, &mut h, "Setup2");
-    let stock = held_stock::rough(&world, Some("Setup2")).expect("known").expect("taken over");
-    let top = stock.whole().expect("box").max.z;
-    assert!(!stock.exact() && stock.cell() > 0.2, "the test needs a stock that is read from the grid: {}", stock.cell());
+    let (world, mut h, top) = grid();
     for (gap, level, words) in [(0.0, None, ""), (0.2, Some(Level::Unchecked), "0.200 mm under its strap"), (5.0, Some(Level::Hold), "5.000 mm over")] {
         put(&world, &mut h, &strap(29.0), at(115.0, 0.0, top - 29.0 + gap));
         let found: Vec<_> = seat_check::findings(&world).into_iter().filter(|f| f.fixture.contains("lamp")).collect();

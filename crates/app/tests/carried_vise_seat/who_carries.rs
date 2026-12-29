@@ -9,6 +9,8 @@ use super::*;
 mod alone;
 #[path = "clamps.rs"]
 mod clamps;
+#[path = "clamps_excuse.rs"]
+mod clamps_excuse;
 #[path = "dovetail.rs"]
 mod dovetail;
 #[path = "law.rs"]
