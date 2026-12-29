@@ -17,7 +17,15 @@ share of the casting, and a body with a tag whose solid is in it. A part that tu
 with its casting asks nothing. A vise beside the casting or against it asks nothing.
 
 **Cost.** One review click when a reference body overlaps a stock that is made from
-the part itself and one of the two moves. A box stock has the same cost.
+the part itself and one of the two moves. A box stock has the same cost. A group
+move of the casting with its part also asks, although nothing changes between the
+two: this stays consistent with #8952 box stocks.
+
+For a casting, an untagged body beside it (and tagging, untagging, or re-importing
+a fixture of the same name in a turned setup) now tests solid overlap (`sinks`)
+rather than bounding-box overlap (`meets`) (#9768), so a two-jaw vise mesh spanning
+across the casting asks nothing. Mesh overlap checks are memoised per command so
+their count does not grow with the number of operations.
 
 **This changes two earlier decisions.** #8877 said that a block made from a model
 names its part, so an untag of another body in it asks nothing. #8878 said that a

@@ -21,6 +21,10 @@ impl Changes {
     /// What the tag (`tags`) or the untag of `name` does. Nothing, when the
     /// body has that state already.
     pub(in crate::commands) fn tag(world: &World, name: &str, tags: bool) -> Result<Self, CommandError> {
+        in_block::with_cache(|| Self::tag_inner(world, name, tags))
+    }
+
+    fn tag_inner(world: &World, name: &str, tags: bool) -> Result<Self, CommandError> {
         if !setup_turns(world) || model::find_by_name(world, name).is_none_or(|e| model::is_fixture(world, &e) == tags) {
             return Ok(Self(Vec::new(), Vec::new()));
         }
@@ -110,16 +114,19 @@ fn body_and_block(world: &World, body: &str, block: &str) -> Option<(Entity, Ent
 }
 
 /// Whether the fixture `body` has a share of the block, in the setup of the
-/// block or in one that takes it from there.
+/// block or in one that takes it from there. A casting reads solid overlap
+/// (`sinks_in`) so a two-jaw vise mesh whose box spans the casting asks nothing (#9768).
 pub(super) fn has_share(world: &World, body: &str, block: &str) -> bool {
-    body_and_block(world, body, block).is_some_and(|(e, stock)| in_block::has_share(world, &e, block, &stock, Moved::Nothing)) || has_share_as_fixture(world, body, block)
+    let check = if castings::made_from(world, block).is_some() { in_block::sinks_in } else { in_block::has_share };
+    body_and_block(world, body, block).is_some_and(|(e, stock)| check(world, &e, block, &stock, Moved::Nothing)) || has_share_as_fixture(world, body, block)
 }
 
 /// Whether `body` has a share of the block where a tag puts it: no setup turns a
 /// fixture, so it stands at its place in the document. It is read before the tag.
 fn has_share_as_fixture(world: &World, body: &str, block: &str) -> bool {
     let turns = || std::iter::once(Location::default()).chain(carried_turns(world, block)).collect();
-    body_and_block(world, body, block).is_some_and(|(e, stock)| is_at_one_of(world, &e, turns(), &stock, meets))
+    let test = if castings::made_from(world, block).is_some() { in_block::sinks } else { meets };
+    body_and_block(world, body, block).is_some_and(|(e, stock)| is_at_one_of(world, &e, turns(), &stock, test))
 }
 
 /// How a body that stands still in a setup with the carried block lies to that

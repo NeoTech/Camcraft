@@ -67,7 +67,7 @@ pub(super) fn in_castings(world: &World, op: &Operation, moved: impl Fn(&str) ->
     }
     let is_in = |name: &str, tagged: bool| {
         castings.iter().any(|(stock, source)| {
-            source != name && if tagged { sunk_for(world, op, name, stock, moved(source)) } else { !tagged_now(world, source) && shares(world, name, stock, moved(source)) }
+            source != name && if tagged { sunk_for(world, op, name, stock, moved(source)) } else { !tagged_now(world, source) && sunk(world, name, stock, moved(source)) }
         })
     };
     model::model_entities(world).into_iter().filter(|(n, e)| is_in(n, model::is_fixture(world, e))).map(|(n, _)| n).collect()
@@ -119,8 +119,9 @@ pub(super) fn stocks_of(world: &World, body: &str, to: Option<Location>) -> Vec<
 /// the part (#9722).
 pub(super) fn unnamed_stocks(world: &World, body: &str, to: Option<Location>) -> Vec<String> {
     let has_share = |name: &str| places(to).any(|moved| shares(world, body, name, moved));
+    let is_sunk = |name: &str| places(to).any(|moved| sunk(world, body, name, moved));
     stocks_where(world, |name| match part_in(world, name) {
-        Part::One(_) => made_from(world, name).is_some_and(|source| source != body) && has_share(name),
+        Part::One(_) => made_from(world, name).is_some_and(|source| source != body) && is_sunk(name),
         Part::Unknown(list) if !list.is_empty() => list.iter().any(|n| n == body),
         Part::Unknown(_) => has_share(name) || parts_with_share(world, name).is_empty(),
     })
