@@ -13,3 +13,5 @@ change its file on each save of a view.
 keeping the place at every selection (a write per click).
 
 **Cost to change later.** Small: `state_reopen_place.rs`.
+
+**Repairs after the first read (#9515).** A broken `places.json` is not written over, as the panel setups file is not: one log line, no place is used, the file waits for a repair. Taking the file aside and starting a new one was dropped: it would hide the break. The Post and Machine nodes open windows, so the kept page is Settings, Fixtures or Tools. A place is used whole or not at all (row and view together). One camera limit of 100,000 mm holds for zoom, framing, a kept view and the standard views.
