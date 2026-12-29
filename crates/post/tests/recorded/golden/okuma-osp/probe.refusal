@@ -1,0 +1,2 @@
+; okuma-osp.cps refused probe: 1 warning(s), the program is never released
+warning: operation Probe1: probing operations are not supported by the Okuma OSP post (onProbeGuard)

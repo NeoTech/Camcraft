@@ -97,3 +97,8 @@ fn sinumerik_states_g710_before_any_motion() {
 fn doosan_dnm_states_g21_before_any_motion() {
     states_unit("doosan-dnm", "G21");
 }
+
+#[test]
+fn okuma_osp_states_g21_before_any_motion() {
+    states_unit("okuma-osp", "G21");
+}

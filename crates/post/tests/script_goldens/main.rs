@@ -39,6 +39,7 @@ mod script_linuxcnc;
 mod script_mach3;
 mod script_mach4;
 mod script_mazak;
+mod script_okuma_osp;
 mod script_richauto;
 mod script_sandbox;
 mod script_sinker_iso;

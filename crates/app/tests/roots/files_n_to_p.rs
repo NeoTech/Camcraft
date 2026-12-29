@@ -14,6 +14,8 @@ mod f0_narrow_band;
 mod f0_neighbour_law;
 #[path = "../obj_vertex_records.rs"]
 mod f0_obj_vertex_records;
+#[path = "../okuma_post.rs"]
+mod f0_okuma_post;
 #[path = "../one_wcs.rs"]
 mod f0_one_wcs;
 #[path = "../open_band.rs"]

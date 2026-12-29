@@ -27,6 +27,7 @@ pub(in crate::egui_app) enum ControlFamily {
     Agie,
     Centroid,
     Brother,
+    Okuma,
 }
 
 /// Capabilities declared by a post for machine matching.
@@ -114,6 +115,8 @@ pub(super) fn control_family_from_text(text: &str) -> Option<ControlFamily> {
         Some(ControlFamily::Centroid)
     } else if low.contains("brother") {
         Some(ControlFamily::Brother)
+    } else if low.contains("okuma") || low.contains("osp") {
+        Some(ControlFamily::Okuma)
     } else {
         None
     }
@@ -144,6 +147,7 @@ pub(super) fn spec(name: &str) -> Option<PostSpec> {
         "RichAuto DSP A11" => s(Some(RichAuto), 3, 3),
         "Mach3" => s(Some(Mach3), 3, 3),
         "Centroid CNC12 Mill" => s(Some(Centroid), 3, 3),
+        "Okuma OSP" => s(Some(Okuma), 3, 3),
         "Fanuc Lathe" => s(Some(Fanuc), 2, 4),
         "Doosan Puma Lathe" => s(Some(Fanuc), 2, 2),
         "Haas Lathe" => s(Some(Haas), 2, 2),

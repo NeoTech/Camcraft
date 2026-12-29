@@ -32,8 +32,11 @@ const STOP: &str = "M5";
 /// of their refusal: pinned as refusing, not skipped. Heidenhain Klartext
 /// defines only cutting tool kinds; RichAuto's DSP starts the spindle in
 /// every section (#1914), so a 0 rpm section is an invalid speed.
-const REFUSES_PROBING: &[(&str, &str)] =
-    &[("heidenhain-klartext", "unsupported tool kind touch probe"), ("richauto", "invalid spindle rpm")];
+const REFUSES_PROBING: &[(&str, &str)] = &[
+    ("heidenhain-klartext", "unsupported tool kind touch probe"),
+    ("okuma-osp", "probing operations are not supported"),
+    ("richauto", "invalid spindle rpm"),
+];
 
 /// Whether `stem` is pinned as refusing a probe section.
 fn refuses(stem: &str) -> bool {
