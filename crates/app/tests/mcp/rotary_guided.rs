@@ -21,6 +21,8 @@ mod fixture_fixed;
 // The same on a tilting head: a saved job whose machine does not state what a rotary turns.
 #[path = "fixture_fixed_saved.rs"]
 mod fixture_fixed_saved;
+#[path = "listed_values.rs"]
+mod listed_values;
 // The same on a machine with one rotary only, a table, under a 3+2 operation.
 #[path = "fixture_fixed_lone.rs"]
 mod fixture_fixed_lone;
