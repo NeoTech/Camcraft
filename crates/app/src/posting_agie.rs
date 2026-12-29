@@ -278,8 +278,9 @@ pub(super) fn post(
             _ => (
                 camcraft_post::agie::export_group_with_review(&jobs, dest, name, separation)
                     .map_err(|why| match straight {
-                        Some(arcs) => format!("{why}. {arcs}"),
-                        None => why,
+                        // The same refusal is said one time (#9764).
+                        Some(arcs) if !arcs.contains(&why) => format!("{why}. {arcs}"),
+                        _ => why,
                     })?,
                 jobs.len(),
             ),

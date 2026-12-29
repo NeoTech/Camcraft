@@ -290,8 +290,11 @@ CamCraft checks the retained plate and corner reach with the 0.245 mm
 rough offset. A square corner fails the reach check. The job states the
 die side, so the control offsets into the opening.
 
-The round corners of a solid opening are written as `G03` arcs, as from a
-DXF drawing of the same opening. Each radius must be from 0.5 to 20 mm.
+The round corners of a solid opening are written as arcs, as from a DXF
+drawing of the same opening: `G03` at a corner that turns left, `G02` at a
+reentrant corner. Each radius must be from 0.5 to 20 mm. A radius outside
+that range does not always refuse the job: the opening is then written as
+the straight walls of its facets, when those pass.
 
 ### Straight open cutoff
 

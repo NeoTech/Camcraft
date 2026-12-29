@@ -29,6 +29,7 @@ pub(super) fn opening(
     let bare = AgieJob { side, contour: Vec::new(), start, stock_min, stock_max };
     match camcraft_post::agie::check_opening(&bare, &walls) {
         Ok(()) => (Some((bare, AgieSketch::Die(walls))), None),
-        Err(why) => (None, Some(format!("The arcs of the solid cannot be written as arcs: {why}"))),
+        // The writer names its DXF drawing; a solid has none (#9764).
+        Err(why) => (None, Some(format!("The arcs of the solid cannot be written as arcs: {}", why.replace("native DXF ", "native ")))),
     }
 }

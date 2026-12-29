@@ -1,4 +1,4 @@
-//! Gate map: covers app::posting::agie, native Wire Contour geometry and post dispatch.
+//! Gate map: covers app::posting::agie, app::operation::agie_solid, native Wire Contour geometry and post dispatch.
 //! Provenance: our synthetic rectangular punch and the documented Agie native import files.
 
 use camcraft_app::commands::{
