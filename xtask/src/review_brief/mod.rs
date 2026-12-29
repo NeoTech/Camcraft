@@ -204,7 +204,7 @@ fn delta(root: &Path, remote: &str, gh: Gh, repo: &str, pull: &Pull, level: &Lev
     // The paths of a reviewed head; nothing for one that is not before the printed head.
     let read = |sha: &str| -> Result<Option<Vec<String>>, String> {
         let sha = commit_or_fetch(root, remote, sha)?;
-        if head != pull.pr.head && !before(root, &sha, head)? {
+        if !before(root, &sha, head)? {
             return Ok(None);
         }
         changed_paths(root, &sha, tip).map(Some)

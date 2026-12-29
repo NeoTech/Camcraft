@@ -190,6 +190,32 @@ fn a_review_is_judged_by_the_files_of_its_own_head() {
         assert!(text.contains("Counted review: none that counts for this head or a head before it."), "{text}");
         assert!(!text.contains("Last counted review"), "{text}");
     }
+    // #9926 (r5085515241): pins `--no-renames` — moving a generator file to a normal path still counts as touching the generator.
+    let (repo, base, _) = Repo::new(
+        "rename-motion",
+        &[(motion, lib("z")), (LIB, lib("z"))],
+        &[("crates/a/src/x.rs", lib("z"))],
+    );
+    std::fs::remove_file(repo.0.join(motion)).unwrap();
+    git(&repo.0, &["add", "-A"]);
+    git(&repo.0, &["commit", "-q", "-m", "rm"]);
+    let renamed = git(&repo.0, &["rev-parse", "HEAD"]);
+    std::fs::write(repo.0.join(LIB), lib("z + 1.0")).unwrap();
+    git(&repo.0, &["commit", "-q", "-a", "-m", "c"]);
+    let newest = git(&repo.0, &["rev-parse", "HEAD"]);
+    let rr = (repo, base, renamed, newest);
+    let text = page(&rr, None);
+    assert!(text.contains("Counted review: none that counts for this head or a head before it."), "{text}");
+    assert!(!text.contains("Last counted review"), "{text}");
+    // #9926 (r5085515245): a review on a commit not before the newest head is ignored.
+    let r = two_heads("unrelated", (LIB, "z + 1.0"), &[(LIB, "z + 2.0")]);
+    git(&r.0.0, &["checkout", "-q", "-b", "side", &r.1]);
+    std::fs::write(r.0.0.join(LIB), lib("z + 9.0")).unwrap();
+    git(&r.0.0, &["commit", "-q", "-a", "-m", "side"]);
+    let side = git(&r.0.0, &["rev-parse", "HEAD"]);
+    let text = brief(&r.0.0, &args(), &|a| reviewed(&r.1, &r.3, &side, a)).unwrap();
+    assert!(text.contains("Counted review: none that counts for this head or a head before it."), "{text}");
+    assert!(!text.contains("Last counted review"), "{text}");
 }
 
 #[test]
@@ -207,6 +233,20 @@ fn a_removed_item_and_a_macro_do_not_hide_their_readers() {
     let (repo, base, head) = Repo::new("removed", &[(LIB, with.into())], &[(LIB, without.into())]);
     let page = readers(&repo, &base, &head, &no_graph());
     assert!(page.contains("`S::depth` REMOVED") && page.contains("1 removed names were not searched"), "{page}");
+
+    // #9926 (r5085515235): changing a private item with the same name must not hide a removed public/trait item.
+    let with_priv = format!("{with}struct U;\nimpl U {{\n    fn depth(&self) {{\n        a()\n    }}\n}}\n");
+    let without_priv = format!("{without}struct U;\nimpl U {{\n    fn depth(&self) {{\n        b()\n    }}\n}}\n");
+    let (repo, base, head) = Repo::new("removed-priv", &[(LIB, with_priv), (USE, "fn f(s: a::S) { s.depth(); }\n".into())], &[(LIB, without_priv)]);
+    let page = readers(&repo, &base, &head, &no_graph());
+    assert!(page.contains("1 removed names were not searched"), "{page}");
+
+    // #9926 (r5085515235): adding a pub(crate) field with the same name must not hide a removed pub fn.
+    let with_fn = "pub struct S;\nimpl S {\n    pub fn depth(&self) {}\n}\n";
+    let without_fn = "pub struct S {\n    pub(crate) depth: f64,\n}\n";
+    let (repo, base, head) = Repo::new("removed-narrow", &[(LIB, with_fn.into())], &[(LIB, without_fn.into())]);
+    let page = readers(&repo, &base, &head, &no_graph());
+    assert!(page.contains("1 removed names were not searched"), "{page}");
 
     let tr = |v: &str| format!("#[macro_export]\nmacro_rules! tr {{\n    () => {{ {v} }};\n}}\n");
     let (repo, base, head) = Repo::new("macro", &[(LIB, tr("1")), (USE, "fn a() -> i32 {\n    a::tr!()\n}\n".into())], &[(LIB, tr("2"))]);
