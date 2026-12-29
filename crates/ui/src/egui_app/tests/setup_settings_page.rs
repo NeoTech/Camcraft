@@ -159,12 +159,15 @@ fn the_first_setups_page_has_no_previous_setup_rows() {
     assert_eq!(h.query_all_by_label("Apply").count(), 2, "and the alignment Apply");
 }
 
-/// The page of a setup that is not the active one draws no editor, since the
-/// editors change the active setup. One click activates it.
+/// The page of a setup that is not the active one (an agent made another one
+/// active) draws no editor, since the editors change the active setup. One click activates it.
 #[test]
 fn an_inactive_setups_page_offers_to_activate_it() {
     let mut h = setups(2, "Setup1");
     open(&mut h, "Setup2");
+    h.state_mut().state.agent_activates("Setup1");
+    h.run_steps(3);
+    let steps = h.state().state.history.done_len();
     for editor in [ORIENTATION, TOOLS_BODY, "Work offset", crate::egui_app::setup_sheet_job_row::APPLY] {
         gone(&h, editor);
     }
@@ -172,9 +175,7 @@ fn an_inactive_setups_page_offers_to_activate_it() {
     h.run_steps(3);
     assert_eq!(camcraft_app::setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
     top(&h, ORIENTATION);
-    let st = &mut h.state_mut().state;
-    assert!(st.history.undo(&st.world), "one undo step");
-    assert_eq!(camcraft_app::setup::active(&st.world).as_deref(), Some("Setup1"));
+    assert_eq!(h.state().state.history.done_len(), steps, "a look");
 }
 
 /// An older project that names no setup has the same page. "New setup" gives a
@@ -248,6 +249,8 @@ fn the_armed_pick_rows_stay_inside_their_groups() {
 fn the_setup_menu_runs_the_setup_commands() {
     let mut h = setups(2, "Setup1");
     open(&mut h, "Setup2");
+    h.state_mut().state.agent_activates("Setup1");
+    h.run_steps(3);
     menu(&mut h, "Make active");
     assert_eq!(camcraft_app::setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
     menu(&mut h, "Delete setup");

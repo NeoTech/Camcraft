@@ -157,6 +157,12 @@ fn law(s: &State, viewed: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// The page is of an operation of a setup that is not the active one.
+fn foreign(s: &State) -> bool {
+    let page = s.pane_target();
+    matches!(page, UiTarget::Operation(_)) && s.setup_of_page(&page) != setup::active(&s.world)
+}
+
 /// The operations of the setups that are not active, as the document and the page have them.
 fn others(s: &State) -> Vec<(String, String)> {
     let w = &s.world;
@@ -330,6 +336,7 @@ fn walk(text: &str, seed: u64, steps: usize, picks: &mut [usize; 2]) -> Result<(
     for _ in 0..steps {
         newest = s.history.done_entry_ids().into_iter().fold(newest, u64::max);
         let (before, was) = (others(&s), setup::active(&s.world));
+        let stood_foreign = foreign(&s);
         let doomed = s.selected_names();
         let all: Vec<String> = model::named_entities(&s.world).into_iter().map(|(n, _)| n).collect();
         let page = s.pane_target();
@@ -360,7 +367,10 @@ fn walk(text: &str, seed: u64, steps: usize, picks: &mut [usize; 2]) -> Result<(
         // The mark of the page goes with the next door; a look at the view leaves it.
         let still = page == s.pane_target() && (s.selected_names() == doomed || s.selected_names().is_empty());
         viewed = said_view || (viewed && still);
-        let bad = law(&s, viewed).err().or_else(|| {
+        // Only an agent can leave the page of an operation over another setup.
+        let agent = trace.last().is_some_and(|t| t.starts_with("an agent"));
+        let left = (foreign(&s) && !stood_foreign && !agent).then(|| format!("{:?} is open over {:?}", s.pane_target(), setup::active(&s.world)));
+        let bad = law(&s, viewed).err().or(left).or_else(|| {
             let same = !picked || setup::active(&s.world) != was || others(&s) == before;
             (!same).then(|| "a pick wrote to an operation of a setup that is not active".to_owned())
         });

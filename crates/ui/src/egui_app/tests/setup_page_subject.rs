@@ -207,9 +207,9 @@ fn a_pick_never_writes_to_an_operation_of_another_setup() {
     for (what, sec, arm, go) in ways {
         for other in [false, true] {
             let mut h = window();
-            // The operation of Setup1 is open; the radio makes Setup2 active over it.
+            // The operation of Setup1 is open; an agent makes Setup2 active over it.
             if other {
-                crate::egui_app::browser_pane::focus(st(&mut h), "Setup2");
+                st(&mut h).agent_activates("Setup2");
                 h.run_steps(4);
             }
             let s = st(&mut h);
@@ -261,7 +261,9 @@ fn no_door_leaves_an_editor_over_another_setup_that_takes_a_pick() {
     st(&mut h).copy_operation("Contour1");
     st(&mut h).paste_operation_into(Some("Setup2"));
     h.run_steps(3);
-    assert_eq!(h.state().state.open_operation(), Some("Contour1 Copy"), "over Setup1, which is active");
+    assert_eq!((h.state().state.open_operation(), active(&h).as_deref()), (Some("Contour1 Copy"), Some("Setup2")), "over its own setup");
+    st(&mut h).agent_activates("Setup1");
+    h.run_steps(3);
     st(&mut h).op_groups.show_only(camcraft_app::operation::OpType::Contour, crate::egui_app::op_tabs::SEC_GEO);
     h.run_steps(3);
     assert!(h.query_by_label_contains("is an operation of Setup2, and Setup1 is the active setup").is_some(), "the page says it before the click");
@@ -271,7 +273,7 @@ fn no_door_leaves_an_editor_over_another_setup_that_takes_a_pick() {
     h.run_steps(3);
     let w = &h.state().state.world;
     let own = model::find_by_name(w, "Contour1 Copy 2").and_then(|e| program_entry::effective_setup(w, &e));
-    assert_eq!((own.as_deref(), active(&h).as_deref()), (Some("Setup1"), Some("Setup1")));
+    assert_eq!((own.as_deref(), active(&h).as_deref()), (Some("Setup2"), Some("Setup2")), "the setup of the marked row");
     pick(&mut h);
     assert_eq!(start(&h.state().state).len(), 1, "its own setup is active: {}", *h.state().state.status);
 }

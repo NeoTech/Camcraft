@@ -159,7 +159,9 @@ impl State {
     /// directly, not through the queue), naming the origins it carried.
     pub(crate) fn undo_ai_turn(&mut self, turn_id: u64) {
         let watch = OriginWatch::take(&self.world);
+        let stood = self.setup_stands();
         self.ai_chat.undo_turn(turn_id, &self.world, &mut self.history, &mut self.doc_version, &mut self.status);
+        self.setup_stays(stood);
         self.tell_moved_origins(&watch);
     }
 

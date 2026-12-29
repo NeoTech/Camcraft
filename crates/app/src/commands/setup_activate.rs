@@ -26,6 +26,13 @@ impl ActivateSetup {
             prev: setup::active(world),
         })
     }
+
+    /// Land the choice as view state, as a selection lands: the active setup of
+    /// the window follows what the user looks at. No undo step, and the
+    /// document is not changed. The MCP tool runs the command.
+    pub fn follow(self, world: &World) {
+        setup::set_active(world, self.name);
+    }
 }
 
 impl Command for ActivateSetup {

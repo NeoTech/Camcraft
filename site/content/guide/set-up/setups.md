@@ -18,11 +18,15 @@ its name and its operations below it. The radio, shown when there is more than
 one setup, marks the active one. Hover over the row to read its stock size,
 its work offset, and how many tools and fixtures it has.
 
-A click on the row shows the setup's page. The fields of the page work on the
-active setup, so the page of another setup shows one button, which makes it
-active. The radio, and a click on the setup's Stock, Work zero, Tools or
-Fixtures row, make it active too. A click in the view for an operation of a
-setup that is not active picks nothing, and the status line names both setups.
+The setup that you work in is the active one. A click on the setup, on its
+radio, on a row under it or on one of its operations makes it active. The view,
+the heights, the stock and the ribbon are then those of that setup. The status
+line names it with its machine, and the work offset at the bottom shows it. This
+is a look: it is no undo step, and the project has nothing new to save. A pick
+that waits in the view ends when you go to another setup.
+
+**Paste** puts the copy in the setup of the marked row, from each menu and from
+the keyboard. **Undo** and **Redo** keep the setup of the page that is open.
 
 The page has five groups that open and fold:
 

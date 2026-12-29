@@ -19,6 +19,7 @@ use camcraft_app::clock::Instant;
 use camcraft_app::document_copy::{DocumentPrint, Staged};
 use camcraft_app::jobs::BeforeRun;
 use camcraft_app::posting::job::{self, Checked, Inputs, PostRequest, Published, Reading, Watch};
+use camcraft_app::setup;
 
 use crate::egui_app::post_dialog::PostDialogState;
 use crate::state::State;
@@ -46,6 +47,9 @@ struct Asked {
     request: PostRequest,
     stamp: Stamp,
     print: DocumentPrint,
+    /// The active setup of the press: the project text has it, and a look at
+    /// another setup while the post runs is no change of the document.
+    active: Option<String>,
     inputs: Inputs,
     copied: bool,
     /// The Post dialog of the press: a refusal brings it back.
@@ -242,17 +246,24 @@ impl State {
     pub(crate) fn post_stamp(&self) -> Stamp {
         // A queued window post can read this choice, which the project does not save.
         let planner = camcraft_app::operation::planner_choice::planner_choice(&self.world);
-        (self.history.identity(), self.history.top_id(), self.history.done_len(), self.doc_version, planner)
+        (self.history.identity(), self.history.top_id(), self.history.done_len(), self.document_version(), planner)
     }
 
     /// The document is still the one of this press.
     fn still_asked(&self, asked: &Asked) -> bool {
         count_read();
-        self.post_stamp() == asked.stamp && if asked.copied {
+        if self.post_stamp() != asked.stamp {
+            return false;
+        }
+        let shown = setup::stored_active(&self.world);
+        setup::set_active(&self.world, asked.active.clone());
+        let same = if asked.copied {
             asked.print.still(&self.world)
         } else {
             DocumentPrint::of_live(&self.world).is_ok_and(|print| print == asked.print)
-        }
+        };
+        setup::set_active(&self.world, shown);
+        same
     }
 
     /// The user's Cancel on the card or the Jobs row.

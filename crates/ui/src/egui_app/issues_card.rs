@@ -36,6 +36,7 @@ pub(crate) mod stock_reasons;
 pub(crate) mod stock_corner_row;
 pub(crate) mod rows;
 mod row_card;
+mod of_setup;
 pub(crate) mod same_offset;
 pub(crate) mod separation_reason;
 pub(crate) mod setup_refusals;
@@ -195,6 +196,10 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
         }).clicked();
     });
     ui.data_mut(|d| d.insert_temp(open_id, expanded));
+    // A click that opens a row shows its operation, in its setup.
+    if expanded && !was_open && let Some(op) = row.operation() {
+        *show = Some(Fix::Open(op.to_owned()));
+    }
     if expanded && let Some(op) = row.operation().filter(|_| !row.say.groups.is_empty()) {
         let top = ui.cursor().min;
         for g in row.say.groups.iter() {

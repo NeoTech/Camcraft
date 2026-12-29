@@ -23,6 +23,7 @@ impl State {
             geometry_picks: self.op_ui.geo.clone(),
             active_operation: self.open_operation().map(str::to_owned),
             selected_entities: self.selected_names(),
+            shown_setup: camcraft_app::setup::active(&self.world),
         }
     }
 
@@ -35,6 +36,7 @@ impl State {
         }
         // Each turn owns a fresh receiver. Old worker senders cannot reach a later turn.
         self.reset_ai_inbox();
+        self.chat_turn_starts();
         let snapshot = if self.ai_chat.selected_preset().fallback_mode
             != camcraft_app::mcp::provider::FallbackMode::Native
         {

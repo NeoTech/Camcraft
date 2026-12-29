@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
-    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
+    SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
@@ -68,6 +68,7 @@ mod op_edits;
 #[path = "state_paste.rs"]
 mod paste;
 #[path = "state_selection.rs"] mod selection;
+#[path = "state_active_setup.rs"] pub(crate) mod active_setup;
 #[path = "state_subject.rs"] mod subject; #[path = "state_thing.rs"] pub(crate) mod thing;
 pub use model_group_ui::{ModelGroupAction, ModelGroupPicker, ModelGroupViewState};
 pub use documents_ui::{DocumentId, DocumentSummary, Documents};
@@ -1147,6 +1148,8 @@ pub struct State {
     /// Bumped whenever selection changed; re-sends the vertex stream (the
     /// selection tint is baked per vertex) without re-uploading geometry.
     pub selection_version: u64,
+    /// The active setup as the user and the agents work on it (`state_active_setup`).
+    pub(crate) looks: active_setup::Looks,
     /// The picked entities: view state, never saved, never a step (#6894). Private (`subject`).
     #[cfg(not(test))] selection: camcraft_app::selection::Selection,
     #[cfg(test)] pub selection: camcraft_app::selection::Selection,
@@ -2296,6 +2299,10 @@ impl State {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
+                        // The page of the copy opens over the stock of its setup.
+                        if let Some(of) = self.setup_of(&name) {
+                            self.look_at_setup(Some(&of));
+                        }
                         self.land_on(UiTarget::Operation(name.clone()));
                         self.doc_version += 1;
                         *self.status = format!("pasted operation {name}; generate its toolpath when ready");
@@ -2463,21 +2470,8 @@ impl State {
             CommandKind::AddSetup { carry } => self.add_setup(carry),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
             CommandKind::DeleteSetup(name) => self.delete_setup_named(&name),
-            CommandKind::ActivateSetup(name) => {
-                match ActivateSetup::new(&self.world, name.as_deref()) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = match &name {
-                            Some(n) => format!("setup {n} active"),
-                            None => "active-setup cursor cleared".to_owned(),
-                        };
-                    }
-                    Err(err) => {
-                        self.refuse(ErrorScope::Setup, format!("setup not activated: {err}"));
-                    }
-                }
-            }
+            // A look: no undo step (`state_active_setup`).
+            CommandKind::ActivateSetup(name) => self.follow_setup(name),
             CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
             CommandKind::SetDocumentWorkOffset { slot } => self.set_document_work_offset(slot),
             CommandKind::SetSetupProbeWorkOffset { setup, enabled } => {
@@ -2542,6 +2536,8 @@ impl State {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
+                        // Its page goes on over the stock of the setup that it is in now.
+                        self.seat_page();
                         *self.status = format!(
                             "moved {name} to {}",
                             setup.as_deref().map_or_else(

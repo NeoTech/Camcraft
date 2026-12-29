@@ -335,6 +335,7 @@ fn next_history_id() -> u64 {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+mod seated;
 use batch::GroupFrame;
 
 pub(super) struct HistoryEntry {
@@ -381,12 +382,8 @@ impl History {
         if self.saved.is_some_and(|depth| depth > self.done.len()) {
             self.saved = None;
         }
-        command.apply(world);
-        self.done.push(HistoryEntry {
-            id: next_history_id(),
-            label: None,
-            command: Box::new(command),
-        });
+        let command = Box::new(seated::Seated::run(world, command));
+        self.done.push(HistoryEntry { id: next_history_id(), label: None, command });
         self.redo.clear();
         self.bump_revision();
     }

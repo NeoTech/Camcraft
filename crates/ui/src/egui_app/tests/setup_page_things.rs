@@ -14,12 +14,15 @@ use crate::setup_groups::HomeGroup;
 use crate::state::SetupPage;
 
 /// Undo and Delete, or Redo and Delete, in one frame: Delete takes what was marked at the
-/// press. The undo takes the activation of Setup2 back, and the thing of Setup1 stays.
+/// press. The undo takes back that an agent made Setup2 active, and the thing of Setup1
+/// stays.
 #[test]
 fn a_delete_beside_an_undo_takes_the_thing_of_the_press() {
     for label in ["Work zero", "Stock"] {
         let mut h = window();
-        click(&mut h, &format!("Browser: {label}"), 1);
+        click(&mut h, &format!("Browser: {label}"), 0);
+        st(&mut h).agent_activates("Setup2");
+        h.run_steps(4);
         let w = &h.state().state.world;
         let of = |s: &str| if label == "Stock" { setup::stock_entity_name(w, Some(s)) } else { setup::wcs_entity_name(w, Some(s)) };
         let (one, two) = (of("Setup1"), of("Setup2"));
@@ -203,7 +206,7 @@ fn a_pattern_folder_opens_the_page_of_its_setup() {
     let name = model::named_entities(&s.world).into_iter().find(|(_, e)| camcraft_app::pattern_folder::is_pattern(&s.world, e)).map(|(n, _)| n).expect("the folder");
     crate::egui_app::browser_pane::click(s, crate::egui_app::browser_tree::Leaf::Op(name.clone()));
     h.run_steps(4);
-    assert_eq!(active(&h).as_deref(), Some("Setup1"), "a look");
+    assert_eq!(active(&h).as_deref(), Some("Setup2"), "the setup of the folder");
     assert_eq!(h.state().state.pane_target(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
     assert_eq!((h.state().state.selected_names(), marked(&h).len()), (vec![name], 1));
 }
@@ -273,19 +276,19 @@ fn a_save_takes_the_typed_speed_limit() {
     assert_eq!(limit(&saved), Some(1000.0), "{}", *h.state().state.status);
 }
 
-/// "Make Setup1 active" beside the refusal does what the radio does, and the operation
+/// An agent made another setup active. "Make Setup1 active" beside the refusal does what the radio does, and the operation
 /// stays open with its picks.
 #[test]
 fn the_button_beside_the_refusal_activates_the_setup() {
     let mut h = window();
-    crate::egui_app::browser_pane::focus(st(&mut h), "Setup2");
+    st(&mut h).agent_activates("Setup2");
     let s = st(&mut h);
     s.op_tab = crate::egui_app::op_tabs::SEC_GEO;
     s.op_groups.show_only(s.op_ui.params.kind(), s.op_tab);
     h.run_steps(4);
     let steps = h.state().state.history.done_len();
     click(&mut h, "Make Setup1 active", 0);
-    assert_eq!((active(&h).as_deref(), h.state().state.history.done_len()), (Some("Setup1"), steps + 1));
+    assert_eq!((active(&h).as_deref(), h.state().state.history.done_len()), (Some("Setup1"), steps));
     assert_eq!((h.state().state.open_operation(), h.state().state.selected_names()), (Some("Contour1"), vec!["Contour1".to_owned()]));
     assert!(h.query_by_label("Make Setup1 active").is_none() && crate::pick_home::other_setup(&h.state().state).is_none());
 }

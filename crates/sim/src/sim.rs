@@ -685,15 +685,21 @@ fn move_dwells(t: &Toolpath) -> Vec<f64> {
 /// never-generated ones are already left out).
 #[must_use]
 pub fn script<'a>(ops: impl IntoIterator<Item = (&'a str, &'a Toolpath)>, tr: &Traverse) -> Script {
-    script_capped(ops, tr, MAX_SIM_SEGS)
+    script_capped(ops.into_iter().map(|(name, path)| (name, path, tr)), MAX_SIM_SEGS)
+}
+
+/// [`script`] of operations that run on more than one machine: each one brings
+/// the rates of its own machine, also for the rapid that leads to it.
+#[must_use]
+pub fn script_by_machine<'a>(ops: impl IntoIterator<Item = (&'a str, &'a Toolpath, &'a Traverse)>) -> Script {
+    script_capped(ops, MAX_SIM_SEGS)
 }
 
 /// [`script`] with its segment cap named, so a test reaches the cap
 /// without a million moves (#5741).
 #[must_use]
 pub(crate) fn script_capped<'a>(
-    ops: impl IntoIterator<Item = (&'a str, &'a Toolpath)>,
-    tr: &Traverse,
+    ops: impl IntoIterator<Item = (&'a str, &'a Toolpath, &'a Traverse)>,
     cap: usize,
 ) -> Script {
     let mut sc = Script::default();
@@ -718,7 +724,8 @@ pub(crate) fn script_capped<'a>(
     // (a repeat at the held letters, a rapid, the op connector), so
     // the cache never dresses a refused pose in joint words again.
     let mut words_ok = true;
-    'ops: for (name, t) in ops {
+    let mut machine: Option<&Traverse> = None;
+    'ops: for (name, t, tr) in ops {
         let Some(path_start) = t.start() else {
             continue; // an empty path contributes no time and no name
         };
@@ -731,6 +738,10 @@ pub(crate) fn script_capped<'a>(
         if sc.segs.len() >= cap {
             sc.truncated = true;
             break;
+        }
+        // Another machine does not hold the angles that the one before stood at.
+        if machine.replace(tr).is_some_and(|before| before != tr) {
+            (held, words, words_ok) = ([0.0; 3], [0.0; 3], true);
         }
         let oi = sc.ops.len();
         sc.ops.push(name.to_owned());

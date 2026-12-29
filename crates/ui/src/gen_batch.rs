@@ -186,7 +186,7 @@ impl State {
             let watch = prev.take().map_or_else(|| Watch::first(&[]), |p| p.next(&[]));
             match submit(round, ProgramRound::finish) {
                 Ok(rx) => {
-                    let pending = Pending::Program(batch, rx, self.doc_version);
+                    let pending = Pending::Program(batch, rx, self.document_version());
                     self.gen_jobs.batch = Some(BatchRun { pending, started, label, watch });
                     return;
                 }
@@ -220,7 +220,7 @@ impl State {
                 true
             }),
             Pending::Program(batch, rx, version) => rx.try_recv().map(|round| {
-                if *version != self.doc_version || !batch.still_current(&self.world, &round) {
+                if *version != self.document_version() || !batch.still_current(&self.world, &round) {
                     return false;
                 }
                 batch.land(&self.world, round);

@@ -19,7 +19,7 @@ use super::{CommandKind, LayoutRequest, Panel, SetupPage, State, UiTarget};
 #[derive(Clone)]
 struct Subject {
     target: UiTarget,
-    /// The setup that becomes active first (`""`: none).
+    /// The setup that becomes active first (`""`: the one of the page, if it has one).
     setup: String,
     /// The picked thing when it is not the page's own: a profile, a program entry.
     pick: Option<String>,
@@ -90,13 +90,17 @@ impl State {
     }
 
     /// The program entry `name`: it has no page of its own, so the page is the one of its
-    /// setup. A look: no setup becomes active.
+    /// setup.
     pub(crate) fn show_entry(&mut self, name: &str) {
         let of = model::find_by_name(&self.world, name).and_then(|e| program_entry::effective_setup(&self.world, &e)).unwrap_or_default();
         self.show_subject(Subject { target: UiTarget::SetupNode(of, SetupPage::Settings), setup: String::new(), pick: Some(name.to_owned()) });
     }
 
-    fn show_subject(&mut self, to: Subject) {
+    fn show_subject(&mut self, mut to: Subject) {
+        // A look at a thing of a setup is a look at that setup (`state_active_setup`).
+        if to.setup.is_empty() {
+            to.setup = self.setup_of_page(&to.target).unwrap_or_default();
+        }
         // Two clicks can come in one frame: the setup that will be active counts.
         let waits = self.pending.iter().rev().find_map(|c| if let CommandKind::ActivateSetup(s) = c { Some(s.clone()) } else { None });
         let active = waits.unwrap_or_else(|| setup::active(&self.world));

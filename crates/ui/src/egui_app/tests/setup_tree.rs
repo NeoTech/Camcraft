@@ -1,10 +1,9 @@
 //! #343 in the browser, flow slice 9: each setup is a node with a radio (when
 //! there is a choice) and its machine and post under its name; its operations
 //! are its direct children. A document without setups has one node for its
-//! implicit setup. The radio and a click on a row under the setup activate undoably, so
-//! no editor ever edits a setup the node does not belong to; the row of the setup itself
-//! opens its page and activates nothing; the machine and post verbs land on the active
-//! setup's own mount when it has one.
+//! implicit setup. The radio and a click on the setup or on a row under it make it the
+//! active one, as view state, so no editor ever edits a setup the node does not belong
+//! to; the machine and post verbs land on the active setup's own mount when it has one.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
 use super::*;
@@ -118,18 +117,20 @@ fn operations_and_fixtures_sit_under_their_own_setup() {
 }
 
 #[test]
-fn the_radio_activates_a_setup_undoably() {
+fn the_radio_activates_a_setup_as_view_state() {
     let mut state = State::new();
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup2"));
+    let (top, dirty) = (state.history.top_id(), state.history.is_dirty());
     browser_pane::focus(&mut state, "Setup1");
     state.drain_actions();
+    assert_eq!((state.history.top_id(), state.history.is_dirty()), (top, dirty), "no undo step, nothing to save");
     assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"));
     browser_pane::focus(&mut state, "Setup1");
     assert!(state.pending.is_empty(), "the active setup's radio queues nothing");
     run(&mut state, CommandKind::Undo);
-    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup2"), "undo restores");
+    assert_eq!(camcraft_app::setup::names(&state.world), ["Setup1"], "undo takes back the last edit: Setup2 was made");
 }
 
 #[test]
@@ -150,11 +151,11 @@ fn each_node_opens_its_page_and_activates_its_setup_first() {
         assert_eq!(state.pane_target(), want, "{prop:?}");
         assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"), "{prop:?} activates Setup1");
     }
-    // The setup row opens its settings and activates nothing.
+    // The setup row opens its settings, and its setup is the active one.
     browser_pane::click(&mut state, Leaf::Setup("Setup2".into()));
     state.drain_actions();
     assert_eq!(state.pane_target(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
-    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"));
+    assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup2"));
     browser_pane::open_stock(&mut state, "Setup2");
     state.drain_actions();
     assert_eq!(state.pane_target(), UiTarget::Stock);

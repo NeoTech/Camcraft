@@ -81,7 +81,7 @@ impl State {
         self.doc_version += 1;
         // The page of the setup before is of a setup that is not active any more.
         if setup::names(&self.world).len() > had
-            && matches!(self.ui_target, UiTarget::SetupNode(..))
+            && matches!(self.ui_target, UiTarget::SetupNode(..) | UiTarget::Operation(_))
             && let Some(new) = setup::active(&self.world)
         {
             self.land_on(UiTarget::SetupNode(new, SetupPage::Settings));
