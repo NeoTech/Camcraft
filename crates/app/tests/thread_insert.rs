@@ -162,9 +162,11 @@ fn add_flipped_setup2(world: &flecs_ecs::prelude::World, h: &mut History, stock_
     h.execute(world, AlignPartToSetup::preset(world, "Setup2", AlignPreset::FlipX).expect("flip"));
     let at = Location { pos: Point3::new(0.0, 0.0, stock_z_bot), ..Location::default() };
     h.execute(world, SetStock::new(world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP - stock_z_bot }, at).expect("stock"));
-    let mut waste = drill(1.0, TOP - 5.0);
-    if let OpParams::Drill { holes, .. } = &mut waste {
+    let mut waste = drill(1.0, TOP - 2.0);
+    if let OpParams::Drill { holes, top_z, .. } = &mut waste {
         holes[0].xy = Point2::new(19.0, 19.0);
+        holes[0].entry_z = TOP + 4.0;
+        *top_z = camcraft_app::operation::Height::fixed(TOP + 4.0);
     }
     h.execute(world, CreateOperation::new(world, "Waste2", DRILL, SrcRef::Stock, waste).expect("waste op"));
     h.execute(world, GenerateOperation::new(world, "Waste2").expect("generate waste"));
