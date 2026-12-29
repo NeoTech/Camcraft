@@ -298,6 +298,8 @@ pub enum CommandKind {
     Redo,
     DeleteSelected,
     DeleteByName(String),
+    /// The Undo of the message of a delete; the number is the history revision that the delete made.
+    UndoDelete(u64),
     DuplicateModel(String),
     Select(Option<String>),
     ModelGroup(ModelGroupAction),
@@ -1726,6 +1728,8 @@ pub struct State {
     /// [`State::sync_ops_ui`] for the rule.
     pub(crate) op_synced: (String, u64),
     pub(crate) follow: follow::Follow,
+    /// The last delete that its message can take back: status serial and history revision.
+    pub(crate) delete_notice: Option<(u64, u64)>,
     pub(crate) op_page: crate::op_draft::PageState,
     tool_synced: (String, u64),
     /// What the context panes edit: view state (AGENTS.md); [`State::pane_target`]
@@ -2044,6 +2048,7 @@ impl State {
             CommandKind::ResolveMachineMode(switch) => crate::machine_modes::resolve_machine_mode(self, switch),
             CommandKind::ResolveStepUnits(unit) => self.resolve_step_units(unit),
             CommandKind::DeleteByName(name) => self.delete_by_name(&name),
+            CommandKind::UndoDelete(revision) => self.undo_delete(revision),
             CommandKind::DuplicateModel(name) => self.run_duplicate_model(&name),
             CommandKind::SetStock { shape, pos, yaw_deg } => self.dispatch_set_stock_yaw(shape, pos, yaw_deg),
             CommandKind::SetStockPose { shape, pos, rot } => self.dispatch_set_stock(shape, pos, rot),

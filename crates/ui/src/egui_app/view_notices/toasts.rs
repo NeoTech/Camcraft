@@ -95,7 +95,7 @@ fn refusal(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
 }
 
 /// The status message; a refusal stays until it is closed or replaced.
-fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
+fn status(ui: &Ui, free: Rect, state: &mut State) -> Option<toast::Shown> {
     let id = Id::unique("view-notices-status");
     let mut st: StatusToast = ui.ctx().data(|d| d.get_temp(id)).unwrap_or_default();
     let key = state.status.serial();
@@ -126,8 +126,19 @@ fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
         } else {
             st.text.clone()
         };
-        let extras = Extras { close: Some("toast:status:close"), countdown, ..Extras::default() };
-        toast::show(ui, free, Place::Corner, words, Lead::Dot(st.alert), &[], extras)
+        // A delete says so with an Undo; a press on an old one cannot act on a
+        // later delete, because each has its own handle and revision.
+        let undo = state.delete_undo().filter(|_| !st.alert);
+        let handle = undo.map(|rev| format!("toast:delete:{rev}:close"));
+        let extras = Extras { close: Some(handle.as_deref().unwrap_or("toast:status:close")), countdown, ..Extras::default() };
+        let buttons = undo.map(|_| ("Undo", Action::Primary));
+        let shown = toast::show(ui, free, Place::Corner, words, Lead::Dot(st.alert), buttons.as_slice(), extras);
+        if let Some(revision) = undo
+            && shown.as_ref().is_some_and(|s| s.clicked == Some(0))
+        {
+            state.queue(crate::state::CommandKind::UndoDelete(revision));
+        }
+        shown
     };
     // #192: a refusal reads with its "! " marker, as the strip's line did.
     let said = if st.alert { format!("! {}", st.text) } else { st.text.clone() };

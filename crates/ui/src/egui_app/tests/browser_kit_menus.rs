@@ -55,7 +55,7 @@ fn the_operation_menu_has_the_daily_actions_in_order() {
     assert_eq!((by("Edit").shortcut.as_str(), by("Rename").shortcut.as_str()), ("Enter", "F2"));
     assert_eq!(by("Generate").shortcut, panes::table::key_hint(Cmd::Run).expect("a key"));
     assert_eq!(by("Delete").shortcut, panes::table::key_hint(Cmd::Delete).expect("a key"));
-    assert!(by("Duplicate").shortcut.is_empty(), "no key does it, so none is shown");
+    assert!(!by("Duplicate").shortcut.is_empty(), "flow slice 30a: Ctrl+D duplicates, so the menu shows it");
     assert!(by("Delete").enabled && by("Delete").danger && by("Delete").children.is_empty());
     for one in ["Move up", "Move down"] {
         assert!(!by(one).enabled && by(one).tip.is_some(), "the only operation has no place to go, and says so");
@@ -278,24 +278,18 @@ fn a_kit_menu_near_the_right_edge_stays_inside_the_window() {
         label: "Contour1".into(), suffix: String::new(), subtitle: String::new(), kind: tree_rows::Kind::Op, icon: None, state: None, live: None, mark: None, selected: false, hidden: false, depth: 1,
     }];
     let leaves = vec![Leaf::Op("Contour1".into())];
-    let menus = |_: usize| {
-        ["Rename operation", "Delete operation (undoable)", "Add optional stop (M1) after"]
-            .iter()
-            .enumerate()
-            .map(|(k, t)| solidcraft_ui_kit::menu::Item::action(&k.to_string(), t, ""))
-            .collect::<Vec<_>>()
-    };
+    let mut document = ShellUi::seeded().state;
     let screen = Vec2::new(170.0, 480.0);
     let mut h = Harness::builder().with_size(screen).build_ui_state(
         move |ui, state: &mut BrowserState| {
-            let _ = crate::egui_app::browser_kit::show_with_menus(ui, state, &rows, &leaves, &HashMap::new(), None, &menus);
+            let _ = crate::egui_app::browser_kit::show_with_menus(ui, state, &rows, &leaves, &HashMap::new(), None, Some(&mut document));
         },
         BrowserState::default(),
     );
     h.run_steps(3);
     h.get_by_label("Browser: Contour1").click_secondary();
     h.run_steps(4);
-    for label in ["Rename operation", "Add optional stop (M1) after"] {
+    for label in ["Rename", "Simulate from here"] {
         let r = h.get_by_label(label).rect();
         assert!(r.right() <= screen.x + 0.5 && r.left() >= -0.5, "{label} stays inside the window: {r:?}");
     }

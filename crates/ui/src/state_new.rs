@@ -244,6 +244,7 @@ impl State {
             ui_synced_doc: 0,
             op_synced: (String::new(), 0),
             follow: Default::default(),
+            delete_notice: None,
             op_page: Default::default(),
             tool_synced: (String::new(), 0),
             ui_target: UiTarget::None, subject_seen: Default::default(),
