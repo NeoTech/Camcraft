@@ -54,6 +54,11 @@ impl Held {
         if held.is_empty() { Ok(Vec::new()) } else { self.of_the_piece(x, y, &held) }
     }
 
+    /// Is it read from its own surface, with no grid between? Not after a cut.
+    pub(crate) fn by_surface(&self) -> bool {
+        self.kept.whole.is_some()
+    }
+
     /// The material of the columns round a point.
     fn round(&self, x: f64, y: f64) -> Vec<Range> {
         let d = &self.kept.body.dex;

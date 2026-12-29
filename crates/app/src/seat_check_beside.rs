@@ -6,16 +6,16 @@
 //!   a known top under it, keep their own rules. A spare vise beside them is a note.
 //! - **A fixture has the stock only where the stock is measured at it.** A tilted vise or
 //!   chuck is not judged, so it must touch the stock to count.
-//! - **An imported or drawn fixture, a strap clamp, a step block, or a plate that is not
+//! - **An imported or drawn fixture, a strap clamp that presses, a step block, or a plate that is not
 //!   level, that can have it** makes this a warning: the document does not know what it
-//!   holds.
+//!   holds. A clamp with air under its strap, or beside the stock, holds nothing; one that
+//!   is not read can.
 //! - **A block that touches the stock is a stop**, not a lost seat.
 //! - **No step seats it again**: the document does not say where the user wants it.
 //!
 //! Provenance: our own geometry over `held_stock`.
 
-use super::{Finding, Level, NOT_CHECKED, Scene, Steel, carriers, has_seat, is_plain};
-use crate::accessory::Accessory;
+use super::{Finding, Level, NOT_CHECKED, Scene, Steel, carriers, clamp, has_seat, is_plain};
 use crate::held_stock::{ALL, Foot, Plan, Range, TOL};
 use crate::vise_grip::{self, around};
 
@@ -66,13 +66,13 @@ pub(super) fn beside(s: &Scene, t: &Steel) -> f64 {
 }
 
 /// The fixture that can have the stock where the document does not know its seat: an
-/// imported or drawn one, a strap clamp or a plate that is not level that touches it,
-/// or a step block under it.
+/// imported or drawn one or a plate that is not level that touches it, a strap clamp
+/// that presses on it or that is not read, or a step block under it.
 pub(super) fn perhaps<'a>(s: &'a Scene) -> Option<&'a Steel> {
     let can = |t: &&Steel| {
-        let clamp = matches!(t.def.accessory, Some(Accessory::StrapClamp { .. }));
         let step = carriers::carry(&t.def) == carriers::Carry::Unknown && carriers::under_the_piece(s, t);
-        (is_plain(&t.def) || clamp || angle_plate(t) || step) && meets(s, t)
+        let clamp = clamp::is_clamp(&t.def);
+        (is_plain(&t.def) || clamp || angle_plate(t) || step) && meets(s, t) && !(clamp && clamp::press(s, t) == Some(false))
     };
     s.tagged.iter().find(can)
 }

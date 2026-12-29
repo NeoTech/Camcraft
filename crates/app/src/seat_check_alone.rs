@@ -6,7 +6,8 @@
 //!   grip. A plain soft jaw, one block of a mod vise and another vise with nothing
 //!   in it hold nothing by themselves.
 //! - **The contact**: a known top by its gap to the stock, all else by its own
-//!   surface against the material. Never by the box round the stock: a round one
+//!   surface against the material. A strap clamp must press with its strap (#8387): its
+//!   heel block on the stock holds nothing. Never by the box round the stock: a round one
 //!   does not fill the corners of it.
 //! - What cannot be read does not count: then the vise is held. So on a stock whose
 //!   sides are read to a grid cell, only what has its own seat check counts, because
@@ -14,7 +15,7 @@
 //!
 //! Provenance: our own geometry over `held_stock`; plain clamping practice.
 
-use super::{Scene, Steel, carriers};
+use super::{Scene, Steel, carriers, clamp};
 use crate::accessory::Accessory;
 use crate::geometry::{Point3, Triangle};
 use crate::model;
@@ -59,6 +60,7 @@ pub(super) fn held(s: &Scene) -> bool {
     s.tagged.iter().any(|t| match way(&t.def) {
         Way::Never => false,
         Way::Top => carriers::gap_over_top(s, t).is_some_and(|(_, gap)| gap.abs() <= s.held.tol) || a_pair_grips(s, t),
+        Way::Above => s.held.exact() && meets(s, t, Way::Above) && clamp::press(s, t) == Some(true),
         way => (s.held.exact() || is_chuck(t)) && meets(s, t, way),
     })
 }

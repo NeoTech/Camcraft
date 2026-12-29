@@ -12,6 +12,8 @@
 //!   contact: a toe can stand in a slot.
 //! - **A clamp beside the stock** can be there for a fixture. Pressed on one it is quiet,
 //!   else it is a warning; a note where a vise, a chuck or a mod vise has the stock.
+//! - **Only a clamp that presses can have the stock** ([`press`]): one with air under its
+//!   strap, or beside the stock, excuses no lost vise and no lost chuck.
 //! - **A touch is quiet**, within [`TOL`]. What a stock that is read to a grid cell
 //!   leaves open is a warning with its number.
 //!
@@ -33,6 +35,9 @@ use crate::schema::FixtureDef;
 pub(super) const LOOSE: &str = "fixture_clamp_loose";
 /// The points along each side of the contact.
 const POINTS: usize = 33;
+/// The points on the edge of the contact are this far apart, mm: a wall that comes into
+/// the strap from its side can be under the edge only.
+const PITCH: f64 = 0.25;
 
 pub(super) fn is_clamp(d: &FixtureDef) -> bool {
     matches!(d.accessory, Some(Accessory::StrapClamp { .. }))
@@ -104,6 +109,16 @@ fn points(plan: &Plan, foot: Foot) -> impl Iterator<Item = (f64, f64)> + '_ {
     (0..POINTS * POINTS).map(move |k| plan.world(on(foot.0, k % POINTS), on(foot.1, k / POINTS)))
 }
 
+/// The points on the edge of a footprint in the world, [`PITCH`] apart.
+fn edge(plan: &Plan, (x, y): Foot) -> impl Iterator<Item = (f64, f64)> + '_ {
+    let line = |r: Range| {
+        let n = ((r.1 - r.0) / PITCH).ceil().clamp(1.0, 4096.0) as usize;
+        (0..=n).map(move |i| r.0 + (r.1 - r.0) * i as f64 / n as f64)
+    };
+    let sides = line(x).flat_map(move |a| [(a, y.0), (a, y.1)]).chain(line(y).flat_map(move |c| [(x.0, c), (x.1, c)]));
+    sides.map(|(a, c)| plan.world(a, c))
+}
+
 /// The contact of the strap within `foot`. Less than `tol` is a touch.
 fn contact(s: &Scene, strap: &Strap, foot: Foot, tol: f64) -> Contact {
     let foot = match shared(s, &strap.plan, foot) {
@@ -121,14 +136,16 @@ fn contact(s: &Scene, strap: &Strap, foot: Foot, tol: f64) -> Contact {
     // The crest of the stock under the strap. Columns widen a foot that is narrower than
     // the grid, so there only a stock that is read from its own surface has one.
     let wide = |r: Range| r.1 - r.0 >= 2.0 * s.held.cell();
-    let surface = !s.held.exact() && s.held.tol <= TOL;
+    let surface = s.held.by_surface();
     let crest = (surface || (wide(foot.0) && wide(foot.1))).then(|| s.held.heights(&strap.plan, foot)).flatten().map(|z| z.1);
-    // With no material over the clamped face, the crest is the answer.
-    if let Some(crest) = crest.filter(|z| *z <= low + tol) {
+    // With no material over the clamped face, the crest is the answer. A stock that was cut
+    // gives it from the columns of the grid, and a wall can stand between two of them.
+    let mut high = crest.filter(|z| *z <= low + tol);
+    if let Some(crest) = high.filter(|_| surface) {
         return known(crest);
     }
-    let (mut high, mut deep, mut over): (Option<f64>, f64, bool) = (None, 0.0, false);
-    for (x, y) in points(&strap.plan, foot) {
+    let (mut deep, mut over) = (0.0_f64, false);
+    for (x, y) in points(&strap.plan, foot).chain(edge(&strap.plan, foot)) {
         let Ok(spans) = s.held.spans_at(x, y) else { return Contact::Unread };
         for (lo, hi) in spans {
             if hi <= low + tol {
@@ -145,7 +162,7 @@ fn contact(s: &Scene, strap: &Strap, foot: Foot, tol: f64) -> Contact {
         return Contact::Inside(deep);
     }
     // A crest over the clamped face that no point is on.
-    if let Some(crest) = crest.filter(|_| !over) {
+    if let Some(crest) = crest.filter(|z| *z > low + tol && !over) {
         return known(crest);
     }
     high.map_or(Contact::Beside, known)
@@ -165,14 +182,29 @@ fn read(s: &Scene, strap: &Strap) -> (Contact, bool) {
     }
     // The faces are known to a cell: the answer must be the same without the last cell
     // under the strap, and past a cell of height.
-    let sure = contact(s, strap, less(strap.foot, s.held.cell()), s.held.tol);
-    (whole, std::mem::discriminant(&whole) != std::mem::discriminant(&sure))
+    let cell = s.held.cell();
+    // A strap that is narrower than two cells goes a cell to each side instead.
+    let ways = |r: Range| if r.1 - r.0 > 2.0 * cell + 4.0 * TOL { vec![(r.0 + cell, r.1 - cell)] } else { vec![(r.0 - cell, r.1 - cell), (r.0 + cell, r.1 + cell)] };
+    let (along, across) = (ways(strap.foot.0), ways(strap.foot.1));
+    let mut feet = along.iter().flat_map(|a| across.iter().map(move |c| (*a, *c)));
+    let kind = std::mem::discriminant(&whole);
+    (whole, feet.any(|foot| std::mem::discriminant(&contact(s, strap, foot, s.held.tol)) != kind))
 }
 
-/// The fixture that the strap presses on: steel under it that ends at its underside.
+/// Does clamp `t` press on the stock? `None`: that is not known.
+pub(super) fn press(s: &Scene, t: &Steel) -> Option<bool> {
+    match read(s, &strap(s, t).ok()?) {
+        (Contact::Unread, _) | (_, true) => None,
+        (contact, false) => Some(contact == Contact::Touches),
+    }
+}
+
+/// The fixture that the strap presses on: steel under it that ends at its underside, and
+/// none of it in the strap. Another clamp is no such fixture: two loose ones would excuse
+/// each other.
 fn pressed<'a>(s: &'a Scene, t: &Steel, strap: &Strap) -> Option<&'a Steel> {
-    let low = strap.z.0;
-    s.tagged.iter().filter(|o| o.name != t.name).find(|o| {
+    let (low, top) = strap.z;
+    s.tagged.iter().filter(|o| o.name != t.name && !is_clamp(&o.def)).find(|o| {
         let near = o.solid.is_some_and(|b| b.min.z < low && b.max.z >= low - TOL);
         let over = || o.footprint().is_some_and(|(plan, foot)| crate::held_stock::overlap((&strap.plan, strap.foot), (&plan, foot)));
         if !near || !over() {
@@ -181,9 +213,16 @@ fn pressed<'a>(s: &'a Scene, t: &Steel, strap: &Strap) -> Option<&'a Steel> {
         let facets = model::find_by_name(s.world, &o.name).and_then(|e| model::world_facets(s.world, &e));
         let Some(mesh) = facets.and_then(|f| FixtureMesh::build(&f).ok()) else { return false };
         let mut budget = MESH_VISIT_BUDGET;
-        points(&strap.plan, less(strap.foot, TOL))
-            .map_while(|(x, y)| mesh.steel_on_line(x, y, &mut budget))
-            .any(|steel| steel.iter().any(|z| (z.1 - low).abs() <= TOL))
+        let mut on = false;
+        for (x, y) in points(&strap.plan, less(strap.foot, TOL)) {
+            let steel = mesh.steel_on_line(x, y, &mut budget).unwrap_or_default();
+            // Not read to the end, or through the strap.
+            if budget == 0 || steel.iter().any(|z| z.1 > low + TOL && z.0 < top - TOL) {
+                return false;
+            }
+            on |= steel.iter().any(|z| (z.1 - low).abs() <= TOL);
+        }
+        on
     })
 }
 

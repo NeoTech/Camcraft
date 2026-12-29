@@ -336,7 +336,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     };
     let mut scene = Scene { world, held, all, tagged, setup: name, word };
     if scene.held.pieces > 1
-        && let Some(s) = scene.tagged.iter().find(|s| has_seat(&s.def))
+        && let Some(s) = scene.tagged.iter().find(|s| asked(&s.def))
     {
         out.push(scene.unchecked(
             &s.name,
