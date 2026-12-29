@@ -56,10 +56,9 @@ pub(crate) struct Planned {
     pub undercut: Option<UndercutPlan>,
     /// Declared inside-corner relief corridors computed live from operation geometry (#2400).
     pub corner_reliefs: Vec<crate::verify::CornerReliefZone>,
-    /// A Thread's declared wire-insert bores `(bore, through)` (#7297, #9908):
-    /// the verdict credits the cut between the drawn nominal wall and the
-    /// declared major circle; `through` permits exit-face credit after a flip.
-    pub insert_bores: Vec<(camcraft_sim::stock_sim::InsertBore, bool)>,
+    /// A Thread's declared wire-insert bores `(bore, through_exit_z)` (#7297, #9908):
+    /// `Some(exit_z)` marks a through bore and records its thread exit Z; `None` is blind.
+    pub insert_bores: Vec<(camcraft_sim::stock_sim::InsertBore, Option<f64>)>,
 }
 
 /// An undercut op's cut, for the field eye ([`Planned::undercut`]).
@@ -180,7 +179,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
     // and a tap sweeps the disc of its thread's core (#266,
     // `tool_law::cutting_radius`).
     let mut planned: Vec<Planned> = Vec::with_capacity(ops.len());
-    let mut is_drill: Vec<bool> = Vec::with_capacity(ops.len());
+    let mut drill_radius: Vec<Option<f64>> = Vec::with_capacity(ops.len());
     for (name, e) in ops {
         let op = model::operation_of(world, e)
             .ok_or_else(|| format!("{name}: lost its operation"))?;
@@ -315,15 +314,9 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
         };
         let moves = if undercut.is_some() { Vec::new() } else { moves };
         let corner_reliefs = crate::operation::corner_relief::zones_for_op(world, &op, name);
-        let insert_bores = match &op.params {
-            crate::operation::OpParams::Thread { holes, .. } => {
-                let bores = crate::operation::thread_op::insert_bores(&tool, &op.params);
-                let through = |j: usize| holes.get(j).is_some_and(|h| h.through);
-                bores.into_iter().enumerate().map(|(j, b)| (b, through(j))).collect()
-            }
-            _ => Vec::new(),
-        };
-        is_drill.push(matches!(tool.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
+        let insert_bores = super::carry_credits::planned_inserts(&tool, &op.params);
+        let is_drill = matches!(tool.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill);
+        drill_radius.push(is_drill.then_some(tool.diameter * 0.5));
         planned.push(Planned {
             name: name.clone(),
             moves,
@@ -352,11 +345,11 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
             && let Some(face) = planned.last_mut()
         {
             let pilot = pilot_pass(face, pr, len);
-            is_drill.push(false);
+            drill_radius.push(None);
             planned.push(pilot);
         }
     }
-    super::carry_credits::reach_through_bores(world, &mut planned, &is_drill);
+    super::carry_credits::reach_through_bores(world, &mut planned, &drill_radius);
     Ok(planned)
 }
 

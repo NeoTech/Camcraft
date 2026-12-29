@@ -120,8 +120,8 @@ fn an_insert_at_another_pitch_is_refused_by_name() {
     assert!(err.contains("insert's pitch"), "{err}");
 }
 
-/// A disc with a through hole drawn at `radius`, walls in 96 flats.
-fn disc_through(radius: f64) -> Mesh {
+/// A disc from `z_bot` to `z_top` with a through hole drawn at `radius`, walls in 96 flats.
+fn disc_slab(radius: f64, z_bot: f64, z_top: f64) -> Vec<Triangle> {
     let n = 96;
     let at = |r: f64, k: usize, z: f64| {
         let a = std::f64::consts::TAU * (k % n) as f64 / n as f64;
@@ -134,12 +134,40 @@ fn disc_through(radius: f64) -> Mesh {
     let mut f = Vec::new();
     for k in 0..n {
         let (o, i) = (18.0, radius);
-        quad(at(o, k, BOTTOM), at(o, k + 1, BOTTOM), at(o, k + 1, TOP), at(o, k, TOP), &mut f);
-        quad(at(o, k, TOP), at(o, k + 1, TOP), at(i, k + 1, TOP), at(i, k, TOP), &mut f);
-        quad(at(i, k + 1, BOTTOM), at(i, k, BOTTOM), at(i, k, TOP), at(i, k + 1, TOP), &mut f);
-        quad(at(o, k + 1, BOTTOM), at(o, k, BOTTOM), at(i, k, BOTTOM), at(i, k + 1, BOTTOM), &mut f);
+        quad(at(o, k, z_bot), at(o, k + 1, z_bot), at(o, k + 1, z_top), at(o, k, z_top), &mut f);
+        quad(at(o, k, z_top), at(o, k + 1, z_top), at(i, k + 1, z_top), at(i, k, z_top), &mut f);
+        quad(at(i, k + 1, z_bot), at(i, k, z_bot), at(i, k, z_top), at(i, k + 1, z_top), &mut f);
+        quad(at(o, k + 1, z_bot), at(o, k, z_bot), at(i, k, z_bot), at(i, k + 1, z_bot), &mut f);
     }
+    f
+}
+
+/// A disc with a through hole drawn at `radius`, walls in 96 flats.
+fn disc_through(radius: f64) -> Mesh {
+    Mesh::from_facets(disc_slab(radius, BOTTOM, TOP))
+}
+
+/// Two-ear fork: upper ear z 12..20 and lower ear z 0..5, both with a drawn
+/// `radius` through hole, separated by a 7 mm air gap (z 5..12).
+fn fork_mesh(radius: f64) -> Mesh {
+    let mut f = disc_slab(radius, 12.0, TOP);
+    f.extend(disc_slab(radius, BOTTOM, 5.0));
     Mesh::from_facets(f)
+}
+
+/// Add Setup2 holding the part flipped (`FlipX`) with a waste-corner drill
+/// so the program spans both setups.
+fn add_flipped_setup2(world: &flecs_ecs::prelude::World, h: &mut History, stock_z_bot: f64) {
+    h.execute(world, CreateSetup::new(world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(world, AlignPartToSetup::preset(world, "Setup2", AlignPreset::FlipX).expect("flip"));
+    let at = Location { pos: Point3::new(0.0, 0.0, stock_z_bot), ..Location::default() };
+    h.execute(world, SetStock::new(world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP - stock_z_bot }, at).expect("stock"));
+    let mut waste = drill(1.0, TOP - 5.0);
+    if let OpParams::Drill { holes, .. } = &mut waste {
+        holes[0].xy = Point2::new(19.0, 19.0);
+    }
+    h.execute(world, CreateOperation::new(world, "Waste2", DRILL, SrcRef::Stock, waste).expect("waste op"));
+    h.execute(world, GenerateOperation::new(world, "Waste2").expect("generate waste"));
 }
 
 /// Through STI hole cut in Setup1 (tap drill and thread both break through),
@@ -164,16 +192,7 @@ fn flipped_through(insert: Option<ThreadInsert>) -> (flecs_ecs::prelude::World, 
         *break_through = Some(0.5);
     }
     make(&world, &mut h, MILL, p);
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
-    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
-    let at = Location { pos: Point3::new(0.0, 0.0, BOTTOM), ..Location::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP - BOTTOM }, at).expect("stock"));
-    let mut waste = drill(1.0, TOP - 5.0);
-    if let OpParams::Drill { holes, .. } = &mut waste {
-        holes[0].xy = Point2::new(19.0, 19.0);
-    }
-    h.execute(&world, CreateOperation::new(&world, "Waste2", DRILL, SrcRef::Stock, waste).expect("waste op"));
-    h.execute(&world, GenerateOperation::new(&world, "Waste2").expect("generate waste"));
+    add_flipped_setup2(&world, &mut h, BOTTOM);
     (world, h)
 }
 
@@ -194,32 +213,126 @@ fn a_through_insert_bore_is_held_by_its_declaration_once_the_part_is_turned_over
 }
 
 #[test]
+fn a_through_insert_bore_with_stock_below_the_part_needs_the_tap_drills_reach() {
+    // Stock extends 3 mm below the part bottom (z = -3..20), so the tap drill's
+    // break-through (full radius to z = -1.0, tip to z = -1.95) cuts deeper into
+    // waste stock than the thread's own exit run-out (z = -0.5). Including an
+    // unthreaded waste hole in Drill1 prevents #6125 from shrinking the drill
+    // below NOMINAL, so this test fails without `reach_through_bores`.
+    let long = Tool { material_group: "steel".into(), ..camcraft_app::thread_mill::thread_mill(2.4, 0.5, 0.0, 25.0) };
+    let (world, mut h) = bare_world_of(disc_through(NOMINAL), &[(MILL, long)]);
+    let deep_stock = Location { pos: Point3::new(0.0, 0.0, -3.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP + 3.0 }, deep_stock).expect("deep stock"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, DRILL, tap_drill(3.15)).expect("drill"));
+    let mut through = drill(3.15 * 0.5, BOTTOM);
+    if let OpParams::Drill { holes, break_through, .. } = &mut through {
+        holes[0].through = true;
+        let mut waste = holes[0];
+        waste.xy = Point2::new(19.0, 0.0);
+        holes.push(waste);
+        *break_through = Some(1.0);
+    }
+    h.execute(&world, CreateOperation::new(&world, "Drill1", DRILL, SrcRef::Stock, through).expect("drill op"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
+    let mut p = sti(0.0, Some(M3));
+    if let OpParams::Thread { holes, break_through, .. } = &mut p {
+        holes[0].floor_z = BOTTOM;
+        holes[0].through = true;
+        *break_through = Some(0.5);
+    }
+    make(&world, &mut h, MILL, p);
+
+    let sim1 = simulate_document(&world).expect("single setup with stock below part simulates");
+    assert_eq!(sim1.dev.gouge_cells, 0, "single-setup worst {} at {:?}", sim1.dev.max_gouge, sim1.dev.max_gouge_at);
+
+    add_flipped_setup2(&world, &mut h, BOTTOM);
+    let sim2 = simulate_document(&world).expect("flipped setup with stock below part simulates");
+    assert_eq!(sim2.dev.gouge_cells, 0, "flipped worst {} at {:?}", sim2.dev.max_gouge, sim2.dev.max_gouge_at);
+}
+
+#[test]
+fn a_fork_with_a_lower_ear_keeps_the_threads_floor_in_one_setup_and_after_a_flip() {
+    // Upper ear z 12..20 (through STI M3, exit at z=12, run-out to z=11.5),
+    // air gap z 5..12, lower ear z 0..5 (plain drawn 3.0 mm hole). A drill
+    // through both ears must NOT extend the upper ear's insert credit down
+    // through the lower ear; an oversized D3.4 cutter (r=1.7 inside [1.5, 1.8354])
+    // through the lower ear must convict in both single-setup and flipped programs.
+    let long = Tool { material_group: "steel".into(), ..camcraft_app::thread_mill::thread_mill(2.4, 0.5, 0.0, 25.0) };
+    let (world, mut h) = bare_world_of(fork_mesh(NOMINAL), &[(MILL, long)]);
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, DRILL, tap_drill(3.15)).expect("drill"));
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, "WIDE-DRILL", tap_drill(3.4)).expect("wide drill"));
+    let mut through = drill(3.15 * 0.5, BOTTOM);
+    if let OpParams::Drill { holes, break_through, .. } = &mut through {
+        holes[0].through = true;
+        *break_through = Some(1.0);
+    }
+    h.execute(&world, CreateOperation::new(&world, "Drill1", DRILL, SrcRef::Stock, through).expect("drill op"));
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
+
+    let mut p = sti(0.0, Some(M3));
+    if let OpParams::Thread { holes, break_through, .. } = &mut p {
+        holes[0].floor_z = 12.0;
+        holes[0].through = true;
+        *break_through = Some(0.5);
+    }
+    make(&world, &mut h, MILL, p);
+
+    let mut overcut = drill(1.7, BOTTOM);
+    if let OpParams::Drill { holes, .. } = &mut overcut {
+        holes[0].through = true;
+    }
+    h.execute(&world, CreateOperation::new(&world, "Overcut", "WIDE-DRILL", SrcRef::Stock, overcut).expect("overcut op"));
+    h.execute(&world, GenerateOperation::new(&world, "Overcut").expect("generate overcut"));
+
+    let sim1 = simulate_document(&world).expect("fork single setup simulates");
+    assert!(sim1.dev.gouge_cells > 0, "lower ear overcut must convict in single setup");
+
+    add_flipped_setup2(&world, &mut h, BOTTOM);
+    let sim2 = simulate_document(&world).expect("fork flipped simulates");
+    assert!(sim2.dev.gouge_cells > 0, "lower ear overcut must convict after flip");
+}
+
+#[test]
 fn a_blind_insert_bore_credits_its_entry_face_after_a_flip_and_not_its_opposite_face() {
     // Blind STI hole in Setup1 (top 20 -> floor 8, drill to 4), flipped in Setup2.
     let (world, mut h) = bare_world(NOMINAL, &[(MILL, mill())]);
     h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
     drill_ahead(&world, &mut h, 3.15, DRILL_FLOOR);
     make(&world, &mut h, MILL, sti(0.0, Some(M3)));
-    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
-    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
-    let at = Location { pos: Point3::new(0.0, 0.0, BOTTOM), ..Location::default() };
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP - BOTTOM }, at).expect("stock"));
-    let mut waste = drill(1.0, TOP - 5.0);
-    if let OpParams::Drill { holes, .. } = &mut waste {
-        holes[0].xy = Point2::new(19.0, 19.0);
-    }
-    h.execute(&world, CreateOperation::new(&world, "Waste2", DRILL, SrcRef::Stock, waste).expect("waste op"));
-    h.execute(&world, GenerateOperation::new(&world, "Waste2").expect("generate waste"));
+    add_flipped_setup2(&world, &mut h, BOTTOM);
     let sim = simulate_document(&world).expect("flipped blind bore simulates");
     assert_eq!(sim.dev.gouge_cells, 0, "blind bore entry face credited on underside: {:?}", sim.dev.max_gouge_at);
 
-    // Cutting from Setup2's opposite (solid) face into the blind bore's annulus must still convict.
-    let mut back_cut = drill(3.15 * 0.5, TOP - 5.0);
-    if let OpParams::Drill { holes, .. } = &mut back_cut {
-        holes[0].xy = Point2::new(0.0, 0.0);
-    }
-    h.execute(&world, CreateOperation::new(&world, "BackGouge", DRILL, SrcRef::Stock, back_cut).expect("back op"));
+    // Cutting from Setup2's opposite (solid) face into the [1.5, 1.8354] ring must convict
+    // the exact same number of cells as the identical Setup2 cut with no Setup1 insert.
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, "BACK-DRILL", tap_drill(3.5)).expect("back drill"));
+    let back_cut = drill(1.75, TOP - 5.0);
+    h.execute(&world, CreateOperation::new(&world, "BackGouge", "BACK-DRILL", SrcRef::Stock, back_cut.clone()).expect("back op"));
     h.execute(&world, GenerateOperation::new(&world, "BackGouge").expect("generate back op"));
-    let sim = simulate_document(&world).expect("program with back gouge simulates");
-    assert!(sim.dev.gouge_cells > 0, "blind bore must not credit a cut from the opposite face");
+    let with_insert = simulate_document(&world).expect("program with back gouge simulates");
+
+    let (bare, mut bh) = bare_world(NOMINAL, &[(MILL, mill())]);
+    bh.execute(&bare, CreateSetup::new(&bare, None, None).expect("Setup1"));
+    bh.execute(&bare, camcraft_app::commands::AddTool::new(&bare, DRILL, tap_drill(3.15)).expect("drill"));
+    bh.execute(&bare, camcraft_app::commands::AddTool::new(&bare, "BACK-DRILL", tap_drill(3.5)).expect("back drill"));
+    let mut dummy = drill(1.0, TOP - 5.0);
+    if let OpParams::Drill { holes, .. } = &mut dummy {
+        holes[0].xy = Point2::new(19.0, 19.0);
+    }
+    bh.execute(&bare, CreateOperation::new(&bare, "Waste1", DRILL, SrcRef::Stock, dummy).expect("waste1"));
+    bh.execute(&bare, GenerateOperation::new(&bare, "Waste1").expect("gen waste1"));
+    add_flipped_setup2(&bare, &mut bh, BOTTOM);
+    bh.execute(&bare, CreateOperation::new(&bare, "BackGouge", "BACK-DRILL", SrcRef::Stock, back_cut).expect("back op"));
+    bh.execute(&bare, GenerateOperation::new(&bare, "BackGouge").expect("gen back op"));
+    let without_insert = simulate_document(&bare).expect("control without insert simulates");
+
+    assert!(without_insert.dev.gouge_cells > 0);
+    assert!(
+        with_insert.dev.gouge_cells >= without_insert.dev.gouge_cells,
+        "blind bore must not credit opposite-face ring columns: with={}, without={}",
+        with_insert.dev.gouge_cells,
+        without_insert.dev.gouge_cells
+    );
 }

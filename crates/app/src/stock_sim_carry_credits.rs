@@ -138,53 +138,9 @@ fn map_relief(r: CornerReliefZone, map: Mapping) -> CornerReliefZone {
     }
 }
 
-/// A through insert bore's tap drill breaks out past the thread's own
-/// run-out: beyond the part's exit that reach is the same open bore, so
-/// the bore's far end extends to the deepest upright on-axis drill move
-/// inside its declared major radius in its setup (#9908). A blind bore
-/// keeps the thread's floor.
-pub(super) fn reach_through_bores(world: &World, planned: &mut [Planned], is_drill: &[bool]) {
-    for i in 0..planned.len() {
-        if !planned[i].insert_bores.iter().any(|(_, through)| *through) {
-            continue;
-        }
-        let setup = crate::setup::effective(world, planned[i].setup.as_deref());
-        for j in 0..planned[i].insert_bores.len() {
-            let (b, through) = planned[i].insert_bores[j];
-            if !through {
-                continue;
-            }
-            let deepest = planned
-                .iter()
-                .zip(is_drill.iter().copied())
-                .filter(|(p, drill)| {
-                    *drill
-                        && p.radius.is_finite()
-                        && p.radius <= b.major
-                        && crate::setup::effective(world, p.setup.as_deref()) == setup
-                })
-                .flat_map(|(p, _)| p.moves.iter())
-                .filter(|m| {
-                    m.kind != crate::cl::MoveKind::Rapid
-                        && m.arc.is_none()
-                        && m.rotary.is_none()
-                        && m.axis.is_none_or(|a| a.iter().all(|c| c.is_finite()) && a[2] > 1.0 - 1e-12)
-                })
-                .flat_map(|m| [m.from, m.to])
-                .filter(|q| {
-                    q.x.is_finite()
-                        && q.y.is_finite()
-                        && q.z.is_finite()
-                        && (q.x - b.x).hypot(q.y - b.y) <= 1e-6
-                })
-                .map(|q| q.z)
-                .fold(f64::INFINITY, f64::min);
-            if deepest.is_finite() && deepest < b.floor {
-                planned[i].insert_bores[j].0.floor = deepest;
-            }
-        }
-    }
-}
+#[path = "stock_sim_insert_reach.rs"]
+mod insert_reach;
+pub(super) use insert_reach::{planned_inserts, reach_through_bores};
 
 /// A declared wire-insert bore as the judged face reads it, or `None`: the
 /// top as it stands, the underside mirrored (`z' = -z`). A bore cut in an
@@ -200,6 +156,9 @@ fn insert_on_face(
     b: &InsertBore,
     through: bool,
 ) -> Option<InsertBore> {
+    if !b.is_sane() {
+        return None;
+    }
     let eff = crate::setup::effective(scope.world, setup);
     let loc = if !scope.spanned || eff == *scope.frame {
         if want_bot && !scope.spanned {
@@ -272,7 +231,7 @@ pub(super) fn credit_face(
         inserts.extend(
             p.insert_bores
                 .iter()
-                .filter_map(|(b, through)| insert_on_face(scope, p.setup.as_deref(), want_bot, b, *through)),
+                .filter_map(|(b, exit_z)| insert_on_face(scope, p.setup.as_deref(), want_bot, b, exit_z.is_some())),
         );
         let Some(map) = classify(world, p.setup.as_deref(), spanned, frame, want_bot) else {
             continue;
