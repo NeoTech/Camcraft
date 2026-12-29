@@ -179,3 +179,64 @@ fn saved_lines_and_a_split_last_line_reach_the_app_once_and_in_order() {
     let lines = responder.join().expect("responder");
     assert_eq!(lines, [r#"{"id":1}"#, r#"{"id":2}"#, r#"{"id":3}"#]);
 }
+
+/// #9925: a client that arrives after `max_session` has already elapsed (and
+/// after the loop has checked an empty accept queue once) still receives the
+/// session with `End::Expired`. Ordering is driven by request/reply handshakes,
+/// not a sleep race.
+#[test]
+fn a_client_connecting_after_max_session_still_gets_the_session() {
+    let (listener, addr) = nonblocking_listener();
+    let mut first = send(addr, FIRST);
+    let (server, _) = loop {
+        match listener.accept() {
+            Ok(pair) => break pair,
+            Err(e) if e.kind() == ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(5)),
+            Err(e) => panic!("accept: {e}"),
+        }
+    };
+    let (tx, rx) = mpsc::channel::<Request>();
+    let stop = AtomicBool::new(false);
+    let wake: Wake = Box::new(|| {});
+    let max_session = Duration::from_millis(60);
+    let server_thread = std::thread::spawn(move || {
+        let args = SessionArgs {
+            tx: &tx,
+            stop: &stop,
+            wake: &wake,
+            token: None,
+            limits: SessionLimits { idle: WAIT, hello: HELLO_TIMEOUT, max_session },
+        };
+        let mut waiting = None;
+        let end = serve_client(Stream::Tcp(server), Vec::new(), &args, Some(&Listener::Tcp(listener)), &mut waiting).expect("served");
+        (end, waiting.is_some())
+    });
+
+    // Request A finishes after max_session while no second client is queued,
+    // so the loop checks the accept queue once with nothing waiting. Wait is
+    // measured after recv_timeout so thread-spawn delay cannot cut it short.
+    let req_a = rx.recv_timeout(WAIT).expect("recv A");
+    let cap_wait = Instant::now();
+    while cap_wait.elapsed() < max_session + Duration::from_millis(20) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    req_a.answer(Some(r#"{"id":1,"result":"A"}"#.to_owned()));
+    let mut reader = BufReader::new(first.try_clone().expect("clone first"));
+    let reply_a = read_line(&mut reader);
+    assert!(reply_a.contains(r#""result":"A""#), "{reply_a:?}");
+
+    // Request B proves the loop passed the empty cap check and resumed reading.
+    writeln!(first, r#"{{"jsonrpc":"2.0","id":2,"method":"ping"}}"#).expect("write B");
+    first.flush().expect("flush B");
+    let req_b = rx.recv_timeout(WAIT).expect("recv B");
+    let second = TcpStream::connect(addr).expect("connect second");
+    req_b.answer(Some(r#"{"id":2,"result":"B"}"#.to_owned()));
+    let reply_b = read_line(&mut reader);
+    assert!(reply_b.contains(r#""result":"B""#), "{reply_b:?}");
+
+    let (end, had_waiting) = server_thread.join().expect("server thread");
+    assert!(matches!(end, End::Expired(_)), "expected Expired for late waiting client, got {end:?}");
+    assert!(had_waiting, "the late waiting client must be handed to accept_loop");
+    drop(second);
+    drop(first);
+}
