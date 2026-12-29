@@ -68,6 +68,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         radial,
         mut stock_facets,
         mut stock_aabb,
+        carried_round,
         stock_cover_allowance,
         mut stock_cover_carried,
         analytic_stock,
@@ -3915,11 +3916,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // #89: a raw-stock refusal is re-read against what
                     // the setup's earlier operations left standing.
                     let reach = |prior: Option<super::drill_prior::PriorRead<'_>>| {
-                        super::drill_reach::axial_reach(
+                        super::drill_reach::axial_reach_round(
                             &t,
                             holes,
                             part_facets,
                             stock_read,
+                            carried_round,
                             prior,
                             (&tool, cutter.body.as_ref()),
                             &tool_name,
@@ -5067,7 +5069,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let round_solid = super::stock_top_law::round_solid(&ctx, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets)); // #9289, #9335
             let stock_solids = super::stock_top_law::stock_solids(judged_stock, round_solid.as_deref());
             // #1091, #5448: a dive or a band law (c4) held under the stock's highest point, re-read under the tool and the band.
-            super::stock_top_law::acquit_both(&path, &ctx, &material, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), &mut warns);
+            // #9709: on an uncut carried round bar with Stock source, re-read drill dives against the true round solid
+            // rather than the enclosing box that `round_top::hold_carried` substituted for `material.facets`.
+            if let Some(bar) = carried_round.filter(|_| matches!(&params, OpParams::Drill { .. }) && stock_fidelity_known) {
+                let solid = bar.solid();
+                super::stock_top_law::acquit(&path, ctx.mode, &[solid.as_slice()], &solid, ctx.tool, material.excess, &mut warns);
+                super::stock_top_law::acquit_kerf(&path, &ctx, &material.bodies, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets), &material.facets, &mut warns);
+            } else {
+                super::stock_top_law::acquit_both(&path, &ctx, &material, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), &mut warns);
+            }
             // #7469 review: the acquittals are the prism footprint's
             // alone - the missed zone (#5681) keeps main's disc. The
             // block reads the zone's touch alone, not metal above the

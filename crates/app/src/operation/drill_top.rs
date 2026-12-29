@@ -128,9 +128,24 @@ pub(super) fn facet_top(t: &Triangle, cx: f64, cy: f64, r: f64) -> f64 {
 /// number. A non-finite height is refused, never waved through, and
 /// the refusal names it in words (#9103: no message of this law shows
 /// "-inf").
+#[cfg(test)]
 pub(super) fn r_plane_clear(
     part: &[Triangle],
     stock: &[Triangle],
+    c: &Cycle,
+    body: f64,
+    prior: Option<f64>,
+) -> Result<f64, GenError> {
+    r_plane_clear_round(part, stock, None, c, body, prior)
+}
+
+/// [`r_plane_clear`], reading an uncut carried round bar's exact height over the
+/// tool disk when `round` is supplied (#9709) rather than its enclosing box or
+/// chorded mesh.
+pub(super) fn r_plane_clear_round(
+    part: &[Triangle],
+    stock: &[Triangle],
+    round: Option<crate::verify::RoundBar>,
     c: &Cycle,
     body: f64,
     prior: Option<f64>,
@@ -140,7 +155,11 @@ pub(super) fn r_plane_clear(
     // cuts, so its bore is not yet air (unless an earlier op cut it).
     let entry = cut_by(Some(c.entry_z), prior).unwrap_or(c.entry_z);
     let p = highest(part, c.xy.x, c.xy.y, body).map_or(entry, |p| p.max(entry));
-    let (top, what) = match cut_by(highest(stock, c.xy.x, c.xy.y, body), prior) {
+    let raw_stock = match round {
+        Some(bar) => bar.top_over_disk(c.xy, body),
+        None => highest(stock, c.xy.x, c.xy.y, body),
+    };
+    let (top, what) = match cut_by(raw_stock, prior) {
         Some(s) if s >= p || p.is_nan() => (s, "stock"),
         _ => (p, "part"),
     };

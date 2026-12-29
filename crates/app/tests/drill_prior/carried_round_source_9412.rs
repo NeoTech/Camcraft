@@ -120,18 +120,20 @@ fn a_flat_top_that_is_carried_keeps_its_verdicts() {
     }
 }
 
-/// The limit that the decision file names (#9709): the box of the bar has one top, so a
-/// hole beside the crest is held at the true top too, also where it is clear. The metal
-/// under a 6 mm drill at X27 ends at Z298.07. A repair of #9709 changes this row.
+/// #9709: a hole beside the crest of an uncut carried round bar is judged at the
+/// true round height over the hole disk (`150 + sqrt(150^2 - 24^2) = 298.068`), so
+/// R 299.5 posts on both turns while R 298.018 is refused naming the round height.
 #[test]
 fn a_hole_beside_the_crest_is_held_at_the_true_top() {
+    let round_top = 150.0 + (150.0_f64 * 150.0 - 24.0 * 24.0).sqrt();
     for turn in TURNS {
-        for (r_plane, held) in [(299.5, true), (300.05, false)] {
+        for (r_plane, held) in [(round_top - 0.05, true), (299.5, false), (300.05, false)] {
             let (shape, at) = lying(300.0, turn);
             let (w, mut h) = bench(shape, at, None);
             let refusal = holes(&w, &mut h, &[(27.0, 30.0)], r_plane, 320.0);
             assert_eq!(refusal.is_some(), held, "turned {turn}, R {r_plane}: {refusal:?}");
-            assert!(!held || refusal.as_ref().is_some_and(|r| r.contains("stock top Z 300.000")), "turned {turn}: {refusal:?}");
+            let named = format!("stock top Z {round_top:.3}");
+            assert!(!held || refusal.as_ref().is_some_and(|r| r.contains(&named)), "turned {turn}, expected {named}: {refusal:?}");
         }
     }
 }

@@ -50,6 +50,16 @@ pub(super) fn ride(mut rides: Vec<Point3>, bar: Option<RoundBar>) -> Vec<Point3>
 /// A side of the round that is out of the box by less than this is float noise, mm.
 const LEVEL: f64 = 1e-6;
 
+/// #9709: the true round of an uncut bar that `setup` takes from the setup before,
+/// when the operation's source is the stock. `None` for a real box, a cut bar, or
+/// any other source.
+pub(super) fn carried_round(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<RoundBar> {
+    if !matches!(src, SrcRef::Stock) || !crate::setup_stock::uses_carried_stock(world, setup) {
+        return None;
+    }
+    declared(world, setup, None, src, &[])
+}
+
 /// #9412: the box of the round that `setup` takes from the setup before, for an
 /// operation on the stock. `material_of` gives the box of its mesh, and with a side
 /// of the mesh there the bar stands out of that box. `None` for each other source

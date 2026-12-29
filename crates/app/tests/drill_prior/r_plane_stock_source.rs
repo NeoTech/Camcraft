@@ -146,3 +146,90 @@ fn with_no_face_the_flute_is_still_short_of_the_raw_top() {
     let err = add(&world, &mut history, "Drill1", "DR-0400", deep_drill()).err().unwrap_or_default();
     assert!(err.contains("deep from the stock surface") && err.contains("flute"), "15 mm from the raw top Z{STOCK_TOP}: {err}");
 }
+
+/// #9709: Setup1 holds an uncut 300 mm x 120 mm lying round bar along Y on Z0;
+/// Setup2 carries it (`FromPrevious`) and drills a 6 mm hole at X27 Y30 with Stock source.
+fn carried_bench(shape: StockShape, turn_deg: f64) -> (World, History) {
+    use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
+    use camcraft_app::geometry::{Point3, quat_from_axis_angle, quat_mul};
+    use camcraft_app::schema::Location;
+    use camcraft_app::setup_stock::StockSource;
+
+    let world = camcraft_app::world::new_world();
+    let mut history = History::default();
+    let (_, tool) = catalog().into_iter().find(|(n, _)| *n == "DR-0600").expect("catalog");
+    history.execute(&world, AddTool::new(&world, "DR-0600", tool).expect("tool"));
+    let at = match &shape {
+        StockShape::Cylinder { diameter, height } => {
+            let lay = quat_from_axis_angle(0, -std::f64::consts::FRAC_PI_2);
+            let rot = quat_mul(lay, quat_from_axis_angle(2, turn_deg.to_radians()));
+            Location { pos: Point3::new(0.0, -height / 2.0, diameter / 2.0), rot }
+        }
+        StockShape::Box { .. } | StockShape::FromModel { .. } => Location::default(),
+    };
+    history.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    history.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
+    history.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    history.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
+    history.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    (world, history)
+}
+
+fn carried_hole(x: f64, y: f64, r_plane: f64, clearance: f64) -> OpParams {
+    let hole = Hole { xy: Point2::new(x, y), radius: 3.0, entry_z: r_plane, floor_z: r_plane - 10.0, through: false, stepped: false };
+    OpParams::Drill {
+        clearance_z: Height::fixed(clearance),
+        retract_z: Some(Height::fixed(r_plane)),
+        top_z: Height::fixed(r_plane),
+        bottom_z: None,
+        cycle: CycleChoice::Drill,
+        peck: 0.0,
+        dwell: 0.0,
+        feed: 300.0,
+        plunge_feed: 90.0,
+        holes: vec![hole],
+        cross: vec![],
+        break_through: None,
+        break_through_from: Default::default(),
+        picks: Default::default(),
+        deep_peck: None,
+    }
+}
+
+#[test]
+fn carried_round_bar_turned_0_clears_r_plane_at_299_5() {
+    let (world, mut history) = carried_bench(StockShape::Cylinder { diameter: 300.0, height: 120.0 }, 0.0);
+    let r = add(&world, &mut history, "Drill1", "DR-0600", carried_hole(27.0, 30.0, 299.5, 320.0));
+    assert!(r.is_ok(), "turned 0, hole at X27 Y30, R 299.5 must generate and pass: {r:?}");
+    camcraft_app::posting::post_setup_unwritten(&world).expect("turned 0 R 299.5 must post");
+}
+
+#[test]
+fn carried_round_bar_turned_5_625_clears_r_plane_at_299_0() {
+    let (world, mut history) = carried_bench(StockShape::Cylinder { diameter: 300.0, height: 120.0 }, 5.625);
+    let r = add(&world, &mut history, "Drill1", "DR-0600", carried_hole(27.0, 30.0, 299.0, 320.0));
+    assert!(r.is_ok(), "turned 5.625, hole at X27 Y30, R 299.0 must generate and pass: {r:?}");
+    camcraft_app::posting::post_setup_unwritten(&world).expect("turned 5.625 R 299.0 must post");
+}
+
+#[test]
+fn carried_round_bar_refuses_r_0_05_under_true_round_height_for_both_turns() {
+    let round_top = 150.0 + (150.0_f64 * 150.0 - 24.0 * 24.0).sqrt();
+    let expected = format!("stock top Z {round_top:.3}");
+    for turn in [0.0, 5.625] {
+        let (world, mut history) = carried_bench(StockShape::Cylinder { diameter: 300.0, height: 120.0 }, turn);
+        let err = add(&world, &mut history, "Drill1", "DR-0600", carried_hole(27.0, 30.0, round_top - 0.05, 320.0))
+            .err()
+            .unwrap_or_default();
+        assert!(err.contains(&expected), "turn {turn}: expected '{expected}' in refusal, got: {err}");
+    }
+}
+
+#[test]
+fn carried_real_box_still_refuses_r_under_its_top() {
+    let (world, mut history) = carried_bench(StockShape::Box { dx: 80.0, dy: 120.0, dz: 30.0 }, 0.0);
+    let err = add(&world, &mut history, "Drill1", "DR-0600", carried_hole(27.0, 30.0, 29.5, 50.0))
+        .err()
+        .unwrap_or_default();
+    assert!(err.contains("stock top Z 30.000"), "carried box must refuse under Z 30.000: {err}");
+}

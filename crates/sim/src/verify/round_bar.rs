@@ -137,6 +137,35 @@ impl RoundBar {
         Aabb { min: Point3::new(x.0, y.0, z.0), max: Point3::new(x.1, y.1, z.1) }
     }
 
+    /// The highest point of the bar over the XY disk (`c`, `r`), or `None` where no
+    /// metal lies (#9709). Exact for upright and horizontal bars; conservative (`top()`)
+    /// for tilted bars.
+    #[must_use]
+    pub fn top_over_disk(&self, c: Point2, r: f64) -> Option<f64> {
+        if !(r.is_finite() && r >= 0.0 && c.x.is_finite() && c.y.is_finite()) {
+            return Some(self.top());
+        }
+        if self.is_upright() {
+            let dist = (c.x - self.start.x).hypot(c.y - self.start.y);
+            return (dist <= self.radius + r).then(|| self.top());
+        }
+        if self.axis.z.abs() <= LEVEL {
+            let (dx, dy) = (c.x - self.start.x, c.y - self.start.y);
+            let k = dx * self.axis.x + dy * self.axis.y;
+            if k < -r || k > self.length + r {
+                return None;
+            }
+            let aside = (dy * self.axis.x - dx * self.axis.y).abs();
+            let closest = (aside - r).max(0.0);
+            if closest >= self.radius {
+                return None;
+            }
+            let dz = (self.radius * self.radius - closest * closest).sqrt();
+            return Some(self.start.z + dz);
+        }
+        Some(self.top())
+    }
+
     /// The top of the bar over `q`; `None` where no metal is.
     pub(super) fn top_at(&self, q: Point2) -> Option<f64> {
         let (dx, dy) = (q.x - self.start.x, q.y - self.start.y);
