@@ -175,7 +175,8 @@ fn a_sloped_face_touches_at_its_high_end_and_a_slot_at_its_floor() {
     // The top falls from Z 29 at X -32 to Z 25 at X 32.
     let mut j = from_model(prism(&[(-32.0, 0.0), (32.0, 0.0), (32.0, 25.0), (-32.0, 29.0)], &[[0, 1, 2], [0, 2, 3]]));
     // The strap comes over the high end, and its toe is over a face that is 0.6 mm lower.
-    for (up, words) in [(0.0, None), (1.0, Some("1.000 mm over the stock"))] {
+    // The high end is read 0.05 mm inside its edge, so 0.003 mm lower.
+    for (up, words) in [(0.0, None), (1.0, Some("1.003 mm over the stock"))] {
         clamp(&mut j, &strap(29.0 + up), turned(-22.0, 0.0, 180.0));
         let all = holds(&j.0);
         assert!(words.map_or(all.is_empty(), |w| all.len() == 1 && all[0].contains(w)), "slope {up}: {all:?}");
