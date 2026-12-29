@@ -381,3 +381,35 @@ ENDSECTION
         }
     }
 }
+
+/// #9785: `rotaryFeedPosted` must judge the three-decimal mm word `ff()`
+/// writes, not whole mm/min. With a cap of 1.8 mm/min (180 deg/min over
+/// 0.1 mm for 10 deg) and a stated feed of 1.6 mm/min, both the plain
+/// move and the turning move must post `F1.6` (not `F1.8`).
+#[test]
+fn a_fractional_mm_feed_below_the_cap_posts_unchanged_on_a_turn() {
+    let stream = "\
+PARAM ClearancePlane 5
+TOOL 1 10MM BALL
+PARAM SpindleSpeed 6000
+SECTION
+Rapid X 10000 Y 0 Z 5000 A 0 B 0 C 0
+Feed X 10000 Y 0 Z 0 F 1600 A 0 B 0 C 0
+Feed X 10100 Y 0 Z 0 F 1600 A 10000 B 0 C 0
+ENDSECTION
+";
+    for cps in ["assets/posts/fanuc.cps", "assets/posts/doosan-dnm.cps"] {
+        let mch = trunnion(Some(180.0));
+        let out = post_units(cps, &mch, stream, "mm");
+        assert!(out.warnings.is_empty(), "{cps}: {:?}", out.warnings);
+        let g1_feeds: Vec<f64> = out
+            .program
+            .lines()
+            .filter(|l| l.contains("G01"))
+            .filter_map(|l| word(l, 'F'))
+            .collect();
+        assert_eq!(g1_feeds.len(), 2, "{cps}: {}", out.program);
+        assert!((g1_feeds[0] - 1.6).abs() < 1e-9, "{cps}: plain move expected F1.6: {}", out.program);
+        assert!((g1_feeds[1] - 1.6).abs() < 1e-9, "{cps}: turning move expected F1.6: {}", out.program);
+    }
+}

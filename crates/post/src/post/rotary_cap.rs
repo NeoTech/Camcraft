@@ -135,11 +135,11 @@ function rotaryFeed(p, prev, letters, mode, arc, step, org, inch) {
   if (isFinite(lim) && lim > 0 && rotaryFeedPosted(f, inch) > lim * (1 + 1e-12) + 1e-9) return { feed: lim, capped: true };
   return { feed: g, capped: false };
 }
-// The mm/min `ff()` writes for `v`: whole mm/min, or in/min at two
-// decimals (read back in mm/min).
+// The mm/min `ff()` writes for `v`: three decimals in mm/min (#9426, #9785),
+// or in/min at two decimals (read back in mm/min).
 function rotaryFeedPosted(v, inch) {
   var n = Number(v);
-  return inch ? Number((n / 25.4).toFixed(2)) * 25.4 : Math.round(n);
+  return inch ? Number((n / 25.4).toFixed(2)) * 25.4 : Number(n.toFixed(3));
 }
 // A capped F (`v`, mm/min) as a word in the post's own unit: mm/min
 // floored to 0.1, or with `inch` set in/min floored to 0.001 (finer than

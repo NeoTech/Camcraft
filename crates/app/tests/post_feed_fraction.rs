@@ -236,3 +236,27 @@ fn a_lathe_never_posts_a_zero_f_word() {
         }
     }
 }
+
+/// #9785: mach4 and centroid-mill rounded mm feeds to 1 decimal, writing
+/// F0 / F0. for feeds under 0.05 mm/min (0.02 mm/min). They must keep
+/// the value or refuse by name, never F0.
+#[test]
+fn mach4_and_centroid_mill_keep_sub_tenth_mm_feed() {
+    let stream = "PARAM SpindleSpeed 6000
+PARAM ClearancePlane 10
+TOOL 2 6MM END MILL
+SECTION
+Rapid 0 0 5000
+Feed 10000 0 -1000 F20
+ENDSECTION
+";
+    for stem in ["mach4", "centroid-mill"] {
+        let cps = read(&format!("assets/posts/{stem}.cps"));
+        let out = engine::run(&cps, &machine("assets/machines/3axis-vmc.mch"), stream)
+            .unwrap_or_else(|e| panic!("{stem}: post failed: {e}"));
+        let fs = f_words(&out.program);
+        let ctx = || format!("{stem}: {:?}\n{}", out.warnings, out.program);
+        assert_eq!(fs.len(), 1, "one F word for the feed move\n{}", ctx());
+        assert!((fs[0] - 0.02).abs() < 1e-9, "0.02 mm/min must not post as F0\n{}", ctx());
+    }
+}
