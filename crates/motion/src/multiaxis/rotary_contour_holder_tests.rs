@@ -107,3 +107,26 @@ fn a_band_that_is_not_a_number_is_refused_not_dropped() {
         assert!(err.contains("has a size that is not a number"), "{bad:?}: {err}");
     }
 }
+
+/// #9799 item 3: pins the band-foot height on the unsafe side. On a round bar
+/// of radius 5 with a round flange of radius 20 at x = 18..20, a D30 nose
+/// (r = 15, margin 0.5) clears the flange everywhere once its capsule bottom
+/// `5 + foot - 15` (measured from the tool tip) stands past `20.5`
+/// (foot > 30.5). At foot 30.0 the rings must stop; at foot 30.6 they must not.
+#[test]
+fn a_band_foot_height_stops_rings_below_the_flange_and_clears_above_it() {
+    let mut facets = ellipse(-20.0, 20.0, 5.0, 5.0);
+    facets.extend(ellipse(18.0, 20.0, 20.0, 20.0));
+    let low = rings(&facets, &enclosed(), Some(&outline(30.0))).expect("far rings cut");
+    assert!(
+        low.notes.iter().any(|n| n.contains("would bring the stated shank or holder within 0.5 mm of the part")),
+        "foot 30.0 must stop rings for the flange: {:?}",
+        low.notes
+    );
+    let high = rings(&facets, &enclosed(), Some(&outline(30.6))).expect("all rings cut");
+    assert!(
+        !high.notes.iter().any(|n| n.contains("within 0.5 mm of the part")),
+        "foot 30.6 must clear the flange everywhere: {:?}",
+        high.notes
+    );
+}
