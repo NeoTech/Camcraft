@@ -98,3 +98,34 @@ ENDSECTION
     assert!(!out.program.contains("G43.4"), "{}", out.program);
     assert!(out.program.contains("M11\nG00 X0. Y0. Z5. A0.\nM10"), "{}", out.program);
 }
+
+/// #9967 point 4: a lone A with `controller.rtcp: true` and no direction
+/// must name the missing rotary direction, not tell the user to set
+/// `controller.rtcp true` which is already set.
+#[test]
+fn doosan_dnm_names_missing_direction_when_rtcp_is_already_true() {
+    let mch = serde_json::json!({
+        "name": "TEST 4TH",
+        "controller": { "rtcp": true },
+        "kinematics": { "static": { "rotaries": [
+            { "letter": "A", "type": "rotary" }
+        ] } }
+    });
+    let stream = "\
+PARAM ClearancePlane 5
+TOOL 1 T1
+PARAM SpindleSpeed 6000
+SECTION
+Rapid X 0 Y 0 Z 5000 A 90000
+Feed X 0 Y 0 Z 0 F 100000 A 90000
+ENDSECTION
+";
+    let options = serde_json::json!({ "rotaryBrake": true });
+    let out = engine::run_with(&dnm_post(), &mch, stream, &options).expect("posts");
+    assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
+    assert!(
+        out.warnings[0].contains("direction") && !out.warnings[0].contains("controller.rtcp true"),
+        "expected missing direction, got: {:?}",
+        out.warnings[0]
+    );
+}
