@@ -146,6 +146,8 @@ pub(super) struct AreaApplied {
     pub(super) region: Region,
     pub(super) forbidden: Vec<(&'static str, Region)>,
     pub(super) turn: f64,
+    /// True when an open boundary chain set the Face pass orientation (#9902).
+    pub(super) open_turn: bool,
     /// #8063: an include is set and the controls take nothing away, so a
     /// 3D Finish keeps its path unclipped (`boundary_include`).
     pub(super) include_only: bool,
@@ -207,6 +209,7 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
     }
     let mut forbidden: Vec<(&'static str, Region)> = Vec::new();
     let mut turn = 0.0;
+    let mut open_turn = false;
     // 1. Open (or closed) user boundary.
     let mut far_side: Option<Region> = None;
     let mut outer: Option<Region> = None;
@@ -261,9 +264,11 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
                 // Rows parallel to the chain, the machined side below it:
                 // the band starts at the far edge and works in.
                 turn = snap_turn(if keep_left { std::f64::consts::PI - theta } else { -theta });
+                open_turn = true;
             }
             if let Some(t) = laid {
                 turn = t;
+                open_turn = true;
             }
             far_side = Some(drop);
             check(keep, "open boundary (the chosen side holds no stock)")?
@@ -377,7 +382,7 @@ pub(super) fn resolve(base: Region, ctx: &AreaCtx) -> Result<AreaApplied, GenErr
             forbidden.push(("part material standing above Cut Z", b.clone()));
         }
     }
-    Ok(AreaApplied { region: area, forbidden, turn, include_only: false })
+    Ok(AreaApplied { region: area, forbidden, turn, open_turn, include_only: false })
 }
 
 /// Whether the left side of an open boundary is its Inside: the side

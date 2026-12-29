@@ -53,9 +53,10 @@ pub(super) fn automatic_corners_with(
     let (lo_y, hi_y) = (lo.y - stepover_overrun, hi.y + stepover_overrun);
     let over = if hi_y - lo_y + edge_over[0] + edge_over[1] > tool_diameter { edge_over } else { [0.0; 2] };
     let rows = band(lo_y - over[0], hi_y + over[1], r, stepover).ok()?.len();
+    let (up, first_forward) = if one_way { (!climb, true) } else { (true, climb) };
     let same_as_first = one_way || rows % 2 == 1;
-    let start = Point2::new(if climb { lo.x } else { hi.x }, lo.y);
-    let exit = Point2::new(if climb != same_as_first { lo.x } else { hi.x }, hi.y);
+    let start = Point2::new(if first_forward { lo.x } else { hi.x }, if up { lo.y } else { hi.y });
+    let exit = Point2::new(if first_forward != same_as_first { lo.x } else { hi.x }, if up { hi.y } else { lo.y });
     Some((start, exit))
 }
 
@@ -106,11 +107,29 @@ pub(super) fn plan(
     let start = picks.first(PickRole::Start).map(|p| p.xy);
     let exit = picks.first(PickRole::Exit).map(|p| p.xy);
     let (up, first_forward) = match (start, exit) {
-        (None, None) => (true, climb),
+        // #9902: in one-way mode under M3 (CW spindle), climb milling keeps uncut
+        // material on the right of travel (`first_forward != up`), so rows cut along
+        // +X (`first_forward = true`) and step -Y for climb / +Y for conventional.
+        (None, None) => if one_way { (!climb, true) } else { (true, climb) },
         (Some(s), _) => (low_y(s), low_x(s)),
         // The last row runs toward the exit's side, on the exit's edge.
         (None, Some(e)) => (!low_y(e), low_x(e) != same_as_first),
     };
+    // #9902: a one-way corner pick determines both row direction and step side,
+    // which fixes climb vs conventional; refuse by name if it contradicts `climb`.
+    if one_way
+        && (first_forward != up) != climb
+        && let Some((at, which)) = start.map(|s| (s, "start")).or_else(|| exit.map(|e| (e, "exit")))
+    {
+        let asked = if climb { "climb" } else { "conventional" };
+        let got = if climb { "conventional" } else { "climb" };
+        return Err(GenError::invalid_at(
+            format!(
+                "Face: the {which} point at that corner cuts {got} in one-way mode, which disagrees with {asked} cutting - pick a corner that preserves {asked} cutting, clear the {which} point, or change the cut direction"
+            ),
+            Point3::new(at.x, at.y, cut_z),
+        ));
+    }
     let mut note = None;
     if let (Some(_), Some(e)) = (start, exit) {
         let ends_low_x = first_forward != same_as_first;

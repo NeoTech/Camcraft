@@ -332,7 +332,7 @@ pub use face_flat::{FlatRest, face_flat_rest};
 pub use face_turn::face_direction_angle_refusal;
 pub use face_rows::{face_stepover_clears, stated_reach};
 pub use ghost::Ghost;
-pub use face_entry::{air_lead, AIR_MARGIN};
+pub use face_entry::{air_lead, air_lead_for, AIR_MARGIN};
 pub use fillet::{fillet_corners, Legal};
 pub use fillet_tally::{corner_arc_radius, fillet_floor, FilletTally};
 pub use levels::{cut_levels, cut_levels_under};

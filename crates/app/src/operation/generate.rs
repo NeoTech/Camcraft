@@ -451,12 +451,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         None
     };
     let mut face_band: Option<(Vec<(&'static str, Region)>, f64)> = None;
+    let mut face_open_turn = false;
     let (mut finish_scope, mut include_only) = (None::<Region>, false);
     // #3316: an Outside band's holes are the part (the pass start names them).
     let around_band = area.as_ref().and_then(|c| c.outside_clearing_stock()) == Some(true);
     if !contour_sel_arm && !contour_open && let Some(ctx) = area.take() {
         let base = region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref())?;
         let applied = apply_area_full(base, Some(&ctx))?;
+        face_open_turn = applied.open_turn;
         (face_band, include_only) = (Some((applied.forbidden, applied.turn)), applied.include_only);
         picked_region = Some(Ok(applied.region));
     }
@@ -535,6 +537,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 Some((forbidden, turn)) => (turn, Some(forbidden)),
                 None => (0.0, None),
             };
+            if face_open_turn && picks.direction_angle != 0.0 {
+                return Err(GenError::invalid_field(
+                    "Face: Direction angle cannot be combined with an open boundary chain (the open boundary sets the pass direction) - set Direction angle to 0 or clear the open boundary".to_owned(),
+                    "Direction angle",
+                ));
+            }
             let turn = if picks.direction_angle != 0.0 { -picks.direction_angle.to_radians() } else { band_turn };
             let laid = boundary_turn::turn_region(&region, turn)?;
             if let Some(forbidden) = &band {
@@ -605,7 +613,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     return Ok(path);
                 }
                 let lead = |lead| boundary_turn::face_over_back(&laid, &fp, lead, solid.as_ref(), turn, keep.as_ref(), picks);
-                super::plunge_solid::face_air_entry(path, (stock_facets.as_deref(), m_gen, frame.as_ref()), band.as_deref().unwrap_or(&[]), lead, d * 0.5)
+                super::plunge_solid::face_air_entry(path, (stock_facets.as_deref(), m_gen, frame.as_ref()), band.as_deref().unwrap_or(&[]), lead, d * 0.5, picks.one_way)
             })?;
             (region, super::face_beside::with_flat_rest(path, &machining2d::face_flat_rest(&laid, &fparams, solid.as_ref(), tool.face_width())?, &tool)) // #8271
         }

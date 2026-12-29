@@ -5,9 +5,10 @@
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::machining2d::{
-    Band, FaceHoles, FaceParams, FaceV2Job, face, face_flat_rest, face_led, face_picked, face_v2,
+    Band, FaceHoles, FaceParams, FaceV2Job, air_lead_for, face, face_flat_rest, face_led, face_picked, face_v2,
 };
 use camcraft_motion::path_picks::{PathPick, PathPicks};
+use camcraft_motion::plunge_law::Solid;
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     Region::new(vec![
@@ -47,29 +48,42 @@ fn base() -> FaceParams {
 #[test]
 fn one_way_cuts_every_row_in_same_direction_and_lifts_between_rows() {
     let region = rect(0.0, 0.0, 60.0, 36.0);
-    for climb in [true, false] {
-        let p = FaceParams { climb, one_way: true, ..base() };
-        let path = face(&region, &p).expect("one-way face");
-        let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
-        assert!(feeds.len() >= 4, "expected multiple rows, got {}", feeds.len());
-        for m in &feeds {
-            let dx = m.to.x - m.from.x;
-            let dy = m.to.y - m.from.y;
-            assert!(dy.abs() < 1e-9, "one-way feed must not step diagonally in Y: {m:?}");
-            if climb {
-                assert!(dx > 1.0, "climb one-way row must feed +X: {m:?}");
-            } else {
-                assert!(dx < -1.0, "conventional one-way row must feed -X: {m:?}");
+    for angle in [0.0_f64, 33.0, 90.0, 180.0] {
+        for climb in [true, false] {
+            let p = FaceParams { climb, one_way: true, direction_angle: angle, ..base() };
+            let path = face(&region, &p).expect("one-way face");
+            let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+            assert!(feeds.len() >= 4, "angle={angle} climb={climb}: expected >=4 rows, got {}", feeds.len());
+            let (rad_s, rad_c) = angle.to_radians().sin_cos();
+            for m in &feeds {
+                let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
+                let len = dx.hypot(dy);
+                assert!(len > 1.0, "angle={angle}: zero-length feed");
+                let along = (dx * rad_c + dy * rad_s) / len;
+                assert!((along - 1.0).abs() < 1e-4, "angle={angle} climb={climb}: cut along +angle: along={along}");
             }
+            // Verify actual cut sense on every row after row 0: under M3 CW spindle,
+            // uncut metal lies in the step direction `step = next.from - prev.from`.
+            // Cross product `travel x step < 0` means uncut metal on RIGHT (climb);
+            // `travel x step > 0` means uncut metal on LEFT (conventional).
+            for pair in feeds.windows(2) {
+                let (tx, ty) = (pair[1].to.x - pair[1].from.x, pair[1].to.y - pair[1].from.y);
+                let (sx, sy) = (pair[1].from.x - pair[0].from.x, pair[1].from.y - pair[0].from.y);
+                let cross = tx * sy - ty * sx;
+                if climb {
+                    assert!(cross < -1.0, "angle={angle}: climb must keep uncut metal on right (cross={cross})");
+                } else {
+                    assert!(cross > 1.0, "angle={angle}: conventional must keep uncut metal on left (cross={cross})");
+                }
+            }
+            let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
+            assert_eq!(plunges, feeds.len(), "each one-way row enters via a plunge");
+            assert!(
+                !path.notes.iter().any(|n| n.contains("holes")),
+                "hole-free one-way face must not emit a holes note: {:?}",
+                path.notes
+            );
         }
-        // Every row must be preceded by a plunge from clearance, and never emit the holes-lift note.
-        let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
-        assert_eq!(plunges, feeds.len(), "each one-way row enters via a plunge");
-        assert!(
-            !path.notes.iter().any(|n| n.contains("holes")),
-            "hole-free one-way face must not emit a holes note: {:?}",
-            path.notes
-        );
     }
 }
 
@@ -100,18 +114,35 @@ fn one_way_picks_and_blend_turns_refusal() {
         .expect_err("one-way + blend_turns must refuse");
     assert!(err.to_string().contains("One-way"), "{err}");
 
-    // Start at low-X + exit at high-X is valid regardless of even/odd row count.
-    let ok_picks = PathPicks {
-        start: vec![PathPick::xy(Point2::new(1.0, 1.0))],
-        exit: vec![PathPick::xy(Point2::new(49.0, 29.0))],
-        tabs: Vec::new(),
-    };
-    assert!(face_picked(&region, &FaceParams { one_way: true, ..base() }, 0.0, None, None, &ok_picks).is_ok());
+    // Start/exit picks in one-way mode must preserve the requested climb/conventional sense.
+    // Climb corners: (lo.x, hi.y) -> +X stepping -Y, and (hi.x, lo.y) -> -X stepping +Y.
+    // Conventional corners: (lo.x, lo.y) -> +X stepping +Y, and (hi.x, hi.y) -> -X stepping -Y.
+    let corners = [
+        (Point2::new(1.0, 29.0), Point2::new(49.0, 1.0), true),
+        (Point2::new(49.0, 1.0), Point2::new(1.0, 29.0), true),
+        (Point2::new(1.0, 1.0), Point2::new(49.0, 29.0), false),
+        (Point2::new(49.0, 29.0), Point2::new(1.0, 1.0), false),
+    ];
+    for (start_pt, exit_pt, is_climb_corner) in corners {
+        for climb in [true, false] {
+            let p = FaceParams { climb, one_way: true, ..base() };
+            let start_only = PathPicks { start: vec![PathPick::xy(start_pt)], exit: Vec::new(), tabs: Vec::new() };
+            let both = PathPicks { start: vec![PathPick::xy(start_pt)], exit: vec![PathPick::xy(exit_pt)], tabs: Vec::new() };
+            if climb == is_climb_corner {
+                assert!(face_picked(&region, &p, 0.0, None, None, &start_only).is_ok());
+                assert!(face_picked(&region, &p, 0.0, None, None, &both).is_ok());
+            } else {
+                let err = face_picked(&region, &p, 0.0, None, None, &start_only)
+                    .expect_err("sense-mismatched one-way start corner must refuse");
+                assert!(err.to_string().contains("one-way"), "{err}");
+            }
+        }
+    }
 
     // Start at low-X + exit at low-X is impossible for one-way and refuses by name.
     let bad_picks = PathPicks {
-        start: vec![PathPick::xy(Point2::new(1.0, 1.0))],
-        exit: vec![PathPick::xy(Point2::new(1.0, 29.0))],
+        start: vec![PathPick::xy(Point2::new(1.0, 29.0))],
+        exit: vec![PathPick::xy(Point2::new(1.0, 1.0))],
         tabs: Vec::new(),
     };
     let err = face_picked(&region, &FaceParams { one_way: true, ..base() }, 0.0, None, None, &bad_picks)
@@ -207,16 +238,18 @@ fn stepover_overrun_shifts_outer_rows_and_refuses_negative() {
 #[test]
 fn automatic_corners_for_respects_one_way_and_angle() {
     let region = rect(0.0, 0.0, 40.0, 20.0);
-    // 20 mm / 10 mm tool / 6 mm stepover => rows at 5, 11, 15 (3 rows, odd), or stepover 10 => 2 rows (even).
+    // 20 mm / 10 mm tool / 10 mm stepover => 2 rows (even).
     let (s_serp, e_serp) = FaceParams::automatic_corners_for(&region, 10.0, 10.0, [0.0; 2], 0.0, true, false, 0.0).expect("serp");
     let (s_one, e_one) = FaceParams::automatic_corners_for(&region, 10.0, 10.0, [0.0; 2], 0.0, true, true, 0.0).expect("one-way");
     assert!((s_serp.x - 0.0).abs() < 1e-9 && (e_serp.x - 0.0).abs() < 1e-9, "2-row serpentine exits on start side");
-    assert!((s_one.x - 0.0).abs() < 1e-9 && (e_one.x - 40.0).abs() < 1e-9, "one-way always exits on far side");
+    // Climb one-way cuts +X stepping high-Y -> low-Y: starts (0, 20), exits (40, 0).
+    assert!((s_one.x - 0.0).abs() < 1e-9 && (s_one.y - 20.0).abs() < 1e-9, "s_one={s_one:?}");
+    assert!((e_one.x - 40.0).abs() < 1e-9 && (e_one.y - 0.0).abs() < 1e-9, "e_one={e_one:?}");
 
-    // At 90 degrees, passes run along +Y and step along -X: climb starts at (40, 0) and exits at (0, 20).
+    // At 90 degrees, climb one-way runs +Y stepping +X: starts (0, 0) and exits (40, 20).
     let (s90, e90) = FaceParams::automatic_corners_for(&region, 10.0, 10.0, [0.0; 2], 0.0, true, true, 90.0).expect("90 deg");
-    assert!((s90.x - 40.0).abs() < 1e-6 && (s90.y - 0.0).abs() < 1e-6, "s90={s90:?}");
-    assert!((e90.x - 0.0).abs() < 1e-6 && (e90.y - 20.0).abs() < 1e-6, "e90={e90:?}");
+    assert!((s90.x - 0.0).abs() < 1e-6 && (s90.y - 0.0).abs() < 1e-6, "s90={s90:?}");
+    assert!((e90.x - 40.0).abs() < 1e-6 && (e90.y - 20.0).abs() < 1e-6, "e90={e90:?}");
 
     // Non-zero stepover_overrun widens the band from 2 rows (even) to 3 rows (odd),
     // flipping serpentine exit from low X to high X while one-way keeps high X.
@@ -226,6 +259,24 @@ fn automatic_corners_for_respects_one_way_and_angle() {
         FaceParams::automatic_corners_for(&region, 10.0, 10.0, [0.0; 2], 2.0, true, true, 0.0).expect("one overrun");
     assert!((s_serp_ov.x - 0.0).abs() < 1e-9 && (e_serp_ov.x - 40.0).abs() < 1e-9, "3-row serpentine exits high X");
     assert!((e_one_ov.x - 40.0).abs() < 1e-9, "one-way exits high X regardless of overrun parity");
+}
+
+#[test]
+fn air_lead_for_one_way_refuses_exclude_beside_later_row() {
+    // Inner patch X 0..40, Y -40..40 on a wider stock box X -100..100, Y -60..60.
+    // Climb one-way starts at high Y (+32.5) and steps down toward -Y (-32.5).
+    // Place an exclude zone beside a LATER row only (Y -40..-10, X -50..-35).
+    let patch = rect(0.0, -40.0, 40.0, 40.0);
+    let stock_fp = rect(-100.0, -60.0, 100.0, 60.0);
+    let solid = Solid { top: 5.0, footprint: Some(&stock_fp) };
+    let p = FaceParams { tool_diameter: 25.0, stepover: 15.0, one_way: true, cut_z: 0.0, ..base() };
+    let path = face(&patch, &p).expect("one-way inner patch");
+    let exclude = rect(-50.0, -40.0, -35.0, -10.0);
+    let err = air_lead_for(&path, 12.5, &solid, &[("an exclude boundary", &exclude)], true)
+        .expect_err("later one-way row crossing exclude boundary must refuse");
+    assert!(err.contains("exclude boundary"), "{err}");
+    // With no exclude zone, air_lead_for finds a valid stock-clearing run-on.
+    assert!(air_lead_for(&path, 12.5, &solid, &[], true).expect("clear").is_some());
 }
 
 #[test]

@@ -96,7 +96,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 check_row(ui, "One-way passes", &mut picks.one_way);
                 hint(ui, "Cut every row in the same direction (climb or conventional), lifting to Clearance Z between rows instead of reversing.");
                 prop_row(ui, "Direction angle", |ui| num_unit_row(ui, &mut picks.direction_angle, "°"));
-                hint(ui, "Counterclockwise from work coordinate +X. Enter 0 or more and less than 360 degrees.");
+                hint(ui, "Counterclockwise from work coordinate +X (0 or more, less than 360°). Leave at 0 when an open boundary chain sets the pass direction.");
                 prop_row(ui, "Stepover overrun", |ui| num(ui, u, &mut picks.stepover_overrun));
                 hint(ui, "Extra distance the first and last rows run past the cross-pass edges.");
                 // M11.1 A: row ends turn on one arc where it is legal;

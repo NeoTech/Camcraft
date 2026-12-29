@@ -43,6 +43,20 @@ pub fn air_lead(
     solid: &Solid,
     blocked: &[(&str, &Region)],
 ) -> Result<Option<f64>, String> {
+    air_lead_for(path, tool_r, solid, blocked, false)
+}
+
+/// Like [`air_lead`], with `all_rows = true` for one-way facing (#9902) where
+/// every row receives the returned lead-in: computes the run-on needed to clear
+/// the stock across all solid-plunging rows and checks the swept run-on against
+/// `blocked` along every row start, not just the first plunge.
+pub fn air_lead_for(
+    path: &Toolpath,
+    tool_r: f64,
+    solid: &Solid,
+    blocked: &[(&str, &Region)],
+    all_rows: bool,
+) -> Result<Option<f64>, String> {
     let Some((xy, _)) = first_solid_plunge(path, tool_r, solid) else {
         return Ok(None);
     };
@@ -52,35 +66,86 @@ pub fn air_lead(
     let Some(reach) = reach(solid, tool_r) else {
         return Err("the stock outline is unknown, so no point beside it is known to be air".into());
     };
-    // The row the plunge enters: the first XY feed after it.
-    let at = path.moves.iter().position(|m| {
-        m.kind == MoveKind::Plunge && (m.to.x - xy.x).hypot(m.to.y - xy.y) < 1e-9
-    });
-    let row = at.and_then(|i| path.moves.get(i + 1)).filter(|m| m.kind == MoveKind::Feed);
-    let Some(row) = row else {
-        return Err("the entry has no row to run back along".into());
-    };
-    let (dx, dy) = (row.to.x - row.from.x, row.to.y - row.from.y);
-    let n = dx.hypot(dy);
-    if !(n.is_finite() && n > 1e-9) {
-        return Err("the entry has no row to run back along".into());
-    }
-    let back = Point2::new(-dx / n, -dy / n);
-    let along = |s: f64| Point2::new(xy.x + back.x * s, xy.y + back.y * s);
     let h = (tool_r * 0.25).clamp(0.05, 1.0);
     let steps = (reach / h).ceil().min(1e6) as usize;
-    let Some(s) = (1..=steps).map(|k| k as f64 * h).find(|&s| !solid.under(along(s), tool_r + AIR_MARGIN)) else {
-        return Err(format!("no point within {reach:.1} mm back along the first row clears the stock"));
+    let find_air = |origin: Point2, back: Point2, which: &str| -> Result<f64, String> {
+        let along = |s: f64| Point2::new(origin.x + back.x * s, origin.y + back.y * s);
+        (1..=steps)
+            .map(|k| k as f64 * h)
+            .find(|&s| !solid.under(along(s), tool_r + AIR_MARGIN))
+            .ok_or_else(|| format!("no point within {reach:.1} mm back along {which} clears the stock"))
     };
-    // The swept run-on, sampled at `h` and read with the disc grown by
-    // `h` - so no sliver between samples escapes the check. The original
-    // entry disc is the facer's own (its band law already read it).
-    let samples = (s / h).ceil() as usize;
-    for k in 1..=samples {
-        let p = along((k as f64 * h).min(s));
-        if let Some((label, _)) = blocked.iter().find(|(_, z)| disc_overlaps(z, p, tool_r + h)) {
-            return Err(format!("the run-on to air along the first row crosses {label}"));
+    let check_blocked = |origin: Point2, back: Point2, s: f64, which: &str| -> Result<(), String> {
+        let samples = (s / h).ceil() as usize;
+        for k in 1..=samples {
+            let d = (k as f64 * h).min(s);
+            let p = Point2::new(origin.x + back.x * d, origin.y + back.y * d);
+            if let Some((label, _)) = blocked.iter().find(|(_, z)| disc_overlaps(z, p, tool_r + h)) {
+                return Err(format!("the run-on to air along {which} crosses {label}"));
+            }
         }
+        Ok(())
+    };
+    if !all_rows {
+        // The row the plunge enters: the first XY feed after it.
+        let at = path.moves.iter().position(|m| {
+            m.kind == MoveKind::Plunge && (m.to.x - xy.x).hypot(m.to.y - xy.y) < 1e-9
+        });
+        let row = at.and_then(|i| path.moves.get(i + 1)).filter(|m| m.kind == MoveKind::Feed);
+        let Some(row) = row else {
+            return Err("the entry has no row to run back along".into());
+        };
+        let (dx, dy) = (row.to.x - row.from.x, row.to.y - row.from.y);
+        let n = dx.hypot(dy);
+        if !(n.is_finite() && n > 1e-9) {
+            return Err("the entry has no row to run back along".into());
+        }
+        let back = Point2::new(-dx / n, -dy / n);
+        let s = find_air(xy, back, "the first row")?;
+        // The swept run-on, sampled at `h` and read with the disc grown by
+        // `h` - so no sliver between samples escapes the check. The original
+        // entry disc is the facer's own (its band law already read it).
+        check_blocked(xy, back, s, "the first row")?;
+        return Ok(Some(s));
+    }
+
+    // One-way: collect the first plunge of every distinct row (by perpendicular
+    // offset in XY) and whether any level of that row plunges into solid.
+    let mut row_starts: Vec<(f64, Point2, Point2, bool)> = Vec::new();
+    for pair in path.moves.windows(2) {
+        if pair[0].kind != MoveKind::Plunge || pair[1].kind != MoveKind::Feed {
+            continue;
+        }
+        let (dx, dy) = (pair[1].to.x - pair[1].from.x, pair[1].to.y - pair[1].from.y);
+        let n = dx.hypot(dy);
+        if !(n.is_finite() && n > 1e-9) {
+            continue;
+        }
+        let (ux, uy) = (dx / n, dy / n);
+        let origin = Point2::new(pair[0].to.x, pair[0].to.y);
+        let perp = -origin.x * uy + origin.y * ux;
+        let in_solid = pair[0].to.z < solid.top - 1e-6 && solid.under(origin, tool_r);
+        if let Some(existing) = row_starts.iter_mut().find(|(p, _, _, _)| (*p - perp).abs() < 1e-3) {
+            existing.3 |= in_solid;
+        } else {
+            row_starts.push((perp, origin, Point2::new(-ux, -uy), in_solid));
+        }
+    }
+    if row_starts.is_empty() {
+        return Err("the entry has no row to run back along".into());
+    }
+    let mut s: f64 = 0.0;
+    for (_, origin, back, in_solid) in &row_starts {
+        if *in_solid {
+            s = s.max(find_air(*origin, *back, "a one-way row")?);
+        }
+    }
+    if s <= 0.0 {
+        return Ok(None);
+    }
+    for (idx, (_, origin, back, _)) in row_starts.iter().enumerate() {
+        let which = if idx == 0 { "the first row" } else { "a one-way row" };
+        check_blocked(*origin, *back, s, which)?;
     }
     Ok(Some(s))
 }

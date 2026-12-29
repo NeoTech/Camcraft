@@ -32,10 +32,16 @@ fn face_pass_options_mcp_verify_post_and_project_round_trip() {
     let row = face_row(&mut client);
     assert_current(&mut client, &row);
 
-    // Save legacy-equivalent project (all three opt-in fields omitted at defaults).
+    // Save legacy-equivalent project (all three opt-in fields omitted at defaults, version stays v88).
     let legacy = dir.join("legacy-face.camproj");
     client.ok("save_project", json!({ "path": legacy }));
     let raw: Value = serde_json::from_slice(&std::fs::read(&legacy).unwrap()).unwrap();
+    assert_eq!(
+        raw["version"].as_u64(),
+        Some(u64::from(camcraft_app::project::PROJECT_VERSION)),
+        "default Face must keep PROJECT_VERSION ({})",
+        camcraft_app::project::PROJECT_VERSION
+    );
     let saved_face = raw["entities"]
         .as_array()
         .unwrap()
@@ -64,6 +70,54 @@ fn face_pass_options_mcp_verify_post_and_project_round_trip() {
             "list_operation_types missing face.{name} ({ty}): {face_fields:?}"
         );
     }
+
+    // Pin each individual option's stamp byte (marks Current -> Stale) and v115 version step.
+    let v115 = u64::from(camcraft_app::project::FACE_PASS_OPTIONS_PROJECT_VERSION);
+    for (label, patch) in [
+        ("one_way", json!({ "one_way": true })),
+        ("direction_angle", json!({ "one_way": false, "direction_angle": 90.0 })),
+        ("stepover_overrun", json!({ "direction_angle": 0.0, "stepover_overrun": 1.5 })),
+    ] {
+        client.ok("edit_operation", json!({ "name": "Face", "params": patch }));
+        assert_eq!(face_row(&mut client)["status"], "stale", "{label} must invalidate cached Face stamp");
+        let pfile = dir.join(format!("v115-{label}.camproj"));
+        client.ok("save_project", json!({ "path": pfile }));
+        let saved: Value = serde_json::from_slice(&std::fs::read(&pfile).unwrap()).unwrap();
+        assert_eq!(saved["version"].as_u64(), Some(v115), "{label} must step saved project version to v{v115}");
+        client.ok("generate", json!({ "name": "Face" }));
+        let cur = face_row(&mut client);
+        assert_current(&mut client, &cur);
+        if label == "direction_angle" {
+            // Pin generate.rs direction_angle wiring: 90 deg must post Y-aligned G1 passes (Y-26..Y26), not X-aligned.
+            let nc90 = dir.join("face-90.nc");
+            client.ok("post", json!({ "output": nc90.display().to_string(), "post": "Fanuc" }));
+            let g90 = std::fs::read_to_string(&nc90).unwrap();
+            let coord = |line: &str, axis: char| -> Option<f64> {
+                line.split_whitespace()
+                    .find_map(|tok| tok.strip_prefix(axis).and_then(|v| v.parse::<f64>().ok()))
+            };
+            let mut prev: Option<(f64, f64)> = None;
+            let (mut long_y, mut long_x) = (0usize, 0usize);
+            for line in g90.lines() {
+                if let (Some(x), Some(y)) = (coord(line, 'X'), coord(line, 'Y')) {
+                    if (line.starts_with("G1 ") || line.starts_with("G01 "))
+                        && let Some((px, py)) = prev
+                    {
+                        let (dx, dy) = ((x - px).abs(), (y - py).abs());
+                        if dy > 40.0 && dx < 1e-3 { long_y += 1; }
+                        if dx > 40.0 && dy < 1e-3 { long_x += 1; }
+                    }
+                    prev = Some((x, y));
+                }
+            }
+            assert!(long_y >= 10 && long_x == 0, "90 deg Face must post Y-aligned passes: y={long_y}, x={long_x}\n{g90}");
+        }
+    }
+    // Reset to defaults so the combined undo/redo check below starts from a Current legacy Face.
+    client.ok("edit_operation", json!({ "name": "Face", "params": { "stepover_overrun": 0.0 } }));
+    client.ok("generate", json!({ "name": "Face" }));
+    let reset_row = face_row(&mut client);
+    assert_current(&mut client, &reset_row);
 
     // Edit all three options; cache becomes stale; undo restores current status.
     let edit = client.ok(
@@ -136,6 +190,81 @@ fn face_pass_options_mcp_verify_post_and_project_round_trip() {
     client.ok("open_project", json!({ "path": legacy }));
     let legacy_row = face_row(&mut client);
     assert_current(&mut client, &legacy_row);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn one_way_air_lead_refuses_exclude_beside_later_row_and_open_boundary_refuses_angle() {
+    let dir = tmp_dir("face-pass-options-guards");
+    let stl = dir.join("block.stl");
+    write_box_stl(&stl);
+
+    // 1. BLOCKER 2 end-to-end: non-centre-cutting tool facing an inner patch on a wider stock
+    //    with an exclude boundary beside a LATER one-way row only must refuse by name.
+    let mut client = Client::new();
+    client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    client.ok("import_model", json!({ "path": stl }));
+    client.ok("set_stock", json!({ "box": { "dx": 200.0, "dy": 120.0, "dz": 16.0 } }));
+    client.ok("add_tool", json!({ "catalog": "Router surfacing 25 mm" }));
+    // Block is 40x40 centered at (0,0) (X -20..20, Y -20..20); tool D=25 (r=12.5).
+    // Conventional one-way (`climb: false`) runs +X starting at Y=-7.5 and stepping up to Y=+7.5.
+    // Put a DXF exclude rectangle at X -85..-70, Y +15..+30: clear of row 0 (Y=-7.5, disc top +5.0),
+    // clear of face_band_sane, but directly across row 1's air run-on (Y=+7.5, disc top +20.0).
+    let dxf = dir.join("excl.dxf");
+    let dxf_text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+        0\nLWPOLYLINE\n8\nexcl\n90\n4\n70\n1\n10\n-85\n20\n15\n10\n-70\n20\n15\n10\n-70\n20\n30\n10\n-85\n20\n30\n\
+        0\nENDSEC\n0\nEOF\n";
+    std::fs::write(&dxf, dxf_text).unwrap();
+    client.ok("import_dxf", json!({ "path": dxf.display().to_string(), "name": "fence" }));
+    let feats = client.ok("list_features", json!({ "model": "fence" }));
+    let excl_id = feats["chains"][0]["id"].as_str().unwrap().to_owned();
+
+    client.ok(
+        "add_operation",
+        json!({
+            "kind": "Face",
+            "tool": "Router surfacing 25 mm",
+            "source": "block",
+            "name": "Face",
+            "params": { "stepover": 10.0, "climb": false, "one_way": true }
+        }),
+    );
+    client.ok(
+        "set_operation_area",
+        json!({ "operation": "Face", "area": { "extra": [{ "mode": "exclude", "picks": [{ "model": "fence", "id": excl_id }] }] } }),
+    );
+    let err_msg = client.refused("generate", json!({ "name": "Face" }));
+    assert!(
+        err_msg.contains("one-way row") && err_msg.contains("exclude boundary"),
+        "expected later one-way row exclude refusal, got: {err_msg}"
+    );
+    // Control: turning one_way off (climb serpentine starts at Y=-7.5 running +X) clears the +Y exclude box.
+    client.ok("edit_operation", json!({ "name": "Face", "params": { "climb": true, "one_way": false } }));
+    client.ok("generate", json!({ "name": "Face" }));
+
+    // 2. SHOULD-FIX 1 end-to-end: non-zero direction_angle with an open boundary chain refuses by name.
+    let block_feats = client.ok("list_features", json!({ "model": "block", "compact": false }));
+    let edge_id = block_feats["chains"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| {
+            c["closed"] == json!(false)
+                && c["start"].as_array().is_some_and(|a| (a[2].as_f64().unwrap() - 15.0).abs() < 1e-3)
+                && c["end"].as_array().is_some_and(|b| (b[2].as_f64().unwrap() - 15.0).abs() < 1e-3)
+        })
+        .unwrap_or_else(|| panic!("no top open chain in {block_feats}"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    client.ok("edit_operation", json!({ "name": "Face", "params": { "one_way": false, "direction_angle": 45.0 } }));
+    client.ok(
+        "set_operation_area",
+        json!({ "operation": "Face", "area": { "open": { "picks": [{ "model": "block", "id": edge_id }], "side": "inside" } } }),
+    );
+    let open_err = client.refused("generate", json!({ "name": "Face" }));
+    assert!(open_err.contains("open boundary"), "expected open boundary refusal, got: {open_err}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

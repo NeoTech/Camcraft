@@ -124,4 +124,45 @@ mod law {
         let (lo, hi) = face_band(&thin, 0.0, 3.0, 0.0).expect("band").bounds().expect("bounds");
         assert!((hi.y - lo.y - 6.0).abs() < 1e-9);
     }
+
+    #[test]
+    fn machined_footprint_honors_face_direction_angle_and_stepover_overrun() {
+        let world = crate::world::new_world();
+        let mut h = crate::commands::History::default();
+        h.execute(
+            &world,
+            crate::commands::SetStock::new(&world, crate::stock::StockShape::Box { dx: 40.0, dy: 20.0, dz: 10.0 }, Default::default())
+                .expect("stock"),
+        );
+        let t = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+        h.execute(&world, crate::commands::AddTool::new(&world, "EM6", t).expect("tool"));
+        let mut params = crate::operation::seed_params(crate::operation::OpType::Face.ordinal());
+        let mk_op = |p: OpParams| Operation {
+            tool: "EM6".into(),
+            src: SrcRef::Stock,
+            params: p,
+            stamp: None,
+            setup: None,
+            area: Default::default(),
+            coolant: Default::default(),
+            after: Default::default(),
+            suppressed: false,
+            spindle_rpm: None,
+        };
+        let (lo0, hi0) = machined_footprint(&world, &mk_op(params.clone())).expect("default").bounds().expect("bounds");
+        // Default: X overrun is 2*r = 6 mm on each side (40 + 12 = 52), Y is 20.
+        assert!((hi0.y - lo0.y - 20.0).abs() < 1e-6 && (hi0.x - lo0.x - 52.0).abs() < 1e-6);
+        if let OpParams::Face { picks, .. } = &mut params {
+            picks.stepover_overrun = 3.0;
+        }
+        let (lo_ov, hi_ov) = machined_footprint(&world, &mk_op(params.clone())).expect("overrun").bounds().expect("bounds");
+        assert!((hi_ov.y - lo_ov.y - 26.0).abs() < 1e-6, "stepover_overrun widens footprint Y: {lo_ov:?}..{hi_ov:?}");
+        if let OpParams::Face { picks, .. } = &mut params {
+            picks.stepover_overrun = 0.0;
+            picks.direction_angle = 90.0;
+        }
+        let (lo90, hi90) = machined_footprint(&world, &mk_op(params)).expect("90 deg").bounds().expect("bounds");
+        // At 90 deg, the 2*r = 6 mm X-overrun lands on Y (20 + 12 = 32) and X stays 40 mm.
+        assert!((hi90.y - lo90.y - 32.0).abs() < 1e-6 && (hi90.x - lo90.x - 40.0).abs() < 1e-6, "{lo90:?}..{hi90:?}");
+    }
 }
