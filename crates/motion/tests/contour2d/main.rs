@@ -27,6 +27,7 @@ mod contour_finish_whole;
 mod contour_inside_ramp;
 mod contour_keep_down_casting;
 mod contour_later_entry;
+mod contour_open_lift;
 mod contour_ramp_uncut;
 mod contour_zig_traverse_carried;
 mod contour_zig_traverse_lifted;

@@ -123,6 +123,8 @@ mod f0_contour_dxf_sketch_verify;
 mod f0_contour_none_lead;
 #[path = "../contour_open_side.rs"]
 mod f0_contour_open_side;
+#[path = "../contour_open_lift_9843.rs"]
+mod f0_contour_open_lift_9843;
 #[path = "../contour_outside_hole.rs"]
 mod f0_contour_outside_hole;
 #[path = "../contour_plate_whole_model.rs"]
