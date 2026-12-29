@@ -327,6 +327,7 @@ fn stamp_full(
     super::stamp_9115::write(world, tool_name, params, &mut h); // #9115: the axial drop to the Arc entry in stock over Top Z
     super::stamp_8444::write(params, &mut h);
     super::stamp_8810::write(params, &mut h);
+    super::stamp_9843::write(params, &mut h); // #9843: open-run Contour Retract/KeepDown lift plane over stock
     super::stamp_9019::write(params, &mut h); // #9019: a rings bore starts above the stock over its mouth
     super::stamp_8825::write(world, tool_name, setup, src, params, &mut h); // #8825, #8826: a Face under the stock bottom, or typed under its widest sweep
     ring_feed::write(params, &mut h); // the feed law of 3D ring levels

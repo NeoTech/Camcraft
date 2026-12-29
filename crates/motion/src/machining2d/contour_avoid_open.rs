@@ -215,7 +215,7 @@ fn walk_open_chain_avoid(
             ));
         }
     }
-    let hop = p.retract_z.min(p.clearance_z);
+    let hop = super::contour_arc_lane::lift_plane(p, p.retract_z.min(p.clearance_z));
     let lift_z = match p.links.level {
         Link::Clearance | Link::Auto => p.clearance_z,
         Link::Retract => hop,
