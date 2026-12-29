@@ -32,6 +32,7 @@ mod contour_zig_traverse_carried;
 mod contour_zig_traverse_lifted;
 mod contour_zig_traverse_rings;
 mod contour_zig_traverse_tabs;
+mod contour_outside_arc_carried;
 mod contour_outside_floor;
 mod contour_part_gap;
 mod contour_start;
