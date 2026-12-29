@@ -1,9 +1,12 @@
-//! Provenance: synthetic milling programs over the MCP server's own document.
+//! Provenance: synthetic milling and turning programs over the MCP server's own document.
 
 use super::Client;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
+
+#[path = "nc_sim/lathe.rs"]
+mod lathe;
 
 const TOOL: &str = "simulate_gcode";
 const NC: &str = "G21 G90 G54\nT7 M6\nG0 X1 Y0 Z9\nG0 Z2\nG1 X2 F100\nG0 Z9\nM30\n";
@@ -20,15 +23,9 @@ fn reports_stock_sections_and_a_rapid_on_its_nc_line_without_editing_the_job() {
 
     let mut client = Client::new();
     client.ok("add_setup", json!({}));
-    client.ok(
-        "set_stock",
-        json!({ "box": { "dx": 12, "dy": 12, "dz": 5 } }),
-    );
+    client.ok("set_stock", json!({ "box": { "dx": 12, "dy": 12, "dz": 5 } }));
     client.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    client.ok(
-        "add_operation",
-        json!({ "kind": "Face", "tool": "EM-0400-2FL" }),
-    );
+    client.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL" }));
     let before = client.ok("get_job", json!({}));
 
     let mut input = args(&path);
@@ -43,22 +40,14 @@ fn reports_stock_sections_and_a_rapid_on_its_nc_line_without_editing_the_job() {
     assert_eq!(section["tool"], json!("EM-0400-2FL"), "{section}");
     assert_eq!(section["first_line"], json!(3), "{section}");
     for axis in ["cells_x", "cells_y"] {
-        assert!(
-            report["stock"][axis].as_u64().is_some_and(|n| n > 0),
-            "{report}"
-        );
+        assert!(report["stock"][axis].as_u64().is_some_and(|n| n > 0), "{report}");
     }
-    assert!(
-        report["stock"]["cell_mm"].as_f64().is_some_and(|n| n > 0.0),
-        "{report}"
-    );
+    assert!(report["stock"]["cell_mm"].as_f64().is_some_and(|n| n > 0.0), "{report}");
     assert_eq!(report["stock"]["max_top_z_mm"], json!(5.0), "{report}");
     assert!(report["deviation"].is_null(), "{report}");
     let rapid_at = |report: &Value, line: u64| {
         report["findings"].as_array().is_some_and(|findings| {
-            findings
-                .iter()
-                .any(|f| f["kind"] == "rapid_in_stock" && f["line"] == line)
+            findings.iter().any(|f| f["kind"] == "rapid_in_stock" && f["line"] == line)
         })
     };
     assert!(rapid_at(&report, 4) && !rapid_at(&report, 3), "{report}");
@@ -85,10 +74,7 @@ fn refuses_missing_stock_unmapped_tools_and_malformed_nc_by_name() {
 
     input["tool_map"] = json!({ "7": "no such cutter" });
     let why = client.refused(TOOL, input.clone());
-    assert!(
-        why.contains("line 3: unmapped tools T7") && why.contains("no such cutter"),
-        "{why}"
-    );
+    assert!(why.contains("line 3: unmapped tools T7") && why.contains("no such cutter"), "{why}");
 
     input["tool_map"] = json!({ "7": "EM-0400-2FL" });
     let why = client.refused(TOOL, input.clone());
