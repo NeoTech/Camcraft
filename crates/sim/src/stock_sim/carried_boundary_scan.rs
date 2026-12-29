@@ -60,6 +60,14 @@ fn choose_split_x(x: (f64, f64), y: (f64, f64), eps: f64, prefer_x: bool) -> boo
     }
 }
 
+#[derive(Clone, Copy)]
+struct ResolveState {
+    inside: bool,
+    prefer_x: bool,
+    /// Whether a thin touching-face split is still allowed before the next halving.
+    thin: bool,
+}
+
 struct MeshQuery<'a> {
     body: &'a Body,
     mesh: &'a FixtureMesh,
@@ -127,7 +135,7 @@ impl<'a> MeshQuery<'a> {
         }
     }
 
-    fn resolve(&self, bounds: [(f64, f64); 3], inside: bool, prefer_x: bool, budget: &mut u64, worst: &mut Option<f64>, work: &mut ScanWork) {
+    fn resolve(&self, bounds: [(f64, f64); 3], state: ResolveState, budget: &mut u64, worst: &mut Option<f64>, work: &mut ScanWork) {
         let [x, y, z] = bounds;
         // The settled verdict (module law).
         if worst.is_some_and(|w| w > self.tol) {
@@ -148,20 +156,20 @@ impl<'a> MeshQuery<'a> {
             RegionStock::Empty => {}
             RegionStock::Unread(reach) => {
                 if reach > self.tol && !worst.is_some_and(|w| reach <= w) {
-                    if inside {
+                    if state.inside {
                         take_max(worst, reach);
                     } else {
                         self.judge_box([x, y, z], reach, budget, worst);
                     }
                 }
             }
-            RegionStock::Full(spans) => self.check_full([x, y, z], &spans, inside, budget, worst),
+            RegionStock::Full(spans) => self.check_full([x, y, z], &spans, state.inside, budget, worst),
             RegionStock::Mixed(max_reach, z_tight) => {
                 if !(max_reach.is_finite() && max_reach > self.tol) || worst.is_some_and(|w| max_reach <= w) {
                     return;
                 }
                 let z = (z.0.max(z_tight.0), z.1.min(z_tight.1));
-                let (inside_next, guided) = if inside {
+                let (inside_next, guided) = if state.inside {
                     (true, None)
                 } else {
                     let (steel, [hx, hy]) = self.mesh.steel_in_axis_box_uv(self.tris, [x, y, z], 2, self.tol, budget);
@@ -178,9 +186,14 @@ impl<'a> MeshQuery<'a> {
                             let plane = |span: (f64, f64), hit: (f64, f64)| -> Option<f64> {
                                 const GUARD: f64 = 1e-4;
                                 const STEP: f64 = 1e-6;
-                                if hit.0 - span.0 > GUARD && span.1 - hit.0 > GUARD {
+                                // Steel that only touches the region's edge is split
+                                // off too: the thin side is then read along the whole
+                                // contact at once, not in squares of the leaf's size.
+                                // Once only: the rest is halved before the next one.
+                                let wide = |w: f64| w > if state.thin { STEP * 0.5 } else { GUARD };
+                                if hit.0 - span.0 > GUARD && wide(span.1 - hit.0) {
                                     Some(hit.0 - STEP)
-                                } else if hit.1 - span.0 > GUARD && span.1 - hit.1 > GUARD {
+                                } else if span.1 - hit.1 > GUARD && wide(hit.1 - span.0) {
                                     Some(hit.1 + STEP)
                                 } else {
                                     None
@@ -210,27 +223,30 @@ impl<'a> MeshQuery<'a> {
                         if list.is_empty() {
                             return;
                         }
-                        MeshQuery { tris: Some(&list), ..*self }.resolve([x, y, z], inside_next, prefer_x, budget, worst, work);
+                        let next = ResolveState { inside: inside_next, ..state };
+                        MeshQuery { tris: Some(&list), ..*self }.resolve([x, y, z], next, budget, worst, work);
                         return;
                     }
                 }
+                let halved = guided.is_none();
                 let (split_x, mid) = match guided {
                     Some((sx, m)) => (sx, m),
                     None => {
-                        let sx = choose_split_x(x, y, MESH_LEAF_EPS, prefer_x);
+                        let sx = choose_split_x(x, y, MESH_LEAF_EPS, state.prefer_x);
                         let m = if sx { (x.0 + x.1) * 0.5 } else { (y.0 + y.1) * 0.5 };
                         (sx, m)
                     }
                 };
+                let child = ResolveState { inside: inside_next, prefer_x: !split_x, thin: halved };
                 if split_x {
-                    self.resolve([(x.0, mid), y, z], inside_next, false, budget, worst, work);
+                    self.resolve([(x.0, mid), y, z], child, budget, worst, work);
                     if !worst.is_some_and(|w| w >= max_reach - 1e-12) {
-                        self.resolve([(mid, x.1), y, z], inside_next, false, budget, worst, work);
+                        self.resolve([(mid, x.1), y, z], child, budget, worst, work);
                     }
                 } else {
-                    self.resolve([x, (y.0, mid), z], inside_next, true, budget, worst, work);
+                    self.resolve([x, (y.0, mid), z], child, budget, worst, work);
                     if !worst.is_some_and(|w| w >= max_reach - 1e-12) {
-                        self.resolve([x, (mid, y.1), z], inside_next, true, budget, worst, work);
+                        self.resolve([x, (mid, y.1), z], child, budget, worst, work);
                     }
                 }
             }
@@ -281,7 +297,8 @@ pub fn boundary_mesh_penetration_within(
     if qx0 >= qx1 || qy0 >= qy1 {
         return worst;
     }
-    MeshQuery { body, mesh, tris: None, tol }.resolve([(qx0, qx1), (qy0, qy1), z_keep], false, qx1 - qx0 >= qy1 - qy0, budget, &mut worst, work);
+    let state = ResolveState { inside: false, prefer_x: qx1 - qx0 >= qy1 - qy0, thin: true };
+    MeshQuery { body, mesh, tris: None, tol }.resolve([(qx0, qx1), (qy0, qy1), z_keep], state, budget, &mut worst, work);
     worst
 }
 

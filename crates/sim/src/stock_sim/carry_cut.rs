@@ -235,7 +235,14 @@ impl Cut {
             out.extend(kept);
             return Ok(());
         }
-        let mut pending = vec![span];
+        let mut pending = if direction[2] == 0.0
+            && let Some((kept, rest)) = self.helical_flat_bracket(span, p, direction)
+        {
+            out.extend(kept);
+            rest
+        } else {
+            vec![span]
+        };
         while let Some((lo, hi)) = pending.pop() {
             if *budget == 0 {
                 return Err(RAY_SPENT.into());
