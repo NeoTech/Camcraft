@@ -103,7 +103,7 @@ fn shift_planned(p: &Planned, shift: [f64; 3]) -> Result<Planned, String> {
         zone.z_bottom += shift[2];
         zone.z_top += shift[2];
     }
-    for bore in &mut copy.insert_bores {
+    for (bore, _) in &mut copy.insert_bores {
         bore.x += shift[0];
         bore.y += shift[1];
         bore.top += shift[2];

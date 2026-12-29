@@ -138,6 +138,99 @@ fn map_relief(r: CornerReliefZone, map: Mapping) -> CornerReliefZone {
     }
 }
 
+/// A through insert bore's tap drill breaks out past the thread's own
+/// run-out: beyond the part's exit that reach is the same open bore, so
+/// the bore's far end extends to the deepest upright on-axis drill move
+/// inside its declared major radius in its setup (#9908). A blind bore
+/// keeps the thread's floor.
+pub(super) fn reach_through_bores(world: &World, planned: &mut [Planned], is_drill: &[bool]) {
+    for i in 0..planned.len() {
+        if !planned[i].insert_bores.iter().any(|(_, through)| *through) {
+            continue;
+        }
+        let setup = crate::setup::effective(world, planned[i].setup.as_deref());
+        for j in 0..planned[i].insert_bores.len() {
+            let (b, through) = planned[i].insert_bores[j];
+            if !through {
+                continue;
+            }
+            let deepest = planned
+                .iter()
+                .zip(is_drill.iter().copied())
+                .filter(|(p, drill)| {
+                    *drill
+                        && p.radius.is_finite()
+                        && p.radius <= b.major
+                        && crate::setup::effective(world, p.setup.as_deref()) == setup
+                })
+                .flat_map(|(p, _)| p.moves.iter())
+                .filter(|m| {
+                    m.kind != crate::cl::MoveKind::Rapid
+                        && m.arc.is_none()
+                        && m.rotary.is_none()
+                        && m.axis.is_none_or(|a| a.iter().all(|c| c.is_finite()) && a[2] > 1.0 - 1e-12)
+                })
+                .flat_map(|m| [m.from, m.to])
+                .filter(|q| {
+                    q.x.is_finite()
+                        && q.y.is_finite()
+                        && q.z.is_finite()
+                        && (q.x - b.x).hypot(q.y - b.y) <= 1e-6
+                })
+                .map(|q| q.z)
+                .fold(f64::INFINITY, f64::min);
+            if deepest.is_finite() && deepest < b.floor {
+                planned[i].insert_bores[j].0.floor = deepest;
+            }
+        }
+    }
+}
+
+/// A declared wire-insert bore as the judged face reads it, or `None`: the
+/// top as it stands, the underside mirrored (`z' = -z`). A bore cut in an
+/// earlier setup is carried through `transform_between`; a bore rotated
+/// across the judged frame's Z keeps the model verdict.
+///
+/// A through bore opens in both faces, so each face reads it from its own
+/// side. A blind bore credits its entry face only, never the opposite face (#9908).
+fn insert_on_face(
+    scope: &CreditScope<'_>,
+    setup: Option<&str>,
+    want_bot: bool,
+    b: &InsertBore,
+    through: bool,
+) -> Option<InsertBore> {
+    let eff = crate::setup::effective(scope.world, setup);
+    let loc = if !scope.spanned || eff == *scope.frame {
+        if want_bot && !scope.spanned {
+            return None;
+        }
+        None
+    } else {
+        let (from, to) = (eff.as_deref()?, scope.frame.as_deref()?);
+        Some(crate::setup_relative::transform_between(scope.world, from, to).ok()?)
+    };
+    let read = |z: f64| {
+        let q = Point3::new(b.x, b.y, z);
+        loc.map_or(q, |l| transform_point(q, l.pos, l.rot))
+    };
+    let (mouth, deep) = (read(b.top), read(b.floor));
+    let length = (b.top - b.floor).abs();
+    if !(length.is_finite() && length > 0.0)
+        || ![mouth.x, mouth.y, mouth.z, deep.x, deep.y, deep.z].iter().all(|v| v.is_finite())
+        || (mouth.x - deep.x).hypot(mouth.y - deep.y) > 1e-6 * length.max(1.0)
+    {
+        return None;
+    }
+    let enters_this_face = if want_bot { mouth.z < deep.z } else { mouth.z > deep.z };
+    if !enters_this_face && !through {
+        return None;
+    }
+    let (high, low) = (mouth.z.max(deep.z), mouth.z.min(deep.z));
+    let (top, floor) = if want_bot { (-low, -high) } else { (high, low) };
+    Some(InsertBore { x: mouth.x, y: mouth.y, top, floor, ..*b })
+}
+
 struct OwnedMark {
     moves: Vec<Move>,
     radius: f64,
@@ -175,6 +268,12 @@ pub(super) fn credit_face(
     let mut inserts: Vec<InsertBore> = Vec::new();
 
     for p in ops {
+        // #7297, #9908: a declared wire-insert prep bore, on each face it opens in.
+        inserts.extend(
+            p.insert_bores
+                .iter()
+                .filter_map(|(b, through)| insert_on_face(scope, p.setup.as_deref(), want_bot, b, *through)),
+        );
         let Some(map) = classify(world, p.setup.as_deref(), spanned, frame, want_bot) else {
             continue;
         };
@@ -231,13 +330,6 @@ pub(super) fn credit_face(
                 Mapping::Identity => reliefs.extend(p.corner_reliefs.iter().copied()),
                 _ => reliefs.extend(p.corner_reliefs.iter().map(|&r| map_relief(r, map))),
             }
-        }
-
-        // #7297: a declared wire-insert prep bore is credited only in the
-        // frame its own op cut it in. A bore carried across a setup gets
-        // no credit (stricter: the cut is judged against the model).
-        if matches!(map, Mapping::Identity) {
-            inserts.extend(p.insert_bores.iter().copied());
         }
     }
 
@@ -299,3 +391,7 @@ pub(super) fn snapshot(
     let reach = if bottom_reach.depth > top_reach.depth { bottom_reach } else { top_reach };
     Ok((dev, reach))
 }
+
+#[cfg(test)]
+#[path = "stock_sim_carry_credits_tests.rs"]
+mod tests;
