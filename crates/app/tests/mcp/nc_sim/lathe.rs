@@ -118,3 +118,23 @@ fn refuses_milling_tool_and_reports_stopped_spindle_on_lathe_dialect() {
     assert_eq!(findings[0]["kind"], "spindle_stopped", "{report}");
     assert_eq!(findings[0]["line"], 5, "{report}");
 }
+
+#[test]
+fn refuses_lathe_reference_returns_outside_the_work_xz_plane() {
+    let dir = tempfile::tempdir_in(".").expect("temporary directory in server scope");
+    let mut client = lathe_client();
+    for (dialect, code, param, origin_y, home_y) in [
+        ("fanuc-lathe", "G28", "g28_machine_mm", 5, 0),
+        ("tormach-lathe", "G30", "g30_machine_mm", 0, 5),
+    ] {
+        let path = dir.path().join(format!("{dialect}.nc"));
+        fs::write(&path, format!("G21 G18 G54\nT0101\n{code}\nM30\n")).expect("write reference return");
+        let mut args = input(&path, dialect, INSERT);
+        // Machine X is a radius in mm. The return is at work X35 Z40, but Y differs by 5 mm.
+        args["work_origin_machine_mm"] = json!([5, origin_y, 10]);
+        args[param] = json!([40, home_y, 50]);
+        let why = client.refused(TOOL, args);
+        assert!(why.contains("line 3:") && why.contains(code) && why.contains('Y'), "{dialect}: {why}");
+        println!("MCP {dialect} refused {why}");
+    }
+}

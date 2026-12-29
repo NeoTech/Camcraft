@@ -9,6 +9,11 @@ turning profile and the same sampled field as playback at `DEFAULT_TEXELS`.
 Require the active X position to be zero for axial G83 drilling. The
 Tormach post uses straight moves for drilling.
 
+Read machine X as a radius in millimetres even in diameter mode. Refuse
+G28 or G30 when the reference and active work origin differ in machine Y.
+Also refuse a change to a different Y origin after motion. Projecting
+either move onto the XZ plane would hide travel along a third axis.
+
 **Checks.** Sweep each rapid on a copy of the uncut field. Compare its
 samples with the original mesh and the accumulated cuts. This avoids
 copying the cut history for each rapid. Only feeds change the reported

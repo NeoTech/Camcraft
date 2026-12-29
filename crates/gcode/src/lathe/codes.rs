@@ -302,6 +302,12 @@ impl LatheInterp<'_> {
                     code: format!("G{} after motion in G{}", next.g_code(), prev.g_code()),
                 });
             };
+            if op.y != on.y {
+                return Err(GcodeError::UnsupportedCode {
+                    line, code: format!("G{}", next.g_code()),
+                    reason: "the new work origin changes Y after motion on a two-axis lathe".into(),
+                });
+            }
             self.pos = check_point(
                 line,
                 "cursor in new work offset",

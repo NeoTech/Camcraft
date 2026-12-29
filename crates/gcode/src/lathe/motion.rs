@@ -45,6 +45,14 @@ impl LatheInterp<'_> {
                 code: format!("{code} in G{}", self.work_offset.g_code()),
             }
         })?;
+        // Both inputs are in machine mm. A common Y offset is valid,
+        // but projecting a different reference Y would hide motion.
+        if ref_pt.y != org.y {
+            return Err(GcodeError::UnsupportedCode {
+                line, code: code.into(),
+                reason: "reference Y differs from the work origin Y on a two-axis lathe".into(),
+            });
+        }
         let ref_wcs = check_point(line, code, Point3::new(ref_pt.x - org.x, 0.0, ref_pt.z - org.z))?;
         let move_x = b.x.is_some() || b.u.is_some() || !b.has_axis_words();
         let move_z = b.z.is_some() || b.w.is_some() || !b.has_axis_words();

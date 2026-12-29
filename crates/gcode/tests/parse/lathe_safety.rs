@@ -167,3 +167,69 @@ fn g70_refuses_a_forward_contour_that_would_run_twice() {
     let nc = format!("{LEAD_IN}G70 P100 Q200\nN100 G0 X12.\nN200 G1 Z-20. F0.1\nM30\n");
     refused(&nc, Dialect::fanuc_lathe(), 5, "G70");
 }
+
+fn refused_lathe_y_change(nc: &str, opts: &ParseOptions, code: &str) {
+    let err = parse_in_time(nc, opts).expect_err("two-axis motion cannot change machine Y");
+    assert_eq!(err.line(), 3, "{nc}\n{err}");
+    let reason = err.to_string();
+    assert!(reason.contains(code) && reason.contains('Y'), "{nc}\n{reason}");
+}
+
+#[test]
+fn lathe_reference_return_requires_the_active_origins_y_and_uses_machine_mm() {
+    use camcraft_geometry::geometry::Point3;
+
+    for code in ["G28", "G30"] {
+        let nc = format!("G21 G18 G54\nG0 X24. Z5.\n{code}\nM30\n");
+        for dialect in [Dialect::fanuc_lathe(), Dialect::tormach_lathe()] {
+            let mut opts = ParseOptions { dialect, ..Default::default() };
+            opts.references.wcs_origins[0] = Some(Point3::new(3.0, 7.0, -12.0));
+            let home = |y| Some(Point3::new(43.0, y, 48.0));
+            if code == "G28" {
+                opts.references.g28 = home(8.0);
+            } else {
+                opts.references.g30 = home(8.0);
+            }
+            refused_lathe_y_change(&nc, &opts, code);
+
+            if code == "G28" {
+                opts.references.g28 = home(7.0);
+            } else {
+                opts.references.g30 = home(7.0);
+            }
+            let program = parse_in_time(&nc, &opts).expect("reference lies in the active XZ plane");
+            let section = &program.sections[0];
+            assert_eq!(section.move_lines, [2, 3]);
+            let back = &section.toolpath.moves[1];
+            // X24 is a diameter. The machine X difference 43 - 3 is already a radius.
+            assert_eq!(back.from, Point3::new(12.0, 0.0, 5.0));
+            assert_eq!(back.to, Point3::new(40.0, 0.0, 60.0));
+        }
+    }
+}
+
+#[test]
+fn lathe_offset_change_after_motion_requires_equal_y_and_preserves_the_machine_cursor() {
+    use camcraft_geometry::geometry::Point3;
+
+    let nc = "G21 G18 G54\nG0 X24. Z5.\nG55\nG0 Z20.\nM30\n";
+    for dialect in [Dialect::fanuc_lathe(), Dialect::tormach_lathe()] {
+        let mut opts = ParseOptions { dialect, ..Default::default() };
+        opts.references.wcs_origins[0] = Some(Point3::new(3.0, 7.0, -12.0));
+        opts.references.wcs_origins[1] = Some(Point3::new(8.0, 8.0, -22.0));
+        refused_lathe_y_change(nc, &opts, "G55");
+
+        opts.references.wcs_origins[1] = Some(Point3::new(8.0, 7.0, -22.0));
+        let program = parse_in_time(nc, &opts).expect("G54 and G55 share one XZ plane");
+        assert_eq!(program.sections.len(), 2);
+        let first = &program.sections[0];
+        let next = &program.sections[1];
+        assert_eq!(first.move_lines, [2]);
+        assert_eq!(next.move_lines, [4]);
+        assert_eq!(first.toolpath.moves[0].to, Point3::new(12.0, 0.0, 5.0));
+        // G55 leaves the machine at (15, 7, -7). Only the local coordinates change.
+        let step = &next.toolpath.moves[0];
+        assert_eq!(step.from, Point3::new(7.0, 0.0, 15.0));
+        assert_eq!(step.to, Point3::new(7.0, 0.0, 20.0));
+    }
+}
