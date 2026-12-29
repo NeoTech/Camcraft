@@ -89,6 +89,13 @@ impl Program {
             .collect()
     }
 
+    /// Whether `mv` on `line` is the first move, with a start that is not known. [`read_with`]
+    /// lets it stand at its end, but the tool comes there from any side (#9649).
+    #[must_use]
+    pub fn unknown_start(&self, line: usize, mv: &Move) -> bool {
+        mv.from == mv.to && self.first_sweep.is_some_and(|(first, _)| first == line)
+    }
+
     /// The lines of the moves that are skipped for a reference move, in order.
     #[must_use]
     pub fn skipped_lines(&self) -> Vec<usize> {

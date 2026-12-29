@@ -402,7 +402,11 @@ end. A drill point and a bull corner leave material that a flat end removes,
 and a later move into that material is a finding. A tool that states no end
 is cut as a flat end, and a note names each such tool that the program uses.
 State the end of each tool: a stock with too little material hides a
-collision. A spot drill, and a chamfer mill with a sharp point, have the
+collision. A rapid that takes the tool straight out along its own axis reads
+the tool with that end, so backing out of a cut is clear. Every other rapid
+reads the full diameter of the tool down to its tip, so it can report material
+that a round end or a point would miss. The first rapid of a run with no
+`--start` is read in this way too. A spot drill, and a chamfer mill with a sharp point, have the
 cone of a drill: state them with `point=`. The T map has no word for another
 tool that is not a cylinder (a chamfer mill with a flat tip, a tapered mill,
 a T-slot cutter): such a tool is cut as the cylinder of its diameter.
@@ -471,10 +475,11 @@ table with no fixture model is such a list). A fixture whose mesh is not
 closed is judged as its bounding box.
 
 A drill is cut with its point cone, through each peck of its canned cycle. A
-rapid that goes straight up reads the drill with that cone, so backing out of
-a hole is clear. Every other rapid reads the full diameter of the drill down to
-its tip, so it can report material that the point would miss, for example a
-rapid back down into a drilled hole. A stopped spindle that only touches a
+rapid straight out along the tool axis reads a drill, a ball and a bull nose
+with its end, so backing out of a hole or a slot is clear, also at an indexed
+A. Every other rapid reads the full diameter of the tool down to its tip, so it
+can report material that the end would miss, for example a rapid back down into
+a drilled hole. A stopped spindle that only touches a
 drilled hole is not judged. A tool with no stated kind in `tools.json` is
 judged as an end, ball or bull mill, and a note names it.
 

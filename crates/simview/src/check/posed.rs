@@ -155,8 +155,12 @@ impl Column {
     /// Whether the body of radius `r` on the column from `tip + from w` to `tip + to w`
     /// meets material deeper than `thr`. A cut along another axis can leave material past
     /// air on the column, so each plane of the column inside the box is read, at most one
-    /// stock cell apart.
-    pub fn in_material(&self, stock: &Stock, tip: Point3, (from, to): (f64, f64), r: f64, thr: f64, reads: &mut usize) -> Result<bool, ()> {
+    /// stock cell apart. The body starts `rise(radius)` over the tip at each radius (#9649):
+    /// a plane under that height is read at that height. A flat body has a rise of 0.
+    #[allow(clippy::too_many_arguments)] // the column, the end of the body and the budget
+    pub fn in_material(
+        &self, stock: &Stock, tip: Point3, (from, to): (f64, f64), r: f64, rise: impl Fn(f64) -> f64, thr: f64, reads: &mut usize,
+    ) -> Result<bool, ()> {
         let p = [tip.x, tip.y, tip.z];
         let Some((a, b)) = clip(self.lo, self.hi, p, self.w, r, (from, to)) else { return Ok(false) };
         let n = ((b - a) / stock.cell()).ceil();
@@ -166,8 +170,13 @@ impl Column {
         let n = n as usize;
         for j in 0..=n {
             let t = if n == 0 { a } else { a + (b - a) * (j as f64 / n as f64) };
-            let c = Point3::new(p[0] + t * self.w[0], p[1] + t * self.w[1], p[2] + t * self.w[2]);
-            if ring_disc(stock, c, self.uv, r, thr, reads)? {
+            let hit = ring_scan(stock.cell(), r, reads, |u, v, radius| {
+                let t = t.max(rise(radius));
+                let at = |k: usize| p[k] + t * self.w[k] + u * self.uv.0[k] + v * self.uv.1[k];
+                let d = stock.distance(Point3::new(at(0), at(1), at(2)));
+                t <= to && d.is_finite() && d < -thr
+            })?;
+            if hit {
                 return Ok(true);
             }
         }

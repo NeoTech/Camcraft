@@ -14,6 +14,8 @@ mod job;
 mod job_drill;
 mod job_project;
 mod job_shapes;
+// #9649: a rapid out along the tool axis reads the round end.
+mod round_end;
 mod linuxcnc_dialect;
 // #4124: the shipped machine files that nest their head under Z.
 mod shipped_nested;

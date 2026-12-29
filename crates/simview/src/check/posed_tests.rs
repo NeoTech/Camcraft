@@ -88,11 +88,28 @@ fn the_disc_of_a_posed_column_is_square_to_the_axis() {
     let stock = Stock::field_box(Point3::new(-10.0, -10.0, -10.0), Point3::new(10.0, 10.0, 0.0), 0.25, FIELD_BAND).expect("box");
     let (thr, mut reads) = (0.25, 1_000_000usize);
     let col = Column::new([0.0, -1.0, 0.0], [-10.0, -10.0, -10.0, 10.0, 10.0, 0.0]).expect("axis");
-    assert_eq!(col.in_material(&stock, Point3::new(0.0, 15.0, 1.0), (0.0, 40.0), 3.0, thr, &mut reads), Ok(true));
+    assert_eq!(col.in_material(&stock, Point3::new(0.0, 15.0, 1.0), (0.0, 40.0), 3.0, |_| 0.0, thr, &mut reads), Ok(true));
     // The same column 4 mm over the top: clear.
-    assert_eq!(col.in_material(&stock, Point3::new(0.0, 15.0, 4.0), (0.0, 40.0), 3.0, thr, &mut reads), Ok(false));
+    assert_eq!(col.in_material(&stock, Point3::new(0.0, 15.0, 4.0), (0.0, 40.0), 3.0, |_| 0.0, thr, &mut reads), Ok(false));
     // Pointing away from the box: clear.
-    assert_eq!(col.in_material(&stock, Point3::new(0.0, -15.0, -5.0), (0.0, 40.0), 3.0, thr, &mut reads), Ok(false));
+    assert_eq!(col.in_material(&stock, Point3::new(0.0, -15.0, -5.0), (0.0, 40.0), 3.0, |_| 0.0, thr, &mut reads), Ok(false));
     // Into the box: material.
-    assert_eq!(col.in_material(&stock, Point3::new(0.0, 15.0, -5.0), (0.0, 40.0), 1.0, thr, &mut reads), Ok(true));
+    assert_eq!(col.in_material(&stock, Point3::new(0.0, 15.0, -5.0), (0.0, 40.0), 1.0, |_| 0.0, thr, &mut reads), Ok(true));
+}
+
+#[test]
+fn the_column_starts_at_the_end_of_the_body_and_stops_at_its_top() {
+    let stock = Stock::field_box(Point3::new(-10.0, -10.0, -10.0), Point3::new(10.0, 10.0, 0.0), 0.25, FIELD_BAND).expect("box");
+    let (thr, mut reads) = (0.25, 1_000_000usize);
+    let col = Column::new([0.0, 0.0, 1.0], [-10.0, -10.0, -10.0, 10.0, 10.0, 0.0]).expect("axis");
+    let mut read = |to: f64, rise: f64| col.in_material(&stock, Point3::new(0.0, 0.0, -3.0), (0.0, to), 2.0, |_| rise, thr, &mut reads);
+    assert_eq!(read(10.0, 0.0), Ok(true));
+    // The end is over the stock.
+    assert_eq!(read(10.0, 5.0), Ok(false));
+    // The end is 0.5 mm under the top, and over the top of the body: nothing of the body is there.
+    assert_eq!(read(10.0, 2.5), Ok(true));
+    assert_eq!(read(2.0, 2.5), Ok(false));
+    // A body that comes down from over the stock: its end is 1 mm inside the part that is in the box.
+    let down = Column::new([0.0, 0.0, -1.0], [-10.0, -10.0, -10.0, 10.0, 10.0, 0.0]).expect("axis");
+    assert_eq!(down.in_material(&stock, Point3::new(0.0, 0.0, 2.0), (0.0, 4.0), 2.0, |_| 3.0, thr, &mut reads), Ok(true));
 }
