@@ -216,7 +216,6 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         (ContourParams { climb: false, ..approach(Approach { compensation: crate::approach::Compensation::Wear, ..Approach::DEFAULT }) }, "compensation with conventional"),
         (ContourParams { stock_to_leave: 0.1, ..base.clone() }, "stock to leave"),
         (ContourParams { tab_count: 2, ..base.clone() }, "tabs"),
-        (ContourParams { entry: Entry3D::Arc, ..base.clone() }, "an arc entry yet: no kernel stage proves an arc ramp"),
         (
             ContourParams {
                 picks: crate::path_picks::PathPicks {
@@ -241,7 +240,6 @@ fn each_option_that_v2_does_not_honour_is_refused_by_name() {
         // line along a round wall leaves it.
         (ContourParams { lead: Lead::None, ..base.clone() }, "cannot enter by no lead"),
         (ContourParams { lead: Lead::Linear { length: 3.0 }, ..base.clone() }, "no straight lead of the length asked"),
-        (links(Links { transition: Some(Entry3D::Arc), ..Links::PLANAR }), "an arc level transition yet: no kernel stage proves"),
         (approach(Approach { compensation: crate::approach::Compensation::Control, ..Approach::DEFAULT }), "needs a straight lead-in"),
         (approach(Approach { lead_out: Some(Lead::Linear { length: 2.0 }), ..Approach::DEFAULT }), "approach setting lead-out shape"),
         (approach(Approach { ext_in: 1.0, ..Approach::DEFAULT }), "approach setting extension in"),

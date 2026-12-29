@@ -151,6 +151,7 @@ fn missed(asked: EntryKind) -> &'static str {
         EntryKind::ClearedColumn => "no cleared column serves the start of the cut",
         EntryKind::Helix => "the helix does not fit in the cutter-centre area at the start of the cut",
         EntryKind::Ramp => "the ramp does not fit along the first cut",
+        EntryKind::ArcRamp => "the arc ramp does not fit along the first cut",
         EntryKind::Plunge => "the tool cannot plunge",
         _ => "no entry in air with a lead fits at the start of the cut",
     }
@@ -191,6 +192,7 @@ fn attempt(k: EntryKind, ctx: &mut Ctx<'_>) -> Result<Option<Entry>, Refusal> {
         EntryKind::ClearedColumn => column::enter(ctx),
         EntryKind::Helix => material::helix(ctx),
         EntryKind::Ramp => material::ramp(ctx),
+        EntryKind::ArcRamp => material::arc_ramp(ctx),
         EntryKind::Plunge => material::plunge(ctx),
     }
 }

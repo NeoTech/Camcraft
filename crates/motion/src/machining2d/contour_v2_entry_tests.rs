@@ -42,7 +42,7 @@ fn check(path: &Toolpath, cp: &ContourParams, deepest_plunge: f64, levels: &[f64
 
 #[test]
 fn a_helix_and_a_ramp_entry_plan_on_a_roughed_round_wall_in_cleared_material() {
-    for entry in [Entry3D::Helix, Entry3D::Ramp] {
+    for entry in [Entry3D::Helix, Entry3D::Ramp, Entry3D::Arc] {
         let cp = ContourParams { entry, ..params() };
         let path = contour_v2(&cp, inside(&walls(), &[roughing(0.2, -5.0)])).unwrap_or_else(|e| panic!("{entry:?}: {e}"));
         check(&path, &cp, cp.top_z, &[-5.0]);
@@ -61,7 +61,7 @@ fn a_helix_wider_than_the_swept_room_is_refused_by_name() {
 #[test]
 fn the_helix_and_the_ramp_level_transitions_plan_on_two_levels() {
     let rough = [roughing(0.2, -5.0)];
-    for t in [Entry3D::Helix, Entry3D::Ramp] {
+    for t in [Entry3D::Helix, Entry3D::Ramp, Entry3D::Arc] {
         for level in [Link::Retract, Link::KeepDown] {
             let mut cp = two_levels(level, 0.0);
             cp.links.transition = Some(t);
