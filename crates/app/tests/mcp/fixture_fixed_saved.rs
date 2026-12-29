@@ -130,3 +130,47 @@ fn rotary_guided_on_a_tilting_head_reads_the_fixed_clamp() {
     assert_struck(&mut c, &dir, "rotary_guided");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #9811 (1): a saved LinuxCNC 4-axis job without `turns_part` holds a fixed
+/// clamp beside the bar; the load note says the machine does not state whether
+/// the rotary turns the work and says to load the machine again. After reloading
+/// the machine, the job posts.
+#[test]
+fn a_saved_linuxcnc_4axis_job_without_turns_part_notes_reload_and_posts_after_reload() {
+    let dir = tmp_dir("fixture_fixed_saved_linuxcnc");
+    let mut c = tilting_bar_clamp_job(&dir, "LinuxCNC 4-axis", STRUCK, true, "rotary_parallel");
+    c.ok("edit_operation", json!({ "name": "R1", "params": {
+        "top_z": { "reference": "fixed", "offset": 11.0 },
+        "bottom_z": { "reference": "fixed", "offset": 2.0 }
+    } }));
+    c.ok("generate", json!({ "name": "R1" }));
+    let nc = dir.join("ok.nc");
+    c.ok("post", json!({ "output": nc.display().to_string(), "post": "LinuxCNC" }));
+    assert!(nc.exists(), "stated A table posts with clear fixed clamp");
+
+    let file = dir.join("job.camproj");
+    c.ok("save_project", json!({ "path": file.display().to_string() }));
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).expect("saved")).expect("JSON");
+    assert_eq!(strip(&mut v), 1, "LinuxCNC 4-axis A axis stated turns_part");
+    let old = dir.join("old.camproj");
+    std::fs::write(&old, v.to_string()).expect("write old job");
+    let opened = c.ok("open_project", json!({ "path": old.display().to_string() }));
+    let notes = opened["notes"].to_string();
+    assert!(
+        notes.contains("saved before rotaries stated whether they turn the work")
+            && notes.contains("load the machine again"),
+        "expected reload note mentioning missing turns_part: {opened}"
+    );
+    c.ok("generate", json!({ "name": "R1" }));
+    let blocked = dir.join("blocked.nc");
+    let why = c.refused("post", json!({ "output": blocked.display().to_string(), "post": "LinuxCNC" }));
+    assert!(why.contains("strikes a fixture"), "unstated A table holds clamp: {why}");
+    assert!(!blocked.exists());
+
+    c.ok("load_machine", json!({ "builtin": "LinuxCNC 4-axis" }));
+    c.ok("generate", json!({ "name": "R1" }));
+    let reloaded = dir.join("reloaded.nc");
+    c.ok("post", json!({ "output": reloaded.display().to_string(), "post": "LinuxCNC" }));
+    assert!(reloaded.exists(), "reloaded machine restores turns_part and posts");
+    let _ = std::fs::remove_dir_all(&dir);
+}

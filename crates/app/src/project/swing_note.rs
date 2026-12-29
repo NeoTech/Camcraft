@@ -42,7 +42,8 @@ pub(super) fn notes(file: &ProjectFile) -> Vec<String> {
             (!unknown.is_empty()).then(|| {
                 format!(
                     "{owner}'s machine {} was saved before rotaries stated whether they turn the work: rotary {} \
-                     is not judged by the index-swing check - reload the machine so it is",
+                     is not judged by the index-swing check, and a fixed clamp beside a rotary table is treated as struck - \
+                     load the machine again so both checks read it",
                     m.model,
                     unknown.join(", ")
                 )

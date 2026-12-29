@@ -420,3 +420,28 @@ fn a_clamp_under_a_half_stated_pair_is_refused_by_the_post_gate() {
     assert!(why.contains("not for B"), "{why}");
     said(&[]).expect("nothing stands still");
 }
+
+/// #9811 (2): `fixed_rotary_axis_of` reads the machine mounted on the
+/// operation's own setup, never the document's machine. Here the document
+/// mounts the microARC (A table) while Setup2 mounts a tilting head; a fixed
+/// clamp beside Setup2's leaning tool must still be struck.
+#[test]
+fn fixed_rotary_axis_of_reads_the_setups_machine_not_the_document() {
+    let (world, mut h, _) = seam_world();
+    crate::machine::set(&world, "microarc.mch", Some(&machine(None)));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), None).expect("Setup2"));
+    let mut v: Value = serde_json::from_str(&mch("assets/machines/tilthead.mch")).expect("JSON");
+    v.pointer_mut("/kinematics/default/parts/0/parts/1").expect("Z")["travel"]["min"] = json!(-35.0);
+    let head = parse_mch(&v.to_string()).expect("tilthead");
+    h.execute(&world, SetSetupMachine::new(&world, "Setup2", Some(("tilthead.mch".into(), Some(head)))).expect("mount"));
+    h.execute(&world, SetOperationSetup::new(&world, "OP", Some("Setup2")).expect("move op"));
+
+    let e = crate::model::find_by_name(&world, "OP").expect("op");
+    let op = crate::model::operation_of(&world, &e).expect("operation");
+    assert!(crate::fixture::fixed_rotary_axis_of(&world, &op).is_none(), "Setup2 mounts a tilting head, not the document's A table");
+    let table = crate::fixture::workholding_for(&world, Some("Setup2")).1;
+    let lean = 80.0_f64.to_radians();
+    let (tip, axis) = ((Point3::new(-2.0, 12.0, -28.0), Point3::new(2.0, 12.0, -28.0)), [0.0, lean.sin(), lean.cos()]);
+    assert_eq!(fixed_hits(&world, tip, axis, None, &table), 1, "Setup2's tilting head must hold the fixed table");
+}
