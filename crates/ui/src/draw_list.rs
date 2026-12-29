@@ -28,6 +28,8 @@ pub enum Pipe {
     Edges,
     /// Feature edges behind the faces, in a lighter tone.
     HiddenEdges,
+    /// The edges of the faded fixtures, in the ink that the ground of the theme asks for (#9515).
+    FadedEdges,
     /// Translucent stock faces.
     Stock,
     /// The traced (machined) stock, drawn by its own pass.
@@ -40,7 +42,7 @@ impl Pipe {
     /// True when the step reads the edge index buffer, not the face one.
     #[must_use]
     pub const fn uses_edge_buffer(self) -> bool {
-        matches!(self, Pipe::Edges | Pipe::HiddenEdges)
+        matches!(self, Pipe::Edges | Pipe::HiddenEdges | Pipe::FadedEdges)
     }
 }
 
@@ -63,6 +65,8 @@ pub struct Counts {
     /// All edge indices: model edges, then stock edges.
     pub edge_count: u32,
     pub model_edge_count: u32,
+    /// The last of the edge indices that belong to faded fixtures (#9515).
+    pub faded_edge_count: u32,
     /// Vertices of the cached ground shadow mesh (#2834); 0 with no data.
     pub shadow_vertex_count: u32,
     /// Cached occlusion values (#2834): one for each model vertex, or 0.
@@ -180,9 +184,12 @@ pub fn plan_with(display: DisplayMode, c: &Counts, traced: bool, fx: Effects) ->
             p.push(Pipe::Stock, c.model_index_count..c.stock_index_end);
         }
         if wire {
-            p.push(Pipe::Edges, c.model_edge_count..c.edge_count);
+            p.push(Pipe::Edges, c.model_edge_count..c.edge_count.saturating_sub(c.faded_edge_count).max(c.model_edge_count));
         }
     }
+    // A faded fixture has its outline in every display mode, in the ink of the ground
+    // (the stock edges above do not hold its edges).
+    p.push(Pipe::FadedEdges, c.edge_count.saturating_sub(c.faded_edge_count)..c.edge_count);
     p.push(Pipe::Region, c.stock_index_end..c.index_count);
     p
 }

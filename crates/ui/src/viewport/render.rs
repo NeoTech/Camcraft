@@ -131,6 +131,7 @@ impl View3D {
                 Pipe::FacesDepthOnly => &self.pipes.depth_pipeline,
                 Pipe::Edges => &self.pipes.line_pipeline,
                 Pipe::HiddenEdges => &self.pipes.hidden_line_pipeline,
+                Pipe::FadedEdges => &self.pipes.faded_line_pipeline,
                 Pipe::Stock => &self.pipes.stock_pipeline,
                 Pipe::Region => &self.pipes.region_pipeline,
                 Pipe::TracedStock => {

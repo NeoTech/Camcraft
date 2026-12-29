@@ -262,6 +262,13 @@ pub use crate::program_readout::deviate_readout; // moved: this file stays withi
 /// (ephemeral, like the camera itself - no command; `target` and `dist`
 /// survive, so orienting never pans or zooms).
 pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
+    state.cam = state.cam.toward(d);
+}
+
+/// View: a standard view (Front, Back, Left, Right, Top, Bottom of the nav
+/// bar) - [`orient_view`], and the eye grows out of a body that it stands
+/// in (`view_clear`). An eye that is outside every body stays where it is.
+pub(crate) fn standard_view(state: &mut State, d: [f64; 3]) {
     state.cam = crate::view_clear::toward(state, d);
 }
 

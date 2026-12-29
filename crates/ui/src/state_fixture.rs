@@ -37,6 +37,13 @@ impl State {
         Option::clone(&fixture_view::struck_cached(&self.struck_cache, &self.world, self.doc_version, op))
     }
 
+    /// The fixtures that the up-to-date path of `op` is known clear of (this
+    /// document version): the only ones that the view fades.
+    #[must_use]
+    pub fn fixtures_clear_of(&self, op: &str) -> Arc<Vec<String>> {
+        fixture_view::clear_cached(&self.frame_cache.fixtures_clear, &self.world, self.doc_version, op)
+    }
+
     /// The fixtures the viewport tints: those the SELECTED op's warnings
     /// strike (the derived table is not an entity, so it is never drawn).
     #[must_use]

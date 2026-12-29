@@ -131,7 +131,7 @@ fn grown(b: &FixtureBox, d: f64) -> FixtureBox {
 // the old paths stay for their callers.
 pub use crate::fixture_housing::{housing_gaps, housing_not_judged, housing_of, spindle_turns, HOUSING_NOT_JUDGED};
 
-fn single_fixture_hits(
+pub(crate) fn single_fixture_hits(
     world: &World,
     op_entity: Option<&flecs_ecs::prelude::Entity>,
     op: &Operation,

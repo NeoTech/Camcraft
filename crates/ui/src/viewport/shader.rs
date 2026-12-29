@@ -75,6 +75,14 @@ fn fs_edge(in: VSOut) -> @location(0) vec4<f32> {
     return vec4<f32>(mix(unlit, sel, in.sel), 1.0);
 }
 
+// The edges of a faded fixture (#9515): the theme's wire ink, which is chosen for
+// contrast with the ground of the theme (`ground_ink::wire_ink`), whatever the
+// display mode. The dark facet edge of `fs_edge` vanishes on a dark ground.
+@fragment
+fn fs_edge_faded(in: VSOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(u.wire_ink.xyz, 1.0);
+}
+
 // Hidden edges (#2818): the same wire where it lies behind a face, blended
 // thin over the lit metal so that it reads lighter than the front wire.
 @fragment

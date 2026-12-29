@@ -169,3 +169,37 @@ fn see_through_wireframe_draws_each_edge_and_no_face() {
     let traced = plan(mode, &scene(), true);
     assert_eq!(traced.pipes(), [Pipe::Edges, Pipe::Edges, Pipe::Region]);
 }
+
+/// #9515: a faded fixture has its outline in every display mode, in the ink of the ground, and the stock wire
+/// leaves its edges alone (they are the last of the edge buffer).
+#[test]
+fn a_faded_fixture_has_its_edges_in_each_mode_and_the_stock_wire_leaves_them() {
+    let c = Counts { faded_edge_count: 12, ..scene() };
+    let faded = |p: &super::Plan| p.steps().filter(|s| s.pipe == Pipe::FadedEdges && s.range == (36..48)).count();
+    for (display, traced) in [
+        (DisplayMode::Shaded, false),
+        (DisplayMode::Shaded, true),
+        (DisplayMode::ShadedEdges, false),
+        (DisplayMode::ShadedEdges, true),
+        (DisplayMode::Wireframe, false),
+    ] {
+        assert_eq!(faded(&plan(display, &c, traced)), 1, "{display:?}, traced {traced}");
+    }
+    let steps: Vec<Step> = plan(DisplayMode::ShadedEdges, &c, false).steps().cloned().collect();
+    let stock_wire = steps.iter().find(|s| s.pipe == Pipe::Edges && s.range.start == 24).expect("the stock wire");
+    assert_eq!(stock_wire.range, 24..36, "the stock wire stops where the faded edges start");
+    // No faded fixture: the plan of main, step for step.
+    assert_eq!(plan(DisplayMode::Shaded, &scene(), true).pipes(), [Pipe::Faces, Pipe::TracedStock, Pipe::Region]);
+    assert!(plan(DisplayMode::ShadedEdges, &scene(), false).pipes().iter().all(|p| *p != Pipe::FadedEdges));
+    assert!(Pipe::FadedEdges.uses_edge_buffer());
+}
+
+/// The faded parts come last of the stock range, so that their edges are the last of the edge buffer.
+#[test]
+fn the_faded_fixtures_are_drawn_after_the_incoming_stock() {
+    use crate::viewport::{GpuPart, draw_order, is_faded};
+    let part = |cls: f32| GpuPart { source: None, verts: vec![[0.0; 3]; 3], selected: false, stock: true, fill: false, classes: vec![cls; 3] };
+    let parts = vec![part(crate::fixture_fade::FADED_CLASS), part(crate::incoming_view::INCOMING_CLASS), part(crate::fixture_fade::FADED_CLASS)];
+    let (order, _) = draw_order(&parts);
+    assert_eq!(order.iter().map(|p| is_faded(p)).collect::<Vec<_>>(), [false, true, true]);
+}

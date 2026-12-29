@@ -60,6 +60,7 @@ pub mod fixture_housing;
 pub mod fixture_in_work;
 pub mod fixture_locate;
 pub mod fixture_stack;
+pub mod fixture_clear;
 pub mod fixture_struck;
 pub mod fixture_turning;
 pub mod fixture_view;

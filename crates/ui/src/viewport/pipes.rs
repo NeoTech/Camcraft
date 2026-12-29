@@ -19,6 +19,8 @@ pub(super) struct Pipes {
     pub line_pipeline: wgpu::RenderPipeline,
     /// The model wire behind the faces ("Shaded, with hidden edges", #2818).
     pub hidden_line_pipeline: wgpu::RenderPipeline,
+    /// The edges of the faded fixtures, in the ink of the ground (#9515).
+    pub faded_line_pipeline: wgpu::RenderPipeline,
     pub stock_pipeline: wgpu::RenderPipeline,
     pub region_pipeline: wgpu::RenderPipeline,
     /// #2958: the overlay as wide anti-aliased quads, one instance per
@@ -140,6 +142,14 @@ pub(super) fn build(
             depth_write: false,
             compare: less_eq,
             ..solid("", "fs_edge", false, None, all)
+        }),
+        faded_line_pipeline: make(Spec {
+            label: "viewport3d-faded-lines",
+            topology: wgpu::PrimitiveTopology::LineList,
+            cull: None,
+            depth_write: false,
+            compare: less_eq,
+            ..solid("", "fs_edge_faded", false, None, all)
         }),
         // The hidden-edge pipeline (#2818) is the same wire with the depth
         // test reversed: it draws only where a face is in front, blended.

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::state::{SetupPage, State, UiTarget};
 use crate::view_frame::ViewFrame;
-use crate::viewport::MAX_DIST;
+use crate::viewport::{Camera, MAX_DIST};
 
 /// How many projects keep a place.
 pub(crate) const MAX: usize = 20;
@@ -145,6 +145,10 @@ pub(crate) fn read(file: &Path, project: &Path) -> Option<Place> {
 /// entries past [`MAX`] go. The write is atomic (temp file, then rename). A
 /// file that cannot be read is not written over: it is kept as it is.
 pub(crate) fn write(file: &Path, project: &Path, place: Place) -> Result<(), String> {
+    // A number that is not finite would be written as `null`, and then no place of any project could be read.
+    if !place.camera_ok() {
+        return Err("the camera of the place cannot be used".to_owned());
+    }
     let key = key_of(project);
     let mut all = read_all(file).map_err(|why| format!("the file is kept as it is: {why}"))?;
     all.entries.retain(|(k, _)| *k != key);
@@ -185,11 +189,15 @@ impl State {
             return;
         }
         let [x, y, z, yaw, pitch, dist] = place.camera;
-        self.cam.target = [x, y, z];
-        (self.cam.yaw, self.cam.pitch, self.cam.dist) = (yaw, pitch, dist);
         // The orbit was kept in the frame of the machine of the project: take that frame now, or the next frame
         // of the viewport finds another one and puts the home view back (`view_frame::sync`).
-        self.cam.frame = ViewFrame::of(self);
+        let kept = Camera { target: [x, y, z], yaw, pitch, dist, frame: ViewFrame::of(self), ..self.cam };
+        // A place on the Setup home fits every document: a file that was replaced by another part may have
+        // nothing at the kept view. Then the project opens framed.
+        if t == UiTarget::None && crate::view_clear::scene_box(self).is_some_and(|b| !crate::view_clear::sees(&kept, b)) {
+            return;
+        }
+        self.cam = kept;
         if t != UiTarget::None {
             crate::actions::target(self, t);
         }
@@ -280,6 +288,21 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&file).expect("still there"), "[1, 2");
         let _ = std::fs::remove_file(&file);
         assert!(read_all(&file).is_ok_and(|p| p.entries.is_empty()), "no file is no places");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_camera_that_cannot_be_used_is_not_written() {
+        let dir = std::env::temp_dir().join(format!("camcraft-places-nan-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("places.json");
+        let _ = std::fs::remove_file(&file);
+        let mut p = place(1);
+        p.camera[0] = f64::NAN;
+        assert!(write(&file, &dir.join("job.camproj"), p).is_err());
+        assert!(!file.exists(), "nothing is written");
+        assert!(write(&file, &dir.join("job.camproj"), place(2)).is_ok());
+        assert!(read_all(&file).is_ok(), "the file stays readable");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

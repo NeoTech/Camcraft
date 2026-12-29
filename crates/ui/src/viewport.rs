@@ -133,6 +133,10 @@ pub struct View3D {
     /// with a model face cannot weld the two into a seam-less blob.
     edge_count: u32,
     model_edge_count: u32,
+    /// The last `faded_edge_count` edge indices are the edges of the faded
+    /// fixtures: they draw also where the stock edges do not ("Shaded", the
+    /// traced stock), so a faded fixture is never without its outline.
+    faded_edge_count: u32,
     overlay_buf: wgpu::Buffer,
     /// Overlay segments (instances), not vertices (#2958).
     overlay_count: u32,
@@ -169,9 +173,17 @@ pub(crate) fn draw_order(parts: &[GpuPart]) -> (Vec<&GpuPart>, usize) {
     let mut order: Vec<&GpuPart> = parts.iter().filter(|p| !p.stock && !p.fill).collect();
     order.extend(parts.iter().filter(|p| p.stock && !p.fill && !is_overlay(p)));
     let overlay_from = order.len();
-    order.extend(parts.iter().filter(|p| p.stock && !p.fill && is_overlay(p)));
+    // The incoming stock first, the faded fixtures last: the edges of the faded
+    // parts are the last of the edge buffer (`faded_from`).
+    order.extend(parts.iter().filter(|p| p.stock && !p.fill && is_overlay(p) && !is_faded(p)));
+    order.extend(parts.iter().filter(|p| p.stock && !p.fill && is_faded(p)));
     order.extend(parts.iter().filter(|p| p.fill));
     (order, overlay_from)
+}
+
+/// A faded fixture (`fixture_fade`): drawn in the stock pass, translucent.
+pub(crate) fn is_faded(p: &GpuPart) -> bool {
+    p.classes.first().is_some_and(|c| (*c - crate::fixture_fade::FADED_CLASS).abs() < 0.5)
 }
 
 /// An overlay stock part: drawn in the stock pass but never replaced by

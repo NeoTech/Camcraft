@@ -358,3 +358,28 @@ fn a_broken_places_file_is_kept_and_not_used() {
     assert!(second.open_project_path(project), "{}", second.status);
     assert_ne!(second.cam.dist, 140.0, "no place is read from a broken file");
 }
+
+/// A place on the Setup home of a file that was replaced by another part: the kept view sees nothing of the new
+/// scene, so the project opens framed. A kept view that sees the part is kept.
+#[test]
+fn a_kept_view_that_sees_nothing_of_the_part_is_not_used() {
+    let d = temp_dir("sees");
+    let project = d.join("sees.camproj");
+    let save = |target: [f64; 3]| {
+        let mut first = State::new();
+        world::seed(&mut first);
+        first.prefs_store = Some(d.join("prefs.json"));
+        first.ui_target = UiTarget::None;
+        first.cam.target = target;
+        first.cam.dist = 140.0;
+        first.save_project_path(project.clone());
+        let mut second = State::new();
+        second.prefs_store = Some(d.join("prefs.json"));
+        assert!(second.open_project_path(project.clone()), "{}", second.status);
+        second.cam
+    };
+    let away = save([5000.0, 5000.0, 0.0]);
+    assert_ne!(away.target, [5000.0, 5000.0, 0.0], "a view of 5 m away from the part is not used");
+    let near = save([30.0, 30.0, 15.0]);
+    assert_eq!((near.target, near.dist), ([30.0, 30.0, 15.0], 140.0), "a view of the part is kept");
+}
