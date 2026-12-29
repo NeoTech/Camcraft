@@ -1,3 +1,4 @@
+//! Provenance: CamCraft's synthetic document tests, turning examples and recorded lathe programs.
 //! The program orchestrator (M2.3 stage B): `simulate_document` on a live
 //! world, not a hand-built grid. The kernel's own laws are tested in
 //! `stock_sim.rs`; what only THIS file can see is the wiring - ops walked
@@ -12,7 +13,7 @@
 //! that is clean, 20 an undercut (gouge), 16 a standing layer (rest),
 //! each 2 mm exactly, located.
 //!
-//! Gate map (M4.4): covers app::commands, app::geometry, motion::machining2d, app::model, app::operation, app::posting, app::schema, geometry::geometry::stock, app::stock_sim, sim::stock_sim, tools::tools, app::world, app::nc_sim, gcode::comp, gcode::comp_offset, app::stock_play (PlaySeed::of_planned).
+//! Gate map (M4.4): covers app::commands, app::geometry, motion::machining2d, app::model, app::operation, app::posting, app::schema, geometry::geometry::stock, app::stock_sim, app::stock_sim::lathe, sim::stock_sim, tools::tools, app::world, app::nc_sim, app::nc_sim::lathe, gcode::comp, gcode::comp_offset, gcode::dialect, gcode::lathe, app::stock_play (PlaySeed::of_planned).
 
 use flecs_ecs::prelude::World;
 
@@ -52,6 +53,10 @@ mod off_part;
 // #7966: a cut with the spindle stopped.
 #[path = "stock_sim_document/nc_spindle.rs"]
 mod nc_spindle;
+
+// #2226: 2-axis lathe dialects routed into stock_sim::lathe and FieldPlay.
+#[path = "stock_sim_document/nc_lathe.rs"]
+mod nc_lathe;
 
 fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
     catalog()

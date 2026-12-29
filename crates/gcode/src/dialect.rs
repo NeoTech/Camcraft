@@ -37,6 +37,15 @@ impl DwellUnit {
     }
 }
 
+/// 2-axis lathe controller dialect (#2226).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LatheDialect {
+    /// Fanuc Series 0i-F / 0i-T G-code System A (`fanuc-lathe.cps`: G18, diameter X, G98/G99, G50/G96/G97, TttOO, G32/G76, G70/G71/G72, G83).
+    FanucSystemA,
+    /// Tormach PathPilot / LinuxCNC 2-axis lathe (`tormach-lathe.cps`: G7/G8, G18, G94/G95, G96 D/G97, TttOO, G33/G76, G30).
+    Tormach,
+}
+
 /// Dialect configuration passed by the caller.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dialect {
@@ -85,6 +94,8 @@ pub struct Dialect {
     pub smoothing: crate::smoothing::SmoothingWord,
     /// `G97` selects spindle speed in RPM on this control.
     pub g97_rpm_mode: bool,
+    /// 2-axis lathe dialect mode (`None` for 3-axis milling).
+    pub lathe: Option<LatheDialect>,
 }
 
 impl Default for Dialect {
@@ -115,7 +126,14 @@ impl Dialect {
             g92_1_ignores_axes: false,
             smoothing: crate::smoothing::SmoothingWord::None,
             g97_rpm_mode: false,
+            lathe: None,
         }
+    }
+
+    /// True when this dialect parses 2-axis lathe programs.
+    #[must_use]
+    pub const fn is_lathe(&self) -> bool {
+        self.lathe.is_some()
     }
 
     /// Fanuc 3-axis milling profile (`G91.1`, `P` in milliseconds, `G80` in the
@@ -203,6 +221,32 @@ impl Dialect {
         Self {
             name: "carvera".to_string(),
             g92_1_ignores_axes: true,
+            ..Self::rs274()
+        }
+    }
+
+    /// Fanuc 2-axis lathe profile (`fanuc-lathe.cps`, G-code System A).
+    #[must_use]
+    pub fn fanuc_lathe() -> Self {
+        Self {
+            name: "fanuc-lathe".to_string(),
+            cycle_dwell_unit: DwellUnit::Milliseconds,
+            g4_dwell_unit: DwellUnit::Milliseconds,
+            g80_in_cycle_group: true,
+            g92_1_resets_offsets: false,
+            g97_rpm_mode: true,
+            lathe: Some(LatheDialect::FanucSystemA),
+            ..Self::rs274()
+        }
+    }
+
+    /// Tormach PathPilot 2-axis lathe profile (`tormach-lathe.cps`, LinuxCNC lathe).
+    #[must_use]
+    pub fn tormach_lathe() -> Self {
+        Self {
+            name: "tormach-lathe".to_string(),
+            g97_rpm_mode: true,
+            lathe: Some(LatheDialect::Tormach),
             ..Self::rs274()
         }
     }
@@ -314,10 +358,14 @@ impl ModalState {
     pub fn from_dialect(dialect: &Dialect) -> Self {
         Self {
             motion: MotionMode::None,
-            plane: ArcPlane::Xy,
+            plane: if dialect.is_lathe() { ArcPlane::Xz } else { ArcPlane::Xy },
             distance: DistanceMode::Absolute,
             arc_center: dialect.default_arc_center,
-            feed_mode: FeedMode::PerMinute,
+            feed_mode: if dialect.lathe == Some(LatheDialect::FanucSystemA) {
+                FeedMode::PerRevolution
+            } else {
+                FeedMode::PerMinute
+            },
             units: dialect.default_unit,
             length_offset: None,
             work_offset: WorkOffset::G54,

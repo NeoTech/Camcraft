@@ -100,6 +100,17 @@ const SWEPT: &[ToolKind] = &[
     ToolKind::SpotDrill,
 ];
 
+/// The turning kinds a 2-axis lathe simulation sweeps (#2226), plus axial
+/// `Drill` for spindle-axis `G83` drilling. Milling cutters are refused by name.
+const LATHE_SWEPT: &[ToolKind] = &[
+    ToolKind::Turning,
+    ToolKind::Bore,
+    ToolKind::Groove,
+    ToolKind::Thread,
+    ToolKind::Form,
+    ToolKind::Drill,
+];
+
 fn document_tool(world: &World, name: &str) -> Option<Tool> {
     let e = model::find_by_name(world, name)?;
     if !model::is_tool(world, &e) {
@@ -163,8 +174,25 @@ fn resolve(
     Err(format!("T{number}: no document tool, library row or map entry carries this number"))
 }
 
-/// Why `tool` cannot be swept as a 3-axis cutter, or `None`.
-fn geometry_problem(t: &NcTool) -> Option<String> {
+/// Why `tool` cannot be swept on the active simulation path, or `None`.
+fn geometry_problem(t: &NcTool, is_lathe: bool) -> Option<String> {
+    if is_lathe {
+        if !LATHE_SWEPT.contains(&t.tool.kind) {
+            return Some(format!(
+                "T{}: '{}' is a {} - a 2-axis lathe NC simulation sweeps only turning, boring, grooving, threading, form, or axial drill tools",
+                t.number, t.name, t.tool.kind
+            ));
+        }
+        if !t.tool.is_sane() {
+            return Some(format!("T{}: '{}' has no sane cutter geometry", t.number, t.name));
+        }
+        if let Some(profile) = crate::stock_sim::lathe::profile_of(&t.tool)
+            && let Err(e) = profile.validate()
+        {
+            return Some(format!("T{}: '{}': {e}", t.number, t.name));
+        }
+        return None;
+    }
     if !SWEPT.contains(&t.tool.kind) {
         return Some(format!(
             "T{}: '{}' is a {} - the NC simulation sweeps only milling cutters",
@@ -183,11 +211,40 @@ fn geometry_problem(t: &NcTool) -> Option<String> {
     None
 }
 
-/// Map each distinct `T` number of the program to cutter geometry.
+/// Offset from the centre of the nose or blade to the G40 control
+/// point in (radius, Z) mm. Inverse of the shift in `posting_nose`.
+pub(super) fn control_offset(t: &NcTool) -> Result<(f64, f64), String> {
+    use camcraft_tools::orientation::{blade_corner, tip_offset};
+    let tool = &t.tool;
+    let q = tool.lathe_orientation();
+    let shift = match tool.kind {
+        ToolKind::Turning | ToolKind::Bore => q.and_then(tip_offset)
+            .map(|(r, z)| (tool.nose_radius * r, tool.nose_radius * z)),
+        ToolKind::Groove => q.and_then(blade_corner).map(|side| (0.0, side * tool.width * 0.5)),
+        // A threading or form tool is touched off at its tip centre.
+        _ => Some((0.0, 0.0)),
+    };
+    shift.ok_or_else(|| format!("T{} '{}': no supported lathe orientation for the touched-off tip", t.number, t.name))
+}
+
+/// Map each distinct `T` number of a milling program to cutter geometry.
 ///
 /// # Errors
 /// Returns the document's tool-number refusal (`tool_numbers::numbers`).
 pub fn map_tools(world: &World, numbers: &[u32], opts: &NcSimOptions) -> Result<NcToolMap, String> {
+    map_tools_for(world, numbers, opts, false)
+}
+
+/// Map each distinct `T` number of a milling or 2-axis lathe program to cutter geometry.
+///
+/// # Errors
+/// Returns the document's tool-number refusal (`tool_numbers::numbers`).
+pub(super) fn map_tools_for(
+    world: &World,
+    numbers: &[u32],
+    opts: &NcSimOptions,
+    is_lathe: bool,
+) -> Result<NcToolMap, String> {
     let numbered = crate::tool_numbers::numbers(world)?;
     let mut explicit = HashMap::new();
     for (number, name) in &opts.tool_map {
@@ -201,7 +258,7 @@ pub fn map_tools(world: &World, numbers: &[u32], opts: &NcSimOptions) -> Result<
             continue;
         }
         match resolve(world, n, &explicit, &numbered, &opts.library) {
-            Ok(t) => match geometry_problem(&t) {
+            Ok(t) => match geometry_problem(&t, is_lathe) {
                 None => out.tools.push(t),
                 Some(why) => {
                     out.unmapped.push(n);

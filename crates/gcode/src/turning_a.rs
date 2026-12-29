@@ -78,6 +78,10 @@ impl Interpreter<'_> {
                 // No motion on the part has no speed.
                 if length == 0.0 { Ok(0.0) } else { check_feed(b.line, length * f) }
             }
+            FeedMode::PerRevolution => Err(GcodeError::InvalidModal {
+                line: b.line,
+                message: "feed per revolution (G95/G99) is not supported in 3-axis milling mode".to_string(),
+            }),
         }
     }
 
