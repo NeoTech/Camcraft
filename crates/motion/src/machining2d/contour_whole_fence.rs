@@ -10,7 +10,7 @@
 //! no-crossing rule of tool path verification; no vendor material consulted.
 
 use crate::cl::{PathBuilder, Toolpath};
-use crate::geo2d::{Point2, Region};
+use crate::geo2d::{Loop, Point2, Region};
 
 use super::contour::{PreparedBand, emit_band, finish_contour};
 use super::contour_depth::Ladder;
@@ -39,22 +39,74 @@ const OWN_GAP: f64 = 2.0 * FENCE_HALF_WIDTH;
 /// the neighbouring ring.
 const FENCE_CHORD_MARGIN: f64 = 0.005;
 
-/// The gap (mm) around the rings of `me` that the fence of `other` keeps.
-/// It is [`OWN_GAP`], except when two radial bands (#4303) lie nearer than
-/// `OWN_GAP + FENCE_HALF_WIDTH`: then the near side of the fence would vanish
-/// and a lead could cross the other band's ring (#9439). Their rings come
-/// from offsetting one wall contour, as far apart as their allowances, so
-/// `gap + LEAD_SLACK + FENCE_CHORD_MARGIN < step` keeps even a slack-tolerance
-/// lead sample clear of `other`. When no positive `gap` satisfies that bound,
-/// `None` omits the gap cutout so `plan_leads` refuses leads bare instead of
-/// accepting a lead that crosses `other`.
-///
-/// Assumes two bands at one Z are offsets of the same wall (`other.leave <=
-/// me.leave` is on the wall side). On a stepped part in `contour_finish_whole`
-/// where a lower flange sits wider than an upper band (`sh = 0.12..0.16 mm`),
-/// `other` still takes the full gap cutout; tracked in #9728.
-fn own_gap(me: &PreparedBand, other: &PreparedBand) -> Option<f64> {
-    let step = other.leave - me.leave;
+fn dist2_seg(p: Point2, a: Point2, b: Point2) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let dd = dx * dx + dy * dy;
+    let t = if dd <= f64::EPSILON { 0.0 } else { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) };
+    let (ex, ey) = (a.x + t * dx - p.x, a.y + t * dy - p.y);
+    ex * ex + ey * ey
+}
+
+fn segs_cross(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
+    let o = |p: Point2, q: Point2, r: Point2| (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    let (oa, ob, oc, od) = (o(a, b, c), o(a, b, d), o(c, d, a), o(c, d, b));
+    oa != 0.0 && ob != 0.0 && oc != 0.0 && od != 0.0 && (oa > 0.0) != (ob > 0.0) && (oc > 0.0) != (od > 0.0)
+}
+
+/// Smallest XY distance between two closed loops, returning `None` if two
+/// edges properly cross (never treat a crossing ring as a shared touch) and
+/// `Some(OWN_GAP + FENCE_HALF_WIDTH)` immediately when their bounding boxes
+/// are farther apart.
+fn loop_gap_dist(a: &Loop, b: &Loop) -> Option<f64> {
+    let limit = OWN_GAP + FENCE_HALF_WIDTH;
+    let (pa, pb) = (a.points(), b.points());
+    if pa.is_empty() || pb.is_empty() {
+        return Some(limit);
+    }
+    let bounds = |pts: &[Point2]| {
+        pts.iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |(x0, y0, x1, y1), p| {
+            (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y))
+        })
+    };
+    let (ax0, ay0, ax1, ay1) = bounds(pa);
+    let (bx0, by0, bx1, by1) = bounds(pb);
+    if ax1 + limit < bx0 || bx1 + limit < ax0 || ay1 + limit < by0 || by1 + limit < ay0 {
+        return Some(limit);
+    }
+    let mut best2 = limit * limit;
+    for i in 0..pa.len() {
+        let (a0, a1) = (pa[i], pa[(i + 1) % pa.len()]);
+        for j in 0..pb.len() {
+            let (b0, b1) = (pb[j], pb[(j + 1) % pb.len()]);
+            if segs_cross(a0, a1, b0, b1) {
+                return None;
+            }
+            let d2 = dist2_seg(a0, b0, b1)
+                .min(dist2_seg(a1, b0, b1))
+                .min(dist2_seg(b0, a0, a1))
+                .min(dist2_seg(b1, a0, a1));
+            if d2 < best2 {
+                best2 = d2;
+            }
+        }
+    }
+    Some(best2.sqrt())
+}
+
+/// The gap (mm) around the rings of `me` that the fence of `ring` keeps.
+/// Uses the actual geometric clearance between `ring` and `me.band.loops`
+/// instead of assuming `other.leave - me.leave` (#9728): a wider stepped
+/// flange in `contour_finish_whole` can sit `0.12..0.16 mm` from an upper
+/// band while `other.leave <= me.leave`. A ring within `SAME_LEVEL` (shared
+/// ring, not properly crossing) or at least `OWN_GAP + FENCE_HALF_WIDTH` away
+/// keeps [`OWN_GAP`]. Closer distinct rings shrink the gap so `gap +
+/// LEAD_SLACK + FENCE_CHORD_MARGIN < step`; `None` omits the cutout so
+/// `plan_leads` refuses crossing leads bare.
+fn own_gap(me: &PreparedBand, ring: &Loop) -> Option<f64> {
+    let mut step = OWN_GAP + FENCE_HALF_WIDTH;
+    for l in &me.loops {
+        step = step.min(loop_gap_dist(l, ring)?);
+    }
     if step <= SAME_LEVEL || step >= OWN_GAP + FENCE_HALF_WIDTH {
         return Some(OWN_GAP);
     }
@@ -95,26 +147,23 @@ pub(super) fn room(planned: &[Planned], i: usize, inside: bool) -> Result<Option
         if j == i {
             continue;
         }
-        let gap = own_gap(&me.band, &other.band);
-        let mut rings = Region::empty();
         for (k, l) in other.band.loops.iter().enumerate() {
             let levels = other.lad.per_ring.get(k).map_or(&[][..], |v| v.as_slice());
             if !shares(levels, &me.lad.zs) {
                 continue;
             }
+            let gap = own_gap(&me.band, l);
             let ring = Region::new(vec![l.clone()])?;
             let sweep = band_sweep(&ring, FENCE_HALF_WIDTH)?;
             if gap.is_none_or(|g| g < OWN_GAP) {
-                rings = rings.union(&sweep)?;
+                let piece = match gap {
+                    Some(g) => sweep.difference(&band_sweep(&me.band.center, g)?)?,
+                    None => sweep,
+                };
+                close = close.union(&piece)?;
             } else {
                 fence = fence.union(&sweep)?;
             }
-        }
-        if !rings.is_empty() {
-            close = match gap {
-                Some(g) => close.union(&rings.difference(&band_sweep(&me.band.center, g)?)?)?,
-                None => close.union(&rings)?,
-            };
         }
     }
     if fence.is_empty() && close.is_empty() {
@@ -186,5 +235,58 @@ impl WholePlan {
             return Err(e);
         }
         finish_contour(self.b, self.lead_notes, &self.tally, p)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn square(half: f64) -> Loop {
+        Loop::new(vec![
+            Point2::new(-half, -half),
+            Point2::new(half, -half),
+            Point2::new(half, half),
+            Point2::new(-half, half),
+        ])
+        .expect("square")
+    }
+
+    fn band(half: f64) -> PreparedBand {
+        let lp = square(half);
+        PreparedBand {
+            center: Region::new(vec![lp.clone()]).expect("region"),
+            prog: None,
+            loops: vec![lp],
+            plan: Vec::new(),
+            room: None,
+            below: Vec::new(),
+            above: Vec::new(),
+            prior: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn own_gap_uses_ring_geometry_and_rejects_proper_crossings() {
+        let me = band(10.0);
+        // Same ring (0.0) and far ring (0.16 >= OWN_GAP + FENCE_HALF_WIDTH) keep OWN_GAP.
+        assert_eq!(own_gap(&me, &square(10.0)), Some(OWN_GAP));
+        assert_eq!(own_gap(&me, &square(10.16)), Some(OWN_GAP));
+        // Stepped flange 0.12 and 0.14 mm wider shrink the gap by actual clearance.
+        let g12 = own_gap(&me, &square(10.12)).expect("0.12 gap");
+        assert!((g12 - 0.06).abs() < 1e-9, "0.12 -> {g12}");
+        let g14 = own_gap(&me, &square(10.14)).expect("0.14 gap");
+        assert!((g14 - 0.07).abs() < 1e-9, "0.14 -> {g14}");
+        // Too close to leave room after slack + chord margin -> None.
+        assert_eq!(own_gap(&me, &square(10.008)), None);
+        // Properly crossing rectangle (edges intersect in X) -> None.
+        let cross = Loop::new(vec![
+            Point2::new(-12.0, -5.0),
+            Point2::new(12.0, -5.0),
+            Point2::new(12.0, 5.0),
+            Point2::new(-12.0, 5.0),
+        ])
+        .expect("cross");
+        assert_eq!(own_gap(&me, &cross), None);
     }
 }
