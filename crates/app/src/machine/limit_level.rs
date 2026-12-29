@@ -13,22 +13,46 @@
 use serde_json::{Map, Value};
 
 use super::validate::{head_parts, Refusal};
+use super::Kind;
 
 const SPEEDS: &str = "/controller/synced_configuration/parts";
 const SPINDLE_FORM: &str = "{ \"min_speed\": .., \"max_speed\": .. }";
 const AXIS_FORM: &str = "{ \"max_normal_speed\": .., \"max_rapid_speed\": .. }";
 
 /// Each limit that the reader cannot see because of its level. `axes` has
-/// the names of the axes of the kinematics tree.
-pub(super) fn validate(v: &Value, axes: &[&str], out: &mut Vec<Refusal>) {
+/// the name and JSON of each axis part of the kinematics tree.
+pub(super) fn validate(v: &Value, axes: &[(String, &Value, bool)], out: &mut Vec<Refusal>) {
+    let names: Vec<&str> = axes.iter().map(|(n, _, _)| n.as_str()).collect();
+    let kind = v.pointer("/general/kind").and_then(Value::as_str).and_then(Kind::from_word);
+    let no_spindle = kind.filter(|k| matches!(k, Kind::Laser | Kind::Plasma | Kind::Waterjet | Kind::WireEdm | Kind::SinkerEdm));
     block("kinematics.default.units", v.pointer("/kinematics/default/units"), "{ \"length\": \"mm\" }", out);
     block("tooling", v.get("tooling"), "{ \"number_of_tools\": .. }", out);
+    if let Some(x) = v.get("synced_configuration").filter(|x| !x.is_null()) {
+        out.push(refusal("synced_configuration", format!("{x} must stand in controller.synced_configuration")));
+    }
+    if let Some(x) = v.get("spindle").filter(|x| !x.is_null()) {
+        out.push(refusal("spindle", format!("{x} must stand on the head part in kinematics.default.parts")));
+    }
+    for (name, part, _) in axes {
+        for k in ["max_normal_speed", "max_rapid_speed"] {
+            if let Some(x) = part.get(k).filter(|x| !x.is_null()) {
+                out.push(refusal(
+                    format!("{name} {k}"),
+                    format!("{x} must stand in controller.synced_configuration.parts.{name}"),
+                ));
+            }
+        }
+    }
     for head in head_parts(v) {
         block("spindle", head.get("spindle"), SPINDLE_FORM, out);
         block("tool_station", head.get("tool_station"), "{ \"max_tool_length\": .. }", out);
         for k in ["min_speed", "max_speed", "power"] {
             if let Some(x) = head.get(k).filter(|x| !x.is_null()) {
-                out.push(refusal(format!("spindle {k}"), format!("{x} stands on the head, it must stand in its \"spindle\" object")));
+                let rule = match no_spindle {
+                    Some(mk) => format!("{x} stands on the head, but a {} machine has no spindle - remove the {k} key", mk.word()),
+                    None => format!("{x} stands on the head, it must stand in its \"spindle\" object"),
+                };
+                out.push(refusal(format!("spindle {k}"), rule));
             }
         }
     }
@@ -36,9 +60,12 @@ pub(super) fn validate(v: &Value, axes: &[&str], out: &mut Vec<Refusal>) {
     let synced = v.pointer("/controller/synced_configuration");
     block("controller", controller, "{ \"synced_configuration\": { .. } }", out);
     block("controller.synced_configuration", synced, "{ \"parts\": { \"X\": { .. } } }", out);
+    if let Some(parts) = v.pointer("/controller/parts").filter(|x| !x.is_null()) {
+        out.push(refusal("controller.parts", format!("{parts} must stand in controller.synced_configuration.parts, by axis letter")));
+    }
     for (at, map) in [("controller", controller), ("controller.synced_configuration", synced)] {
         if let Some(map) = map.and_then(Value::as_object) {
-            beside_the_parts(at, map, axes, out);
+            beside_the_parts(at, map, &names, out);
         }
     }
     if let Some(parts) = v.pointer(SPEEDS).and_then(Value::as_object) {
