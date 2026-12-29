@@ -173,7 +173,7 @@ fn a_form_mill_plans_its_outline_and_the_walk_cuts_it() {
     form::left_standing(&mut plan);
     assert_eq!(plan[0].form.as_ref().map(|f| f.bound), Some(Bound::Inner));
     for planned in [retool(roundover(0.0)).expect("a plan"), plan] {
-        let walked = carry::walk(&world, &planned, Vec::new(), None, false, f64::INFINITY).unwrap_or_else(|e| panic!("{e}"));
+        let walked = carry::walk(&world, &planned, Vec::new(), (None, TiltRead::Exact), false, f64::INFINITY).unwrap_or_else(|e| panic!("{e}"));
         let dex = walked.held.into_tops().expect("tops");
         let mut cut = 0;
         for k in 0..dex.nx * dex.ny {
@@ -190,9 +190,9 @@ fn a_form_mill_plans_its_outline_and_the_walk_cuts_it() {
 
     // A pilot does not cut: the stock it leaves is refused, by operation.
     let mut piloted = retool(roundover(1.0)).expect("a plan");
-    assert!(carry::walk(&world, &piloted, Vec::new(), None, false, f64::INFINITY).is_ok(), "the verdict cuts it");
+    assert!(carry::walk(&world, &piloted, Vec::new(), (None, TiltRead::Exact), false, f64::INFINITY).is_ok(), "the verdict cuts it");
     form::left_standing(&mut piloted);
-    let why = carry::walk(&world, &piloted, Vec::new(), None, false, f64::INFINITY).err().expect("refused");
+    let why = carry::walk(&world, &piloted, Vec::new(), (None, TiltRead::Exact), false, f64::INFINITY).err().expect("refused");
     assert!(why.contains("S1") && why.contains(crate::stock_sim::FORM_PILOT_REFUSAL), "{why}");
 
     // A form mill with no sound outline is refused by name, never a disc.

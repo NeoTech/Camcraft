@@ -35,7 +35,7 @@ use super::super::super::copies::Seen;
 use super::super::super::plate::Plate;
 use super::super::{Bounds, Chain, Segment, carried_body};
 use crate::geometry::Point3;
-use crate::stock_sim::{Body, CarryTurn, RegionStock};
+use crate::stock_sim::{Body, CarryTurn, RegionStock, TiltRead};
 
 /// Two heights are one within this (mm).
 const SAME: f64 = 1e-6;
@@ -69,11 +69,12 @@ struct Record {
 impl Record {
     fn of(world: &World, chain: &Chain, seen: &[Seen], min_r: f64) -> Result<Self, String> {
         let tilt = chain.segments.iter().position(|s| matches!(s.turn, Some(CarryTurn::Tilted(_))));
+        // No tilted turn is in these chains, so the two reads of #9351 are one here.
         let body = |c: &Chain| match tilt {
-            None => carried_body(world, c, min_r, false),
+            None => carried_body(world, c, min_r, false, TiltRead::Exact),
             Some(n) => {
                 let segments = c.segments.iter().take(n).map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: s.ops.clone() }).collect();
-                carried_body(world, &Chain { segments }, min_r, true)
+                carried_body(world, &Chain { segments }, min_r, true, TiltRead::Exact)
             }
         };
         let to_here: Vec<CarryTurn> = tilt.map_or_else(Vec::new, |n| chain.segments.iter().skip(n).filter_map(|s| s.turn).collect());
@@ -217,9 +218,10 @@ const MOST: usize = 8;
 /// All that [`reach`] reads; `None` for a stock that has no key.
 fn key(world: &World, chain: &Chain, seen: &[Seen], min_r: f64, bounds: [Bounds; 2]) -> Option<u64> {
     let mut h = std::hash::DefaultHasher::new();
-    // The whole chain, with the cuts of the consumer's setup: more than is read.
+    // The whole chain, with the cuts of the consumer's setup: more than is read. The
+    // read of a tilted turn (#9351) comes in with `bounds`.
     for (c, plate) in seen.iter().map(|(c, p)| (c, p.as_ref())).chain([(chain, None)]) {
-        h.write_u64(super::super::super::carried_cache::key(world, c, min_r, true)?);
+        h.write_u64(super::super::super::carried_cache::key(world, c, min_r, (true, TiltRead::Exact))?);
         h.write_u8(u8::from(plate.is_some()));
         plate.into_iter().flat_map(Plate::numbers).for_each(|v| h.write_u64(v.to_bits()));
     }

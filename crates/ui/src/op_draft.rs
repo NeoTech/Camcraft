@@ -107,6 +107,7 @@ pub(crate) struct PageState {
     pub deleted: std::collections::HashMap<u64, OpUi>,
     /// Simulate or Deviate, waiting for the new paths of these operations.
     pub then: Option<(Vec<String>, Mode)>,
+    pub from: Option<String>, // the operation that the waiting simulation starts at
     /// "Pocket big: 2 edits applied", until the frame's commands have run.
     pub note: Option<String>,
     /// The operation and the field that the document refused, until its page
@@ -159,7 +160,7 @@ impl State {
     }
 
     /// The label of the operation `name`, as the Browser shows it.
-    fn op_label(&self, name: &str) -> String {
+    pub(crate) fn op_label(&self, name: &str) -> String {
         model::find_by_name(&self.world, name).map_or_else(|| name.to_owned(), |e| model::operation_label(&self.world, name, &e))
     }
 
@@ -167,7 +168,7 @@ impl State {
     /// have: the tool's own feeds, and no speed for a tool that does not spin
     /// (`EditOperationLinks` seeds the same).
     pub(crate) fn put_tool_in_draft(&mut self, tool: &str) {
-        self.op_ui.tool = tool.to_owned();
+        let old = std::mem::replace(&mut self.op_ui.tool, tool.to_owned());
         let Some(t) = model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e)) else { return };
         if !camcraft_app::posting::spins_spindle(t.kind) {
             self.op_ui.spindle_rpm = None;
@@ -175,7 +176,7 @@ impl State {
         let setup = op_of(self, &self.op_ui.name).and_then(|op| op.setup);
         let material = camcraft_app::stock_material::in_force(&self.world, setup.as_deref());
         let document = camcraft_app::cutting::material_of(&self.world);
-        if let Some(params) = camcraft_app::cutting_rows::retargeted_params(&self.op_ui.params, &t, material, document) {
+        if let Some(params) = camcraft_app::cutting_rows::retargeted_params(&self.op_ui.params, &t, material, document).or_else(|| camcraft_app::turn_feed::on_tool_change(&self.world, setup.as_deref(), &self.op_ui.params, self.op_ui.spindle_rpm, &old, &t)) {
             self.op_ui.params = params;
         }
     }
@@ -329,7 +330,7 @@ impl State {
         self.op_page.mark = self.culprit(&draft, edit, why).map(|mark| (name.clone(), mark));
         if self.op_ui.name != name || self.pane_target() != UiTarget::Operation(name.clone()) {
             self.op_ui = draft;
-            self.ui_target = UiTarget::Operation(name.clone());
+            self.land_on(UiTarget::Operation(name.clone()));
             // Not in step with the document: the next look takes in what
             // changed beside the edits.
             self.op_synced = (String::new(), self.doc_version);

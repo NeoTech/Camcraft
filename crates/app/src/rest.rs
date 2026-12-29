@@ -301,7 +301,8 @@ impl PriorPlan {
         sweep(&mut held, &self.ahead)?;
         for (turn, ops) in &self.carried {
             held = match held {
-                Held::Carried(c) => Held::Carried(c.carry_through(turn)?),
+                // #9351: laws read this grid, so it covers what a tilt leaves between the columns.
+                Held::Carried(c) => Held::Carried(c.carry_read(turn, stock_sim::TiltRead::Covering)?),
                 // `prior_plan` builds every crossing plan carried.
                 Held::Plain(_) => return Err("a plain prior stock cannot be carried between setups".into()),
             };

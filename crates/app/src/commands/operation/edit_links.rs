@@ -62,7 +62,7 @@ impl EditOperationLinks {
                         &t,
                         crate::stock_material::in_force(world, prev.setup.as_deref()),
                         crate::cutting::material_of(world),
-                    ) {
+                    ).or_else(|| crate::turn_feed::on_tool_change(world, prev.setup.as_deref(), &next.params, next.spindle_rpm, &prev.tool, &t)) {
                         next.params = p;
                     }
                 }

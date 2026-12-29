@@ -345,7 +345,8 @@ pub(super) fn cuts_unnamed(world: &World, op: &Operation, stocks: &[String], goe
 /// The stocks that the fixture `body` can be the part of. A vise or a clamp that
 /// stands round the block or against it is the part of none while a part without a
 /// tag lies in the stock. A solid that is in the block can be the part also then:
-/// a second body in a box does not show that it is what is cut (#8952).
+/// a second body in a box does not show that it is what is cut (#8952). A casting
+/// names the model that it is made from, and not the part in it ([`sunk`]).
 pub(super) fn stocks_of(world: &World, body: &str) -> Vec<String> {
     let can_be = |name: &str| matches!(part_in(world, name), Part::Unknown(list) if list.iter().any(|n| n == body)) || sunk(world, body, name);
     let stocks = model::named_entities(world).into_iter().filter(|(_, e)| model::stock_def_of(world, e).is_some());
@@ -369,11 +370,13 @@ pub(super) fn unnamed_stocks(world: &World, body: &str) -> Vec<String> {
     stocks.map(|(name, _)| name).filter(|name| can_be(name)).collect()
 }
 
-/// Whether the solid of the fixture `body` is in the block `stock`. A stock that
-/// is made from a model names its part.
+/// Whether the solid of the fixture `body` is in the block `stock`. A casting (a
+/// stock that is made from a different model) counts too: a soft jaw that one setup
+/// cuts out of it is no fixture there, so no other check holds the old program
+/// (#9459).
 fn sunk(world: &World, body: &str, stock: &str) -> bool {
     let found = model::find_by_name(world, body).zip(model::find_by_name(world, stock));
-    found.is_some_and(|(e, block)| made_from(world, stock).is_none() && !is_workholding(world, body) && sinks_in(world, &e, stock, &block))
+    found.is_some_and(|(e, block)| made_from(world, stock).is_none_or(|source| source != body) && !is_workholding(world, body) && sinks_in(world, &e, stock, &block))
 }
 
 pub(super) fn tagged_now(world: &World, body: &str) -> bool {

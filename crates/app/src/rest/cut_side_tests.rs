@@ -71,7 +71,7 @@ fn plate() -> StockShape {
 /// The bounds that the laws read, and the bounds of the columns alone.
 fn read(w: &World, setup: &str, dia: f64) -> (Bounds, Bounds) {
     let (_, block) = crate::rest::carried_stock_block(w, "Reader", Some(setup)).expect("carry").expect("a carried block");
-    let (body, dex) = crate::rest::carried_stock_body(w, "Reader", Some(setup), dia / 2.0, block).expect("carry").expect("a carried body");
+    let (body, dex) = crate::rest::carried_stock_body(w, "Reader", Some(setup), dia / 2.0, block, crate::stock_sim::TiltRead::Covering).expect("carry").expect("a carried body");
     (body, crate::rest::bounds_in(&dex, block).expect("columns"))
 }
 

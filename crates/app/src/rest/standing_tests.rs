@@ -133,7 +133,7 @@ fn a_carried_probe_reads_the_inner_bound_of_a_form_mill() {
         if inner {
             crate::stock_sim::form::left_standing(&mut planned);
         }
-        carry::walk(&world, &planned, Vec::new(), Some("Setup2"), false, 2.0).unwrap_or_else(|e| panic!("{e}")).held.into_tops().expect("tops")
+        carry::walk(&world, &planned, Vec::new(), (Some("Setup2"), TiltRead::Exact), false, 2.0).unwrap_or_else(|e| panic!("{e}")).held.into_tops().expect("tops")
     };
     let (inner, outer) = (swept(true), swept(false));
     assert_eq!((read.nx, read.ny), (inner.nx, inner.ny));

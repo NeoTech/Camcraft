@@ -13,7 +13,8 @@
 //!
 //! - **Never less than reality.** The box encloses the declared stock and
 //!   the incoming body's bounds (themselves clamped to the uncut origin
-//!   block carried through the turns - both supersets of the body). Every
+//!   block carried through the turns - both supersets of the body; after a
+//!   tilted turn the body is the covering one, #9351). Every
 //!   law reading the job's stock (`stock_facets`, `stock_aabb`, the top)
 //!   then judges at least the real material; verify's prior acquittal
 //!   (#96, carried by #318) still clears a dive into what was really cut.
@@ -176,7 +177,7 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
     }
     // The real body, when the grid can cut it; the uncut block otherwise
     // (a superset either way - an unreadable body is never read as air).
-    let (body, grid) = match crate::rest::carried_stock_body(world, op_name, setup, tool_r, block) {
+    let (body, grid) = match crate::rest::carried_stock_body(world, op_name, setup, tool_r, block, crate::stock_sim::TiltRead::Covering) {
         Ok(Some((b, g))) => (b, Some(g)),
         // No material carried at all: any declared stock covers it.
         Ok(None) => return Ok(cover_judged(incoming)),
@@ -267,14 +268,17 @@ impl Overhang {
         let onto = |lo: f64, hi: f64, e0: f64, e1: f64| (if hi > e1 + TOL { lo.min(e1 - h) } else { lo }, if lo < e0 - TOL { hi.max(e0 + h) } else { hi });
         let ((sx0, sx1), (sy0, sy1)) = (onto(x0, x1, e0.x, e1.x), onto(y0, y1, e0.y, e1.y));
         // The sides of a column. The last one goes out to the side of the body, where the footprint is past the declared side.
-        let low = |c: f64, e: f64, b: f64, foot: f64, d: f64| if c - h <= e + TOL && foot < d - TOL { b.min(c - h) } else { c - h };
-        let high = |c: f64, e: f64, b: f64, foot: f64, d: f64| if c + h >= e - TOL && foot > d + TOL { b.max(c + h) } else { c + h };
+        // A covering column can end past the body (#9351); no stock does.
+        let low = |c: f64, e: f64, b: f64, foot: f64, d: f64| if c - h <= e + TOL && foot < d - TOL { b } else { b.max(c - h) };
+        let high = |c: f64, e: f64, b: f64, foot: f64, d: f64| if c + h >= e - TOL && foot > d + TOL { b } else { b.min(c + h) };
         for iy in span(sy0, sy1, o.y, g.ny()) {
             for ix in span(sx0, sx1, o.x, g.nx()) {
                 let t = g.top_at(ix, iy);
                 if t.is_nan() {
                     return true;
                 }
+                // A covering column can stand over the uncut block; no stock does.
+                let t = t.min(self.body.1.z);
                 if !(t.is_finite() && t > tip + TOL) {
                     continue;
                 }
