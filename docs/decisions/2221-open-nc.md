@@ -38,6 +38,23 @@ Law").
   inverse of CamCraft's `crates/post/src/post/nose_tip.rs` (#630).
   Without a fitted body, a circle shows the nominal nose radius for
   a turning insert. It says nothing about holder clearance.
+- **Use the declared edge for boring.** A round nose swept along two
+  parallel passes leaves a gap whenever their spacing exceeds its
+  diameter. A Q3 tool can also declare the straight tangent length
+  and angle. Its rounded segment is the convex hull of two equal
+  nose discs. The end centres are separated by the tangent length
+  toward smaller radius and positive spindle Z. This keeps the
+  programmed shoulder and limits the cut even across an air gap.
+  The field, contact probes and displayed outline share that shape.
+  The bar, holder mesh and insert exclusion box define no cutting
+  length. Without an entry we retain the nose and say so in setup.
+  The same optional binding in `simulate_gcode` accepts
+  `{"3":{"name":"Bar","edge_length_mm":3,"edge_angle_deg":15}}`
+  as the `tool_map` value. A plain tool name keeps its previous meaning.
+- **Display only the travelled part of a turn.** The CPU worker cuts a
+  prefix of the nose-centre move on a copy, with the same profile and
+  spindle as the whole pass. This also works when a layer cannot draw
+  the operation. Rotary slices still require their preceding pose.
 
 Cost to change later is small for a new control preset. Saving assignments
 in a project would require tool references, undo, file support and an MCP

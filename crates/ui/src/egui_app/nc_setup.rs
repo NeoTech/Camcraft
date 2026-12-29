@@ -1,6 +1,7 @@
 //! #2221: confirm the frame and temporary T assignments before playback.
 //! Provenance: CamCraft's kit dialog, tool library and XYZ editor.
 use camcraft_app::units::Unit;
+use camcraft_app::{nc_sim::BoreEdge, tools::ToolKind};
 use egui::{Id, Ui};
 use solidcraft_ui_kit::Action;
 
@@ -24,7 +25,9 @@ pub(super) fn show(ctx: &egui::Context, state: &mut State) {
         }
         return;
     }
-    let Some(mut setup) = state.nc.setup.take() else { return };
+    let Some(mut setup) = state.nc.setup.take() else {
+        return;
+    };
     let _span = crate::frame_cost::span("ui/nc.setup");
     setup.refresh(state);
     let mut library = false;
@@ -56,11 +59,14 @@ pub(super) fn show(ctx: &egui::Context, state: &mut State) {
         if tools(ui, &mut setup) {
             setup.remap(state);
         }
+        boring_edges(ui, &mut setup);
+        let edge_problem = setup.edge_problem();
         let why = setup
             .problem
             .as_deref()
             .or_else(|| (!setup.has_stock).then_some("Add stock to this setup before playback."))
             .or_else(|| setup.mapped.reasons.first().map(String::as_str))
+            .or(edge_problem.as_deref())
             .or_else(|| state.issues_view.reasons.get("Open G-code"));
         if let Some(why) = why {
             super::error_text::error_text(ui, ui.visuals().error_fg_color, why);
@@ -149,6 +155,9 @@ fn tools(ui: &mut Ui, setup: &mut Setup) -> bool {
             let (r, pick) = layout::searchable_combo(ui, id, shown, width, items);
             layout::name_by_row(ui, r).on_hover_text(shown);
             if let Some(i) = pick {
+                if selected != Some(i) {
+                    setup.opts.bore_edges.remove(&station.number);
+                }
                 setup.selected.insert(station.number, i);
                 changed = true;
             }
@@ -159,4 +168,40 @@ fn tools(ui: &mut Ui, setup: &mut Setup) -> bool {
     }
     layout::end_rows(ui);
     changed
+}
+
+fn boring_edges(ui: &mut Ui, setup: &mut Setup) {
+    if !setup.inputs.dialect.ends_with("-lathe") {
+        return;
+    }
+    for station in &setup.stations {
+        let n = station.number;
+        let Some(t) = setup.mapped.get(n) else {
+            continue;
+        };
+        if station.active.is_none() || t.tool.kind != ToolKind::Bore || t.tool.lathe_orientation() != Some(3) {
+            continue;
+        }
+        ui.push_id(("boring-edge", n), |ui| {
+            let edges = &mut setup.opts.bore_edges;
+            let mut enabled = edges.contains_key(&n);
+            let label = format!("T{n} · Straight boring edge");
+            if layout::kit_checkbox(ui, &mut enabled, &label).changed() {
+                if enabled {
+                    edges.insert(n, BoreEdge { length_mm: 0.0, angle_deg: 0.0 });
+                } else {
+                    edges.remove(&n);
+                }
+            }
+            let r = t.tool.nose_radius;
+            if let Some(edge) = edges.get_mut(&n) {
+                ui.weak(format!("Both ends R{r} mm · Angle from inward radial toward +Z"));
+                layout::prop_row(ui, "Tangent length", |ui| layout::value_with_unit(ui, &mut edge.length_mm, "mm", 0.05));
+                layout::prop_row(ui, "Edge angle", |ui| layout::value_with_unit(ui, &mut edge.angle_deg, "°", 0.5));
+                layout::end_rows(ui);
+            } else {
+                ui.weak(format!("Nose only · R{r} mm. Wider passes can leave rings in the preview."));
+            }
+        });
+    }
 }

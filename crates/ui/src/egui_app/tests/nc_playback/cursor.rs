@@ -29,6 +29,23 @@ fn unchanged_frames_do_not_parse_or_bind_again() {
 }
 
 #[test]
+fn a_different_tool_never_inherits_the_previous_edge() {
+    let mut h = fixture(true, false);
+    open(&mut h);
+    choices(&mut h);
+    choose(&mut h, "Document · Shop mill");
+    let setup = h.state_mut().state.nc.setup.as_mut().expect("setup");
+    assert!(setup.opts.bore_edges.is_empty());
+    setup.opts.bore_edges.insert(97, camcraft_app::nc_sim::BoreEdge { length_mm: 3.0, angle_deg: 15.0 });
+    assert!(setup.edge_problem().is_some(), "a mill cannot take a boring edge");
+    choices(&mut h);
+    choose(&mut h, "Catalog · EM-0400-2FL");
+    let setup = h.state().state.nc.setup.as_ref().expect("setup");
+    assert!(setup.opts.bore_edges.is_empty());
+    assert!(setup.edge_problem().is_none());
+}
+
+#[test]
 fn a_new_library_keeps_the_catalog_tool_and_forgets_the_replaced_row() {
     let mut h = fixture(true, false);
     open(&mut h);

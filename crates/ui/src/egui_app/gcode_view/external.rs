@@ -52,6 +52,10 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
                 }
                 layout::kit_checkbox(ui, &mut play.show_models, "Models")
                     .on_hover_text("Show project solids over the cut. They can cover a groove or gouge.");
+                if let Some(visible) = &mut play.scene.insert_bodies {
+                    layout::kit_checkbox(ui, visible, "Tool body")
+                        .on_hover_text("Hide the turning holder or boring bar to see the active cutting edge inside the bore.");
+                }
                 if let Some(dev) = &play.report.deviation {
                     let mut checked = play.judged;
                     toggle = layout::kit_checkbox(ui, &mut checked, "Deviate")
@@ -71,9 +75,6 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
             {
                 ui.label(format!("Final stock · rest {:.3} mm · gouge {:.3} mm", dev.max_rest, dev.max_gouge))
                     .on_hover_text(format!("Maximum deviations on a {:.3} mm grid · tolerance {:.3} mm", dev.cell, dev.tol));
-            }
-            if play.turning && !state.layer_play.on {
-                ui.weak("CPU turning stock updates at the end of each move.");
             }
             listing(ui, play, current, &jump);
         });

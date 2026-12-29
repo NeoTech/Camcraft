@@ -141,6 +141,7 @@ pub fn run(world: &World, program: &ParsedProgram, opts: &NcSimOptions, texels: 
         return Err("NC sources, script and stock plan disagree on the move count".into());
     }
     let mut report = super::simulate_nc(world, program, opts).map_err(|e| e.to_string())?;
+    opts.describe_edges(&mut report);
     let pauses = pauses::attach(&mut script, &source, &prep.sections, program, &mut report.notes)?;
     if source.len() != prep.sections.len() {
         report.notes.push("The display plays a counterbore in two passes, face and pilot. Its time includes both.".into());

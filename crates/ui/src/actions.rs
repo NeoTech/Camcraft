@@ -226,8 +226,7 @@ fn follow_playhead(state: &mut State, judged: bool) -> Result<(), String> {
             .ok_or_else(|| format!("{} is on the timeline but not in the posting plan", p.op))?,
     };
     // During a dwell, travelled() is 1 but the timeline still names
-    // this move. A completed NC cut belongs in the worker's prefix,
-    // including on backends that skip partial turning cuts.
+    // this move. A completed NC cut belongs in the worker's prefix.
     if state.nc.play.is_some() && f >= 1.0 && k < play.index().total() {
         play.request_at(k + 1, 0.0);
     } else {

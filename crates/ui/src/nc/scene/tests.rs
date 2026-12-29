@@ -65,8 +65,9 @@ fn a_catalog_station_draws_once_then_only_the_changed_input_rebuilds() {
 #[test]
 fn the_same_station_and_tip_in_a_reversed_section_repose_the_turning_body() {
     let face = Triangle::new(Point3::ZERO, Point3::new(2.0, 0.0, 0.0), Point3::new(0.0, 0.0, 3.0));
-    let scene = Scene {
+    let mut scene = Scene {
         visible: true,
+        insert_bodies: Some(true),
         paths: Vec::new(),
         kinds: Vec::new(),
         drawing: Mutex::default(),
@@ -100,6 +101,16 @@ fn the_same_station_and_tip_in_a_reversed_section_repose_the_turning_body() {
     });
     assert!(count > 3);
     assert_eq!(counts(|| scene.posed(frame)).1, [0, 0, 0]);
+    let profile = camcraft_app::stock_sim::LatheProfile::BoreEdge { radius: 0.8, length: 3.0, angle: 0.0 };
+    scene.noses.insert(97, edge_outline(profile).expect("rounded segment"));
+    scene.insert_bodies = Some(false);
+    assert!(scene.posed(frame).is_none(), "hide the bar even when its pose is cached");
+    let mut pts = Vec::new();
+    scene.nose(frame, |p, _| pts.push(p));
+    assert!(pts.iter().any(|p| close(p[0], 9.2 + 3.8) && close(p[2], 6.2)), "edge follows reversed X");
+    assert!(pts.iter().any(|p| close(p[0], 9.2 - 0.8) && close(p[2], 6.2)), "nose still visible");
+    scene.insert_bodies = Some(true);
+    assert_eq!(scene.posed(frame).expect("show holder")[0], back);
     frame.op = Some(2);
     assert!(scene.posed(frame).is_none(), "no body must never reuse the preceding insert");
 }

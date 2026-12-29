@@ -61,8 +61,12 @@ impl Setup {
         let stock = setup::stock_entity(world, active);
         let shape = stock.and_then(|e| model::stock_def_of(world, &e));
         let stock_text = match shape {
-            Some(camcraft_app::stock::StockShape::Cylinder { diameter, height }) => format!("Ø{diameter} × {height} mm"),
-            Some(camcraft_app::stock::StockShape::Box { dx, dy, dz }) => format!("{dx} × {dy} × {dz} mm"),
+            Some(camcraft_app::stock::StockShape::Cylinder { diameter, height }) => {
+                format!("Ø{diameter} × {height} mm")
+            }
+            Some(camcraft_app::stock::StockShape::Box { dx, dy, dz }) => {
+                format!("{dx} × {dy} × {dz} mm")
+            }
             _ if stock.is_some() => setup::stock_entity_name(world, active),
             _ => "No stock".into(),
         };
@@ -133,6 +137,9 @@ impl Setup {
         if self.parsed.as_ref() == Some(&self.inputs) {
             return;
         }
+        if self.parsed.as_ref().is_some_and(|last| last.dialect != self.inputs.dialect) {
+            self.opts.bore_edges.clear();
+        }
         self.parsed = Some(self.inputs.clone());
         #[cfg(test)]
         {
@@ -168,7 +175,9 @@ impl Setup {
         // only the selected library rows distinct, private names, so two
         // sources can both offer e.g. "Shop mill" without exchanging tools.
         for (&number, &choice) in &self.selected {
-            let Some(entry) = self.choices.get(choice) else { continue };
+            let Some(entry) = self.choices.get(choice) else {
+                continue;
+            };
             let mut name = entry.name.clone();
             if let Some(mut row) = entry.row.clone() {
                 name = format!("T{number} · {}", entry.label);
@@ -211,10 +220,20 @@ impl Setup {
         }
     }
 
+    pub fn edge_problem(&self) -> Option<String> {
+        self.opts.bore_edges.iter().find_map(|(&n, edge)| {
+            let Some(t) = self.mapped.get(n) else {
+                return Some(format!("Assign T{n} before setting its edge."));
+            };
+            edge.profile(&t.tool).err().map(|why| format!("T{n} · {why}"))
+        })
+    }
+
     pub fn ready(&self) -> bool {
         self.confirmed
             && self.has_stock
             && self.problem.is_none()
+            && self.edge_problem().is_none()
             && self.program.is_some()
             && !self.stations.is_empty()
             && self.mapped.unmapped.is_empty()
@@ -230,6 +249,7 @@ pub(crate) fn load_library(state: &mut State, text: &str) -> Result<(), String> 
     // A stale assignment to the replaced library must be confirmed again.
     setup.selected.retain(|n, i| {
         if old.contains(i) {
+            setup.opts.bore_edges.remove(n);
             setup.reassign.insert(*n);
             return false;
         }

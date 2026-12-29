@@ -1,0 +1,55 @@
+//! #2221. Provenance: a synthetic bar and Q3 cutter. The last rapid deliberately enters solid stock.
+//! Gate map: covers ui::nc::setup, ui::egui_app::nc_setup, app::nc_sim::bore_edge and camcraft_sim::play_head.
+use super::*;
+use camcraft_app::commands::LoadMachine;
+use camcraft_app::nc_sim::{NcFindingKind, playback};
+
+#[test]
+fn a_q3_edge_is_available_only_with_a_turning_reader_and_cuts_up_to_the_live_insert() {
+    let mut sh = ShellUi::blank();
+    let st = &mut sh.state;
+    let stock = StockShape::Cylinder { diameter: 24.0, height: 26.0 };
+    st.history.execute(&st.world, SetStock::new(&st.world, stock, Location::default()).expect("bar"));
+    let (_, bar) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "BR-1000").expect("R0.4 bar");
+    st.history.execute(&st.world, AddTool::new(&st.world, "ID", bar).expect("T1"));
+    st.history.execute(&st.world, SetWcsOrigin::new(&st.world, Location::default()).expect("G54"));
+    st.history.execute(&st.world, LoadMachine::builtin(&st.world, "Lathe").expect("lathe"));
+    let program =
+        b"G21 G18 G99\nT0101\nG97 S1000 M3\nG0 X9. Z28.\nG1 Z6. F0.1\nG0 Z28.\nG0 X12.8\nG1 Z6. F0.1\nG0 X18.\nM5\nM30\n";
+    let mut h = Harness::builder().with_size(Vec2::new(1440.0, 1000.0)).build_ui_state(frame, sh);
+    drop_program(&mut h, Input("bore.nc".into(), Ok(program.to_vec())));
+    let draft = h.state_mut().state.nc.setup.as_mut().expect("setup");
+    if !playback::controls().any(|(name, _)| name == "fanuc-lathe") {
+        assert!(draft.inputs.dialect.is_empty(), "a lathe without its reader must not suggest a mill");
+        assert!(draft.opts.bore_edges.is_empty());
+        assert!(!draft.ready());
+        return;
+    }
+    draft.inputs.dialect = "fanuc-lathe".into();
+    draft.inputs.initial_mm = Some([14.0, 0.0, 28.0]);
+    h.run_steps(4);
+    confirm(&mut h);
+    assert!(!disabled(&h), "{}", painted(&h));
+    h.get_by_role_and_label(Role::CheckBox, "T1 · Straight boring edge").click();
+    h.run_steps(3);
+    assert!(disabled(&h), "no cutting length may be assumed");
+    let draft = h.state_mut().state.nc.setup.as_mut().expect("setup");
+    let edge = draft.opts.bore_edges.get_mut(&1).expect("T1 edge");
+    edge.length_mm = 3.0;
+    edge.angle_deg = 15.0;
+    h.run_steps(3);
+    start(&mut h);
+    let play = h.state().state.nc.play.as_ref().expect("playback");
+    assert!(play.report.notes.iter().any(|s| s.contains("3 mm boring edge at 15°")));
+    assert!(play.report.findings.iter().any(|f| f.line == 9 && f.kind == NcFindingKind::RapidInStock));
+    let script = play.script.clone();
+    let k = script.segs.iter().position(|s| s.from.x == 6.4 && s.from.z == 28.0 && s.to.z == 6.0).expect("second cut");
+    let t = |f: f64| script.cum[k - 1] + f * (script.cum[k] - script.cum[k - 1]);
+    for (fraction, air) in [(0.25, false), (0.75, true), (0.25, false), (1.0, true)] {
+        scrub(&mut h, t(fraction));
+        let v = settled(&mut h.state_mut().state);
+        let at = |r, z| v.stock.distance(Point3::new(r, 0.0, z));
+        assert_eq!(at(5.0, 15.0) > 0.0, air, "gap at {fraction}");
+        assert!(at(5.0, 4.0) < 0.0 && at(8.0, 15.0) < 0.0, "floor and bore wall");
+    }
+}

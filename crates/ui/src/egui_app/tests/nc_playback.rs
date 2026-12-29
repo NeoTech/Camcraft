@@ -17,6 +17,7 @@ use super::{Cmd, CommandKind, Harness, ShellUi, State, Vec2, frame, menu_acts, p
 use crate::actions::{ensure_field_view, toggle_deviate};
 use crate::egui_app::{issues_card, shell};
 
+mod boring;
 mod cursor;
 mod job;
 mod shots;

@@ -100,6 +100,22 @@ fn lathe_parity(profile: LatheProfile, axis: LatheAxis, moves: &[Move]) {
 }
 
 #[test]
+fn a_boring_edge_is_finite_and_the_layer_respects_the_field() {
+    let edge = |length, angle| LatheProfile::BoreEdge { radius: 1.5, length, angle };
+    for (length, angle) in [(0.0, 15.0), (f64::NAN, 0.0), (25.4, 0.0), (2.0, -1.0), (2.0, 90.0), (2.0, f64::NAN)] {
+        assert!(edge(length, angle).validate().is_err());
+    }
+    let (hull, r) = edge(2.0, 30.0).swept_outline(6.0, 2.0, 6.0, 2.0).expect("at rest");
+    assert_eq!((hull.len(), r), (2, 1.5));
+    assert_eq!(hull[1], [6.0, 2.0]);
+    assert!((hull[0][0] - (6.0 - 3.0_f64.sqrt())).abs() < 1e-12);
+    assert!((hull[0][1] - 3.0).abs() < 1e-12);
+    for axis in [x_axis(), tilted_axis()] {
+        lathe_parity(edge(2.0, 15.0), axis, &turning(&axis, [0.0, 1.0, 0.0]));
+    }
+}
+
+#[test]
 fn every_lathe_twin_never_removes_more_than_the_f64_cut() {
     for profile in [NOSE, BLADE, THREAD] {
         lathe_parity(profile, x_axis(), &turning(&x_axis(), [0.0, 0.0, 1.0]));

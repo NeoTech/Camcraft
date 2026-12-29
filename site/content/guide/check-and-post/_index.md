@@ -31,8 +31,20 @@ The clock estimates motion and dwell time. A dwell after a move keeps
 the tool at that position and highlights the pause in the program.
 Check **Issues** for pauses with no preceding move and for program
 stops whose duration is unknown. On a lathe, enter X as a radius in
-millimetres even when the program specifies diameters. When the CPU
-updates turning stock, the cut appears as each move finishes.
+millimetres even when the program specifies diameters. The turning
+cut follows the tool as it moves.
+
+For a boring bar with orientation Q3, the default cutting shape is
+the round nose. If the passes are spaced farther apart than its
+diameter, this can leave rings in the simulation. When you know the
+edge dimensions, select **Straight boring edge** for that T number.
+Enter the straight tangent length in millimetres and the angle from
+the inward radial direction toward positive Z. The simulation rounds
+both ends with the tool's nose radius. Check that the shape fits your
+insert. The holder and shank never count as cutting edges. Changing
+the tool clears the entry. The edge requires nonnegative work X at
+the nose centre throughout the move. To see inside a bore, clear
+**Tool body** in the G-code window. The edge stays visible.
 
 [Posting](@/guide/check-and-post/posting.md) explains the post processors
 and the [verification checks](@/guide/check-and-post/posting.md#what-is-checked-before-anything-is-written)

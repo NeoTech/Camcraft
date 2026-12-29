@@ -1,6 +1,6 @@
 //! The turning tool's meridian footprint (#21, M13.1 owed): which
 //! convex profile a turning move sweeps in its (radius, station)
-//! half-plane - the nose disc, a grooving/parting blade's rectangle,
+//! half-plane - the nose disc, a declared boring edge, a grooving/parting blade's rectangle,
 //! a threading insert's truncated V, or a form gauge's crown - and
 //! the exact signed distance to its sweep along a chord.
 //!
@@ -56,6 +56,11 @@ pub enum LatheProfile {
     /// A turning insert or boring bar: the nose disc of `radius`
     /// centred on the move (the M5.2 E nose-centre convention).
     Nose { radius: f64 },
+    /// A Q3 boring insert. The straight tangent runs `length` mm from
+    /// the nose toward smaller radius, inclined `angle` degrees toward
+    /// positive spindle Z. Both ends have the nose radius. Neither the
+    /// bar nor its holder-clearance zone is a cutting surface.
+    BoreEdge { radius: f64, length: f64, angle: f64 },
     /// A grooving/parting blade: `width` along the axis centred on
     /// the move's tip, `height` outward, its corners rounded by
     /// `corner` (0 for a sharp blade).
@@ -108,6 +113,21 @@ impl LatheProfile {
             LatheProfile::Nose { radius } => {
                 positive("nose radius", radius)?;
                 Ok(Footprint { poly: vec![[0.0, 0.0]], round: radius })
+            }
+            LatheProfile::BoreEdge { radius, length, angle } => {
+                positive("nose radius", radius)?;
+                positive("boring edge length", length)?;
+                let limit = camcraft_tools::lathe_insert_zone::MAX_INSERT_REACH;
+                if length + radius > limit {
+                    return Err(StockError::Invalid(format!("lathe profile: boring edge and nose exceed {limit} mm reach")));
+                }
+                if !(0.0..90.0).contains(&angle) {
+                    return Err(StockError::Invalid(format!("lathe profile: boring edge angle {angle} must be at least 0 and below 90 degrees")));
+                }
+                // The two equal end discs and their common tangents are
+                // exactly the segment between centres dilated by R.
+                let (s, c) = angle.to_radians().sin_cos();
+                Ok(Footprint { poly: vec![[0.0, 0.0], [-length * c, length * s]], round: radius })
             }
             LatheProfile::Blade { width, corner, height } => {
                 positive("blade width", width)?;

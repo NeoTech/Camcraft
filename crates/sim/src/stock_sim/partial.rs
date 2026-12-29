@@ -26,6 +26,7 @@ use crate::sim::{leg_frac, point_along, Script};
 use super::backend::Stock;
 use super::cut::SimOp;
 use super::kernel::StockError;
+use super::LathePlan;
 
 /// Below this the tool has not visibly left the move's start: no
 /// partial move (a sub-arc this short would have coincident ends).
@@ -89,6 +90,12 @@ impl Stock {
             let moves = [sub];
             shown.simulate_display(&[SimOp { moves: &moves, ..*op }])
         })
+    }
+
+    /// Cut only the travelled prefix on a copy. These are the same
+    /// centre moves, spindle and profile as the completed turning pass.
+    pub fn with_partial_lathe(&self, plan: &LathePlan, m: &Move, f: f64) -> Result<Option<PartialCut>, StockError> {
+        self.partial_cut_with(m, f, |shown, sub| shown.simulate_lathe_profile(&[sub], &plan.profile, &plan.axis))
     }
 
     /// This stock plus the travelled part of an undercut move `m`

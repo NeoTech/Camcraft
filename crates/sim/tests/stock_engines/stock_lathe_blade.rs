@@ -68,6 +68,14 @@ fn sd_polygon(p: &[(f64, f64)], x: f64, y: f64) -> f64 {
 fn sd_profile(p: &LatheProfile, u: f64, v: f64) -> f64 {
     match *p {
         LatheProfile::Nose { radius } => u.hypot(v) - radius,
+        LatheProfile::BoreEdge { radius, length, angle } => {
+            // Resolve the query along and across the tangent. Only
+            // beyond an end does distance along the edge contribute.
+            let (s, c) = angle.to_radians().sin_cos();
+            let along = v * s - u * c;
+            let across = v * c + u * s;
+            (along - along.clamp(0.0, length)).hypot(across) - radius
+        }
         LatheProfile::Blade { width, corner, height } => {
             // The rounded box: centre (H/2, 0), half extents (H/2, w/2).
             let (bx, by) = (0.5 * height - corner, 0.5 * width - corner);
@@ -169,6 +177,15 @@ fn agree(p: LatheProfile, moves: &[Move], zs: (f64, f64), reach: f64, slack: f64
 /// every nose disc of radius `nose` on the same moves.
 fn beyond_nose(p: LatheProfile, moves: &[Move], reach: f64, nose: f64, rho: f64, z: f64) -> bool {
     stamped(&p, moves, reach, rho, z) < 0.0 && stamped(&LatheProfile::Nose { radius: nose }, moves, nose, rho, z) > 0.0
+}
+
+#[test]
+fn a_boring_edge_matches_fine_stamps_through_the_shoulder() {
+    let p = LatheProfile::BoreEdge { radius: 0.4, length: 3.0, angle: 15.0 };
+    let m = [feed(Point3::new(7.0, 0.0, 26.0), Point3::new(7.0, 0.0, 6.0))];
+    let (checked, air) = agree(p, &m, (4.0, 11.0), 3.4, 0.0);
+    assert!(checked > 5_000 && air > 1_000);
+    assert!(beyond_nose(p, &m, 3.4, 0.4, 5.0, 8.0));
 }
 
 #[test]

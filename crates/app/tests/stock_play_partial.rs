@@ -23,6 +23,9 @@ use camcraft_app::stock_sim::{Preview, PreviewCamera, Stock, DEV_TOL};
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
+#[path = "stock_play_partial/boring.rs"]
+mod boring;
+
 /// A 12x12 box: the smallest the Face program still makes several rows
 /// of moves on, so a debug cut takes a second or two.
 const HALF: f64 = 6.0;

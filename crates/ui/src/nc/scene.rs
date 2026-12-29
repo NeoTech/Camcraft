@@ -59,6 +59,8 @@ impl Mount {
 /// scene. Replacing a run retires the complete cache even on the same tab.
 pub(crate) struct Scene {
     pub visible: bool,
+    /// Offered only when an insert outline remains after hiding a body.
+    pub insert_bodies: Option<bool>,
     paths: Vec<Toolpath>,
     kinds: Vec<MoveKind>,
     drawing: Mutex<Option<Drawing>>,
@@ -100,11 +102,32 @@ impl Scene {
             for tool in &run.tools.tools {
                 let radius = tool.tool.nose_radius;
                 if matches!(tool.tool.kind, ToolKind::Turning | ToolKind::Bore) && radius > 0.0 {
-                    noses.insert(tool.number, nose_circle(radius));
+                    let outline = match setup.opts.bore_edges.get(&tool.number) {
+                        Some(edge) => match edge.profile(&tool.tool).and_then(edge_outline) {
+                            Ok(lines) => lines,
+                            Err(why) => {
+                                diag_warn!("NC display: T{} edge unavailable: {why}", tool.number);
+                                continue;
+                            }
+                        },
+                        None => nose_circle(radius),
+                    };
+                    noses.insert(tool.number, outline);
                 }
             }
         }
-        Self { visible: true, paths, kinds, tools, operations, noses, drawing: Mutex::default(), last: Mutex::default() }
+        let insert_bodies = noses.keys().any(|n| matches!(tools.get(n), Some(Mesh::Lathe(_)))).then_some(true);
+        Self {
+            visible: true,
+            insert_bodies,
+            paths,
+            kinds,
+            tools,
+            operations,
+            noses,
+            drawing: Mutex::default(),
+            last: Mutex::default(),
+        }
     }
 
     /// Height used by Show Machine, including a temporary library tool.
@@ -163,14 +186,19 @@ impl Scene {
         out.capped()
     }
 
-    /// Show the cutting circle even for a catalog insert with no holder
-    /// model. Both this circle and a fitted body use the CL nose centre.
+    /// Show the active edge even without a holder model. The outline
+    /// and a fitted body share the nose centre and signed work axes.
     pub(crate) fn nose(&self, frame: Frame, mut draw: impl FnMut([f64; 3], [f64; 3])) {
-        let Some(m) = frame.op.and_then(|i| self.operations.get(i)) else { return };
-        let Some(chords) = self.noses.get(&m.station) else { return };
+        let Some(m) = frame.op.and_then(|i| self.operations.get(i)) else {
+            return;
+        };
+        let Some(chords) = self.noses.get(&m.station) else {
+            return;
+        };
         let [x, y, z] = m.centre([frame.pos.x, frame.pos.y, frame.pos.z]);
+        let world = |p: &Point3| [x + m.sign[0] * p.x, y, z + m.sign[2] * p.z];
         for (a, b) in chords {
-            draw([x + a.x, y, z + a.z], [x + b.x, y, z + b.z]);
+            draw(world(a), world(b));
         }
     }
 
@@ -180,6 +208,9 @@ impl Scene {
         let key = Pose { op: frame.op?, tip: [frame.pos.x, frame.pos.y, frame.pos.z], axis: frame.axis };
         let mount = self.operations.get(key.op)?;
         let body = self.tools.get(&mount.station)?;
+        if self.insert_bodies == Some(false) && matches!(body, Mesh::Lathe(_)) && self.noses.contains_key(&mount.station) {
+            return None;
+        }
         let mut last = self.last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some((old, triangles)) = last.as_ref()
             && *old == key
@@ -198,6 +229,29 @@ impl Scene {
         *last = Some((key, triangles.clone()));
         Some(triangles)
     }
+}
+
+fn edge_outline(profile: camcraft_app::stock_sim::LatheProfile) -> Result<Vec<(Point3, Point3)>, String> {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    // At rest the field's convex hull is the segment joining the end
+    // centres. Draw its two outward semicircles and common tangents.
+    let (hull, radius) = profile.swept_outline(0.0, 0.0, 0.0, 0.0).map_err(|e| e.to_string())?;
+    let [a, b] = hull.as_slice() else {
+        return Err("expected two boring edge centres".into());
+    };
+    let direction = (b[1] - a[1]).atan2(b[0] - a[0]);
+    let mut lines = Vec::new();
+    for (centre, other, start) in [(a, b, direction + FRAC_PI_2), (b, a, direction - FRAC_PI_2)] {
+        let at = |p: &[f64; 2], t: f64| Point3::new(p[0] + radius * t.cos(), 0.0, p[1] + radius * t.sin());
+        let mut last = at(centre, start);
+        lines.push((at(other, start), last));
+        for i in 1..=24 {
+            let next = at(centre, start + PI * f64::from(i) / 24.0);
+            lines.push((last, next));
+            last = next;
+        }
+    }
+    Ok(lines)
 }
 
 fn nose_circle(radius: f64) -> Vec<(Point3, Point3)> {
