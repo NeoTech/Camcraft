@@ -66,10 +66,15 @@ alone does not establish that a compatible post exists.
 A post is a `.cps` script, so you can load your own with **Load post (.cps)**.
 
 **SYIL X7 with LNC M6800 (drafted).** This file is for offline evaluation.
-No machine test has been reported. The post accepts linear moves and planar
-XY arcs, with the tool centre path calculated in CAM. It refuses rotary
-motion, canned cycles, tapping, probing, controller compensation and mist.
-SYIL assigns M07 to air blast on this control. Select Off or Flood (M08).
+No machine test has been reported. Use **Load post (.cps)** to select
+`lnc-m6800.cps` for the document or a setup. Loading the script lets you
+set the post options. When you post a job, the script checks the machine
+file and your confirmations.
+
+The post accepts linear moves and planar XY arcs, with the tool centre path
+calculated in CAM. It refuses rotary motion, canned cycles, tapping, probing,
+controller compensation and mist. SYIL assigns M07 to air blast on this
+control. Select Off or Flood (M08).
 
 The machine file must identify the mill as `SYIL X7` and the controller as
 `LNC M6800` in `controller.identity.model`. Record the actual `nc_software`,
@@ -82,16 +87,25 @@ Before setting **Verified M6800 NC software** to the exact identifier,
 check the installed software and the machine builder's instructions. Set
 **Verified control units** to the active unit on the control. It must match
 the document. The machine file's length unit only describes stored lengths.
-The post issues no unit switch. Check that the control accepts three decimal places in mm or
-four in inches. Configure the actual tool table limit in the machine file.
+The post issues no unit switch. Check that the control accepts three decimal
+places in mm or four in inches. For G53, the machine's `safe_retract` Z
+must be exact at that precision after conversion. For example, −25.4 mm
+converts to −1.0000 in. The post refuses −2.5 mm and −10 mm for inch output
+because both require rounding. Never substitute an unverified position.
+
+Configure the actual tool table limit in the machine file.
 Verify T with M06, the H number matching the tool, and clearance at the
 changer position and across the full XY traverse. The post stops the spindle
 and coolant, retracts Z with absolute G53, then restores G43 with the new
-section's clearance Z before moving across. Give each section an initial
-rapid above stock. Later XY rapids require clearance and a separate Z move.
-End every section above the stock before the spindle stops. A lateral
-hop at a lower retract plane is refused. Spindle speeds round to whole
+section's clearance Z before moving across. Spindle speeds round to whole
 rpm. Both the requested and rounded speeds must fit the spindle limits.
+
+Give each section an initial rapid above stock. Later XY rapids require
+clearance and a separate Z move. End every section above the stock before
+the spindle stops. If the post reports **XY rapid below clearance**, open
+**Heights** in the operation. Set **Retract Z** to **Clearance Z**, or
+turn off **Hop below clearance** where available. Regenerate and verify
+the path. This also applies to Parallel and Waterline in 3D Finish.
 
 For a machine with a part-turning A table about +X, XYZ work requires
 **A verified and locked at zero**. The machine file must state finite A
@@ -108,8 +122,13 @@ tool-change position. Neither method verifies fixture clearance.
 For arcs, record the verified limit from controller parameter 50048 in
 `controller.arc_tolerance` in the machine file's length unit. The post
 checks the radii after rounding. Without a stated limit, only exactly equal
-written radii pass. The post refuses helical arcs and jobs with header
-notes that it cannot preserve, including reduced accuracy warnings.
+written radii pass. The post refuses helical arcs. If an operation uses a
+helical entry, set **Entry** to **Ramp** or **Plunge** if the tool and
+stock allow it. Regenerate and verify the path. Trochoidal slot has no
+**Entry** setting, so its helical entry remains unsupported.
+
+The post refuses program numbers, header comments and notes it cannot
+preserve, including reduced accuracy warnings.
 
 The references are the Advantech-LNC *Milling Machine Series Programming
 Manual* (4408230009, PDF pages 11, 22, 24, 42–44, 54 and 173) and the SYIL *X and T

@@ -43,6 +43,8 @@ ENDSECTION
 mod installation;
 pub(super) use installation::{machine, options};
 
+mod guards;
+
 fn post(input: &str) -> String {
     let out = engine::run_with(SCRIPT, &machine(), input, &options()).unwrap();
     assert!(out.warnings.is_empty());
@@ -101,14 +103,19 @@ fn each_machine_retract_requires_a_fresh_length_offset_even_for_the_same_tool() 
     assert_eq!(one_tool.matches("M06").count(), 1);
 }
 
-#[test]
-fn app_machine_file_and_mirror_produce_the_same_program() {
+fn machine_file() -> Value {
     let mut file: Value =
         serde_json::from_str(include_str!("../../../../assets/machines/vmc.mch")).unwrap();
     file["general"]["model"] = json!("SYIL X7");
     file["controller"]["identity"] = machine()["controller"]["identity"].clone();
     file["tooling"] = machine()["tooling"].clone();
     file["kinematics"]["default"]["parts"][0]["parts"][1]["safe_retract"] = json!(-2.5);
+    file
+}
+
+#[test]
+fn app_machine_file_and_mirror_produce_the_same_program() {
+    let mut file = machine_file();
     let out = engine::run_with(SCRIPT, &file, PATH, &options()).unwrap();
     assert_eq!(out.program.replace("\r\n", "\n"), post(PATH));
     refused(

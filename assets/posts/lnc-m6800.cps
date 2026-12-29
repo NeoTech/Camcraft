@@ -34,7 +34,7 @@ declaredOptions = {
   }
 };
 
-var stopped = false, active = false, posted = false, seated = false;
+var opened = false, stopped = false, active = false, posted = false, seated = false;
 var op = "", offset = "", coolant = "flood", reverse = false;
 var ox = 0, oy = 0, oz = 0, clear = null, stock = null;
 var tool = 0, change = false, rpm = 0, feedLimit = 0;
@@ -59,6 +59,16 @@ function number(v) {
 // Keep state and engine limits in mm. Compare positions as written.
 function rounded(v) { return Number(number(v)) * unit; }
 function onOpen() {
+  // The script picker calls onOpen and onClose with no machine or records.
+  // A missing cut box alone could also mean a rapid-only or partial stream.
+  if (!machine.model && !machine.kind && !machine.controllerIdentity &&
+      !program.numbered && !program.comment && programBounds === null &&
+      !programTools.length && !programOffsets.length) return;
+  openProgram();
+}
+function openProgram() {
+  if (opened || stopped) return !stopped;
+  opened = true;
   var id = machine.controllerIdentity;
   if (machine.model !== "SYIL X7" || !id || id.model !== "LNC M6800")
     return refuse("requires SYIL X7 and controller.identity.model LNC M6800");
@@ -94,9 +104,11 @@ function onOpen() {
   if (program.numbered || program.comment)
     return refuse("numbered programs and header comments are unverified");
   block("G17 G40 G80 G90 G94");
+  return true;
 }
 
 function onParameter(name, value) {
+  if (!openProgram()) return;
   if (active) return refuse("parameter change within a section: " + name);
   if (name === "OperationName") op = String(value);
   if (name === "SectionMode" && value !== "3-axis") return refuse("indexed and simultaneous operations are unsupported");
@@ -118,6 +130,7 @@ function onParameter(name, value) {
     refuse("unsupported " + name);
 }
 function onToolChange(n) {
+  if (!openProgram()) return;
   if (active) return refuse("tool change within a section");
   tool = n;
   change = true;
@@ -132,6 +145,7 @@ function onPartLoading() { refuse("part loading is unsupported"); }
 function onPartUnloading() { refuse("part unloading is unsupported"); }
 function onPartTransfer() { refuse("part transfer is unsupported"); }
 function onThreadCycle() { refuse("thread cycles are unsupported"); }
+function onThreadCycleEnd() { onThreadCycle(); }
 
 function floodAvailable() {
   var count = 0;
@@ -159,7 +173,7 @@ function retract() {
   seated = false;
 }
 function onSection() {
-  if (stopped) return;
+  if (!openProgram()) return;
   if (active) return refuse("nested sections");
   if (!positive(tool) || tool % 1 || tool > 400 || tool > machine.toolNumberMax)
     return refuse("T and H must fit both the tool table and H1..400");
@@ -185,6 +199,7 @@ function onSection() {
   change = false;
 }
 function onSectionEnd() {
+  if (!openProgram()) return;
   if (!active || !seated) return refuse("section has no positioned tool");
   if (z <= rounded(stock - oz)) return refuse("exit above stock before stopping the spindle");
   retract();
@@ -198,13 +213,14 @@ function onSectionEnd() {
   rpm = 0;
 }
 function onClose() {
+  if (!opened) return;
   if (active) onSectionEnd();
   if (!posted || change) return refuse("incomplete program");
   block("M30");
 }
 
 function motion(p) {
-  if (stopped) return false;
+  if (!openProgram()) return false;
   if ((p.A != null || p.B != null || p.C != null) &&
       (!machine.rotaries.length || p.A !== 0 || (p.B != null && p.B !== 0) || (p.C != null && p.C !== 0)))
     return refuse("rotary motion is unsupported");
@@ -221,7 +237,8 @@ function onRapid() {
   // Position the first point from clearance. Never replace a later
   // verified diagonal in XYZ with a different, unverified path.
   if (seated && lateral && nz !== z) return refuse("split mixed XY/Z rapid in the toolpath");
-  if (lateral && z < rounded(clear - oz)) return refuse("XY rapid below clearance");
+  if (lateral && z < rounded(clear - oz))
+    return refuse("XY rapid below clearance. Set Retract Z to Clearance Z and regenerate.");
   if (lateral) block("G00 X" + number(nx) + " Y" + number(ny));
   if (nz !== z) block("G00 Z" + number(nz));
   x = nx; y = ny; z = nz;
@@ -262,8 +279,10 @@ function arc(g, nx, ny, cx, cy, feed) {
 function onCircular() {
   var p = properties;
   if (!cutting(p)) return;
-  if (p.CircularPlane !== "XY" || p.Z !== p.StartZ || !p.IJKIncrement)
+  if (p.CircularPlane !== "XY" || !p.IJKIncrement)
     return refuse("only planar XY arcs are verified");
+  if (p.Z !== p.StartZ)
+    return refuse("only planar XY arcs are verified. Helices are unsupported. If the operation offers Entry, set Entry to Ramp or Plunge and regenerate.");
   var fate = arcFate(arcWord, arcIncOf(number));
   if (fate === "linear") return onLinear();
   if (fate === "none") return;
