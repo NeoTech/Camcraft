@@ -205,7 +205,8 @@ fn a_sloped_face_touches_at_its_high_end_and_a_slot_at_its_floor() {
 }
 
 /// Beside the stock: a warning with the distance, a note beside a vise that has the
-/// stock, and no word on a clamp that holds a fixture down.
+/// stock, and no word on a clamp that holds a fixture down while something else holds the
+/// stock. When nothing does, the warning names that fixture.
 #[test]
 fn a_clamp_beside_the_stock_is_named_unless_it_holds_a_fixture() {
     let mut j = own(true);
@@ -216,10 +217,19 @@ fn a_clamp_beside_the_stock_is_named_unless_it_holds_a_fixture() {
     let found = seat_check::findings(&j.0);
     assert!(found.len() == 1 && found[0].level == Level::Note && found[0].what.contains("no stock is under its strap"), "{found:?}");
 
-    let mut j = own(true);
-    clamp(&mut j, &strap(20.0), turned(82.0, 0.0, 0.0));
-    j.1.execute(&j.0, InsertAccessory::new(&j.0, &block(20.0), None, AccessoryPlacement::At(at(85.0, 0.0, 0.0))).expect("block"));
-    assert!(!seat_check::findings(&j.0).iter().any(|f| f.kind == LOOSE), "{:?}", seat_check::findings(&j.0));
+    for holder in ["none", "vise", "riser"] {
+        let mut j = own(true);
+        match holder {
+            "vise" => hold(&mut j, false),
+            "riser" => import(&mut j, "Riser", Point3::new(-20.0, -20.0, -20.0), Point3::new(20.0, 20.0, 0.0)),
+            _ => {}
+        }
+        let name = clamp(&mut j, &strap(20.0), turned(82.0, 0.0, 0.0));
+        let under = clamp(&mut j, &block(20.0), at(85.0, 0.0, 0.0));
+        let found: Vec<_> = seat_check::findings(&j.0).into_iter().filter(|f| f.kind == LOOSE).collect();
+        let named = |f: &seat_check::Finding| f.fixture == name && f.level == Level::Unchecked && f.what.contains(&format!("presses on '{under}'. Check what holds the stock"));
+        assert!(if holder == "none" { found.len() == 1 && named(&found[0]) } else { found.is_empty() }, "{holder}: {found:?}");
+    }
 }
 
 #[test]

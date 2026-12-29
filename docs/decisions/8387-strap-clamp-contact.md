@@ -20,7 +20,12 @@ This entry is for point 4 of the issue only.
    its line.
 4. A clamp with no stock under its strap is a warning with the distance. It is
    a note when a vise, a chuck or a mod vise has the stock. It is quiet when it
-   presses on a fixture: it holds that fixture.
+   presses on a fixture and something else holds the stock: it can be there for
+   that fixture. "Something else" is the same as in point 2. When nothing else
+   holds the stock, the warning stays and names that fixture: a step block can
+   be the support of the strap only. It stays a warning and not a hold. The
+   document does not know what a clamp beside the stock is for, and a setup with
+   no fixture at all is not held either.
 5. A tilted clamp, and a stock that is read to a grid cell only and leaves the
    answer open, are warnings. Air under the strap at the edge of such a stock
    is not open: with air or with no stock there, the strap does not press. A

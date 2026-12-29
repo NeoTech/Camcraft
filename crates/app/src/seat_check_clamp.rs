@@ -12,8 +12,10 @@
 //!   hold the stock.
 //! - **Stock in the strap holds the post**, with the depth. Material over the strap is no
 //!   contact: a toe can stand in a slot.
-//! - **A clamp beside the stock** can be there for a fixture. Pressed on one it is quiet,
-//!   else it is a warning; a note where a vise, a chuck or a mod vise has the stock.
+//! - **A clamp beside the stock** can be there for a fixture. Pressed on one it is quiet
+//!   when something else holds the stock. When nothing does, that fixture can be a support
+//!   of the strap only: a warning that names it. Pressed on none it is a warning, or a note
+//!   where a vise, a chuck or a mod vise has the stock.
 //! - **Only a clamp that presses can have the stock** ([`press`]): one with air under its
 //!   strap, or beside the stock, excuses no lost vise and no lost chuck.
 //! - **A touch is quiet**, within [`TOL`]. What a stock that is read to a grid cell
@@ -296,7 +298,8 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
             }
             Contact::Air(gap) => out.push(air(s, t, &strap, gap, held)),
             Contact::Beside => {
-                if pressed(s, t, &strap).is_some() {
+                let on = pressed(s, t, &strap);
+                if held && on.is_some() {
                     continue;
                 }
                 let what = "it does not press on the stock: no stock is under its strap";
@@ -306,7 +309,8 @@ pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
                 }
                 let far = beside::beside(s, t);
                 let far = if far > TOL { format!(", and the stock is {far:.3} mm beside it") } else { String::new() };
-                out.push(loose(s, t, format!("{what}{far}. Check what holds the stock")));
+                let on = on.map_or_else(String::new, |o| format!(". It presses on '{}'", o.name));
+                out.push(loose(s, t, format!("{what}{far}{on}. Check what holds the stock")));
             }
         }
     }

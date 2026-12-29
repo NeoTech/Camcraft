@@ -113,25 +113,38 @@ fn steps_under(j: &mut Job, steps: u32, x: f64) -> String {
     clamp(j, &Accessory::StepBlock { steps, rise: 15.5, run: 15.0, width: 20.0 }, turned(x, 0.0, -90.0 * x.signum()))
 }
 
+/// A stock of 200 x 53.72 x 31 with a clamp at each end, 10 mm on it, and step blocks under
+/// the first `blocks` straps. Then the stock gets `long` and `height`. The contour is clear
+/// of the clamps. Also the names of the clamps and of the step blocks.
+fn ends(blocks: usize, long: f64, height: f64) -> (Job, [String; 2], Vec<String>) {
+    let mut j = own(true);
+    let size = |dx: f64, dz: f64| StockShape::Box { dx, dy: 53.72, dz };
+    stock(&mut j, size(200.0, 31.0), 0.0);
+    let names = [(90.0, 0.0), (-90.0, 180.0)].map(|(x, deg)| clamp(&mut j, &strap(31.0), turned(x, 0.0, deg)));
+    let under = [128.0, -128.0].iter().take(blocks).map(|x| steps_under(&mut j, 2, *x)).collect();
+    stock(&mut j, size(long, height), 0.0);
+    outline(&mut j, height);
+    (j, names, under)
+}
+
+/// A contour round a part in the middle, from the top of the stock. The clearance is over
+/// the clamps.
+fn outline(j: &mut Job, height: f64) {
+    let mut cut = contour(height, 13.0);
+    if let OpParams::Contour { clearance_z, .. } = &mut cut {
+        *clearance_z = Height::fixed(90.0);
+    }
+    j.1.execute(&j.0, ImportModel::from_mesh("tall", cube(Point3::new(-28.0, -20.0, 4.0), Point3::new(28.0, 20.0, height))));
+    op(&j.0, &mut j.1, "Outline", SrcRef::Entity("tall".into()), cut);
+}
+
 /// The stock gets 2 mm lower. A step block under a strap keeps the strap up, and nothing
 /// holds the stock then.
 #[test]
 fn clamps_on_step_blocks_over_a_lower_stock_hold_the_post() {
     for blocks in [0, 2, 1] {
         for (height, held) in [(31.0, false), (29.0, true)] {
-            let mut j = own(true);
-            let long = |dz: f64| StockShape::Box { dx: 200.0, dy: 53.72, dz };
-            stock(&mut j, long(31.0), 0.0);
-            let names = [(90.0, 0.0), (-90.0, 180.0)].map(|(x, deg)| clamp(&mut j, &strap(31.0), turned(x, 0.0, deg)));
-            let under: Vec<_> = [128.0, -128.0].iter().take(blocks).map(|x| steps_under(&mut j, 2, *x)).collect();
-            stock(&mut j, long(height), 0.0);
-            // Clear of the clamps, from the top of the stock. The clearance is over them.
-            let mut cut = contour(height, 13.0);
-            if let OpParams::Contour { clearance_z, .. } = &mut cut {
-                *clearance_z = Height::fixed(90.0);
-            }
-            j.1.execute(&j.0, ImportModel::from_mesh("tall", cube(Point3::new(-28.0, -20.0, 4.0), Point3::new(28.0, 20.0, height))));
-            op(&j.0, &mut j.1, "Outline", SrcRef::Entity("tall".into()), cut);
+            let (j, names, under) = ends(blocks, 200.0, height);
             let found = seat_check::findings(&j.0);
             let posts = posting::post_setup_unwritten(&j.0);
             if !held {
@@ -152,6 +165,58 @@ fn clamps_on_step_blocks_over_a_lower_stock_hold_the_post() {
             }
         }
     }
+}
+
+/// Each clamp of `names` has one warning and no other finding is there. The first ones
+/// name the block of `under` that they press on.
+fn warned(world: &World, names: &[String], under: &[String], what: &str) {
+    let found = seat_check::findings(world);
+    assert_eq!(found.len(), names.len(), "{what}: {found:?}");
+    for (i, name) in names.iter().enumerate() {
+        let f = found.iter().find(|f| f.fixture == *name).unwrap_or_else(|| panic!("{what}: {name} is not named: {found:?}"));
+        assert!(f.level == Level::Unchecked && f.what.contains("no stock is under its strap") && f.what.contains("Check what holds the stock"), "{what}: {f:?}");
+        let on = under.get(i).map(|b| format!("It presses on '{b}'"));
+        assert!(on.map_or(!f.what.contains("presses on '"), |on| f.what.contains(&on)), "{what}: {f:?}");
+    }
+}
+
+/// The stock gets shorter, and each strap is 5 mm beside it. A step block under a strap
+/// does not make the clamp silent when nothing holds the stock.
+#[test]
+fn clamps_on_step_blocks_beside_a_shorter_stock_are_named() {
+    for height in [31.0, 29.0] {
+        for blocks in [0, 1, 2] {
+            let (j, names, under) = ends(blocks, 170.0, height);
+            warned(&j.0, &names, &under, &format!("{blocks} {height}"));
+            assert!(posting::post_setup_unwritten(&j.0).is_ok(), "{blocks} {height}");
+        }
+        // An imported fixture at the stock can hold it: the clamps can be there for the blocks.
+        let (mut j, ..) = ends(2, 170.0, height);
+        import(&mut j, "Riser", Point3::new(-20.0, -20.0, -20.0), Point3::new(20.0, 20.0, 0.0));
+        let found = seat_check::findings(&j.0);
+        assert!(found.is_empty(), "riser {height}: {found:?}");
+    }
+    // Setup1 milled the sides away, and the straps are 2 mm beside the part that is left.
+    for blocks in [0, 2] {
+        let (world, mut h) = milled(0.0, None);
+        let names = [(47.0, 0.0), (-47.0, 180.0)].map(|(x, deg)| put(&world, &mut h, &strap(18.0), turned(x, 0.0, deg)));
+        let step = Accessory::StepBlock { steps: 2, rise: 9.0, run: 15.0, width: 20.0 };
+        let under: Vec<_> = [85.0_f64, -85.0].iter().take(blocks).map(|x| put(&world, &mut h, &step, turned(*x, 0.0, -90.0 * x.signum()))).collect();
+        warned(&world, &names, &under, &format!("taken over, {blocks}"));
+    }
+    // A setup with no fixture at all has no finding and posts (decision point 4).
+    let mut j = own(true);
+    outline(&mut j, 29.0);
+    assert!(seat_check::findings(&j.0).is_empty() && posting::post_setup_unwritten(&j.0).is_ok());
+}
+
+/// A clamp whose touch is not known does not make the hold of a loose one a warning.
+#[test]
+fn an_open_touch_does_not_excuse_a_loose_clamp() {
+    let (world, mut h, top) = grid();
+    let edge = put(&world, &mut h, &strap(29.0), at(125.0 - 0.1, 0.0, top - 29.0));
+    let loose = put(&world, &mut h, &strap(29.0), Location { rot: quat_from_axis_angle(2, std::f64::consts::PI), ..at(-115.0, 0.0, top - 29.0 + 5.0) });
+    assert_eq!((level(&world, &edge), level(&world, &loose)), (vec![Level::Unchecked], vec![Level::Hold]), "{:?}", seat_check::findings(&world));
 }
 
 #[test]
