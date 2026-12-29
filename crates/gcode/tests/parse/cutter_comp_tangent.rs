@@ -242,3 +242,67 @@ fn at_radius_zero_a_short_engage_and_cancel_and_a_small_inside_arc_are_accepted(
         line(5, (-1.0, 0.0), (-1.0, -5.0)),
     ]);
 }
+
+/// #9911: four-decimal inch rounding on a small tangent lead arc (r = 0.012 in ~ 0.305 mm)
+/// shifts the arc centre by 0.0001 in (~0.0025 mm), turning the tangent join by ~0.0083 rad.
+/// Under a small wear radius (0.02 mm), G42 sees an inside join that previously failed with
+/// a gouge error and G41 previously inserted a spurious corner arc; both stay smooth, while
+/// a real 5-degree corner still produces its corner handling.
+#[test]
+fn small_inch_arc_join_rounded_to_four_decimals_stays_smooth_under_wear() {
+    let make_nc = |comp: &str| {
+        format!(
+            "G20 G90 G17\nG0 X-0.0120 Y0.0300 Z0.1000\nG1 Z-0.0500 F10.\n\
+             G1 {comp} D1 X-0.0120 Y0.0120 F20.\nG3 X0.0000 Y0.0000 I0.0119 J0.0000\n\
+             G1 X0.5000 Y0.0000\nG1 G40 X0.5000 Y-0.0200\nG0 Z0.1000\nM30"
+        )
+    };
+    // G42: inside join — would fail with "do not meet on the inside corner (gouge)" at fixed 1e-3 rad.
+    let p_right = parse_r(&make_nc("G42"), 0.02);
+    let right_moves: Vec<_> = p_right.sections[0]
+        .toolpath
+        .moves
+        .iter()
+        .zip(&p_right.sections[0].move_lines)
+        .filter(|(_, l)| (4..=7).contains(*l))
+        .collect();
+    assert_eq!(right_moves.len(), 4, "no extra corner move under G42: {right_moves:?}");
+    // G41: outside join — must not insert a spurious corner roll arc at the smooth join.
+    let p_left = parse_r(&make_nc("G41"), 0.02);
+    let left_moves: Vec<_> = p_left.sections[0]
+        .toolpath
+        .moves
+        .iter()
+        .zip(&p_left.sections[0].move_lines)
+        .filter(|(_, l)| (4..=7).contains(*l))
+        .collect();
+    assert_eq!(left_moves.len(), 4, "no spurious corner arc under G41: {left_moves:?}");
+    // A real 5-degree corner (~0.087 rad > TANGENT_MAX 0.02 rad) on the same small arc still rolls under G41.
+    let real_corner = "G20 G90 G17\nG0 X-0.0120 Y0.0300 Z0.1000\nG1 Z-0.0500 F10.\n\
+        G1 G41 D1 X-0.0120 Y0.0120 F20.\nG3 X0.0000 Y0.0000 I0.0120 J0.0000\n\
+        G1 X0.5000 Y-0.0437\nG1 G40 X0.5000 Y-0.0637\nG0 Z0.1000\nM30";
+    let p_corner = parse_r(real_corner, 0.02);
+    let corner_moves: Vec<_> = p_corner.sections[0]
+        .toolpath
+        .moves
+        .iter()
+        .zip(&p_corner.sections[0].move_lines)
+        .filter(|(_, l)| (4..=7).contains(*l))
+        .collect();
+    assert_eq!(corner_moves.len(), 5, "real 5-deg corner still inserts outside corner arc: {corner_moves:?}");
+    // Negative control: under large Control radius (r = 10 mm) on a small outside arc (R = 0.25 mm),
+    // a 0.015 rad (~0.86 deg) turn creates a 0.15 mm offset gap (>> WORD_EPS) and must still roll
+    // the outside corner rather than taking the curvature-widened smooth shortcut.
+    let ctrl_small_arc = "G21 G90 G17\nG0 X-0.246250 Y-15.0 Z5.\nG1 Z-1. F100.\n\
+        G1 G41 D1 X-0.246250 Y-0.249972 F200.\nG2 X0.0 Y0.0 I0.250000 J0.0\n\
+        G1 X20.0 Y0.0\nG1 G40 X20.0 Y-15.0\nG0 Z5.\nM30";
+    let p_ctrl = parse_r(ctrl_small_arc, 10.0);
+    let ctrl_moves: Vec<_> = p_ctrl.sections[0]
+        .toolpath
+        .moves
+        .iter()
+        .zip(&p_ctrl.sections[0].move_lines)
+        .filter(|(_, l)| (4..=7).contains(*l))
+        .collect();
+    assert_eq!(ctrl_moves.len(), 5, "Control r=10 mm on small arc must still roll 0.015 rad corner: {ctrl_moves:?}");
+}

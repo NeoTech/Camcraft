@@ -104,6 +104,12 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
     Ok(())
 }
 
+/// The shortest extension before or after an Arc lead: the cutter radius
+/// the control builds over it, or under wear the wear register's ramp.
+fn arc_ext_min(p: &ContourParams) -> f64 {
+    if wear(p) { super::contour_comp_wear::wear_lead_min(p) } else { p.tool_diameter * 0.5 }
+}
+
 fn check_end(p: &ContourParams, end: &str, lead: Lead, ext: f64, r: f64, tol: f64) -> Result<(), GenError> {
     match lead {
         Lead::Perpendicular { length } | Lead::Linear { length } => {
@@ -127,12 +133,14 @@ fn check_end(p: &ContourParams, end: &str, lead: Lead, ext: f64, r: f64, tol: f6
                     ),
                 ));
             }
-            if ext + 1e-9 < r {
+            let need = arc_ext_min(p);
+            if ext + 1e-9 < need {
                 return Err(refused_as(
                     p,
                     format!(
-                        "needs a straight lead-{end} extension of at least the tool radius ({r:.3} mm) - \
-                         the lead-{end} extension is {ext:.3} mm"
+                        "needs a straight lead-{end} extension of at least {} ({need:.3} mm) - \
+                         the lead-{end} extension is {ext:.3} mm",
+                        if wear(p) { "the wear register's ramp" } else { "the tool radius" }
                     ),
                 ));
             }
@@ -195,13 +203,15 @@ pub(super) fn push_span(
     let s_c = xy(moves[walk_at].from);
     let e_c = xy(moves[out_at - 1].to);
     let z = m_in.to.z;
-    for (end, m) in [("in", m_in), ("out", m_out)] {
+    let need_for = |lead: Lead| if matches!(lead, Lead::Arc { .. }) { arc_ext_min(p) } else { r };
+    let (need_in, need_out) = (need_for(p.lead), need_for(p.lead_out_shape()));
+    for (end, m, need) in [("in", m_in, need_in), ("out", m_out, need_out)] {
         let len = dist(xy(m.from), xy(m.to));
-        if len + 1e-9 < r {
+        if len + 1e-9 < need {
             return Err(refused_as(
                 p,
                 format!(
-                    "needs a straight lead-{end} of at least the tool radius ({r:.3} mm) at ({:.3}, {:.3}) - got {len:.3} mm",
+                    "needs a straight lead-{end} of at least {need:.3} mm at ({:.3}, {:.3}) - got {len:.3} mm",
                     s_c.x, s_c.y
                 ),
             ));
@@ -214,7 +224,9 @@ pub(super) fn push_span(
         return Err(refused_as(p, "needs one planar feed walk between its leads"));
     }
     if wear(p) {
-        let programmed = moves[first..=last].to_vec();
+        let has_arc = |lead: Lead| matches!(lead, Lead::Arc { .. } | Lead::Tangential { .. });
+        let arcs = (has_arc(p.lead), has_arc(p.lead_out_shape()));
+        let programmed = super::contour_comp_wear::true_up_wear(&moves[first..=last], p.tolerance, arcs, (need_in, need_out));
         let span = CompSpan { side: side_of(p), radius: r, wear: true, first, last, programmed };
         if !span.is_sane(moves) {
             return Err(refused_as(p, format!("could not chain its centre walk at ({:.3}, {:.3})", s_c.x, s_c.y)));

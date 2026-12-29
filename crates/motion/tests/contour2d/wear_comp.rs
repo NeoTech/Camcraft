@@ -108,3 +108,77 @@ fn wear_keeps_the_control_lead_law_and_refuses_by_its_own_name() {
     p.links.level = Link::KeepDown;
     assert!(refusal(&p).contains("wear compensation needs Clearance or Retract links"));
 }
+
+/// A synthetic circular bore of diameter `d` mm.
+fn bore(d: f64) -> Region {
+    let pts = (0..360)
+        .map(|k| f64::from(k).to_radians())
+        .map(|a| Point2::new(d * 0.5 * a.cos(), d * 0.5 * a.sin()))
+        .collect();
+    Region::new(vec![Loop::new(pts).unwrap()]).unwrap()
+}
+
+/// Wear on a straight-then-arc lead: straight extension for G41, tangent arc
+/// onto the wall, optional overlap, arc off the wall, and straight for G40 (#9911).
+fn arc_wear(tool: f64, side: Side, radius: f64, ext: f64, lap: f64) -> ContourParams {
+    let mut p = ContourParams {
+        tool_diameter: tool,
+        side,
+        tolerance: 0.002,
+        ..params(Lead::Arc { radius }, true, Compensation::Wear)
+    };
+    p.links.approach.ext_in = ext;
+    p.links.approach.ext_out = ext;
+    p.links.approach.overlap = lap;
+    p
+}
+
+fn span_length(m: &camcraft_motion::cl::Move) -> f64 {
+    (m.to.x - m.from.x).hypot(m.to.y - m.from.y)
+}
+
+#[test]
+fn wear_rides_a_straight_then_an_arc_onto_the_wall_and_off_it() {
+    // Outside and inside a square, plus a tight 8.0 mm bore with a 6.0 mm cutter
+    // (1.0 mm radial clearance, where a 3.0 mm full-radius lead can never fit).
+    let cases = [
+        (square(), arc_wear(6.0, Side::Auto, 1.5, 1.0, 0.0)),
+        (square(), arc_wear(6.0, Side::Inside, 1.5, 1.0, 0.0)),
+        (bore(8.0), arc_wear(6.0, Side::Inside, 0.4, 0.3, 0.5)),
+    ];
+    for (region, p) in cases {
+        let t = contour(&region, &p).unwrap();
+        assert_eq!(t.comps.len(), levels(&t), "one span per level: {:?}", t.notes);
+        for c in &t.comps {
+            assert!(c.wear && c.side == CompSide::Left);
+            assert!(c.is_sane(&t.moves));
+            let walk = &t.moves[c.first..=c.last];
+            assert_eq!((c.programmed[0].from, c.programmed.last().unwrap().to), (walk[0].from, walk.last().unwrap().to));
+            let (a, z) = (&t.moves[c.first], &t.moves[c.last]);
+            assert!(a.arc.is_none() && z.arc.is_none(), "G41 and G40 ride straight blocks");
+            assert!(span_length(a) >= 0.25 && span_length(z) >= 0.25);
+            let (pa, pz) = (&c.programmed[0], c.programmed.last().unwrap());
+            assert!(pa.arc.is_none() && pz.arc.is_none(), "posted G41 and G40 blocks are straight");
+            assert!(span_length(pa) >= 0.25 && span_length(pz) >= 0.25, "posted engage/cancel meet WEAR_LEAD_MIN");
+            assert!(t.moves[c.first + 1].arc.is_some() && t.moves[c.last - 1].arc.is_some(), "arc onto and off the wall");
+            // The plunge lands at the start of the straight extension, clear of the wall.
+            let down = &t.moves[c.first - 1];
+            assert_eq!((down.to.x, down.to.y), (a.from.x, a.from.y));
+        }
+    }
+}
+
+#[test]
+fn a_wear_arc_lead_needs_a_straight_the_register_can_ramp_on() {
+    let short = refusal(&arc_wear(6.0, Side::Auto, 1.5, 0.1, 0.0));
+    assert!(short.contains("wear compensation needs a straight lead-in extension of at least 0.25 mm"), "{short}");
+    // A 6.2 mm bore under a 6.0 mm cutter leaves no room for the straight extension.
+    match contour(&bore(6.2), &arc_wear(6.0, Side::Inside, 0.4, 0.3, 0.0)) {
+        Ok(t) => panic!("{} spans in a bore with no room", t.comps.len()),
+        Err(e) => assert!(e.to_string().contains("wear compensation needs a"), "{e}"),
+    }
+    // Control compensation keeps its full-radius straight lead rule.
+    let mut p = arc_wear(6.0, Side::Auto, 1.5, 1.0, 0.0);
+    p.links.approach.compensation = Compensation::Control;
+    assert!(refusal(&p).contains("control compensation needs a straight lead-in"));
+}

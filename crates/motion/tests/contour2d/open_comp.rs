@@ -160,6 +160,19 @@ fn tangential_lead_with_extension_and_mixed_leads_work_under_wear_and_control() 
     assert_eq!(ctrl.comps.len(), 2);
     assert!(ctrl.comps.iter().all(|c| c.is_sane(&ctrl.moves) && !c.wear));
 
+    // Wear with Tangential lead keeps straight engage/cancel >= r and preserves tangential lead arcs (#9911).
+    let pw_tan = base_params(6.0, Lead::Tangential { radius: 3.0 }, 4.0, true, Compensation::Wear);
+    let wear_tan = contour_along_sided_chain(&ride, None, &pw_tan).expect("wear tangential + ext");
+    assert_eq!(wear_tan.comps.len(), 2);
+    for c in &wear_tan.comps {
+        assert!(c.is_sane(&wear_tan.moves) && c.wear);
+        let n = c.programmed.len();
+        assert!(c.programmed[0].arc.is_none() && c.programmed[1].arc.is_some(), "engage + tangential arc in");
+        assert!(c.programmed[n - 2].arc.is_some() && c.programmed[n - 1].arc.is_none(), "tangential arc out + cancel");
+        let len = |m: &camcraft_motion::cl::Move| (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+        assert!(len(&c.programmed[0]) + 1e-9 >= r && len(&c.programmed[n - 1]) + 1e-9 >= r);
+    }
+
     // Mixed: Arc + ext_in on entry, Perpendicular on exit.
     p.lead = Lead::Arc { radius: 4.0 };
     p.links.approach.lead_out = Some(Lead::Perpendicular { length: 5.0 });
@@ -213,7 +226,7 @@ fn centerline_and_invalid_leads_or_tight_open_corners_are_refused_by_name() {
         (Lead::Linear { length: 2.0 }, 0.0, "at least the tool radius"),
         (Lead::Perpendicular { length: 2.0 }, 0.0, "at least the tool radius"),
         (Lead::Arc { radius: 4.0 }, 0.0, "an arc lead-in alone cannot carry G41/G42"),
-        (Lead::Arc { radius: 4.0 }, 2.0, "straight lead-in extension of at least the tool radius"),
+        (Lead::Arc { radius: 4.0 }, 0.1, "straight lead-in extension of at least the wear register's ramp"),
         (Lead::Tangential { radius: 1.0 }, 4.0, "tangential lead-in diameter"),
     ];
     for (lead, ext, expect) in bad_cases {
@@ -221,6 +234,12 @@ fn centerline_and_invalid_leads_or_tight_open_corners_are_refused_by_name() {
         let err = contour_along_sided_chain(&ride, None, &p).expect_err("bad lead").to_string();
         assert!(err.contains(expect), "{lead:?} ext={ext}: {err}");
     }
+    // Control builds the full tool radius on that extension; wear only its delta (#9911).
+    let p_ctl_short = base_params(6.0, Lead::Arc { radius: 4.0 }, 2.0, true, Compensation::Control);
+    let err = contour_along_sided_chain(&ride, Some(&wall), &p_ctl_short).expect_err("short for control").to_string();
+    assert!(err.contains("straight lead-in extension of at least the tool radius"), "{err}");
+    let p_wear_short = base_params(6.0, Lead::Arc { radius: 4.0 }, 2.0, true, Compensation::Wear);
+    assert_eq!(contour_along_sided_chain(&ride, None, &p_wear_short).expect("wear rides it").comps.len(), 2);
     // Linear lead >= r works on an open contour (extends past the open ends in air).
     let p_lin = base_params(6.0, Lead::Linear { length: 5.0 }, 0.0, true, Compensation::Control);
     let t_lin = contour_along_sided_chain(&ride, Some(&wall), &p_lin).expect("linear open lead");
