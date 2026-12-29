@@ -96,6 +96,7 @@ fn judge_under(
         stock_top_z: cap,
         model_excess: excess,
         cap_solids: solid.as_slice(),
+        stack_solids: &[],
         clearance_z: 200.0,
         stock_to_leave: 0.0,
         gouge_tol: 0.01,
@@ -305,4 +306,14 @@ fn an_open_or_corrupt_stock_solid_does_not_acquit() {
     assert!(stock_hit_at(&w, 1), "a NaN vertex is no solid: {w:?}");
     let w = upright_at_a_wall(0.0, Some(&[]));
     assert!(stock_hit_at(&w, 1), "no facets, no solid: {w:?}");
+}
+
+/// A level tool that a frame turned has an axis with a dust of +Z. It lies
+/// down as the exact one does: law (c4) reads no column over its tip (#9463).
+#[test]
+fn a_level_tool_with_dust_in_its_axis_reads_as_the_exact_one() {
+    let region = rect(-300.0, -300.0, 300.0, 300.0);
+    let stock = rect(-80.0, -80.0, 0.0, 80.0);
+    let level = |z: f64| shank(&judge(&approach(Some([1.0, 0.0, z])), &holder(), &region, &stock)).len();
+    assert_eq!([level(0.0), level(8.9e-17), level(-8.9e-17)], [0, 0, 0], "the tool lies outside the stock");
 }

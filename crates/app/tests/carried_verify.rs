@@ -364,3 +364,6 @@ fn single_setup_and_clip_entered_stamps_do_not_read_the_carry() {
     reface(&one, &mut h1);
     assert_eq!(before, stamp(&one, "Posed1"));
 }
+
+#[path = "carried_verify/leaning_stack.rs"]
+mod leaning_stack;

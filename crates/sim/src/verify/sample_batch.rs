@@ -50,9 +50,10 @@ pub(super) fn judge(
     rest: &Rest,
     chord_tol: f64,
     acquit_ceiling: Option<f64>,
+    clear: &[bool],
     warns: &mut Vec<Warning>,
-    stats: &mut ReachStats,
-) {
+) -> ReachStats {
+    let mut stats = ReachStats::default();
     let r = cx.tool.radius;
     let (kerf_tol, grow) = (cx.tightened(cx.gouge_tol), cx.band_growth());
     let (deepest_move, z_deepest) = path
@@ -76,7 +77,7 @@ pub(super) fn judge(
     let deepest_island: Option<Option<std::rc::Rc<IndexedSlice>>> =
         z_deepest.is_finite().then(|| cx.model.map(|f| rest.island_slice(f, z_deepest, deepest_move))).flatten();
     if rest.law_failed() {
-        return;
+        return stats;
     }
     // #7121: each walked column asks the part test once. Both regions answer
     // through the exact edge index (`IndexedSlice::contains` is
@@ -103,15 +104,16 @@ pub(super) fn judge(
     let points: Vec<_> = path
         .moves
         .iter()
-        .map(|m| {
-            if m.kind == MoveKind::Rapid {
+        .zip(clear)
+        .map(|(m, &clear)| {
+            if m.kind == MoveKind::Rapid || clear {
                 Vec::new()
             } else {
                 reach_points(m, chord_tol, step)
             }
         })
         .collect();
-    let turns = super::sweep_batch::prepare_turns(path, &bands, r, grow, chord_tol);
+    let turns = super::sweep_batch::prepare_turns(path, clear, &bands, r, grow, chord_tol);
     let mut reach = super::sweep_batch::ReachMemo::new();
     let mut discs = DiscIndex::new(
         build_discs(path, &points, &groups, r, kerf_tol, grow, cx.stock_top_z),
@@ -128,7 +130,7 @@ pub(super) fn judge(
             grow,
         };
         scan_plane(
-            samples, &discs, rest, &in_stock, &part_at, &law, &mut hits, stats,
+            samples, &discs, rest, &in_stock, &part_at, &law, &mut hits, &mut stats,
         );
         // #7104: a disc whose band, or a lower band of its move, reads the
         // part already is skipped by every later sample (part sticks). Such
@@ -153,7 +155,7 @@ pub(super) fn judge(
     // #7121: a scan that a stop cut short names no finding. Its caller
     // refuses the whole job (`crate::stop::cut_short`).
     if crate::stop::cut_short() || rest.law_failed() {
-        return;
+        return stats;
     }
     stats.slices += slices;
     stats.max_raw = stats.max_raw.max(max_raw);
@@ -184,6 +186,7 @@ pub(super) fn judge(
         chord_tol,
         &shanked,
         &shanked_part,
+        clear,
         &sweep_hit,
         &in_stock,
         &|q: Point2| rest.surface_steps(q),
@@ -192,6 +195,7 @@ pub(super) fn judge(
             rest.hidden_in_cover(bx, h, probes, heights, upto, &columns)
         },
     ));
+    stats
 }
 
 /// Region and stock first, then each distinct cut plane on its own.

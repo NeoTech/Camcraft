@@ -53,6 +53,9 @@ use crate::geometry::Point3;
 
 /// Rim points of each of the two rings a band's disc is read on.
 const RIM: usize = 8;
+/// A tool that stands less than this above level, as a sine, lies down: an
+/// axis of [-1, 0, 9e-17] is a level tool that a frame turned (#9463).
+const LYING: f64 = 1e-9;
 
 /// The bands law (c) excuses upright as standing in the kerf - a
 /// length, and no wider than the cutter - as `(bottom above the tip,
@@ -138,7 +141,7 @@ pub(super) fn buried(
         None => (1.0, 0.0),
         Some(a) => {
             let len = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
-            if !(len.is_finite() && len > 0.0 && a[2] / len > 0.0) {
+            if !(len.is_finite() && len > 0.0 && a[2] / len > LYING) {
                 return false;
             }
             (a[2] / len, super::tilt_band::rim_sine(&a))

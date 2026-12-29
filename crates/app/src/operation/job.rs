@@ -63,6 +63,9 @@ pub struct GenJob {
     pub(super) stock_cover_carried: Option<Vec<Triangle>>,
     // Sampled mesh stock can miss narrow features; only analytic stock credits this advisory.
     pub(super) analytic_stock: bool,
+    /// The stock itself, for a shank or holder that leans over it
+    /// ([`super::stack_stock`]); empty where it is not known.
+    pub(super) stack_stock: Vec<Vec<Triangle>>,
     /// #1091 review: the stock's mesh fidelity is known (`model_fidelity::stock_fidelity_known`).
     pub(super) stock_fidelity_known: bool,
     /// #9001: the excess of the holder law, without the mark of an unknown chord (`material::judged_excess`).
@@ -307,6 +310,8 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         mut stock_cover_allowance,
         mut analytic_stock,
     } = super::carried_stock::resolve_stock_context(world, setup, &op.src);
+    // Before the box round the carried and the declared stock stands in for it.
+    let stack_stock = super::stack_stock::of(world, setup, analytic_stock);
 
     // The height seam, refused by name before anything else (as the old
     // head refused it, `resolve_params` being the first fallible read
@@ -667,6 +672,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         stock_cover_allowance,
         stock_cover_carried,
         analytic_stock,
+        stack_stock,
         stock_fidelity_known:crate::model_fidelity::stock_fidelity_known(world, setup),
         stack_excess: super::material::judged_excess(world, setup, &op.src),
         stack_carried,

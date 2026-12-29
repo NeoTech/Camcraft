@@ -39,9 +39,10 @@ pub(super) fn band_reach(
     rest: &Rest,
     chord_tol: f64,
     acquit_ceiling: Option<f64>,
+    clear: &[bool],
     warns: &mut Vec<Warning>,
 ) {
-    band_reach_with(path, cx, rest, chord_tol, acquit_ceiling, warns);
+    band_reach_with(path, cx, rest, chord_tol, acquit_ceiling, clear, warns);
 }
 
 #[cfg(test)]
@@ -52,7 +53,7 @@ pub(super) fn band_reach_counted(
     chord_tol: f64,
     warns: &mut Vec<Warning>,
 ) -> ReachStats {
-    band_reach_with(path, cx, rest, chord_tol, None, warns)
+    band_reach_with(path, cx, rest, chord_tol, None, &vec![false; path.moves.len()], warns)
 }
 
 /// (c) Shank/holder reach against rest material, then (c3) its
@@ -78,20 +79,17 @@ fn band_reach_with(
     rest: &Rest,
     chord_tol: f64,
     acquit_ceiling: Option<f64>,
+    clear: &[bool],
     warns: &mut Vec<Warning>,
 ) -> ReachStats {
-    let mut stats = ReachStats::default();
     // #1444: an undercut path's bands answer to the undercut law.
-    if cx.mode == Mode::Undercut {
-        return stats;
-    }
-    if !matches!(
+    if matches!(
         cx.mode,
-        Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary
+        Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary
     ) {
-        super::sample_batch::judge(path, cx, rest, chord_tol, acquit_ceiling, warns, &mut stats);
+        return ReachStats::default();
     }
-    stats
+    super::sample_batch::judge(path, cx, rest, chord_tol, acquit_ceiling, clear, warns)
 }
 
 /// (e) Cycle reach: measure from the hole's material entry to the

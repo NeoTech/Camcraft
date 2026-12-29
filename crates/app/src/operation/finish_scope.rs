@@ -175,6 +175,7 @@ pub(crate) fn copy_finish_problems(
         level_stepdown: *stepdown,
         thin_stock: None,
         cap_solids: &[],
+        stack_solids: &[],
         analytic_stock: false,
         round_bar: None,
         stock_facets: None,

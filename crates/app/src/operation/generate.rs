@@ -71,6 +71,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         stock_cover_allowance,
         mut stock_cover_carried,
         analytic_stock,
+        stack_stock,
         stock_fidelity_known,
         stack_excess,
         stack_carried,
@@ -4878,6 +4879,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         None => {
             // #9000: the stock beside a region that is less than it (a Slot off the stock).
             let outline = super::stock_top_law::outline(stock_region.as_ref(), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets));
+            let stack_solids = super::stack_stock::solids(&stack_stock, stock_fidelity_known, &material.facets);
             let ctx = VerifyContext {
                 region: &region,
                 stock: stock_region.as_ref(),
@@ -5054,6 +5056,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             })
                     }),
                 cap_solids: &[], // #4816: upright, the corner cap is the slab
+                stack_solids: &stack_solids,
             };
             // The picks' touching bodies, read as their union
             // (M13.11); empty for one body.
@@ -5534,6 +5537,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // #5811: the open-centre-line stand-down is a 2D Contour
                 // reading; a tilted plane's re-verify never carries it.
                 open_centerline: false,
+                stack_solids: &[], // the cap solids read this plane's own frame
                 cap_solids: &super::stock_top_law::cap_solids(cap_stock.as_deref(), &m_gen.facets), // #4816, #5645: the solids under the corner cap
             };
             let round_solid = super::stock_top_law::round_solid(&ctx_plane, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref()); // #9289, #9335

@@ -19,9 +19,11 @@ impl ReachMemo {
 }
 
 /// Turn cells of each move, once per path. `None` is a move the sweep
-/// does not read (a rapid, a held pose, or every band upright).
+/// does not read (a rapid, a held pose, every band upright, or a move that
+/// `clear` proves off the real solids).
 pub(super) fn prepare_turns(
     path: &Toolpath,
+    clear: &[bool],
     bands: &[(f64, f64, f64)],
     r: f64,
     grow: f64,
@@ -29,9 +31,9 @@ pub(super) fn prepare_turns(
 ) -> Vec<Option<Vec<Cell>>> {
     let mut held = [0.0f64; 3];
     let mut out = Vec::with_capacity(path.moves.len());
-    for m in &path.moves {
+    for (m, &clear) in path.moves.iter().zip(clear) {
         let next = held_after(m, held);
-        let cells = if m.kind != MoveKind::Rapid && held != next {
+        let cells = if m.kind != MoveKind::Rapid && held != next && !clear {
             let built = swing_cells(m, held, next, bands, r, grow, chord_tol);
             if built.is_empty() { None } else { Some(built) }
         } else {
@@ -86,6 +88,7 @@ pub(super) fn finish_sweep_hits(
     chord_tol: f64,
     shanked: &[usize],
     shanked_part: &[usize],
+    clear: &[bool],
     hit: &[Option<bool>],
     in_stock: &dyn Fn(Point2) -> bool,
     surface: &dyn Fn(Point2) -> Steps,
@@ -97,7 +100,7 @@ pub(super) fn finish_sweep_hits(
     let mut reach = std::collections::HashMap::new();
     for (i, m) in path.moves.iter().enumerate() {
         let next = held_after(m, held);
-        if m.kind != MoveKind::Rapid && held != next && !shanked_part.contains(&i) {
+        if m.kind != MoveKind::Rapid && held != next && !clear.get(i).is_some_and(|&c| c) && !shanked_part.contains(&i) {
             let mut part = hit.get(i).copied().flatten();
             if part.is_none() {
                 part = swing_hit(

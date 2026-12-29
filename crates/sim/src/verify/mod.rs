@@ -325,6 +325,7 @@ mod section;
 mod same_metal;
 mod solid;
 mod solid_index;
+mod stack_clear;
 mod stack_span;
 mod stock_top;
 mod plunge_stock_top;

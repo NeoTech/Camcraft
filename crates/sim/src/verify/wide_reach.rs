@@ -108,6 +108,7 @@ pub(super) fn wide_reach<'p, 'd: 'p>(
     others: &[&[Warning]],
     prior: impl FnOnce() -> Option<&'p Columns<'d>>,
     z_tol: f64,
+    clear: &[bool],
     warns: &mut Vec<Warning>,
 ) {
     if stands_down(cx) {
@@ -125,7 +126,7 @@ pub(super) fn wide_reach<'p, 'd: 'p>(
     let cycles = path.cycles.iter().map(|c| c.first_move).min().unwrap_or(usize::MAX);
     let mut hits: Vec<usize> = Vec::new();
     for (i, m) in path.moves.iter().enumerate().take(cycles) {
-        if !named.contains(&i) && law.meets(m, i, None) {
+        if !named.contains(&i) && !clear.get(i).is_some_and(|&c| c) && law.meets(m, i, None) {
             hits.push(i);
         }
         if rest.law_failed() {

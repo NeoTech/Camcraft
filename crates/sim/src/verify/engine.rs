@@ -138,8 +138,12 @@ pub fn verify_bodies_with_prior<'a>(
         }
     }
     let mut reach_warns = Vec::new();
+    // The cuts whose shank and holder the real solids prove clear: none of
+    // the height field's laws (c), (c3), (c4) and (c5) names one.
+    let stack = super::stack_clear::StackClear::new(path, cx);
+    let clear = stack.leaning();
     run_law(&rest, &mut reach_warns, |w| {
-        reach::band_reach(path, cx, &rest, chord_tol, acquit_ceiling, w);
+        reach::band_reach(path, cx, &rest, chord_tol, acquit_ceiling, &clear, w);
     });
     // (c4) The bands (c) excuses in the kerf, above the flutes (#5448) -
     // [`super::kerf_reach`]. Its word joins law (c)'s list, so the prior
@@ -167,11 +171,12 @@ pub fn verify_bodies_with_prior<'a>(
             &[&warns, &reach_warns],
             || prior_cached.get_or_insert_with(|| prior_fn.take().and_then(|f| f())).as_ref(),
             z_tol,
+            &clear,
             w,
         );
     });
-    warns.extend(reach_warns);
-    warns.extend(open_warns);
+    let named = reach_warns.into_iter().chain(open_warns);
+    warns.extend(named.filter(|w| !matches!(w, Warning::ShankHit { at, .. } | Warning::SweepHit { at, .. } if stack.proves(*at))));
 
     // (g) The undercut law (#1444) - [`super::undercut`]: it owns the
     // bands and the Z moves of an undercut path.
