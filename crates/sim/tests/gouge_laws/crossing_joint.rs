@@ -278,3 +278,71 @@ fn no_random_joint_hides_a_walk_that_passes_through() {
     assert!(through > 1000, "the sample holds pass-throughs: {through}");
     assert!(excused > 100, "the rule still reads touching joints: {excused}");
 }
+
+/// #8773: a 3D Pocket Adaptive retrace across a bent joint (moves 19/20
+/// and 75/76 of the prism repro) where the joint stands 0.11 um apart
+/// and both far points match within `CROSSING_TOUCH`.
+fn retrace_prism(shift_q: P, shift_far: P, reverse: bool) -> (Toolpath, [P; 4]) {
+    let p = (-2.976163, -1.782692);
+    let u = (-3.023617, -1.478967);
+    let w = (-2.965847, -1.837057);
+    let q = add(p, shift_q);
+    let (v, x) = (add(w, shift_far), u);
+    let leg_b = if reverse { vec![flat(x, q), flat(q, v)] } else { vec![flat(v, q), flat(q, x)] };
+    let moves = [flat(w, p), flat(p, u)].into_iter().chain(leg_b).collect();
+    (Toolpath { moves, ..Toolpath::default() }, [p, u, q, v])
+}
+
+#[test]
+fn a_retrace_joint_under_a_micron_apart_does_not_warn() {
+    // Exact #8773 prism offset (-0.000021, +0.000111) ~ 0.113 um.
+    let prism_off = (-0.000021, 0.000111);
+    for reverse in [true, false] {
+        for shift_far in [(0.0, 0.0), (5e-10, 0.0)] {
+            let (t, [a0, a1, b0, b1]) = retrace_prism(prism_off, shift_far, reverse);
+            let pair = if reverse { [1, 3] } else { [1, 2] };
+            assert!(exact(a0, a1, b0, b1), "reverse={reverse} far={shift_far:?}: fixture must cross");
+            assert!(exact_pairs(&t).contains(&pair), "reverse={reverse} far={shift_far:?}: generator keeps exact");
+            assert_eq!(pairs(&t), Vec::<[usize; 2]>::new(), "reverse={reverse} far={shift_far:?}");
+        }
+    }
+    // Same law away from the origin, with a ~0.51 um joint offset.
+    for o in ORIGINS {
+        let p = o;
+        let u = add(o, (1.0, 0.0));
+        let w = add(o, (-0.2, -0.2));
+        let q = add(o, (0.0005, 0.0001));
+        let t = Toolpath { moves: vec![flat(w, p), flat(p, u), flat(u, q), flat(q, w)], ..Toolpath::default() };
+        assert!(exact(p, u, q, w), "{o:?}: fixture must cross");
+        assert!(exact_pairs(&t).contains(&[1, 3]), "{o:?}: generator keeps exact");
+        assert_eq!(pairs(&t), Vec::<[usize; 2]>::new(), "{o:?}");
+    }
+}
+
+#[test]
+fn a_retrace_guard_keeps_exact_reading_when_far_point_reach_or_walk_breaks() {
+    let prism_off = (-0.000021, 0.000111);
+    // Far point offset by 0.3 um (under snap, over CROSSING_TOUCH): must keep warning.
+    // (Also 2 nm, just over CROSSING_TOUCH.)
+    for dx in [2e-9, 0.0003] {
+        let (t, [a0, a1, b0, b1]) = retrace_prism(prism_off, (dx, 0.0), true);
+        assert!(exact(a0, a1, b0, b1), "dx={dx}: fixture must cross");
+        assert!(pairs(&t).contains(&[1, 3]), "dx={dx}: far point mismatch must keep warning");
+    }
+    // Joint 1.5 um apart (over snap = 1 um): must keep warning even with exact far points.
+    let (t, _) = retrace_prism((-0.00028, 0.00148), (0.0, 0.0), true);
+    assert!(exact_pairs(&t).contains(&[1, 3]), "past-snap fixture must cross");
+    assert!(pairs(&t).contains(&[1, 3]), "joint past snap must keep warning");
+    // Missing joined walk past the joint end: must keep warning.
+    let (t, _) = retrace_prism(prism_off, (0.0, 0.0), true);
+    let lone = Toolpath { moves: vec![t.moves[1], t.moves[3]], ..Toolpath::default() };
+    assert_eq!(pairs(&lone), vec![[0, 1]], "no joined walk must keep warning");
+    // Ray shorter than 2 * snap (~1.83 um from midpoint m): must keep warning.
+    let p = (0.0, 0.0);
+    let u = (1.0, 0.0);
+    let w = (-0.0015, -0.0005);
+    let q = (0.0005, 0.0001);
+    let short = Toolpath { moves: vec![flat(w, p), flat(p, u), flat(u, q), flat(q, w)], ..Toolpath::default() };
+    assert!(exact_pairs(&short).contains(&[1, 3]), "short-ray fixture must cross");
+    assert!(pairs(&short).contains(&[1, 3]), "short ray must keep warning");
+}

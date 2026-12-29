@@ -5,7 +5,7 @@
 //! band. The generators' crossing checks never read it (`crossing`'s
 //! `crossed_pairs` keeps the exact law): only `verify_crossed_pairs`.
 
-use super::laws::dist2_seg;
+use super::laws::{CROSSING_TOUCH, dist2_seg};
 use crate::geo2d::Point2;
 
 /// The share of the verifier's gouge tolerance (`chord_tol`) by which two
@@ -35,13 +35,16 @@ pub(super) fn joint_touch(ends_a: [End; 2], ends_b: [End; 2], snap: f64) -> bool
 /// - each end has a joined walk past it;
 /// - each of the four rays out of the joint's midpoint (to the chord's
 ///   other end and to the walk's far point) is longer than two snaps;
-/// - no ray of one walk comes within `snap` of a ray of the other: no far
-///   point within `snap` of the other walk's ray segment, and no angle
-///   gap that, times the shorter ray, is `snap` or less (a ray nearly
-///   along the other walk reads its side by less than the joint's own
-///   displacement, so its side is not known);
-/// - B's two rays lie in one sector of A's two rays: the walks do not
-///   pass through each other.
+/// - either both far points match within [`CROSSING_TOUCH`] (a retrace
+///   over the same two chords, #8773: moving `q` onto `p` places B's
+///   walk directly on A's), OR both of the following hold:
+///   - no ray of one walk comes within `snap` of a ray of the other: no far
+///     point within `snap` of the other walk's ray segment, and no angle
+///     gap that, times the shorter ray, is `snap` or less (a ray nearly
+///     along the other walk reads its side by less than the joint's own
+///     displacement, so its side is not known);
+///   - B's two rays lie in one sector of A's two rays: the walks do not
+///     pass through each other.
 ///
 /// Every other case keeps the exact reading.
 fn walks_touch((p, u, w): End, (q, v, x): End, snap: f64) -> bool {
@@ -57,6 +60,14 @@ fn walks_touch((p, u, w): End, (q, v, x): End, snap: f64) -> bool {
     let (rays_a, rays_b) = ([u, w], [v, x]);
     if !rays_a.iter().chain(&rays_b).all(|&t| len(t) > 2.0 * snap) {
         return false;
+    }
+    // #8773: a retrace over the same two chords (both far points match
+    // within `CROSSING_TOUCH`, the joint vertex within `snap`) moves no
+    // further than `snap` from the track already cut, and never leaves
+    // either far end.
+    let same = |a: Point2, b: Point2| (a.x - b.x).hypot(a.y - b.y) <= CROSSING_TOUCH;
+    if (same(u, v) && same(w, x)) || (same(u, x) && same(w, v)) {
+        return true;
     }
     let ang = |t: Point2| (t.y - m.y).atan2(t.x - m.x);
     let snap2 = snap * snap;
