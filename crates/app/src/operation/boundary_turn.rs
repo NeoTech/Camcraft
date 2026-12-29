@@ -336,4 +336,31 @@ mod law {
         let plain = GenError::Invalid("p".into());
         assert_eq!(turn_refusal(plain, 1.0), GenError::Invalid("p".into()));
     }
+
+    #[test]
+    fn face_band_sane_honors_direction_angle_turn_and_stepover_overrun() {
+        let box_reg = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            Region::new(vec![Loop::new(vec![
+                Point2::new(x0, y0),
+                Point2::new(x1, y0),
+                Point2::new(x1, y1),
+                Point2::new(x0, y1),
+            ])
+            .expect("loop")])
+            .expect("region")
+        };
+        let region = box_reg(0.0, 0.0, 40.0, 20.0);
+        // Forbidden wall sits 1.5 mm above the region's +Y edge (y = 21.5..30.0).
+        let wall = box_reg(0.0, 21.5, 40.0, 30.0);
+        let forbidden = [("the boundary", wall)];
+        // At 0 deg and 0 overrun, the band stops at y = 20.0 and clears the wall.
+        assert!(face_band_sane(&region, &forbidden, 0.0, 10.0, 6.0, 0.0).is_ok());
+        // A 2.0 mm stepover overrun pushes the band to y = 22.0 into the forbidden wall -> refused.
+        assert!(face_band_sane(&region, &forbidden, 0.0, 10.0, 6.0, 2.0).is_err());
+        // Rotating passes by direction_angle = 90° (turn = -pi/2) runs the X overrun (+mx)
+        // straight into the +Y wall -> refused even with 0 stepover overrun.
+        let turn = -std::f64::consts::FRAC_PI_2;
+        let laid = turn_region(&region, turn).expect("laid");
+        assert!(face_band_sane(&laid, &forbidden, turn, 10.0, 6.0, 0.0).is_err());
+    }
 }

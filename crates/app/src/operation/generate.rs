@@ -527,7 +527,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             if !(picks.stepover_overrun.is_finite() && picks.stepover_overrun >= 0.0) {
                 return Err(GenError::invalid_field(
-                    format!("Face: Stepover overrun {} is negative. Set Stepover overrun to 0 or greater.", picks.stepover_overrun),
+                    "Face: Stepover overrun must be a finite number of at least 0 mm.".to_owned(),
                     "Stepover overrun",
                 ));
             }

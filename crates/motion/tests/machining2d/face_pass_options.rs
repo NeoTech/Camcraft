@@ -217,6 +217,100 @@ fn automatic_corners_for_respects_one_way_and_angle() {
     let (s90, e90) = FaceParams::automatic_corners_for(&region, 10.0, 10.0, [0.0; 2], 0.0, true, true, 90.0).expect("90 deg");
     assert!((s90.x - 40.0).abs() < 1e-6 && (s90.y - 0.0).abs() < 1e-6, "s90={s90:?}");
     assert!((e90.x - 0.0).abs() < 1e-6 && (e90.y - 20.0).abs() < 1e-6, "e90={e90:?}");
+
+    // Non-zero stepover_overrun widens the band from 2 rows (even) to 3 rows (odd),
+    // flipping serpentine exit from low X to high X while one-way keeps high X.
+    let (s_serp_ov, e_serp_ov) =
+        FaceParams::automatic_corners_for(&region, 10.0, 10.0, [0.0; 2], 2.0, true, false, 0.0).expect("serp overrun");
+    let (_, e_one_ov) =
+        FaceParams::automatic_corners_for(&region, 10.0, 10.0, [0.0; 2], 2.0, true, true, 0.0).expect("one overrun");
+    assert!((s_serp_ov.x - 0.0).abs() < 1e-9 && (e_serp_ov.x - 40.0).abs() < 1e-9, "3-row serpentine exits high X");
+    assert!((e_one_ov.x - 40.0).abs() < 1e-9, "one-way exits high X regardless of overrun parity");
+}
+
+#[test]
+fn one_way_with_hole_and_keep_out_lifts_and_keeps_direction() {
+    use camcraft_motion::machining2d::{FaceHoles, FaceKeep, face_picked};
+    use camcraft_motion::path_picks::PathPicks;
+
+    // 60x40 plate with a 12x12 central hole (CW winding).
+    let outer = Loop::new(vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(60.0, 0.0),
+        Point2::new(60.0, 40.0),
+        Point2::new(0.0, 40.0),
+    ])
+    .expect("outer");
+    let hole = Loop::new(vec![
+        Point2::new(24.0, 14.0),
+        Point2::new(24.0, 26.0),
+        Point2::new(36.0, 26.0),
+        Point2::new(36.0, 14.0),
+    ])
+    .expect("hole");
+    let region = Region::new(vec![outer, hole]).expect("holed region");
+
+    let p = FaceParams { one_way: true, holes: FaceHoles::Lift, ..base() };
+    let path = face(&region, &p).expect("one-way holed face");
+    let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+    assert!(feeds.len() >= 6, "hole splits middle rows into extra pieces: {}", feeds.len());
+    for m in &feeds {
+        assert!(m.to.x > m.from.x, "every piece runs +X in climb one-way: {m:?}");
+    }
+    assert!(path.notes.iter().any(|n| n.contains("lifted over")), "hole lift emits note: {:?}", path.notes);
+
+    // A FaceKeep keep-out covering an entire middle row leaves no piece on that row;
+    // the next non-empty row must still lift to clearance and cut in +X.
+    let solid_rect = rect(0.0, 0.0, 60.0, 40.0);
+    let ko = rect(-10.0, 12.0, 70.0, 28.0);
+    let keep_at = |_z: f64| Ok(ko.clone());
+    let keep = FaceKeep { names: "clamp".into(), at: &keep_at };
+    let path_k = face_picked(&solid_rect, &FaceParams { one_way: true, ..base() }, 0.0, None, Some(&keep), &PathPicks::default())
+        .expect("one-way with keep-out");
+    let k_feeds: Vec<_> = path_k.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+    assert!(k_feeds.len() >= 2, "must cut rows before and after keep-out");
+    for m in &k_feeds {
+        assert!(m.to.x > m.from.x, "keep-out split pieces still run +X: {m:?}");
+        assert!(m.from.y <= 12.0 + 1e-6 || m.from.y >= 28.0 - 1e-6, "no cut inside keep-out: {m:?}");
+    }
+    assert!(
+        path_k.moves.iter().any(|m| m.kind == MoveKind::Rapid && (m.to.z - p.clearance_z).abs() < 1e-6),
+        "must lift to clearance across skipped keep-out rows"
+    );
+}
+
+#[test]
+fn one_way_angle_and_overrun_combined_on_non_rectangle() {
+    // Right-triangle non-rectangle with all three #9902 options active together.
+    let tri = Region::new(vec![Loop::new(vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(50.0, 0.0),
+        Point2::new(15.0, 35.0),
+    ])
+    .expect("tri")])
+    .expect("region");
+    let angle = 30.0_f64;
+    let p = FaceParams { one_way: true, direction_angle: angle, stepover_overrun: 1.5, ..base() };
+    let path = face(&tri, &p).expect("combined options on triangle");
+    let (s, c) = angle.to_radians().sin_cos();
+    let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
+    assert!(feeds.len() >= 3, "expected multiple rows across triangle");
+    for m in &feeds {
+        let dx = m.to.x - m.from.x;
+        let dy = m.to.y - m.from.y;
+        let len = dx.hypot(dy);
+        assert!(len > 1.0);
+        let along = (dx * c + dy * s) / len;
+        let across = (-dx * s + dy * c) / len;
+        assert!((along - 1.0).abs() < 1e-4, "every row runs along +30°: along={along}");
+        assert!(across.abs() < 1e-4, "no perpendicular drift: across={across}");
+    }
+    let retracts = path
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Rapid && (m.to.z - p.clearance_z).abs() < 1e-6 && m.from.z < p.clearance_z - 1e-6)
+        .count();
+    assert_eq!(retracts, feeds.len(), "one clearance lift after every one-way row");
 }
 
 #[test]
