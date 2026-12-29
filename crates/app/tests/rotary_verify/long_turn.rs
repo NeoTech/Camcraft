@@ -210,7 +210,14 @@ fn a_post_that_counts_on_through_180_still_posts() {
     let fanuc = posting::builtin_post_text("Fanuc").expect("script");
     let path = tmp_nc("lt-explicit");
     let why = posting::post_script(&world, &path, fanuc).expect_err("the given script writes the long turn");
-    assert!(why.contains("from A178.235 B0") && !path.exists(), "{why}");
+    assert!(why.contains("from A178.235 B0") && why.contains("the given post script") && !path.exists(), "{why}");
+    let dir = std::env::temp_dir().join(format!("camcraft-lt-per-op-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let why_per_op = posting::post_per_op_script(&world, &dir, "OP", fanuc)
+        .expect_err("post_per_op_script must also refuse the given script");
+    assert!(why_per_op.contains("from A178.235 B0") && why_per_op.contains("the given post script"), "{why_per_op}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The built-in file stops A at 120: refused for the travel, as before.

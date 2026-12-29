@@ -32,6 +32,8 @@ use crate::{active_program, model, setup};
 
 #[path = "fixture_clearance_gate.rs"]
 mod gate;
+#[cfg(test)]
+pub(crate) use gate::chain_not_checked;
 #[path = "fixture_clearance_pattern.rs"]
 mod pattern;
 #[path = "fixture_clearance_threshold.rs"]

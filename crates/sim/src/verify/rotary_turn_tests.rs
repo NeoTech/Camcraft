@@ -75,3 +75,55 @@ fn a_path_with_unknown_joints_is_refused() {
     assert!(judge(&path, &[None, Some([f64::NAN, 0.0])], 7.0).is_err());
     assert!(turns_off_the_letters(&path, &[None]), "a list of another length is never passed over");
 }
+
+#[test]
+fn a_long_turn_past_the_end_of_the_bar_is_clear() {
+    let joints = [Some([178.0, 0.0]), Some([-178.0, 0.0])];
+    for (x, clear) in [(18.0, false), (27.0, true), (40.0, true)] {
+        let mut path = under(178.0, -178.0);
+        for m in &mut path.moves {
+            (m.from.x, m.to.x) = (x, x);
+        }
+        assert_eq!(judge(&path, &joints, 7.0).expect("judged").is_none(), clear, "x {x}");
+    }
+}
+
+#[test]
+fn a_turn_ahead_of_its_travel_is_struck() {
+    // In step the tool is past the end of the bar before A turns it over.
+    let mut path = under(178.0, -178.0);
+    path.moves[1].to.x = 80.0;
+    let hit = judge(&path, &[Some([178.0, 0.0]), Some([-178.0, 0.0])], 7.0);
+    assert!(matches!(hit, Ok(Some(RapidTurn { at: 1, .. }))), "{hit:?}");
+}
+
+#[test]
+fn a_rapid_through_carved_stock_is_clear() {
+    let feed = |from, to| Move { rotary: None, kind: MoveKind::Feed, from, to, feed: Some(500.0), arc: None, axis: None };
+    let rapid = |from, to, axis| Move { rotary: None, kind: MoveKind::Rapid, from, to, feed: None, arc: None, axis: Some(axis) };
+    let mut moves = Vec::new();
+    for j in -10..=10 {
+        let y = j as f64;
+        let (x0, x1) = if j % 2 == 0 { (-20.0, 20.0) } else { (20.0, -20.0) };
+        if j > -10 {
+            moves.push(feed(Point3::new(x0, y - 1.0, 3.0), Point3::new(x0, y, 3.0)));
+        }
+        moves.push(feed(Point3::new(x0, y, 3.0), Point3::new(x1, y, 3.0)));
+    }
+    let a0 = chain_axis([0.0, 0.0]);
+    let a1 = chain_axis([10.0, 10.0]);
+    moves.push(rapid(Point3::new(20.0, 10.0, 3.0), Point3::new(20.0, 10.0, 30.0), a0));
+    moves.push(rapid(Point3::new(20.0, 10.0, 30.0), Point3::new(0.0, 0.0, 30.0), a0));
+    moves.push(rapid(Point3::new(0.0, 0.0, 30.0), Point3::new(0.0, 0.0, 5.0), a0));
+    moves.push(rapid(Point3::new(0.0, 0.0, 5.0), Point3::new(2.0, 0.0, 5.0), a1));
+    let mut joints = vec![None; moves.len()];
+    let n = joints.len();
+    joints[n - 4] = Some([0.0, 0.0]);
+    joints[n - 3] = Some([0.0, 0.0]);
+    joints[n - 2] = Some([0.0, 0.0]);
+    joints[n - 1] = Some([10.0, 10.0]);
+    let ax = RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] };
+    let law = RotaryLaw { cell: 0.5, step: 0.25, allow: 0.01, rapid_allow: 0.1 };
+    let hit = rapid_turn_hit(&Toolpath::new(moves), &joints, &ax, Some(&bar(7.0)), &bar(2.0), &cutter(), &law);
+    assert_eq!(hit, Ok(None), "{hit:?}");
+}

@@ -175,3 +175,66 @@ fn the_pole_takes_the_b_that_the_solver_writes() {
         assert_eq!(b_of(&m, &[[0.0, 0.0], [90.0, 45.0]]), None, "{what}");
     }
 }
+
+/// #9955 (r5086867149): standing steel is read once on the source path, so a
+/// clear box that only the re-solved `at_posted_b` path turns into is not
+/// falsely held at a half turn.
+#[test]
+fn standing_steel_at_half_turn_is_judged_on_the_source_path_only() {
+    let m = endless_b_table();
+    let (world, _h, _) = seam_world();
+    machine::set(&world, "m.mch", Some(&m));
+    let e = crate::model::find_by_name(&world, "OP").expect("op");
+    let op = crate::model::operation_of(&world, &e).expect("operation");
+    let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 10.0, shank_radius: 3.0, shank_len: 10.0, holder_radius: 10.0, holder_len: 20.0 };
+    let stack = HolderStack::cylinder(&tool);
+    let path = swing(MoveKind::Feed, &[[0.0, 0.0], [90.0, 0.0], [20.0, 180.0]]);
+    let alt = posted(&m, &path).expect("half-turn path has posted B");
+    let run_src = machine_path_of(&world, &op, &path).expect("src").expect("table-head");
+    let run_alt = machine_path_of(&world, &op, &alt).expect("alt").expect("table-head");
+    let box_at = |x: f64, y: f64, z: f64| FixtureBox { min: Point3::new(x - 0.5, y - 0.5, z - 0.5), max: Point3::new(x + 0.5, y + 0.5, z + 0.5) };
+    // Find a standing box that the re-solved `alt` hits while the real machine path `run_src` clears.
+    let cand = [
+        (-20.0, 15.0, 25.0),
+        (20.0, 15.0, 25.0),
+        (-20.0, -15.0, 25.0),
+        (20.0, -15.0, 25.0),
+        (25.0, 10.0, 25.0),
+        (-25.0, 10.0, 25.0),
+        (15.0, 0.0, 25.0),
+        (-15.0, 0.0, 25.0),
+    ]
+    .into_iter()
+    .map(|(x, y, z)| box_at(x, y, z))
+    .find(|b| {
+        standing_hits(&run_src, (&tool, &stack), std::slice::from_ref(b), None, &[], 0.0).is_empty()
+            && !standing_hits(&run_alt, (&tool, &stack), std::slice::from_ref(b), None, &[], 0.0).is_empty()
+    })
+    .or_else(|| {
+        // Fallback grid matching the review's 5 mm scan over standing space.
+        (-30..=30)
+            .step_by(5)
+            .flat_map(|x| (-30..=30).step_by(5).flat_map(move |y| (10..=40).step_by(5).map(move |z| (x, y, z))))
+            .map(|(x, y, z)| box_at(f64::from(x), f64::from(y), f64::from(z)))
+            .find(|b| {
+                standing_hits(&run_src, (&tool, &stack), std::slice::from_ref(b), None, &[], 0.0).is_empty()
+                    && !standing_hits(&run_alt, (&tool, &stack), std::slice::from_ref(b), None, &[], 0.0).is_empty()
+            })
+    })
+    .expect("review fixture must have a standing box clear on run_src and struck on run_alt");
+    assert_eq!(struck_by(&m, &path, cand, true, 10.0), Vec::<usize>::new(), "false hold for {cand:?}");
+}
+
+/// #9955 (r5088625363): `fixture_clearance_gate::chain_not_checked` reports
+/// "not computed" when `fixture_pole_b::posted` yields a second path.
+#[test]
+fn fixture_clearance_reports_not_checked_at_pole_with_different_posted_b() {
+    let (world, _h, _) = seam_world();
+    machine::set(&world, "m.mch", Some(&endless_b_table()));
+    let e = crate::model::find_by_name(&world, "OP").expect("op");
+    let op = crate::model::operation_of(&world, &e).expect("operation");
+    let path = swing(MoveKind::Rapid, &[[0.0, 0.0], [90.0, 45.0]]);
+    let why = crate::fixture_clearance::chain_not_checked(&world, &e, &op, &path, "OP")
+        .expect("must report not computed");
+    assert!(why.contains("not computed") && why.contains("posted B"), "{why}");
+}

@@ -75,7 +75,8 @@ fn judge(world: &World, script: Option<&ScriptOf<'_>>) -> Named {
         if !judged {
             continue;
         }
-        if let Some(why) = problem(world, &name, &op, &tp.path, &joints) {
+        let source = if script.is_some() { "the given post script" } else { "the mounted post" };
+        if let Some(why) = problem(world, &name, &op, &tp.path, &joints, source) {
             out.1.push((out.0.len(), vec![name]));
             out.0.push(why);
         }
@@ -102,7 +103,7 @@ fn joints_of(world: &World, op: &Operation, path: &Toolpath) -> Option<Vec<Optio
         .collect()
 }
 
-fn problem(world: &World, name: &str, op: &Operation, path: &Toolpath, joints: &[Option<[f64; 2]>]) -> Option<String> {
+fn problem(world: &World, name: &str, op: &Operation, path: &Toolpath, joints: &[Option<[f64; 2]>], source: &str) -> Option<String> {
     let refused = |why: &str| Some(format!("{name}: the turns of its rapids on this machine cannot be judged: {why}"));
     let job = match super::collect_job(world, op, name) {
         Ok(job) => job,
@@ -121,15 +122,16 @@ fn problem(world: &World, name: &str, op: &Operation, path: &Toolpath, joints: &
         Ok(None) => None,
         Ok(Some(t)) => {
             let what = if t.part { "part" } else { "stock" };
+            let (da, db) = ((t.to[0] - t.from[0]).abs(), (t.to[1] - t.from[1]).abs());
+            let (deg, axis_name) = if da >= db { (da, 'A') } else { (db, 'B') };
             Some(format!(
-                "{name}: move {}: the rapid turns the rotaries from A{} B{} to A{} B{} ({:.3} deg of A), and the tool goes through the {what} on that turn - \
-                 cut the side at A180 in a second setup with the part turned over",
+                "{name}: move {}: the rapid turns the rotaries from A{} B{} to A{} B{} ({deg:.3} deg of {axis_name}, as {source} writes it), and the tool goes through the {what} on that turn - \
+                 cut the side at A180 in a second setup with the part turned over, or mount a post that counts A on through 180",
                 t.at + 1,
                 t.from[0],
                 t.from[1],
                 t.to[0],
                 t.to[1],
-                (t.to[0] - t.from[0]).abs(),
             ))
         }
         Err(why) => refused(why),

@@ -36,7 +36,15 @@ pub(super) fn is_turning_op(op: &Operation, lathe: Option<&LatheClearance>) -> b
 /// report read one rotary line at most, so on a chain they are not those of
 /// the machine; a chain that the gate refuses is not checked either. The
 /// same holds for a table that turns under a tilting head (#9778).
-pub(super) fn chain_not_checked(world: &World, e: &Entity, op: &Operation, path: &ClPath, label: &str) -> Option<String> {
+pub(crate) fn chain_not_checked(world: &World, e: &Entity, op: &Operation, path: &ClPath, label: &str) -> Option<String> {
+    if crate::machine::of_setup(world, op.setup.as_deref())
+        .1
+        .is_some_and(|m| crate::fixture_pole_b::posted(&m, path).is_some())
+    {
+        return Some(format!(
+            "{label}: clearance at a pole with a different posted B is not computed (the post gate judges both paths)"
+        ));
+    }
     match crate::fixture::turning_chain_at(world, Some(e), op, path) {
         Ok(None) if crate::fixture::workholding_for(world, op.setup.as_deref()).1.is_empty() => None,
         Ok(None) => match crate::fixture_table_head::machine_path_of(world, op, path) {

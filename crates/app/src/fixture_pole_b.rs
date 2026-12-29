@@ -44,7 +44,7 @@ const SAME_B: f64 = 1e-3;
 /// when each of them is the stated B already, and for a path with no pose
 /// along Y. A pose that the solver refuses keeps its letters: the post refuses
 /// it by name.
-fn posted(m: &Machine, path: &Toolpath) -> Option<Toolpath> {
+pub(crate) fn posted(m: &Machine, path: &Toolpath) -> Option<Toolpath> {
     let at_pole = |a: f64| (a.abs() - 90.0).abs() < POLE;
     if !path.moves.iter().any(|mv| mv.axis.is_some_and(|axis| at_pole(axis_to_angles(axis)[0]))) {
         return None;
@@ -94,24 +94,21 @@ pub(crate) fn swept_hits(
     wh: &Workholding<'_>,
     (spindle, meshes, swell): (Option<(f64, f64)>, &[MeshedFixture], f64),
 ) -> Result<Vec<Warning>, String> {
-    let read = |path: &Toolpath| -> Result<Vec<Warning>, String> {
-        // A table that turns under a tilting head carries the part away from the
-        // steel that stands still: that steel is read on its own path.
-        let run = if wh.fixed.is_empty() { None } else { machine_path_of(world, op, path)? };
-        let in_part_frame = Workholding { fixed: if run.is_some() { &[] } else { wh.fixed }, ..*wh };
-        let mut hits = padded_hits(path, tool, &in_part_frame, spindle, meshes, (operation::GOUGE_TOL, swell));
-        if let Some(run) = &run {
-            add_new(&mut hits, standing_hits(run, tool, wh.fixed, spindle, meshes, swell));
-        }
-        Ok(hits)
-    };
-    let mut hits = read(path)?;
+    // #9955: read the standing steel once on the source path; re-solving
+    // from the changed letters at a half turn flipped B 180 / B -180.
+    let run = if wh.fixed.is_empty() { None } else { machine_path_of(world, op, path)? };
+    let in_part_frame = Workholding { fixed: if run.is_some() { &[] } else { wh.fixed }, ..*wh };
+    let read = |path: &Toolpath| padded_hits(path, tool, &in_part_frame, spindle, meshes, (operation::GOUGE_TOL, swell));
+    let mut hits = read(path);
+    if let Some(run) = &run {
+        add_new(&mut hits, standing_hits(run, tool, wh.fixed, spindle, meshes, swell));
+    }
     let Some(m) = machine::of_setup(world, op.setup.as_deref()).1 else { return Ok(hits) };
     if let Some(at_posted_b) = posted(&m, path) {
-        add_new(&mut hits, read(&at_posted_b)?);
+        add_new(&mut hits, read(&at_posted_b));
     }
     if let Some(turns) = crate::swing_pieces::about_x(&m, path) {
-        let struck = read(&turns.path)?.into_iter().filter_map(|w| match w {
+        let struck = read(&turns.path).into_iter().filter_map(|w| match w {
             Warning::FixtureHit { at, fixture_part } => turns.source(at).map(|at| Warning::FixtureHit { at, fixture_part }),
             _ => None,
         });
