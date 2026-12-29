@@ -128,7 +128,7 @@ pub(super) fn edge_over(
     let Some(zones) = beside.zones(p.cut_z, d * 0.5, turn)? else { return Ok([0.0; 2]) };
     let free = |low: bool| -> Result<bool, GenError> {
         for (zone, reach) in &zones {
-            let (mx, my) = (d + p.stepover.max(0.0) * 0.5 + reach, past + reach + CLEAR);
+            let (mx, my) = (d + p.stepover.max(0.0) * 0.5 + reach, past + p.stepover_overrun.max(0.0) + reach + CLEAR);
             let (y0, y1) = if low { (lo.y - my, lo.y) } else { (hi.y, hi.y + my) };
             let strip = Region::new(vec![Loop::new(vec![
                 Point2::new(lo.x - mx, y0),

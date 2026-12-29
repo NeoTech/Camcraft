@@ -48,6 +48,12 @@ pub(super) static FACE: &[Group] = &[
         id: GroupId::Passes,
         controls: &[
             param("stepover", "Stepover (Y spacing)"),
+            param("one_way", "One-way passes"),
+            param("picks.one_way", "One-way passes"),
+            param("direction_angle", "Direction angle"),
+            param("picks.direction_angle", "Direction angle"),
+            param("stepover_overrun", "Stepover overrun"),
+            param("picks.stepover_overrun", "Stepover overrun"),
             param("blend_turns", "Arc turns at row ends"),
             param("blend_radius", "Arc radius"),
             param("holes", "Holes"),

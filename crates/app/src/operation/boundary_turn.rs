@@ -131,13 +131,15 @@ pub(super) fn face_band_sane(
     turn: f64,
     d: f64,
     stepover: f64,
+    stepover_overrun: f64,
 ) -> Result<(), GenError> {
     let Some((lo, hi)) = laid.bounds() else {
         return Ok(()); // the facing law refuses an empty footprint by name
     };
     let r = d * 0.5;
+    let ext = stepover_overrun.max(0.0);
     let mid = (lo.y + hi.y) * 0.5;
-    let (y0, y1) = (lo.y.min(mid - r), hi.y.max(mid + r));
+    let (y0, y1) = ((lo.y - ext).min(mid - r), (hi.y + ext).max(mid + r));
     let mx = d + stepover.max(0.0) * 0.5;
     let band = Region::new(vec![Loop::new(vec![
         Point2::new(lo.x - mx, y0),
@@ -257,6 +259,9 @@ mod law {
             feed: 1200.0,
             plunge_feed: 300.0,
             climb: true,
+            one_way: false,
+            direction_angle: 0.0,
+            stepover_overrun: 0.0,
             blend_turns: false, blend_radius: None,
             holes: machining2d::FaceHoles::Lift,
             stock_top: None,

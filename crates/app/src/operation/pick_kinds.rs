@@ -199,9 +199,9 @@ impl OpParams {
             | OpParams::BoringTurning { picks, .. }
             | OpParams::Bore { picks, .. }
             | OpParams::Thread { picks, .. } => Some(picks),
-            // #2832: these four carry their ladder mode beside the picks.
-            OpParams::Face { picks, .. }
-            | OpParams::Engrave { picks, .. }
+            // #2832 / #9902: these four carry their ladder mode (and Face pass options) beside the picks.
+            OpParams::Face { picks, .. } => Some(&picks.path),
+            OpParams::Engrave { picks, .. }
             | OpParams::TrochoidalSlot { picks, .. }
             | OpParams::Trace { picks, .. } => Some(&picks.path),
             OpParams::PlasmaProfile(p) => Some(&p.picks),
@@ -259,8 +259,8 @@ impl OpParams {
             | OpParams::BoringTurning { picks, .. }
             | OpParams::Bore { picks, .. }
             | OpParams::Thread { picks, .. } => Some(picks),
-            OpParams::Face { picks, .. }
-            | OpParams::Engrave { picks, .. }
+            OpParams::Face { picks, .. } => Some(&mut picks.path),
+            OpParams::Engrave { picks, .. }
             | OpParams::TrochoidalSlot { picks, .. }
             | OpParams::Trace { picks, .. } => Some(&mut picks.path),
             OpParams::PlasmaProfile(p) => Some(&mut p.picks),

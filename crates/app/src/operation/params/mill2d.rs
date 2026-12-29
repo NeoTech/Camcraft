@@ -361,3 +361,20 @@ impl OpParams {
         }
     }
 }
+
+/// #2832 / #9902: Face's opt-in ladder mode and pass options; each byte is
+/// written only away from its default so every legacy cached Face keeps its digest.
+pub(super) fn write_face_picks(h: &mut std::hash::DefaultHasher, picks: &super::super::FacePicks) {
+    write_equal_steps(h, picks.equal_steps);
+    if picks.one_way {
+        h.write_u8(0xCA);
+    }
+    if picks.direction_angle != 0.0 {
+        h.write_u8(0xCB);
+        w(h, picks.direction_angle);
+    }
+    if picks.stepover_overrun != 0.0 {
+        h.write_u8(0xCC);
+        w(h, picks.stepover_overrun);
+    }
+}

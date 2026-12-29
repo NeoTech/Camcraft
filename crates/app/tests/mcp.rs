@@ -66,6 +66,9 @@ mod program_entry;
 mod mcp_finish3d_direction;
 #[path = "mcp/finish3d_pass_start.rs"]
 mod mcp_finish3d_pass_start;
+// #9902: Face one_way, direction_angle, and stepover_overrun over MCP and project files.
+#[path = "mcp/face_pass_options.rs"]
+mod mcp_face_pass_options;
 // #3196: face to size from numbers.
 #[path = "mcp/face_to_size.rs"]
 mod face_to_size;

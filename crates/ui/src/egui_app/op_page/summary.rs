@@ -123,7 +123,7 @@ pub(super) fn face_heights(state: &State) -> String {
 
 /// The Face's stepover, its levels and the holes rule.
 pub(super) fn face_passes(state: &State) -> String {
-    let OpParams::Face { stepover, stepdown, holes, .. } = &state.op_ui.params else { return String::new() };
+    let OpParams::Face { stepover, stepdown, holes, picks, .. } = &state.op_ui.params else { return String::new() };
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
     let levels = stepdown.map_or_else(|| "one level".to_owned(), |d| format!("levels of {}", len(d)));
@@ -132,7 +132,17 @@ pub(super) fn face_passes(state: &State) -> String {
         FaceHoles::CutAir => "cut across air",
         FaceHoles::Through => "cut through holes",
     };
-    format!("stepover {}{DOT}{levels}{DOT}{holes}", len(*stepover))
+    let mut out = format!("stepover {}{DOT}{levels}{DOT}{holes}", len(*stepover));
+    if picks.one_way {
+        out.push_str(&format!("{DOT}one-way"));
+    }
+    if picks.direction_angle != 0.0 {
+        out.push_str(&format!("{DOT}{}°", picks.direction_angle));
+    }
+    if picks.stepover_overrun > 0.0 {
+        out.push_str(&format!("{DOT}overrun {}", len(picks.stepover_overrun)));
+    }
+    out
 }
 
 /// The stock that stays, the tabs and the finish.

@@ -115,7 +115,9 @@ fn each_field_of_a_face_has_a_control() {
         panic!("the seed of a Face is a Face");
     };
     let names = [
-        "stepover", "clearance_z", "cut_z", "floor_stock", "top_z", "stepdown", "feed", "plunge_feed", "climb", "blend_turns", "blend_radius", "holes",
+        "stepover", "clearance_z", "cut_z", "floor_stock", "top_z", "stepdown", "feed", "plunge_feed", "climb",
+        "one_way", "picks.one_way", "direction_angle", "picks.direction_angle", "stepover_overrun", "picks.stepover_overrun",
+        "blend_turns", "blend_radius", "holes",
         "tilt", "picks",
     ];
     each_field_has_a_control(OpType::Face, "face", &names);

@@ -10,7 +10,7 @@ use crate::path_picks::PathPicks;
 use super::blend::{Turn, plan_reversals};
 use super::face_holes::{self, FaceHoles};
 use super::face_stage::{drop_to, feed_stop, levels, link};
-use super::{face_keep, face_raster};
+use super::{face_keep, face_raster, face_turn};
 pub use super::face_keep::FaceKeep;
 // The enum moved to its own module (#261 part 2); every
 // `super::face::GenError` path keeps working through this re-export.
@@ -18,11 +18,6 @@ pub use super::gen_error::GenError;
 // The row ladder lives in `face_rows`; its callers keep their paths.
 pub use super::face_rows::MAX_PASSES;
 pub(super) use super::face_rows::{band, pass_budget};
-
-/// A refusal that names the operation-page row the user corrects.
-fn named(field: &'static str, msg: String) -> GenError {
-    GenError::invalid_field(msg, field)
-}
 
 /// Facing: clear the top plane of a footprint in straight XY passes.
 ///
@@ -57,6 +52,14 @@ pub struct FaceParams {
     /// Climb milling: the first pass runs -X to +X. Conventional starts
     /// the other way.
     pub climb: bool,
+    /// Unidirectional passes (#9902): every row runs in the same direction,
+    /// retracting through clearance between rows instead of reversing.
+    pub one_way: bool,
+    /// Pass direction in degrees CCW from +X (#9902), in `[0, 360)`.
+    pub direction_angle: f64,
+    /// Extra distance (mm, >= 0) the outer rows extend past both cross-pass
+    /// edges along the stepover axis (#9902), in addition to `edge_over`.
+    pub stepover_overrun: f64,
     /// Turning-point blends (M11.1 A): each row-end reversal rides one
     /// tangent semicircle (a single G2/G3 move) where the legality law
     /// in `blend.rs` proves it; refused turns stay sharp and are named
@@ -90,92 +93,38 @@ impl FaceParams {
     ) -> Option<(Point2, Point2)> {
         face_raster::automatic_corners(bounds, tool_diameter, stepover, edge_over, climb)
     }
-}
 
-impl FaceParams {
-    pub(super) fn validate(&self) -> Result<(), GenError> {
-        let mut vals = vec![
-            self.tool_diameter,
-            self.edge_over[0], self.edge_over[1],
-            self.stepover,
-            self.clearance_z,
-            self.cut_z,
-            self.feed,
-            self.plunge_feed,
-        ];
-        vals.extend([self.top_z, self.stepdown, self.stock_top].into_iter().flatten());
-        if !vals.into_iter().all(f64::is_finite) {
-            return Err(GenError::Invalid("parameters must be finite".into()));
+    /// Start and exit of the unpicked raster for a region, honouring
+    /// `one_way`, `direction_angle`, and `stepover_overrun` (#9902).
+    #[allow(clippy::too_many_arguments)]
+    pub fn automatic_corners_for(
+        region: &Region,
+        tool_diameter: f64,
+        stepover: f64,
+        edge_over: [f64; 2],
+        stepover_overrun: f64,
+        climb: bool,
+        one_way: bool,
+        direction_angle: f64,
+    ) -> Option<(Point2, Point2)> {
+        if face_turn::face_direction_angle_refusal(direction_angle).is_some()
+            || !(stepover_overrun.is_finite() && stepover_overrun >= 0.0)
+        {
+            return None;
         }
-        if let Some(t) = self.top_z {
-            if t < self.cut_z {
-                return Err(named(
-                    "Top Z (first cut level)",
-                    format!(
-                        "Face: Top Z (first cut level) {t} is below Cut Z {c}. Raise Top Z or lower Cut Z.",
-                        c = self.cut_z
-                    ),
-                ));
-            }
-            if self.clearance_z <= t {
-                // Equality is refused too: a level sitting ON the rapid
-                // plane would plunge zero-depth, and the builder drops
-                // zero-length moves - a silently missing plunge.
-                return Err(named(
-                    "Clearance Z",
-                    format!(
-                        "Face: Clearance Z {cz} is not above Top Z (first cut level) {t}. Raise Clearance Z above the first cut level.",
-                        cz = self.clearance_z
-                    ),
-                ));
-            }
-            if !(self.stepdown.is_some_and(|s| s > 0.0)) && t > self.cut_z {
-                let s = self.stepdown.unwrap_or(0.0);
-                return Err(named(
-                    "Stepdown",
-                    format!(
-                        "Face: Stepdown {s} is not a positive depth. Set Stepdown above 0; staged facing needs a positive stepdown."
-                    ),
-                ));
-            }
-        }
-        if let Some(s) = self.stepdown.filter(|s| *s <= 0.0) {
-            return Err(named("Stepdown", format!("Face: Stepdown {s} is not positive. Set Stepdown above 0.")));
-        }
-        if self.tool_diameter <= 0.0 {
-            return Err(named(
-                "Tool diameter",
-                format!(
-                    "Face: Tool diameter {} is not positive. Choose a tool with a positive diameter.",
-                    self.tool_diameter
-                ),
-            ));
-        }
-        if self.edge_over.iter().any(|o| !(0.0..=self.tool_diameter * 0.5).contains(o)) {
-            return Err(GenError::Invalid("edge overrun must be from 0 to half the tool diameter".into()));
-        }
-        if self.stepover <= 0.0 {
-            return Err(named(
-                "Stepover (Y spacing)",
-                format!(
-                    "Face: Stepover (Y spacing) {} is not positive. Set Stepover (Y spacing) above 0.",
-                    self.stepover
-                ),
-            ));
-        }
-        if self.feed <= 0.0 {
-            return Err(named("Feed", format!("Face: Feed {} is not positive. Set Feed above 0.", self.feed)));
-        }
-        if self.plunge_feed <= 0.0 {
-            return Err(named(
-                "Plunge feed",
-                format!("Face: Plunge feed {} is not positive. Set Plunge feed above 0.", self.plunge_feed),
-            ));
-        }
-        if self.blend_turns {
-            super::fillet_tally::corner_arc_radius(self.blend_radius, self.tool_diameter).map_err(GenError::Invalid)?;
-        }
-        Ok(())
+        let turn = if direction_angle == 0.0 { 0.0 } else { -direction_angle.to_radians() };
+        let laid = face_turn::turn_region(region, turn).ok()?;
+        let bounds = laid.bounds()?;
+        let (s, e) = face_raster::automatic_corners_with(
+            bounds,
+            tool_diameter,
+            stepover,
+            edge_over,
+            stepover_overrun,
+            climb,
+            one_way,
+        )?;
+        Some((face_turn::turn_point(s, -turn), face_turn::turn_point(e, -turn)))
     }
 }
 
@@ -256,6 +205,23 @@ pub fn face_picked(
     if !(lead.is_finite() && lead >= 0.0) {
         return Err(GenError::Invalid("the facing lead-in must be finite and not negative".into()));
     }
+    if p.direction_angle != 0.0 {
+        let turn = -p.direction_angle.to_radians();
+        let laid = face_turn::turn_region(region, turn)?;
+        let laid_solid = solid.map(|s| face_turn::turn_region(s, turn)).transpose()?;
+        let laid_picks = face_turn::turn_picks(picks, turn);
+        let laid_at = |z: f64| -> Result<Region, GenError> {
+            match keep {
+                Some(k) => face_turn::turn_region(&(k.at)(z)?, turn),
+                None => Ok(Region::empty()),
+            }
+        };
+        let laid_keep = keep.map(|k| FaceKeep { names: k.names.clone(), at: &laid_at });
+        let flat = FaceParams { direction_angle: 0.0, ..*p };
+        let path = face_picked(&laid, &flat, lead, laid_solid.as_ref(), laid_keep.as_ref(), &laid_picks)
+            .map_err(|e| face_turn::turn_refusal(e, -turn))?;
+        return face_turn::turn_path(path, -turn);
+    }
     let Some((lo, hi)) = region.bounds() else {
         return Err(GenError::Empty(
             "empty footprint: the area to face has no outline. Pick a stock or a region that has area.".into(),
@@ -271,7 +237,7 @@ pub fn face_picked(
     // decided once, its refusals stated once.
     let (mut turns, blend_notes) = plan_reversals(&ys, r, p.blend_turns, p.blend_radius);
     // #3326: the picks order the rows; the rows themselves never change.
-    let raster = face_raster::plan(picks, (lo, hi), ys.len(), p.climb, p.cut_z)?;
+    let raster = face_raster::plan(picks, (lo, hi), ys.len(), p.climb, p.one_way, p.cut_z)?;
     raster.order(&mut ys, &mut turns);
     // The rows' extents and their pieces around the bridged holes,
     // decided once like the reversals: a hole-free region keeps every
@@ -354,6 +320,12 @@ pub fn face_picked(
                 b.push(MoveKind::Feed, Point3::new(x1, *y, z), Some(p.feed));
             }
             if let Some(&y1) = ys.get(i + 1) {
+                if p.one_way {
+                    if let Some(&(x0, _)) = pieces[i + 1].first() {
+                        link(&mut b, Point3::new(x0, y1, z), p, stop);
+                    }
+                    continue;
+                }
                 let to = Point3::new(end_x, y1, z);
                 let at = b.at();
                 let next_whole = pieces[i + 1].first().is_some_and(|&(x0, _)| x0 == end_x);

@@ -30,6 +30,13 @@ pub struct FlatRest {
 /// diameter leaves nothing here: `face` states what such a tool leaves.
 pub fn face_flat_rest(region: &Region, p: &FaceParams, solid: Option<&Region>, width: f64) -> Result<FlatRest, GenError> {
     p.validate()?;
+    if p.direction_angle != 0.0 {
+        let turn = -p.direction_angle.to_radians();
+        let laid = super::face_turn::turn_region(region, turn)?;
+        let laid_solid = solid.map(|s| super::face_turn::turn_region(s, turn)).transpose()?;
+        let flat = FaceParams { direction_angle: 0.0, ..*p };
+        return face_flat_rest(&laid, &flat, laid_solid.as_ref(), width);
+    }
     let d = p.tool_diameter;
     let Some((lo, hi)) = region.bounds() else {
         return Ok(FlatRest::default()); // the facing law refuses an empty footprint by name
@@ -80,6 +87,9 @@ mod tests {
             feed: 500.0,
             plunge_feed: 100.0,
             climb: true,
+            one_way: false,
+            direction_angle: 0.0,
+            stepover_overrun: 0.0,
             blend_turns: false,
             blend_radius: None,
             holes: FaceHoles::Lift,

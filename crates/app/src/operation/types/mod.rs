@@ -23,9 +23,9 @@ pub use edge_follow::{EDGE_FOLLOW_MAX_MM, EdgeFollow, EdgeFollowSide};
 mod fine_bore;
 mod spot_to;
 mod height;
-// #2832: the picks and ladder mode of Face, Trace, Engrave, Trochoidal Slot.
+// #2832 / #9902: the picks, ladder mode, and Face pass options.
 mod ladder_picks;
-pub use ladder_picks::LadderPicks;
+pub use ladder_picks::{FacePicks, LadderPicks};
 mod links;
 mod params;
 mod plasma;

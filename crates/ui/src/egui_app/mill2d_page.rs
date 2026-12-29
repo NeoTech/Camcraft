@@ -93,11 +93,20 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             if tab == SEC_PASSES {
                 prop_row(ui, "Stepover (Y spacing)", |ui| num(ui, u, stepover));
                 hint(ui, "Stepover is the Y distance from one row to the next.");
+                check_row(ui, "One-way passes", &mut picks.one_way);
+                hint(ui, "Cut every row in the same direction (climb or conventional), lifting to Clearance Z between rows instead of reversing.");
+                prop_row(ui, "Direction angle", |ui| num_unit_row(ui, &mut picks.direction_angle, "°"));
+                hint(ui, "Counterclockwise from work coordinate +X. Enter 0 or more and less than 360 degrees.");
+                prop_row(ui, "Stepover overrun", |ui| num(ui, u, &mut picks.stepover_overrun));
+                hint(ui, "Extra distance the first and last rows run past the cross-pass edges.");
                 // M11.1 A: row ends turn on one arc where it is legal;
                 // the status line names every turn left sharp.
                 // #3356: Face rows run edge to edge - no ring order.
                 super::pass_start_row::no_pass_order_row(ui, "face", super::pass_start_row::FACE_NO_PASS_ORDER);
                 super::kind_editors::arc_turn_rows_auto(ui, u, ("Arc turns at row ends", "Arc radius = half the row spacing"), blend_turns, blend_radius);
+                if picks.one_way && *blend_turns {
+                    consequence(ui, "arc turns are not available with One-way passes: the operation is refused");
+                }
                 // M13.11: how a row meets a hole in the faced region.
                 // Lift is safe for a bore and a boss alike; cutting
                 // across air is the user's call, islands stay lifted.
@@ -267,7 +276,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
 /// edge overrun: a square tool's band. A bull nose can change the row
 /// count, so its stated point can differ from the generated raster.
 fn face_corners(world: &World, cx: &Cx<'_>, params: &OpParams) -> Option<super::face_start_rows::FaceAuto> {
-    let OpParams::Face { stepover, climb, .. } = params else { return None };
+    let OpParams::Face { stepover, climb, picks, .. } = params else { return None };
     let diameter = cx.tool_diameter.filter(|d| d.is_finite() && *d > 0.0)?;
     let draft = camcraft_app::schema::Operation {
         tool: cx.tool_name.to_owned(),
@@ -281,8 +290,18 @@ fn face_corners(world: &World, cx: &Cx<'_>, params: &OpParams) -> Option<super::
         suppressed: false,
         spindle_rpm: None,
     };
-    let (lo, hi) = camcraft_app::operation::region_of(world, &draft)?.bounds()?;
-    let (start, exit) = camcraft_app::machining2d::FaceParams::automatic_corners((lo, hi), diameter, *stepover, [0.0; 2], *climb)?;
+    let region = camcraft_app::operation::region_of(world, &draft)?;
+    let (lo, hi) = region.bounds()?;
+    let (start, exit) = camcraft_app::machining2d::FaceParams::automatic_corners_for(
+        &region,
+        diameter,
+        *stepover,
+        [0.0; 2],
+        picks.stepover_overrun,
+        *climb,
+        picks.one_way,
+        picks.direction_angle,
+    )?;
     Some(super::face_start_rows::FaceAuto { lo, hi, start, exit })
 }
 

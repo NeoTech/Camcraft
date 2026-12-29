@@ -522,13 +522,23 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 m_gen,
                 frame.as_ref(),
             )?;
-            let (turn, band) = match face_band.take() {
+            if let Some(msg) = machining2d::face_direction_angle_refusal(picks.direction_angle) {
+                return Err(GenError::invalid_field(format!("Face: {msg}."), "Direction angle"));
+            }
+            if !(picks.stepover_overrun.is_finite() && picks.stepover_overrun >= 0.0) {
+                return Err(GenError::invalid_field(
+                    format!("Face: Stepover overrun {} is negative. Set Stepover overrun to 0 or greater.", picks.stepover_overrun),
+                    "Stepover overrun",
+                ));
+            }
+            let (band_turn, band) = match face_band.take() {
                 Some((forbidden, turn)) => (turn, Some(forbidden)),
                 None => (0.0, None),
             };
+            let turn = if picks.direction_angle != 0.0 { -picks.direction_angle.to_radians() } else { band_turn };
             let laid = boundary_turn::turn_region(&region, turn)?;
             if let Some(forbidden) = &band {
-                boundary_turn::face_band_sane(&laid, forbidden, turn, d, *stepover)?;
+                boundary_turn::face_band_sane(&laid, forbidden, turn, d, *stepover, picks.stepover_overrun)?;
             }
             let cut_z = req_z(hl.bottom, "Cut Z")?;
             let fparams = FaceParams {
@@ -546,6 +556,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 feed: *feed,
                 plunge_feed: *plunge_feed,
                 climb: *climb,
+                one_way: picks.one_way,
+                direction_angle: 0.0, // `laid` is already rotated by `turn`
+                stepover_overrun: picks.stepover_overrun,
                 blend_turns: *blend_turns, blend_radius: *blend_radius,
                 holes: *holes,
                 stock_top: lk.approach.stock_top, // #2004; #6549: `settle` below reads the stock left

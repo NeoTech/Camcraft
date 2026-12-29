@@ -49,7 +49,7 @@ fn op(kind: &str, top: f64, bottom: f64, stepdown: f64, equal: bool) -> OpParams
             feed: 1200.0,
             plunge_feed: 300.0,
             climb: true,
-            picks: LadderPicks { equal_steps: equal, ..Default::default() },
+            picks: camcraft_app::operation::FacePicks { equal_steps: equal, ..Default::default() },
         },
         "Trace" => OpParams::Trace {
             clearance_z,

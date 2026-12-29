@@ -26,6 +26,9 @@ mod pocket_fit;
 #[path = "structural/finish3d_direction.rs"]
 mod finish3d_direction;
 
+#[path = "structural/face_pass_options.rs"]
+mod face_pass_options;
+
 #[path = "tool_properties.rs"]
 mod tool_properties;
 

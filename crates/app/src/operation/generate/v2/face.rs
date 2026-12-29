@@ -73,6 +73,9 @@ fn check(params: &OpParams, j: &Job<'_>) -> Result<(), GenError> {
         return Err(GenError::Invalid("the V2 Face planner was called for a different operation kind".to_string()));
     };
     let refusals = [
+        (picks.one_way, "does not plan One-way passes yet: turn One-way passes off"),
+        (picks.direction_angle != 0.0, "does not plan a non-zero Direction angle yet: set Direction angle to 0"),
+        (picks.stepover_overrun != 0.0, "does not plan Stepover overrun yet: set Stepover overrun to 0"),
         (tilt.is_some() || j.framed, "does not plan a tilted 3+2 setup yet"),
         (j.yawed, "does not plan a rotated WCS yet"),
         (j.sketch, "does not plan a DXF sketch source yet"),
@@ -199,7 +202,7 @@ pub(in crate::operation::generate) fn plan_job(
     region: impl FnOnce() -> Result<Region, GenError>,
 ) -> Result<(Region, Toolpath), GenError> {
     check(params, &job)?;
-    let OpParams::Face { floor_stock: _, stepover, clearance_z: _, cut_z: _, top_z: _, stepdown, feed, plunge_feed, climb, blend_turns, blend_radius, holes, tilt: _, picks: _ } = params else {
+    let OpParams::Face { floor_stock: _, stepover, clearance_z: _, cut_z: _, top_z: _, stepdown, feed, plunge_feed, climb, blend_turns, blend_radius, holes, tilt: _, picks } = params else {
         return Err(GenError::Invalid("the V2 Face planner was called for a different operation kind".to_string()));
     };
     let footprint = region()?;
@@ -220,6 +223,9 @@ pub(in crate::operation::generate) fn plan_job(
         feed: *feed,
         plunge_feed: *plunge_feed,
         climb: *climb,
+        one_way: picks.one_way,
+        direction_angle: picks.direction_angle,
+        stepover_overrun: picks.stepover_overrun,
         blend_turns: *blend_turns,
         blend_radius: *blend_radius,
         holes: *holes,

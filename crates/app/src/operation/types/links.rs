@@ -129,8 +129,8 @@ impl OpParams {
     #[must_use]
     pub fn equal_steps(&self) -> bool {
         match self {
-            OpParams::Face { picks, .. }
-            | OpParams::Trace { picks, .. }
+            OpParams::Face { picks, .. } => picks.equal_steps,
+            OpParams::Trace { picks, .. }
             | OpParams::Engrave { picks, .. }
             | OpParams::TrochoidalSlot { picks, .. } => picks.equal_steps,
             _ => self.links().is_some_and(|l| l.approach.equal_steps),

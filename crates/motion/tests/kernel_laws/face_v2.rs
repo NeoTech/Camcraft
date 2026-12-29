@@ -42,6 +42,7 @@ impl Case {
             feed: 1000.0,
             plunge_feed: 300.0,
             climb: self.climb,
+            one_way: false, direction_angle: 0.0, stepover_overrun: 0.0,
             blend_turns: false,
             blend_radius: None,
             holes: Default::default(),

@@ -133,6 +133,7 @@ fn an_inner_patch_face_runs_its_entry_out_to_air_for_a_tool_that_is_not_centre_c
                 feed: 1200.0,
                 plunge_feed: 300.0,
                 climb,
+                one_way: false, direction_angle: 0.0, stepover_overrun: 0.0,
                 blend_turns: false, blend_radius: None,
                 // The job's stock top (#6549): the plunge rapids to 2 mm over it.
                 stock_top: Some(20.0),

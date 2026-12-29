@@ -91,6 +91,9 @@ fn supported(p: &FaceParams) -> Result<(), GenError> {
         feed: _,
         plunge_feed: _,
         climb: _,
+        one_way,
+        direction_angle,
+        stepover_overrun,
         blend_turns,
         // Inactive while blends are off.
         blend_radius: _,
@@ -98,6 +101,15 @@ fn supported(p: &FaceParams) -> Result<(), GenError> {
         // Read by `face_v2` itself, which needs its value.
         stock_top: _,
     } = p;
+    if *one_way {
+        return Err(refuse("does not plan One-way passes yet: turn One-way passes off"));
+    }
+    if *direction_angle != 0.0 {
+        return Err(refuse("does not plan a non-zero Direction angle yet: set Direction angle to 0"));
+    }
+    if *stepover_overrun != 0.0 {
+        return Err(refuse("does not plan Stepover overrun yet: set Stepover overrun to 0"));
+    }
     if *blend_turns {
         return Err(refuse("does not plan Arc turns at row ends yet"));
     }
