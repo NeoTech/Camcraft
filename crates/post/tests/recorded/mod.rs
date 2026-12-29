@@ -24,7 +24,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The recorded cases every post suite runs, in file-stem form.
-pub const CASES: [&str; 12] = [
+pub const CASES: [&str; 13] = [
     "arcs",
     "full_circle",
     "full_circle_raw",
@@ -32,6 +32,13 @@ pub const CASES: [&str; 12] = [
     // #2528: a through hole drilled to its full diameter (motion-built,
     // app's `recorded_post_streams.rs`).
     "drill_full_diameter",
+    // A hole pattern handed over back to back (#994/#1028 seat): the holes of one
+    // operation arrive as consecutive cycle records, so one block carries them all.
+    // Hand-written, not generated: the post seats the cycle on the section's retract
+    // plane (40) and re-states only what changes - the third hole's depth. Guarded by
+    // `recorded_streams::drill_pattern_stream_parses_and_round_trips`, which also keeps
+    // the two cycles adjacent: separating them would leave the modal repeat untested.
+    "drill_pattern",
     "tool_change",
     "rotary",
     "probe",

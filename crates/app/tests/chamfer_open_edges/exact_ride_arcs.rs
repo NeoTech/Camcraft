@@ -73,6 +73,8 @@ const FORMS: &[(&str, Form)] = &[
     ("Brother HS Wire EDM", Refused),
     ("Sinker EDM (ISO)", Refused),
     ("Grbl 1.1 Laser", Refused),
+    // Drafted post (#6720): not read into JUDGED_POSTS yet; exact ride refused.
+    ("Brother A00 (CNC-A00)", Refused),
 ];
 
 /// The top rim. With both centres the same: a circle from the angle `seam`,

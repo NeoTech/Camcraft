@@ -37,6 +37,8 @@ mod f0_docs_troubleshooting;
 mod f0_document_copy;
 #[path = "../doosan_dnm_a_state.rs"]
 mod f0_doosan_dnm_a_state;
+#[path = "../drill_pattern_group.rs"]
+mod f0_drill_pattern_group;
 #[path = "../drill_prior_kinds.rs"]
 mod f0_drill_prior_kinds;
 #[path = "../drill_reach.rs"]

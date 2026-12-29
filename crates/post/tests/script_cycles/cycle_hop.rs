@@ -34,9 +34,9 @@ mod mach3_grblhal;
 
 /// The posts that write canned-cycle words (Heidenhain and Carvera post
 /// the expanded chain, which is the stream's own path).
-const CYCLE_POSTS: [&str; 9] = [
+const CYCLE_POSTS: [&str; 10] = [
     "fanuc.cps", "haas.cps", "mazak.cps", "sinumerik.cps", "tormach.cps", "doosan-dnm.cps",
-    "linuxcnc.cps", "mach3.cps", "grblhal.cps",
+    "linuxcnc.cps", "mach3.cps", "grblhal.cps", "brother-a00.cps",
 ];
 
 const EPS: f64 = 1e-6;
