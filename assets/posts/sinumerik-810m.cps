@@ -114,11 +114,35 @@ function trimNum(s) {
 }
 function fu(v) { return has(v) ? trimNum(Number(v).toFixed(3)) : "0"; }
 function f4(v) { return has(v) ? trimNum(Number(v).toFixed(4)) : "0"; }
-function ff(v) { return has(v) && v > 0 ? trimNum(Number(v).toFixed(3)) : "0"; }  // #9426: the mm feed keeps three decimals, the step fu()/f4() write for coordinates
+var belowStepFeedRefused = false;
+function ff(v) {  // #9426: the mm feed keeps three decimals; #9660: refuse below step or non-positive
+  if (!(has(v) && v > 0)) {
+    if (v !== null && v !== undefined && !belowStepFeedRefused) {
+      msg("sinumerik-810m: feed " + v + " mm/min is not positive (step 0.001 mm/min) - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
+  var s = trimNum(Number(v).toFixed(3));
+  if (Number(s) === 0) {
+    if (!belowStepFeedRefused) {
+      msg("sinumerik-810m: feed " + v + " mm/min is below the post's output step 0.001 mm/min - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
+  return s;
+}
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; }
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
 function wo(letter, v, org) { return has(v) ? letter + fu(Number(v) - org) : ""; }
-function fw(v) { return has(v) ? "F" + ff(v) : ""; }
+// Returns "" when feed is omitted (modal feed stands), "F<num>" when valid,
+// or null when a stated feed is refused (caller must not emit the move).
+function fw(v) {
+  if (v === null || v === undefined) return "";
+  var f = ff(v);
+  return f ? "F" + f : null;
+}
 
 function optBool(k, def) {
   return typeof postOptions !== "undefined" && postOptions && typeof postOptions[k] === "boolean" ? postOptions[k] : def;
@@ -631,10 +655,12 @@ function onLinear() {
   startPreamble();
   if (!tiltOk(properties) || chainCut()) return;
   if (spindleStopped("feed move G1")) return;
+  var fwd = fw(properties.FeedRate);
+  if (fwd === null) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;
   var cg = compG;
   compG = "";
-  block([cg, "G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
+  block([cg, "G1"].concat(xyz(properties), [fwd]));
   trackPos(properties.X, properties.Y, properties.Z);
 }
 
@@ -693,7 +719,9 @@ function onCircular() {
     pw = "G" + pl;
     planeG = pl;
   }
-  block([pw, g].concat(arcAxes(properties, pl), centerWords(properties, pl), [fw(properties.FeedRate)]));
+  var fwd = fw(properties.FeedRate);
+  if (fwd === null) return;
+  block([pw, g].concat(arcAxes(properties, pl), centerWords(properties, pl), [fwd]));
   trackPos(properties.X, properties.Y, properties.Z);
 }
 
@@ -731,6 +759,9 @@ function onCycle() {
   var feed = has(p.FeedRate) ? Number(p.FeedRate) : (has(p.ChainFeedRate) ? Number(p.ChainFeedRate) : 0);
   if (!(feed > 0)) {
     msg(coolantWho() + "canned cycle " + lCode + " has no feed rate - refused");
+    if (has(p.X) && has(p.Y) && has(p.R)) {
+      cycX = Number(p.X); cycY = Number(p.Y); cycR = Number(p.R); inCycle = true;
+    }
     return;
   }
   var rPlane = Number(p.R), depth = Number(p.Z);
@@ -745,6 +776,20 @@ function onCycle() {
   }
   var retract = Math.max(hop, rPlane);
   var dwell = has(p.P) ? Math.max(0, Number(p.P)) : 0;
+  var m = typeof machine !== "undefined" ? machine : null;
+  var floating = String(p.TappingMode || "") === "floating" || String(type) === "FLOATINGTAP" || (m && m.rigidTapping === false);
+  var fCycle = (lCode === "L84" && !floating) ? null : ff(feed);
+  if (lCode !== "L84" || floating) {
+    if (!fCycle) {
+      cycX = Number(p.X); cycY = Number(p.Y); cycR = rPlane; inCycle = true;
+      return;
+    }
+  }
+  if (lCode === "L83" && !(has(p.Q) && Number(p.Q) > 0)) {
+    msg(coolantWho() + "canned cycle L83 requires a positive peck increment Q");
+    cycX = Number(p.X); cycY = Number(p.Y); cycR = rPlane; inCycle = true;
+    return;
+  }
 
   if (!xyFirst(p.X, p.Y, retract, false)) return;
   if (!has(curX) || !has(curY) || Math.abs(curX - p.X) > 1e-6 || Math.abs(curY - p.Y) > 1e-6) {
@@ -765,20 +810,16 @@ function onCycle() {
   var rRet = "R10=" + fu(retract - orgZ);
 
   if (lCode === "L81") {
-    block([rRef, rDep, rRet, fw(feed)]);
+    block([rRef, rDep, rRet, "F" + fCycle]);
     block(["L81", "P1"]);
   } else if (lCode === "L82") {
-    block([rRef, rDep, "R04=" + fu(dwell), rRet, fw(feed)]);
+    block([rRef, rDep, "R04=" + fu(dwell), rRet, "F" + fCycle]);
     block(["L82", "P1"]);
   } else if (lCode === "L83") {
-    var peck = has(p.Q) ? Number(p.Q) : 0;
-    if (!(peck > 0)) {
-      msg(coolantWho() + "canned cycle L83 requires a positive peck increment Q");
-      return;
-    }
+    var peck = Number(p.Q);
     var chipMode = type === "DEEP" ? "1" : "0";
     block(["R00=0", "R01=" + fu(peck), rRef, rDep, "R04=" + fu(dwell)]);
-    block(["R05=0", rRet, "R11=" + chipMode, fw(feed)]);
+    block(["R05=0", rRet, "R11=" + chipMode, "F" + fCycle]);
     block(["L83", "P1"]);
   } else if (lCode === "L84") {
     // Siemens SINUMERIK 810M / EMCO WinNC: L84 is the tapping cycle with
@@ -786,8 +827,6 @@ function onCycle() {
     // encoder (pitch derived from feed and RPM in R09); R08=-4 taps without
     // encoder (feed F, spindle reversal via R06/R07). Both modes use a
     // floating tap holder (neither is rigid tapping).
-    var m = typeof machine !== "undefined" ? machine : null;
-    var floating = String(p.TappingMode || "") === "floating" || String(type) === "FLOATINGTAP" || (m && m.rigidTapping === false);
     if (!floating) {
       if (dwell > 0) {
         msg(coolantWho() + "canned cycle L84 with encoder (R08=-3) does not support bottom dwell R04; set dwell to 0 or use floating tapping");
@@ -800,17 +839,17 @@ function onCycle() {
       }
       block([rRef, rDep, "R06=0", "R08=-3", "R09=" + f4(pitch), rRet, "R11=3"]);
     } else {
-      block([rRef, rDep, "R04=" + fu(dwell), "R06=" + (spinRev ? "3" : "4"), "R07=" + (spinRev ? "4" : "3"), "R08=-4", rRet, "R11=3", fw(feed)]);
+      block([rRef, rDep, "R04=" + fu(dwell), "R06=" + (spinRev ? "3" : "4"), "R07=" + (spinRev ? "4" : "3"), "R08=-4", rRet, "R11=3", "F" + fCycle]);
     }
     block(["L84", "P1"]);
   } else if (lCode === "L85") {
-    block([rRef, rDep, "R04=" + fu(dwell), rRet, "R16=" + ff(feed), "R17=" + ff(feed), fw(feed)]);
+    block([rRef, rDep, "R04=" + fu(dwell), rRet, "R16=" + fCycle, "R17=" + fCycle, "F" + fCycle]);
     block(["L85", "P1"]);
   } else if (lCode === "L86") {
-    block([rRef, rDep, "R04=" + fu(dwell), "R07=" + (spinRev ? "4" : "3"), rRet, "R12=0", "R13=0", fw(feed)]);
+    block([rRef, rDep, "R04=" + fu(dwell), "R07=" + (spinRev ? "4" : "3"), rRet, "R12=0", "R13=0", "F" + fCycle]);
     block(["L86", "P1"]);
   } else if (lCode === "L89") {
-    block([rRef, rDep, "R04=" + fu(dwell), rRet, fw(feed)]);
+    block([rRef, rDep, "R04=" + fu(dwell), rRet, "F" + fCycle]);
     block(["L89", "P1"]);
   }
   cycX = Number(p.X);

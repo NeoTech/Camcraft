@@ -90,21 +90,36 @@ function fu(v) {  // a length, in the document's unit
   if (!has(v)) return "0";
   return trim(Number(len(v)).toFixed(4));
 }
+var belowStepFeedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
-  if (!has(v) || v <= 0) return "0";
+  if (!(has(v) && v > 0)) {
+    if (v !== null && v !== undefined && !belowStepFeedRefused) {
+      msg("tinyg: feed " + v + " mm/min must remain positive after rounding in the machine unit (step " + (inch ? "0.01 in/min" : "0.001 mm/min") + ") - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
   // own value instead of a whole mm/min that rounds it to F0.
-  return inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  var s = inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  // #9660: refuse a feed below the post's output step, never write F0.
+  if (Number(s) === 0) {
+    if (!belowStepFeedRefused) {
+      msg("tinyg: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " after rounding - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
+  return s;
 }
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
+// Returns "" when feed is omitted (modal feed stands), "F<num>" when valid,
+// or null when a stated feed is refused (caller must not emit the move).
 function fw(v) {
   if (v === null || v === undefined) return ""; // retain a stated modal feed
   var formatted = ff(v);
-  if (!has(v) || !(v > 0) || !(Number(formatted) > 0)) {
-    msg("the cutting feed must remain positive after rounding in the machine unit");
-    return "";
-  }
+  if (formatted === "") return null;
   return "F" + formatted;
 }
 // TinyG's serial receive ring holds 250 bytes, 248 of them usable (wiki,
@@ -671,8 +686,10 @@ function onLinear() {
   seeZ(properties.Z); seeZ(properties.StartZ);
   if (!tiltOk(properties)) return;
   if (spindleStopped("feed move G1")) return;
+  var fwd = fw(properties.FeedRate);
+  if (fwd === null) return;
   if (!startXY(properties)) return;
-  block(["G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
+  block(["G1"].concat(xyz(properties), [fwd]));
   dwellAtBottom(properties.Z);
 }
 // XY arcs stay native, split at half turns for older TinyG controls.
@@ -733,8 +750,10 @@ function onCircular() {
     }
     var words = [nativeXY ? (ccw ? "G3" : "G2") : "G1",
       wo("X", next[0], orgX), wo("Y", next[1], orgY), wo("Z", next[2], orgZ)];
+    var fwd = fw(p.FeedRate);
+    if (fwd === null) return;
     if (nativeXY) words = words.concat([w("I", centers[0] - previous[0]), w("J", centers[1] - previous[1])]);
-    block(words.concat([fw(p.FeedRate)]));
+    block(words.concat([fwd]));
     previous = next;
   }
 }

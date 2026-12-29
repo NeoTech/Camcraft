@@ -95,10 +95,34 @@ function trim(s) {
   return s === "-0" ? "0" : s;
 }
 function fu(v) { return has(v) ? trim(Number(v).toFixed(3)) : "0"; }
-function ff(v) { return has(v) && v > 0 ? trim(Number(v).toFixed(3)) : "0"; }  // #9426: the mm feed keeps three decimals, the step fu() writes for coordinates
+var belowStepFeedRefused = false;
+function ff(v) {  // #9426: the mm feed keeps three decimals; #9660: refuse below step or non-positive
+  if (!(has(v) && v > 0)) {
+    if (v !== null && v !== undefined && !belowStepFeedRefused) {
+      msg("carvera: feed " + v + " mm/min is not positive (step 0.001 mm/min) - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
+  var s = trim(Number(v).toFixed(3));
+  if (Number(s) === 0) {
+    if (!belowStepFeedRefused) {
+      msg("carvera: feed " + v + " mm/min is below the post's output step 0.001 mm/min - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
+  return s;
+}
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
-function fw(v) { return has(v) ? "F" + ff(v) : ""; }
+// Returns "" when feed is omitted (modal feed stands), "F<num>" when valid,
+// or null when a stated feed is refused (caller must not emit the move).
+function fw(v) {
+  if (v === null || v === undefined) return "";
+  var f = ff(v);
+  return f ? "F" + f : null;
+}
 var seqNum = 0;
 var seqNextForce = false;
 function optBool(k, def) {
@@ -531,8 +555,10 @@ function onLinear() {
   startPreamble();
   if (!tiltOk(properties)) return;
   if (spindleStopped("feed move G1")) return;
+  var fwd = fw(properties.FeedRate);
+  if (fwd === null) return;
   if (!startXY(properties)) return;  // #1682: refused - the move is not written
-  block(["G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
+  block(["G1"].concat(xyz(properties), [fwd]));
   dwellAtBottom(properties.Z);
 }
 function onCircular() {
@@ -543,12 +569,14 @@ function onCircular() {
   if (!tiltOk(properties)) return;
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G2" : "G3"))) return;
   var p = properties;
+  var fwd = fw(p.FeedRate);
+  if (fwd === null) return;
   if (!startXY(p)) return;  // #1682: refused - the move is not written
   block([
     planeWord(planeOf(p)),
     p.CircularDirection === "CW" ? "G2" : "G3",
     wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
-  ].concat(centerWords(p)).concat([fw(p.FeedRate)]));
+  ].concat(centerWords(p)).concat([fwd]));
 }
 
 // ------------------------------------------------------------ drilling

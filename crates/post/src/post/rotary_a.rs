@@ -218,9 +218,10 @@ function rotaryANew(h) {
     if (aSection === null) return null;
     if (sectionMode === A_TURNS) return aRefuse("the first move of an operation that turns A is a feed - the A angle of its start is not stated");
     if (!(statedStart.StartX && statedStart.StartY && statedStart.StartZ)) return aRefuse("the first move after the index is a feed, and the section states no start point");
-    if (!(p.FeedRate > 0)) return aRefuse("the first move after the index is a feed with no feed rate");
+    var af = p.FeedRate > 0 ? h.feed(p.FeedRate) : "";
+    if (!(Number(af) > 0)) return aRefuse("the first move after the index is a feed with no feed rate");
     traverse(p.StartX, p.StartY, p.StartZ);
-    h.block(["G1", w("Z", turnedTip(p.StartX, p.StartY, p.StartZ)[2]), "F" + h.feed(p.FeedRate)]);
+    h.block(["G1", w("Z", turnedTip(p.StartX, p.StartY, p.StartZ)[2]), "F" + af]);
     return true;
   }
   function rapid(p) {  // true: the record turned A, and it is written
@@ -246,7 +247,7 @@ function rotaryANew(h) {
   function feed(p) {
     if (aRotary() === null) return true;
     if (aTurn !== null) { turnFeed(p); return false; }
-    if ((feedOwed || g93 || sectionMode === A_TURNS) && !(p.FeedRate > 0 && h.feed(p.FeedRate) !== "0")) {
+    if ((feedOwed || g93 || sectionMode === A_TURNS) && !(p.FeedRate > 0 && Number(h.feed(p.FeedRate)) > 0)) {
       return aRefuse("a feed move with no feed rate in or after an operation that turns A");
     }
     g94();

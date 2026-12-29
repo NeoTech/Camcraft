@@ -101,18 +101,38 @@ function fu(v) {  // a length: mm at three decimals, or inch at four
   if (!has(v)) return "0";
   return trimNum(Number(inch ? v / 25.4 : v).toFixed(inch ? 4 : 3));
 }
+var belowStepFeedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
-  if (!(has(v) && v > 0)) return "0";
+  if (!(has(v) && v > 0)) {
+    if (v !== null && v !== undefined && !belowStepFeedRefused) {
+      msg("sinumerik: feed " + v + " mm/min is not positive (step " + (inch ? "0.01 in/min" : "0.001 mm/min") + ") - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
   // own value instead of a whole mm/min that rounds it to F0.
-  return inch ? trimNum((v / 25.4).toFixed(2)) : trimNum(Number(v).toFixed(3));
+  var s = inch ? trimNum((v / 25.4).toFixed(2)) : trimNum(Number(v).toFixed(3));
+  // #9660: refuse a feed below the post's output step, never write F0.
+  if (Number(s) === 0) {
+    if (!belowStepFeedRefused) {
+      msg("sinumerik: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
+  return s;
 }
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; }
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
+// Returns "" when feed is omitted (modal feed stands), "F<num>" when valid,
+// or null when a stated feed is refused (caller must not emit the move).
 function fw(v) {
-  if (!has(v)) return "";
+  if (v === null || v === undefined) return "";
+  var f = ff(v);
+  if (!f) return null;
   if (Number(v) > 0) modalFeed = Number(v);
-  return "F" + ff(v);
+  return "F" + f;
 }
 // #7076: resolve the active language mode (`iso_dialect_m` default keeps #4313).
 function langMode() {
@@ -843,11 +863,13 @@ function onLinear() {
   startPreamble();
   if (!tiltOk(properties) || chainCut()) return;
   if (spindleStopped("feed move G1")) return;
+  var fwd = fw(properties.FeedRate);
+  if (fwd === null) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   // The pending comp word rides this straight block (#39).
   var cg = compG, cd = compD;
   compG = ""; compD = "";
-  block([compPlaneWord(cg), "G1", cg].concat(xyz(properties), [cd, fw(properties.FeedRate)]));
+  block([compPlaneWord(cg), "G1", cg].concat(xyz(properties), [cd, fwd]));
   if (has(properties.X)) secX = Number(properties.X);
   if (has(properties.Y)) secY = Number(properties.Y);
   if (has(properties.Z)) secZ = Number(properties.Z);
@@ -862,12 +884,14 @@ function onCircular() {
   if (spindleStopped("arc move " + (properties.CircularDirection === "CW" ? "G2" : "G3"))) return;
   var p = properties;
   if (compPlaneRefuse(planeOf(p))) return;
+  var fwd = fw(p.FeedRate);
+  if (fwd === null) return;
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   block([
     planeWord(planeOf(p)),
     p.CircularDirection === "CW" ? "G2" : "G3",
     wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
-  ].concat(centerWords(p)).concat([fw(p.FeedRate)]));
+  ].concat(centerWords(p)).concat([fwd]));
   if (has(p.X)) secX = Number(p.X);
   if (has(p.Y)) secY = Number(p.Y);
   if (has(p.Z)) secZ = Number(p.Z);
@@ -974,9 +998,12 @@ function secDwell(v) {
 function ensureFeed(feed) {
   var v = Number(feed);
   if (modalFeed === null || Math.abs(modalFeed - v) > 1e-6) {
-    block(["F" + ff(v)]);
+    var f = ff(v);
+    if (!f) return false;
+    block(["F" + f]);
     modalFeed = v;
   }
+  return true;
 }
 function holdHoleSwallow(p) {
   cycX = p.X; cycY = p.Y; cycR = p.R;
@@ -1039,6 +1066,7 @@ function siemensCycle(p) {
     return;
   }
   var feed = Number(p.FeedRate);
+  if (needFeed && !ff(feed)) { holdHoleSwallow(p); return; }
   var rtp = fu(p.R - orgZ), rfp = fu(p.R - orgZ), dp = fu(p.Z - orgZ);
   var call = "";
   if (label === "CYCLE81") {
@@ -1064,12 +1092,13 @@ function siemensCycle(p) {
     call = "CYCLE84(" + rtp + "," + rfp + ",0," + dp + ",," + dtb + ",3,," + pitStr + ",0," + spd + "," + spd + ")";
   } else if (label === "CYCLE85") {
     var ffr = ff(feed);
+    if (!ffr) { holdHoleSwallow(p); return; }
     call = "CYCLE85(" + rtp + "," + rfp + ",0," + dp + ",," + dtb + "," + ffr + "," + ffr + ")";
   }
   if (!xyFirst(p.X, p.Y, p.R, true)) { holdHoleSwallow(p); return; }
   if (!cycleSeat(p)) { holdHoleSwallow(p); return; }
   if (!siemensEnsureHoleSeated(p, label)) { holdHoleSwallow(p); return; }
-  if (needFeed) ensureFeed(feed);
+  if (needFeed && !ensureFeed(feed)) { holdHoleSwallow(p); return; }
   block([call]);
   cycX = p.X; cycY = p.Y; cycR = p.R;
   secX = Number(p.X); secY = Number(p.Y); secZ = Number(p.R);
@@ -1133,6 +1162,8 @@ function onCycle() {
   }
   if (spindleStopped("canned cycle " + g)) return;
   if (g === "G84" && !tapPitchHolds(Number(p.FeedRate))) return;
+  var cycleFwd = g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate);
+  if (cycleFwd === null) { holdHoleSwallow(p); return; }
   if (!xyFirst(p.X, p.Y, p.R, false)) return;  // #1633: refused - the move is not written
   if (!cycleSeat(p)) { holdHoleSwallow(p); return; }
   var words = [g, wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), wo("R", p.R, orgZ)];
@@ -1150,7 +1181,7 @@ function onCycle() {
   // page 95, gives G89 dwell in milliseconds. Section 6.3.1 says cycle
   // parameters are modal: write P0 when a Back bore has no dwell.
   if ((ms > 0 && g !== "G73" && g !== "G84") || g === "G89") words.push("P" + ms);
-  words.push(g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate));
+  words.push(cycleFwd);
   block(words);
   cycX = p.X; cycY = p.Y; cycR = p.R;
   if (has(p.X)) secX = Number(p.X);
@@ -1197,7 +1228,8 @@ function onProbeMove() {
   compRefuse("a probing move");
   if (!xyFirst(properties.StartX, properties.StartY, properties.StartZ, true)) return;  // #1633: refused - the move is not written
   var p = properties;
-  block(["MEAS=1", "G1", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["MEAS=1", "G1", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   if (has(p.X)) secX = Number(p.X);
   if (has(p.Y)) secY = Number(p.Y);
   if (has(p.Z)) secZ = Number(p.Z);
@@ -1213,7 +1245,8 @@ function onProbeMove() {
 function onProbeRetreat() {
   probeSeat();               // #1028
   var p = properties;
-  block(["G91", "G1", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G91", "G1", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), pf]);
   block(["G90"]);
   if (has(p.DeltaX) && Math.abs(Number(p.DeltaX)) > 1e-9) secX = null;
   if (has(p.DeltaY) && Math.abs(Number(p.DeltaY)) > 1e-9) secY = null;
@@ -1247,7 +1280,8 @@ function onProbeGuard() {
     note("PROTECTED PROBE MOVE OF NO LENGTH - NOT WRITTEN");
     return;
   }
-  block(["MEAS=1", "G1", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["MEAS=1", "G1", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   if (has(p.X)) secX = Number(p.X);
   if (has(p.Y)) secY = Number(p.Y);
   if (has(p.Z)) secZ = Number(p.Z);

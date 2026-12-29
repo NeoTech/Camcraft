@@ -142,15 +142,37 @@ function fu(v) {  // a length, in the program's unit
   if (!has(v)) return "0";
   return trim(Number(len(v)).toFixed(inch ? 4 : 3));
 }
+var belowStepFeedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
-  if (!has(v) || v <= 0) return "0";
+  if (!(has(v) && v > 0)) {
+    if (v !== null && v !== undefined && !belowStepFeedRefused) {
+      msg("tormach: feed " + v + " mm/min is not positive (step " + (inch ? "0.01 in/min" : "0.001 mm/min") + ") - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
   // own value instead of a whole mm/min that rounds it to F0.
-  return inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  var s = inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  // #9660: refuse a feed below the post's output step, never write F0.
+  if (Number(s) === 0) {
+    if (!belowStepFeedRefused) {
+      msg("tormach: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
+  return s;
 }
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
-function fw(v) { return has(v) ? "F" + ff(v) : ""; }
+// Returns "" when feed is omitted (modal feed stands), "F<num>" when valid,
+// or null when a stated feed is refused (caller must not emit the move).
+function fw(v) {
+  if (v === null || v === undefined) return "";
+  var f = ff(v);
+  return f ? "F" + f : null;
+}
 // #3699: a tap feed is pitch x rpm, kept at 0.001 mm/min by the stream, and
 // the control cuts the pitch F / S. G84 writes the feed at three mm or four
 // inch decimals; a tap whose written F and S do not hold the pitch to 0.01
@@ -1295,8 +1317,10 @@ function turnMove(p, rapid) {
       g94();
       block(["G0", xw, yw, zw, aw]);
     } else if (!(dA > 0)) {                   // the turn rounds away: plain G94
+      var fwd = fw(f);
+      if (fwd === null) return;
       g94();
-      block(["G1", xw, yw, zw, fw(f)]);
+      block(["G1", xw, yw, zw, fwd]);
     } else {
       var length = turnLength(xw0, yw0, zw0, xw, yw, zw,
         Number(fa(ax.sign * bPrev)) / ax.sign, Number(fa(ax.sign * b1)) / ax.sign);
@@ -1461,7 +1485,9 @@ function onLinear() {
   if (cg) words.push(cg);
   words = words.concat(xyz(properties));
   if (cd) words.push(cd);
-  words.push(fw(properties.FeedRate));
+  var fwd = fw(properties.FeedRate);
+  if (fwd === null) return;
+  words.push(fwd);
   block(words);
 }
 function onCircular() {
@@ -1479,15 +1505,17 @@ function onCircular() {
     return;
   }
   if (spindleStopped("arc move " + (p.CircularDirection === "CW" ? "G2" : "G3"))) return;
+  var fwd = fw(p.FeedRate);
+  if (fwd === null) return;
   if (!startXY(p)) return;  // #1614: refused - the move is not written
   var g = p.CircularDirection === "CW" ? "G2" : "G3";
-  if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, fw(p.FeedRate))) return;
+  if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, fwd)) return;
   if (!arcFitOk(fit, g)) return;
   block([
     planeWord(planeOf(p)),
     g,
     wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
-  ].concat(centerWords(p, fit)).concat([fw(p.FeedRate)]));
+  ].concat(centerWords(p, fit)).concat([fwd]));
 }
 function emitArcWithRadius(p, g, fwd) {
   var c = p.IJKIncrement || {};
@@ -1581,7 +1609,8 @@ function onProbeGuard() {
   var p = properties;
   if (!motionFor(p, "probe move")) return;  // #785: probing is upright (A0 on a 4th axis)
   if (!startXY(p)) return;  // #1614: refused - the move is not written
-  block(["G38.3", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G38.3", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   guardO += 1;
   block(["o" + guardO, "if", "[#5070 EQ 1]"]);
   block(["(MSG, PROBE HIT ON POSITIONING)"]);
@@ -1703,6 +1732,8 @@ function onCycle() {
   }
   if (spindleStopped("canned cycle " + g)) return;
   if (g === "G84" && !tapPitchHolds(Number(p.FeedRate))) return;
+  var cycleFwd = g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate);
+  if (cycleFwd === null) { cycX = p.X; cycY = p.Y; cycR = p.R; inCycle = true; return; }
   if (!xyFirst(p.X, p.Y)) return;  // a cycle as the first move: its first hole (#1614: refused - not written)
   cycleSeat(p);
   var sig = g + "|" + p.Z + "|" + p.R + "|" + p.Q;
@@ -1725,7 +1756,7 @@ function onCycle() {
     // #4518: PathPilot's G84 takes an optional P (seconds): a stated tap
     // dwell is written, never dropped. No dwell: no P word, as before.
     if (g === "G86" || (dwell > 0 && (g === "G82" || g === "G84" || g === "G89"))) words.push("P" + secs(dwell));
-    words.push(g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate));
+    words.push(cycleFwd);
     block(words);
     cycleSig = sig;
   }
@@ -1786,7 +1817,8 @@ function onProbeMove() {
   var p = properties;
   if (!motionFor(p, "probe move")) return;  // #785: probing is upright (A0 on a 4th axis)
   if (!xyFirst(p.X, p.Y)) return;  // never a probe from an unknown X Y (#1614: refused - not written)
-  block(["G38.2", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G38.2", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   if (has(p.Measure) && p.Measure >= 0) {
     var b = probeBase + 3 * p.Measure;
     block(["#" + b + "=#5061"]);
@@ -1803,7 +1835,8 @@ function onProbeRetreat() {
     aRefuse("probe retreat" + inOp() + " has no preceding motion in the section after A" + fa(aRotary().sign * previousA));
     return;
   }
-  block(["G91", "G1", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G91", "G1", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), pf]);
   block(["G90"]);
 }
 function nextO() { probeIf += 1; return "o" + probeIf; }  // unique per test block

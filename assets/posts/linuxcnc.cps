@@ -164,15 +164,37 @@ function fu(v) {  // a length, in the program's unit
   if (!has(v)) return "0";
   return trim(Number(len(v)).toFixed(inch ? 4 : 3));
 }
+var belowStepFeedRefused = false;
 function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
-  if (!has(v) || v <= 0) return "0";
+  if (!(has(v) && v > 0)) {
+    if (v !== null && v !== undefined && !belowStepFeedRefused) {
+      msg("linuxcnc: feed " + v + " mm/min is not positive (step " + (inch ? "0.01 in/min" : "0.001 mm/min") + ") - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
   // #9426: the mm feed keeps three decimals, so a low feed posts as its
   // own value instead of a whole mm/min that rounds it to F0.
-  return inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  var s = inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
+  // #9660: refuse a feed below the post's output step, never write F0.
+  if (Number(s) === 0) {
+    if (!belowStepFeedRefused) {
+      msg("linuxcnc: feed " + v + " mm/min is below the post's output step " + (inch ? "0.01 in/min" : "0.001 mm/min") + " - refused, never posted as F0");
+      belowStepFeedRefused = true;
+    }
+    return "";
+  }
+  return s;
 }
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
-function fw(v) { return has(v) ? "F" + ff(v) : ""; }
+// Returns "" when feed is omitted (modal feed stands), "F<num>" when valid,
+// or null when a stated feed is refused (caller must not emit the move).
+function fw(v) {
+  if (v === null || v === undefined) return "";
+  var f = ff(v);
+  return f ? "F" + f : null;
+}
 // #3699: a tap feed is pitch x rpm, kept at 0.001 mm/min by the stream, and
 // the floating G84 cuts the pitch F / S. G84 writes the feed at three mm or
 // four inch decimals; a tap whose written F and S do not hold the pitch to
@@ -1137,8 +1159,10 @@ function turnMove(p, rapid) {
       g94();
       block(["G0", xw, yw, zw, aw]);
     } else if (!(dA > 0)) {                   // the turn rounds away: plain G94
+      var fwd = fw(f);
+      if (fwd === null) return;
       g94();
-      block(["G1", xw, yw, zw, fw(f)]);
+      block(["G1", xw, yw, zw, fwd]);
     } else {
       var length = turnLength(xw0, yw0, zw0, xw, yw, zw,
         Number(fa(ax.sign * bPrev)) / ax.sign, Number(fa(ax.sign * b1)) / ax.sign);
@@ -1263,8 +1287,10 @@ function onLinear() {
   if (chainCut() || !motionFor(properties, "")) return;
   if (spindleStopped("feed move G1")) return;
   if (aNext) { turnMove(properties, false); return; }
+  var fwd = fw(properties.FeedRate);
+  if (fwd === null) return;
   if (!startXY(properties)) return;
-  block(["G1"].concat(xyz(properties), [fw(properties.FeedRate)]));
+  block(["G1"].concat(xyz(properties), [fwd]));
 }
 function onCircular() {
   startPreamble();
@@ -1276,15 +1302,17 @@ function onCircular() {
   var p = properties;
   var g = p.CircularDirection === "CW" ? "G2" : "G3";
   if (spindleStopped("arc move " + g)) return;
+  var fwd = fw(p.FeedRate);
+  if (fwd === null) return;
   if (!startXY(p)) return;
-  if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, fw(p.FeedRate))) return;
+  if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, fwd)) return;
   if (!arcFitOk(fit, g)) return;
   // A helix is the same block with the plane's third axis moving.
   block([
     planeWord(planeOf(p)),
     g,
     wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
-  ].concat(centerWords(p, fit)).concat([fw(p.FeedRate)]));
+  ].concat(centerWords(p, fit)).concat([fwd]));
 }
 // R-word arcs (option useRadiusArcs): near-180 and near-360 degree arcs
 // are split into segments that each take one R, and every posted segment
@@ -1369,7 +1397,8 @@ function onProbeGuard() {
   var p = properties;
   if (!uprightFor(p, "probe move")) return;
   if (!startXY(p)) return;
-  block(["G38.3", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G38.3", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   guardO += 1;
   block(["o" + guardO, "if", "[#5070 EQ 1]"]);
   block(["(MSG, PROBE HIT ON POSITIONING)"]);
@@ -1474,6 +1503,8 @@ function onCycle() {
   }
   if (spindleStopped("canned cycle " + g)) return;
   if (g === "G84" && !tapPitchHolds(Number(p.FeedRate))) return;
+  var cycleFwd = g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate);
+  if (!rigid && cycleFwd === null) { cycX = p.X; cycY = p.Y; cycR = p.R; inCycle = true; return; }
   var traversed = xyUnknown;
   if (!xyFirst(p.X, p.Y)) return;  // a cycle as the first move: its first hole
   if (rigid) { rigidTap(p, traversed); return; }
@@ -1490,7 +1521,7 @@ function onCycle() {
     // #2362: LinuxCNC requires a non-negative P on the first G86 block of
     // a cycle, even when the dwell is 0 (P0).
     if (g === "G86" || (dwell > 0 && (g === "G82" || g === "G84" || g === "G89"))) words.push("P" + secs(dwell));
-    words.push(g === "G84" ? "F" + tapFeed(p.FeedRate) : fw(p.FeedRate));
+    words.push(cycleFwd);
     block(words);
     cycleSig = sig;
   }
@@ -1561,7 +1592,8 @@ function onProbeMove() {
   var p = properties;
   if (!uprightFor(p, "probe move")) return;
   if (!xyFirst(p.X, p.Y)) return;
-  block(["G38.2", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G38.2", wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ), pf]);
   if (has(p.Measure) && p.Measure >= 0) {
     var b = probeBase + 3 * p.Measure;
     block(["#" + b + "=#5061"]);
@@ -1578,7 +1610,8 @@ function onProbeRetreat() {
     aRefuse("probe retreat" + inOp() + " on an A machine with no upright move before it in the section");
     return;
   }
-  block(["G91", "G1", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), fw(p.Feed)]);
+  var pf = fw(p.Feed); if (pf === null) return;
+  block(["G91", "G1", w("X", p.DeltaX), w("Y", p.DeltaY), w("Z", p.DeltaZ), pf]);
   block(["G90"]);
 }
 function nextO() { probeIf += 1; return "o" + probeIf; }
