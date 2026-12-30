@@ -108,7 +108,7 @@ pub fn verify_bodies_with_prior<'a>(
     // the exact same `prior` grid `acquit_reach_by_prior` uses) so `close_moves`
     // skips the stock-only `hidden_in_annulus` backstop on moves that
     // `acquit_reach_by_prior` unconditionally acquits anyway. `build_discs`
-    // and `scan_plane` keep the untouched `cx`.
+    // and `plane_scan` keep the untouched `cx`.
     let over_mesh = std::cell::OnceCell::new();
     let mut prior_fn = Some(|| {
         let ahead = prior()?;

@@ -80,6 +80,7 @@ fn each_number_of_threads_gives_the_same_findings_in_the_same_order() {
             let (pooled, _, _) = assert_same_on(name, model.clone(), moves.clone(), mode);
             assert_eq!(one.warns, pooled, "{name}: one thread");
         }
+        assert!(2 * sliced > one.slices, "{name}: {sliced} sections counted for {} planes", one.slices);
         assert_eq!(one.warns.is_empty(), ["levels clear", "helix", "ramp", "boundary mode"].contains(&name), "{name}: {:?}", one.warns);
         for threads in THREADS {
             for budget in [usize::MAX, 400] {
@@ -107,6 +108,83 @@ fn a_section_that_fails_is_named_the_same_with_each_number_of_threads() {
             let (said, _, _) = scan(&open, &ramp_at(500, 36.0), Mode::Area, threads, usize::MAX);
             assert_eq!((said.failed, said.warns), (one.failed, Vec::new()), "{threads} threads");
         }
+    }
+}
+
+/// A plate with a boss, one wall of which has a slit: `low` wide at the bottom
+/// and `top` at the top. The slicer welds where it is narrow, so in one prismatic
+/// slab some planes can be sliced and some can not.
+fn slit(low: f64, top: f64) -> Vec<Triangle> {
+    let mut f = cube(Point3::new(0.0, 0.0, -2.0), Point3::new(100.0, 100.0, 0.0)).facets.to_vec();
+    let boss = cube(Point3::new(40.0, 40.0, 0.0), Point3::new(60.0, 60.0, 10.0)).facets;
+    f.extend(boss.iter().filter(|t| ![t.a, t.b, t.c].iter().all(|p| p.y == 40.0)).copied());
+    let p = |x: f64, z: f64| Point3::new(x, 40.0, z);
+    f.push(Triangle::new(p(40.0, 0.0), p(60.0 - low, 0.0), p(40.0, 10.0)));
+    f.push(Triangle::new(p(60.0, 0.0), p(60.0, 10.0), p(40.0 + top, 10.0)));
+    f
+}
+
+/// A flat cut at Z -1 near a corner of the plate, then one ramp to each of `zs`.
+fn ramps_to(zs: impl Iterator<Item = f64>) -> Vec<Move> {
+    let at = |(k, z): (usize, f64)| Point3::new(if k.is_multiple_of(2) { 3.0 } else { 97.0 }, 3.0 + 3.0 * (k / 2) as f64, z);
+    let points: Vec<Point3> = [-1.0, -1.0].into_iter().chain(zs).enumerate().map(at).collect();
+    points.windows(2).map(|w| Move::new(MoveKind::Feed, w[0], w[1], Some(500.0))).collect()
+}
+
+fn fails(model: &[Triangle], z: f64) -> bool {
+    crate::geometry::slice::material_above_of(model, &[], z).is_err()
+}
+
+/// Z 3 and Z 5 can not be sliced, and the first section that the slab gets is one
+/// of its good planes. That section stands for them in the reads of the columns,
+/// but it is no proof that they can be read: the refusal names Z 3 with each
+/// number of threads. The program before #9979 names it too.
+#[test]
+fn a_failed_plane_beside_good_ones_of_its_slab_is_refused_with_each_number_of_threads() {
+    let model = slit(5e-3, 0.0);
+    let top = |k: usize| 9.9992 + 0.00002 * k as f64;
+    assert!(fails(&model, 3.0) && fails(&model, 5.0) && !(0..20).any(|k| fails(&model, top(k))));
+    for (low, tops) in [(&[3.0][..], 20), (&[3.0, 5.0], 5), (&[3.0, 5.0], 12), (&[3.0, 5.0], 20)] {
+        let moves = ramps_to(low.iter().copied().chain((0..tops).map(top)));
+        for mode in [Mode::Envelope, Mode::Cone, Mode::Area, Mode::Boundary] {
+            for threads in THREADS {
+                let (said, _, _) = scan(&model, &moves, mode, threads, usize::MAX);
+                assert_eq!((said.failed, said.warns), (Some((1, 3.0)), Vec::new()), "{mode:?}, {threads} threads, {low:?}, {tops}");
+            }
+        }
+    }
+}
+
+/// The planes fail from the middle of a ramp up, so any of the threads can be the
+/// one that meets the failed plane. The refusal is never lost.
+#[test]
+fn a_failed_plane_that_another_thread_meets_is_refused() {
+    let (model, moves) = (slit(0.0, 3e-6), ramp_at(400, 36.0));
+    let good = moves.iter().filter(|m| !fails(&model, m.to.z)).count();
+    assert!(good > 2 * 32 && good < 350, "{good} planes can be sliced");
+    let (one, _, _) = scan(&model, &moves, Mode::Envelope, 1, usize::MAX);
+    assert!(one.failed.is_some_and(|(_, z)| fails(&model, z)), "{one:?}");
+    for _ in 0..20 {
+        let (said, _, _) = scan(&model, &moves, Mode::Envelope, 8, usize::MAX);
+        assert_eq!((said.failed, said.warns), (one.failed, Vec::new()));
+    }
+}
+
+/// After a refusal the later laws read the sections that they read before #9979:
+/// the slab section that the scan made first is not there for them.
+#[test]
+fn a_refused_scan_leaves_no_slab_section_behind() {
+    let model = slit(0.0, 5e-3);
+    let moves = ramps_to([0.0001, 3.0, 5.0, 7.0].into_iter());
+    assert!(!fails(&model, 0.0001) && fails(&model, 3.0));
+    let (region, tool) = (square(0.0, 0.0, 100.0, 100.0), tool());
+    let cx = context(&region, &model, &tool, Mode::Envelope);
+    let path = Toolpath { moves, ..Toolpath::default() };
+    for threads in THREADS {
+        let rest = Rest::new(&path, &cx, cx.gouge_tol, &[]);
+        let _threads = crate::threads::Scope::install(threads);
+        band_reach_counted(&path, &cx, &rest, cx.gouge_tol, &mut Vec::new());
+        assert_eq!((rest.failed_slice(), rest.slabs_sliced()), (Some((2, 3.0)), 0), "{threads} threads");
     }
 }
 
@@ -163,18 +241,26 @@ fn a_stop_in_the_middle_ends_the_read_on_each_thread() {
 }
 
 /// A short stop: one of the threads can read it when this one does not. A scan
-/// that left a plane out says so each time.
+/// that left a plane out says so each time. On a busy computer nobody may read so
+/// short a stop: then it gets longer until a scan reads it.
 #[test]
 fn a_stop_that_one_thread_reads_is_not_lost() {
-    let mut cut = 0;
-    for _ in 0..12 {
+    let (mut cut, mut micros) = (0, 20);
+    for k in 0..30 {
+        if k >= 12 {
+            if cut > 0 {
+                break;
+            }
+            micros *= 2;
+        }
         let _scope = crate::stop::Scope::install(Arc::new(AtomicBool::new(false)));
-        let (slices, _, _, _) = stopped(8, 1100, Some(std::time::Duration::from_micros(20)));
+        let (slices, _, _, _) = stopped(8, 1100, Some(std::time::Duration::from_micros(micros)));
         assert!(crate::stop::cut_short() || slices == 6001, "{slices} planes read of 6001, and no word of a stop");
         cut += usize::from(crate::stop::cut_short());
     }
     assert!(cut > 0, "no scan read the stop: the test shows nothing");
 }
+
 /// The section of a prismatic slab is made before the threads start: no thread
 /// chooses its plane, and each reads the one section.
 #[test]

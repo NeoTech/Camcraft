@@ -109,6 +109,11 @@ impl IslandCache {
         value
     }
 
+    /// Empty what all views share. This view keeps the sections that it read.
+    pub(super) fn forget(&self) {
+        *self.kept() = Kept::default();
+    }
+
     /// Count a new section, and evict the oldest ones over the budget.
     fn count(&self, key: u64, cost: usize) {
         let mut kept = self.kept();

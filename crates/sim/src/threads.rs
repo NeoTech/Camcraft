@@ -44,8 +44,8 @@ pub fn current() -> usize {
     if cfg!(target_arch = "wasm32") { 1 } else { THREADS.with(Cell::get) }
 }
 
-/// The threads that the last scan of this thread used, itself included; 0
-/// before its first one. A diagnostic: nothing is decided by it.
+/// The threads that the last scan of this thread asked for, itself included; 0
+/// before its first one. The system can start fewer. A diagnostic: nothing is decided by it.
 #[must_use]
 pub fn last_scan() -> usize {
     LAST.with(Cell::get)

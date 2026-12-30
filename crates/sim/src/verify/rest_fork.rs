@@ -54,6 +54,21 @@ impl Rest<'_, '_> {
         self.slab_cache.borrow().len()
     }
 
+    /// Take the slab sections and the counts of a [`Rest::fork`] that read all its
+    /// planes. The sections of the planes are shared.
+    pub(in crate::verify) fn join(&self, fork: &Rest) {
+        self.slab_cache.borrow_mut().extend(fork.slab_cache.borrow().iter().map(|(k, s)| (*k, Arc::clone(s))));
+        self.add_counts(fork);
+    }
+
+    /// Empty the shared section cache. A fork that met a failed section can have
+    /// put the section of a slab in the place of a plane that can not be sliced.
+    /// This view does not know that section ([`Rest::reach_slice`]) and would read
+    /// it as the plane's own.
+    pub(in crate::verify) fn forget_sections(&self) {
+        self.island_cache.forget();
+    }
+
     /// Add the counts of a [`Rest::fork`] that is done.
     pub(in crate::verify) fn add_counts(&self, fork: &Rest) {
         self.sliced.set(self.sliced.get().saturating_add(fork.sliced.get()));

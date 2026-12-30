@@ -14,15 +14,18 @@ the same for each number of threads:
 - **The one choice that depended on the order is made before the scan.** Many
   planes between two flat faces share one section, the one of the first plane
   that asks. These sections are now made first (`Rest::slice_slabs`).
-- **A section that can not be sliced** gives a refusal that names the first
-  such plane. Threads can meet a different one first. So several threads that
-  meet one drop what they read, and one thread reads again. Such a job is not
-  faster than before.
+- **A section that can not be sliced** gives a refusal that names one such
+  plane. Threads can meet different ones, and a section that stands for its slab
+  can be in the shared cache at a plane that can not be sliced itself. So a scan
+  that meets a failed plane drops what it read, the shared sections too, and one
+  thread reads again as the program did before, with no slab made first. The
+  refusal is then the one from before, with each number of threads. Such a job
+  is not faster, and up to the failed plane it is read two times.
 - **The sections are shared** (`island_cache.rs`). A thread that asks for a
-  plane that another one slices waits for it. The cache keeps its limit, and
-  each thread may keep 1/64 of it alive. So the threads add no copy, and more
-  heights take no more memory than that limit. The memo of the turning sweep has
-  a limit now too.
+  plane that another one slices waits for it. The cache keeps its limit. Beside
+  it each thread, and the job itself, may keep 1/64 of the limit alive. So 8
+  threads can hold about 1.2 times the limit, and 64 threads about two times. The
+  memo of the turning sweep has a limit now too, for each thread.
 - **Rounds.** One thread reads the first 32 heights, so a small job starts no
   thread. Then each round has as many as were read before it, up to 1024.
 

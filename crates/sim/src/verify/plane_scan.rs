@@ -9,8 +9,9 @@
 //! that band is named. The warnings are made after the scan, on one thread.
 //!
 //! **A section that can not be sliced** gives no finding of this law, but its
-//! refusal names the first one that the scan met. So several threads that meet
-//! one drop what they read, and one thread reads again, in the order of the planes.
+//! refusal names the first one that the scan met. So a scan that meets one drops
+//! what it read, the sections too, and one thread reads again as it did before
+//! #9979, with no slab made first ([`Rest::forget_sections`]).
 //!
 //! **Memory.** The threads share the sections and the readings. A thread's own
 //! part has a limit: a share of the section budget ([`Rest::fork`]) and the memo
@@ -99,45 +100,34 @@ struct Round<'r> {
 
 impl PlaneScan<'_> {
     /// Region and stock first, then each distinct cut plane on its own, with
-    /// `threads` threads. False when a thread of several met a failed section:
-    /// the readings are then not complete, and `rest` has no note of it. With one
-    /// thread `rest` itself has the note, and the answer is true.
-    pub(in crate::verify) fn run(&self, rest: &Rest, discs: &mut DiscIndex, threads: usize, stats: &mut ReachStats) -> bool {
+    /// `threads` threads. When one of them meets a failed section, `rest` has a
+    /// note of it at the end, and the readings are not complete.
+    pub(in crate::verify) fn run(&self, rest: &Rest, discs: &mut DiscIndex, threads: usize, stats: &mut ReachStats) {
         let zs = planes(rest);
-        if let Some(facets) = self.cx.model {
-            rest.slice_slabs(facets, &zs);
-        }
         let mut first = Own::new();
         let mut base = boundary_samples(self.cx.region);
         if let Some(s) = self.cx.stock {
             base.extend(boundary_samples(s));
         }
-        // Several threads: this one reads through a fork too, so `rest` gets no
-        // note that depends on which thread was first.
         let mut forks: Vec<(Rest, Own)> = Vec::new();
-        let several = threads > 1;
-        let mine = several.then(|| rest.fork());
-        let view = mine.as_ref().unwrap_or(rest);
-        self.read_samples(&base, view, discs, &mut first);
+        self.read_samples(&base, rest, discs, &mut first);
         self.drop_settled(discs, stats);
         let mut from = 0usize;
-        let mut whole = !(several && view.law_failed());
-        while from < zs.len() && whole && !view.law_failed() && !stop::cut_short() {
+        while from < zs.len() && !rest.law_failed() && !stop::cut_short() {
             let len = if from < ALONE { 1 } else { from.min(ROUND_MOST) };
             let end = from.saturating_add(len).min(zs.len());
             let round = Round { zs: zs.get(from..end).unwrap_or_default(), next: AtomicUsize::new(0), failed: AtomicBool::new(false) };
             let more = threads.min(end - from).saturating_sub(1);
             while forks.len() < more {
-                forks.push((view.fork(), Own::new()));
+                forks.push((rest.fork(), Own::new()));
             }
             let index: &DiscIndex = discs;
-            self.read_round(&round, index, (view, &mut first), forks.get_mut(..more).unwrap_or_default());
-            whole = !(several && round.failed.load(Relaxed));
+            self.read_round(&round, index, (rest, &mut first), forks.get_mut(..more).unwrap_or_default());
+            for (at, z) in forks.iter().filter_map(|(fork, _)| fork.failed_slice()) {
+                rest.note_failed(at, z);
+            }
             self.drop_settled(discs, stats);
             from = end;
-        }
-        if several {
-            rest.add_counts(view);
         }
         crate::threads::note_scan(1 + forks.len());
         add(stats, &first.stats);
@@ -145,7 +135,6 @@ impl PlaneScan<'_> {
             rest.add_counts(fork);
             add(stats, &own.stats);
         }
-        whole
     }
 
     /// Read one round on this thread and on one more for each of `forks`. The
@@ -288,7 +277,7 @@ impl PlaneScan<'_> {
 
 /// Each distinct cut plane by its bits, with the first move that cuts there. A
 /// path with no model has no planes to read.
-fn planes(rest: &Rest) -> Vec<(u64, usize)> {
+pub(in crate::verify) fn planes(rest: &Rest) -> Vec<(u64, usize)> {
     if rest.cx().model.is_none() {
         return Vec::new();
     }

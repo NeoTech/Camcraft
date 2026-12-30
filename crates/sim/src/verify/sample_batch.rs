@@ -3,7 +3,7 @@
 #[path = "plane_scan.rs"]
 pub(super) mod plane_scan;
 use plane_scan::band_hits::{BandHits, SweepHits};
-use plane_scan::{PartArea, PlaneScan};
+use plane_scan::{PartArea, PlaneScan, planes};
 use super::disc_index::{Disc, DiscIndex};
 use super::reach::ReachStats;
 use super::reach_points::{reach_cut, reach_points, reach_step};
@@ -85,19 +85,31 @@ pub(super) fn judge(
     if turns.iter().all(Option::is_none) {
         turns.clear(); // no move turns: no plane walks the list
     }
-    // One scan of all planes. Several threads that meet a failed section read
-    // nothing to its end: then one thread reads again (`plane_scan`).
-    let scan = |threads: usize| {
+    // One scan of all planes (`plane_scan`).
+    let scan = |rest: &Rest, threads: usize| {
         let (hits, sweeps) = (BandHits::new(path.moves.len(), [groups[0].len(), groups[1].len()]), SweepHits::new(path.moves.len()));
         let scan = PlaneScan { path, cx, groups: &groups, r, kerf_tol, grow, part: &part, turns: &turns, hits, sweeps };
         let mut discs = DiscIndex::new(build_discs(path, &points, &groups, r, kerf_tol, grow, cx.stock_top_z), cell);
         let mut read = ReachStats::default();
-        (scan.run(rest, &mut discs, threads, &mut read), scan, read)
+        scan.run(rest, &mut discs, threads, &mut read);
+        (scan, read)
     };
-    let (_, scan, read) = match scan(crate::threads::current()) {
-        (false, ..) => scan(1),
-        whole => whole,
-    };
+    // It reads through a view of `rest`. When the view met a failed section, its
+    // sections go, and one thread reads again with what `rest` itself knows.
+    let view = rest.fork();
+    if let Some(facets) = cx.model {
+        view.slice_slabs(facets, &planes(&view));
+    }
+    let mut done = scan(&view, crate::threads::current());
+    if let Some((at, z)) = view.failed_slice() {
+        rest.forget_sections();
+        done = scan(rest, 1);
+        // Whatever that read says, the job has a section that nobody can read.
+        rest.note_failed(at, z);
+    } else {
+        rest.join(&view);
+    }
+    let (scan, read) = done;
     // #7121: a scan that a stop cut short names no finding. Its caller
     // refuses the whole job (`crate::stop::cut_short`).
     if crate::stop::cut_short() || rest.law_failed() {
