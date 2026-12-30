@@ -91,6 +91,9 @@ pub(super) fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(),
         if [spec.flat, spec.ball, spec.corner.is_some(), spec.point.is_some(), spec.form].iter().filter(|stated| **stated).count() > 1 {
             return Err(format!("--tools: T{n} states more than one end (flat, ball, corner=, point=, form): a cutter has one"));
         }
+        if spec.probe && spec.form {
+            return Err(format!("--tools: T{n} states both probe and form: a touch probe is not a form tool"));
+        }
         // A ball end and a drill point have an edge at the centre.
         if spec.ball || spec.point.is_some() {
             spec.center_cut.get_or_insert(true);
