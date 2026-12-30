@@ -91,8 +91,10 @@ enum Hold {
     /// Only the clamped plate holds it ([`plate_at`]). `taken`: the area
     /// the whole kerf takes out of the material. `firm`: the stock's steel
     /// more than one kerf width from its own outline and from the whole
-    /// kerf; `None` when the job states no stock.
-    Plate { plate: Region, taken: f64, firm: Option<Region> },
+    /// kerf; `None` when the job states no stock. `steel`: the stock alone
+    /// during the second reading of a die opening (#9576), so corners of
+    /// the void outside the rounded kerf do not count as other steel.
+    Plate { plate: Region, taken: f64, firm: Option<Region>, steel: Option<Region> },
 }
 
 /// Why the plate steel a product-carrying piece hangs on does not count.
@@ -132,12 +134,23 @@ fn stands_at_kerf(piece: &Region, kerf: &Region) -> Result<bool, String> {
 /// `held` must be greater than the touched steel apart from it, by more
 /// than the kerf itself takes: at less, the side of the lead-in would
 /// decide it.
-fn weak(held: &Region, plate: &Region, kerf: &Region, taken: f64, firm: Option<&Region>) -> Result<Option<Weak>, String> {
+fn weak(
+    held: &Region,
+    plate: &Region,
+    kerf: &Region,
+    taken: f64,
+    firm: Option<&Region>,
+    steel: Option<&Region>,
+) -> Result<Option<Weak>, String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let mut apart = 0.0;
     for piece in components(&plate.difference(held).map_err(e)?)? {
         if stands_at_kerf(&piece, kerf)? {
-            apart += piece.area();
+            // #9576: corners of a die opening's void outside the rounded kerf are not steel.
+            apart += match steel {
+                Some(st) => piece.intersect(st).map_err(e)?.area(),
+                None => piece.area(),
+            };
         }
     }
     if apart > SLUG_AREA_TOL && held.area() <= apart + taken {
@@ -163,14 +176,14 @@ fn freed_at(material: &Region, product: &Region, kerf: &Region, hold: &Hold, z: 
         let area = piece.area();
         let holding = match hold {
             Hold::Outside(fill) => piece.difference(fill).map_err(e)?,
-            Hold::Plate { plate, taken, firm } => {
+            Hold::Plate { plate, taken, firm, steel } => {
                 let held = piece.intersect(plate).map_err(e)?;
                 if unanchored.is_none()
                     && held.area() > SLUG_AREA_TOL
                     && piece.intersect(product).map_err(e)?.area() > SLUG_AREA_TOL
                     && stands_at_kerf(&piece, kerf)?
                 {
-                    unanchored = weak(&held, plate, kerf, *taken, firm.as_ref())?.map(|why| (why, centre(&piece)));
+                    unanchored = weak(&held, plate, kerf, *taken, firm.as_ref(), steel.as_ref())?.map(|why| (why, centre(&piece)));
                 }
                 held
             }
@@ -250,7 +263,8 @@ fn scan(job: &WireJob<'_>, wire: &Wire, whole: Option<&Wire>, passes: &[Pass], o
                     }
                     None => None,
                 };
-                Hold::Plate { plate, taken, firm }
+                let steel = (opening && !stock_alone).then(|| stock.cloned()).flatten();
+                Hold::Plate { plate, taken, firm, steel }
             }
         };
         Ok((kerf, hold))
