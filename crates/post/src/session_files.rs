@@ -105,8 +105,51 @@ pub fn add_machine(
 pub fn add_post(name: &str, text: &str) -> Result<(), String> {
     check_size(name, text)?;
     engine::run(text, &serde_json::Value::Null, "")
-        .map_err(|e| format!("post script {name} does not run: {e}"))?;
+        .map_err(|e| format_run_error(name, &e))?;
     keep(name, text, true)
+}
+
+/// Foreign CAM `.cps` entry-point names that are not callable in CamCraft (#9538).
+const FOREIGN_CPS_FUNCTIONS: &[&str] = &[
+    "setCodePage",
+    "createFormat",
+    "createOutputVariable",
+    "createReferenceVariable",
+    "createIncrementalVariable",
+    "createModal",
+    "getProperty",
+    "getGlobalParameter",
+    "getSection",
+    "getNumberOfSections",
+    "getCommonFolder",
+    "getApplicationName",
+    "localize",
+    "toPrec",
+];
+
+fn undefined_symbol(msg: &str) -> Option<&str> {
+    let rest = msg.split("ReferenceError:").nth(1)?.trim();
+    let (name, _) = rest.split_once(" is not defined")?;
+    let name = name.trim();
+    (!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$'))
+        .then_some(name)
+}
+
+/// Format a post-script runtime failure. When the script calls a function
+/// from another CAM program's `.cps` API (#9538), explain in plain words
+/// before keeping the technical error and line number below it.
+#[must_use]
+pub fn format_run_error(name: &str, err: &dyn std::fmt::Display) -> String {
+    let tech = format!("post script {name} does not run: {err}");
+    if undefined_symbol(&err.to_string()).is_some_and(|sym| FOREIGN_CPS_FUNCTIONS.contains(&sym)) {
+        format!(
+            "This post was possibly made for a different CAM program. CamCraft cannot run it.\n\
+             Select a CamCraft post, or ask for a post for your control.\n\
+             {tech}"
+        )
+    } else {
+        tech
+    }
 }
 
 fn check_size(name: &str, text: &str) -> Result<(), String> {
@@ -250,5 +293,29 @@ mod tests {
             Err(e) => e,
         };
         assert!(err.to_string().contains("byte limit") || err.to_string().contains("huge.mch"), "{err}");
+    }
+
+    #[test]
+    fn foreign_cam_post_gets_plain_message_and_typo_keeps_technical_error() {
+        let foreign = add_post("unit-9538-foreign.cps", "setCodePage(\"ascii\");")
+            .expect_err("foreign call must fail");
+        assert!(
+            foreign.starts_with("This post was possibly made for a different CAM program. CamCraft cannot run it.\n"),
+            "{foreign}"
+        );
+        assert!(foreign.contains("Select a CamCraft post, or ask for a post for your control."), "{foreign}");
+        assert!(foreign.contains("setCodePage"), "{foreign}");
+        assert!(!post_names().contains(&"unit-9538-foreign.cps".to_owned()));
+
+        let typo = add_post("unit-9538-typo.cps", "\nwritelne(\"hi\");")
+            .expect_err("typo must fail");
+        assert!(!typo.contains("different CAM program"), "{typo}");
+        assert!(typo.contains("unit-9538-typo.cps") && typo.contains("writelne") && typo.contains("is not defined"), "{typo}");
+        let with_line = format_run_error(
+            "user.cps",
+            &"post script: ReferenceError: writelne is not defined\n    at <main> (user.cps:24:1)",
+        );
+        assert!(!with_line.contains("different CAM program"), "{with_line}");
+        assert!(with_line.contains("writelne") && with_line.contains("(user.cps:24:1)"), "{with_line}");
     }
 }

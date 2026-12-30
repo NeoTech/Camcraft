@@ -54,7 +54,7 @@ pub(crate) fn validate(next: &PostRef) -> Result<(), CommandError> {
             let text = crate::session_files::read_post(path)
                 .map_err(|e| CommandError::Invalid(format!("post script {path}: {e}")))?;
             engine::run(&text, &serde_json::Value::Null, "")
-                .map_err(|e| CommandError::Invalid(format!("post script {path} does not run: {e}")))?;
+                .map_err(|e| CommandError::Invalid(crate::session_files::format_run_error(path, &e)))?;
         }
         PostRef::Named(name) => {
             if !posting::BUILTINS.iter().any(|(n, _)| n == name) {
