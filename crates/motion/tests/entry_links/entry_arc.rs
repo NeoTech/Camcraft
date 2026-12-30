@@ -452,3 +452,85 @@ fn the_arc_entry_is_deterministic() {
     let b = contour(&disk(20.0), &cp()).expect("b");
     assert_eq!(a.moves, b.moves);
 }
+
+#[test]
+fn entry_arc_keeps_downward_speed_within_plunge_feed_and_flat_end_at_cut_feed() {
+    // #9437: round pocket Ø18, 2 deep, EM8, step 2, stepover 3, feed 800, plunge 200, entry Arc.
+    let p = PocketParams {
+        tool_diameter: 8.0,
+        stepover: 3.0,
+        stock_to_leave: 0.0,
+        clearance_z: 5.0,
+        retract_z: None,
+        top_z: 0.0,
+        bottom_z: -2.0,
+        stepdown: 2.0,
+        feed: 800.0,
+        plunge_feed: 200.0,
+        climb: true,
+        strategy: PocketStrategy::Zigzag,
+        entry: Entry3D::Arc,
+        helix_radius: 1.0,
+        optimal_load: camcraft_motion::load::DEFAULT_OPTIMAL_LOAD,
+        blend_turns: false,
+        blend_radius: None,
+        links: camcraft_motion::links::Links::PLANAR,
+    };
+    let check_path = |label: &str, t: &Toolpath| {
+        let mut saw_steep = false;
+        let mut saw_flat_at_cut = false;
+        for m in &t.moves {
+            if m.kind != MoveKind::Feed || m.to.z >= m.from.z {
+                continue;
+            }
+            let f = m.feed.expect("feed move has feed");
+            let max_sin = if let Some(a) = m.arc.filter(|a| !a.plane.is_xy()) {
+                // Sample tangent along the vertical arc (steepest is near start).
+                (0..=32)
+                    .map(|k| {
+                        let p0 = if k == 0 { m.from } else { a.point_at(m.from, m.to, f64::from(k) / 32.0).unwrap_or(m.from) };
+                        let p1 = if k == 32 { m.to } else { a.point_at(m.from, m.to, f64::from(k + 1) / 32.0).unwrap_or(m.to) };
+                        let dz = p0.z - p1.z;
+                        let len = (p1.x - p0.x).hypot(p1.y - p0.y).hypot(dz);
+                        if len > 0.0 && dz > 0.0 { dz / len } else { 0.0 }
+                    })
+                    .fold(0.0_f64, f64::max)
+            } else {
+                let dz = m.from.z - m.to.z;
+                let len = (m.to.x - m.from.x).hypot(m.to.y - m.from.y).hypot(dz);
+                dz / len
+            };
+            let vz = f * max_sin;
+            assert!(
+                vz <= p.plunge_feed + 1e-3,
+                "{label}: downward speed {vz:.3} > plunge_feed {} (feed {f}, max_sin {max_sin:.4}, {:?} -> {:?})",
+                p.plunge_feed,
+                m.from,
+                m.to
+            );
+            if max_sin > p.plunge_feed / p.feed + 1e-3 {
+                saw_steep = true;
+            }
+            if max_sin <= p.plunge_feed / p.feed + 1e-3 && (f - p.feed).abs() < 1e-6 {
+                saw_flat_at_cut = true;
+            }
+        }
+        assert!(saw_steep, "{label}: expected a steep descending entry move; notes={:?}; moves={:?}", t.notes, t.moves.iter().take(12).collect::<Vec<_>>());
+        assert!(saw_flat_at_cut, "{label}: expected the flat end of the arc to keep cutting feed {}", p.feed);
+    };
+    let mut pw = p;
+    pw.strategy = PocketStrategy::Waterline;
+    let tw = pocket(&disk(9.0), &pw).expect("pocket waterline");
+    check_path("pocket-waterline-9437", &tw);
+
+    // Also pin the axis-aligned true G18/G19 arc split path.
+    let mut cp9437 = cp();
+    cp9437.feed = 800.0;
+    cp9437.plunge_feed = 200.0;
+    cp9437.stepdown = 2.0;
+    cp9437.top_z = 0.0;
+    cp9437.bottom_z = -2.0;
+    cp9437.lead = Lead::Arc { radius: 2.0 };
+    let tc = contour(&rect(0.0, 0.0, 40.0, 40.0), &cp9437).expect("contour");
+    check_path("contour-true-arc-9437", &tc);
+}
