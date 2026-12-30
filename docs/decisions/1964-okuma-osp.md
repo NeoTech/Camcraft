@@ -33,12 +33,18 @@
    after `G80` before any subsequent cycle or cut. `G284`/`G274` supports
    `tapFeedMode = "G94"` (default, feed per minute = `S * pitch`, verified to
    0.01%) and `"G95"` (feed per revolution = pitch, restoring `G94` after
-   `G80`), and refuses when `machine.rigidTapping === false`.
+   `G80`), and refuses when `machine.rigidTapping === false`. Whether a given
+   OSP installation expects `G284`/`G274` `F` in `G94` feed/min or `G95`
+   pitch/rev (`5020M-ST p. 282`; `P300-PB p. 123`) is to be confirmed during
+   the first air-cut report. `G86` bore is refused under a reverse spindle
+   (`M04`) because OSP `G86` restarts clockwise `M03` after retract (`P200M
+   p. 139`).
 6. **Same-tool skip and optional VTLCN guard.** Consecutive operations on the
    same tool omit duplicate `T<n> M06` while re-applying `G15 H<n>` and
    `G56 Z.. H<n>`. The optional `IF [VTLCN EQ <n>] N<label>` guard defaults to
-   off and is refused in `operationMethod = "S"` or when
-   `controller.identity.installed_options` omits User Task 2.
+   off, is refused in `operationMethod = "S"`, and requires explicit
+   `User Task 2` in `controller.identity.installed_options` (refused whenever
+   `installed_options` is absent, unknown, or omits User Task 2).
 7. **Scope boundaries.** 4th/5th-axis rotary and tilted moves, probing
    operations (follow-up `#1975`), and Super-NURBS smoothing (`#1972`) are out
    of scope and refused cleanly (or noted for smoothing). `explains` and

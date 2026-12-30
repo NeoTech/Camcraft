@@ -234,16 +234,38 @@ fn okuma_same_tool_dedup_vtlcn_guard_and_coolant_defaults() {
     assert_eq!(out.program.matches("G56 Z20. H4").count(), 2, "re-apply G56 H4:\n{}", out.program);
     assert!(!out.program.contains("VTLCN"), "guard off by default:\n{}", out.program);
 
-    let guarded = run(&vmc(), &two_same, &json!({ "sameToolGuard": true }));
+    let mut ut2_mch = vmc();
+    ut2_mch["controller"] = json!({ "identity": { "model": "OSP-P300M", "nc_software": "1.0", "installed_options": ["User Task 2"] } });
+    let guarded = run(&ut2_mch, &two_same, &json!({ "sameToolGuard": true }));
     assert!(guarded.warnings.is_empty() && guarded.program.contains("IF [VTLCN EQ 4] N9001\nT4 M06\nN9001 "), "{}", guarded.program);
 
-    let method_s = run(&vmc(), &two_same, &json!({ "sameToolGuard": true, "operationMethod": "S" }));
+    let unknown_ut2 = run(&vmc(), &two_same, &json!({ "sameToolGuard": true }));
+    assert!(unknown_ut2.warnings.iter().any(|w| w.contains("User Task 2")), "{:?}", unknown_ut2.warnings);
+    assert!(!unknown_ut2.program.contains("G01 "), "refused section must emit no cut:\n{}", unknown_ut2.program);
+
+    let method_s = run(&ut2_mch, &two_same, &json!({ "sameToolGuard": true, "operationMethod": "S" }));
     assert!(method_s.warnings.iter().any(|w| w.contains("operation method S")), "{:?}", method_s.warnings);
 
     let mut no_ut2 = vmc();
     no_ut2["controller"] = json!({ "identity": { "model": "OSP-P300M", "nc_software": "1.0", "installed_options": ["helical"] } });
     let ut2_ref = run(&no_ut2, &two_same, &json!({ "sameToolGuard": true }));
     assert!(ut2_ref.warnings.iter().any(|w| w.contains("User Task 2")), "{:?}", ut2_ref.warnings);
+
+    // #9793: a refused second section must emit no cuts under Section 1's loaded tool.
+    let mut sec1_ok_sec2_bad = simple_cut_recs("Ok1", 4, json!(1), 500.0);
+    sec1_ok_sec2_bad.extend(simple_cut_recs("BadTool2", 101, json!(1), 600.0));
+    let s2_ref = run(&vmc(), &sec1_ok_sec2_bad, &Value::Null);
+    assert!(s2_ref.warnings.iter().any(|w| w.contains("H101")), "{:?}", s2_ref.warnings);
+    assert_eq!(s2_ref.program.matches("G01 ").count(), 1, "refused Section 2 must not cut under T4:\n{}", s2_ref.program);
+
+    // SetupChange + AfterOperation: home must still emit M00 after retract and setup note.
+    let mut setup_home = simple_cut_recs("Setup1Op", 1, json!(1), 500.0);
+    setup_home.insert(2, p("SetupChange", json!("Setup2")));
+    setup_home.insert(3, p("AfterOperation", json!("home")));
+    setup_home.extend(simple_cut_recs("Setup2Op", 1, json!(2), 500.0));
+    let sh = run(&vmc(), &setup_home, &Value::Null);
+    assert!(sh.warnings.is_empty(), "{:?}", sh.warnings);
+    assert!(sh.program.contains("(SETUP CHANGE - NEXT: SETUP2)\nM00\n"), "SetupChange+home must emit M00:\n{}", sh.program);
 
     let make = |ask: &str| {
         let mut r = simple_cut_recs("Cool", 1, json!(1), 500.0);

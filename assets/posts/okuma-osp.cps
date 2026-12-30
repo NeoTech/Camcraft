@@ -234,6 +234,7 @@ var setupNext = null;
 var homedAt = -1;
 
 var sectionOpen = false;
+var sectionRefused = false;
 var approached = false;
 var secStarted = 0;
 
@@ -546,19 +547,18 @@ function checkUserTask2ForGuard() {
     refuse("IF [VTLCN EQ ...] same-tool guard is refused in operation method S (branches alarm in method S, P200M p. 24)");
     return false;
   }
-  if (typeof machine !== "undefined" && machine && machine.controllerIdentity && Array.isArray(machine.controllerIdentity.installed_options)) {
-    var opts = machine.controllerIdentity.installed_options;
-    var ok = false;
-    for (var i = 0; i < opts.length; i++) {
-      var norm = String(opts[i] || "").toLowerCase().replace(/[\s_-]+/g, "");
-      if (norm === "usertask2" || norm === "ut2") { ok = true; break; }
-    }
-    if (!ok) {
-      refuse("IF [VTLCN EQ ...] same-tool guard requires User Task 2 in machine controller.identity.installed_options (P200M p. 246; P300-AL p. 344)");
-      return false;
-    }
+  var id = (typeof machine !== "undefined" && machine) ? machine.controllerIdentity : null;
+  var opts = (id && Array.isArray(id.installed_options)) ? id.installed_options : null;
+  if (!opts) {
+    refuse("IF [VTLCN EQ ...] same-tool guard requires User Task 2 in machine controller.identity.installed_options (P200M p. 246; P300-AL p. 344)");
+    return false;
   }
-  return true;
+  for (var i = 0; i < opts.length; i++) {
+    var norm = String(opts[i] || "").toLowerCase().replace(/[\s_-]+/g, "");
+    if (norm === "usertask2" || norm === "ut2") return true;
+  }
+  refuse("IF [VTLCN EQ ...] same-tool guard requires User Task 2 in machine controller.identity.installed_options (P200M p. 246; P300-AL p. 344)");
+  return false;
 }
 
 function checkRotary(p) {
@@ -829,7 +829,7 @@ function approachPlaneZ(fallbackZ) {
 
 function ensureApproach(x, y, z, descend) {
   if (approached) return true;
-  if (fatalRefused || wcsRefused || feedRefused || probeRefused) return false;
+  if (sectionRefused || fatalRefused || wcsRefused || feedRefused || probeRefused) return false;
   if (!has(x) || !has(y)) return false;
   var tz = approachPlaneZ(z);
   if (tz === null) {
@@ -848,7 +848,7 @@ function ensureApproach(x, y, z, descend) {
   xyKnown = true;
 
   // 2. Start spindle before Z approach (P200M p. 64, p. 66).
-  if (spindleWait && sRpm > 0) {
+  if (!spindleOn && sRpm > 0) {
     spinCcw = spinRev || tapLeft;
     block(["S" + ni(sRpm), spinCcw ? "M04" : "M03"]);
     spindleOn = true;
@@ -1008,7 +1008,7 @@ function onRadiusCompensation(side) {
     refuse("cutter compensation is not allowed inside a fixed-cycle group (P200M p. 127)");
     return;
   }
-  var dNo = activeTool || tNo;
+  var dNo = toolWait ? tNo : (activeTool || tNo);
   if (!checkToolNumber(dNo)) return;
   compG = (s === "left") ? "G41" : "G42";
   compD = "D" + ni(dNo);
@@ -1029,10 +1029,12 @@ function onProbeResult() { refuseProbe("onProbeResult"); }
 function startPreamble() {
   if (sectionOpen || fatalRefused || wcsRefused || feedRefused) return;
   sectionOpen = true;
+  sectionRefused = false;
   approached = false;
   seatKnown = false;
   if (kindProbe) {
     refuseProbe("touch probe tool");
+    sectionRefused = true;
     return;
   }
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
@@ -1056,24 +1058,24 @@ function startPreamble() {
 
   // Ensure Z is at safe home before any tool change or section start.
   if (!zHome || hActive !== 0) {
-    if (!retractHome()) return;
+    if (!retractHome()) { sectionRefused = true; return; }
   }
 
   // Tool change: skip duplicate T<n> M06 for consecutive ops on the same tool.
   var postLabel = "";
   if (toolWait) {
-    if (!checkToolNumber(tNo)) { toolWait = false; return; }
+    if (!checkToolNumber(tNo)) { toolWait = false; sectionRefused = true; return; }
     if (tNo !== activeTool) {
       if (coolant) { block(["M09"]); coolant = ""; }
       if (spindleOn) { block(["M05"]); spindleOn = false; }
-      if (!retractHome()) { toolWait = false; return; }
+      if (!retractHome()) { toolWait = false; sectionRefused = true; return; }
       if (secStarted > 0 && optBool("optionalStop", false)) block(["M01"]);
       toolNote();
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
       if (optBool("sameToolGuard", false)) {
-        if (!checkUserTask2ForGuard()) { toolWait = false; return; }
+        if (!checkUserTask2ForGuard()) { toolWait = false; sectionRefused = true; return; }
         postLabel = nextGuardLabel();
-        if (!postLabel) { toolWait = false; return; }
+        if (!postLabel) { toolWait = false; sectionRefused = true; return; }
         block(["IF", "[VTLCN EQ " + ni(tNo) + "]", postLabel]);
       }
       block(["T" + ni(tNo), "M06"]);
@@ -1101,9 +1103,10 @@ function afterOp() {
   if (!ask && next === null) return;
   if (next !== null) {
     if (!retractHome()) return;
+    if (ask === "home") homedAt = linesWritten();
     note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
     if (ask === "optional-stop") { block(["M01"]); return; }
-    if (ask === "stop" || !ask || ask === "none") { block(["M00"]); return; }
+    if (ask === "stop" || ask === "home" || !ask || ask === "none") { block(["M00"]); return; }
   }
   if (ask === "optional-stop") { block(["M01"]); return; }
   if (ask === "stop") { block(["M00"]); return; }
@@ -1116,10 +1119,22 @@ function afterOp() {
 
 function endPreamble() {
   if (!sectionOpen) return;
+  var wasApproached = approached;
+  var wasRefused = sectionRefused;
   sectionOpen = false;
   approached = false;
-  if (probeRefused) {
+  sectionRefused = false;
+  if (probeRefused || (wasRefused && !wasApproached)) {
+    coolantAsk = "flood";
+    afterAsk = "";
+    setupNext = null;
+    spinRev = false;
+    tapLeft = false;
+    spinCcw = false;
     kindProbe = false;
+    g71Z = null;
+    smoothTol = 0;
+    wcsFlip = "";
     return;
   }
   if (inCycle) {
@@ -1165,9 +1180,9 @@ function onHole(p) {
 }
 
 function onRapid() {
-  if (fatalRefused || wcsRefused || feedRefused || probeRefused) return;
+  if (sectionRefused || fatalRefused || wcsRefused || feedRefused || probeRefused) return;
   startPreamble();
-  if (probeRefused || fatalRefused || wcsRefused || feedRefused) return;
+  if (sectionRefused || probeRefused || fatalRefused || wcsRefused || feedRefused) return;
   var p = properties;
   if (checkRotary(p)) return;
   compRefuse("a rapid move");
@@ -1220,9 +1235,9 @@ function onRapid() {
 }
 
 function onLinear() {
-  if (fatalRefused || wcsRefused || feedRefused || probeRefused) return;
+  if (sectionRefused || fatalRefused || wcsRefused || feedRefused || probeRefused) return;
   startPreamble();
-  if (probeRefused || fatalRefused || wcsRefused || feedRefused) return;
+  if (sectionRefused || probeRefused || fatalRefused || wcsRefused || feedRefused) return;
   var p = properties;
   if (checkRotary(p)) return;
   if (inCycle) {
@@ -1248,9 +1263,9 @@ function onLinear() {
 }
 
 function onCircular() {
-  if (fatalRefused || wcsRefused || feedRefused || probeRefused) return;
+  if (sectionRefused || fatalRefused || wcsRefused || feedRefused || probeRefused) return;
   startPreamble();
-  if (probeRefused || fatalRefused || wcsRefused || feedRefused) return;
+  if (sectionRefused || probeRefused || fatalRefused || wcsRefused || feedRefused) return;
   var p = properties;
   if (checkRotary(p)) return;
   compRefuse("an arc move");
@@ -1350,19 +1365,79 @@ function onCircular() {
 }
 
 function onDwell(seconds) {
-  if (fatalRefused || wcsRefused || feedRefused || probeRefused) return;
+  if (sectionRefused || fatalRefused || wcsRefused || feedRefused || probeRefused) return;
   if (inCycle) return;
   startPreamble();
-  if (probeRefused || fatalRefused) return;
+  if (sectionRefused || probeRefused || fatalRefused) return;
   var pw = formatDwell(seconds);
   if (pw) block(["G04", pw]);
 }
 
 // ------------------------------------------------------------ fixed / canned cycles
+// #994 / #1028 hop law: seat the tool over the hole at R via RetractPlane
+// whenever prior motion left it below R or away from the hole. Under M53
+// modal continuation in the same cycle group, OSP has already returned Z to
+// G71 Z (>= max(hopZ, R)), so modal X Y traverses at G71 Z once hopZ is known.
+function cycleSeat(p, retCode, sig) {
+  if (!seatKnown) return true;
+  var sx = xyKnown ? curX : (has(p.StartX) ? Number(p.StartX) : null);
+  var sy = xyKnown ? curY : (has(p.StartY) ? Number(p.StartY) : null);
+  var sz = zKnown ? curZ : (has(p.StartZ) ? Number(p.StartZ) : null);
+  var rVal = Number(p.R);
+  var away = sx === null || sy === null || Math.abs(sx - Number(p.X)) >= EPS || Math.abs(sy - Number(p.Y)) >= EPS;
+  var lo = sz !== null && sz < rVal - EPS;
+  var hi = sz === null || sz > rVal + EPS;
+
+  if (inCycle && sig === cycleSig && retCode === "M53" && !lo) {
+    if (!away) return true;
+    if (!has(hopZ)) {
+      refuse("a canned cycle is read away from its hole with no rapid to it, and the section states no RetractPlane to traverse at");
+      sectionRefused = true;
+      return false;
+    }
+    if (zKnown && curZ >= Math.max(hopZ, rVal) - EPS) return true;
+  }
+
+  if (!lo && !away && !hi) return true;
+  if (inCycle) {
+    // P200M p. 120: G80 writes M05; mark spindle off so next cycle restarts M03/M04.
+    block(["G80"]);
+    inCycle = false;
+    spindleOn = false;
+    restoreG94();
+  }
+  if (away) {
+    if (!has(hopZ)) {
+      refuse("a canned cycle is read away from its hole with no rapid to it, and the section states no RetractPlane to traverse at");
+      sectionRefused = true;
+      return false;
+    }
+    var top = Math.max(hopZ, rVal);
+    var at = sz !== null ? sz : -Infinity;
+    if (at < top - EPS) {
+      block(["G00", wo("Z", top, orgZ)]);
+      at = top;
+    }
+    block(["G00", wo("X", p.X, orgX), wo("Y", p.Y, orgY)]);
+    if (at > rVal + EPS) {
+      block(["G00", wo("Z", rVal, orgZ)]);
+    }
+    curX = Number(p.X); curY = Number(p.Y); curZ = rVal;
+    xyKnown = true; zKnown = true;
+    return true;
+  }
+  if (lo || hi) {
+    block(["G00", wo("Z", rVal, orgZ)]);
+    curZ = rVal;
+    zKnown = true;
+  }
+  return true;
+}
+
 function onCycle() {
-  if (fatalRefused || wcsRefused || feedRefused || probeRefused) return;
+  if (sectionRefused || fatalRefused || wcsRefused || feedRefused || probeRefused) return;
   startPreamble();
-  if (probeRefused || fatalRefused || wcsRefused || feedRefused) return;
+  if (sectionRefused || probeRefused || fatalRefused || wcsRefused || feedRefused) return;
   var p = properties;
   if (checkRotary(p)) return;
   if (compOn || compG) {
@@ -1379,7 +1454,8 @@ function onCycle() {
   else if (p.CycleType === "TAP") g = tapLeft ? "G274" : "G284";
   else if (p.CycleType === "REAM") g = dwellSec > 0 ? "G89" : "G85";
   else if (p.CycleType === "BORE") g = "G86";
-  else if (p.CycleType === "BACKBORE") g = "G89";
+  // #2360: back-bore with no dwell maps to G85 so bare G89 never uses modal P.
+  else if (p.CycleType === "BACKBORE") g = dwellSec > 0 ? "G89" : "G85";
   else {
     refuse("canned cycle " + p.CycleType + " is not supported by okuma-osp.cps");
     return;
@@ -1387,11 +1463,24 @@ function onCycle() {
 
   if (tapLeft && g !== "G274") {
     refuse("canned cycle " + g + " in a left-hand tap section - expected G274");
+    sectionRefused = true;
+    return;
+  }
+  // P200M p. 139: G86 restarts clockwise M03 after retract, never M04.
+  if (g === "G86" && (spinRev || spinCcw)) {
+    refuse("canned cycle G86 (bore) is not supported with a reverse spindle (M04): OSP G86 restarts clockwise M03 after retract (P200M p. 139)");
+    sectionRefused = true;
+    return;
+  }
+  if (g === "G284" && (spinRev || spinCcw)) {
+    refuse("synchronized right-hand tapping G284 requires M03 clockwise spindle");
+    sectionRefused = true;
     return;
   }
   var isTap = (g === "G284" || g === "G274");
   if (isTap && typeof machine !== "undefined" && machine && machine.rigidTapping === false) {
     refuse("synchronized tapping (" + g + ") is refused because machine states spindle.rigid_tapping: false (5020M-ST p. 282)");
+    sectionRefused = true;
     return;
   }
   if ((g === "G73" || g === "G83") && !(has(p.Q) && Number(p.Q) > 0)) {
@@ -1408,16 +1497,6 @@ function onCycle() {
     if (!dwellWord) return;
   }
 
-  if (!ensureApproach(p.X, p.Y, p.R, false)) return;
-
-  // #1028: a cycle read away from its hole with no rapid seating it lifts to RetractPlane.
-  if (inCycle && (Math.abs(p.X - cycX) > EPS || Math.abs(p.Y - cycY) > EPS)) {
-    if (optStr("cycleReturn", "M53") === "M54" && !has(hopZ)) {
-      refuse("canned cycle moves between holes with no RetractPlane stated");
-      return;
-    }
-  }
-
   var useG95 = isTap && optStr("tapFeedMode", "G94") === "G95";
   if (isTap && !tapPitchHolds(p.FeedRate, g, useG95)) return;
 
@@ -1425,10 +1504,14 @@ function onCycle() {
   if (!fWord) return;
 
   var retCode = optStr("cycleReturn", "M53") === "M54" ? "M54" : "M53";
-  var retPlane = has(clearZ) ? clearZ : (has(hopZ) ? hopZ : Number(p.R));
-  if (retPlane < Number(p.R) - EPS) retPlane = Number(p.R);
+  var retPlane = Number(p.R);
+  if (has(clearZ) && clearZ > retPlane) retPlane = clearZ;
+  if (has(hopZ) && hopZ > retPlane) retPlane = hopZ;
 
   var sig = g + "|" + p.Z + "|" + p.R + "|" + (p.Q || 0) + "|" + dwellSec + "|" + retCode + "|" + useG95 + "|" + retPlane;
+
+  if (!ensureApproach(p.X, p.Y, p.R, false)) return;
+  if (!cycleSeat(p, retCode, sig)) return;
 
   if (inCycle && sig === cycleSig) {
     block([wo("X", p.X, orgX), wo("Y", p.Y, orgY)]);
@@ -1474,6 +1557,7 @@ function onCycle() {
   curX = cycX; curY = cycY;
   curZ = retCode === "M53" ? retPlane : cycR;
   xyKnown = true; zKnown = true;
+  seatKnown = true;
   inCycle = true;
 }
 

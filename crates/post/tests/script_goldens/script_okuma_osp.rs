@@ -146,8 +146,8 @@ fn okuma_cycles_g71_m53_m54_dwell_g80_spindle_restart_and_g284_g274_tapping() {
     ];
     let out = run(&vmc(), &recs, &Value::Null);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(out.program.contains("G71 Z15.\nG81 X10. Y10. Z-10. R2. F200. M53\nX20. Y10.\n"), "{}", out.program);
-    assert!(out.program.contains("G80\nS1000 M03\nG71 Z15.\nG82 X30. Y10. Z-10. R2. P0.5 F200. M53"), "{}", out.program);
+    assert!(out.program.contains("G00 Z2.\nG71 Z15.\nG81 X10. Y10. Z-10. R2. F200. M53\nX20. Y10.\n"), "{}", out.program);
+    assert!(out.program.contains("G80\nG00 X30. Y10.\nG00 Z2.\nS1000 M03\nG71 Z15.\nG82 X30. Y10. Z-10. R2. P0.5 F200. M53"), "{}", out.program);
     assert!(out.program.contains("G73 X40. Y10. Z-15. R2. Q3. F180. M53"), "{}", out.program);
     assert!(out.program.contains("G83 X50. Y10. Z-20. R2. Q4. F150. M53"), "{}", out.program);
     assert!(out.program.contains("G85 X60. Y10. Z-12. R2. F120. M53"), "{}", out.program);
@@ -156,7 +156,82 @@ fn okuma_cycles_g71_m53_m54_dwell_g80_spindle_restart_and_g284_g274_tapping() {
     assert!(out.program.contains("G80\nM54\n"), "{}", out.program);
 
     let m54 = run(&vmc(), &recs, &json!({ "cycleReturn": "M54" }));
-    assert!(m54.warnings.is_empty() && m54.program.contains("G81 X10. Y10. Z-10. R2. F200. M54"), "{}", m54.program);
+    assert!(
+        m54.warnings.is_empty()
+            && m54.program.contains("G81 X10. Y10. Z-10. R2. F200. M54\nG80\nG00 Z5.\nG00 X20. Y10.\nG00 Z2.\nS1000 M03\nG81 X20. Y10. Z-10. R2. F200. M54"),
+        "{:?}\n{}",
+        m54.warnings,
+        m54.program
+    );
+
+    // #994/#1028 hop law: cut buried below R before a cycle must lift to RetractPlane first.
+    let cut_then_cyc = vec![
+        p("OperationName", json!("CutToCycle")),
+        p("ClearancePlane", json!(15.0)),
+        p("RetractPlane", json!(5.0)),
+        p("SpindleSpeed", json!(3000.0)),
+        Record::Tool { number: 2, name: "MILL".into() },
+        Record::Section { begin: true },
+        mv(MoveKind::Rapid, 10.0, 10.0, 15.0, None),
+        mv(MoveKind::Feed, 20.0, 10.0, -6.0, Some(400.0)),
+        Record::Cycle(CycleRec {
+            kind: CycleKind::Drill, x: 40.0, y: 30.0, r_z: -2.0, bottom_z: -12.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 2, feed: Some(150.0),
+        }),
+        Record::Section { begin: false },
+    ];
+    let ctc = run(&vmc(), &cut_then_cyc, &Value::Null);
+    assert!(
+        ctc.warnings.is_empty() && ctc.program.contains("G01 X20. Y10. Z-6. F400.\nG00 Z5.\nG00 X40. Y30.\nG00 Z-2.\nG71 Z15.\nG81 X40. Y30."),
+        "{:?}\n{}",
+        ctc.warnings,
+        ctc.program
+    );
+
+    // #1028: back-to-back holes without RetractPlane refused by name under M54.
+    let no_hop = vec![
+        p("OperationName", json!("NoHop")),
+        p("ClearancePlane", json!(15.0)),
+        p("SpindleSpeed", json!(1000.0)),
+        Record::Tool { number: 2, name: "DRILL".into() },
+        Record::Section { begin: true },
+        mv(MoveKind::Rapid, 10.0, 10.0, 2.0, None),
+        cyc(CycleKind::Drill, (10.0, 10.0), 2.0, -10.0, 0.0, 0.0, 200.0),
+        cyc(CycleKind::Drill, (20.0, 10.0), 2.0, -10.0, 0.0, 0.0, 200.0),
+        Record::Section { begin: false },
+    ];
+    let nh = run(&vmc(), &no_hop, &json!({ "cycleReturn": "M54" }));
+    assert!(nh.warnings.iter().any(|w| w.contains("RetractPlane")), "{:?}", nh.warnings);
+
+    // #2360: BackBore with zero dwell maps to G85 (never bare G89 without P).
+    let bb0 = vec![
+        p("OperationName", json!("BB0")),
+        p("ClearancePlane", json!(15.0)),
+        p("SpindleSpeed", json!(1000.0)),
+        Record::Tool { number: 2, name: "BORE".into() },
+        Record::Section { begin: true },
+        mv(MoveKind::Rapid, 10.0, 10.0, 2.0, None),
+        cyc(CycleKind::BackBore, (10.0, 10.0), 2.0, -10.0, 0.0, 0.0, 100.0),
+        Record::Section { begin: false },
+    ];
+    let bbo = run(&vmc(), &bb0, &Value::Null);
+    assert!(bbo.warnings.is_empty() && bbo.program.contains("G85 X10. Y10.") && !bbo.program.contains("G89"), "{:?}\n{}", bbo.warnings, bbo.program);
+
+    // P200M p. 139: G86 bore restarts M03 CW, so reverse spindle (M04) is refused.
+    let g86_rev = vec![
+        p("OperationName", json!("BoreRev")),
+        p("MillSpindle", json!("reverse")),
+        p("ClearancePlane", json!(15.0)),
+        p("SpindleSpeed", json!(1000.0)),
+        Record::Tool { number: 2, name: "LH BORE".into() },
+        Record::Section { begin: true },
+        mv(MoveKind::Rapid, 10.0, 10.0, 2.0, None),
+        cyc(CycleKind::Bore, (10.0, 10.0), 2.0, -10.0, 0.0, 0.0, 100.0),
+        Record::Section { begin: false },
+    ];
+    let gr = run(&vmc(), &g86_rev, &Value::Null);
+    assert!(gr.warnings.iter().any(|w| w.contains("G86") && w.contains("reverse spindle")), "{:?}", gr.warnings);
+    assert!(!gr.program.contains("G86"), "refused G86 must not post:\n{}", gr.program);
 
     let tap_rh = vec![
         p("OperationName", json!("TapRH")),
