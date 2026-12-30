@@ -160,6 +160,7 @@ pub fn judge(a: &Args) -> Result<Report, String> {
         );
     }
     length::check(&program, a.length_comp, &dialect_name, &mut r);
+    gauge::check_mixed_arcs(&program, &mut r);
     smoothing_note(&program.smoothing, &mut r);
     // #5091 (review of #5094): the part turns about X while the tool stands
     // still; no check here reads that motion, so each turn is named by line.

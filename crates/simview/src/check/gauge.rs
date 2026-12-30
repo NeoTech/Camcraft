@@ -22,6 +22,9 @@ use camcraft_sim::cl::{ArcPlane, Move};
 use super::args::ToolSpec;
 use super::frames::unturned;
 use super::program::Program;
+use super::report::Report;
+
+const CHECK: &str = "gauge line";
 
 /// What a finding says of a tool whose length is not known.
 const NO_LENGTH: &str = "the T map states no whole length (flute=, holder=): the height of the spindle over the tip is not known";
@@ -122,4 +125,41 @@ pub fn stated_lines(program: &Program) -> Vec<usize> {
     }
     out.dedup();
     out
+}
+
+/// Name each G18 or G19 arc that starts at one Z frame (gauge line or tip) and ends at the other
+/// (#9313). Because Z lies in the arc's plane, lowering only one end gives the arc two radii.
+pub fn check_mixed_arcs(program: &Program, report: &mut Report) {
+    let mut best: BTreeMap<(usize, u8), (bool, f64, f64, bool)> = BTreeMap::new();
+    for s in &program.sections {
+        for (((mv, &[from, to]), &line), &skip) in s.moves.iter().zip(&s.gauge).zip(&s.lines).zip(&s.skip) {
+            if skip || from == to {
+                continue;
+            }
+            let Some(arc) = mv.arc.as_ref().filter(|a| a.plane != ArcPlane::Xy) else { continue };
+            let g = if arc.plane == ArcPlane::Xz { 18 } else { 19 };
+            let p0 = arc.plane.words(mv.from);
+            let p1 = arc.plane.words(mv.to);
+            let r0 = (p0.x - arc.center.x).hypot(p0.y - arc.center.y);
+            let r1 = (p1.x - arc.center.x).hypot(p1.y - arc.center.y);
+            let diff = (r0 - r1).abs();
+            let has_radii = r0.is_finite() && r1.is_finite() && diff > 1e-6;
+            let replace = match best.get(&(line, g)) {
+                None => true,
+                Some(&(_, old_r0, old_r1, old_has)) => (has_radii && !old_has) || (has_radii == old_has && diff > (old_r0 - old_r1).abs()),
+            };
+            if replace {
+                best.insert((line, g), (from, r0, r1, has_radii));
+            }
+        }
+    }
+    for ((line, g), (from_gauge, r0, r1, has_radii)) in best {
+        let (start_kind, end_kind) = if from_gauge { ("gauge-line", "tip") } else { ("tip", "gauge-line") };
+        let msg = if has_radii {
+            format!("line {line}: G{g} arc moves from a {start_kind} Z to a {end_kind} Z (start radius {r0:.3} mm, end radius {r1:.3} mm): the arc has two radii")
+        } else {
+            format!("line {line}: G{g} arc moves from a {start_kind} Z to a {end_kind} Z: the two ends are in different Z frames, so the arc has two radii")
+        };
+        report.fail(CHECK, &msg);
+    }
 }
