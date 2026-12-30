@@ -65,6 +65,7 @@ fn swept(dex: &Dexel, mark: &Mark) -> Option<Dexel> {
         tiles: vec![None; dex.tiles.len()],
         history: None,
         laid: None,
+        block_xy: None,
     };
     simulate(&mut s, &[mark.op]).ok()?;
     Some(s)

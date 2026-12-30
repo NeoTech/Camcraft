@@ -234,6 +234,12 @@ impl Dexel {
     pub fn translate_origin(&mut self, dx: f64, dy: f64, dz: f64) {
         self.x0 += dx;
         self.y0 += dy;
+        if let Some([x0, y0, x1, y1]) = &mut self.block_xy {
+            *x0 += dx;
+            *y0 += dy;
+            *x1 += dx;
+            *y1 += dy;
+        }
         if let Some(c) = &mut self.laid {
             c.origin.x += dx;
             c.origin.y += dy;
@@ -342,6 +348,7 @@ impl Dexel {
             tiles,
             history: None,
             laid: None,
+            block_xy: None,
         }
     }
 

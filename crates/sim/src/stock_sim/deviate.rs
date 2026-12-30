@@ -129,11 +129,23 @@ impl OffPart {
 }
 
 /// Measure [`OffPart`] on the grid's own lattice, with the verdict's `tol`.
+/// Skips padding cells whose centre stands outside the stock block's known
+/// XY bounds (#9438).
 pub fn off_part(dex: &Dexel, facets: &[Triangle], tol: f64) -> Result<OffPart, StockError> {
+    off_part_in(dex, facets, tol, None)
+}
+
+/// [`off_part`] with explicit stock XY bounds `[x0, y0, x1, y1]` in the
+/// grid's own frame (#9438); when `None`, falls back to the grid's own
+/// recorded block bounds if known.
+pub fn off_part_in(dex: &Dexel, facets: &[Triangle], tol: f64, block_xy: Option<[f64; 4]>) -> Result<OffPart, StockError> {
     if !tol.is_finite() {
         return Err(StockError::Invalid(format!("tolerance {tol} is not finite")));
     }
     let tol = tol.max(0.0);
+    let block_xy = block_xy
+        .or_else(|| dex.block_xy())
+        .filter(|b| b.iter().all(|v| v.is_finite()) && b[0] < b[2] && b[1] < b[3]);
     let floor = facets
         .iter()
         .flat_map(|t| [t.a, t.b, t.c])
@@ -158,6 +170,9 @@ pub fn off_part(dex: &Dexel, facets: &[Triangle], tol: f64) -> Result<OffPart, S
                 continue;
             }
             let c = dex.center(ix, iy);
+            if block_xy.is_some_and(|[x0, y0, x1, y1]| c.x < x0 || c.x > x1 || c.y < y0 || c.y > y1) {
+                continue; // padding row/col whose centre stands outside the stock block (#9438)
+            }
             o.cells += 1;
             o.volume += h * a2;
             if h > o.max {

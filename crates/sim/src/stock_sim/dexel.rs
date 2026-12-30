@@ -31,6 +31,10 @@ pub struct Dexel {
     pub(super) history: Option<std::sync::Arc<super::carry_history::History>>,
     /// Exact initial vertical sections of a horizontal cylinder (#2758).
     pub(super) laid: Option<super::laid_cylinder::LaidCylinder>,
+    /// True XY bounds `[x0, y0, x1, y1]` of the stock box this grid was
+    /// built over, preserved across cuts so `off_part` ignores padding
+    /// rows/columns whose centres fall outside the block (#9438).
+    pub(super) block_xy: Option<[f64; 4]>,
 }
 
 impl Dexel {
@@ -59,6 +63,7 @@ impl Dexel {
             stock_z: top_z,
             tiles: vec![None; nx.div_ceil(TILE) * ny.div_ceil(TILE)],
             laid: None,
+            block_xy: Some([x0, y0, x1, y1]),
             history: Some(std::sync::Arc::new(super::carry_history::History::block(
                 x0, y0, x1, y1, top_z, cell,
             ))),
@@ -71,6 +76,13 @@ impl Dexel {
             self.x0 + (ix as f64 + 0.5) * self.cell,
             self.y0 + (iy as f64 + 0.5) * self.cell,
         )
+    }
+
+    /// The XY bounds `[x0, y0, x1, y1]` of the stock box this grid was
+    /// built over, when known in this grid's own frame (#9438).
+    #[must_use]
+    pub(super) fn block_xy(&self) -> Option<[f64; 4]> {
+        self.block_xy.filter(|b| b.iter().all(|v| v.is_finite()) && b[0] < b[2] && b[1] < b[3])
     }
 
     #[must_use]
