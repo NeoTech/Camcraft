@@ -11,7 +11,7 @@ use super::version_places::own_notes;
 use super::version_places_stock::block;
 use super::*;
 use camcraft_app::commands::turn_places::LOOSE;
-use camcraft_app::commands::{ActivateSetup, CreatePatternFolder, CreateSetup, ImportFixture, InsertPlate, InsertVise, MarkOperationReviewed, PlaceModVisePair, PlatePlacement, SetVise, TagFixture, VisePlacement};
+use camcraft_app::commands::{ActivateSetup, CreatePatternFolder, CreateSetup, ImportFixture, InsertPlate, InsertVise, MarkOperationReviewed, PlaceModVisePair, PlatePlacement, SetPlateGrid, SetVise, TagFixture, VisePlacement};
 use camcraft_app::schema::{PatternKind, PatternOrder};
 use camcraft_app::{plate, vise};
 
@@ -285,4 +285,68 @@ fn a_tag_of_the_body_that_the_operation_cuts_asks_nothing() {
     h.execute(&world, GenerateOperation::new(&world, "Slot").expect("the path"));
     tag(&world, &mut h, "part", "Setup2");
     assert!(own_notes(&world, "Slot").is_empty(), "{:?}", own_notes(&world, "Slot"));
+}
+
+/// A closed plate from X0 Y0 to X300 Y300, Z-20 to Z0, with 5 x 5 round holes. Each cell of 60 mm
+/// is a ring of 32 parts from its hole to its square.
+fn drilled_plate() -> Vec<Triangle> {
+    let mut tris = Vec::new();
+    for (row, column) in (0..5).flat_map(|r| (0..5).map(move |c| (r, c))) {
+        let (x, y) = (30.0 + 60.0 * f64::from(column), 30.0 + 60.0 * f64::from(row));
+        let ray = |i: i32| {
+            let (sin, cos) = (std::f64::consts::TAU * f64::from(i) / 32.0).sin_cos();
+            (cos, sin, 30.0 / cos.abs().max(sin.abs()))
+        };
+        let hole = |i, z| { let (cos, sin, _) = ray(i); Point3::new(x + 5.0 * cos, y + 5.0 * sin, z) };
+        let edge = |i, z| { let (cos, sin, r) = ray(i); Point3::new(x + r * cos, y + r * sin, z) };
+        let mut quad = |a, b, c, d| tris.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
+        for i in 0..32 {
+            let n = i + 1;
+            quad(hole(i, 0.0), edge(i, 0.0), edge(n, 0.0), hole(n, 0.0));
+            quad(hole(n, -20.0), edge(n, -20.0), edge(i, -20.0), hole(i, -20.0));
+            quad(hole(n, -20.0), hole(i, -20.0), hole(i, 0.0), hole(n, 0.0));
+            // The sides of the plate only, not those between two cells.
+            let (a, b) = (edge(i, 0.0), edge(n, 0.0));
+            if [f64::midpoint(a.x, b.x), f64::midpoint(a.y, b.y)].iter().any(|v| *v < 1e-6 || *v > 300.0 - 1e-6) {
+                quad(edge(i, -20.0), edge(n, -20.0), edge(n, 0.0), edge(i, 0.0));
+            }
+        }
+    }
+    tris
+}
+
+/// A plate that the user imported, and that `SetPlateGrid` marked as a plate, is read as one of
+/// CamCraft. Its move into the casting and its tag of Setup2 posted with no word.
+#[test]
+fn an_imported_plate_with_a_hole_grid_asks_as_a_plate_of_camcraft() {
+    let mut bad = Vec::new();
+    for (part, by_tag) in [(false, false), (true, false), (false, true), (true, true)] {
+        let row = format!("on the part={part}, by the tag={by_tag}");
+        let (drawn, _, plate) = job(true, part, "Setup2", THROUGH_THE_SLOT);
+        let e = model::find_by_name(&drawn, &plate).expect("the plate");
+        let place = model::transform_of(&drawn, &e).expect("its place");
+
+        let (world, mut h) = casting();
+        typed_heights(&world, OpType::Slot);
+        if part {
+            source(&world, "part");
+        }
+        let setup = if by_tag { "Setup1" } else { "Setup2" };
+        let import = ImportModel::from_mesh("Grid", Mesh::from_facets(drilled_plate()));
+        h.execute(&world, ImportFixture::new(&world, import, Some(setup)).expect("the import"));
+        h.execute(&world, SetPlateGrid::detect(&world, "Grid").expect("the grid"));
+        move_to(&world, &mut h, "Grid", 400.0, 400.0);
+        reviewed(&world, &mut h);
+        move_to(&world, &mut h, "Grid", place.pos.x, place.pos.y);
+        if by_tag {
+            if !own_notes(&world, "Slot").is_empty() {
+                bad.push(format!("{row}: the move asks its own setup"));
+            }
+            tag(&world, &mut h, "Grid", "Setup2");
+        }
+        if !held_by_note(&world, &mut h) {
+            bad.push(format!("{row}: {:?}", own_notes(&world, "Slot")));
+        }
+    }
+    assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }

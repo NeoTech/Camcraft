@@ -261,6 +261,12 @@ pub(super) fn pair_at_a_deeper_box(world: &World, h: &mut History, (from, to): (
     jaw
 }
 
+/// The largest Y of the jaw. The side of the casting is at Y-30.
+fn end_of(world: &World, jaw: &str) -> f64 {
+    let e = model::find_by_name(world, jaw).expect("the jaw");
+    model::world_facets(world, &e).expect("its facets").iter().flat_map(|t| [t.a, t.b, t.c]).fold(f64::NEG_INFINITY, |y, p| y.max(p.y))
+}
+
 /// `RefitModVise` gives the jaw another slide (its shape) and another hole (its place) in
 /// one step. The update read the new shape at the old place, and the move read the old
 /// shape at the new place, so a jaw that got longer came into the casting with no note.
@@ -274,13 +280,14 @@ fn a_jaw_that_is_fitted_again_into_the_casting_asks() {
         let (world, mut h) = casting();
         let jaw = pair_at_a_deeper_box(&world, &mut h, depths, 0.0);
         refit(&world, &mut h, &jaw);
-        let e = model::find_by_name(&world, &jaw).expect("the jaw");
-        let end = model::world_facets(&world, &e).expect("its facets").iter().flat_map(|t| [t.a, t.b, t.c]).fold(f64::NEG_INFINITY, |y, p| y.max(p.y));
+        let end = end_of(&world, &jaw);
         for deep in [-2.0, 1.0, 3.0, 6.0, 10.0, 15.0] {
             let (world, mut h) = casting();
             floor(&world, 6.0);
             let jaw = pair_at_a_deeper_box(&world, &mut h, depths, deep - 30.0 - end);
-            // The plate under the jaws stands in the casting too, and its insert asks (#10171).
+            // The plate under the jaws stands in the casting from its insert on, so it asked in each
+            // row (#10171), also where the jaw is clear of the casting (#10163).
+            assert!(!own_notes(&world, "Slot").is_empty(), "box {depths:?}, {deep} mm in: the insert");
             reviewed(&world, &mut h);
             program(&world, &mut h).expect("posts before");
             // The old shape at the new place is in the casting: one question too many.

@@ -25,6 +25,9 @@ coordinator names that job (P4b: a plate in the casting, also when the tool is c
 **What stays of #9881.** A vise or a plate is the part of no stock. No places move with it, no
 pattern folder asks for it, and a paste does not read it as the part.
 
+**A plate that the user imported and marked with a hole grid** (`SetPlateGrid`) is read as a plate
+of CamCraft, by its mark. So it had the same gap, and it asks by the same rules now.
+
 **A tag asks the setup that the body leaves.** A tag of a vise from Setup1 to Setup2 asks the
 operations of Setup1. An operation of Setup3 never had a check that read this vise, so the tag
 changes nothing for it.
