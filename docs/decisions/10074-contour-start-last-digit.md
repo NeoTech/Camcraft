@@ -38,9 +38,14 @@ before (A39.375 B180) and posts now (A90 B0). No check changed. The turn is clea
 geometry too: with Z and A read at each combination of their places, the tool stays at
 least 7.1 mm off the stock.
 
-**Stamp salt.** Each stored Rotary Contour reads Stale one time. A part of revolution
-does not change, because a different planner makes its path. But whether the part is one
-is known only after a read of the whole model, and the stamp does not do that read.
+**Stamp salt.** A stored Rotary Contour on a stated rotary line (of the operation or of
+the machine) reads Stale one time. Without a stated line the axis is fitted to a shape of
+revolution, a different planner makes the path, and the stamp is kept. A part of
+revolution on a stated line does not change either. But whether the part is one is known
+only after a read of the whole model, and the stamp does not do that read. So such a job
+reads Stale without need. The shipped example `multiaxis/wrapped` is one: it is rebuilt
+with its script. Its stamp is the only value that changed: each move and the program are
+the same.
 
 **Dropped.**
 
