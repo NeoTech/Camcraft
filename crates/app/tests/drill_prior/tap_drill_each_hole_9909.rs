@@ -7,7 +7,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::ThreadHand;
-use camcraft_app::commands::{AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditOperationLinks, GenerateOperation, History};
+use camcraft_app::commands::{AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditOperationLinks, GenerateOperation, History, ImportModel};
 use camcraft_app::drilling::CycleChoice;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -245,16 +245,36 @@ fn a_thread_mills_hole_under_d1_keeps_the_band_of_its_own_size() {
 
 #[test]
 fn a_shoulder_beside_the_mouth_that_the_drill_cuts_is_refused() {
-    // The mouth is in a recess, and a straight wall of the recess stands
-    // nearer to the axis than the drill's radius of 3.45.
-    for (near, rise, held) in [(3.328, 0.5, true), (3.361, 1.125, true), (3.5, 0.5, false)] {
+    // The mouth is in a recess. A straight wall nearer than the drill is cut:
+    // 6.9 mm reaches 3.3175, 6.8 mm reaches 3.2675, and both still cut inside that.
+    for (near, rise, drill, held) in [
+        (3.310, 0.5, 6.9, true),
+        (3.315, 0.5, 6.9, true),
+        (3.328, 0.5, 6.9, true),
+        (3.361, 1.125, 6.9, true),
+        (3.26, 0.5, 6.8, true),
+        (3.5, 0.5, 6.9, false),
+    ] {
         let mouth = TOP - rise;
         let mut part = block([0.0, 0.0], 18.0, &[(17.0, TOP), (17.0, mouth), (R_M8, mouth), (R_M8, DRILL_FLOOR)], 96);
         part.extend(camcraft_app::accessory::mesh::cuboid(Point3::new(near, -8.0, mouth - 1.0), Point3::new(12.0, 8.0, TOP)));
-        let world = job(part, &[Threaded { at: [0.0, 0.0], by: By::Tap(8.0, 1.25) }], 6.9, DRILL_FLOOR).0;
-        let what = format!("a shoulder at {near}, {rise} high");
+        let world = job(part, &[Threaded { at: [0.0, 0.0], by: By::Tap(8.0, 1.25) }], drill, DRILL_FLOOR).0;
+        let what = format!("a shoulder at {near}, {rise} high, drill {drill}");
         if held { assert_refused(&world, &what) } else { assert_posts(&world, &what) }
         assert_eq!(blocking(&world, "Drill1") > 0, held, "{what}: the drill's own verdict");
+    }
+}
+
+#[test]
+fn a_shoulder_in_a_second_model_blocks_the_drill() {
+    for (near, rise) in [(3.328, 0.5), (3.361, 1.125)] {
+        let mouth = TOP - rise;
+        let hole = block([0.0, 0.0], 18.0, &[(17.0, TOP), (17.0, mouth), (R_M8, mouth), (R_M8, DRILL_FLOOR)], 96);
+        let shoulder = camcraft_app::accessory::mesh::cuboid(Point3::new(near, -8.0, mouth - 1.0), Point3::new(12.0, 8.0, TOP));
+        let (world, mut h) = job(hole, &[Threaded { at: [0.0, 0.0], by: By::Tap(8.0, 1.25) }], 6.9, DRILL_FLOOR);
+        h.execute(&world, ImportModel::from_mesh("shoulder", Mesh::from_facets(shoulder)));
+        generate(&world, &mut h, "Drill1");
+        assert!(blocking(&world, "Drill1") > 0, "a shoulder at {near}, {rise} high, as a second model");
     }
 }
 

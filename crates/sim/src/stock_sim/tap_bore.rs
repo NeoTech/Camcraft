@@ -216,11 +216,37 @@ fn steep_radii(t: &Triangle, x: f64, y: f64, lean: f64) -> Option<[f64; 3]> {
 /// drill cuts a hole that is not drawn at its thread's minor diameter.
 ///
 /// The straight wall of a shoulder beside the mouth is such a wall too. Its
-/// vertices stand far from the axis, so its nearest distance is read. Only a
-/// wall that rises above the thread's own is asked: a bore or a room that
-/// crosses the hole lower down is part of what the thread goes through.
+/// vertices stand far from the axis, so its nearest distance is read. A
+/// shoulder inside the credit's start is still cut (#10093): the outer bound
+/// is the drill, and there is no inner bound. Only a wall that rises above
+/// the thread's own is asked: a bore or a room that crosses the hole lower
+/// down is part of what the thread goes through.
 #[must_use]
 pub fn other_wall(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64) -> bool {
+    other_against(facets, at, walls, ring, tip, None)
+}
+
+/// Whether any body in `parts` draws a wall the drill cuts that is not the
+/// thread's own. The mouth is the highest own wall of every body, so a
+/// shoulder that stands in a second body is seen (#10093).
+#[must_use]
+pub fn other_wall_of(parts: &[&[Triangle]], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64) -> bool {
+    let mouth = parts.iter().filter_map(|part| own_mouth(part, at, walls, tip)).reduce(f64::max);
+    parts.iter().any(|part| other_against(part, at, walls, ring, tip, mouth))
+}
+
+/// The highest top of a steep wall at the thread's own radius, above `tip`.
+fn own_mouth(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], tip: f64) -> Option<f64> {
+    if walls.is_empty() {
+        return None;
+    }
+    let top = |t: &Triangle| t.a.z.max(t.b.z).max(t.c.z);
+    let own = |r: &f64| walls.iter().any(|w| w.has(*r));
+    facets.iter().filter(|t| top(t) > tip).filter_map(|t| steep_radii(t, at[0], at[1], OTHER_LEAN).and_then(|r| r.iter().all(own).then_some(top(t)))).reduce(f64::max)
+}
+
+/// `known` is a mouth already read on another body. `None` reads it here.
+fn other_against(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64, known: Option<f64>) -> bool {
     if walls.is_empty() {
         return false;
     }
@@ -230,10 +256,15 @@ pub fn other_wall(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring:
     if steep().any(|(_, r)| r.iter().all(|r| *r > ring[0] && *r < ring[1] && !own(r))) {
         return true;
     }
-    let Some(mouth) = steep().filter(|(_, r)| r.iter().all(own)).map(|(t, _)| top(t)).reduce(f64::max) else { return false };
+    let mouth = match (own_mouth(facets, at, walls, tip), known) {
+        (Some(here), Some(there)) => here.max(there),
+        (Some(here), None) => here,
+        (None, Some(there)) => there,
+        (None, None) => return false,
+    };
     steep().any(|(t, r)| {
         let near = nearest(t, at[0], at[1]);
-        top(t) > mouth + SAME_Z && r.iter().any(|r| *r >= ring[1]) && near > ring[0] && near < ring[1]
+        top(t) > mouth + SAME_Z && r.iter().any(|r| *r >= ring[1]) && near < ring[1]
     })
 }
 

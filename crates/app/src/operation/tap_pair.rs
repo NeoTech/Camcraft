@@ -36,7 +36,7 @@ use crate::geo2d::Point2;
 use crate::model;
 use crate::operation::{OpParams, STI_MINOR_RISE_PER_PITCH};
 use crate::tools::{Tool, ToolKind};
-use camcraft_sim::stock_sim::{TapBore, ThreadWall, WALL_FIT, other_wall};
+use camcraft_sim::stock_sim::{TapBore, ThreadWall, WALL_FIT, other_wall_of};
 
 /// How far a drilled hole's axis may stand from a thread's axis and
 /// still be the same hole, mm. Recognised holes share one lattice point;
@@ -376,7 +376,7 @@ pub(super) fn on_path<'a>(
     let own = [[0.0; 3]];
     let other = holes.iter().any(|(xy, walls)| {
         let tip = tip_on(&path.moves, *xy);
-        own.iter().chain(copies).any(|s| parts.iter().any(|f| other_wall(f, [xy.x + s[0], xy.y + s[1]], walls, ring, tip + s[2])))
+        own.iter().chain(copies).any(|s| other_wall_of(parts, [xy.x + s[0], xy.y + s[1]], walls, ring, tip + s[2]))
     });
     (!other).then_some((*allow, path))
 }

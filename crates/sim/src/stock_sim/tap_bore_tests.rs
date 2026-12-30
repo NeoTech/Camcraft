@@ -177,11 +177,16 @@ fn cuboid(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
 }
 
 /// Whether a hole at D1 with a straight wall at `near` from the axis, from
-/// `z0` to `z1`, has a wall that a 6.9 drill cuts and that is not its own.
+/// `z0` to `z1`, has a wall that a drill of radius `drill` cuts and that is
+/// not its own.
 fn refuses(near: f64, z0: f64, z1: f64) -> bool {
+    refuses_drill(near, z0, z1, 3.45)
+}
+
+fn refuses_drill(near: f64, z0: f64, z1: f64, drill: f64) -> bool {
     let mut facets = part(&[(D1, TOP), (D1, FOOT)], false);
     facets.extend(cuboid([near, -3.0, z0], [5.5, 3.0, z1]));
-    other_wall(&facets, [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT)
+    other_wall(&facets, [0.0, 0.0], &[WALL], [drill - HALF_BAND, drill - TOL], FOOT)
 }
 
 #[test]
@@ -197,6 +202,11 @@ fn a_shoulder_beside_the_mouth_is_no_part_of_the_hole() {
         credit_tap_bores(&mut dev, &dex, &facets, &[bore(3.45, FOOT)]);
         assert_eq!(dev.gouge_cells, before, "a shoulder at {near}, {rise} high");
     }
+    // A shoulder inside the reach is still cut: 3.310 and 3.315 are under
+    // 3.3175 (a 6.9 drill), and 3.26 is under 3.2675 (a 6.8 drill).
+    assert!(refuses(3.310, TOP - 1.0, TOP + 0.5));
+    assert!(refuses(3.315, TOP - 1.0, TOP + 0.5));
+    assert!(refuses_drill(3.26, TOP - 1.0, TOP + 0.5, 3.4));
     // A shoulder that the drill does not cut, and a wall that the hole meets
     // lower down, refuse nothing.
     assert!(refuses(3.361, TOP - 1.0, TOP + 0.5));
