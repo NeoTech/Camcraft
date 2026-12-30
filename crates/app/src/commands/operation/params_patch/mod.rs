@@ -16,6 +16,8 @@ pub(crate) mod nested_keys;
 mod probe_wcs;
 mod rest;
 mod stepover_unread;
+#[cfg(test)]
+mod listed_values_tests;
 
 use fields::{fields_of, merged_key_context};
 use nested_keys::lost;

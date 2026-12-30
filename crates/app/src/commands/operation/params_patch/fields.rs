@@ -210,6 +210,32 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
     if let OpParams::Threading { infeed_plan, .. } = next {
         back.insert("infeed_plan".into(), full_infeed_plan(infeed_plan));
     }
+    // #9747: these fields are omitted by `skip_serializing_if` only at their
+    // exact defaults, so `or_insert_with` restores the listed default without
+    // shadowing any non-default value.
+    match next {
+        OpParams::Face { .. } => {
+            back.entry("holes".to_owned()).or_insert_with(|| json!("lift"));
+        }
+        OpParams::Part { .. } => {
+            back.entry("kept".to_owned()).or_insert_with(|| json!("cut_off"));
+        }
+        OpParams::PlasmaProfile(_) | OpParams::WaterjetProfile(_) | OpParams::LaserProfile(_) => {
+            back.entry("lead_in_style".to_owned()).or_insert_with(|| json!("arc"));
+            back.entry("lead_out_style".to_owned()).or_insert_with(|| json!("arc"));
+        }
+        OpParams::SinkerBurn(_) | OpParams::SinkerSideBurn(_) => {
+            back.entry("pass".to_owned()).or_insert_with(|| json!("single"));
+        }
+        OpParams::RotaryFlow { .. } => {
+            back.entry("link_style".to_owned()).or_insert_with(|| json!("lift"));
+        }
+        OpParams::WireContour(wire) => {
+            back.entry("clearance".to_owned()).or_insert_with(|| json!(wire.clearance));
+            back.entry("compensation".to_owned()).or_insert_with(|| json!("computer"));
+        }
+        _ => {}
+    }
 }
 
 /// Context for a failed enum parse: merge patch can retain a former tag.
