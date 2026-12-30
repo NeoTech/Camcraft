@@ -196,6 +196,22 @@ fn a_stock_beside_both_mod_vise_blocks_holds_the_post() {
     no_way_back(&j, "no mod vise block on it stands in front of the stock", "place the pair again");
 }
 
+/// #9409 rule 2: a plate that its mod vise judged keeps that judgment alone
+/// (`said` in `seat_check_judged::steel`) when the stock is beside the blocks
+/// and 2 mm above the plate: exactly one finding, a hold, and the post is refused.
+#[test]
+fn a_plate_with_mod_vise_blocks_gets_only_one_hold_when_stock_is_beside_and_above_it() {
+    let (mut j, _) = on_a_pair();
+    top_face(&mut j);
+    assert!(holds(&j.0).is_empty(), "as fitted: {:?}", holds(&j.0));
+    moved(&mut j, 120.0, 0.0, 2.0);
+    j.1.execute(&j.0, GenerateOperation::new(&j.0, "Top").expect("again"));
+    let all = seat_check::findings(&j.0);
+    assert_eq!(all.len(), 1, "expected exactly one finding: {all:?}");
+    assert_eq!(all[0].level, Level::Hold, "{all:?}");
+    assert!(posting::verification_gate(&j.0).contains(&all[0].text()), "post must be refused: {:?}", posting::verification_gate(&j.0));
+}
+
 #[test]
 fn a_spare_pair_of_mod_vise_blocks_is_not_held() {
     // An imported clamp on the stock can hold it: a warning.
