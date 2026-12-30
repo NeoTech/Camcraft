@@ -247,17 +247,22 @@ pub(super) fn drill_heights(state: &State) -> String {
     }
 }
 
-/// The Drill's cycle by name; Auto says what it picks, as generation does.
+/// The Drill's cycle by name; Auto says what it picks, as generation does. A stated chip-break
+/// retract stands after it; Auto is short then, so that the line has room for the length.
 pub(super) fn drill_passes(state: &State) -> String {
-    let OpParams::Drill { cycle, .. } = &state.op_ui.params else { return String::new() };
-    if !matches!(cycle, camcraft_app::drilling::CycleChoice::Auto) {
-        let name = crate::operations::cycle_names().get(crate::operations::cycle_index(cycle)).copied().unwrap_or("");
-        return format!("Cycle {name}");
-    }
-    match says::auto_cycle(state) {
-        says::AutoCycle::One { name, .. } => format!("Cycle Auto: {name}"),
-        says::AutoCycle::EachHole => "Cycle Auto: from the tool and each hole's depth".to_owned(),
-    }
+    let OpParams::Drill { cycle, chip_break, .. } = &state.op_ui.params else { return String::new() };
+    let retract = chip_break.retract.map(|r| format!("{DOT}chip-break retract {}", units::len(r, state.units(), 3)));
+    let cycle = if !matches!(cycle, camcraft_app::drilling::CycleChoice::Auto) {
+        crate::operations::cycle_names().get(crate::operations::cycle_index(cycle)).copied().unwrap_or("").to_owned()
+    } else if retract.is_some() {
+        "Auto".to_owned()
+    } else {
+        match says::auto_cycle(state) {
+            says::AutoCycle::One { name, .. } => format!("Auto: {name}"),
+            says::AutoCycle::EachHole => "Auto: from the tool and each hole's depth".to_owned(),
+        }
+    };
+    format!("Cycle {cycle}{}", retract.unwrap_or_default())
 }
 
 /// The 2D Adaptive's tool, feed and coolant.

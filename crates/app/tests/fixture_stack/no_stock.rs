@@ -50,7 +50,7 @@ fn explicit_drill() -> OpParams {
         break_through: None,
         break_through_from: Default::default(),
         picks: Default::default(),
-        deep_peck: None,
+        deep_peck: None, chip_break: Default::default(),
     }
 }
 
@@ -242,7 +242,7 @@ fn turned_carried_stock_job(plate_gap: f64) -> (World, History) {
         break_through: None,
         break_through_from: Default::default(),
         picks: Default::default(),
-        deep_peck: None,
+        deep_peck: None, chip_break: Default::default(),
     };
     h.execute(&world, CreateOperation::new(&world, "Drill2", "DR-0600", SrcRef::Stock, drill2).expect("op2"));
     h.execute(&world, GenerateOperation::new(&world, "Drill2").expect("gen2"));

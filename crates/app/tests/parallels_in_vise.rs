@@ -158,7 +158,7 @@ impl Job {
             }],
             cross: Vec::new(),
             picks: Default::default(),
-            deep_peck: None,
+            deep_peck: None, chip_break: Default::default(),
         };
         self.h.execute(&self.world, CreateOperation::new(&self.world, "Drill1", "DR-0600", SrcRef::Stock, params).expect("drill"));
         self.h.execute(&self.world, GenerateOperation::new(&self.world, "Drill1").expect("path"));

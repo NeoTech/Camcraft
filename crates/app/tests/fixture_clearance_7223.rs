@@ -87,7 +87,7 @@ fn drill_on_parallels_world(
         clearance_z: Height::fixed(stock_dz + 10.0), retract_z: None, top_z: Height::fixed(stock_dz + 2.0),
         bottom_z: None, cycle: CycleChoice::Drill, peck: 0.0, dwell: 0.0, feed: 200.0, plunge_feed: 100.0,
         holes, cross: Vec::new(), break_through: Some(1.0), break_through_from: BreakThroughFrom::FullDiameter,
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     };
     history.execute(&world, CreateOperation::new(&world, "Drill4", "DRILL-250", SrcRef::Stock, params).expect("op"));
     history.execute(&world, GenerateOperation::new(&world, "Drill4").expect("gen"));
@@ -242,7 +242,7 @@ fn unchecked_operation_and_no_fixtures_never_report_pass() {
         feed: 200.0, plunge_feed: 100.0,
         holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 0.125 * IN, entry_z: 10.0, floor_z: 0.0, through: true, stepped: false }],
         cross: Vec::new(), break_through: None, break_through_from: BreakThroughFrom::FullDiameter,
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     };
     history.execute(&world, CreateOperation::new(&world, "UncheckedDrill", "DRILL-250", SrcRef::Stock, params).expect("op"));
     let rep = fixture_clearance::for_setup(&world, None);

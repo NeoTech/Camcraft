@@ -107,7 +107,7 @@ fn drill() -> OpParams {
         plunge_feed: 100.0,
         holes: XS.iter().map(|&x| hole(x)).collect(),
         cross: Vec::new(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

@@ -32,7 +32,7 @@ impl OpParams {
                 holes,
                 cross,
                 break_through,
-                break_through_from, picks: _, deep_peck
+                break_through_from, picks: _, deep_peck, chip_break
             } => {
                 // #1557: the break-through, written only when stated,
                 // so every older op keeps the digest it was cached under.
@@ -87,6 +87,11 @@ impl OpParams {
                     }
                     h.write_u8(u8::from(d.preposition_feed.is_some()));
                     w(h, d.preposition_feed.unwrap_or(0.0));
+                }
+                // #9295: a stated chip-break retract digests; none stated keeps the old digest.
+                if let Some(r) = chip_break.retract {
+                    h.write_u8(0xBA);
+                    w(h, r);
                 }
                 // The hole list is params data, so it digests: recognition
                 // output, a typed edit, or a moved model (whose re-

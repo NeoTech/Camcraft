@@ -151,7 +151,7 @@ pub fn expand_hole(
         entry_z: lattice(h.r_z),
         peck: lattice(h.peck_mm),
         dwell: h.dwell_s,
-        first_move, deep: None,
+        first_move, deep: None, chip_break: Default::default(),
     });
     Ok(())
 }

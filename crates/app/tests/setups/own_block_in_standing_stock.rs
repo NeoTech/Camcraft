@@ -45,7 +45,7 @@ pub(super) fn drill(over: f64, top: f64) -> OpParams {
     OpParams::Drill {
         break_through: None, break_through_from: Default::default(), clearance_z: above(over), retract_z: Some(above(4.0)),
         top_z: above(0.0), bottom_z: None, cycle: CycleChoice::Peck, peck: 2.0, dwell: 0.0, feed: 180.0, plunge_feed: 180.0,
-        holes: vec![hole], cross: Vec::new(), picks: Default::default(), deep_peck: None,
+        holes: vec![hole], cross: Vec::new(), picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

@@ -116,7 +116,9 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         threaded
     };
     // A stock that is only proposed steps above every other step.
-    super::proposed_stock_version::written(probed, entities.iter().any(|entity| entity.stock_proposed))
+    let stock = super::proposed_stock_version::written(probed, entities.iter().any(|entity| entity.stock_proposed));
+    // #9295: a stated chip-break retract steps above every other step (v115).
+    super::chip_break_version::written(stock, super::chip_break_version::holds(entities))
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

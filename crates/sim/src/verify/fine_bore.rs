@@ -137,7 +137,7 @@ mod tests {
                 entry_z: 10.0,
                 peck: 0.0,
                 dwell: 0.0,
-                first_move: 1, deep: None,
+                first_move: 1, deep: None, chip_break: Default::default(),
             }],
             notes: Vec::new(),
             comps: Vec::new(),

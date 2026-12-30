@@ -98,7 +98,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         fixtures,
         fixture_names,
         unread_steel,
-        z_ceiling,
+        z_ceiling, opening_room,
         z_stroke,
         workholding,
         fixture_meshes,
@@ -3718,7 +3718,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             holes,
             cross,
             break_through,
-            break_through_from, deep_peck,
+            break_through_from, deep_peck, chip_break,
             ..
         } => {
             // #1557: the stated break-through drives the mill's Z holes;
@@ -3736,7 +3736,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     super::pick_kinds::PICK_TURRET
                 )));
             }
-            params.deep_peck_machine_refusal(machine_kind).map_or(Ok(()), |why| Err(GenError::Invalid(why)))?; // #4095
+            params.deep_peck_machine_refusal(machine_kind).or_else(|| params.chip_break_machine_refusal(machine_kind)).map_or(Ok(()), |why| Err(GenError::Invalid(why)))?; // #4095, #9295
             let ordered = params.holes_in_pick_order(holes).map_err(GenError::Invalid)?;
             let holes = ordered.as_slice();
             // No region feeds the generator - the hole list is the
@@ -3894,7 +3894,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 } else {
                     Vec::new()
                 };
-                drilling::drill_in(&drilling::CycleParams {
+                drilling::drill_under(opening_room, &drilling::CycleParams {
                     material_top: &tops,
                     through_clear: run,
                     break_through_from: tip_from,
@@ -3908,7 +3908,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     feed: *feed,
                     plunge_feed: *plunge_feed,
                     tool: &tool,
-                    holes, deep: *deep_peck,
+                    holes, deep: *deep_peck, chip_break: *chip_break,
                 }, unit)
                 .and_then(|mut t| {
                     // Issue #84: flute reach and holder from the stock;

@@ -131,7 +131,7 @@ fn drill_params(cross: Vec<CrossHole>) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![],
         cross,
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

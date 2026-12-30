@@ -22,7 +22,7 @@ fn single_hole(kind: CycleKind, peck: f64, dwell: f64, feed: f64, rpm: f64) -> S
         peck,
         dwell,
         first_move: fm,
-        deep: None,
+        deep: None, chip_break: Default::default(),
     });
     b.push(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), None);
     let d = Dump {

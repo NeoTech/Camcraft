@@ -65,3 +65,6 @@ mod drill_deep_time_7235;
 // #4095: the deep-hole pecking group, a sibling file of this drill-cycle group.
 #[path = "deep_peck_group.rs"]
 mod deep_peck_group;
+// #9295: the chip-break retract of the Peck cycle, a sibling file of this drill-cycle group.
+#[path = "chip_break_retract.rs"]
+mod chip_break_retract;

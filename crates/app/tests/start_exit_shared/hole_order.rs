@@ -66,7 +66,7 @@ fn drill(picks: PathPicks) -> OpParams {
         plunge_feed: 80.0,
         holes: holes(3.0, 12.0),
         cross: vec![],
-        picks, deep_peck: None,
+        picks, deep_peck: None, chip_break: Default::default(),
     }
 }
 

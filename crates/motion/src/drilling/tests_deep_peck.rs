@@ -42,7 +42,7 @@ fn params<'a>(tool: &'a Tool, holes: &'a [Hole], peck: f64, deep: Option<DeepPec
         plunge_feed: 100.0,
         tool,
         holes,
-        deep,
+        deep, chip_break: Default::default(),
     }
 }
 

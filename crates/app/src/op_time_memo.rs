@@ -8,9 +8,11 @@
 //!
 //! - **Key.** The path's stored signature ([`Toolpath::path_sig`], every
 //!   field a move carries, on the 1 um lattice the file keeps), its move
-//!   count, and the dwell of each cycle (the only cycle field the tally
-//!   reads). A new path or a regenerated one keys anew; an equal path in
-//!   another document shares the entry, and its answer is the same.
+//!   count, and for each cycle its dwell and whether its hole posts as
+//!   plain moves (#9295: a stated hop of 1 mm changes no move, but a Deep
+//!   hole before it on its axis then feeds its re-approach). A new path or
+//!   a regenerated one keys anew; an equal path in another document shares
+//!   the entry, and its answer is the same.
 //! - **Bounded.** At most [`CAP`] entries; the oldest leaves first, so a
 //!   session of many regenerations does not grow the memo (no leak).
 
@@ -39,8 +41,9 @@ thread_local! {
 fn key(tp: &Toolpath, rotary_digest: u64) -> Key {
     let mut h = std::hash::DefaultHasher::new();
     h.write_u64(tp.path.cycles.len() as u64);
-    for c in &tp.path.cycles {
+    for (c, plain) in tp.path.cycles.iter().zip(crate::cl::plain_holes(&tp.path.cycles)) {
         h.write_u64(c.dwell.to_bits());
+        h.write_u8(u8::from(plain));
     }
     (tp.path_sig(), tp.pose_sig(), tp.path.moves.len(), h.finish(), rotary_digest)
 }

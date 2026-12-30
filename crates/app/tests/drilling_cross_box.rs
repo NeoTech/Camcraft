@@ -91,7 +91,7 @@ fn op(cross: Vec<CrossHole>) -> Operation {
             plunge_feed: 80.0,
             holes: vec![],
             cross,
-            picks: Default::default(), deep_peck: None,
+            picks: Default::default(), deep_peck: None, chip_break: Default::default(),
         },
         stamp: None,
         setup: None,

@@ -133,7 +133,7 @@ pub struct GenJob {
     /// Tagged fixtures no box could be read for (#1037), by name.
     pub(super) unread_steel: Vec<String>,
     /// The highest world Z the tip reaches (WCS origin + stated Z top).
-    pub(super) z_ceiling: Option<f64>,
+    pub(super) z_ceiling: Option<f64>, pub(super) opening_room: crate::drilling::ZRoom,
     /// The mounted machine's Z stroke, mm (#2987): the tool-change height
     /// over the table top for the 3+2 first-traverse law.
     pub(super) z_stroke: Option<f64>,
@@ -609,12 +609,12 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         .and_then(|m| m.axis(2))
         .and_then(crate::machine::AxisLimits::program_travel)
         .map(|(lo, hi)| wcs_origin[2] + lo.max(hi));
+    let opening_room = super::types::chip_break::opening_room::of(world, op, op_name, mounted.as_ref(), z_ceiling);
     let z_stroke = mounted
         .as_ref()
         .and_then(|m| m.axis(2))
         .and_then(crate::machine::AxisLimits::program_travel)
-        .map(|(lo, hi)| (hi - lo).abs())
-        .filter(|s| s.is_finite());
+        .map(|(lo, hi)| (hi - lo).abs()).filter(|s| s.is_finite());
     let sinker_gap = match &op.params {
         OpParams::SinkerBurn(p) => Some(super::sinker_op::burn_gap(world, setup, p)),
         // #545: the side burn's gap, once its allowance holds under it.
@@ -697,7 +697,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         fixtures,
         fixture_names,
         unread_steel,
-        z_ceiling,
+        z_ceiling, opening_room,
         z_stroke,
         workholding,
         fixture_meshes,

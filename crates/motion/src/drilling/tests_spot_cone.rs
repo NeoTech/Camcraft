@@ -34,7 +34,7 @@ fn params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice) -> CyclePar
         feed: 250.0,
         plunge_feed: 250.0,
         tool,
-        holes, deep: None,
+        holes, deep: None, chip_break: Default::default(),
     }
 }
 

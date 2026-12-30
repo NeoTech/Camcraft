@@ -39,6 +39,7 @@ fn field_of_label(label: &str, kind: OpType) -> Option<AutoField> {
         "Pierce delay" => AutoField::PierceDelay,
         "Retract feed" => AutoField::RetractFeed,
         "Pre-positioning feed" => AutoField::PrepositionFeed,
+        "Chip-break retract" => AutoField::ChipBreakRetract,
         "Layer step" => AutoField::SinkerLayer,
         "Measured wear" => AutoField::SinkerWear,
         "Measured over" => AutoField::SinkerWearOver,
@@ -107,6 +108,7 @@ fn every_auto_row_asks_the_law_for_its_own_kind_and_field_and_is_live() {
         (OpType::PlasmaProfile, AutoField::Kerf),
         (OpType::LaserProfile, AutoField::Kerf),
         (OpType::WaterjetProfile, AutoField::Kerf),
+        (OpType::Drill, AutoField::ChipBreakRetract),
     ] {
         assert!(seen.contains(&must), "the walk never drew {must:?}; it drew {seen:?}");
     }

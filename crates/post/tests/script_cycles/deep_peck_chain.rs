@@ -23,7 +23,7 @@ const HOP: f64 = 5.0;
 const DEPTHS: [f64; 5] = [-3.0, -8.0, -13.0, -18.0, -20.0];
 
 /// Posts that post no mill drilling at all (EDM, wire, plasma, waterjet, laser).
-const NO_MILL_DRILLING: [&str; 10] = [
+pub(super) const NO_MILL_DRILLING: [&str; 10] = [
     "agie-native",
     "brother-hs-wire",
     "g-edm",
@@ -39,7 +39,7 @@ const NO_MILL_DRILLING: [&str; 10] = [
 /// The lathe posts. The group is refused on a lathe machine by name (command door and
 /// generator), so a chain should never reach them; the audit below still runs one through
 /// each, so that what they do with it is known and pinned.
-const LATHE_POSTS: [&str; 6] = [
+pub(super) const LATHE_POSTS: [&str; 6] = [
     "centroid-lathe",
     "doosan-puma-lathe",
     "fanuc-lathe",
@@ -51,7 +51,7 @@ const LATHE_POSTS: [&str; 6] = [
 /// The mill posts that refuse the chain by name. None: every one writes it.
 const REFUSE_THE_CHAIN: [&str; 0] = [];
 
-fn read(rel: &str) -> String {
+pub(super) fn read(rel: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel))
         .unwrap_or_else(|e| panic!("{rel}: {e}"))
         .replace("\r\n", "\n")
@@ -88,7 +88,7 @@ fn program(xy: f64) -> Toolpath {
         peck: 5.0,
         dwell: 0.0,
         first_move: fm,
-        deep: Some(deep),
+        deep: Some(deep), chip_break: Default::default(),
     });
     b.push(MoveKind::Rapid, at(HOP), None);
     b.finish()
@@ -119,7 +119,7 @@ fn stream_at(xy: f64) -> String {
 }
 
 /// The 3-axis mill (the lathe file for a lathe post); the HEIDENHAIN posts take the Picomax 55 file, which states its control (iTNC 530, NC 340490-03).
-fn mill(stem: &str) -> serde_json::Value {
+pub(super) fn mill(stem: &str) -> serde_json::Value {
     if stem.starts_with("heidenhain") {
         let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/fehlmann-picomax55.mch")).expect("the Picomax file");
         return camcraft_post::post::machine::mirror(&parsed);
@@ -132,7 +132,7 @@ fn mill(stem: &str) -> serde_json::Value {
     serde_json::from_str(&read(&format!("assets/machines/{file}"))).expect("machine json")
 }
 
-fn posts() -> Vec<String> {
+pub(super) fn posts() -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts"))
         .expect("the post folder")
         .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_owned))
@@ -144,7 +144,7 @@ fn posts() -> Vec<String> {
 }
 
 /// The numbers that follow a `Z` in the program text.
-fn z_words(text: &str) -> Vec<f64> {
+pub(super) fn z_words(text: &str) -> Vec<f64> {
     let b = text.as_bytes();
     let mut out = Vec::new();
     for (i, c) in b.iter().enumerate() {
@@ -160,7 +160,7 @@ fn z_words(text: &str) -> Vec<f64> {
     out
 }
 
-fn cycle_words(text: &str) -> Vec<String> {
+pub(super) fn cycle_words(text: &str) -> Vec<String> {
     let banned = ["G73", "G74", "G76", "G81", "G82", "G83", "G84", "G85", "G86", "G87", "G88", "G89"];
     let mut found = Vec::new();
     for line in text.lines() {

@@ -23,6 +23,7 @@
 //! which maintains it by construction.
 
 mod arc_floor;
+mod chip_break;
 mod comp;
 mod cycle;
 mod deep_peck;
@@ -33,6 +34,7 @@ mod frame;
 mod jet;
 mod moves;
 mod path;
+mod plain_hole;
 mod plane;
 mod pose;
 mod rotary;
@@ -49,6 +51,7 @@ mod torch_signal;
 mod touch;
 
 pub use arc_floor::{arc_under_floor, move_under_floor, short_arc_on_lattice, ARC_FLOOR_CHORD};
+pub use chip_break::{ChipBreak, DEFAULT_RETRACT as CHIP_BREAK_DEFAULT_RETRACT};
 pub use comp::{CompSide, CompSpan};
 pub use cycle::{Cycle, CycleKind};
 pub use deep_peck::DeepPeck;
@@ -59,6 +62,7 @@ pub use jet::{parse_header as parse_waterjet_header, parse_off as parse_jet_off,
 pub use mark::{dwell_ok as mark_dwell_ok, MarkSet, MARK_LINE, MAX_MARK_DWELL};
 pub use moves::{arc_chords, lattice, ArcMove, Move, MoveKind, MAX_ARC_CHORDS};
 pub use path::{notes::NoteKind, PathBuilder, Toolpath};
+pub use plain_hole::{plain_holes, SAME_COLUMN};
 pub use plane::ArcPlane;
 pub use thread::{ThreadCycle, ThreadHand};
 pub use torch_dwell::{dwells_sane, parse as parse_torch_dwell, word as torch_dwell_word, TorchDwell};

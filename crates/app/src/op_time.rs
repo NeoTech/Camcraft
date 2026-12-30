@@ -163,6 +163,32 @@ mod tests {
         assert!(regen.cut_s > t.cut_s, "half the feed takes longer: {regen:?}");
     }
 
+    /// #9295: two paths with the same moves, one with a stated 1 mm retract (the hop that none
+    /// stated makes too). The Deep hole before the stated one on its axis posts as plain moves and
+    /// feeds its re-approach, so the memo may not hand one path the time of the other.
+    #[test]
+    fn a_stated_retract_keys_the_estimate_although_it_changes_no_move() {
+        use crate::cl::{ChipBreak, Cycle, CycleKind};
+        let mv = |kind, a: f64, b: f64, feed| Move::new(kind, Point3::new(7.7, 0.0, a), Point3::new(7.7, 0.0, b), feed);
+        let hole = |kind, bottom_z, first_move, retract| Cycle {
+            kind, xy: crate::geo2d::Point2::new(7.7, 0.0), r_z: 0.0, bottom_z, entry_z: 0.0, peck: 5.0, dwell: 0.0, first_move, deep: None, chip_break: ChipBreak { retract },
+        };
+        let path = |retract| {
+            let moves = vec![
+                mv(MoveKind::Plunge, 0.0, -5.0, Some(60.0)),
+                mv(MoveKind::Rapid, -5.0, 0.0, None),
+                mv(MoveKind::Plunge, 0.0, -10.0, Some(60.0)),
+                mv(MoveKind::Rapid, -10.0, 0.0, None),
+                mv(MoveKind::Plunge, 0.0, -13.0, Some(60.0)),
+            ];
+            Toolpath::new(ClPath { moves, cycles: vec![hole(CycleKind::Deep, -10.0, 0, None), hole(CycleKind::Peck, -13.0, 4, retract)], ..Default::default() }, Vec::new())
+        };
+        let world = crate::world::new_world();
+        let read = |retract| cached(&world, &world.entity().set(path(retract)).id()).unwrap_or_default().cut_s;
+        assert!((read(None) - 23.0).abs() < 1e-9, "5 + 5 + 13 mm fed at 1 mm/s: {}", read(None));
+        assert!((read(Some(1.0)) - 28.0).abs() < 1e-9, "5 + 10 + 13 mm fed: {}", read(Some(1.0)));
+    }
+
     #[test]
     fn clock_reads_minutes_and_hours() {
         assert_eq!(clock(48.0), "0:48");

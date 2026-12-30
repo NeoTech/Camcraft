@@ -90,7 +90,7 @@ fn params(cycle: CycleChoice, dwell: f64) -> OpParams {
             stepped: false,
         }],
         cross: Vec::new(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

@@ -208,6 +208,7 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
             continue;
         }
         let (name, def, posted) = folder;
+        out.extend(lost_between_copies(world, folder));
         let (_, machine) = crate::machine::of_setup(world, def.setup.as_deref());
         let (turning, fixed) = crate::fixture::workholding_for(world, def.setup.as_deref());
         let meshes = crate::fixture::meshes_for(world, def.setup.as_deref());
@@ -263,6 +264,23 @@ pub(super) fn pattern_problems(world: &World) -> Vec<String> {
     }
     out.extend(copy_spans(world, &ops, spans));
     out
+}
+
+/// #9295: by tool, the copies of a member are one section, so a canned hole of one copy can stand
+/// right before a hole of the next copy that posts as plain moves, on its axis, and lose its
+/// dwell. The generator sees one copy; the post dump refuses the section with the same words.
+fn lost_between_copies(world: &World, (name, def, posted): &Active) -> Vec<String> {
+    if def.order_mode != PatternOrder::ByTool {
+        return Vec::new();
+    }
+    let shifts: Vec<[f64; 3]> = enabled_offsets(def).into_iter().map(|(_, o)| o).collect();
+    let lost = |m: &String| {
+        let cache = model::toolpath_of(world, &model::find_by_name(world, m)?)?;
+        let joined = cache.path.cycles.iter().any(|c| c.chip_break.stated()).then(|| copies(&cache.path, &shifts, 0.0).ok())??;
+        let at = format!("{} ({})", label(world, m), label(world, name));
+        Some(crate::post::deep_chain::losses(&joined).into_iter().map(move |why| format!("{at}: {why}")))
+    };
+    posted.iter().filter_map(lost).flatten().collect()
 }
 
 /// #5817: the span of each setup that posts a copy - its program

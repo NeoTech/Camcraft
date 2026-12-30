@@ -15,6 +15,7 @@ use camcraft_app::machining3d::Entry3D;
 use camcraft_app::setup_mount;
 mod axial;
 pub(crate) mod deep_peck; // #4095
+pub(crate) mod chip_break; // #9295
 mod bore_strategy;
 mod spot_to; // #897
 pub(super) mod summary;
@@ -43,7 +44,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             holes,
             cross,
             break_through,
-            break_through_from, picks: _, deep_peck,
+            break_through_from, picks: _, deep_peck, chip_break,
         } => {
             if tab == SEC_GEO {
                 summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes);
@@ -113,7 +114,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 says::peck_row(ui, u, cycle, peck);
                 prop_row(ui, "Dwell at bottom", |ui| num_unit(ui, dwell, "s"));
                 hint(ui, "seconds held at the bottom; honored on the cycles that dwell");
-                deep_peck::rows(ui, u, kind, cycle, deep_peck);
+                chip_break::row(ui, u, kind, cycle, *dwell, chip_break); deep_peck::rows(ui, u, kind, cycle, deep_peck);
             }
             if tab == SEC_FEEDS {
                 says::feed_row(ui, u, cx.tap, feed, plunge_feed);

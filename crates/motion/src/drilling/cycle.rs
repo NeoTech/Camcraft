@@ -1,7 +1,7 @@
 //! Split from `drilling.rs` by M5.0.1; structure only.
 
 use super::hole::{
-    auto_kind, peck_step, through_tip_run, CHIP_BREAK, CycleChoice, CycleParams, FIT_TOL, Hole, SPOT_DEPTH,
+    auto_kind, peck_step, through_tip_run, CycleChoice, CycleParams, FIT_TOL, Hole, SPOT_DEPTH,
 };
 
 use super::spot_to::spot_to_bottom;
@@ -22,6 +22,12 @@ pub fn drill(p: &CycleParams) -> Result<Toolpath, GenError> {
 /// [`drill`] whose deep-hole pecking refusals speak the document's `unit`
 /// (#740; stored values and the error location stay millimetres).
 pub fn drill_in(p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
+    drill_under(super::ZRoom::default(), p, unit)
+}
+
+/// [`drill_in`] on a machine with this `room` in Z: the opening of a stated chip-break retract
+/// (#9295) stays in it.
+pub fn drill_under(room: super::ZRoom, p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
     let d = p.tool.diameter;
     if !(d.is_finite() && d > 0.0) || !p.r_z.is_finite() || !p.clearance_z.is_finite() {
         return Err(GenError::Invalid("drill tool or heights not usable".into()));
@@ -53,6 +59,7 @@ pub fn drill_in(p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
             return Err(GenError::Invalid(why));
         }
     }
+    super::chip_break::door(p, unit)?; // #9295
     let tap_feed = p.tool.rpm * p.tool.pitch;
     let taps = matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap)
         || (matches!(p.cycle, CycleChoice::Auto) && p.tool.kind == ToolKind::Tap);
@@ -198,6 +205,7 @@ pub fn drill_in(p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
                     return Err(GenError::Invalid("peck plan unusable".into()));
                 }
                 peck = step;
+                if kind == CycleKind::Peck { super::chip_break::fits(&p.chip_break, p.r_z, bottom, i + 1, mouth, unit)?; }
                 // Pecks march DOWN by step: z decreases. The retract
                 // (a G73 hop up, or a G83 full return to R) follows
                 // every peck but the last, which reaches the bottom.
@@ -208,7 +216,7 @@ pub fn drill_in(p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
                         break;
                     }
                     let up = if kind == CycleKind::Peck {
-                        (t + CHIP_BREAK).min(p.r_z)
+                        super::chip_break::hop_to(&p.chip_break, t, p.r_z)
                     } else {
                         p.r_z
                     };
@@ -287,18 +295,21 @@ pub fn drill_in(p: &CycleParams, unit: Unit) -> Result<Toolpath, GenError> {
             dwell,
             first_move: fm,
             deep: if kind == CycleKind::Deep { p.deep } else { None },
+            chip_break: if kind == CycleKind::Peck { p.chip_break } else { Default::default() },
         });
         // Lift to the hop plane for the traverse to the next hole.
         b.push(MoveKind::Rapid, Point3::new(h.xy.x, h.xy.y, hop), None);
     }
     let last = hs[hs.len() - 1];
     b.push(MoveKind::Rapid, Point3::new(last.xy.x, last.xy.y, start_z), None);
-    let t = b.finish();
+    let mut t = b.finish();
+    super::chip_break::open_over_the_hole(p, unit, room, &mut t)?; // #9295
     if !t.is_chained() || !t.all_finite() {
         // The builder cannot produce this; if it ever did, the path is
         // not fit to leave this function.
         return Err(GenError::Invalid("drill chain self-check failed".into()));
     }
+    super::chip_break::nothing_lost(&t)?; // #9295
     Ok(t)
 }
 

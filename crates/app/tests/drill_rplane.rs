@@ -130,7 +130,7 @@ fn params_at(cycle: CycleChoice, radius: f64, top: Height) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

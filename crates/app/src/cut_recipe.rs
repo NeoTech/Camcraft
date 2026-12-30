@@ -6,11 +6,12 @@
 //! recipe: the caller names the new source when it applies one.
 //!
 //! The library is one `recipes.camrecipes` file. It uses version 1 unless
-//! any recipe has a nonzero floor allowance (version 2) or a spindle speed
-//! override (version 3, #7206), so an older reader refuses the file rather
-//! than drop the value. An invalid entry causes the reader to refuse the whole file
-//! by entry name. Save -> load -> save is byte-stable. Parameters are
-//! written in the same form as in a `.camproj` (`project::ParamsDto`).
+//! any recipe has a nonzero floor allowance (version 2), a spindle speed
+//! override (version 3, #7206) or a chip-break retract (version 4, #9295),
+//! so an older reader refuses the file rather than drop the value. An
+//! invalid entry causes the reader to refuse the whole file by entry name.
+//! Save -> load -> save is byte-stable. Parameters are written in the same
+//! form as in a `.camproj` (`project::ParamsDto`).
 //!
 //! Provenance: our own format and domain model; no vendor recipe,
 //! template or wording was consulted (#3066 clean-room boundary).
@@ -35,6 +36,10 @@ pub const VERSION: u64 = 1;
 const FLOOR_STOCK_VERSION: u64 = 2;
 /// #7206: some recipe keeps the operation's spindle speed override.
 const SPINDLE_RPM_VERSION: u64 = 3;
+/// #9295: some recipe is a Drill that states its chip-break retract. An
+/// older reader ignores the key and posts the control's own hop. Whoever
+/// merges later takes the next number.
+const CHIP_BREAK_VERSION: u64 = 4;
 
 /// One saved recipe.
 #[derive(Clone, Debug, PartialEq)]
@@ -88,6 +93,9 @@ impl CutRecipe {
 fn entry_to_json(r: &CutRecipe) -> Result<(Value, u64), String> {
     let dto = project::ParamsDto::from_params(&r.params);
     let mut version = if dto.has_nonzero_floor_stock() { FLOOR_STOCK_VERSION } else { VERSION };
+    if dto.states_chip_break_retract() {
+        version = version.max(CHIP_BREAK_VERSION);
+    }
     let params = serde_json::to_value(dto).unwrap_or(Value::Null);
     if params.is_null() {
         return Err(format!("cut recipe '{}': its parameters cannot be written", r.name));
@@ -102,7 +110,7 @@ fn entry_to_json(r: &CutRecipe) -> Result<(Value, u64), String> {
         if let Some(obj) = entry.as_object_mut() {
             obj.insert("spindle_rpm".into(), json!(rpm));
         }
-        version = SPINDLE_RPM_VERSION;
+        version = version.max(SPINDLE_RPM_VERSION);
     }
     Ok((entry, version))
 }
@@ -168,10 +176,10 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
         return Err(format!("not a cut recipe library (format is not '{FORMAT}')"));
     }
     match doc.get("version").and_then(Value::as_u64) {
-        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION) => {}
+        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION | CHIP_BREAK_VERSION) => {}
         other => {
             return Err(format!(
-                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION} or {SPINDLE_RPM_VERSION}"
+                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION}, {SPINDLE_RPM_VERSION} or {CHIP_BREAK_VERSION}"
             ));
         }
     }

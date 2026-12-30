@@ -186,6 +186,9 @@ pub struct CycleParams<'a> {
     /// The Deep cycle's optional deep-hole pecking group (#4095): the chain
     /// is then made by [`super::deep_peck`] and posted as plain moves.
     pub deep: Option<crate::cl::DeepPeck>,
+    /// The Peck cycle's stated chip-break numbers (#9295); the default
+    /// states none. A stated retract is the hop of the chain ([`super::chip_break`]).
+    pub chip_break: crate::cl::ChipBreak,
 }
 
 /// A spot drill's dimple depth below the entry plane, unless the floor
@@ -275,7 +278,7 @@ pub(super) fn peck_step(entered: f64, kind: CycleKind, d: f64) -> f64 {
 
 /// G73 chip-break hop: up about a millimeter, snap the chip, continue.
 /// Published general practice for chip-breaking peck cycles.
-pub const CHIP_BREAK: f64 = 1.0;
+pub const CHIP_BREAK: f64 = crate::cl::CHIP_BREAK_DEFAULT_RETRACT;
 
 /// How far a RECOGNIZED radius may sit from the truth: the fitted
 /// circle's own tolerance, 20 um - over our tessellation's chord noise,

@@ -124,6 +124,8 @@ pub enum AutoField {
     RetractFeed,
     /// The feed to a deep hole's deepened start (#4095).
     PrepositionFeed,
+    /// The hop at each chip break of the Peck cycle (#9295).
+    ChipBreakRetract,
     /// The sinker's layer step down the burn.
     SinkerLayer,
     /// The electrode's measured wear: length lost.
@@ -180,7 +182,7 @@ impl AutoField {
             Self::Kerf | Self::LeadIn | Self::LeadOut => &[PlasmaProfile, LaserProfile, WaterjetProfile],
             Self::CutFeed | Self::PierceHeight | Self::CutHeight | Self::PierceDelay => &[PlasmaProfile],
             Self::RetractFeed => &[Pocket],
-            Self::PrepositionFeed => &[Drill],
+            Self::PrepositionFeed | Self::ChipBreakRetract => &[Drill],
             Self::SinkerLayer | Self::SinkerWear | Self::SinkerWearOver => &[SinkerBurn, SinkerSideBurn],
         }
     }
@@ -217,6 +219,7 @@ impl AutoField {
             Self::PierceDelay => "pierce_delay",
             Self::RetractFeed => "retract_feed",
             Self::PrepositionFeed => "preposition_feed",
+            Self::ChipBreakRetract => "chip_break_retract",
             Self::SinkerLayer => "layer",
             Self::SinkerWear => "wear_lost",
             Self::SinkerWearOver => "wear_over",

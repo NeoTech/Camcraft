@@ -578,7 +578,7 @@ pub enum ParamsDto {
         #[serde(default, skip_serializing_if = "PathPicksDto::is_empty")]
         picks: PathPicksDto,
         /// #4095 (v108): the deep-hole pecking group; absent is off, and the file keeps its version.
-        #[serde(default, skip_serializing_if = "Option::is_none")] deep_peck: Option<super::deep_peck_dto::DeepPeckDto>,
+        #[serde(default, skip_serializing_if = "Option::is_none")] deep_peck: Option<super::deep_peck_dto::DeepPeckDto>, /* #9295 (v115) */ #[serde(default, skip_serializing_if = "Option::is_none")] chip_break_retract: Option<f64>,
     },
     /// Declared at v11 with the 3-D pocket. No footprint on the wire:
     /// a 3-D op's machine area is the model's silhouette at generation

@@ -374,7 +374,7 @@ fn a_default_bar_bore_main_holds_is_held() {
         holes: vec![hole],
         cross: vec![],
         picks: PathPicks::default(),
-        deep_peck: None,
+        deep_peck: None, chip_break: Default::default(),
     };
     assert!(generate_by(&world, &mut h_, "OP0", "DR", drill).is_ok_and(|w| !w.iter().any(Warning::blocks_post)));
     let taper = OpParams::TaperTurning { tolerance: 0.02, clearance_z: h(10.916), top_z: h(-10.329), bottom_z: h(-14.346), bottom_dia: 37.956, top_dia: 27.29, feed: 200.0, plunge_feed: 50.0, picks: PathPicks::default() };

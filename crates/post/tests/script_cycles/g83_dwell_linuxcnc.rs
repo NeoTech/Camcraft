@@ -52,7 +52,7 @@ fn program(dwell: f64) -> Toolpath {
         entry_z: 0.0,
         peck: 3.0,
         dwell,
-        first_move: fm, deep: None,
+        first_move: fm, deep: None, chip_break: Default::default(),
     });
     b.push(MoveKind::Rapid, Point3::new(10.0, 10.0, HOP), None);
     b.finish()

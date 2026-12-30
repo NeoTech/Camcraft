@@ -78,7 +78,7 @@ fn drill(x: f64, radius: f64, bottom: f64) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![hole(x, radius)],
         cross: Vec::new(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

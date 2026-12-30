@@ -194,6 +194,7 @@ fn each_field_of_a_drill_has_a_control() {
         cycle: _,
         peck: _,
         deep_peck: _,
+        chip_break: _,
         dwell: _,
         feed: _,
         plunge_feed: _,
@@ -207,7 +208,7 @@ fn each_field_of_a_drill_has_a_control() {
         panic!("the seed of a Drill is a Drill");
     };
     let names = [
-        "clearance_z", "retract_z", "top_z", "bottom_z", "cycle", "peck", "deep_peck", "dwell", "feed", "plunge_feed", "holes", "cross", "break_through",
+        "clearance_z", "retract_z", "top_z", "bottom_z", "cycle", "peck", "deep_peck", "chip_break_retract", "dwell", "feed", "plunge_feed", "holes", "cross", "break_through",
         "break_through_from", "picks",
     ];
     each_field_has_a_control(OpType::Drill, "drill", &names);

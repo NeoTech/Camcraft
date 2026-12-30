@@ -164,7 +164,7 @@ pub fn to_text(t: &Toolpath) -> Result<String, String> {
             q(c.peck),
             (c.dwell * 1000.0).round() as i64,
             c.first_move,
-            c.deep.as_ref().map_or_else(String::new, super::deep_peck::text_words),
+            c.deep.as_ref().map_or_else(String::new, super::deep_peck::text_words) + &super::chip_break::text_word(&c.chip_break),
         ));
     }
     Ok(s)
@@ -195,7 +195,7 @@ fn cycle(words: &str, moves: usize) -> Result<Cycle, String> {
         peck: 0.0,
         dwell: 0.0,
         first_move: 0,
-        deep: None,
+        deep: None, chip_break: Default::default(),
     };
     for w in it {
         let split = w.find(|ch: char| ch == '-' || ch.is_ascii_digit()).unwrap_or(w.len());
@@ -216,7 +216,7 @@ fn cycle(words: &str, moves: usize) -> Result<Cycle, String> {
                 }
                 c.first_move = at;
             }
-            k if super::deep_peck::read_text_word(&mut c.deep, k, v) => {}
+            k if super::deep_peck::read_text_word(&mut c.deep, k, v) || super::chip_break::read_text_word(&mut c.chip_break, k, v) => {}
             k => return Err(format!("unknown cycle word {k:?}")),
         }
     }

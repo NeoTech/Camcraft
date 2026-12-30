@@ -164,7 +164,7 @@ fn drill_at(xy: Point2, entry_z: f64, floor_z: f64, through: bool, r: f64, src: 
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     };
     Operation {
         tool: "DR-0400".into(),

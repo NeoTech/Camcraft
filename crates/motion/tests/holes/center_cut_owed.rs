@@ -276,7 +276,7 @@ fn cycle(t: &Tool, cycle: CycleChoice) -> Result<Toolpath, GenError> {
         feed: 100.0,
         plunge_feed: 80.0,
         tool: t,
-        holes: &hs, deep: None,
+        holes: &hs, deep: None, chip_break: Default::default(),
     })
 }
 

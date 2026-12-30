@@ -170,7 +170,7 @@ fn drill(cut: Cut, cycle: CycleChoice) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![cut.hole()],
         cross: Vec::new(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

@@ -199,7 +199,8 @@ pub fn on_work_spindle(world: &World, e: &Entity) -> bool {
 /// # Errors
 /// `"<op>: a <kind> operation would be posted on the work spindle - ..."`,
 /// `"<op>: a <kind> operation turns the work ..."` for an undeclared
-/// script, or the script's own load failure.
+/// script, `"<op>: a chip-break retract is for the mill's Z holes ..."`
+/// (#9295) on a lathe, or the script's own load failure.
 pub(crate) fn at_post<'a>(
     world: &World,
     ops: impl IntoIterator<Item = &'a str>,
@@ -219,6 +220,10 @@ pub(crate) fn at_post<'a>(
         let label = || model::operation_label(world, name, &e);
         if voice == WorkVoice::WorkSpindle {
             if let Some(LatheVoice::Refused(why)) = section {
+                return Err(format!("{}: {why}", label()));
+            }
+            // #9295: a path of a mill with a stated chip-break retract, posted on a lathe.
+            if let Some(why) = stated_chip_break(world, &e) {
                 return Err(format!("{}: {why}", label()));
             }
             continue;
@@ -252,6 +257,14 @@ pub(crate) fn at_post<'a>(
     Ok(())
 }
 
+/// Why the cached path of operation `e` may not reach a lathe post on its
+/// setup's machine for the chip-break retract it holds, or `None`.
+fn stated_chip_break(world: &World, e: &Entity) -> Option<String> {
+    let op = model::operation_of(world, e)?;
+    let kind = crate::machine::kind_of_setup(world, op.setup.as_deref());
+    crate::operation::types::chip_break::path_refusal(&model::toolpath_of(world, e)?.path, kind)
+}
+
 /// The kind of operation `e`'s machine when it has a work spindle a
 /// turning dialect would start (a lathe or a mill-turn), else `None`.
 fn work_spindle_machine(world: &World, e: &Entity) -> Option<crate::machine::Kind> {
@@ -263,3 +276,7 @@ fn work_spindle_machine(world: &World, e: &Entity) -> Option<crate::machine::Kin
 #[cfg(test)]
 #[path = "lathe_voice_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "lathe_voice_setup_tests.rs"]
+mod setup_tests;

@@ -388,7 +388,7 @@ fn dump_interleaves_cycles_at_their_anchor_moves() {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 0.0,
-            first_move: 0, deep: None,
+            first_move: 0, deep: None, chip_break: Default::default(),
         },
         camcraft_post::cl::Cycle {
             kind: CycleKind::Tap,
@@ -398,7 +398,7 @@ fn dump_interleaves_cycles_at_their_anchor_moves() {
             entry_z: 0.0,
             peck: 0.0,
             dwell: 0.0,
-            first_move: 2, deep: None,
+            first_move: 2, deep: None, chip_break: Default::default(),
         },
     ];
     let d = Dump {

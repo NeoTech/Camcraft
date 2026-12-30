@@ -400,7 +400,7 @@ fn spindle_hold_a_tap_speed_edit_moves_the_operation_digest() {
             stepped: false,
         }],
         cross: Vec::new(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     };
     h.execute(&world, CreateOperation::new(&world, "Tap1", "Tap", SrcRef::Stock, params).expect("tap op"));
 

@@ -79,7 +79,7 @@ fn drill(cycle: CycleChoice, peck: f64, deep_peck: Option<DeepPeck>) -> OpParams
         break_through: None,
         break_through_from: Default::default(),
         picks: Default::default(),
-        deep_peck,
+        deep_peck, chip_break: Default::default(),
     }
 }
 
@@ -134,7 +134,7 @@ fn values_that_make_no_chain_are_refused_by_name_when_the_command_is_made() {
         (
             match drill(CycleChoice::Deep, 4.0, Some(group())) {
                 OpParams::Drill { clearance_z, retract_z, top_z, bottom_z, cycle, peck, feed, plunge_feed, holes, cross, break_through, break_through_from, picks, deep_peck, .. } => {
-                    OpParams::Drill { clearance_z, retract_z, top_z, bottom_z, cycle, peck, dwell: 0.5, feed, plunge_feed, holes, cross, break_through, break_through_from, picks, deep_peck }
+                    OpParams::Drill { clearance_z, retract_z, top_z, bottom_z, cycle, peck, dwell: 0.5, feed, plunge_feed, holes, cross, break_through, break_through_from, picks, deep_peck, chip_break: Default::default() }
                 }
                 other => other,
             },

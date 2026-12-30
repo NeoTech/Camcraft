@@ -15,6 +15,8 @@
 mod area;
 mod avoid;
 mod dwell;
+// #9295: the Peck cycle's chip-break retract, and its door at the lathe posts.
+pub(crate) mod chip_break;
 // #4095: the Deep cycle's deep-hole pecking group door.
 mod deep_peck;
 // #6509: the Trace's edge-follow record.

@@ -91,7 +91,7 @@ fn drill_through_holes_over_parallels_matches_hand_geometry_within_0_01_mm() {
             peck: 0.0,
             dwell: 0.0,
             first_move,
-            deep: None,
+            deep: None, chip_break: Default::default(),
         });
     }
     let path = Toolpath { moves, cycles, ..Toolpath::default() };

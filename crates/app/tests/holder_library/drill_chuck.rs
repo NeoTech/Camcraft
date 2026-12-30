@@ -123,7 +123,7 @@ fn a_drill_in_a_drill_chuck_gets_no_side_load_warning_anywhere() {
         break_through: None,
         break_through_from: Default::default(),
         picks: Default::default(),
-        deep_peck: None,
+        deep_peck: None, chip_break: Default::default(),
     };
     h.execute(&w, CreateOperation::new(&w, "Drill1", "DR-0600", SrcRef::Entity("block".into()), params).expect("create"));
     h.execute(&w, GenerateOperation::new(&w, "Drill1").expect("generate"));

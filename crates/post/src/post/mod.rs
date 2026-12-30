@@ -25,7 +25,7 @@
 //! as an undersize part.
 
 mod after_op;
-mod deep_chain;
+pub mod deep_chain;
 pub mod arc_start;
 pub mod cnc;
 pub mod cnc_line;
@@ -469,8 +469,8 @@ pub fn dump(t: &Toolpath, d: &Dump) -> Vec<Record> {
             .and_then(|m| m.feed);
         owned[ci].feed = feed;
     }
-    // #4095: a deep-hole pecking hole posts as the plain moves of its chain: no cycle record reaches the script.
-    let cycles: Vec<&CycleRec> = deep_chain::plain_cycles(t, &owned);
+    // #4095, #9295: a hole that posts as the plain moves of its chain: no cycle record reaches the script.
+    let cycles: Vec<&CycleRec> = deep_chain::canned_cycles(t, &owned);
 
     let mut ci = 0usize;
     // Whether the machine stands tilted entering this move: the

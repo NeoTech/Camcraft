@@ -108,7 +108,7 @@ fn op(hole: Hole, bottom_z: Option<f64>, dwell: f64) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![hole],
         cross: Vec::new(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

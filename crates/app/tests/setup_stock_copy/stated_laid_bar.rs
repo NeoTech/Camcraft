@@ -86,7 +86,7 @@ impl Job {
             break_through: None,
             break_through_from: Default::default(),
             picks: Default::default(),
-            deep_peck: None,
+            deep_peck: None, chip_break: Default::default(),
         };
         let op = CreateOperation::new(&self.world, name, DRILL, SrcRef::Entity("part".into()), params).expect("drill");
         self.h.execute(&self.world, op);

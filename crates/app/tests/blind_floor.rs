@@ -357,7 +357,7 @@ fn drill_op(bottom: Option<f64>) -> OpParams {
             stepped: false,
         }],
         cross: Vec::new(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

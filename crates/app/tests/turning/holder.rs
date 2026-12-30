@@ -342,7 +342,7 @@ fn a_lathe_body_on_a_bar_refuses_a_milling_op_by_name() {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     };
     history.execute(&world, CreateOperation::new(&world, "D1", "BR-1000", SrcRef::Entity("bar".into()), params).expect("create"));
     match GenerateOperation::new(&world, "D1") {

@@ -76,4 +76,9 @@ pub struct Cycle {
     /// The deep-hole pecking numbers that made this hole's chain (#4095);
     /// `None` for every other cycle. The chain is posted as plain moves.
     pub deep: Option<super::deep_peck::DeepPeck>,
+    /// The stated numbers of a Peck cycle's chip break (#9295); the default
+    /// states none. A stated retract made this hole's chain, which is then
+    /// posted as plain moves: a canned chip-break cycle takes its back-off
+    /// from the control, not from the program.
+    pub chip_break: super::chip_break::ChipBreak,
 }

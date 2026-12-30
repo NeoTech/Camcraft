@@ -29,7 +29,7 @@ fn group() -> DeepPeck {
 }
 
 fn cycle(deep: Option<DeepPeck>) -> Cycle {
-    Cycle { kind: CycleKind::Deep, xy: Point2::new(0.0, 0.0), r_z: 0.0, bottom_z: -10.0, entry_z: 0.0, peck: 5.0, dwell: 0.0, first_move: 0, deep }
+    Cycle { kind: CycleKind::Deep, xy: Point2::new(0.0, 0.0), r_z: 0.0, bottom_z: -10.0, entry_z: 0.0, peck: 5.0, dwell: 0.0, first_move: 0, deep, chip_break: Default::default() }
 }
 
 #[test]
@@ -57,4 +57,25 @@ fn a_plain_g83_keeps_its_rapid_re_approach() {
     ];
     let (cut, _, _, _) = tally(&moves, &[cycle(None)]);
     assert!((cut - 10.0).abs() < 1e-9, "{cut}");
+}
+
+/// #9295: a Deep hole right before a hole with a stated chip-break retract on the same axis posts
+/// as the plain moves of its chain, so its re-approach is fed and is counted as feed. With none
+/// stated, or on another axis, the control makes the G83 and re-approaches at rapid.
+#[test]
+fn a_deep_hole_that_posts_as_plain_moves_feeds_its_re_approach() {
+    let moves = [
+        mv(MoveKind::Plunge, 0.0, -5.0, Some(100.0)),
+        mv(MoveKind::Rapid, -5.0, 0.0, None),
+        mv(MoveKind::Plunge, 0.0, -10.0, Some(100.0)),
+        mv(MoveKind::Rapid, -10.0, 0.0, None),
+        mv(MoveKind::Plunge, 0.0, -3.0, Some(100.0)),
+    ];
+    let cut = |x: f64, retract: Option<f64>| {
+        let peck = Cycle { kind: CycleKind::Peck, xy: Point2::new(x, 0.0), bottom_z: -3.0, first_move: 4, chip_break: crate::cl::ChipBreak { retract }, ..cycle(None) };
+        tally(&moves, &[cycle(None), peck]).0
+    };
+    assert!((cut(0.0, Some(0.2)) - 18.0).abs() < 1e-9, "5 + 10 + 3 mm fed: {}", cut(0.0, Some(0.2)));
+    assert!((cut(0.0, None) - 13.0).abs() < 1e-9, "none stated: {}", cut(0.0, None));
+    assert!((cut(20.0, Some(0.2)) - 13.0).abs() < 1e-9, "another axis: {}", cut(20.0, Some(0.2)));
 }

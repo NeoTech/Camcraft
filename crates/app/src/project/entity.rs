@@ -136,7 +136,7 @@ pub struct CycleDto {
     pub dwell: f64,
     pub first_move: u64,
     /// #4095 (v108): the deep-hole pecking numbers that made this chain; absent for every other cycle.
-    #[serde(default, skip_serializing_if = "Option::is_none")] pub deep: Option<super::deep_peck_dto::DeepPeckDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub deep: Option<super::deep_peck_dto::DeepPeckDto>, /* #9295 (v115) */ #[serde(default, skip_serializing_if = "Option::is_none")] pub chip_break_retract: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,7 +177,7 @@ impl CycleDto {
             entry_z: c.entry_z,
             peck: c.peck,
             dwell: c.dwell,
-            first_move: c.first_move as u64, deep: c.deep.as_ref().map(Into::into),
+            first_move: c.first_move as u64, deep: c.deep.as_ref().map(Into::into), chip_break_retract: c.chip_break.retract,
         }
     }
 
@@ -201,7 +201,7 @@ impl CycleDto {
             entry_z: self.entry_z,
             peck: self.peck,
             dwell: self.dwell,
-            first_move: usize::try_from(self.first_move).unwrap_or(usize::MAX), deep: self.deep.as_ref().map(Into::into),
+            first_move: usize::try_from(self.first_move).unwrap_or(usize::MAX), deep: self.deep.as_ref().map(Into::into), chip_break: crate::cl::ChipBreak { retract: self.chip_break_retract },
         }
     }
 }

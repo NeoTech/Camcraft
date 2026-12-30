@@ -104,6 +104,13 @@ impl Extent {
         let (lo, hi) = (*self.min.get(k)?, *self.max.get(k)?);
         (lo <= hi).then_some(hi - lo)
     }
+
+    /// The least position that the program reaches along axis `k`, `None`
+    /// for an axis that it never reached.
+    #[must_use]
+    pub fn least(&self, k: usize) -> Option<f64> {
+        self.min.get(k).copied().filter(|v| v.is_finite())
+    }
 }
 
 impl MachineCheck {

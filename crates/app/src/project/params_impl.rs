@@ -1481,7 +1481,7 @@ impl ParamsDto {
                 cross,
                 break_through,
                 break_through_from,
-                picks, deep_peck,
+                picks, deep_peck, chip_break,
             } => ParamsDto::Drill {
                 break_through: *break_through,
                 break_through_from: Some(match break_through_from {
@@ -1499,7 +1499,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 holes: holes.iter().map(HoleDto::from_hole).collect(),
                 cross: cross.iter().map(CrossHoleDto::from_hole).collect(),
-                picks: PathPicksDto::from_picks(picks), deep_peck: deep_peck.as_ref().map(Into::into),
+                picks: PathPicksDto::from_picks(picks), deep_peck: deep_peck.as_ref().map(Into::into), chip_break_retract: chip_break.retract,
             },
             // The hole-list rides write the drill's shape (M2.4 C):
             // optional heights absent-means-law, the holes as
@@ -2987,7 +2987,7 @@ impl ParamsDto {
                 cross,
                 break_through,
                 break_through_from,
-                picks, deep_peck,
+                picks, deep_peck, chip_break_retract,
             } => OpParams::Drill {
                 break_through: *break_through,
                 break_through_from: match break_through_from.unwrap_or_default() {
@@ -3005,7 +3005,7 @@ impl ParamsDto {
                 plunge_feed: *plunge_feed,
                 holes: holes.iter().copied().map(HoleDto::to_hole).collect(),
                 cross: cross.iter().copied().map(CrossHoleDto::to_hole).collect(),
-                picks: picks.to_picks(), deep_peck: deep_peck.as_ref().map(Into::into),
+                picks: picks.to_picks(), deep_peck: deep_peck.as_ref().map(Into::into), chip_break: crate::cl::ChipBreak { retract: *chip_break_retract },
             },
             // Read back whole - the same law as the drill's arm:
             // absent optionals decode to the hole-shaped defaults

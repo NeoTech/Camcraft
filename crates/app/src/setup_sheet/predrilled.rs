@@ -241,7 +241,7 @@ mod tests {
             plunge_feed: 50.0,
             holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: 20.0, floor_z, through: false, stepped: false }],
             cross: vec![],
-            picks: Default::default(), deep_peck: None,
+            picks: Default::default(), deep_peck: None, chip_break: Default::default(),
         }
     }
 

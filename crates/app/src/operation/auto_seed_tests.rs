@@ -183,6 +183,13 @@ fn the_pre_positioning_feed_keeps_the_row_value_main_held() {
 }
 
 #[test]
+fn the_chip_break_retract_seeds_the_hop_that_the_path_shows() {
+    // #9295: 1 mm, so taking the value over changes nothing in the path.
+    let seed = auto_seed(OpType::Drill, AutoField::ChipBreakRetract, SeedInputs::new());
+    assert_eq!(seed.number().ok(), Some(1.0));
+}
+
+#[test]
 fn sinker_wear_seeds_0_05_mm_lost_over_5_mm_and_a_layer_at_1_mm() {
     // #6888: the measured wear pair and the layer step, on both sinker
     // kinds (the side burn draws the same rows).
@@ -363,6 +370,7 @@ fn every_auto_field_reaches_a_number_on_every_kind_that_draws_it() {
         AutoField::PierceDelay,
         AutoField::RetractFeed,
         AutoField::PrepositionFeed,
+        AutoField::ChipBreakRetract,
         AutoField::SinkerLayer,
         AutoField::SinkerWear,
         AutoField::SinkerWearOver,

@@ -83,7 +83,7 @@ fn drill(r_plane: f64) -> OpParams {
         cross: vec![],
         break_through: None,
         break_through_from: Default::default(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

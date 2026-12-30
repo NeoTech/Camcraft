@@ -82,7 +82,7 @@ fn drill_params() -> OpParams {
             through: false, stepped: false,
         }],
         cross: Vec::new(),
-        picks: Default::default(), deep_peck: None,
+        picks: Default::default(), deep_peck: None, chip_break: Default::default(),
     }
 }
 

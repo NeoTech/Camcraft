@@ -154,6 +154,7 @@ fn name(field: AutoField) -> &'static str {
         AutoField::PierceDelay => "Pierce delay",
         AutoField::RetractFeed => "Retract feed",
         AutoField::PrepositionFeed => "Pre-positioning feed",
+        AutoField::ChipBreakRetract => "Chip-break retract",
         AutoField::SinkerLayer => "Layer step",
         AutoField::SinkerWear => "Measured wear",
         AutoField::SinkerWearOver => "Measured over",
@@ -246,6 +247,8 @@ fn law(kind: OpType, field: AutoField, inputs: SeedInputs) -> Result<f64, AutoSe
         AutoField::PierceDelay => PLASMA_PIERCE_DELAY,
         AutoField::RetractFeed => RETRACT_FEED,
         AutoField::PrepositionFeed => PREPOSITION_FEED,
+        // The hop that the toolpath shows while the control sets its own.
+        AutoField::ChipBreakRetract => crate::cl::CHIP_BREAK_DEFAULT_RETRACT,
         AutoField::SinkerLayer => SINKER_LAYER_MM,
         AutoField::SinkerWear => SINKER_WEAR_MM,
         AutoField::SinkerWearOver => SINKER_WEAR_OVER_MM,

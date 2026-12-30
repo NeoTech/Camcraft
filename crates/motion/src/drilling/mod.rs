@@ -41,6 +41,7 @@ mod cross;
 mod cross_travel;
 mod cycle;
 // #4095: the Deep cycle's optional deep-hole pecking chain.
+mod chip_break;
 mod deep_peck;
 mod fine_bore;
 // #7032: a local bore exit is an unresolved floor, not a confirmed one.
@@ -108,13 +109,16 @@ mod tests_spot_cone;
 mod tests_kind_cycle;
 #[cfg(test)]
 mod tests_deep_peck;
+#[cfg(test)]
+mod tests_chip_break;
 
 pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;
 pub use bottom_note::bottom_opening_note;
 pub use counterbore::{recognize_counterbores, Counterbore};
 pub use cross::{cross_drill, cross_drill_with_mesh_entry, CrossParams};
-pub use cycle::{drill, drill_in};
+pub use chip_break::{height_over_r, too_little_over_r, ZRoom};
+pub use cycle::{drill, drill_in, drill_under};
 pub use fine_bore::FINE_BORE_MAX_SHIFT_UM;
 pub use floor::{floor_state, FloorState};
 pub use group::{classify_hole, group_holes, HoleGroup, HoleType, DIAMETER_GROUP_TOL, TAP_MATCH_TOL};

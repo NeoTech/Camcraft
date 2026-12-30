@@ -276,6 +276,7 @@
 "Spring passes" = "光刀次数"
 "Repeat each depth" = "每层重复"
 "Chip-break every" = "断屑间隔"
+"Chip-break retract" = "断屑退刀量"
 "Dip height" = "下探高度"
 "Dip length" = "下探长度"
 "Stepdown" = "每层切深"

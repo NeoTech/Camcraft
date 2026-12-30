@@ -132,7 +132,7 @@ fn an_unjudged_setup_has_a_failed_row_and_fails_the_fixture_check() {
         break_through: None,
         break_through_from: Default::default(),
         picks: Default::default(),
-        deep_peck: None,
+        deep_peck: None, chip_break: Default::default(),
     };
     h.execute(w, CreateOperation::new(w, "Drill", "DR-0600", SrcRef::Stock, drill).expect("op"));
     h.execute(w, GenerateOperation::new(w, "Drill").expect("generate"));
