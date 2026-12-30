@@ -87,6 +87,14 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
         return Err("the patched parameters could not be read back".into());
     };
     let mut back = back.get(&key).and_then(Value::as_object).cloned().unwrap_or_default();
+    // The Contour finish record omits false on the wire for old files, but
+    // an explicit nested false is a known edit, not a dropped key (#10240).
+    if key == "contour"
+        && patch.pointer("/finish/at_final_depth") == Some(&Value::Bool(false))
+        && let Some(Value::Object(finish)) = back.get_mut("finish")
+    {
+        finish.insert("at_final_depth".into(), Value::Bool(false));
+    }
     // The project DTO omits a zero wire taper. Use the typed value when
     // checking the patch so an explicit return to vertical is accepted.
     if let OpParams::WireContour(wire) = &next {
