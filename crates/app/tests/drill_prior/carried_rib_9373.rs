@@ -104,6 +104,8 @@ pub(super) struct Job {
     /// Setup2 cuts the boss at X15 to X25, Y0 to Y20 away, and the drill is in a Setup3
     /// that takes that stock.
     pub(super) third: bool,
+    /// The bottom of that cut of Setup2.
+    pub(super) third_to: f64,
     /// So many of the first `cuts` run with a bull mill.
     pub(super) bull: usize,
     /// The same for a ball mill, before the ones of the bull mill.
@@ -117,7 +119,7 @@ pub(super) struct Job {
 
 impl Job {
     pub(super) fn new(cutter: f64, on: &[On]) -> Self {
-        Job { on: on.to_vec(), cuts: vec![(20.0, cutter, 10.0)], cutter, turn: [0.0; 3], copies: 1, pin: None, shell: Vec::new(), third: false, bull: 0, ball: 0, hole: None, point: 118.0 }
+        Job { on: on.to_vec(), cuts: vec![(20.0, cutter, 10.0)], cutter, turn: [0.0; 3], copies: 1, pin: None, shell: Vec::new(), third: false, third_to: 10.0, bull: 0, ball: 0, hole: None, point: 118.0 }
     }
 
     /// A drill that hops at `z` from `a` to `b` in Setup2: is the hop named as a rapid
@@ -171,7 +173,8 @@ impl Job {
         if self.third {
             let (s, c) = self.turn[2].to_radians().sin_cos();
             let mut p = slot(20.0, self.cutter);
-            let OpParams::Slot { a, b, .. } = &mut p else { panic!("a slot") };
+            let OpParams::Slot { a, b, bottom_z, .. } = &mut p else { panic!("a slot") };
+            *bottom_z = Height::fixed(self.third_to);
             (*a, *b) = (Point2::new(c * 20.0, s * 20.0), Point2::new(c * 20.0 - s * 20.0, s * 20.0 + c * 20.0));
             h.execute(&w, CreateOperation::new(&w, "Boss", "Mill", SrcRef::Stock, p).expect("slot"));
             h.execute(&w, GenerateOperation::new(&w, "Boss").expect("slot path"));
@@ -196,6 +199,9 @@ impl Job {
             // A folder of a later setup makes the paths before it stale (#9356).
             for i in 1..=self.cuts.len() {
                 h.execute(&w, GenerateOperation::new(&w, &format!("Slot{i}")).expect("slot path again"));
+            }
+            if self.third {
+                h.execute(&w, GenerateOperation::new(&w, "Boss").expect("slot path again"));
             }
         }
         h.execute(&w, GenerateOperation::new(&w, "Drill1").expect("drill path"));
@@ -280,20 +286,54 @@ fn a_boss_that_was_cut_away_is_not_held_after_a_turn() {
     assert_eq!(hop(&[rib(0.225, 0.6), boss(32.0)], 29.0), HELD, "through the rib");
 }
 
-/// A known refusal on the safe side (#9398): what a turned setup cut off still counts as stock
-/// in the setup after it. With no turn it does not, and a hop over the raw top is clear.
+/// The job of #9398: Setup1 cuts beside `on`, Setup2 is turned by `deg` about Z and cuts the
+/// boss at X15 to X25, Y0 to Y20 down to `to`. The drill of Setup3 hops at `z` along the line
+/// at Y10, through the place of the boss.
+fn after_the_turned_cut(on: &[On], (deg, to): (f64, f64), copies: u32, z: f64) -> (bool, bool) {
+    let (s, c) = f64::to_radians(deg).sin_cos();
+    let at = |x: f64, y: f64| Point2::new(c * x - s * y, s * x + c * y);
+    let job = Job { cuts: vec![(-20.0, 12.0, 10.0)], turn: [0.0, 0.0, deg], third: true, third_to: to, copies, ..Job::new(12.0, on) };
+    job.hop(z, at(-25.0, 10.0), at(35.0, 10.0))
+}
+
+/// The boss that Setup2 cuts away, with 1 mm of room.
+const BOSS: On = [15.0, 25.0, 0.0, 20.0, 30.0];
+
+/// #9398: what a turned setup cut off is no stock in the setup after it, as with no turn.
 #[test]
-fn a_cut_of_a_turned_setup_still_counts_as_stock() {
-    let hop = |deg: f64, z: f64| {
-        let (s, c) = f64::to_radians(deg).sin_cos();
-        let at = |x: f64, y: f64| Point2::new(c * x - s * y, s * x + c * y);
-        let boss = [15.0, 25.0, 0.0, 20.0, 30.0];
-        let job = Job { cuts: vec![(-20.0, 12.0, 10.0)], turn: [0.0, 0.0, deg], third: true, ..Job::new(12.0, &[boss]) };
-        job.hop(z, at(-25.0, -20.0), at(25.0, -20.0))
-    };
-    assert_eq!(hop(0.0, 29.0), POSTS, "no turn: the boss is gone");
-    assert_eq!(hop(30.0, 29.0), HELD, "30 degrees: the boss still counts");
-    assert_eq!(hop(30.0, 30.05), POSTS, "30 degrees, over the raw top");
+fn a_cut_of_a_turned_setup_is_no_stock() {
+    for deg in [0.0, 30.0, -47.0, 90.0] {
+        assert_eq!(after_the_turned_cut(&[BOSS], (deg, 10.0), 1, 29.0), POSTS, "{deg} degrees: the boss is gone");
+    }
+}
+
+/// #9398: what the turned setup left still stands: a rib beside its cut, the end and the side
+/// of a boss that is larger than its cut, and a boss that it cut lower only.
+#[test]
+fn what_a_turned_setup_left_is_held() {
+    let left: [(&str, &[On]); 3] = [("a rib", &[rib(0.225, 0.6), BOSS]), ("the end of the boss", &[[15.0, 25.0, 0.0, 26.3, 30.0]]), ("the side of the boss", &[[15.0, 26.3, 0.0, 20.0, 30.0]])];
+    for deg in [30.0, -47.0] {
+        for (what, on) in left {
+            assert_eq!(after_the_turned_cut(on, (deg, 10.0), 1, 29.95), HELD, "{deg} degrees: {what}");
+            assert_eq!(after_the_turned_cut(on, (deg, 10.0), 1, 30.05), POSTS, "{deg} degrees, over {what}");
+        }
+        assert_eq!(after_the_turned_cut(&[BOSS], (deg, 29.0), 1, 28.95), HELD, "{deg} degrees: the boss that is left");
+        assert_eq!(after_the_turned_cut(&[BOSS], (deg, 29.0), 1, 29.05), POSTS, "{deg} degrees, over what is left");
+        // The boss was higher than the rib, and only the rib stands.
+        let high = [rib(0.225, 0.6), [15.0, 25.0, 0.0, 20.0, 32.0]];
+        assert_eq!(after_the_turned_cut(&high, (deg, 10.0), 1, 29.95), HELD, "{deg} degrees: a rib beside a higher boss");
+        assert_eq!(after_the_turned_cut(&high, (deg, 10.0), 1, 30.05), POSTS, "{deg} degrees, over that rib");
+    }
+}
+
+/// #9398: the same for the drill in a pattern folder of two. The boss is so small that the
+/// cut of Setup2 takes it away at each copy, which is 4 mm beside it along the turned Y.
+#[test]
+fn a_cut_of_a_turned_setup_is_read_for_the_copies_of_a_folder() {
+    let boss = [18.0, 22.0, 7.0, 13.0, 30.0];
+    assert_eq!(after_the_turned_cut(&[boss], (30.0, 10.0), 2, 29.0), POSTS, "the boss is gone");
+    assert_eq!(after_the_turned_cut(&[rib(0.225, 0.6), boss], (30.0, 10.0), 2, 29.0), HELD, "a rib");
+    assert_eq!(after_the_turned_cut(&[BOSS], (30.0, 10.0), 2, 29.0), HELD, "a boss that stands at one copy");
 }
 
 /// A pin in one cell, with one triangle as its top: the column before the turn has

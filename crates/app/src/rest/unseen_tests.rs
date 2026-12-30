@@ -114,3 +114,45 @@ fn a_turn_is_taken_back() {
     let p = unapply(&turn, turn.apply(Point3::new(1.0, 2.0, 3.0)));
     assert!((p.x - 1.0).abs() < 1e-12 && (p.y - 2.0).abs() < 1e-12 && (p.z - 3.0).abs() < 1e-12, "{p:?}");
 }
+
+/// A block of 24 x 40 x 9 with cuts of 12 mm along Y at Z4, each at one of `at`; `to_here`
+/// leads to the setup that asks. The box over it still has its raw top.
+fn lowered_over(at: &[f64], ball: bool, to_here: Vec<CarryTurn>) -> Option<f64> {
+    use crate::cl::{Move, MoveKind};
+    let block = crate::stock_sim::Dexel::block(-12.0, -20.0, 12.0, 20.0, 9.0, 0.75).expect("grid");
+    let mut stock = crate::stock_sim::CarriedStock::Column(Body::on_floor(block, 0.0));
+    let moves: Vec<Move> = at.iter().map(|x| Move::new(MoveKind::Feed, Point3::new(*x, -35.0, TIP), Point3::new(*x, 35.0, TIP), Some(600.0))).collect();
+    stock.simulate(&[crate::stock_sim::SimOp { moves: &moves, radius: R, ball, cone: None, corner: None }]).expect("cuts");
+    let record = Record { common: Arc::new(stock.into_body().expect("body")), copies: Vec::new(), to_here };
+    let c = |x: f64, y: f64| record.here(Point3::new(x, y, 9.0));
+    let facets = [[c(-12.0, -20.0), c(12.0, -20.0), c(12.0, 20.0)], [c(-12.0, -20.0), c(12.0, 20.0), c(-12.0, 20.0)]];
+    let raw = (Point3::new(-60.0, -60.0, 0.0), Point3::new(60.0, 60.0, record.here(Point3::new(0.0, 0.0, 9.0)).z));
+    record.lowered(&facets, raw, raw, &Cell::new(REFUSED)).map(|b| b.1.z)
+}
+
+/// #9398: the top of the box comes down to a level floor, also after a turn about Z. It stays
+/// where a part of the raw top stands.
+#[test]
+fn the_top_comes_down_to_what_the_record_has() {
+    let turn = |m| CarryTurn::from_matrix(m, [3.0, -2.0, 7.0]).expect("turn");
+    let about_z = turn([[0.8, -0.6, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]]);
+    let all = [-8.0, 0.0, 8.0];
+    assert!((lowered_over(&all, false, Vec::new()).expect("lower") - TIP).abs() < 1e-6);
+    assert!((lowered_over(&all, false, vec![about_z]).expect("lower") - TIP - 7.0).abs() < 1e-6);
+    assert_eq!(lowered_over(&[-8.0, 0.0], false, vec![about_z]), None, "6 mm of the raw top stand");
+    assert_eq!(lowered_over(&[-8.0, 4.0001, 8.0], false, Vec::new()), None, "a wall of 0.0001 mm stands between two centres");
+    // In a setup that leans, the highest line of the floor is at Y20 of the block.
+    let leaning = turn([[1.0, 0.0, 0.0], [0.0, 0.8, -0.6], [0.0, 0.6, 0.8]]);
+    let top = lowered_over(&all, false, vec![leaning]);
+    assert!(top.is_none_or(|z| z >= 0.6 * 20.0 + 0.8 * TIP + 7.0 - 1e-6), "{top:?}");
+}
+
+/// #9398: a cusp between two centres is in no column and is no part of the raw top. The top
+/// does not go under it.
+#[test]
+fn the_top_does_not_go_under_a_cusp() {
+    let at: Vec<f64> = (0..6).map(|i| -17.4 + 6.0 * f64::from(i)).collect();
+    let cusp = TIP + R - (R * R - 9.0_f64).sqrt();
+    let top = lowered_over(&at, true, Vec::new());
+    assert!(top.is_none_or(|z| z >= cusp - 1e-6), "{top:?}, cusps to {cusp}");
+}
