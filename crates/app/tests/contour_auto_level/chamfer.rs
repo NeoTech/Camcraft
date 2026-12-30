@@ -296,3 +296,21 @@ fn auto_refuses_an_island_held_as_a_hole_of_the_outline() {
     let (_, w) = run(&world, &mut h, items, chamfer(0.5, true)).unwrap_or_else(|e| panic!("outline with its bore: {e}"));
     assert_eq!(gouges(&w), 0, "outline with its bore: {w:?}");
 }
+
+/// #10080: picking a closed edge loop below Top of Part Z alongside a loop
+/// at Top of Part Z must refuse by name instead of cutting the lower loop in
+/// air at Top of Part Z.
+#[test]
+fn a_closed_edge_loop_below_top_z_is_refused_by_name() {
+    let outline = |p: &[f64; 3]| p[0].abs() > 39.5 || p[1].abs() > 19.5;
+    let bore = |p: &[f64; 3]| (p[0] - 20.0).hypot(p[1]) < 9.5;
+    let (world, mut h) = chamfer_world(island_and_bore(), false);
+    let (mut items, _) = ring_at(&world, TOP, outline);
+    let (lower, _) = ring_at(&world, 0.0, bore);
+    items.extend(lower);
+    let err = refused(&world, &mut h, items);
+    assert!(
+        err.contains("different heights") && err.contains("Z0.000") && err.contains("Z10.000"),
+        "expected mixed-height loop refusal naming Z0.000 and Z10.000, got: {err}"
+    );
+}
