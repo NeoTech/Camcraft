@@ -223,6 +223,30 @@ fn a_limit_that_no_step_holds_is_refused_with_the_least_angle() {
     assert!(e.contains("raise the forward step"), "{e}");
 }
 
+/// #9117: when the search exhausts all 12 steps while the next smaller step
+/// still fits inside MAX_STROKES, the refusal tells the user to try a smaller
+/// forward step. When the next step exceeds MAX_STROKES, it omits that hint.
+#[test]
+fn refusal_names_smaller_step_hint_only_when_within_stroke_bound() {
+    let within = TrochoidParams { max_engagement: 30.0, ..params(12.0, 2.0) };
+    let e = text(trochoid_v2(A, B, &within));
+    assert!(e.contains("above the limit 30.0 deg") && e.contains("a smaller forward step may hold it, try one"), "{e}");
+    let over = TrochoidParams { max_engagement: 30.0, ..params(12.0, 0.5) };
+    let e = text(trochoid_v2(A, B, &over));
+    assert!(e.contains("above the limit 30.0 deg") && !e.contains("a smaller forward step may hold it"), "{e}");
+}
+
+/// #9117: when a narrow slot refuses every tried step with no hairpin, the
+/// refusal names the tried step range rather than claiming the passage itself
+/// is narrower than the smallest hairpin.
+#[test]
+fn narrow_slot_refusal_names_tried_steps_not_passage_width() {
+    let p = TrochoidParams { tool_diameter: 8.0, width: 9.0, step: 1.0, max_engagement: 90.0, ..params(9.0, 1.0) };
+    let e = text(trochoid_v2(A, Point2::new(A.x + 20.0, A.y), &p));
+    assert!(e.contains("no turn-back") && e.contains("steps that were tried"), "{e}");
+    assert!(!e.contains("narrower than the smallest hairpin"), "{e}");
+}
+
 /// The note names why the step was cut: no limit is over 180 degrees.
 #[test]
 fn a_step_that_was_cut_for_the_turn_back_does_not_blame_the_limit() {
