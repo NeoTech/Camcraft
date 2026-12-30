@@ -66,7 +66,7 @@ fn the_top_over_a_point_is_that_of_the_round() {
 #[test]
 fn a_contact_is_found_at_each_yaw() {
     let empty = Region::default();
-    for (r, yaw) in [3.0, 25.0].into_iter().flat_map(|r| (0..16).map(move |k| (r, f64::from(k) * 22.5 + 1.3))) {
+    for (r, yaw) in [3.0, 25.0].into_iter().flat_map(|r| (0..16).flat_map(move |k| [(r, f64::from(k) * 22.5 + 1.3), (r, f64::from(k) * 22.5 + 11.25)])) {
         let bar = RoundBar::of(&mesh(50.0, 5.625, 90.0, yaw)).expect("a bar");
         let tool = tool(r);
         let cx = VerifyContext { region: &empty, stock: Some(&empty), tool: &tool, stock_top_z: 89.0, clearance_z: 120.0, gouge_tol: 0.01, z_tol: 1e-6, round_bar: Some(bar), ..VerifyContext::default() };
@@ -193,4 +193,47 @@ fn the_box_is_the_one_of_the_true_round() {
         }
         assert!((b.max.z - bar.top()).abs() < 1e-9, "{spin} {lean} {yaw}: {} of {}", b.max.z, bar.top());
     }
+}
+
+/// #9401: a rapid along X across a 0.02 mm disc bar with length 1.20 mm
+/// (`< d / RINGS = 1.24875`, so `n = 1` and only the two endpoints are stations)
+/// stands outside the bar corner (`hypot(0.59, 9.985) = 10.0024 > 9.99`),
+/// while the `ends_on` station lands on the bar rim (`9.985 < 9.99`).
+#[test]
+fn a_rapid_crossing_only_the_end_face_between_stations_is_held() {
+    let empty = Region::default();
+    let short_mesh: Vec<Triangle> = {
+        let rot = quat_from_axis_angle(1, 90.0_f64.to_radians());
+        let p = |q: Point3| transform_point(q, Point3::new(0.0, 0.0, 0.0), rot);
+        cylinder(100.0, 0.02, 32).facets.iter().map(|t| Triangle::new(p(t.a), p(t.b), p(t.c))).collect()
+    };
+    let bar = RoundBar::of(&short_mesh).expect("a bar");
+    let tool = tool(10.0);
+    let cx = VerifyContext {
+        region: &empty,
+        stock: Some(&empty),
+        tool: &tool,
+        stock_top_z: 90.0,
+        clearance_z: 120.0,
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        round_bar: Some(bar),
+        ..VerifyContext::default()
+    };
+    // Bar spans X in [0.0, 0.02], radius 50.0 in YZ. d = 10.0 - 0.01 = 9.99, step = 1.24875.
+    // Rapid length = 1.20 < step => stations are only X = -0.59 and X = +0.61 (no midpoint).
+    // Distance from both stations to nearest bar corner is hypot(0.59, 9.985) = 10.0024 > 9.99.
+    // Only ends_on (X = 1e-6 and X = 0.02 - 1e-6) reaches Y = 49.995 < 50.0.
+    let from = Point3::new(0.01 - 0.60, 59.985, 0.0);
+    let to = Point3::new(0.01 + 0.60, 59.985, 0.0);
+    let path = Toolpath { moves: vec![Move::new(MoveKind::Rapid, from, to, None)], ..Toolpath::default() };
+    assert!(
+        verify(&path, &cx).contains(&Warning::RapidInStock { at: 0 }),
+        "expected ends_on station at bar end face to catch the strike"
+    );
+    let clear_path = Toolpath {
+        moves: vec![Move::new(MoveKind::Rapid, Point3::new(from.x, from.y + 0.05, from.z), Point3::new(to.x, to.y + 0.05, to.z), None)],
+        ..Toolpath::default()
+    };
+    assert!(!verify(&clear_path, &cx).contains(&Warning::RapidInStock { at: 0 }));
 }
