@@ -23,25 +23,34 @@ pub const ARC_RADIUS_DOOR: &str = "corner arc radius must be a number of at leas
 pub const ARC_TURNS_TROCHOIDAL: &str =
     "arc turns at corners are not available with the Trochoidal method - turn the option off or use Spiral";
 
+/// The refusal of arc turns on a one-way Face (#9902): one-way rows retract
+/// through clearance instead of reversing at row ends.
+pub const ARC_TURNS_ONE_WAY: &str =
+    "arc turns at row ends are not available with One-way passes - turn Arc turns or One-way passes off";
+
 impl OpParams {
     /// The corner-arc option's door (#1733), for the kinds that carry it.
     fn arc_turn_refusal(&self) -> Option<&'static str> {
-        let (on, radius, trochoidal) = match self {
+        let (on, radius, blocked) = match self {
             // #1759: Face, 2D Contour and Slot carry the option too.
+            OpParams::Face { blend_turns, blend_radius, picks, .. } => {
+                (*blend_turns, *blend_radius, picks.one_way.then_some(ARC_TURNS_ONE_WAY))
+            }
             OpParams::Pocket { blend_turns, blend_radius, .. }
-            | OpParams::Face { blend_turns, blend_radius, .. }
             | OpParams::Contour { blend_turns, blend_radius, .. }
             | OpParams::Slot { blend_turns, blend_radius, .. }
-            | OpParams::Offset2D { blend_turns, blend_radius, .. } => (*blend_turns, *blend_radius, false),
-            OpParams::Adaptive2D { blend_turns, blend_radius, method, .. } => {
-                (*blend_turns, *blend_radius, *method == crate::machining2d::AdaptiveMethod::Trochoidal)
-            }
+            | OpParams::Offset2D { blend_turns, blend_radius, .. } => (*blend_turns, *blend_radius, None),
+            OpParams::Adaptive2D { blend_turns, blend_radius, method, .. } => (
+                *blend_turns,
+                *blend_radius,
+                (*method == crate::machining2d::AdaptiveMethod::Trochoidal).then_some(ARC_TURNS_TROCHOIDAL),
+            ),
             _ => return None,
         };
         if radius.is_some_and(|r| !(r.is_finite() && r >= crate::machining2d::MIN_BLEND_RADIUS)) {
             return Some(ARC_RADIUS_DOOR);
         }
-        (on && trochoidal).then_some(ARC_TURNS_TROCHOIDAL)
+        on.then_some(blocked).flatten()
     }
 
     /// Pre-drilled entry asked on a kind other than the 2-D Pocket, the
@@ -115,6 +124,14 @@ impl OpParams {
             return Some(why);
         }
         match self {
+            OpParams::Face { picks, .. } => {
+                crate::machining2d::face_direction_angle_refusal(picks.direction_angle)
+                    .map(str::to_owned)
+                    .or_else(|| {
+                        (!(picks.stepover_overrun.is_finite() && picks.stepover_overrun >= 0.0))
+                            .then(|| "Face stepover overrun must be a finite number of at least 0 mm".to_owned())
+                    })
+            }
             // #5623: the holder tilt's lean, in the generator's words.
             OpParams::Finish3D { direction_angle, holder_tilt, stock_to_leave, .. } => crate::finishing3d::parallel_angle_refusal(*direction_angle)
                 .map(str::to_owned).or_else(|| crate::finishing3d::leave_refusal(*stock_to_leave))
@@ -282,6 +299,7 @@ impl OpParams {
                 stepdown,
                 feed,
                 plunge_feed,
+                picks,
                 ..
             } => {
                 pos(*stepover)
@@ -291,6 +309,9 @@ impl OpParams {
                     && pos(*plunge_feed)
                     && top_z.is_none_or(|t| t.is_sane())
                     && stepdown.is_none_or(|s| s.is_finite() && s > 0.0)
+                    && crate::machining2d::face_direction_angle_refusal(picks.direction_angle).is_none()
+                    && picks.stepover_overrun.is_finite()
+                    && picks.stepover_overrun >= 0.0
             }
             OpParams::Contour {
                 stock_to_leave,

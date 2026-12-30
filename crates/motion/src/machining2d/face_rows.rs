@@ -7,9 +7,122 @@
 //! geometry). No vendor material consulted.
 
 use super::face::FaceParams;
+use super::face_turn;
 use super::gen_error::GenError;
 use super::pocket::MIN_STEP;
 use crate::geo2d::Region;
+
+/// A refusal that names the operation-page row the user corrects.
+fn named(field: &'static str, msg: String) -> GenError {
+    GenError::invalid_field(msg, field)
+}
+
+impl FaceParams {
+    pub(super) fn validate(&self) -> Result<(), GenError> {
+        let mut vals = vec![
+            self.tool_diameter,
+            self.edge_over[0], self.edge_over[1],
+            self.stepover,
+            self.direction_angle,
+            self.stepover_overrun,
+            self.clearance_z,
+            self.cut_z,
+            self.feed,
+            self.plunge_feed,
+        ];
+        vals.extend([self.top_z, self.stepdown, self.stock_top].into_iter().flatten());
+        if !vals.into_iter().all(f64::is_finite) {
+            return Err(GenError::Invalid("parameters must be finite".into()));
+        }
+        if let Some(t) = self.top_z {
+            if t < self.cut_z {
+                return Err(named(
+                    "Top Z (first cut level)",
+                    format!(
+                        "Face: Top Z (first cut level) {t} is below Cut Z {c}. Raise Top Z or lower Cut Z.",
+                        c = self.cut_z
+                    ),
+                ));
+            }
+            if self.clearance_z <= t {
+                // Equality is refused too: a level sitting ON the rapid
+                // plane would plunge zero-depth, and the builder drops
+                // zero-length moves - a silently missing plunge.
+                return Err(named(
+                    "Clearance Z",
+                    format!(
+                        "Face: Clearance Z {cz} is not above Top Z (first cut level) {t}. Raise Clearance Z above the first cut level.",
+                        cz = self.clearance_z
+                    ),
+                ));
+            }
+            if !(self.stepdown.is_some_and(|s| s > 0.0)) && t > self.cut_z {
+                let s = self.stepdown.unwrap_or(0.0);
+                return Err(named(
+                    "Stepdown",
+                    format!(
+                        "Face: Stepdown {s} is not a positive depth. Set Stepdown above 0; staged facing needs a positive stepdown."
+                    ),
+                ));
+            }
+        }
+        if let Some(s) = self.stepdown.filter(|s| *s <= 0.0) {
+            return Err(named("Stepdown", format!("Face: Stepdown {s} is not positive. Set Stepdown above 0.")));
+        }
+        if self.tool_diameter <= 0.0 {
+            return Err(named(
+                "Tool diameter",
+                format!(
+                    "Face: Tool diameter {} is not positive. Choose a tool with a positive diameter.",
+                    self.tool_diameter
+                ),
+            ));
+        }
+        if self.edge_over.iter().any(|o| !(0.0..=self.tool_diameter * 0.5).contains(o)) {
+            return Err(GenError::Invalid("edge overrun must be from 0 to half the tool diameter".into()));
+        }
+        if self.stepover <= 0.0 {
+            return Err(named(
+                "Stepover (Y spacing)",
+                format!(
+                    "Face: Stepover (Y spacing) {} is not positive. Set Stepover (Y spacing) above 0.",
+                    self.stepover
+                ),
+            ));
+        }
+        if self.feed <= 0.0 {
+            return Err(named("Feed", format!("Face: Feed {} is not positive. Set Feed above 0.", self.feed)));
+        }
+        if self.plunge_feed <= 0.0 {
+            return Err(named(
+                "Plunge feed",
+                format!("Face: Plunge feed {} is not positive. Set Plunge feed above 0.", self.plunge_feed),
+            ));
+        }
+        if let Some(msg) = face_turn::face_direction_angle_refusal(self.direction_angle) {
+            return Err(named("Direction angle", format!("Face: {msg}.")));
+        }
+        if self.stepover_overrun < 0.0 {
+            return Err(named(
+                "Stepover overrun",
+                format!(
+                    "Face: Stepover overrun {} is negative. Set Stepover overrun to 0 or greater.",
+                    self.stepover_overrun
+                ),
+            ));
+        }
+        if self.one_way && self.blend_turns {
+            return Err(named(
+                "Arc turns at row ends",
+                "Face: Arc turns at row ends cannot be used with One-way passes - one-way rows retract between passes instead of reversing. Turn off Arc turns or One-way passes.".into(),
+            ));
+        }
+        if self.blend_turns {
+            super::fillet_tally::corner_arc_radius(self.blend_radius, self.tool_diameter).map_err(GenError::Invalid)?;
+        }
+        Ok(())
+    }
+}
 
 /// The limit that a refusal names for a `reach`, mm: rounded down to the
 /// three decimals of the text, so the number in the text is always accepted.
@@ -40,7 +153,14 @@ pub(super) fn within_reach(what: &str, step: f64, reach: f64, whose: &str) -> Re
 /// diameter, the bound that holds for every tool.
 pub fn face_stepover_clears(region: &Region, p: &FaceParams, width: f64) -> Result<(), GenError> {
     p.validate()?;
-    let Some((lo, hi)) = region.bounds() else {
+    let turned;
+    let laid = if p.direction_angle != 0.0 {
+        turned = super::face_turn::turn_region(region, -p.direction_angle.to_radians())?;
+        &turned
+    } else {
+        region
+    };
+    let Some((lo, hi)) = laid.bounds() else {
         return Ok(()); // the facing law refuses an empty footprint by name
     };
     rows_clear(face_rows(lo.y, hi.y, p)?.len(), p, width)
@@ -67,7 +187,8 @@ pub(super) fn rows_clear(rows: usize, p: &FaceParams, width: f64) -> Result<(), 
 
 /// The Y of each row of a face over `lo..hi`, low to high.
 pub(super) fn face_rows(lo: f64, hi: f64, p: &FaceParams) -> Result<Vec<f64>, GenError> {
-    let (d, r, [o0, o1]) = (p.tool_diameter, p.tool_diameter * 0.5, p.edge_over);
+    let (d, r, [o0, o1], ext) = (p.tool_diameter, p.tool_diameter * 0.5, p.edge_over, p.stepover_overrun);
+    let (lo, hi) = (lo - ext, hi + ext);
     if hi - lo + o0 + o1 > d {
         return band(lo - o0, hi + o1, r, p.stepover);
     }

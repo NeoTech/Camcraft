@@ -116,7 +116,9 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         threaded
     };
     // A stock that is only proposed steps above every other step.
-    super::proposed_stock_version::written(probed, entities.iter().any(|entity| entity.stock_proposed))
+    let proposed = super::proposed_stock_version::written(probed, entities.iter().any(|entity| entity.stock_proposed));
+    // #9902: Face one-way passes, direction angle, and stepover overrun step above v114 (v117).
+    super::face_pass_options_version::written(proposed, super::face_pass_options_version::holds(entities))
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

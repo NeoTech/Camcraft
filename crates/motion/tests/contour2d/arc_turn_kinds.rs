@@ -52,6 +52,7 @@ fn fp(stepover: f64, blend: bool, radius: Option<f64>) -> FaceParams {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
+        one_way: false, direction_angle: 0.0, stepover_overrun: 0.0,
         blend_turns: blend,
         blend_radius: radius,
         stock_top: None,

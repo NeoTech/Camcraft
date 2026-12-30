@@ -33,6 +33,7 @@ fn p(stepover: f64, blend: bool) -> FaceParams {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
+        one_way: false, direction_angle: 0.0, stepover_overrun: 0.0,
         blend_turns: blend, blend_radius: None,
         stock_top: None,
     }

@@ -128,7 +128,7 @@ pub(super) fn edge_over(
     let Some(zones) = beside.zones(p.cut_z, d * 0.5, turn)? else { return Ok([0.0; 2]) };
     let free = |low: bool| -> Result<bool, GenError> {
         for (zone, reach) in &zones {
-            let (mx, my) = (d + p.stepover.max(0.0) * 0.5 + reach, past + reach + CLEAR);
+            let (mx, my) = (d + p.stepover.max(0.0) * 0.5 + reach, past + p.stepover_overrun.max(0.0) + reach + CLEAR);
             let (y0, y1) = if low { (lo.y - my, lo.y) } else { (hi.y, hi.y + my) };
             let strip = Region::new(vec![Loop::new(vec![
                 Point2::new(lo.x - mx, y0),
@@ -180,4 +180,62 @@ pub(super) fn with_flat_rest(mut path: Toolpath, rest: &machining2d::FlatRest, t
     path.notes.extend(lost.iter().cloned());
     path.take_lost(lost);
     path
+}
+
+#[cfg(test)]
+mod overrun_tests {
+    use super::*;
+
+    #[test]
+    fn edge_over_accounts_for_stepover_overrun_beside_wall() {
+        let box_reg = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            Region::new(vec![Loop::new(vec![
+                Point2::new(x0, y0),
+                Point2::new(x1, y0),
+                Point2::new(x1, y1),
+                Point2::new(x0, y1),
+            ])
+            .expect("loop")])
+            .expect("region")
+        };
+        let laid = box_reg(0.0, 0.0, 40.0, 20.0);
+        // 10 mm bull-nose with 8 mm flat (past = 1.0 mm). Exclude wall sits at y = 22.0..30.0:
+        // CLEAR = 0.05, reach = 0.0 -> with overrun 0, strip reaches 20 + 1.05 = 21.05 (free!).
+        // With overrun 2.0, strip reaches 20 + 3.05 = 23.05 (hits wall -> edge_over held to 0!).
+        let wall = box_reg(0.0, 22.0, 40.0, 30.0);
+        let band = [("an exclude boundary", wall)];
+        let keep_at = |_z: f64| Ok(Region::empty());
+        let fixtures = || Vec::new();
+        let beside = Beside {
+            source: &[],
+            parts: [&[], &[]],
+            frame: None,
+            fixtures: &fixtures,
+            stack: &[],
+            band: &band,
+            keep_at: &keep_at,
+        };
+        let base_p = machining2d::FaceParams {
+            tool_diameter: 10.0,
+            edge_over: [0.0; 2],
+            stepover: 6.0,
+            clearance_z: 15.0,
+            cut_z: 0.0,
+            top_z: None,
+            stepdown: None,
+            feed: 1000.0,
+            plunge_feed: 300.0,
+            climb: true,
+            one_way: false,
+            direction_angle: 0.0,
+            stepover_overrun: 0.0,
+            blend_turns: false,
+            blend_radius: None,
+            holes: machining2d::FaceHoles::Lift,
+            stock_top: None,
+        };
+        assert_eq!(edge_over(&laid, &base_p, 8.0, 0.0, &beside).expect("0 overrun"), [1.0, 1.0]);
+        let over_p = machining2d::FaceParams { stepover_overrun: 2.0, ..base_p };
+        assert_eq!(edge_over(&laid, &over_p, 8.0, 0.0, &beside).expect("2 overrun"), [1.0, 0.0]);
+    }
 }

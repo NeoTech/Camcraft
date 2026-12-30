@@ -97,9 +97,10 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     const { assert!(project::SETUP_PROBE_PROJECT_VERSION > project::THREAD_CALLOUT_PROJECT_VERSION) };
     // #5447: the ramp-limit step (v112) stands above it.
     const { assert!(project::RAMP_LIMIT_PROJECT_VERSION > project::SETUP_PROBE_PROJECT_VERSION) };
-    // The proposed stock step stands above it and is the newest.
+    // The proposed stock step stands above ramp-limit; #9902 Face pass options stands above that and is the newest.
     const { assert!(project::PROPOSED_STOCK_PROJECT_VERSION > project::RAMP_LIMIT_PROJECT_VERSION) };
-    assert_eq!(project::NEWEST_PROJECT_VERSION, project::PROPOSED_STOCK_PROJECT_VERSION);
+    const { assert!(project::FACE_PASS_OPTIONS_PROJECT_VERSION > project::PROPOSED_STOCK_PROJECT_VERSION) };
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::FACE_PASS_OPTIONS_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();
         create(&world, &mut h, "P1", "EM-0400-2FL", p);

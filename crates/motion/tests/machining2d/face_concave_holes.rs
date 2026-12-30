@@ -23,6 +23,7 @@ fn params() -> FaceParams {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
+        one_way: false, direction_angle: 0.0, stepover_overrun: 0.0,
         blend_turns: false, blend_radius: None,
         holes: FaceHoles::Lift,
         stock_top: None,

@@ -425,3 +425,39 @@ fn a_picked_3d_pocket_under_a_positive_offset_alone_takes_the_5678_salt() {
         assert_eq!(old, now, "{what}: the stamp is the one it had");
     }
 }
+
+/// #9902: each of `one_way`, `direction_angle`, and `stepover_overrun` writes
+/// its own opt-in stamp byte so cached Face toolpaths turn stale when edited.
+#[test]
+fn face_pass_options_each_change_the_operation_stamp() {
+    use crate::commands::{CreateOperation, SetStock};
+    use crate::stock::StockShape;
+    const TOOL: &str = "EM-1000-4FL";
+    let world = crate::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 10.0 }, Default::default()).expect("stock"));
+    h.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
+    let base_params = crate::operation::seed_params(crate::operation::OpType::Face.ordinal());
+    h.execute(&world, CreateOperation::new(&world, "F", TOOL, SrcRef::Stock, base_params).expect("create"));
+    let e = crate::model::find_by_name(&world, "F").expect("op");
+    let base = crate::model::operation_of(&world, &e).expect("op");
+    let s_base = op_stamp(&world, &base, "F").expect("base stamp");
+    let with_opts = |one_way: bool, angle: f64, overrun: f64| {
+        let mut op = base.clone();
+        if let OpParams::Face { picks, .. } = &mut op.params {
+            picks.one_way = one_way;
+            picks.direction_angle = angle;
+            picks.stepover_overrun = overrun;
+        }
+        op_stamp(&world, &op, "F").expect("stamp")
+    };
+    let s_one = with_opts(true, 0.0, 0.0);
+    let s_ang = with_opts(false, 45.0, 0.0);
+    let s_ov = with_opts(false, 0.0, 1.5);
+    assert_ne!(s_one, s_base, "one_way must change Face stamp (0xCA)");
+    assert_ne!(s_ang, s_base, "direction_angle must change Face stamp (0xCB)");
+    assert_ne!(s_ov, s_base, "stepover_overrun must change Face stamp (0xCC)");
+    assert_ne!(s_one, s_ang);
+    assert_ne!(s_one, s_ov);
+    assert_ne!(s_ang, s_ov);
+}

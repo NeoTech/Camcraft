@@ -56,8 +56,8 @@ pub enum OpParams {
         /// 3+2 index (M5.1 stage B): the plane this face cuts, tilted;
         /// `None` is the world XY the kind has always meant.
         tilt: Option<Tilt>,
-        /// The start/exit picks and the depth ladder's mode (#2832).
-        picks: super::LadderPicks,
+        /// The start/exit picks, depth ladder mode (#2832), and pass options (#9902).
+        picks: super::FacePicks,
     },
     Contour {
         /// Signed axial allowance above Bottom Z, in mm.

@@ -26,22 +26,37 @@ use super::gen_error::GenError;
 /// `edge_over` of zeros; a bull nose passes its own overrun, because that
 /// changes the row count.
 pub(super) fn automatic_corners(
-    (lo, hi): (Point2, Point2),
+    bounds: (Point2, Point2),
     tool_diameter: f64,
     stepover: f64,
     edge_over: [f64; 2],
     climb: bool,
 ) -> Option<(Point2, Point2)> {
-    let nums = [lo.x, lo.y, hi.x, hi.y, tool_diameter, stepover, edge_over[0], edge_over[1]];
-    if !nums.into_iter().all(f64::is_finite) || tool_diameter <= 0.0 || hi.x < lo.x || hi.y < lo.y {
+    automatic_corners_with(bounds, tool_diameter, stepover, edge_over, 0.0, climb, false)
+}
+
+/// Start and exit of the unpicked raster, honouring `stepover_overrun` and `one_way` (#9902).
+pub(super) fn automatic_corners_with(
+    (lo, hi): (Point2, Point2),
+    tool_diameter: f64,
+    stepover: f64,
+    edge_over: [f64; 2],
+    stepover_overrun: f64,
+    climb: bool,
+    one_way: bool,
+) -> Option<(Point2, Point2)> {
+    let nums = [lo.x, lo.y, hi.x, hi.y, tool_diameter, stepover, edge_over[0], edge_over[1], stepover_overrun];
+    if !nums.into_iter().all(f64::is_finite) || tool_diameter <= 0.0 || stepover_overrun < 0.0 || hi.x < lo.x || hi.y < lo.y {
         return None;
     }
     let r = tool_diameter * 0.5;
-    let over = if hi.y - lo.y + edge_over[0] + edge_over[1] > tool_diameter { edge_over } else { [0.0; 2] };
-    let rows = band(lo.y - over[0], hi.y + over[1], r, stepover).ok()?.len();
-    let odd = rows % 2 == 1;
-    let start = Point2::new(if climb { lo.x } else { hi.x }, lo.y);
-    let exit = Point2::new(if climb != odd { lo.x } else { hi.x }, hi.y);
+    let (lo_y, hi_y) = (lo.y - stepover_overrun, hi.y + stepover_overrun);
+    let over = if hi_y - lo_y + edge_over[0] + edge_over[1] > tool_diameter { edge_over } else { [0.0; 2] };
+    let rows = band(lo_y - over[0], hi_y + over[1], r, stepover).ok()?.len();
+    let (up, first_forward) = if one_way { (!climb, true) } else { (true, climb) };
+    let same_as_first = one_way || rows % 2 == 1;
+    let start = Point2::new(if first_forward { lo.x } else { hi.x }, if up { lo.y } else { hi.y });
+    let exit = Point2::new(if first_forward != same_as_first { lo.x } else { hi.x }, if up { hi.y } else { lo.y });
     Some((start, exit))
 }
 
@@ -53,6 +68,8 @@ pub(super) struct Raster {
     up: bool,
     /// The first row runs from low X to high X.
     first_forward: bool,
+    /// Every row runs in `first_forward` rather than alternating (#9902).
+    one_way: bool,
     /// What the plan must say on the path (an exit met on its side only).
     pub note: Option<String>,
     /// The footprint's low and high X: the sides a pick names.
@@ -76,6 +93,7 @@ pub(super) fn plan(
     (lo, hi): (Point2, Point2),
     rows: usize,
     climb: bool,
+    one_way: bool,
     cut_z: f64,
 ) -> Result<Raster, GenError> {
     if let Some(why) = picks.refusal() {
@@ -83,28 +101,51 @@ pub(super) fn plan(
     }
     let low_x = |p: Point2| (p.x - lo.x).abs() <= (p.x - hi.x).abs();
     let low_y = |p: Point2| (p.y - lo.y).abs() <= (p.y - hi.y).abs();
-    // An odd count ends its last row the way the first one ran.
+    // One-way (or an odd serpentine count) ends its last row the way the first one ran.
     let odd = rows % 2 == 1;
+    let same_as_first = one_way || odd;
     let start = picks.first(PickRole::Start).map(|p| p.xy);
     let exit = picks.first(PickRole::Exit).map(|p| p.xy);
     let (up, first_forward) = match (start, exit) {
-        (None, None) => (true, climb),
+        // #9902: in one-way mode under M3 (CW spindle), climb milling keeps uncut
+        // material on the right of travel (`first_forward != up`), so rows cut along
+        // +X (`first_forward = true`) and step -Y for climb / +Y for conventional.
+        (None, None) => if one_way { (!climb, true) } else { (true, climb) },
         (Some(s), _) => (low_y(s), low_x(s)),
         // The last row runs toward the exit's side, on the exit's edge.
-        (None, Some(e)) => (!low_y(e), low_x(e) != odd),
+        (None, Some(e)) => (!low_y(e), low_x(e) != same_as_first),
     };
+    // #9902: a one-way corner pick on a multi-row raster determines both row
+    // direction and step side, which fixes climb vs conventional; refuse by name
+    // if it contradicts `climb`. A single-row face cuts full-width (both senses).
+    if one_way
+        && rows > 1
+        && (first_forward != up) != climb
+        && let Some((at, which)) = start.map(|s| (s, "start")).or_else(|| exit.map(|e| (e, "exit")))
+    {
+        let asked = if climb { "climb" } else { "conventional" };
+        let got = if climb { "conventional" } else { "climb" };
+        return Err(GenError::invalid_at(
+            format!(
+                "Face: the {which} point at that corner cuts {got} in one-way mode, which disagrees with {asked} cutting - pick a corner that preserves {asked} cutting, clear the {which} point, or change the cut direction"
+            ),
+            Point3::new(at.x, at.y, cut_z),
+        ));
+    }
     let mut note = None;
     if let (Some(_), Some(e)) = (start, exit) {
-        let ends_low_x = first_forward != odd;
+        let ends_low_x = first_forward != same_as_first;
         if low_x(e) != ends_low_x {
-            let count = if rows == 1 { "1 row".to_owned() } else { format!("{rows} rows") };
-            let side = if odd { "the side across from the start corner" } else { "the start corner's own side" };
-            return Err(GenError::invalid_at(
+            let msg = if one_way {
+                "Face: the exit point is nearest the other side - a one-way raster from the start corner ends at the side across from the start corner; clear the exit point or start at the other corner of the first row".to_owned()
+            } else {
+                let count = if rows == 1 { "1 row".to_owned() } else { format!("{rows} rows") };
+                let side = if odd { "the side across from the start corner" } else { "the start corner's own side" };
                 format!(
                     "Face: the exit point is nearest the other side - a raster of {count} from the start corner ends at {side}; clear the exit point, start at the other corner of the first row, or change the stepover (the row count)"
-                ),
-                Point3::new(e.x, e.y, cut_z),
-            ));
+                )
+            };
+            return Err(GenError::invalid_at(msg, Point3::new(e.x, e.y, cut_z)));
         }
         if rows > 1 && low_y(e) == up {
             note = Some(
@@ -113,7 +154,7 @@ pub(super) fn plan(
         }
     }
     let side = |p: Option<Point2>| p.map(|p| (p, low_x(p)));
-    Ok(Raster { up, first_forward, note, xs: (lo.x, hi.x), start: side(start), exit: side(exit) })
+    Ok(Raster { up, first_forward, one_way, note, xs: (lo.x, hi.x), start: side(start), exit: side(exit) })
 }
 
 impl Raster {
@@ -127,7 +168,11 @@ impl Raster {
 
     /// Does row `i` (in cut order) run from low X to high X?
     pub fn forward(&self, i: usize) -> bool {
-        self.first_forward == i.is_multiple_of(2)
+        if self.one_way {
+            self.first_forward
+        } else {
+            self.first_forward == i.is_multiple_of(2)
+        }
     }
 
     /// Is the reversal after row `i` a left (counter-clockwise) turn? It
@@ -172,16 +217,16 @@ impl Raster {
         Ok(())
     }
 
-    /// Each row as (y, from, to) in cut order: the serpentine between
-    /// `x_in` (low) and `x_out` (high), the first row entered `lead`
-    /// farther out along its own direction.
+    /// Each row as (y, from, to) in cut order: between `x_in` (low) and
+    /// `x_out` (high), with air-entry `lead` extending row 0 (and every
+    /// row when `one_way`, since every one-way row plunges from clearance).
     pub fn rows(&self, ys: &[f64], x_in: f64, x_out: f64, lead: f64) -> Vec<(f64, f64, f64)> {
         ys.iter()
             .enumerate()
             .map(|(i, &y)| {
                 let (from, to) = if self.forward(i) { (x_in, x_out) } else { (x_out, x_in) };
                 let led = if self.forward(i) { x_in - lead } else { x_out + lead };
-                (y, if i == 0 { led } else { from }, to)
+                (y, if i == 0 || self.one_way { led } else { from }, to)
             })
             .collect()
     }

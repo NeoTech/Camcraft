@@ -46,13 +46,14 @@ pub(super) fn face_air_entry(
     forbidden: &[(&'static str, Region)],
     relead: impl FnOnce(f64) -> Result<Toolpath, GenError>,
     tool_r: f64,
+    all_rows: bool,
 ) -> Result<Toolpath, GenError> {
     use camcraft_motion::plunge_law::{audit, Solid};
     const SITE: &str = "the facing entry";
     let (top, fp) = plunge_solid(stock.0, stock.1, stock.2);
     let solid = Solid { top, footprint: fp.as_ref() };
     let blocked: Vec<(&str, &Region)> = forbidden.iter().map(|(l, z)| (*l, z)).collect();
-    match crate::machining2d::air_lead(&path, tool_r, &solid, &blocked) {
+    match crate::machining2d::air_lead_for(&path, tool_r, &solid, &blocked, all_rows) {
         Ok(None) => Ok(path),
         Ok(Some(lead)) => {
             let led = relead(lead)?;

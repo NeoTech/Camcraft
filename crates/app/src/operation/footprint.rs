@@ -28,12 +28,18 @@ use super::*;
 pub fn machined_footprint(world: &World, op: &Operation) -> Option<Region> {
     let RegionTurn { region, turn, ctx, local } = region_turn_of(world, op)?;
     match &op.params {
-        OpParams::Face { .. } => {
+        OpParams::Face { picks, .. } => {
             let r = model::find_by_name(world, &op.tool)
                 .and_then(|e| model::tool_of(world, &e))
                 .map(|t| t.diameter * 0.5)
                 .filter(|r| r.is_finite() && *r > 0.0)
                 .unwrap_or(0.0);
+            let eff_turn = if picks.direction_angle != 0.0 && picks.direction_angle.is_finite() {
+                -picks.direction_angle.to_radians()
+            } else {
+                turn
+            };
+            let ext = if picks.stepover_overrun.is_finite() { picks.stepover_overrun.max(0.0) } else { 0.0 };
             // Under a 3+2 index (M13.10) the band is laid in the frame
             // the rows run in - the local region, the local turn - and
             // projected out through it, so the preview is the cut; the
@@ -41,9 +47,9 @@ pub fn machined_footprint(world: &World, op: &Operation) -> Option<Region> {
             match local {
                 Some((local, zl)) => {
                     let f = op.params.tilt()?.frame()?;
-                    f.world_region(&face_band(&local, turn, r).ok()?, zl).ok()
+                    f.world_region(&face_band(&local, eff_turn, r, ext).ok()?, zl).ok()
                 }
-                None => face_band(&region, turn, r).ok(),
+                None => face_band(&region, eff_turn, r, ext).ok(),
             }
         }
         OpParams::Contour { stock_to_leave, climb, .. } => {
@@ -61,13 +67,14 @@ pub fn machined_footprint(world: &World, op: &Operation) -> Option<Region> {
 /// at `turn`: in the laid frame the bounds, widened in X by the overrun
 /// (centre a radius past each end, so the edge reaches two) and in Y to
 /// at least one tool width; turned back into the world frame.
-pub(super) fn face_band(region: &Region, turn: f64, r: f64) -> Result<Region, GenError> {
+pub(super) fn face_band(region: &Region, turn: f64, r: f64, stepover_overrun: f64) -> Result<Region, GenError> {
     let laid = turn_region(region, turn)?;
     let Some((lo, hi)) = laid.bounds() else {
         return Err(GenError::Empty("empty footprint".into()));
     };
+    let ext = stepover_overrun.max(0.0);
     let mid = (lo.y + hi.y) * 0.5;
-    let (y0, y1) = (lo.y.min(mid - r), hi.y.max(mid + r));
+    let (y0, y1) = ((lo.y - ext).min(mid - r), (hi.y + ext).max(mid + r));
     let (x0, x1) = (lo.x - 2.0 * r, hi.x + 2.0 * r);
     let band = Region::new(vec![Loop::new(vec![
         Point2::new(x0, y0),
@@ -91,7 +98,7 @@ mod law {
 
     #[test]
     fn face_sweeps_the_bounding_band_with_its_radius_overrun() {
-        let band = face_band(&tri(), 0.0, 2.0).expect("band");
+        let band = face_band(&tri(), 0.0, 2.0, 0.0).expect("band");
         let (lo, hi) = band.bounds().expect("bounds");
         assert!((lo.x + 4.0).abs() < 1e-9 && (hi.x - 14.0).abs() < 1e-9, "{lo:?} {hi:?}");
         assert!(lo.y.abs() < 1e-9 && (hi.y - 6.0).abs() < 1e-9);
@@ -100,7 +107,7 @@ mod law {
 
     #[test]
     fn a_quarter_turn_lays_the_band_along_y() {
-        let band = face_band(&tri(), std::f64::consts::FRAC_PI_2, 1.0).expect("band");
+        let band = face_band(&tri(), std::f64::consts::FRAC_PI_2, 1.0, 0.0).expect("band");
         let (lo, hi) = band.bounds().expect("bounds");
         // Rows along Y: the overrun lands on the Y ends.
         assert!((lo.y + 2.0).abs() < 1e-6 && (hi.y - 8.0).abs() < 1e-6, "{lo:?} {hi:?}");
@@ -114,7 +121,48 @@ mod law {
                 .expect("loop"),
         ])
         .expect("region");
-        let (lo, hi) = face_band(&thin, 0.0, 3.0).expect("band").bounds().expect("bounds");
+        let (lo, hi) = face_band(&thin, 0.0, 3.0, 0.0).expect("band").bounds().expect("bounds");
         assert!((hi.y - lo.y - 6.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn machined_footprint_honors_face_direction_angle_and_stepover_overrun() {
+        let world = crate::world::new_world();
+        let mut h = crate::commands::History::default();
+        h.execute(
+            &world,
+            crate::commands::SetStock::new(&world, crate::stock::StockShape::Box { dx: 40.0, dy: 20.0, dz: 10.0 }, Default::default())
+                .expect("stock"),
+        );
+        let t = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+        h.execute(&world, crate::commands::AddTool::new(&world, "EM6", t).expect("tool"));
+        let mut params = crate::operation::seed_params(crate::operation::OpType::Face.ordinal());
+        let mk_op = |p: OpParams| Operation {
+            tool: "EM6".into(),
+            src: SrcRef::Stock,
+            params: p,
+            stamp: None,
+            setup: None,
+            area: Default::default(),
+            coolant: Default::default(),
+            after: Default::default(),
+            suppressed: false,
+            spindle_rpm: None,
+        };
+        let (lo0, hi0) = machined_footprint(&world, &mk_op(params.clone())).expect("default").bounds().expect("bounds");
+        // Default: X overrun is 2*r = 6 mm on each side (40 + 12 = 52), Y is 20.
+        assert!((hi0.y - lo0.y - 20.0).abs() < 1e-6 && (hi0.x - lo0.x - 52.0).abs() < 1e-6);
+        if let OpParams::Face { picks, .. } = &mut params {
+            picks.stepover_overrun = 3.0;
+        }
+        let (lo_ov, hi_ov) = machined_footprint(&world, &mk_op(params.clone())).expect("overrun").bounds().expect("bounds");
+        assert!((hi_ov.y - lo_ov.y - 26.0).abs() < 1e-6, "stepover_overrun widens footprint Y: {lo_ov:?}..{hi_ov:?}");
+        if let OpParams::Face { picks, .. } = &mut params {
+            picks.stepover_overrun = 0.0;
+            picks.direction_angle = 90.0;
+        }
+        let (lo90, hi90) = machined_footprint(&world, &mk_op(params)).expect("90 deg").bounds().expect("bounds");
+        // At 90 deg, the 2*r = 6 mm X-overrun lands on Y (20 + 12 = 32) and X stays 40 mm.
+        assert!((hi90.y - lo90.y - 32.0).abs() < 1e-6 && (hi90.x - lo90.x - 40.0).abs() < 1e-6, "{lo90:?}..{hi90:?}");
     }
 }

@@ -177,6 +177,7 @@ fn face_square_40x40_matches_golden() {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
+        one_way: false, direction_angle: 0.0, stepover_overrun: 0.0,
         blend_turns: false, blend_radius: None,
         stock_top: None,
     };
@@ -203,6 +204,7 @@ fn face_square_40x40_blended_matches_golden() {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
+        one_way: false, direction_angle: 0.0, stepover_overrun: 0.0,
         blend_turns: true, blend_radius: None,
         stock_top: None,
     };
@@ -229,6 +231,7 @@ fn face_square_40x40_stepped_matches_golden() {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
+        one_way: false, direction_angle: 0.0, stepover_overrun: 0.0,
         blend_turns: false, blend_radius: None,
         stock_top: None,
     };

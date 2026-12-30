@@ -68,6 +68,18 @@ pub enum ParamsDto {
         feed: f64,
         plunge_feed: f64,
         climb: bool,
+        /// #9902 unidirectional passes: absent (and written only when ON)
+        /// is the legacy bidirectional serpentine.
+        #[serde(default, skip_serializing_if = "is_false")]
+        one_way: bool,
+        /// #9902 pass direction in degrees CCW from +X: absent (and written
+        /// only when non-zero) is 0 degrees (+X/-X).
+        #[serde(default, skip_serializing_if = "is_zero_f64")]
+        direction_angle: f64,
+        /// #9902 extra stepover-axis overrun (mm): absent (and written only
+        /// when non-zero) is 0 mm.
+        #[serde(default, skip_serializing_if = "is_zero_f64")]
+        stepover_overrun: f64,
         /// Declared at v5, wired in step 4: absent (or the defaults) is
         /// exactly the legacy single-level face.
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -273,6 +273,7 @@ fn a_staged_face_cuts_no_level_at_top_z_and_a_plain_face_stays_one_pass() {
         feed: 1000.0,
         plunge_feed: 300.0,
         climb: true,
+        one_way: false, direction_angle: 0.0, stepover_overrun: 0.0,
         blend_turns: false, blend_radius: None,
         stock_top: None,
     };
