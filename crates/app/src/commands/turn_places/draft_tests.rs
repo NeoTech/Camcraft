@@ -374,3 +374,48 @@ fn a_stock_without_a_body_turns_with_its_setup() {
     h.execute(&world, AlignPartToSetup::new(&world, "Setup1", Some(shift(30.0))).expect("align"));
     assert_eq!(page(&world, &places, &op, &op), (false, slot(30.0, 45.0)));
 }
+
+/// After a hole is dropped, editing only another hole's depth or reordering the
+/// list does not clear the review note; only a new choice of hole axes does.
+#[test]
+fn a_depth_edit_keeps_the_dropped_holes_note_and_a_new_pick_clears_it() {
+    use super::super::holes::Review;
+    use super::super::lost::Lost;
+    use crate::commands::{AddTool, CreateOperation};
+
+    let (world, mut h, _) = job();
+    let drill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0600").expect("drill").1;
+    h.execute(&world, AddTool::new(&world, "DR-0600", drill).expect("tool"));
+    let hole = |x: f64, floor_z: f64| Hole { xy: Point2::new(x, 0.0), radius: 3.0, entry_z: 20.0, floor_z, through: false, stepped: false };
+    let with_holes = |list: Vec<Hole>| {
+        let mut p = seed_params(OpType::Drill.ordinal());
+        let OpParams::Drill { holes, .. } = &mut p else { panic!("a drill") };
+        *holes = list;
+        p
+    };
+    let h1 = hole(-5.0, 10.0);
+    let h2 = hole(5.0, 10.0);
+    let h3 = hole(12.0, 10.0);
+    let base_params = with_holes(vec![h1, h2]);
+    h.execute(&world, CreateOperation::new(&world, "Cut", "DR-0600", SrcRef::Entity("a".into()), base_params.clone()).expect("op"));
+    let e = crate::model::find_by_name(&world, "Cut").expect("Cut");
+    let mut meta = crate::model::operation_meta_of(&world, &e);
+    meta.needs_review.push(Lost::NOTES[0].to_owned());
+    e.entity_view(&world).set(meta);
+
+    let prev = crate::model::operation_of(&world, &e).expect("prev");
+    let deeper = Operation { params: with_holes(vec![h1, hole(5.0, 6.0)]), ..prev.clone() };
+    assert!(!Lost::again(&prev.params, &deeper.params).0[0]);
+    Review::edit(&world, "Cut", &prev, &deeper, Lost::default()).write(&world, &e, true);
+    assert_eq!(crate::model::operation_meta_of(&world, &e).needs_review, vec![Lost::NOTES[0]]);
+
+    let reordered = Operation { params: with_holes(vec![h2, h1]), ..prev.clone() };
+    assert!(!Lost::again(&prev.params, &reordered.params).0[0]);
+    Review::edit(&world, "Cut", &prev, &reordered, Lost::default()).write(&world, &e, true);
+    assert_eq!(crate::model::operation_meta_of(&world, &e).needs_review, vec![Lost::NOTES[0]]);
+
+    let repicked = Operation { params: with_holes(vec![h1, h3]), ..prev.clone() };
+    assert!(Lost::again(&prev.params, &repicked.params).0[0]);
+    Review::edit(&world, "Cut", &prev, &repicked, Lost::default()).write(&world, &e, true);
+    assert!(crate::model::operation_meta_of(&world, &e).needs_review.is_empty());
+}
