@@ -288,3 +288,49 @@ fn cut_stock_removes_earlier_wire_cuts_and_refuses_split_plates() {
     let err_punch = cut_stock(&strip, 6.0, &prior, true).expect_err("split strip from closed punch must refuse");
     assert!(err_punch.contains("Punch1") && err_punch.contains("split the plate into 2 separate pieces"), "{err_punch}");
 }
+
+/// #9524: a closed punch whose kerf ends exactly on a turned bar's edge
+/// (half-width 5.4 mm at K = 0.2) must still be reported as splitting the
+/// plate across all 45 angles (1..=177 deg, step 4), while a wider bar passes.
+#[test]
+fn cut_stock_catches_split_at_exact_kerf_edge_across_angles() {
+    let rot_pt = |x: f64, y: f64, deg: f64| {
+        let (s, c) = deg.to_radians().sin_cos();
+        Point2::new(x * c - y * s, x * s + y * c)
+    };
+    let rot_rect = |x0: f64, y0: f64, x1: f64, y1: f64, deg: f64| {
+        Region::new(vec![crate::geo2d::Loop::new(vec![
+            rot_pt(x0, y0, deg),
+            rot_pt(x1, y0, deg),
+            rot_pt(x1, y1, deg),
+            rot_pt(x0, y1, deg),
+        ])
+        .expect("loop")])
+        .expect("region")
+    };
+    let raw_pts = [(-P, 0.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, 0.0), (-8.0, 0.0)];
+    for (half_w, must_split) in [(5.39, true), (5.4, true), (6.0, false)] {
+        let mut missed = 0usize;
+        for deg_i in (1..=177).step_by(4) {
+            let deg = f64::from(deg_i);
+            let bar = rot_rect(-15.0, -half_w, 20.0, half_w, deg);
+            let start = rot_pt(-8.0, 0.0, deg);
+            let segs: Vec<(f64, f64)> = raw_pts.iter().map(|&(x, y)| {
+                let p = rot_pt(x, y, deg);
+                (p.x, p.y)
+            }).collect();
+            let path = walk(start, &segs);
+            let prior = PriorCut { name: "Punch1", path: &path, kerf_offset: K, skim_offsets: &[], side: CutSide::Punch, taper: false, z_span: (0.0, 12.0) };
+            let got = cut_stock(&bar, 6.0, &prior, true);
+            if must_split {
+                match got {
+                    Err(msg) => assert!(msg.contains("Punch1") && msg.contains("split the plate into 2 separate pieces"), "half_w={half_w} deg={deg}: {msg}"),
+                    Ok(_) => missed += 1,
+                }
+            } else {
+                assert!(got.is_ok(), "half_w={half_w} deg={deg}: unexpected split refusal {got:?}");
+            }
+        }
+        assert_eq!(missed, 0, "half_w={half_w}: split not seen in {missed}/45 angles");
+    }
+}

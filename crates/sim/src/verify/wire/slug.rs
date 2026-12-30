@@ -113,7 +113,7 @@ enum Weak {
 /// only refuse an island that stands nearer than the reach to the kerf.
 /// The hold law's kerf grows by it too (#9035): a strip that the rounding
 /// leaves along a kerf that ends on an edge is no steel.
-const TOUCH: f64 = 1e-5;
+pub(super) const TOUCH: f64 = 1e-5;
 
 /// A piece stands against the kerf when the piece grown by `TOUCH`
 /// overlaps the kerf (#8968): only steel that stands against the kerf is
