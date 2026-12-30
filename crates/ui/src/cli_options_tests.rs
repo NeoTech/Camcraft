@@ -109,10 +109,32 @@ fn start_mode_flags_are_read_and_minimized_implies_no_activate() {
     use crate::cli_options::{start_mode, StartMode};
     assert_eq!(start_mode(&argv(&[])), StartMode::default());
     assert_eq!(start_mode(&argv(&["a.camproj"])), StartMode::default());
-    assert_eq!(start_mode(&argv(&["--no-activate", "a.camproj"])), StartMode { minimized: false, no_activate: true });
-    assert_eq!(start_mode(&argv(&["--minimized"])), StartMode { minimized: true, no_activate: true });
+    assert_eq!(
+        start_mode(&argv(&["--no-activate", "a.camproj"])),
+        StartMode { minimized: false, no_activate: true, maximized: false }
+    );
+    assert_eq!(
+        start_mode(&argv(&["--minimized"])),
+        StartMode { minimized: true, no_activate: true, maximized: false }
+    );
+    assert_eq!(
+        start_mode(&argv(&["--maximized"])),
+        StartMode { minimized: false, no_activate: false, maximized: true }
+    );
+    assert_eq!(
+        start_mode(&argv(&["--maximized", "--no-activate", "a.camproj"])),
+        StartMode { minimized: false, no_activate: true, maximized: true }
+    );
     // A flag is not a file argument.
     assert_eq!(crate::cli_options::files(&argv(&["--minimized", "a.camproj"])), vec!["a.camproj".to_owned()]);
+    assert_eq!(crate::cli_options::files(&argv(&["--maximized", "a.camproj"])), vec!["a.camproj".to_owned()]);
+    // Inline value and contradictory window states are refused by name.
+    assert!(parse(&argv(&["--maximized=yes"])).unwrap_err().contains("takes no value"));
+    let both = argv(&["--minimized", "--maximized"]);
+    let err = parse(&both).unwrap_err();
+    assert!(err.contains("--minimized") && err.contains("--maximized"), "{err}");
+    assert_eq!(crate::run(&both), 2);
+    assert_eq!(start_mode(&both), StartMode::default());
     // A refused command line gives the normal start.
     assert_eq!(start_mode(&argv(&["--minimized", "--bogus"])), StartMode::default());
 }
