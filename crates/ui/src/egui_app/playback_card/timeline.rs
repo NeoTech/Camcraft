@@ -252,3 +252,24 @@ pub(crate) fn draw(ui: &mut Ui, rows: Rows<'_>, sim: &mut Sim, sc: &Script, star
     );
     ui.painter().circle_filled(pos2(x, rows.bar.top() - reach), reach * 0.8, pal.text);
 }
+
+/// Source-block starts, never interpolated contact locations. Skip past
+/// covered screen columns on dense tapes to keep the draw cost bounded.
+pub(super) fn flags(ui: &Ui, flags: &crate::nc::flags::Flags, bar: Rect, total: f64, pal: &Tokens) {
+    use crate::nc::flags::Risk;
+    if !bar.is_positive() || !bar.is_finite() || !total.is_finite() || total <= 0. {
+        return;
+    }
+    let px = |t| x_of(t, total, bar.left(), bar.width());
+    for (risk, color) in [(Risk::Other, pal.tool_note), (Risk::Unjudged, pal.warn_ink), (Risk::Contact, pal.bad_ink)] {
+        let mut remaining = flags.times(risk);
+        while let Some(&time) = remaining.first() {
+            let x = px(time);
+            let y = bar.bottom();
+            let glyph = vec![pos2(x, y - 2.), pos2(x - 3., y + 3.), pos2(x + 3., y + 3.)];
+            ui.painter().add(egui::Shape::convex_polygon(glyph, color, Stroke::new(0.8, pal.tool_ground)));
+            let end = remaining.partition_point(|&t| px(t) < x + 1.);
+            remaining = &remaining[end.max(1)..];
+        }
+    }
+}

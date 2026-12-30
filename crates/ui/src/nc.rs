@@ -2,6 +2,7 @@
 //! Provenance: CamCraft's NC runner, native PlayWorker and PostView contracts.
 mod cursor;
 mod files;
+pub(crate) mod flags;
 pub(crate) mod job;
 mod scene;
 mod setup;
@@ -57,6 +58,7 @@ pub(crate) struct Playback {
     pub ranges: Vec<std::ops::Range<usize>>,
     pub script: Arc<Script>,
     pub report: nc_sim::NcSimReport,
+    pub flags: flags::Flags,
     pub judged: bool,
     pub show_models: bool,
     pub turning: bool,
@@ -162,6 +164,7 @@ fn publish(state: &mut State, setup: Setup, result: Result<playback::Playback, S
     let noun = if moves == 1 { "move" } else { "moves" };
     *state.status = format!("{control} · {moves} {noun} · Issues · {}", rows.len());
     state.nc.play = Some(Playback {
+        flags: flags::Flags::new(&data.report.findings, &data.lines, &script),
         stamp: setup.stamp,
         script,
         view,
@@ -347,7 +350,9 @@ pub(crate) fn jump_while_held(state: &mut State, line: usize) {
 fn jump_with_hold(state: &mut State, line: usize, held: bool) {
     let (Some(play), Some(sim)) = (&mut state.nc.play, &mut state.sim) else { return };
     let Some(row) = line.checked_sub(1).filter(|i| *i < play.view.line_pos.len()) else { return };
-    let at = if let Some(i) = play.lines.iter().position(|l| *l == Some(line)) {
+    let at = if let Some(t) = play.flags.timed_start(line) {
+        Some(t)
+    } else if let Some(i) = play.lines.iter().position(|l| *l == Some(line)) {
         Some(i.checked_sub(1).and_then(|n| play.script.cum.get(n)).copied().unwrap_or(0.0))
     } else {
         play.pauses.iter().find(|d| d.line == line).map(|d| d.start)

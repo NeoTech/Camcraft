@@ -142,6 +142,7 @@ fn exercise_bore(fitted: bool) {
     h.get_by_role_and_label(Role::CheckBox, "Full travel").click();
     h.run_steps(3);
     assert!(h.state().state.inspect.map.full);
+    check_map_layers(&mut h);
     check_one_move(&mut h);
     check_switches(&mut h.state_mut().state);
     h.get_by_role_and_label(Role::Button, "Close map").click();
@@ -207,6 +208,57 @@ fn exercise_bore(fitted: bool) {
         let at = |r, z| v.stock.distance(Point3::new(r, 0.0, z));
         assert_eq!(at(5.0, 15.0) > 0.0, air, "gap at {fraction}");
         assert!(at(5.0, 4.0) < 0.0 && at(8.0, 15.0) < 0.0, "floor and bore wall");
+    }
+}
+
+// Gate map: covers ui::egui_app::motion_panel and ui::play_inspect::map.
+fn check_map_layers(h: &mut H) {
+    use egui::accesskit::Toggled;
+    assert!(h.query_by_label("Holder and fixture clearance unverified").is_some());
+    assert!(h.query_by_role_and_label(Role::Button, "Next flag").is_some());
+    assert!(h.query_by_role_and_label(Role::Button, "Previous flag").is_some());
+    let playback = h.state().state.nc.play.as_ref().unwrap();
+    let enter = playback.flags.timed.iter().find(|mark| mark.line == 9).expect("rapid flagged");
+    assert_eq!(enter.risk, crate::nc::flags::Risk::Contact);
+    let at = enter.time;
+    let before = h.state().state.sim;
+    let total = playback.script.total;
+    {
+        let st = &mut h.state_mut().state;
+        // Exercise the clock independently of worker scheduling.
+        let worker = st.field_play.take();
+        let sim = st.sim.as_mut().unwrap();
+        sim.t = at.next_down();
+        sim.playing = true;
+        st.nc.play.as_mut().unwrap().flags.pause = true;
+        crate::play_precalc::advance_playhead(st, 1., total);
+        assert_eq!(st.sim.unwrap().t, at);
+        assert!(!st.sim.unwrap().playing);
+        let p = st.nc.play.as_mut().unwrap();
+        assert_eq!(p.line(at), Some(9));
+        p.flags.pause = false;
+        p.pin = None;
+        st.sim = before;
+        st.field_play = worker;
+    }
+    for enabled in [true, false] {
+        h.get_by_role_and_label(Role::CheckBox, "Pause at flags").click();
+        h.run_steps(3);
+        assert_eq!(h.state().state.nc.play.as_ref().unwrap().flags.pause, enabled);
+    }
+    let before = &h.state().state;
+    let snapshot = (before.sim, before.history.revision(), before.doc_version, before.inspect.paths);
+    let visible = before.nc.play.as_ref().unwrap().scene.visible;
+    for label in ["Feeds", "Rapids", "Points"] {
+        for wanted in [Toggled::False, Toggled::True] {
+            h.get_by_role_and_label(Role::CheckBox, label).click();
+            h.run_steps(3);
+            let node = h.get_by_role_and_label(Role::CheckBox, label);
+            assert_eq!(node.accesskit_node().toggled(), Some(wanted), "{label}");
+            let st = &h.state().state;
+            assert_eq!((st.sim, st.history.revision(), st.doc_version, st.inspect.paths), snapshot);
+            assert_eq!(st.nc.play.as_ref().unwrap().scene.visible, visible);
+        }
     }
 }
 

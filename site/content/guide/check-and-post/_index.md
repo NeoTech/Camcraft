@@ -64,10 +64,16 @@ Choose **XZ** for an axial view or **XY** to look down the spindle.
 If a turning operation approaches along Y, choose **YZ**. The letters
 refer to program axes before any view rotation. **Auto** picks a plane
 for the operation. **Full travel** fits approaches and retracts.
-Dashed lines show rapid travel. Clear **Rapids** to hide them.
-Select a dot under **Move starts** to pause at that move. Where starts
-overlap, the map favours the time closest to the playhead. Use the
-comma and period keys to go to the previous and next moves.
+Click or drag along a line to seek and pause. **Points** adds snap
+targets at move starts and ends. Where starts overlap, the map
+favours the time closest to the playhead. Use the comma and period
+keys to step between moves.
+
+Use **Feeds** and **Rapids** to filter motions. Dashed lines show
+rapid travel. **Connections** controls transfers between operations
+where the clock includes them. **To tip** keeps the path travelled
+so far, **From tip** shows the path ahead, and **Active** isolates the
+current motion. **All** returns to the operation view.
 On long paths the map can show a window around the active move.
 Curves are drawn in short segments. A crossing in the plot does
 not tell you whether two objects touch.
@@ -87,6 +93,24 @@ grid spacing. An off-centre feature can miss this plane, and a thin
 feature can fall between grid samples. The design outline, when
 available, is a reference. The slice cannot establish chuck or
 holder clearance. All these displays leave the cut and checks alone.
+
+### Inspect a flagged lathe block
+
+In an imported lathe program, choose **Next flag** or **Previous flag**
+to pause on a flagged block. Enable **Pause at flags** to catch short
+moves during playback, including reverse and repeat. Press Play to
+continue. The triangles on the time bar locate the first timed
+motion in each flagged block. **Issues** includes the full messages,
+untimed findings and program-wide limits.
+
+The map highlights a contact or an unchecked move only when the line
+contains one motion. A cycle may have several. A flag gives a source
+block, not a precise contact point. A rapid in stock indicates that
+the simulated cutter entered remaining material. An unjudged rapid
+has no clearance verdict. Lathe stock checks do not establish
+clearance for the shank, holder or workholding, even when those
+bodies appear in the view. A machine limit can also be flagged
+without contact.
 
 ### Post a program
 

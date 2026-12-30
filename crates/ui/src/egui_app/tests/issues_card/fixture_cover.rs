@@ -157,7 +157,7 @@ fn every_body_checked_still_reads_passed() {
     assert_eq!(row.verdict, Verdict::Passed);
     assert_eq!(row.verdict.word(), "passed");
     let t = crate::sim_readout::Tail { wcs: None, deepest: None, fixture: Some((row.verdict, state.checks_cache.cover.cover())), unit: camcraft_app::units::Unit::Millimeters };
-    assert_eq!(crate::sim_readout::tail_text(&t), "Fixture passed (2 bodies checked)");
+    assert_eq!(crate::sim_readout::tail_text(&t), "Fixture model, no hit found (2 bodies checked)");
 }
 
 #[test]

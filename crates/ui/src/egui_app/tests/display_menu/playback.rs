@@ -117,6 +117,39 @@ fn a_turning_move_can_stay_isolated_while_the_map_shows_its_operation() {
 }
 
 #[test]
+fn map_layers_control_only_the_map_on_a_generated_transfer() {
+    use camcraft_app::{
+        cl::{Move, MoveKind, Toolpath},
+        geometry::Point3,
+        sim::{Traverse, script},
+    };
+    use egui::accesskit::{Role, Toggled};
+    let mut h = live_menu();
+    let p = Point3::new;
+    let mut a = Toolpath::default();
+    let mut b = Toolpath::default();
+    a.moves.push(Move::new(MoveKind::Feed, p(0., 5., 3.), p(0., 5., 0.), Some(60.)));
+    b.moves.push(Move::new(MoveKind::Feed, p(4., 0., 3.), p(-4., 0., 3.), Some(90.)));
+    let sc = script([("Face", &a), ("Pocket", &b)], &Traverse::default());
+    let at = sc.cum[sc.connectors[0]];
+    let st = &mut h.state_mut().state;
+    st.sim_script_cache = Some((st.doc_version, std::sync::Arc::new(sc)));
+    st.sim.as_mut().unwrap().t = at;
+    let snapshot = (st.sim, st.history.revision(), st.doc_version, st.inspect.paths);
+    pick(&mut h, choices::MAP);
+    for label in ["Feeds", "Rapids", "Connections", "Points"] {
+        for wanted in [Toggled::False, Toggled::True] {
+            h.get_by_role_and_label(Role::CheckBox, label).click();
+            h.run_steps(3);
+            let node = h.get_by_role_and_label(Role::CheckBox, label);
+            assert_eq!(node.accesskit_node().toggled(), Some(wanted), "{label}");
+            let st = &h.state().state;
+            assert_eq!((st.sim, st.history.revision(), st.doc_version, st.inspect.paths), snapshot);
+        }
+    }
+}
+
+#[test]
 fn a_move_map_opens_outside_the_display_menu_and_closes_without_an_edit() {
     let mut h = live_menu();
     let version = h.state().state.doc_version;

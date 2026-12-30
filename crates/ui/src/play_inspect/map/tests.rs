@@ -103,3 +103,97 @@ fn a_vertical_only_page_keeps_the_plane_of_the_full_contour() {
         assert_eq!(frame.auto, Plane::Xz);
     }
 }
+
+#[test]
+fn map_clock_resolves_each_transfer_leg_and_every_arc_chord() {
+    let sc = paths();
+    let link = sc.connectors[0];
+    let mut cache = Cache::default();
+    let trace = cache.get(&sc, link).unwrap();
+    let legs = sc.connector_legs(link).unwrap();
+    assert!(trace.has_connections);
+    let mut n = 0;
+    let mut elapsed = sc.cum[link - 1];
+    for side in trace.lines.iter().filter(|l| l.connection) {
+        let leg = &legs[n];
+        assert_eq!(side.index, link);
+        assert!((side.t0 - elapsed).abs() < 1e-12);
+        elapsed += leg.secs;
+        assert!((side.t1 - elapsed).abs() < 1e-12);
+        let mid = sc.at(side.t0.midpoint(side.t1)).pos;
+        assert!((mid.z - leg.from.z.midpoint(leg.to.z)).abs() < 1e-9);
+        assert!((mid.y - leg.from.y.midpoint(leg.to.y)).abs() < 1e-9);
+        assert_eq!(side.last, n + 1 == legs.len());
+        n += 1;
+    }
+    assert_eq!(n, legs.len());
+    let last = sc.segs.len() - 1;
+    let trace = cache.get(&sc, last).unwrap();
+    let arc: Vec<_> = trace.lines.iter().filter(|s| s.index == last).collect();
+    assert_eq!(arc.len(), ARC_STEPS);
+    assert!(arc[0].start.is_some() && arc.last().unwrap().last);
+    for (i, side) in arc.iter().enumerate() {
+        assert_eq!(side.last, i + 1 == ARC_STEPS);
+        let u = (i as f64 + 0.5) / ARC_STEPS as f64;
+        let p = sc.at(side.t0.midpoint(side.t1)).pos;
+        assert!((p.x - 5. * (std::f64::consts::PI * u).cos()).abs() < 1e-9);
+        assert!((p.z - (3. - 2. * u)).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn only_translational_time_belongs_to_the_map() {
+    let mut sc = (*paths()).clone();
+    sc.segs.truncate(2);
+    sc.cum.truncate(2);
+    sc.connectors.clear();
+    sc.connector_paths.clear();
+    let s = &mut sc.segs[1];
+    let arrival = sc.cum[0] + s.pl;
+    s.dwell = 5.;
+    s.rl = s.pl + 3.;
+    s.secs = s.rl;
+    sc.total = sc.cum[0] + s.secs + s.dwell;
+    sc.cum[1] = sc.total;
+    let mut lines = Vec::new();
+    append_move(&sc, 1, &mut lines).unwrap();
+    assert_eq!(lines.len(), 1);
+    let l = lines[0];
+    assert_eq!(l.t1, arrival);
+    let t = l.t0.midpoint(l.t1);
+    assert!((sc.at(t).pos.z - 2.).abs() < 1e-9);
+    for clock in [arrival, arrival + 2., arrival + 6.] {
+        assert!(l.shown(Layers { scope: Scope::Ahead, ..Layers::default() }, None, clock, sc.at(clock).pos).is_none());
+    }
+    sc.segs[1].pl = 0.;
+    lines.clear();
+    append_move(&sc, 1, &mut lines).unwrap();
+    assert!(lines.is_empty());
+    sc.segs[1].pl = f64::NAN;
+    assert_eq!(append_move(&sc, 1, &mut lines), None);
+}
+
+#[test]
+fn only_the_visible_piece_of_a_move_is_pickable() {
+    let sc = paths();
+    let mut cache = Cache::default();
+    let trace = cache.get(&sc, 0).unwrap();
+    let feed = trace.lines.iter().find(|l| !l.rapid).unwrap();
+    let now = feed.t0.midpoint(feed.t1);
+    let tip = sc.at(now).pos;
+    let mask = |scope| Layers { scope, ..Layers::default() };
+    let old = feed.shown(mask(Scope::Past), Some(feed.index), now, tip).unwrap();
+    let next = feed.shown(mask(Scope::Ahead), Some(feed.index), now, tip).unwrap();
+    assert_eq!((old.to, old.t1), (tip, now));
+    assert_eq!((next.from, next.t0), (tip, now));
+    assert!(old.start.is_some() && !old.last && next.start.is_none() && next.last);
+    assert!(feed.shown(mask(Scope::Active), None, now, tip).is_none());
+    assert!(feed.shown(mask(Scope::Active), Some(feed.index), now, tip).is_some());
+    let rapid = trace.lines.iter().find(|l| l.rapid).unwrap();
+    let links = Layers { feeds: false, rapids: false, ..Layers::default() };
+    assert!(feed.shown(links, None, now, tip).is_none());
+    assert!(rapid.shown(links, None, now, tip).is_none());
+    let transfer = cache.get(&sc, sc.connectors[0]).unwrap().lines.iter().find(|l| l.connection).unwrap();
+    assert!(transfer.shown(links, None, now, tip).is_some());
+    assert!(transfer.shown(Layers { connections: false, ..Layers::default() }, None, now, tip).is_none());
+}

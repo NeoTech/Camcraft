@@ -244,6 +244,9 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     } else if total > 0.0 {
         timeline::draw(ui, Rows { bar, names, show_names: parts.names, tools: &op_tools }, sim, sc, &starts, held, &pal);
         readout = if let Some(play) = &state.nc.play {
+            if play.turning {
+                timeline::flags(ui, &play.flags, bar, total, &pal);
+            }
             play.readout(sim.t)
         } else {
             crate::sim_readout::line(&mut state.sim_readout_cache, &state.world, sc, sim.t, unit, fixture)

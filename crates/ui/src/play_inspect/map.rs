@@ -74,9 +74,69 @@ pub(crate) struct Options {
     pub(crate) open: bool,
     pub(crate) plane: Option<Plane>,
     pub(crate) full: bool,
-    pub(crate) hide_rapids: bool,
-    pub(crate) hide_points: bool,
+    pub(crate) layers: Layers,
     pub(crate) cache: Cache,
+}
+
+/// Layers in the small map only. A feed describes the commanded motion,
+/// not proof of contact. Transfers have their own switch and clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Layers {
+    pub(crate) feeds: bool,
+    pub(crate) rapids: bool,
+    pub(crate) connections: bool,
+    pub(crate) points: bool,
+    pub(crate) scope: Scope,
+}
+
+impl Default for Layers {
+    fn default() -> Self {
+        Self { feeds: true, rapids: true, connections: true, points: true, scope: Scope::All }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Scope {
+    #[default]
+    All,
+    Past,
+    Ahead,
+    Active,
+}
+
+impl Line {
+    /// Map the chord to the interval where the tool is translating.
+    /// Split at the clock's actual tip so curved cuts also meet the cursor.
+    /// A clipped endpoint is never a new programmed point.
+    pub(crate) fn shown(mut self, layers: Layers, hot: Option<usize>, now: f64, tip: Point3) -> Option<Self> {
+        let show = if self.connection {
+            layers.connections
+        } else if self.rapid {
+            layers.rapids
+        } else {
+            layers.feeds
+        };
+        if !show || self.t1 <= self.t0 {
+            return None;
+        }
+        match layers.scope {
+            Scope::Active if Some(self.index) != hot => return None,
+            Scope::Past if self.t0 >= now => return None,
+            Scope::Ahead if self.t1 <= now => return None,
+            Scope::Past if self.t1 > now => {
+                self.t1 = now;
+                self.to = tip;
+                self.last = false;
+            }
+            Scope::Ahead if self.t0 < now => {
+                self.t0 = now;
+                self.from = tip;
+                self.start = None;
+            }
+            _ => {}
+        }
+        Some(self)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -85,8 +145,11 @@ pub(crate) struct Line {
     pub(crate) to: Point3,
     pub(crate) index: usize,
     pub(crate) rapid: bool,
-    // Only the original start of a timed motion is a navigation target.
-    // In particular neither a chord nor a connector bend is a new move.
+    pub(crate) connection: bool,
+    pub(crate) t0: f64,
+    pub(crate) t1: f64,
+    pub(crate) last: bool,
+    // Only actual move endpoints get point glyphs. No chord or leg is a move.
     pub(crate) start: Option<f64>,
 }
 
@@ -94,6 +157,9 @@ pub(crate) struct Trace {
     source: Weak<Script>,
     start: usize,
     end: usize,
+    feed: Option<Limits>,
+    all: Option<Limits>,
+    pub(crate) has_connections: bool,
     pub(crate) op: usize,
     pub(crate) partial: bool,
     pub(crate) lines: Vec<Line>,
@@ -118,6 +184,7 @@ impl Cache {
     pub(crate) fn get(&mut self, sc: &Arc<Script>, i: usize) -> Option<&Trace> {
         let matches = self.0.as_ref().is_some_and(|t| t.source.ptr_eq(&Arc::downgrade(sc)) && (t.start..t.end).contains(&i));
         if !matches {
+            let _span = crate::frame_cost::span("view/motion_map.build");
             self.0 = Trace::build(sc, i);
         }
         self.0.as_ref()
@@ -149,34 +216,74 @@ pub(super) fn append_move(sc: &Script, k: usize, lines: &mut Vec<Line>) -> Optio
     if until == at {
         return Some(false);
     }
+    if !seg.pl.is_finite() || seg.pl < 0. {
+        return None;
+    }
+    let connection = sc.connectors.binary_search(&k).is_ok();
     let mut from = seg.from;
+    let mut t0 = at;
     let mut first = Some(at);
-    let mut push = |to: Point3| {
-        if !valid(to) {
+    let mut push = |to: Point3, offset: f64, last: bool| {
+        let t1 = at + offset;
+        if !valid(to) || !t1.is_finite() || t1 < t0 {
             return None;
         }
-        let rapid = seg.feed.is_none();
-        lines.push(Line { index: k, rapid, from, to, start: first.take() });
+        let t1 = t1.min(until);
+        if t1 > t0 {
+            lines.push(Line { index: k, rapid: seg.feed.is_none(), connection, from, to, start: first.take(), last, t0, t1 });
+        }
         from = to;
+        t0 = t1;
         Some(())
     };
     if let Some(legs) = sc.connector_legs(k).filter(|l| !l.is_empty()) {
-        for leg in legs {
-            push(leg.to)?;
+        let mut offset = 0.;
+        for (j, leg) in legs.iter().enumerate() {
+            if !leg.secs.is_finite() || leg.secs < 0. {
+                return None;
+            }
+            offset += leg.secs;
+            push(leg.to, offset, j + 1 == legs.len())?;
         }
     } else {
         if seg.arc.is_some() {
-            if !seg.pl.is_finite() || seg.pl < 0. {
-                return None;
-            }
             for j in 1..ARC_STEPS {
-                let t = at + seg.pl * j as f64 / ARC_STEPS as f64;
-                push(sc.at(t.min(until)).pos)?;
+                let offset = seg.pl * (j as f64 / ARC_STEPS as f64);
+                push(sc.at((at + offset).min(until)).pos, offset, false)?;
             }
         }
-        push(seg.to)?;
+        push(seg.to, seg.pl, true)?;
     }
     Some(seg.arc.is_some())
+}
+
+/// Cached program-space extents. Switching projection, seeking and
+/// changing the time filter leave the framing stable.
+#[derive(Clone, Copy)]
+struct Limits {
+    min: Point3,
+    max: Point3,
+}
+
+impl Limits {
+    fn of(lines: &[Line], feeds_only: bool) -> Option<Self> {
+        let mut points = lines.iter().filter(|line| !feeds_only || !line.rapid).flat_map(|line| [line.from, line.to]);
+        let start = points.next()?;
+        let mut min = start;
+        let mut max = start;
+        for p in points {
+            min = Point3::new(min.x.min(p.x), min.y.min(p.y), min.z.min(p.z));
+            max = Point3::new(max.x.max(p.x), max.y.max(p.y), max.z.max(p.z));
+        }
+        Some(Self { min, max })
+    }
+}
+
+impl Trace {
+    pub(crate) fn extent(&self, plane: Plane, full: bool) -> Option<[[f64; 2]; 2]> {
+        let limits = if full { self.all } else { self.feed.or(self.all) }?;
+        Some([plane.project(limits.min), plane.project(limits.max)])
+    }
 }
 
 impl Trace {
@@ -211,7 +318,10 @@ impl Trace {
             curved |= append_move(sc, k, &mut lines)?;
         }
         let auto = Plane::choose(sc, op, &lines, partial);
-        Some(Self { source: Arc::downgrade(sc), start, end, op, partial, lines, curved, auto })
+        let feed = Limits::of(&lines, true);
+        let all = Limits::of(&lines, false);
+        let has_connections = lines.iter().any(|s| s.connection);
+        Some(Self { source: Arc::downgrade(sc), start, end, op, partial, lines, curved, auto, feed, all, has_connections })
     }
 }
 

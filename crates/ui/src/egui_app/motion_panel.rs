@@ -1,4 +1,4 @@
-//! Select a move start on a projection of the actual playback tape.
+//! Inspect and scrub a projection of the actual playback tape.
 //! Provenance: our simulation cursor, theme and embedded operation viewer.
 //! The projection does not move the stock or draw a contact envelope.
 
@@ -6,7 +6,7 @@ use crate::egui_app::{
     layout::{Look, Seg, kit_checkbox, kit_segments},
     shell, theme,
 };
-use crate::play_inspect::map::{self, Plane, Trace};
+use crate::play_inspect::map::{self, Layers, Plane, Scope, Trace};
 use crate::state::State;
 use camcraft_app::geometry::Point3;
 use egui::{Align2, FontId, Pos2, Rect, Stroke, Ui, vec2};
@@ -18,11 +18,11 @@ struct Pick {
     distance: f32,
 }
 
-struct Display {
+struct Display<'a> {
     hot: Option<usize>,
     time: f64,
-    points: bool,
-    rapids: bool,
+    layers: Layers,
+    flags: Option<&'a crate::nc::flags::Flags>,
 }
 
 fn destination(hit: Option<Pick>, clicked: bool, held: bool, total: f64) -> Option<f64> {
@@ -48,12 +48,14 @@ pub(super) fn draw(ui: &Ui, st: &mut State, pane: Rect) {
     let Some(sim) = st.sim else { return };
     let sc = shell::cached_script(st);
     let nc = st.nc.play.is_some();
+    let pinned = st.nc.play.as_ref().is_some_and(|p| p.pinned_off_move(sim.t));
+    let flags = st.nc.play.as_ref().filter(|p| p.turning).map(|p| &p.flags);
     let held = crate::play_precalc::holds_playhead(st);
     let mut close = false;
     let mut target = None;
     let v = &mut st.inspect.map;
     let width = (pane.width() * 0.50).min(pane.width() - 32.).clamp(220., 440.);
-    let height = (pane.height() * 0.45).min(pane.height() - 190.).clamp(94., 350.);
+    let height = (pane.height() * 0.45).min(pane.height() - 221.).clamp(94., 350.);
     egui::Area::new(egui::Id::unique("playback-motion-map"))
         .order(egui::Order::Foreground)
         .default_pos(pane.min + vec2(12., 12.))
@@ -91,42 +93,57 @@ pub(super) fn draw(ui: &Ui, st: &mut State, pane: Rect) {
                     kit_checkbox(ui, &mut v.full, "Full travel")
                         .on_hover_text("Fit all travel for this operation, including approaches.");
                 });
+                let layers = &mut v.layers;
                 let plane = v.plane.unwrap_or(if nc { Plane::Xz } else { trace.auto });
-                let mut points = !v.hide_points;
-                let mut rapids = !v.hide_rapids;
                 ui.horizontal_wrapped(|ui| {
-                    kit_checkbox(ui, &mut points, "Move starts").on_hover_text(
-                        "Select a start to pause on that move. Overlapping points prefer the nearest move in time.",
-                    );
-                    kit_checkbox(ui, &mut rapids, "Rapids").on_hover_text("Show rapid travel as dashed lines.");
+                    kit_checkbox(ui, &mut layers.feeds, "Feeds")
+                        .on_hover_text("Programmed feed moves, including plunges. A feed can pass through air.");
+                    kit_checkbox(ui, &mut layers.rapids, "Rapids")
+                        .on_hover_text("Dashed rapid moves within the operation.");
+                    if trace.has_connections {
+                        kit_checkbox(ui, &mut layers.connections, "Connections")
+                            .on_hover_text("Transfers between operations. Each bend follows the playback clock.");
+                    }
+                    kit_checkbox(ui, &mut layers.points, "Points")
+                        .on_hover_text("Snap to move starts and ends. Start points take priority at shared ends.");
+                });
+                ui.horizontal_wrapped(|ui| {
+                    let ranges = [
+                        Seg::new(Scope::All, "All"),
+                        Seg::new(Scope::Past, "To tip"),
+                        Seg::new(Scope::Ahead, "From tip"),
+                        Seg::new(Scope::Active, "Active"),
+                    ];
+                    kit_segments(ui, "Map range", &mut layers.scope, &ranges, Look::Inline);
                     let scope = if trace.partial { "Window" } else { "Op" };
                     ui.weak(format!("{scope} {} · move {}", trace.op + 1, i + 1));
                 });
-                v.hide_points = !points;
-                v.hide_rapids = !rapids;
                 let frame = sc.at(sim.t);
                 let tip = frame.pos;
                 let dwell = matches!(frame.readout, camcraft_app::sim::Readout::Dwell(_));
-                let hot = (!dwell).then_some(i);
-                let Some(view) = View::fit(trace, plane, v.full) else {
+                let hot = (!dwell && !pinned).then_some(i);
+                let Some(view) = View::fit(trace, plane, v.full || !layers.feeds) else {
                     ui.weak("No finite moves in this window");
                     return;
                 };
-                let (hit, clicked) = view.paint(ui, height, trace, tip, Display { hot, time: sim.t, points, rapids });
+                let (hit, clicked) = view.paint(ui, height, trace, tip, Display { hot, time: sim.t, layers: *layers, flags });
                 let unit = |x: f64| if x.abs() < 0.0005 { 0.0 } else { x };
                 let (a, b) = view.axes();
                 let [h, r] = plane.project(tip);
                 ui.monospace(format!("{a} {:.3}   {b} {:.3} mm", unit(h), unit(r)));
                 if held {
                     ui.weak("Calculating stock. Seeking is paused.");
+                } else if let Some(p) = hit {
+                    let [hx, hr] = plane.project(sc.at(p.time).pos);
+                    ui.weak(format!("Move {} · {:.3} s · {a} {:.3}  {b} {:.3}", p.move_index + 1, p.time, unit(hx), unit(hr)));
                 } else if dwell {
                     ui.weak("Dwell · tool stationary");
-                } else if let Some(p) = hit {
-                    ui.label(format!("Move {} · {:.3} s", p.move_index + 1, p.time));
+                } else if !layers.feeds && !layers.rapids && (!trace.has_connections || !layers.connections) {
+                    ui.weak("Select a motion type to show its path.");
                 } else {
-                    let cut = if trace.curved { "Feed · sampled curves" } else { "Feed" };
-                    ui.weak(format!("{cut}   /   Dashed rapid   /   Active move")).on_hover_text(
-                        "Projected tool positions. A 2D crossing does not imply contact. Full travel shows clipped rapid moves.",
+                    let note = if trace.curved { "Curves sampled" } else { "Dashed rapid" };
+                    ui.weak(format!("Click or drag a path to seek · {note}")).on_hover_text(
+                        "Map filters leave the 3D view and checks unchanged. A crossing in projection does not show contact. Overlaps prefer the closer time. Full travel includes approaches.",
                     );
                 }
                 if trace.partial {
@@ -159,34 +176,16 @@ impl View {
     }
 
     fn fit(trace: &Trace, plane: Plane, full: bool) -> Option<Self> {
-        let mut lo = [f64::INFINITY; 2];
-        let mut hi = [f64::NEG_INFINITY; 2];
-        let mut any = false;
-        for e in &trace.lines {
-            if !full && e.rapid {
-                continue;
-            }
-            any = true;
-            for v in [e.from, e.to] {
-                let q = plane.project(v);
-                for j in 0..2 {
-                    lo[j] = lo[j].min(q[j]);
-                    hi[j] = hi[j].max(q[j]);
-                }
-            }
-        }
-        if !any {
-            return if full { None } else { Self::fit(trace, plane, true) };
-        }
+        let [lo, hi] = trace.extent(plane, full)?;
         let center = [lo[0].midpoint(hi[0]), lo[1].midpoint(hi[1])];
         let span = [(hi[0] - lo[0]).max(1.), (hi[1] - lo[1]).max(1.)];
         span.iter().all(|f| f.is_finite()).then_some(Self { plane, center, span })
     }
 
     fn paint(&self, ui: &mut Ui, height: f32, trace: &Trace, tip: Point3, display: Display) -> (Option<Pick>, bool) {
-        let Display { hot: active, time: _, points, rapids } = display;
+        let Display { hot: active, time: now, layers, flags } = display;
         let pal = theme::current();
-        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::click());
+        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::click_and_drag());
         let pen = ui.painter_at(rect);
         pen.rect_filled(rect, 4., pal.tool_ground);
         let plot = rect.shrink2(vec2(16., 21.));
@@ -206,17 +205,21 @@ impl View {
         pen.text(rect.right_bottom() - vec2(6., 2.), Align2::RIGHT_BOTTOM, format!("{a} {high:.2}"), font.clone(), pal.tool_note);
         pen.text(rect.left_top() + vec2(6., 2.), Align2::LEFT_TOP, format!("+{b} ↑"), font.clone(), pal.tool_note);
         let area = pen.with_clip_rect(plot);
-        let cursor = response.hover_pos().filter(|p| plot.contains(*p));
-        let mut nearest = None;
+        let dragging = response.dragged_by(egui::PointerButton::Primary);
+        let cursor = if dragging { response.interact_pointer_pos() } else { response.hover_pos() }.filter(|p| plot.contains(*p));
+        let mut candidates = Candidates::default();
         for hot in [false, true] {
             for e in &trace.lines {
-                if (Some(e.index) == active) != hot || (e.rapid && !rapids) {
+                if (Some(e.index) == active) != hot {
                     continue;
                 }
+                let Some(e) = e.shown(layers, active, now, tip) else { continue };
                 let start = screen(e.from);
                 let end = screen(e.to);
                 let ink = if hot {
                     pal.mount_tip
+                } else if e.connection {
+                    pal.tool_note
                 } else if e.rapid {
                     pal.tool_shank
                 } else {
@@ -224,6 +227,10 @@ impl View {
                 };
                 let width = if hot { 3. } else { 1.5 };
                 if let Some([a, b]) = clip(plot, start, end) {
+                    if let Some(risk) = flags.and_then(|f| f.risk(e.index)) {
+                        let tint = if risk == crate::nc::flags::Risk::Contact { pal.bad_ink } else { pal.warn_ink };
+                        area.line_segment([a, b], Stroke::new(width + 4., tint.gamma_multiply(0.55)));
+                    }
                     let stroke = Stroke::new(width, ink);
                     if e.rapid {
                         area.extend(egui::Shape::dashed_line(&[a, b], stroke, 5., 3.));
@@ -231,17 +238,16 @@ impl View {
                         area.line_segment([a, b], stroke);
                     }
                 }
-                if points
-                    && let Some(time) = e.start
-                    && plot.contains(start)
-                {
-                    area.circle_filled(start, 2.5, ink);
-                    if let Some(mouse) = cursor {
-                        let pick = Pick { move_index: e.index, time, distance: mouse.distance(start) };
-                        if pick.distance <= 7. && nearer(nearest, pick, display.time) {
-                            nearest = Some(pick);
-                        }
+                if layers.points {
+                    if e.last && plot.contains(end) {
+                        area.circle_stroke(end, 2.5, Stroke::new(1., ink));
                     }
+                    if e.start.is_some() && plot.contains(start) {
+                        area.circle_filled(start, 2.5, ink);
+                    }
+                }
+                if let Some(mouse) = cursor {
+                    candidates.add(&e, start, end, mouse, plot, &display);
                 }
             }
         }
@@ -252,12 +258,65 @@ impl View {
         } else {
             pen.text(rect.right_top() - vec2(6., -2.), Align2::RIGHT_TOP, "Point outside view", font, pal.tool_note);
         }
-        let clicked = response.clicked();
+        let nearest = candidates.best();
+        let clicked = response.clicked() || dragging;
         if let (Some(p), Some(_)) = (cursor, nearest) {
             area.circle_stroke(p, 7., Stroke::new(1.5, pal.tool_note));
             response.on_hover_cursor(egui::CursorIcon::PointingHand);
         }
         (nearest, clicked)
+    }
+}
+
+/// Snap actual move endpoints separately from their drawing chords.
+/// Project onto the original stroke, even if a long rapid is clipped.
+/// This keeps the time origin at the commanded point outside the plot.
+#[derive(Default)]
+struct Candidates {
+    start: Option<Pick>,
+    end: Option<Pick>,
+    stroke: Option<Pick>,
+}
+
+impl Candidates {
+    fn add(&mut self, e: &map::Line, p: Pos2, q: Pos2, mouse: Pos2, plot: Rect, display: &Display) {
+        let offer = |slot: &mut Option<Pick>, target: Pos2, time: f64| {
+            let pick = Pick { move_index: e.index, time, distance: mouse.distance(target) };
+            if pick.distance <= 6. && plot.contains(target) && nearer(*slot, pick, display.time) {
+                *slot = Some(pick);
+            }
+        };
+        if display.layers.points {
+            if let Some(t) = e.start {
+                offer(&mut self.start, p, t);
+            }
+            if e.last {
+                // The following move can own the exact boundary.
+                offer(&mut self.end, q, e.t1.next_down().max(e.t0));
+            }
+        }
+        let d = q - p;
+        let length = d.length_sq();
+        if !length.is_finite() || length <= 0. {
+            return;
+        }
+        // Center the projection before taking a dot product. The screen
+        // rounds the two endpoints independently to f32. A click on the
+        // displayed midpoint must still select the exact half-time.
+        let middle = egui::pos2(p.x.midpoint(q.x), p.y.midpoint(q.y));
+        let f = if mouse == p { 0. } else if mouse == q { 1. } else { 0.5 + (mouse - middle).dot(d) / length };
+        if !(0.0..=1.0).contains(&f) || (f == 0. && e.start.is_some()) || (f == 1. && e.last) {
+            return;
+        }
+        let at = e.t0 + (e.t1 - e.t0) * f64::from(f);
+        offer(&mut self.stroke, p + d * f, at.min(e.t1.next_down()).max(e.t0));
+    }
+
+    fn best(self) -> Option<Pick> {
+        match (self.start, self.end) {
+            (Some(a), Some(b)) if b.distance < a.distance => Some(b),
+            _ => self.start.or(self.end).or(self.stroke),
+        }
     }
 }
 
@@ -291,84 +350,5 @@ fn clip(rect: Rect, a: Pos2, b: Pos2) -> Option<[Pos2; 2]> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use egui::pos2;
-
-    #[test]
-    fn picking_the_middle_dot_reports_its_real_start_and_a_hidden_dot_does_nothing() {
-        use camcraft_app::{
-            cl::{Move, MoveKind, Toolpath},
-            sim::{Traverse, script},
-        };
-        use std::sync::Arc;
-        let mut path = Toolpath::default();
-        for n in 0..2 {
-            let z = n as f64;
-            path.moves.push(Move::new(MoveKind::Feed, Point3::new(3., 0., z), Point3::new(3., 0., z + 1.), Some(60.)));
-        }
-        let sc = Arc::new(script([("Bore", &path)], &Traverse::default()));
-        let mut cache = map::Cache::default();
-        let trace = cache.get(&sc, 0).unwrap();
-        let view = View::fit(trace, Plane::Xz, true).unwrap();
-        let paint = move |ui: &mut Ui, result: &mut (bool, Pos2, Option<f64>)| {
-            let r = ui.available_rect_before_wrap();
-            result.1 = pos2(r.center().x, r.top() + 80.);
-            let (pick, clicked) = view.paint(
-                ui,
-                160.,
-                trace,
-                Point3::new(3., 0., 0.),
-                Display { hot: Some(0), time: 0., points: result.0, rapids: true },
-            );
-            if clicked {
-                result.2 = destination(pick, clicked, false, sc.total);
-            }
-        };
-        let mut h = egui_kittest::Harness::builder().with_size(vec2(320., 250.)).build_ui_state(paint, (true, Pos2::ZERO, None));
-        h.run_steps(3);
-        for points in [true, false] {
-            h.state_mut().0 = points;
-            h.state_mut().2 = None;
-            let pos = h.state().1;
-            h.hover_at(pos);
-            h.run_steps(2);
-            for pressed in [true, false] {
-                h.event(egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                });
-                h.run_steps(2);
-            }
-            assert_eq!(h.state().2, points.then_some(1.));
-        }
-    }
-
-    #[test]
-    fn a_move_pick_requires_a_live_cursor_and_a_finite_time_on_the_tape() {
-        let p = Pick { move_index: 1, time: 3., distance: 1. };
-        assert_eq!(destination(Some(p), true, false, 3.), Some(3.));
-        assert_eq!(destination(Some(p), true, true, 5.), None);
-        assert_eq!(destination(Some(p), false, false, 5.), None);
-        assert_eq!(destination(None, true, false, 5.), None);
-        for time in [-1., f64::NAN, f64::INFINITY, 3.0001] {
-            assert_eq!(destination(Some(Pick { time, ..p }), true, false, 3.), None);
-        }
-        let near = Pick { move_index: 9, time: 27., ..p };
-        assert!(nearer(Some(p), near, 26.));
-        assert!(!nearer(Some(near), p, 26.));
-        let after_dwell = Pick { move_index: 11, time: 300., ..p };
-        assert!(nearer(Some(after_dwell), p, 12.));
-        assert!(!nearer(Some(p), after_dwell, 12.));
-    }
-
-    #[test]
-    fn clip_before_tessellating_rapids_even_for_a_distant_home() {
-        let rect = Rect::from_min_max(pos2(0., 0.), pos2(30., 20.));
-        assert_eq!(clip(rect, pos2(-1000000., 10.), pos2(20., 10.)), Some([pos2(0., 10.), pos2(20., 10.)]));
-        assert_eq!(clip(rect, pos2(-5., 22.), pos2(40., 22.)), None);
-        assert_eq!(clip(rect, pos2(f32::NAN, 10.), pos2(10., 3.)), None);
-    }
-}
+#[path = "motion_panel/tests.rs"]
+mod tests;

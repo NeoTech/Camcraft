@@ -160,7 +160,13 @@ pub(crate) fn tail_text(t: &Tail) -> String {
         None => {}
     }
     if let Some((v, cover)) = t.fixture {
-        parts.push(format!("Fixture {} ({})", v.word(), cover.short()));
+        let label = match v {
+            Verdict::Passed if cover.checked == 0 => "Fixture unverified".to_owned(),
+            Verdict::Passed if cover.not_checked != 0 => "Fixture partly checked".to_owned(),
+            Verdict::Passed => "Fixture model, no hit found".to_owned(),
+            _ => format!("Fixture {}", v.word()),
+        };
+        parts.push(format!("{label} ({})", cover.short()));
     }
     parts.iter().fold(String::new(), |acc, p| if acc.is_empty() { p.clone() } else { format!("{acc} \u{b7} {p}") })
 }

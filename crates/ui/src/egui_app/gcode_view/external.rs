@@ -52,7 +52,7 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
                 if play.turning {
                     let name = if state.inspect.map.open { "Hide map" } else { "Path map" };
                     map = layout::kit_button(ui, true, true, name)
-                        .on_hover_text("Open a projection of this tool section. Select a point to pause at that move.")
+                        .on_hover_text("Open this tool section. Click or drag along a visible path to seek.")
                         .clicked();
                 }
             });
@@ -112,6 +112,9 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
                 ui.label(format!("Final stock · rest {:.3} mm · gouge {:.3} mm", dev.max_rest, dev.max_gouge))
                     .on_hover_text(format!("Maximum deviations on a {:.3} mm grid · tolerance {:.3} mm", dev.cell, dev.tol));
             }
+            if play.turning {
+                flagged_blocks(ui, play, sim.t, current, &jump);
+            }
             listing(ui, play, current, &jump);
         });
     play.view.open = open;
@@ -131,6 +134,51 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
     if issues {
         state.issues_view.ask("NC file");
     }
+}
+
+/// Keep stock contact, unknowns and machine limits distinct. The timeline
+/// stops at a source block, never a purported point of impact.
+fn flagged_blocks(ui: &mut Ui, play: &mut Playback, t: f64, current: Option<usize>, jump: &Cell<Option<usize>>) {
+    use crate::nc::flags::{Risk, label};
+    let palette = crate::egui_app::theme::current();
+    let flags = &mut play.flags;
+    if !flags.timed.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            for (reverse, word) in [(true, "Previous flag"), (false, "Next flag")] {
+                let mark = flags.next(t, reverse, true);
+                if let Some(m) = mark
+                    && layout::kit_button(ui, true, true, word)
+                        .on_hover_text(format!("L{} · {:.3} s · first timed move of the flagged block. Wraps at either end.", m.line, m.time))
+                        .clicked()
+                {
+                    jump.set(m.line.checked_sub(1));
+                }
+            }
+            layout::kit_checkbox(ui, &mut flags.pause, "Pause at flags")
+                .on_hover_text("Stop at the first timed move of each flagged block, including unchecked moves and limits. See Issues for untimed warnings.");
+        });
+    }
+    if let Some(line) = current
+        && let Some((indices, count)) = flags.on_line(line)
+        && let Some(finding) = indices.first().and_then(|&i| play.report.findings.get(i))
+    {
+        let ink = if Risk::of(finding.kind) == Risk::Contact { palette.bad_ink } else { palette.warn_ink };
+        let detail = if count > 1 { " · multiple moves" } else if count == 0 { " · no move" } else { "" };
+        let extra = if indices.len() > 1 { format!(" +{}", indices.len() - 1) } else { String::new() };
+        ui.colored_label(ink, format!("L{line} · {}{extra}{detail}", label(finding.kind)))
+            .on_hover_ui(|ui| {
+                for &id in indices.iter().take(5) {
+                    if let Some(f) = play.report.findings.get(id) {
+                        ui.label(&f.message);
+                    }
+                }
+                ui.weak("A flag identifies a source block. Open Issues for all findings.");
+            });
+    } else if !flags.timed.is_empty() {
+        ui.weak(format!("{} flagged blocks · marks show block starts", flags.timed.len()));
+    }
+    ui.colored_label(palette.warn_ink, "Holder and fixture clearance unverified")
+        .on_hover_text("Lathe stock checks use sampled cutting footprints. A visible body or jaw does not establish clearance.");
 }
 
 /// Only build syntax jobs for the visible slice of the original file.

@@ -126,11 +126,11 @@ fn the_tail_states_each_field_in_order_and_leaves_out_what_it_does_not_know() {
     let full = Tail { wcs: Some("G55".into()), deepest: Some(Deepest::Z(-15.0)), fixture: Some((Verdict::DidNotRun, cover(0, 2))), unit: Unit::Millimeters };
     assert_eq!(tail_text(&full), "WCS G55 \u{b7} Deepest cut Z -15.000 mm \u{b7} Fixture did not run (0 of 2 bodies checked)");
     let none = Tail { deepest: Some(Deepest::NoCut), fixture: Some((Verdict::Passed, cover(3, 0))), ..full.clone() };
-    assert_eq!(tail_text(&none), "WCS G55 \u{b7} Deepest cut Z none \u{b7} Fixture passed (3 bodies checked)");
+    assert_eq!(tail_text(&none), "WCS G55 \u{b7} Deepest cut Z none \u{b7} Fixture model, no hit found (3 bodies checked)");
     let unposted = Tail { deepest: Some(Deepest::NotPosted), fixture: Some((Verdict::Failed, cover(1, 0))), ..full.clone() };
     assert_eq!(tail_text(&unposted), "WCS G55 \u{b7} Deepest cut Z not posted \u{b7} Fixture failed (1 body checked)");
     let empty = Tail { fixture: Some((Verdict::Passed, cover(0, 0))), ..unposted.clone() };
-    assert!(tail_text(&empty).ends_with("Fixture passed (no bodies)"), "{}", tail_text(&empty));
+    assert!(tail_text(&empty).ends_with("Fixture unverified (no bodies)"), "{}", tail_text(&empty));
     let bare = Tail { wcs: None, deepest: None, fixture: None, unit: Unit::Millimeters };
     assert_eq!(tail_text(&bare), "", "before the first move there is nothing to add");
     let inch = Tail { unit: Unit::Inches, ..full };

@@ -65,6 +65,21 @@ pub(crate) fn advance_playhead(state: &mut State, dt: f64, total: f64) {
         return;
     }
     if let Some(sim) = state.sim.as_mut() {
+        if sim.playing
+            && dt > 0.
+            && sim.speed > 0.
+            && let Some(play) = &mut state.nc.play
+            && let Some(mark) = play.flags.crossed(sim.t, dt * sim.speed, total, state.inspect.reverse, state.inspect.repeat)
+        {
+            sim.t = mark.time;
+            sim.playing = false;
+            play.pin = Some((mark.line, mark.time));
+            play.view.open = true;
+            play.follow = true;
+            play.last_line = None;
+            *state.status = format!("Paused at flagged block L{} · first timed motion", mark.line);
+            return;
+        }
         sim.advance_with(dt, total, state.inspect.reverse, state.inspect.repeat);
     }
 }
