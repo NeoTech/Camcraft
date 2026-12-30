@@ -1,6 +1,7 @@
 //! The unwind inside an operation: rings that turn A the same way stay
 //! inside a stated travel, each unwind at the safe Z after a rapid,
 //! and the cut in the part is the one of an A with room for every turn.
+//! A run that fits where A stands is never unwound.
 //!
 //! Provenance: original record streams over our own machine files and
 //! post. No vendor material.
@@ -84,20 +85,144 @@ fn rings_past_the_travel_unwind_at_the_safe_z_and_cut_the_same_part() {
 fn the_unwind_goes_up_turns_and_comes_back_down_the_same_line() {
     let out = post(&travel(-720.0, 720.0), &rings(3, 1.0, true));
     let lines: Vec<&str> = out.program.lines().collect();
-    let up = lines.iter().rposition(|l| *l == "G0 A0").expect("the unwind");
-    assert_eq!(lines[up - 2..up + 4], ["G0 X2 Y0 Z30", "G53 G0 Z0", "G0 A0", "G0 X2 Y0", "G0 Z30", "G1 X2 Y0 Z10 F600"], "{}", out.program);
+    let up = lines.iter().rposition(|l| *l == "G0 A-360").expect("the unwind");
+    assert_eq!(lines[up - 2..up + 4], ["G0 X2 Y0 Z30", "G53 G0 Z0", "G0 A-360", "G0 X2 Y0", "G0 Z30", "G1 X2 Y0 Z10 F600"], "{}", out.program);
+    assert_eq!(unwinds(&out.program, "G53 G0 Z0"), 1, "{}", out.program);
+    // Of two turns as near the middle, the one more turns away: room for the next rings.
+    let down = post(&travel(-720.0, 720.0), &rings(3, -1.0, true));
+    assert!(down.program.lines().any(|l| l == "G0 A360"), "{}", down.program);
 }
 
+/// Rings that turn one way and then back, `n` of them.
+fn to_and_fro(n: usize) -> String {
+    let mut moves = vec![on(MoveKind::Rapid, 0.0, 30.0, 0.0), on(MoveKind::Feed, 0.0, 10.0, 0.0)];
+    let mut a = 0.0;
+    for i in 0..n {
+        let (x, way) = (i as f64, if i % 2 == 0 { 10.0 } else { -10.0 });
+        for _ in 0..36 {
+            a += way;
+            moves.push(on(MoveKind::Feed, x, 10.0, a));
+        }
+        moves.push(on(MoveKind::Feed, x, 30.0, a));
+        moves.push(on(MoveKind::Rapid, x + 1.0, 30.0, a));
+        moves.push(on(MoveKind::Feed, x + 1.0, 10.0, a));
+    }
+    cnc::serialize(&section("Rings", moves))
+}
+
+/// Passes along X that rock A between -60 and 60, as Rotary Parallel cuts a
+/// round bar; each link is a feed out and three short rapids, and the last
+/// of them turns A by a few degrees.
+fn rocking(n: usize) -> String {
+    let mut moves = vec![on(MoveKind::Rapid, 0.0, 30.0, -60.0), on(MoveKind::Feed, 0.0, 10.0, -60.0)];
+    for i in 0..n {
+        let (x, way) = (i as f64 * 2.0, if i % 2 == 0 { 1.0 } else { -1.0 });
+        for k in -5..=6 {
+            moves.push(on(MoveKind::Feed, x, 10.0, way * 10.0 * k as f64));
+        }
+        let end = way * 60.0;
+        moves.push(on(MoveKind::Feed, x, 30.0, end));
+        moves.push(on(MoveKind::Rapid, x + 1.0, 30.0, end));
+        moves.push(on(MoveKind::Rapid, x + 2.0, 30.0, end));
+        moves.push(on(MoveKind::Rapid, x + 2.0, 29.0, end - way * 2.0));
+        moves.push(on(MoveKind::Feed, x + 2.0, 10.0, end));
+    }
+    cnc::serialize(&section("Rock", moves))
+}
+
+/// A program that posts with no unwind is the same program on any travel
+/// that holds it: a run that fits where A stands is left alone.
 #[test]
-fn inside_half_of_the_travel_nothing_unwinds() {
-    let out = post(&travel(-3600.0, 3600.0), &rings(4, 1.0, true));
+fn a_program_that_fits_its_travel_is_not_changed() {
+    let rock = post(&travel(-36000.0, 36000.0), &rocking(6));
+    assert!(rock.warnings.is_empty(), "{:?}", rock.warnings);
+    for (lo, hi) in [(-360.0, 360.0), (-62.0, 62.0), (-3600.0, 3600.0)] {
+        let out = post(&travel(lo, hi), &rocking(6));
+        assert!(out.warnings.is_empty(), "{lo}..{hi}: {:?}", out.warnings);
+        assert_eq!(out.program, rock.program, "{lo}..{hi}");
+    }
+    let wide = post(&travel(-36000.0, 36000.0), &to_and_fro(4));
+    for (lo, hi) in [(0.0, 360.0), (0.0, 540.0), (-10.0, 370.0), (-100.0, 620.0), (-3600.0, 3600.0)] {
+        let out = post(&travel(lo, hi), &to_and_fro(4));
+        assert!(out.warnings.is_empty(), "{lo}..{hi}: {:?}", out.warnings);
+        assert_eq!(out.program, wide.program, "{lo}..{hi}");
+    }
+    let four = post(&travel(-3600.0, 3600.0), &rings(4, 1.0, true));
+    assert_eq!(four.program, post(&travel(-36000.0, 36000.0), &rings(4, 1.0, true)).program);
+}
+
+/// A first ring that turns down from the index, on a travel that starts at
+/// the index: A is unwound one time before the first cut, with A at 0.
+#[test]
+fn a_first_run_that_does_not_fit_from_the_index_unwinds_before_the_first_cut() {
+    let (wide, tight) = (post(&travel(-36000.0, 36000.0), &rings(1, -1.0, true)), post(&travel(0.0, 360.0), &rings(1, -1.0, true)));
+    assert!(wide.warnings.is_empty() && tight.warnings.is_empty(), "{:?} {:?}", wide.warnings, tight.warnings);
+    assert_eq!(cuts(&wide.program).0, cuts(&tight.program).0);
+    assert_eq!(unwinds(&tight.program, "G53 G0 Z0"), 1, "{}", tight.program);
+    assert!(words(&tight.program, 'A').iter().all(|w| w[1..].parse::<f64>().is_ok_and(|a| (0.0..=360.0).contains(&a))));
+}
+
+/// The link of a ring as three rapids: the unwind stands at the end of the
+/// last of them, where the run that does not fit starts.
+#[test]
+fn a_link_of_several_rapids_unwinds_after_its_last_rapid() {
+    let stream = |n: usize| {
+        let mut moves = vec![on(MoveKind::Rapid, 0.0, 30.0, 0.0), on(MoveKind::Feed, 0.0, 10.0, 0.0)];
+        for i in 0..n {
+            let (x, a) = (i as f64, 360.0 * (i + 1) as f64);
+            for k in 1..=36 {
+                moves.push(on(MoveKind::Feed, x, 10.0, a - 360.0 + 10.0 * k as f64));
+            }
+            moves.push(on(MoveKind::Feed, x, 30.0, a));
+            moves.push(on(MoveKind::Rapid, x, 35.0, a));
+            moves.push(on(MoveKind::Rapid, x + 1.0, 35.0, a));
+            moves.push(on(MoveKind::Rapid, x + 1.0, 30.0, a));
+            moves.push(on(MoveKind::Feed, x + 1.0, 10.0, a));
+        }
+        cnc::serialize(&section("Rings", moves))
+    };
+    let (wide, tight) = (post(&travel(-36000.0, 36000.0), &stream(6)), post(&travel(-400.0, 400.0), &stream(6)));
+    assert!(wide.warnings.is_empty() && tight.warnings.is_empty(), "{:?} {:?}", wide.warnings, tight.warnings);
+    assert_eq!(cuts(&wide.program).0, cuts(&tight.program).0);
+    assert_eq!(unwinds(&tight.program, "G53 G0 Z0"), 3, "{}", tight.program);
+    let lines: Vec<&str> = tight.program.lines().collect();
+    let up = lines.iter().position(|l| *l == "G0 A-360").expect("the unwind");
+    assert_eq!(lines[up - 2..up + 4], ["G0 X1 Y0 Z30", "G53 G0 Z0", "G0 A-360", "G0 X1 Y0", "G0 Z30", "G1 X1 Y0 Z10 F600"], "{}", tight.program);
+}
+
+/// A rapid of a link that turns A past the travel is itself unwound, and a
+/// rapid that only repeats the one before it does not lose the run after it.
+#[test]
+fn a_rapid_that_turns_past_the_travel_and_a_run_after_a_repeated_point_unwind() {
+    let mut moves = vec![on(MoveKind::Rapid, 0.0, 30.0, 0.0), on(MoveKind::Feed, 0.0, 10.0, 0.0)];
+    for k in 1..=35 {
+        moves.push(on(MoveKind::Feed, 0.0, 10.0, 10.0 * k as f64));
+    }
+    moves.push(on(MoveKind::Feed, 0.0, 30.0, 350.0));
+    moves.push(on(MoveKind::Rapid, 1.0, 30.0, 350.0));
+    moves.push(on(MoveKind::Rapid, 1.0, 30.0, 410.0));
+    moves.push(on(MoveKind::Feed, 1.0, 10.0, 410.0));
+    let (wide, tight) =
+        (post(&travel(-36000.0, 36000.0), &cnc::serialize(&section("Link", moves.clone()))), post(&travel(-100.0, 400.0), &cnc::serialize(&section("Link", moves))));
+    assert!(wide.warnings.is_empty() && tight.warnings.is_empty(), "{:?} {:?}", wide.warnings, tight.warnings);
+    let lines: Vec<&str> = tight.program.lines().collect();
+    let up = lines.iter().position(|l| *l == "G0 A-10").expect("the unwind");
+    assert_eq!(lines[up - 2..up + 3], ["G0 X1 Y0 Z30", "G53 G0 Z0", "G0 A-10", "G0 X1 Y0", "G0 Z30"], "{}", tight.program);
+    assert!(lines[up + 3].starts_with("G0 X1 ") && lines[up..].contains(&"G0 X1 Y0 Z30 A50"), "{}", tight.program);
+    assert_eq!(cuts(&wide.program).0, cuts(&tight.program).0);
+
+    let mut moves = vec![on(MoveKind::Rapid, 0.0, 30.0, 170.0), on(MoveKind::Rapid, 0.0, 30.0, 170.0)];
+    for k in 0..=24 {
+        moves.push(on(MoveKind::Feed, 0.0, 10.0, 170.0 + 10.0 * k as f64));
+    }
+    let out = post(&travel(-200.0, 400.0), &cnc::serialize(&section("Twice", moves)));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert_eq!(words(&out.program, 'A').iter().filter(|w| *w == "A0").count(), 1, "{}", out.program);
+    assert_eq!(unwinds(&out.program, "G53 G0 Z0"), 1, "{}", out.program);
 }
 
 #[test]
 fn a_tool_that_stays_in_the_cut_or_has_no_safe_z_is_still_refused() {
-    refused(&post(&travel(-720.0, 720.0), &rings(4, 1.0, false)), "A730 in operation Rings is beyond the A axis travel -720..720 degrees");
+    refused(&post(&travel(-720.0, 720.0), &rings(5, 1.0, false)), "A730 in operation Rings is beyond the A axis travel -720..720 degrees");
     let none = json!({"Units": "mm", "retractMode": "none"});
     let out = engine::run_with(POST, &travel(-720.0, 720.0), &rings(4, 1.0, true), &none).expect("the post runs");
     assert!(!out.warnings.is_empty(), "{}", out.program);
@@ -184,7 +309,7 @@ fn a_travel_with_its_middle_off_zero_unwinds_while_a_whole_turn_still_fits() {
         let a: Vec<f64> = words(&tight.program, 'A').iter().filter_map(|w| w[1..].parse().ok()).collect();
         assert!(a.iter().all(|a| (lo..=hi).contains(a)), "{lo}..{hi}: {a:?}");
         assert_eq!(cuts(&wide.program).0, cuts(&tight.program).0, "{lo}..{hi}");
-        assert_eq!(unwinds(&tight.program, "G53 G0 Z0"), 5, "{}", tight.program);
+        assert_eq!(unwinds(&tight.program, "G53 G0 Z0"), 4, "{}", tight.program);
     }
 }
 
@@ -204,7 +329,7 @@ fn an_a_axis_about_minus_x_unwinds_its_own_word() {
         assert!(words(&wide.program, 'A').iter().any(|w| w[1..].parse::<f64>().is_ok_and(|a| a == -way * 4320.0)), "{}", wide.program);
         assert!(words(&tight.program, 'A').iter().all(|w| w[1..].parse::<f64>().is_ok_and(|a| a.abs() <= 720.0)));
         assert_eq!(cuts(&wide.program).0, cuts(&tight.program).0);
-        assert!(unwinds(&tight.program, "G53 G0 Z0") >= 5, "{}", tight.program);
+        assert!(unwinds(&tight.program, "G53 G0 Z0") >= 3, "{}", tight.program);
     }
 }
 
@@ -217,7 +342,7 @@ fn an_inch_program_unwinds_in_degrees_and_comes_back_to_its_inch_point() {
     assert!(tight.program.lines().any(|l| l.split_whitespace().any(|w| w == "G20")), "{}", tight.program);
     assert!(words(&tight.program, 'A').iter().all(|w| w[1..].parse::<f64>().is_ok_and(|a| a.abs() <= 720.0)));
     assert_eq!(cuts(&wide.program).0, cuts(&tight.program).0);
-    assert!(unwinds(&tight.program, "G53 G0 Z0") >= 5, "{}", tight.program);
+    assert!(unwinds(&tight.program, "G53 G0 Z0") >= 3, "{}", tight.program);
 }
 
 #[test]
@@ -227,8 +352,8 @@ fn the_g28_and_g30_retracts_go_up_and_the_way_back_is_absolute() {
         let out = engine::run_with(POST, &travel(-720.0, 720.0), &rings(3, 1.0, true), &opts).expect("the post runs");
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         let lines: Vec<&str> = out.program.lines().collect();
-        let up = lines.iter().rposition(|l| *l == "G0 A0").expect("the unwind");
-        assert_eq!(lines[up - 3..up + 4], ["G0 X2 Y0 Z30", lift, "G90", "G0 A0", "G0 X2 Y0", "G0 Z30", "G1 X2 Y0 Z10 F600"], "{}", out.program);
+        let up = lines.iter().rposition(|l| *l == "G0 A-360").expect("the unwind");
+        assert_eq!(lines[up - 3..up + 4], ["G0 X2 Y0 Z30", lift, "G90", "G0 A-360", "G0 X2 Y0", "G0 Z30", "G1 X2 Y0 Z10 F600"], "{}", out.program);
     }
 }
 

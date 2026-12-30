@@ -105,6 +105,7 @@ behavior only):
 | `StartX` `StartY` `StartZ` | current point before the record (mm) |
 | `X` `Y` `Z` | record end point (mm; cycles: center XY, bottom Z) |
 | `OriginalZChange` | signed Z change of the original motion record (mm), retained on every generated chord |
+| `RunAhead` | on the first move after a rapid, for a script that declares `rotaryRunAhead = true` (#10121): the stated A B C of that move and of each move up to and with the next rapid, `null` for a move that states none, a repeated pose one time; ends before a section or tool record |
 | `A` `B` `C` | commanded tool angles, degrees — ABSENT unless the record carries the words above |
 | `IJKIncrement` | absolute arc center, mm, keyed by the plane's center letters: `{I, J}` (XY), `{I, K}` (XZ), `{J, K}` (YZ) |
 | `CircularPlane` | `XY` / `XZ` / `YZ` (arcs; M11.2 A) - a post states G17/G18/G19 modally from it |

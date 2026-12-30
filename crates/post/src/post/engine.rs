@@ -199,6 +199,9 @@ pub fn run_program_with<'a>(
     let mut taper = super::cnc_thread::TaperLaw::default(); // #5565: PARAM or THREAD TAPER
 
     let mut written = super::repeat_move::Written::new(super::units::asks_inch(options)?);
+    // #10121: the run after a rapid, for a script that asks for it.
+    let run_ahead = super::rotary_run::asked(&mut s)?;
+    let mut after_rapid = false;
     for (i, r) in records.iter().enumerate() {
         let before = s.at_record(i, records.len())?;
         let mut swallow = false;
@@ -431,6 +434,9 @@ pub fn run_program_with<'a>(
                     // posts that refuse a non-planar cut before writing XY.
                     p.insert("OriginalZChange".into(), json!(m.z - pos.2));
                     super::trunnion_ik::extend(&mut p, &trunnion, i);
+                    if run_ahead && after_rapid && k == 0 {
+                        p.insert(super::rotary_run::PROP.into(), super::rotary_run::ahead(&records, i));
+                    }
                     s.set_properties(&merged(&base, &p, at))?;
                     s.set_current(at.0, at.1, at.2)?;
                     let cmd = p.get("command").cloned().unwrap_or(Value::Null);
@@ -455,6 +461,7 @@ pub fn run_program_with<'a>(
                         let lines = s.out_len()?;
                         s.call(hook, "")?;
                         written.saw(piece, extra, s.out_len()? > lines);
+                        after_rapid = piece.kind == MoveKind::Rapid && piece.center.is_none();
                     }
                     at = (piece.x, piece.y, piece.z);
                 }

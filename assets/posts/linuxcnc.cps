@@ -757,10 +757,6 @@ function endPreamble() {
   sectionMode = null;
   missingEntryA = false;
   aSection = null;           // #6743: the next section indexes afresh
-  aTurned = false;
-  aRun = 0;
-  aWay = 0;
-  aNeed = 360;
   aNow = null;               // ... and restates A: an operator may stop and jog between sections
   smoothOff();
   if (inCycle) block(["G80"]);
@@ -1081,39 +1077,55 @@ function motionFor(p, what) {
   return true;
 }
 // The unwind inside an operation: rings that each turn A one whole turn the
-// same way (Rotary Contour) would count past the travel. When A stands past
-// half of the travel from its middle, or the travel has no room left for a
-// run like the last one, the next G0 / G1 that starts where a rapid ended
-// (`airAt`: the tool is out of the cut) first goes up to the safe Z, takes
-// whole turns off A there, and comes back down the same line to the same
-// point. Whole turns leave the part as it stood. The index between sections
-// turns A at that Z too. A goes to the whole turn nearest the middle of the
-// travel that has room for the next run; when none has, to the one with the
-// most room. With no such rapid, or no safe Z (Retract None), nothing is
-// written here and the travel refuses the turn by name. A section that has
-// not turned A (an indexed one) is never unwound.
+// same way (Rotary Contour) would count past the travel. The engine states
+// the run to come on the first move after a rapid (`RunAhead`: the tilt
+// letters up to the next rapid). When that run does not fit in the travel
+// from where A stands, and fits a whole number of turns away, the post goes
+// up to the safe Z at the rapid's end (`airAt`: the tool is out of the cut),
+// takes the whole turns off A there, and comes back down the same line to
+// the same point. Whole turns leave the part as it stood. Of the turns that
+// fit, A takes the one that puts the run nearest the middle of the travel,
+// and of two as near, the one more turns away.
+// A run that fits where A stands is never unwound, so a program that posts
+// with no unwind is not changed. With no such rapid, no safe Z (Retract
+// None) or no turn that fits, nothing is written here and the travel refuses
+// the turn by name.
+var rotaryRunAhead = true;
 var airAt = null;        // the end of the last rapid; null after any other motion
-var aTurned = false;     // a move of this section turned A
-var aRun = 0;            // the A word turned since the last rapid, signed
-var aWay = 0;            // the way of the last run between two rapids (0: none yet)
-var aNeed = 360;         // the room the next run asks for: the last run, a whole turn at least
+// The lowest and highest tool angle of the run `run` from the held angle,
+// by the law of indexFor; null when a move of it would be refused.
+function runSpan(run) {
+  var a = aSection, lo = a, hi = a;
+  for (var i = 0; i < run.length; i++) {
+    var t = run[i] ? toolAngle(Number(run[i][0]), Number(run[i][1]), Number(run[i][2])) : 0;
+    if (t === null) return null;
+    var d = t - a;
+    d = d - 360 * Math.round(d / 360);
+    if (Math.abs(d) <= A_EPS) continue;
+    if (!run[i]) return null;
+    a += d;
+    lo = Math.min(lo, a);
+    hi = Math.max(hi, a);
+  }
+  return [lo, hi];
+}
 function unwindA(p) {    // false: refused by name
   var ax = aRotary();
-  if (!ax || !ax.travel || ax.wrapped || !aSection || !aTurned || xyUnknown || !airAt || retractMode() === "none") return true;
-  if (!(has(p.StartX) && has(p.StartY) && has(p.StartZ))) return true;
+  if (!ax || !ax.travel || ax.wrapped || aSection === null || xyUnknown || !airAt || retractMode() === "none") return true;
+  if (!p.RunAhead || !(has(p.StartX) && has(p.StartY) && has(p.StartZ))) return true;
   if (dist3(airAt, [Number(p.StartX), Number(p.StartY), Number(p.StartZ)]) > 1e-6) return true;
-  var lo = ax.travel[0], hi = ax.travel[1], mid = (lo + hi) / 2, now = ax.sign * aSection;
-  var room = function (w) { return aWay > 0 ? hi - w : aWay < 0 ? w - lo : Math.min(hi - w, w - lo); };
-  if (!(Math.abs(now - mid) > (hi - lo) / 4) && room(now) >= aNeed - A_EPS) return true;
-  var word = null, fits = false;
-  for (var w = now - 360 * Math.floor((now - lo + A_EPS) / 360); w <= hi + A_EPS; w += 360) {
-    var f = room(w) >= aNeed - A_EPS;
-    var better = word === null || (f && !fits)
-      || (f === fits && (f ? Math.abs(w - mid) < Math.abs(word - mid) - A_EPS : room(w) > room(word) + A_EPS));
-    if (better) { word = w; fits = f; }
+  var span = runSpan(p.RunAhead);
+  if (!span) return true;
+  var lo = ax.travel[0], hi = ax.travel[1], now = ax.sign * aSection;
+  var from = Math.min(ax.sign * span[0], ax.sign * span[1]), to = Math.max(ax.sign * span[0], ax.sign * span[1]);
+  if (from >= lo - A_EPS && to <= hi + A_EPS) return true;
+  var turns = null, off = 0;
+  for (var k = Math.ceil((lo - A_EPS - from) / 360); to + 360 * k <= hi + A_EPS; k++) {
+    var o = Math.abs((from + to) / 2 + 360 * k - (lo + hi) / 2);
+    if (turns === null || o < off - A_EPS || (o < off + A_EPS && Math.abs(k) > Math.abs(turns))) { turns = k; off = o; }
   }
-  if (word === null || Math.abs(word - now) < 180) return true;
-  var a = ax.sign * word;
+  if (turns === null) return true;
+  var word = now + 360 * turns, a = ax.sign * word;
   var m = tipAt(airAt[0], airAt[1], airAt[2], a);
   g94();
   if (!liftZ()) return false;
@@ -1229,10 +1241,8 @@ function turnMove(p, rapid) {
     }
     bPrev = b1; xw0 = xw; yw0 = yw; zw0 = zw;
   }
-  aRun += ax.sign * (a1 - a0);
   aSection = a1;
   aNow = ax.sign * a1;
-  aTurned = true;
   return true;
 }
 
@@ -1363,11 +1373,6 @@ function onRapid() {
   if (has(properties.X) && has(properties.Y) && has(properties.Z)) {
     airAt = [Number(properties.X), Number(properties.Y), Number(properties.Z)];
   }
-  if (Math.abs(aRun) > A_EPS) {
-    aWay = aRun > 0 ? 1 : -1;
-    aNeed = Math.max(360, Math.abs(aRun));
-  }
-  aRun = 0;
 }
 function onLinear() {
   startPreamble();
