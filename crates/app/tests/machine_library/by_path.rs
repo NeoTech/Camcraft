@@ -41,6 +41,20 @@ fn refused_files() -> Vec<(&'static str, String)> {
         ("live_tool", with(STATION, "live_tool", json!({ "c_axis_on": "M19" }))),
         ("X resolution", with(X_AXIS, "resolution", json!("0.01"))),
         ("general.model", with("/general", "model", json!(770))),
+        // #9791: five non-number keys previously dropped with no message.
+        ("tool_station max_tool_length", with(STATION, "max_tool_length", json!("120"))),
+        ("tool_station max_tool_diameter", with(STATION, "max_tool_diameter", json!("20"))),
+        ("spindle body_diameter", with(SPINDLE, "body_diameter", json!("80"))),
+        ("spindle body_length", with(SPINDLE, "body_length", json!("200"))),
+        (
+            "A direction",
+            mill(|v| {
+                at(v, "/kinematics/default/parts")
+                    .as_array_mut()
+                    .expect("parts")
+                    .push(json!({ "id": "a", "name": "A", "type": "rotary", "direction": "reversed" }));
+            }),
+        ),
         // Limits that the reader refuses itself.
         ("X travel", mill(|v| *at(v, X_TRAVEL) = json!({ "min": "-150", "max": 150.0 }))),
         ("X travel", mill(|v| *at(v, X_TRAVEL) = json!({ "min": 10.0, "max": 5.0 }))),

@@ -165,3 +165,21 @@ fn the_cli_posts_a_vendor_tree_waterjet_machine() {
     let cut = program.find("G1 X10 Y-10 F300").expect("cut");
     assert!(water < abrasive && abrasive < cut, "{program}");
 }
+
+/// #9791: the `post` CLI refuses a stated numeric limit that is not a number,
+/// naming both the file and the field.
+#[test]
+fn the_cli_refuses_a_non_numeric_spindle_max_speed() {
+    let mch = tmp("bad_max_speed.mch");
+    let text = std::fs::read_to_string(repo("assets/machines/vmc.mch")).expect("read vmc");
+    let mut doc: serde_json::Value = serde_json::from_str(&text).expect("vmc json");
+    doc["kinematics"]["default"]["parts"][0]["parts"][1]["parts"][0]["spindle"]["max_speed"] = serde_json::json!("4500");
+    std::fs::write(&mch, doc.to_string()).expect("write machine");
+    let (ok, err, nc) = run("bad_max_speed", &mch, "TOOL 1 T1\nSECTION\nRapid X 0 Y 0 Z 5000\nENDSECTION\n");
+    let _ = std::fs::remove_file(&mch);
+    assert!(!ok && nc.is_none(), "{err}\n{nc:?}");
+    assert!(
+        err.contains("bad_max_speed.mch") && err.contains("max_speed"),
+        "expected file and field in refusal: {err}"
+    );
+}
