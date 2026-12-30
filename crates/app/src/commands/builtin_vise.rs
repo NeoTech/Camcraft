@@ -75,7 +75,7 @@ impl InsertVise {
             step_source: None,
             profile: None,
         };
-        let inner = InsertFixture::new(world, &entry, setup, pick)?.with_vise(params);
+        let inner = InsertFixture::new(world, &entry, setup, pick)?.with_vise(world, params);
         // CamCraft put it on the stock: what stands then is on its record.
         let fit = if matches!(placement, VisePlacement::At(_)) { None } else { Marks::of_vise(&after(world, &inner), inner.name(), true).mark(inner.name()) };
         Ok(Self { inner: inner.with_fit(fit) })

@@ -15,7 +15,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::commands::fixture::check_location;
-use crate::commands::turn_places::{LOOSE, Placed, tagged_on, write_note};
+use crate::commands::turn_places::{LOOSE, Placed, steel_on, tagged_on, write_note};
 use crate::commands::{Command, CommandError};
 use crate::fixture::MACHINE_TABLE;
 use crate::fixture_clash::place;
@@ -124,10 +124,10 @@ impl InsertFixture {
 
     /// Mark the insert as built-in vise `vise` (#788): the marker carries
     /// the parameters its facets were generated from. A vise of CamCraft is no
-    /// part of a stock, so it asks nothing, as its move does.
+    /// part of a stock, so it asks as steel only, as its move does (#10171).
     #[must_use]
-    pub fn with_vise(mut self, vise: crate::vise::ViseParams) -> Self {
-        self.asked.clear();
+    pub fn with_vise(mut self, world: &World, vise: crate::vise::ViseParams) -> Self {
+        self.asked = self.asked_as_steel(world);
         self.def.vise = Some(vise);
         self
     }
@@ -141,11 +141,11 @@ impl InsertFixture {
     }
 
     /// Mark the insert as fixture plate `plate` (#819): the marker carries
-    /// its hole grid (and a built-in plate's parameters). It asks nothing, as
+    /// its hole grid (and a built-in plate's parameters). It asks as
     /// [`Self::with_vise`].
     #[must_use]
-    pub fn with_plate(mut self, plate: crate::plate::PlateDef) -> Self {
-        self.asked.clear();
+    pub fn with_plate(mut self, world: &World, plate: crate::plate::PlateDef) -> Self {
+        self.asked = self.asked_as_steel(world);
         self.def.plate.plate = Some(plate);
         self
     }
@@ -172,6 +172,12 @@ impl InsertFixture {
         self.def.fixed |= matches!(accessory, crate::accessory::Accessory::RotarySubplate { .. });
         self.def.accessory = Some(accessory);
         self
+    }
+
+    /// The operations of another setup that cut a stock with a vise or a plate of CamCraft in it.
+    fn asked_as_steel(&self, world: &World) -> Placed {
+        let solid = self.facets.iter().map(|t| place(*t, self.location)).collect();
+        steel_on(world, &self.name, solid, self.def.setup.as_deref())
     }
 
     /// The operations that ask read `steel` in place of the drawn facets.

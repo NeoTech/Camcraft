@@ -75,7 +75,7 @@ impl InsertPlate {
             step_source: None,
             profile: None,
         };
-        let inner = InsertFixture::new(world, &entry, setup, pick)?.with_plate(def);
+        let inner = InsertFixture::new(world, &entry, setup, pick)?.with_plate(world, def);
         Ok(Self { inner })
     }
 

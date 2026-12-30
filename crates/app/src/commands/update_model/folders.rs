@@ -9,7 +9,7 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::commands::turn_places::{Folders, Placed, each_folder, placed_on, replaced_on, turned_exempt, write_folders, write_placed};
+use crate::commands::turn_places::{Folders, Placed, each_folder, placed_on, replaced_on, resized_on, turned_exempt, write_folders, write_placed};
 use crate::geometry::{Mesh, revision};
 use crate::model;
 
@@ -20,6 +20,8 @@ pub(super) struct Asked {
     places: Placed,
     /// What only an import over a vise or a plate asks (#9842, [`Asked::own_edit`]).
     replaced: Placed,
+    /// What the new shape of a vise or a plate asks as steel (#10171), also in an edit of CamCraft.
+    resized: Placed,
 }
 
 impl Asked {
@@ -33,12 +35,13 @@ impl Asked {
     /// asks for the places. No folder was made for it, so none asks.
     pub(super) fn of(world: &World, name: &str, entity: &Entity, copies: &[Entity], mesh: &Mesh) -> Self {
         let replaced = replaced_on(world, name, entity, &mesh.facets);
+        let resized = resized_on(world, name, entity, &mesh.facets);
         let asked = if turned_exempt(world, name, entity) {
-            Self { replaced, ..Self::default() }
+            Self { replaced, resized, ..Self::default() }
         } else {
-            Self { folders: each_folder(world), places: placed_on(world, name, entity, &mesh.facets), replaced }
+            Self { folders: each_folder(world), places: placed_on(world, name, entity, &mesh.facets), replaced, resized }
         };
-        if asked.folders.is_empty() && asked.places.is_empty() && asked.replaced.is_empty() {
+        if asked.folders.is_empty() && [&asked.places, &asked.replaced, &asked.resized].iter().all(|rows| rows.is_empty()) {
             return asked;
         }
         let new = revision::signature(&model::features_of_local(&mesh.facets));
@@ -53,11 +56,12 @@ impl Asked {
         Self { replaced: Placed::new(), ..self }
     }
 
-    /// An operation can be in the two lists: the note is written one time, and each row
+    /// An operation can be in more than one list: the note is written one time, and each row
     /// has the notes from before the update.
     pub(super) fn write(&self, world: &World, forward: bool) {
         write_folders(world, &self.folders, forward);
         write_placed(world, &self.places, forward);
         write_placed(world, &self.replaced, forward);
+        write_placed(world, &self.resized, forward);
     }
 }

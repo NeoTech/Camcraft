@@ -137,7 +137,7 @@ pub(super) fn move_to(world: &World, h: &mut History, body: &str, x: f64, y: f64
 }
 
 /// The project after a save and a load, with its own undo steps.
-fn reopened(world: &World) -> (World, History) {
+pub(super) fn reopened(world: &World) -> (World, History) {
     let read = new_world();
     project::open(&read, &project::save_text(world).expect("save")).expect("open");
     (read, History::default())
@@ -183,16 +183,16 @@ fn a_jaw_that_replaced_a_vise_or_a_plate_asks_at_its_next_step() {
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// A vise that still has the shape of its sizes is no part, also after a save and a load:
-/// its move into the casting asks nothing.
+/// A vise that still has the shape of its sizes is no part, also after a save and a load. It is
+/// steel of Setup2 that no check of Setup1 reads, so its move into the casting asks (#10171).
 #[test]
-fn a_vise_of_camcraft_that_moves_into_the_casting_asks_nothing() {
+fn a_vise_of_camcraft_that_moves_into_the_casting_asks() {
     for saved in [false, true] {
         let (world, mut h) = casting();
         floor(&world, 6.0);
         let body = insert_vise(&world, &mut h, Point3::new(400.0, 400.0, 0.0));
         let (world, mut h) = if saved { reopened(&world) } else { (world, h) };
-        let why = wrong_after(&world, &mut h, |w, h| move_to(w, h, &body, 0.0, 0.0), false, &[]);
+        let why = wrong_after(&world, &mut h, |w, h| move_to(w, h, &body, 0.0, 0.0), true, &[LOOSE]);
         assert_eq!(why, None, "saved={saved}");
     }
 }
@@ -204,10 +204,10 @@ pub(super) fn end_and_middle(tris: &[Triangle]) -> (f64, f64) {
     (points().fold(f64::NEG_INFINITY, |hi, p| hi.max(p.x)), f64::midpoint(lo, hi))
 }
 
-/// A larger plate or vise of CamCraft is one still, as after a move into the casting: it
-/// asks nothing. The very same shape as an import asks, so the shape is in the casting.
+/// A larger plate or vise of CamCraft is steel of Setup2 in the casting, as after a move into
+/// it (#10171): it asks. The very same shape as an import asks too.
 #[test]
-fn a_larger_plate_or_vise_of_camcraft_asks_nothing_in_the_casting() {
+fn a_larger_plate_or_vise_of_camcraft_asks_in_the_casting() {
     let mut bad = Vec::new();
     for (plate, own) in [(true, true), (true, false), (false, true), (false, false)] {
         let (world, mut h) = casting();
@@ -227,7 +227,7 @@ fn a_larger_plate_or_vise_of_camcraft_asks_nothing_in_the_casting() {
             (true, false) => h.execute(w, SetVise::new(w, &body, vise_of("8 in")).expect("the larger vise")),
             _ => import_over(w, h, &body, large.expect("the large mesh")),
         };
-        if let Some(why) = wrong_after(&world, &mut h, step, !own, &[VERSION]) {
+        if let Some(why) = wrong_after(&world, &mut h, step, true, &[VERSION]) {
             bad.push(format!("plate={plate}, own edit={own}: {why}"));
         }
     }
@@ -280,6 +280,8 @@ fn a_jaw_that_is_fitted_again_into_the_casting_asks() {
             let (world, mut h) = casting();
             floor(&world, 6.0);
             let jaw = pair_at_a_deeper_box(&world, &mut h, depths, deep - 30.0 - end);
+            // The plate under the jaws stands in the casting too, and its insert asks (#10171).
+            reviewed(&world, &mut h);
             program(&world, &mut h).expect("posts before");
             // The old shape at the new place is in the casting: one question too many.
             let asks = deep > 0.0 || depths == (52.0, 100.0);

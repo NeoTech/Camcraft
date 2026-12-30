@@ -118,8 +118,8 @@ fn a_redo_of_the_insert_asks_again() {
     }
 }
 
-/// A block of CamCraft stands in the slot: it asks as each other steel does. A vise or a
-/// plate of CamCraft is the part of no stock: its move asks nothing, and so does its insert.
+/// A block of CamCraft stands in the slot: it asks as each other steel does. So does a vise or a
+/// plate of CamCraft (#10171): it is the part of no stock, but no check of Setup1 reads it.
 #[test]
 fn each_other_insert_asks_what_its_move_asks() {
     let to = |x| Location { pos: Point3::new(x, 0.0, -7.0), ..Default::default() };
@@ -133,9 +133,11 @@ fn each_other_insert_asks_what_its_move_asks() {
     let (world, mut h) = casting();
     reviewed(&world, &mut h);
     insert_vise_in(&world, &mut h, "Setup2", Point3::new(0.0, 0.0, 0.0));
+    assert_eq!(own_notes(&world, "Slot"), [LOOSE], "a vise");
+    reviewed(&world, &mut h);
     let table = plate::preset("300 x 300 mm").map(plate::PlatePreset::params).expect("preset");
     h.execute(&world, InsertPlate::new(&world, &table, Some("Setup2"), PlatePlacement::At(Location::default())).expect("the plate"));
-    assert!(own_notes(&world, "Slot").is_empty(), "a vise and a plate: {:?}", own_notes(&world, "Slot"));
+    assert_eq!(own_notes(&world, "Slot"), [LOOSE], "a plate");
 }
 
 /// The usual ways to hold a stock leave a right job alone: a vise on the stock with

@@ -48,9 +48,10 @@ pub(crate) use pattern::{Folders, checked, each as each_folder, folders as turne
 pub(crate) use holes::{Review, check_loaded, follows, generation_refusal, held};
 mod shapes;
 pub use shapes::SHAPE;
+mod struck;
 mod version;
 pub use version::VERSION;
-pub(crate) use version::{Placed, placed_at, placed_on, replaced_on, tagged_in, tagged_on, write_note, write_placed};
+pub(crate) use version::{Placed, placed_at, placed_on, replaced_on, resized_on, steel_on, tagged_in, tagged_on, write_note, write_placed};
 #[cfg(test)]
 mod frame_table_tests;
 #[cfg(test)]
