@@ -186,6 +186,7 @@ fn exercise_bore(fitted: bool) {
             assert!(h.state().state.nc.play.as_ref().unwrap().scene.visible);
         }
     }
+    check_active_guide(&mut h.state_mut().state);
     let play = h.state().state.nc.play.as_ref().expect("playback");
     assert!(play.report.notes.iter().any(|s| s.contains("3 mm boring edge at 15°")));
     assert!(play.report.findings.iter().any(|f| f.line == 9 && f.kind == NcFindingKind::RapidInStock));
@@ -199,4 +200,36 @@ fn exercise_bore(fitted: bool) {
         assert_eq!(at(5.0, 15.0) > 0.0, air, "gap at {fraction}");
         assert!(at(5.0, 4.0) < 0.0 && at(8.0, 15.0) < 0.0, "floor and bore wall");
     }
+}
+
+// Gate map: covers ui::play_inspect::active, ui::nc, ui::nc::scene,
+// ui::egui_app::shell::simulation and ui::path_overlay.
+fn check_active_guide(st: &mut State) {
+    use crate::egui_app::display_menu::playback as menu;
+    use crate::path_overlay::{shown_move_kinds, toolpath_overlay};
+    crate::nc::jump(st, 4);
+    assert!(shell::gcode_segment(st).is_some());
+    menu::pick(st, menu::MOVE_PATH);
+    for (n, rapid) in [(4, true), (8, false), (6, true)] {
+        crate::nc::jump(st, n);
+        let t = st.sim.unwrap().t;
+        let play = st.nc.play.as_ref().unwrap();
+        assert_eq!(play.line(t), Some(n));
+        let (a, b) = play.segment(t).unwrap();
+        let pts = toolpath_overlay(st).lines.flat();
+        assert_eq!(pts.len(), 2);
+        assert_eq!(pts[0][..3], a.map(|x| x as f32));
+        assert_eq!(pts[1][..3], b.map(|x| x as f32));
+        assert!(pts.iter().all(|v| crate::viewport::is_dashed(v) == rapid));
+        assert_eq!(shown_move_kinds(st).len(), 1);
+        assert!(shell::gcode_segment(st).is_none(), "no solid cursor over the isolated line");
+    }
+    let prior = st.sim;
+    crate::nc::jump(st, 10);
+    assert_eq!(prior, st.sim);
+    assert!(toolpath_overlay(st).lines.is_empty() && shown_move_kinds(st).is_empty());
+    crate::nc::jump(st, 6);
+    assert!(!toolpath_overlay(st).lines.is_empty());
+    menu::pick(st, menu::CURRENT_PATH);
+    assert!(shell::gcode_segment(st).is_some());
 }

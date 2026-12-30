@@ -313,6 +313,14 @@ impl Playback {
         self.pause_line(time).or_else(|| self.lines.get(self.index(time)?).copied().flatten())
     }
 
+    /// Selecting an untimed note holds the clock on a different move.
+    /// The old move must not be attributed to that selected line.
+    pub(crate) fn pinned_off_move(&self, time: f64) -> bool {
+        self.pin.is_some_and(|(line, at)| {
+            time == at && self.index(time).and_then(|i| self.lines.get(i)).copied().flatten() != Some(line)
+        })
+    }
+
     pub fn segment(&self, time: f64) -> Option<([f64; 3], [f64; 3])> {
         let i = self.index(time)?;
         if !self.view.open || self.lines.get(i).copied().flatten()? != self.line(time)? {

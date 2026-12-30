@@ -45,7 +45,7 @@ fn visible(state: &State) -> Option<(MoveKind, Lines)> {
     let (sc, view) = if let Some(play) = &state.nc.play {
         // The NC reader has already mapped program coordinates into the
         // world. Neither the nose offset nor the chuck changes the path.
-        if !play.scene.visible {
+        if !play.scene.visible || play.pinned_off_move(t) {
             return None;
         }
         (&play.script, None)
@@ -77,6 +77,9 @@ impl Cache {
         }
         let kind = if s.feed.is_some() { MoveKind::Feed } else { MoveKind::Rapid };
         let ink = colour(kind);
+        // Use the viewport's pixel-space dash flag on every rapid leg,
+        // including retracts and connectors. Feed chords stay continuous.
+        let ink = if kind == MoveKind::Rapid { crate::viewport::dashed(ink) } else { ink };
         let turn = view.map_or(work_turn::NO_TURN, |v| v.bits);
         let mut cache = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(old) = cache.as_ref()

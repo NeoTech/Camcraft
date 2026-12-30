@@ -186,6 +186,11 @@ fn indexed_line(state: &State, op: &camcraft_app::schema::Operation) -> Option<(
 /// closed, or a map that holds no position yet. Pure, like the readout
 /// - the viewport pass draws what this resolves, nothing more.
 pub(crate) fn gcode_segment(state: &State) -> Option<([f64; 3], [f64; 3])> {
+    // The isolated motion already follows the active segment. Painting
+    // the solid scroll cursor over it fills in the dashes on a rapid.
+    if crate::play_inspect::active::selected(state) && state.nc.play.as_ref().is_none_or(|play| play.scene.visible) {
+        return None;
+    }
     if let Some(play) = &state.nc.play {
         return play.segment(state.sim.as_ref()?.t);
     }

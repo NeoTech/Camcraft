@@ -35,16 +35,23 @@ fn one_move_reuses_the_same_vertices_until_the_motion_or_display_changes() {
     let same = read(&sc, sc.cum[0] / 2., CYAN, None, 0).1;
     assert!(Arc::ptr_eq(&start, &same));
     assert_eq!(start.len(), 2);
-    assert_eq!(start[0], [1., 4., 7., 0., 0.7, 0.9]);
-    assert_eq!(read(&sc, sc.cum[0], CYAN, None, 1).0, MoveKind::Feed);
+    assert_eq!(start[0][..3], [1., 4., 7.]);
+    assert!(start.iter().all(crate::viewport::is_dashed), "a zero red channel still carries a dash");
+    assert_eq!(crate::viewport::ink_of(&start[0]), CYAN);
+    let (feed, leg) = read(&sc, sc.cum[0], CYAN, None, 1);
+    assert_eq!(feed, MoveKind::Feed);
+    assert!(leg.iter().all(|v| !crate::viewport::is_dashed(v)));
     let back = read(&sc, 0., CYAN, None, 1).1;
     assert_eq!(start, back);
     let other = [0.5, 0.3, 0.2];
     let recoloured = read(&sc, 0., other, None, 1).1;
-    assert_eq!(recoloured[0][3..], other);
+    assert_eq!(crate::viewport::ink_of(&recoloured[0]), other);
+    assert!(recoloured.iter().all(crate::viewport::is_dashed));
     let view = TurnView { origin: [0.; 3], dir: [0., 0., 1.], angle: std::f64::consts::PI, bits: [1; 8] };
     let rotated = read(&sc, 0., other, Some(view), 1).1;
-    assert_eq!(rotated[0], [-1., -4., 7., 0.5, 0.3, 0.2]);
+    assert_eq!(rotated[0][..3], [-1., -4., 7.]);
+    assert!(rotated.iter().all(crate::viewport::is_dashed));
+    assert_eq!(crate::viewport::ink_of(&rotated[0]), other);
     let mut new_script = Arc::clone(&sc);
     Arc::make_mut(&mut new_script).segs[0].from.x = 8.;
     assert_eq!(read(&new_script, 0., other, Some(view), 1).1[0][0], -8.);
@@ -60,6 +67,7 @@ fn a_lift_follows_each_leg_and_the_helix_keeps_its_midpoint() {
     let (kind, lines) = cache.get(&sc, sc.cum[link - 1], None, |_| CYAN).unwrap();
     assert_eq!(kind, MoveKind::Rapid);
     assert_eq!(lines.len(), legs.len() * 2);
+    assert!(lines.iter().all(crate::viewport::is_dashed));
     let xyz = |p: Point3| [p.x as f32, p.y as f32, p.z as f32];
     for (leg, pair) in legs.iter().zip(lines.chunks_exact(2)) {
         assert_eq!(pair[0][..3], xyz(leg.from));
@@ -69,6 +77,7 @@ fn a_lift_follows_each_leg_and_the_helix_keeps_its_midpoint() {
     let half = sc.at(sc.cum[link] + sc.segs[link + 1].pl * 0.5).pos;
     assert_eq!(kind, MoveKind::Feed);
     assert!(arc.len() > 4);
+    assert!(arc.iter().all(|v| !crate::viewport::is_dashed(v)));
     assert_eq!(arc[arc.len() / 2][..3], xyz(half));
     assert_eq!(arc.last().unwrap()[..3], [-5., 0., 1.]);
 }
