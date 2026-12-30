@@ -140,15 +140,18 @@ pub(super) fn walk_ring(
     zs: &[f64],
     m: &mut Motion,
     cert: Option<&Cert<'_>>,
-) {
+) -> Result<(), GenError> {
     let set = m.links.approach.plunge_height;
     let mut ws = WalkState::new(m.top_z);
     for &z in zs {
         walk_one_level(b, z, pass, Some(runs), m, cert, cert, None, &mut ws);
+        // #9366: a cancelled crossing reading ends early, so it is read here.
+        crate::cancel::check_inner()?;
         m.links.approach.plunge_height = lower_plunge_height(p, set);
     }
     m.links.approach.plunge_height = set;
     ws.finish(b, m);
+    Ok(())
 }
 
 /// An inner vault ring's ladder: the plane `top` (the previous ring's

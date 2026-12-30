@@ -21,6 +21,7 @@ mod circular_ring_grid;
 mod circular_ring_links;
 mod circular_tangent_links;
 mod circular_vault_helix;
+mod circular_vault_many_turns;
 mod circular_vault_neighbor_helix;
 mod circular_vault_over_stock;
 mod circular_way_out;

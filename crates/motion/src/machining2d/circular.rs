@@ -350,7 +350,7 @@ pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPic
             b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
         }
         let before = b.moves_len();
-        walk_ring(&mut b, p, &pass, &runs, &zs, &mut motion, cert.as_ref());
+        walk_ring(&mut b, p, &pass, &runs, &zs, &mut motion, cert.as_ref())?;
         // #9269: a tool that is not centre-cutting flies a helix in place of
         // an arc or a plunge, so the rings of each vault are read there too.
         if (helix || !p.links.approach.center_cutting)
@@ -358,6 +358,7 @@ pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPic
         {
             return Err(GenError::Invalid(why).with_ghost_moves(b.moves()));
         }
+        crate::cancel::check_inner()?;
     }
     finish(b, p.clearance_z)
 }
