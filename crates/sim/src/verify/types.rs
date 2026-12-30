@@ -290,6 +290,8 @@ pub struct VerifyContext<'a> {
     /// their metal where [`Self::stock`], joined from slices, has none. `None`
     /// reads the outline alone.
     pub stock_facets: Option<&'a [crate::geometry::Triangle]>,
+    /// How the mounted machine turns a leaning move between poses (#9463).
+    pub lean_turn_path: super::LeanTurnPath,
 }
 
 /// The inert tool of [`VerifyContext::default`].
@@ -345,6 +347,7 @@ impl Default for VerifyContext<'_> {
             analytic_stock: false,
             round_bar: None,
             stock_facets: None,
+            lean_turn_path: super::LeanTurnPath::Unknown,
         }
     }
 }
