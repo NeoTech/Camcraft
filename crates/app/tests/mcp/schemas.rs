@@ -11,7 +11,8 @@ use std::process::Command;
 /// `mcp::schema_validation`). A schema with another keyword is not one a
 /// client can rely on.
 const KEYWORDS: &[&str] = &[
-    "type", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum", "minItems",
+    "type", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum",
+    "exclusiveMinimum", "exclusiveMaximum", "minItems",
     "maxItems", "anyOf", "allOf", "oneOf", "description", "title", "default", "$schema", "$comment", "examples",
 ];
 const TYPES: &[&str] = &["object", "array", "string", "number", "integer", "boolean", "null"];
@@ -63,7 +64,7 @@ fn check_schema(s: &Value, path: &str) -> Result<(), String> {
             "enum" | "examples" => {
                 v.as_array().ok_or(format!("{at}: not an array"))?;
             }
-            "minimum" | "maximum" => {
+            "minimum" | "maximum" | "exclusiveMinimum" | "exclusiveMaximum" => {
                 v.as_f64().ok_or(format!("{at}: not a number"))?;
             }
             "minItems" | "maxItems" => {
