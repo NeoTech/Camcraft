@@ -360,13 +360,16 @@ fn a_helix_read_side_on_is_the_union_of_its_poses() {
     assert!(top(&tilted, 0.0, -4.0) < 8.0, "slanted ray sees the helix cut: {}", top(&tilted, 0.0, -4.0));
     let shifted = stock.clone().carry_through(&CarryTurn::from_matrix(X_P90, [0.0, 1.37, 0.0]).expect("shift")).expect("shifted carry").into_body().expect("shifted body");
     let body = turn(stock, X_P90).into_body().expect("body");
-    // Rays at and within 1e-4 mm above the end floor (and after a setup translation) stay within RAY_BUDGET.
+    // Floor-plane ties (exact, translation-rounded, +1e-12) keep the block intact;
+    // a ray 1e-4 mm above the floor cuts the end disc without spending RAY_BUDGET.
     let floor_z = z_top - 1.5 * drop;
-    for dz in [0.0, 1e-12, 1e-4] {
-        let r_span = body.continuous_spans_at(-rad, -(floor_z + dz)).expect("near-floor ray stays within RAY_BUDGET");
-        assert_eq!(r_span.len(), 1, "near-floor tie at +{dz} keeps the block intact: {r_span:?}");
+    for dz in [0.0, 1e-15, 1e-12] {
+        let r_span = body.continuous_spans_at(-rad, -(floor_z + dz)).expect("floor tie stays within RAY_BUDGET");
+        assert_eq!(r_span.len(), 1, "floor tie at +{dz} keeps the block intact: {r_span:?}");
         assert!((r_span[0].0 + 10.0).abs() < 2e-3 && (r_span[0].1 - 10.0).abs() < 2e-3, "{r_span:?}");
     }
+    let above = body.continuous_spans_at(-rad, -(floor_z + 1e-4)).expect("ray 1e-4 above floor stays within RAY_BUDGET");
+    assert_eq!(above.len(), 2, "ray 1e-4 above floor cuts the end disc: {above:?}");
     let sh = shifted.continuous_spans_at(-rad, -floor_z + 1.37).expect("translated floor ray stays within RAY_BUDGET");
     assert_eq!(sh.len(), 1, "translated floor ray keeps the block intact: {sh:?}");
     let poses: Vec<Point3> = (0..=6 * N).map(|i| at(q * i as f64 / N as f64)).collect();

@@ -332,6 +332,10 @@ mod tests {
         let touch = (-46.000_005, -46.0);
         let mid = boundary_split_plane(span, touch, true).expect("first thin split fires");
         assert!((mid - (-46.0 + 1e-6)).abs() < 1e-12);
+        // Zero-width and sub-(STEP * 0.5) edge slivers do not trigger a thin split.
+        assert_eq!(boundary_split_plane(span, (span.0, span.0), true), None);
+        assert_eq!(boundary_split_plane(span, (span.0, span.0 + 2e-7), true), None);
+        assert_eq!(boundary_split_plane(span, (span.1, span.1), true), None);
         // After a guided split (`halved = false`), another thin edge waits for a halving.
         let after_guided = ResolveState::child(false, true, false);
         assert_eq!(boundary_split_plane(span, touch, after_guided.thin), None);
