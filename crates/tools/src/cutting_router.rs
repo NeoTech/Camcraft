@@ -64,4 +64,51 @@ mod tests {
             last = s;
         }
     }
+
+    /// #9899: `plastics_pom` uses the router curve and the acrylic `fz10`
+    /// range so published starting values for acetal/Delrin warn instead of
+    /// refusing at >3x.
+    #[test]
+    fn plastics_pom_matches_acrylic_chip_load_limits_on_router_curve() {
+        use crate::cutting::{ToolMaterial, WorkMaterial};
+
+        assert!(WorkMaterial::Plastics.router());
+        let pom = WorkMaterial::Plastics.row();
+        let acr = WorkMaterial::Acrylic.row();
+        assert_eq!(pom.carbide.fz10, (0.14, 0.22));
+        assert_eq!(pom.hss.fz10, (0.10, 0.15));
+        assert_eq!(pom.carbide.fz10, acr.carbide.fz10);
+        assert_eq!(pom.hss.fz10, acr.hss.fz10);
+        // Speeds and Kienzle force constants are unchanged.
+        assert_eq!((pom.kc11, pom.mc), (250.0, 0.25));
+        assert_eq!(pom.hss.vc, (100.0, 250.0));
+        assert_eq!(pom.carbide.vc, (200.0, 500.0));
+
+        // 3.175 mm (1/8 in), 6 mm, and 10 mm chip-load ceilings match acrylic.
+        for d in [3.175, 6.0, 10.0] {
+            for tm in [ToolMaterial::Carbide, ToolMaterial::Hss] {
+                let pom_lim = WorkMaterial::Plastics.window(tm).fz10.1 * WorkMaterial::Plastics.chip_scale(d);
+                let acr_lim = WorkMaterial::Acrylic.window(tm).fz10.1 * WorkMaterial::Acrylic.chip_scale(d);
+                assert!((pom_lim - acr_lim).abs() < 1e-12, "{d} mm {tm:?}: {pom_lim} vs {acr_lim}");
+            }
+        }
+        // S12000 F1524 with a 1-flute 3.175 mm carbide cutter = 0.127 mm/tooth:
+        // ~1.80x the new 0.0705 mm/tooth limit (warning, below the 2x refusal).
+        let lim_1_8 = WorkMaterial::Plastics.window(ToolMaterial::Carbide).fz10.1 * WorkMaterial::Plastics.chip_scale(3.175);
+        assert!((lim_1_8 - 0.070_491_666_666_666_67).abs() < 1e-9, "{lim_1_8}");
+        let fz = 1524.0 / (12_000.0 * 1.0);
+        assert!(fz > lim_1_8 && fz < 2.0 * lim_1_8, "factor {}", fz / lim_1_8);
+
+        // No metal row moved onto the router curve.
+        for metal in [
+            WorkMaterial::Aluminium6061,
+            WorkMaterial::MildSteel,
+            WorkMaterial::Stainless304,
+            WorkMaterial::GreyCastIron,
+            WorkMaterial::Brass,
+            WorkMaterial::Copper,
+        ] {
+            assert!(!metal.router(), "{metal:?}");
+        }
+    }
 }

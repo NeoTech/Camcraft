@@ -127,7 +127,7 @@ pub const TABLE: [MaterialRow; 13] = [
     MaterialRow { material: WorkMaterial::Brass, iso: 'N', kc11: 780.0, mc: 0.18,
         hss: w((60.0, 100.0), (0.04, 0.08)), carbide: w((150.0, 300.0), (0.05, 0.10)) },
     MaterialRow { material: WorkMaterial::Plastics, iso: 'O', kc11: 250.0, mc: 0.25,
-        hss: w((100.0, 250.0), (0.05, 0.12)), carbide: w((200.0, 500.0), (0.06, 0.15)) },
+        hss: w((100.0, 250.0), (0.10, 0.15)), carbide: w((200.0, 500.0), (0.14, 0.22)) },
     MaterialRow { material: WorkMaterial::Softwood, iso: 'O', kc11: 80.0, mc: 0.25,
         hss: w((150.0, 350.0), (0.17, 0.25)), carbide: w((300.0, 700.0), (0.24, 0.36)) },
     MaterialRow { material: WorkMaterial::Hardwood, iso: 'O', kc11: 150.0, mc: 0.25,
@@ -217,7 +217,8 @@ impl WorkMaterial {
     pub const fn router(self) -> bool {
         matches!(
             self,
-            WorkMaterial::Softwood
+            WorkMaterial::Plastics
+                | WorkMaterial::Softwood
                 | WorkMaterial::Hardwood
                 | WorkMaterial::Mdf
                 | WorkMaterial::Plywood
