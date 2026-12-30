@@ -40,6 +40,10 @@ use super::world_verts::model_src;
 
 #[path = "scene_fills.rs"]
 mod scene_fills;
+#[path = "sim_tool_part.rs"]
+mod sim_tool_part;
+#[cfg(test)]
+pub(crate) use sim_tool_part::sim_tool_tris;
 
 /// The shell's whole scene for one frame: what `View3D::set_document` and
 /// `set_overlay` take.
@@ -225,7 +229,7 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
         .collect();
     state.frame_cache.preparing_picks.store(preparing, std::sync::atomic::Ordering::Relaxed);
     drop(models);
-    parts.extend(crate::frame_cost::time("scene/parts.sim_body", || sim_body_part(state)));
+    parts.extend(crate::frame_cost::time("scene/parts.sim_body", || sim_tool_part::build(state)));
     let stock = crate::frame_cost::span("scene/parts.stock");
     if !state.active_stock_hidden() {
         match (crate::play_setup::verdict(state), crate::machined::mesh(state)) {
@@ -310,48 +314,6 @@ fn collect_parts(state: &State) -> (Vec<GpuPart>, Vec<ModelSrc>, Sources) {
     }
     scene_fills::push(state, work_view.as_ref(), &mut parts, &mut sources);
     (parts, bodies, sources)
-}
-
-/// #371, #743: pose the judged tool and holder at the transport's tip and
-/// axis, including when paused. A lathe body (#1038) uses the turning frame.
-/// An insert without a model has only the tip marker. External NC programs
-/// own their mapped tools, including those never added to the document.
-pub(crate) fn sim_tool_tris(state: &State) -> Option<Vec<camcraft_app::geometry::Triangle>> {
-    // A poisoned lock only means a draw panicked mid-update: the cache
-    // is display data, rebuilt from the world, so it is safe to reuse.
-    let mut cache = state.sim_tool_cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(play) = &state.nc.play {
-        cache.clear();
-        return play.scene.posed(play.script.at(state.sim?.t));
-    }
-    let Some((op, tip, axis, work)) = sim_tool_pose(state) else {
-        cache.clear();
-        return None;
-    };
-    // #4266: on a work-turning rotary the machine turns the WORK about
-    // its axis line and the spindle stays vertical - the pose is read
-    // in the machine frame, the same turn the gate's posed-steel laws
-    // judge with, the machine's A at the frame (#6327). No line keeps
-    // today's draw; a pose the turn cannot reach is named by the place.
-    use camcraft_app::sim_machine_view::{PlayTurn, turned_tool};
-    let (tip, axis) = if let Some(PlayTurn::Turned { work, angle }) = work { turned_tool(tip, &work, angle) } else { (tip, axis) };
-    cache.posed(&state.world, op, tip, axis)
-}
-
-/// The operation at the playhead with its tool tip and axis, when the
-/// transport is up on this document's timeline; the frame's work turn
-/// (`sim_machine_view::play_turn`, #6327), if any.
-type ToolPose<'a> = Option<(&'a str, [f64; 3], [f64; 3], Option<camcraft_app::sim_machine_view::PlayTurn>)>;
-
-fn sim_tool_pose(state: &State) -> ToolPose<'_> {
-    let sim = state.sim?;
-    let (version, sc) = state.sim_script_cache.as_ref()?;
-    if *version != state.doc_version || sc.is_empty() {
-        return None;
-    }
-    let f = sc.at(sim.t);
-    let op = sc.ops.get(f.op?)?;
-    Some((op.as_str(), [f.pos.x, f.pos.y, f.pos.z], f.axis, camcraft_app::sim_machine_view::play_turn(sc, sim.t)))
 }
 
 /// The work-side vertices under the playhead's turn, cached by their
@@ -443,11 +405,4 @@ fn turned_points(
 /// The turn's bit pattern as the caches key it (`NO_TURN` when none).
 fn view_bits(view: Option<&crate::work_turn::TurnView>) -> crate::frame_cache::TurnBits {
     view.map(|v| v.bits).unwrap_or(crate::work_turn::NO_TURN)
-}
-
-/// [`sim_tool_tris`] as a model part (depth-tested, shaded).
-fn sim_body_part(state: &State) -> Option<GpuPart> {
-    let tris = sim_tool_tris(state)?;
-    let verts = tris.iter().flat_map(|t| [t.a, t.b, t.c].map(|p| [ftoz(p.x), ftoz(p.y), ftoz(p.z)])).collect();
-    Some(GpuPart { source: None, verts, selected: false, stock: false, fill: false, classes: Vec::new() })
 }

@@ -123,6 +123,7 @@ pub(crate) mod transform_target;
 pub mod turn_drag;
 pub mod machined;
 pub(crate) mod sim_readout;
+pub(crate) mod tool_display;
 pub(crate) mod play_setup; // #8304: the view shows the setup that plays
 // #4266: the playhead's work turn as the display reads it - membership
 // and the one shared transform.

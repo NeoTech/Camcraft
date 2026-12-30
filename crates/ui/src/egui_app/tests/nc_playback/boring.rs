@@ -39,6 +39,11 @@ fn a_q3_edge_is_available_only_with_a_turning_reader_and_cuts_up_to_the_live_ins
     edge.angle_deg = 15.0;
     h.run_steps(3);
     start(&mut h);
+    for expected in [false, true, false] {
+        assert_eq!(h.state().state.nc.play.as_ref().expect("playback").scene.visible, expected);
+        h.get_by_role_and_label(Role::CheckBox, "Paths").click();
+        h.run_steps(3);
+    }
     let play = h.state().state.nc.play.as_ref().expect("playback");
     assert!(play.report.notes.iter().any(|s| s.contains("3 mm boring edge at 15°")));
     assert!(play.report.findings.iter().any(|f| f.line == 9 && f.kind == NcFindingKind::RapidInStock));

@@ -20,8 +20,10 @@ use crate::overlay_parts::Overlay;
 use crate::path_lines::{PathDraw, cache_lines};
 use crate::path_overlay::{KEY_ORDER, PathOverlay};
 use crate::state::State;
+use crate::tool_display::{drill, lathe_classes, spindle_classes};
 
 type Vertices = Arc<Vec<[f32; 6]>>;
+type PosedMesh = (Vec<Triangle>, Arc<[f32]>);
 
 struct Drawing {
     palette: colorvision::Semantic,
@@ -32,8 +34,8 @@ struct Drawing {
 }
 
 enum Mesh {
-    Spindle { tris: Vec<Triangle>, top: f64 },
-    Lathe(Arc<[Triangle]>),
+    Spindle { tris: Vec<Triangle>, classes: Arc<[f32]>, top: f64 },
+    Lathe { tris: Arc<[Triangle]>, classes: Arc<[f32]> },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -67,7 +69,7 @@ pub(crate) struct Scene {
     tools: BTreeMap<u32, Mesh>,
     operations: Vec<Mount>,
     noses: BTreeMap<u32, Vec<(Point3, Point3)>>,
-    last: Mutex<Option<(Pose, Vec<Triangle>)>>,
+    last: Mutex<Option<(Pose, PosedMesh)>>,
 }
 
 impl Scene {
@@ -116,9 +118,11 @@ impl Scene {
                 }
             }
         }
-        let insert_bodies = noses.keys().any(|n| matches!(tools.get(n), Some(Mesh::Lathe(_)))).then_some(true);
+        let insert_bodies = noses.keys().any(|n| matches!(tools.get(n), Some(Mesh::Lathe { .. }))).then_some(true);
         Self {
-            visible: true,
+            // A dense stack of passes can completely cover a turning insert.
+            // Keep the live block and nose showing. Paths restores the full program.
+            visible: !setup.inputs.dialect.ends_with("-lathe"),
             insert_bodies,
             paths,
             kinds,
@@ -135,7 +139,7 @@ impl Scene {
         let mount = self.operations.get(op)?;
         match self.tools.get(&mount.station)? {
             Mesh::Spindle { top, .. } => Some(*top),
-            Mesh::Lathe(_) => None,
+            Mesh::Lathe { .. } => None,
         }
     }
 
@@ -204,30 +208,36 @@ impl Scene {
 
     /// A lathe body is fitted at the CL datum (set_lathe_tool_body).
     /// The script and the cursor continue to follow the control point.
+    #[cfg(test)]
     pub(crate) fn posed(&self, frame: Frame) -> Option<Vec<Triangle>> {
+        self.posed_part(frame).map(|(tris, _)| tris)
+    }
+
+    /// Posed triangles paired with their per-vertex holder/insert shading classes.
+    pub(crate) fn posed_part(&self, frame: Frame) -> Option<PosedMesh> {
         let key = Pose { op: frame.op?, tip: [frame.pos.x, frame.pos.y, frame.pos.z], axis: frame.axis };
         let mount = self.operations.get(key.op)?;
         let body = self.tools.get(&mount.station)?;
-        if self.insert_bodies == Some(false) && matches!(body, Mesh::Lathe(_)) && self.noses.contains_key(&mount.station) {
+        if self.insert_bodies == Some(false) && matches!(body, Mesh::Lathe { .. }) && self.noses.contains_key(&mount.station) {
             return None;
         }
         let mut last = self.last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((old, triangles)) = last.as_ref()
+        if let Some((old, (triangles, classes))) = last.as_ref()
             && *old == key
         {
-            return Some(triangles.clone());
+            return Some((triangles.clone(), Arc::clone(classes)));
         }
         let _span = crate::frame_cost::span("nc/scene.pose");
-        let triangles = match body {
-            Mesh::Spindle { tris, .. } => tool_body_view::posed(tris, key.tip, key.axis),
-            Mesh::Lathe(tris) => {
+        let (triangles, classes) = match body {
+            Mesh::Spindle { tris, classes, .. } => (tool_body_view::posed(tris, key.tip, key.axis), Arc::clone(classes)),
+            Mesh::Lathe { tris, classes } => {
                 let sign = mount.sign;
                 let axes = LatheAxes::new([sign[0], 0.0, 0.0], [0.0, 0.0, sign[2]])?;
-                sim_lathe_body::posed(tris, mount.centre(key.tip), &axes)
+                (sim_lathe_body::posed(tris, mount.centre(key.tip), &axes), Arc::clone(classes))
             }
         };
-        *last = Some((key, triangles.clone()));
-        Some(triangles)
+        *last = Some((key, (triangles.clone(), Arc::clone(&classes))));
+        Some((triangles, classes))
     }
 }
 
@@ -286,12 +296,13 @@ fn mesh(state: &State, setup: &Setup, tool: &NcTool) -> Result<Option<Mesh>, Str
     let body = body_of(state, setup, tool);
     let turning = setup.inputs.dialect.ends_with("-lathe");
     if let Some(b) = &body
-        && matches!(b.frame, BodyFrame::Lathe { .. })
+        && let BodyFrame::Lathe { zone, .. } = &b.frame
     {
         if !turning {
             return Err("lathe body without a lathe frame, showing the tip only".into());
         }
-        return Ok(Some(Mesh::Lathe(Arc::clone(&b.facets))));
+        let classes = lathe_classes(&b.facets, zone.map(|z| (z.lo, z.hi)));
+        return Ok(Some(Mesh::Lathe { tris: Arc::clone(&b.facets), classes }));
     }
     // Bore serves both machines. A turning insert with no fitted body
     // keeps CamCraft's tip marker, never a made-up, revolved holder.
@@ -304,7 +315,14 @@ fn mesh(state: &State, setup: &Setup, tool: &NcTool) -> Result<Option<Mesh>, Str
         let stored = JudgedOutline::new(&tool.tool, &stack).map_err(|e| e.to_string())?;
         outline = outline.with_drawn(profile.outline(), stored.cutter).map_err(|e| e.to_string())?;
     }
-    Ok(Some(Mesh::Spindle { top: outline.top(), tris: outline.mesh() }))
+    let (tris, classes) = if let Some(mesh) = drill::fluted(&tool.tool, &outline) {
+        mesh
+    } else {
+        let tris = outline.mesh();
+        let classes = spindle_classes(&tris, &tool.installed.judged);
+        (tris, classes)
+    };
+    Ok(Some(Mesh::Spindle { top: outline.top(), tris, classes }))
 }
 
 #[cfg(test)]

@@ -46,7 +46,17 @@ fn lit(world: vec3<f32>, sel: f32, cls: f32, open: f32) -> vec4<f32> {
     let to_eye = normalize(u.eye - world);
     let halfv = normalize(key_dir + to_eye);
     let spec = pow(max(abs(dot(n, halfv)), 0.0), 24.0) * 0.35 * key * open;
-    let base = vec3<f32>(0.66, 0.70, 0.76) * light + vec3<f32>(spec);
+    // Model base albedo: plain CAD (0) is cool steel-grey; a simulated
+    // tool holder or shank (TOOL_HOLDER_CLASS = 1) is dark blued steel;
+    // its cutting insert or flutes (TOOL_INSERT_CLASS = 2) is TiN gold.
+    var albedo = vec3<f32>(0.66, 0.70, 0.76);
+    let kind = i32(cls + 0.5);
+    if (kind == 1) {
+        albedo = vec3<f32>(0.32, 0.36, 0.43);
+    } else if (kind == 2) {
+        albedo = vec3<f32>(0.95, 0.74, 0.24);
+    }
+    let base = albedo * light + vec3<f32>(spec);
     let hot = u.hot.xyz * light + vec3<f32>(spec);
     // #339 slice 4: a fixture the selected op strikes wears the gouge
     // colour (class STRUCK_CLASS; plain models carry class 0).

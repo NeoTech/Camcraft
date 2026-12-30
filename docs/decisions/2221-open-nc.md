@@ -38,6 +38,16 @@ Law").
   inverse of CamCraft's `crates/post/src/post/nose_tip.rs` (#630).
   Without a fitted body, a circle shows the nominal nose radius for
   a turning insert. It says nothing about holder clearance.
+- **Keep the cutting edge visible.** A turning program opens with the
+  accumulated paths hidden. Paths in the listing and the viewport
+  command control the same overlay. The active move and the cutting
+  outline stay visible when the overlay is off. A fitted turning body
+  uses its insert zone to distinguish the insert from the holder.
+  The drill view uses two flutes only when the tool declares them and
+  gives a usable helix angle. The grooves are illustrative, inside the
+  cutting envelope, with a fixed phase. A missing or incompatible
+  profile keeps the revolved cutter. Both document and NC views leave
+  the shank, holder, stock removal and clearance checks unchanged.
 - **Use the declared edge for boring.** A round nose swept along two
   parallel passes leaves a gap whenever their spacing exceeds its
   diameter. A Q3 tool can also declare the straight tangent length

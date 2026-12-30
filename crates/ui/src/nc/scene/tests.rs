@@ -9,6 +9,7 @@ use camcraft_app::schema::{ColorVision, Location};
 use camcraft_app::stock::StockShape;
 
 use super::*;
+use crate::viewport::TOOL_INSERT_CLASS;
 
 fn counts<T>(f: impl FnOnce() -> T) -> (T, [u32; 3]) {
     let (out, costs) = crate::frame_cost::record(f);
@@ -46,6 +47,10 @@ fn a_catalog_station_draws_once_then_only_the_changed_input_rebuilds() {
     assert!(scene.kinds().contains(&MoveKind::Feed));
     assert!(scene.kinds().contains(&MoveKind::Rapid));
     assert!(!tris.is_empty());
+    let (_, materials) = scene.posed_part(start).expect("painted tool");
+    assert_eq!(materials.len(), tris.len() * 3);
+    assert!(materials.contains(&TOOL_INSERT_CLASS));
+    assert!(materials.contains(&crate::viewport::TOOL_HOLDER_CLASS));
     assert!(lines.iter().any(|v| v[..3] == [10.0, 0.0, -6.0]));
 
     let redraw = |state: &State, at| counts(|| (scene.overlay(state).lines.flat(), scene.posed(at).expect("tool")));
@@ -71,7 +76,7 @@ fn the_same_station_and_tip_in_a_reversed_section_repose_the_turning_body() {
         paths: Vec::new(),
         kinds: Vec::new(),
         drawing: Mutex::default(),
-        tools: BTreeMap::from([(97, Mesh::Lathe(Arc::from([face])))]),
+        tools: BTreeMap::from([(97, Mesh::Lathe { tris: Arc::from([face]), classes: Arc::from([TOOL_INSERT_CLASS; 3]) })]),
         operations: vec![
             Mount { station: 97, sign: [1.0; 3], shift: [0.0; 3] },
             Mount { station: 97, sign: [-1.0, 1.0, -1.0], shift: [-0.8, 0.0, -0.8] },
@@ -84,6 +89,7 @@ fn the_same_station_and_tip_in_a_reversed_section_repose_the_turning_body() {
     frame.pos = Point3::new(10.0, 4.0, 7.0);
     frame.op = Some(0);
     let front = scene.posed(frame).expect("front")[0];
+    assert_eq!(&*scene.posed_part(frame).expect("insert shading").1, &[TOOL_INSERT_CLASS; 3]);
     assert_eq!(front.a, frame.pos);
     assert_eq!(front.b, Point3::new(12.0, 4.0, 7.0));
     assert_eq!(front.c, Point3::new(10.0, 4.0, 10.0));

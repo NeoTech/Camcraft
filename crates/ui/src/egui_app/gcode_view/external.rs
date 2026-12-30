@@ -52,6 +52,8 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
                 }
                 layout::kit_checkbox(ui, &mut play.show_models, "Models")
                     .on_hover_text("Show project solids over the cut. They can cover a groove or gouge.");
+                layout::kit_checkbox(ui, &mut play.scene.visible, "Paths")
+                    .on_hover_text("Show all paths. Hide them to inspect the active move and cutting edge.");
                 if let Some(visible) = &mut play.scene.insert_bodies {
                     layout::kit_checkbox(ui, visible, "Tool body")
                         .on_hover_text("Hide the turning holder or boring bar to see the active cutting edge inside the bore.");

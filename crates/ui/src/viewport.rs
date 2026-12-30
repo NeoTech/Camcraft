@@ -77,6 +77,14 @@ const UNIFORM_SIZE: u64 = 80 + 8 * 16;
 /// colour. Above every stock class (0..=3), which only `fs_stock` reads.
 pub const STRUCK_CLASS: f32 = 4.0;
 
+/// Model-part vertex class for a simulated tool's steel holder or shank:
+/// shaded dark gunmetal steel in `fs_main`, distinct from plain CAD (0).
+pub const TOOL_HOLDER_CLASS: f32 = 1.0;
+
+/// Model-part vertex class for a simulated tool's carbide insert or cutting
+/// flutes: shaded warm TiN gold in `fs_main` so the cutting edge stands out.
+pub const TOOL_INSERT_CLASS: f32 = 2.0;
+
 pub struct GpuPart {
     pub verts: Vec<[f32; 3]>,
     pub selected: bool,
