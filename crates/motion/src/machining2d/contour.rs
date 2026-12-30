@@ -305,7 +305,7 @@ pub(super) fn emit_band(
                     .with_ghost_moves(b.moves()));
                 }
                 // #871: a part-way refusal hands back the rings so far.
-                super::contour_comp_wear::push_wear_arcs(b, p, lead_at, walk_at, out_at)
+                super::contour_comp_wear::push_wear_arcs(b, &band.center, p, lead_at, walk_at, out_at, lead_notes)
                     .unwrap_or_else(|| contour_comp::push_span(b, &SpanCtx { prog, p, picked }, walk_at - 1, out_at))
                     .map_err(|e| e.with_ghost_moves(b.moves()))?;
             }

@@ -12,7 +12,8 @@ use camcraft_motion::cl::{CompSide, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Approach, Compensation, Link, Links};
-use camcraft_motion::machining2d::{contour, ContourParams, Lead, Side};
+use camcraft_motion::machining2d::{contour, contour_avoid, ContourParams, Lead, Side};
+use camcraft_motion::path_picks::PathPick;
 
 fn square() -> Region {
     let pts = [(0.0, 0.0), (40.0, 0.0), (40.0, 40.0), (0.0, 40.0)];
@@ -172,13 +173,95 @@ fn wear_rides_a_straight_then_an_arc_onto_the_wall_and_off_it() {
 fn a_wear_arc_lead_needs_a_straight_the_register_can_ramp_on() {
     let short = refusal(&arc_wear(6.0, Side::Auto, 1.5, 0.1, 0.0));
     assert!(short.contains("wear compensation needs a straight lead-in extension of at least 0.25 mm"), "{short}");
+    // Arc lead with zero extension names the straight extension option (SHOULD-FIX 4).
+    let no_ext = refusal(&arc_wear(6.0, Side::Auto, 1.5, 0.0, 0.0));
+    assert!(no_ext.contains("straight lead-in extension of at least 0.25 mm"), "{no_ext}");
+    // Extension 0.2499 prints with enough decimals not to round to 0.250 (NIT).
+    let near = refusal(&arc_wear(6.0, Side::Auto, 1.5, 0.2499, 0.0));
+    assert!(near.contains("0.2499 mm") && !near.contains("0.250 mm"), "{near}");
+    // Tiny arc lead radius (< 0.25 mm) is refused so wear deltas up to 0.25 mm do not alarm (M3 / SHOULD-FIX 2).
+    let tiny_arc = refusal(&arc_wear(6.0, Side::Auto, 0.1, 0.3, 0.0));
+    assert!(tiny_arc.contains("arc lead-in radius of at least 0.25 mm"), "{tiny_arc}");
     // A 6.2 mm bore under a 6.0 mm cutter leaves no room for the straight extension.
     match contour(&bore(6.2), &arc_wear(6.0, Side::Inside, 0.4, 0.3, 0.0)) {
         Ok(t) => panic!("{} spans in a bore with no room", t.comps.len()),
-        Err(e) => assert!(e.to_string().contains("wear compensation needs a"), "{e}"),
+        Err(e) => assert!(e.to_string().contains("wear compensation needs"), "{e}"),
     }
     // Control compensation keeps its full-radius straight lead rule.
     let mut p = arc_wear(6.0, Side::Auto, 1.5, 1.0, 0.0);
     p.links.approach.compensation = Compensation::Control;
     assert!(refusal(&p).contains("control compensation needs a straight lead-in"));
+}
+
+#[test]
+fn wear_arc_refuses_tight_g40_stand_and_notes_usable_wear_limit() {
+    // BLOCKER: 7.0 mm bore with 6.0 mm cutter, arc 0.4, ext 0.3 leaves only ~0.052 mm
+    // wall stand at the uncompensated plunge and G40 end - must refuse by name.
+    let tight = contour(&bore(7.0), &arc_wear(6.0, Side::Inside, 0.4, 0.3, 0.0))
+        .expect_err("7.0 mm bore G40 stand is too close for positive wear")
+        .to_string();
+    assert!(tight.contains("wall clearance at the uncompensated"), "{tight}");
+    // 8.0 mm bore with oversized arc 1.5 / ext 1.0 (shrunk to ~0.21 mm stand) also refuses.
+    let tight_shrunk = contour(&bore(8.0), &arc_wear(6.0, Side::Inside, 1.5, 1.0, 0.0))
+        .expect_err("shrunk 8.0 mm bore leaves < 0.25 mm G40 stand")
+        .to_string();
+    assert!(tight_shrunk.contains("wall clearance at the uncompensated") || tight_shrunk.contains("wear compensation needs"), "{tight_shrunk}");
+    // 8.0 mm bore with arc 0.4 / ext 0.3 holds ~0.30 mm wear limit and states it in notes.
+    let ok = contour(&bore(8.0), &arc_wear(6.0, Side::Inside, 0.4, 0.3, 0.5)).expect("8.0 mm bore");
+    let note = ok
+        .notes
+        .iter()
+        .find(|n| n.contains("wear compensation: arc leads hold up to") && n.contains("keep |D| strictly below"))
+        .unwrap_or_else(|| panic!("expected wear limit note in {:?}", ok.notes));
+    let limit: f64 = note
+        .split("hold up to ")
+        .nth(1)
+        .and_then(|s| s.split(" mm").next())
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| panic!("unparseable wear limit in {note}"));
+    assert!((0.25..=0.301).contains(&limit), "unexpected wear limit {limit} in {note}");
+}
+
+#[test]
+fn wear_arc_picked_corner_leaves_no_seam_stub() {
+    // SHOULD-FIX 1: 40 mm square, outside, 6 mm mill, wear, arc 1.5, ext 1.0, tol 0.01,
+    // start point picked at a corner must not leave a 4-6 um stub beside the lead-out arc.
+    let pts = [(10.0, 10.0), (50.0, 10.0), (50.0, 50.0), (10.0, 50.0)];
+    let sq = Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap();
+    let mut p = arc_wear(6.0, Side::Outside, 1.5, 1.0, 0.0);
+    p.tolerance = 0.01;
+    p.picks.start = vec![PathPick::xy(Point2::new(50.0, 50.0))];
+    let t = contour(&sq, &p).expect("picked corner wear arc");
+    assert_eq!(t.comps.len(), levels(&t));
+    for c in &t.comps {
+        assert!(c.is_sane(&t.moves));
+        let shortest = c.programmed.iter().map(span_length).fold(f64::INFINITY, f64::min);
+        assert!(shortest > 0.05, "no micron stub beside lead arc: shortest {shortest:.6} mm in {:?}", c.programmed);
+    }
+}
+
+#[test]
+fn wear_arc_pins_micro_tool_mixed_overlap_and_keep_out() {
+    // M2: micro end mill (0.4 mm, r = 0.20 mm) caps wear minimum at tool radius.
+    let micro = contour(&square(), &arc_wear(0.4, Side::Outside, 0.22, 0.22, 0.0)).expect("micro wear arc");
+    assert_eq!(micro.comps.len(), levels(&micro));
+    // M5: overlap requires wear arc leads on BOTH ends (one arc + one Perpendicular refuses).
+    for flip in [false, true] {
+        let mut p = arc_wear(6.0, Side::Outside, 1.5, 1.0, 0.5);
+        if flip {
+            p.lead = Lead::Perpendicular { length: 4.0 };
+            p.links.approach.ext_in = 0.0;
+            p.links.approach.lead_out = Some(Lead::Arc { radius: 1.5 });
+        } else {
+            p.links.approach.lead_out = Some(Lead::Perpendicular { length: 4.0 });
+            p.links.approach.ext_out = 0.0;
+        }
+        let err = refusal(&p);
+        assert!(err.contains("does not ride an overlap past the start"), "flip={flip}: {err}");
+    }
+    // M11: keep-out ("Do not touch") contour path also runs push_wear_arcs cleanly.
+    let far = super::contour_blend_arc::box_item([200.0, 0.0, -5.0], [204.0, 4.0, 5.0]);
+    let avoid = contour_avoid(&square(), &arc_wear(6.0, Side::Outside, 1.5, 1.0, 0.0), &far).expect("keep-out wear arc");
+    assert_eq!(avoid.comps.len(), levels(&avoid));
+    assert!(avoid.comps.iter().all(|c| c.wear && c.is_sane(&avoid.moves)));
 }

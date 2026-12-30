@@ -124,23 +124,34 @@ fn check_end(p: &ContourParams, end: &str, lead: Lead, ext: f64, r: f64, tol: f6
             if !radius.is_finite() || radius <= tol {
                 return Err(refused_as(p, format!("needs a positive arc lead-{end} radius")));
             }
+            let need = arc_ext_min(p);
+            let label = if wear(p) { "the wear register's ramp" } else { "the tool radius" };
             if !ext.is_finite() || ext <= 0.0 {
                 return Err(refused_as(
                     p,
                     format!(
-                        "needs a straight lead-{end} or a straight lead-{end} extension of at least the tool radius ({r:.3} mm) - \
+                        "needs a straight lead-{end} or a straight lead-{end} extension of at least {label} ({need:.3} mm) - \
                          an arc lead-{end} alone cannot carry G41/G42"
                     ),
                 ));
             }
-            let need = arc_ext_min(p);
+            if wear(p) && radius + 1e-9 < need {
+                return Err(refused_as(
+                    p,
+                    format!(
+                        "needs an arc lead-{end} radius of at least {label} ({need:.3} mm) - \
+                         the lead-{end} radius is {} mm",
+                        super::contour_comp_wear::fmt_short(radius, need)
+                    ),
+                ));
+            }
             if ext + 1e-9 < need {
                 return Err(refused_as(
                     p,
                     format!(
-                        "needs a straight lead-{end} extension of at least {} ({need:.3} mm) - \
-                         the lead-{end} extension is {ext:.3} mm",
-                        if wear(p) { "the wear register's ramp" } else { "the tool radius" }
+                        "needs a straight lead-{end} extension of at least {label} ({need:.3} mm) - \
+                         the lead-{end} extension is {} mm",
+                        super::contour_comp_wear::fmt_short(ext, need)
                     ),
                 ));
             }
@@ -224,9 +235,32 @@ pub(super) fn push_span(
         return Err(refused_as(p, "needs one planar feed walk between its leads"));
     }
     if wear(p) {
-        let has_arc = |lead: Lead| matches!(lead, Lead::Arc { .. } | Lead::Tangential { .. });
-        let arcs = (has_arc(p.lead), has_arc(p.lead_out_shape()));
-        let programmed = super::contour_comp_wear::true_up_wear(&moves[first..=last], p.tolerance, arcs, (need_in, need_out));
+        let arc_need = super::contour_comp_wear::wear_lead_min(p);
+        for (end, lead, idx) in [("in", p.lead, first + 1), ("out", p.lead_out_shape(), last - 1)] {
+            if matches!(lead, Lead::Arc { .. }) {
+                let rad = moves.get(idx).and_then(|m| m.arc.map(|a| dist(xy(m.from), a.center)));
+                if rad.is_none_or(|rad| !rad.is_finite() || rad + 1e-9 < arc_need) {
+                    return Err(refused_as(
+                        p,
+                        format!(
+                            "needs an arc lead-{end} radius of at least {arc_need:.3} mm at ({:.3}, {:.3}) - got {} mm",
+                            s_c.x, s_c.y, super::contour_comp_wear::fmt_short(rad.unwrap_or(0.0), arc_need)
+                        ),
+                    ));
+                }
+            }
+        }
+        // Keep existing open-contour wear paths (Perpendicular, Linear,
+        // Tangential, and full-radius Arc extensions) byte-identical (#9911).
+        let short_arc = |lead: Lead, ext: f64| matches!(lead, Lead::Arc { .. }) && ext + 1e-9 < r;
+        let a = &p.links.approach;
+        let programmed = if short_arc(p.lead, a.ext_in) || short_arc(p.lead_out_shape(), a.ext_out) {
+            let has_arc = |lead: Lead| matches!(lead, Lead::Arc { .. } | Lead::Tangential { .. });
+            let arcs = (has_arc(p.lead), has_arc(p.lead_out_shape()));
+            super::contour_comp_wear::true_up_wear(&moves[first..=last], p.tolerance, arcs, (need_in, need_out), arc_need)
+        } else {
+            moves[first..=last].to_vec()
+        };
         let span = CompSpan { side: side_of(p), radius: r, wear: true, first, last, programmed };
         if !span.is_sane(moves) {
             return Err(refused_as(p, format!("could not chain its centre walk at ({:.3}, {:.3})", s_c.x, s_c.y)));

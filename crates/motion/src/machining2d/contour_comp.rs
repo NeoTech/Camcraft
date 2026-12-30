@@ -64,7 +64,7 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
     let r = p.tool_diameter * 0.5;
     let a = &p.links.approach;
     for (end, lead, ext) in [("in", p.lead, a.ext_in), ("out", p.lead_out_shape(), a.ext_out)] {
-        if super::contour_comp_wear::wear_arc(p, lead, ext) {
+        if wear(p) && matches!(lead, Lead::Arc { .. }) {
             super::contour_comp_wear::check_wear_arc(p, end, lead, ext)?;
             continue;
         }

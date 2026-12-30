@@ -169,12 +169,14 @@ pub(super) fn true_up(moves: &[Move], tol: f64, arcs: (bool, bool)) -> Vec<Move>
     if moves.len() < 5 || w0 >= w1 {
         return moves.to_vec();
     }
+    let min_blocks = 1 + usize::from(arcs.0) + usize::from(arcs.1);
     let clean = |m: &[Move]| {
-        let w1 = m.len().saturating_sub(if arcs.1 { 2 } else { 1 });
-        if m.len() < 5 || w0 >= w1 {
+        if m.len() < 5 || m.len() < min_blocks + 2 {
             return m.to_vec();
         }
-        [&m[..w0], &super::contour_comp_clean::without_slivers(&m[w0..w1], near), &m[w1..]].concat()
+        // Include any flanking lead arcs (`m[1]` / `m[n-2]`) as pinned ends so
+        // wall slivers beside a lead arc are candidates too (#9911).
+        [&m[..1], &super::contour_comp_clean::without_slivers_min(&m[1..m.len() - 1], near, min_blocks), &m[m.len() - 1..]].concat()
     };
     // Setting a join on its tangent point can shorten the block beside it to
     // a sliver, so the pair runs twice.

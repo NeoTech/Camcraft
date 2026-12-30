@@ -33,13 +33,15 @@ struct Block {
     b: V,
     arc: Option<Circle>,
     span: (usize, usize),
+    /// Original move index whose feed/kind this block preserves.
+    src: usize,
     /// Tried, and nothing better was proved.
     kept: bool,
 }
 
 impl Block {
-    fn new(a: V, b: V, arc: Option<Circle>, span: (usize, usize)) -> Self {
-        Self { a, b, arc, span, kept: false }
+    fn new(a: V, b: V, arc: Option<Circle>, span: (usize, usize), src: usize) -> Self {
+        Self { a, b, arc, span, src, kept: false }
     }
 
     fn tangent(&self, at: V) -> Option<V> {
@@ -185,9 +187,9 @@ fn corner(a: &Block, b: &Block, run: &[Block]) -> Option<[Block; 3]> {
     }
     let (i, j) = (run[0].span.0, b.span.0);
     Some([
-        Block::new(a.a, q, None, (a.span.0, i)),
-        Block::new(q, w, Some((c, r, den > 0.0)), (i, j)),
-        Block::new(w, b.b, None, b.span),
+        Block::new(a.a, q, None, (a.span.0, i), a.src),
+        Block::new(q, w, Some((c, r, den > 0.0)), (i, j), run[0].src),
+        Block::new(w, b.b, None, b.span, b.src),
     ])
 }
 
@@ -209,7 +211,7 @@ fn stands(new: &[Block], a: &Block, b: &Block, walk: &[Block], near: f64) -> boo
 }
 
 /// The first proved way to do without the shortest run about block `k`.
-fn without(v: &[Block], k: usize, walk: &[Block], near: f64) -> Option<(usize, usize, Vec<Block>)> {
+fn without(v: &[Block], k: usize, walk: &[Block], near: f64, min_blocks: usize) -> Option<(usize, usize, Vec<Block>)> {
     for m in 1..=RUN_MOST.min(v.len().saturating_sub(2)) {
         for i in (k + 1).saturating_sub(m).max(1)..=k.min(v.len() - 1 - m) {
             let (a, b, run) = (&v[i - 1], &v[i + m], &v[i..i + m]);
@@ -218,11 +220,15 @@ fn without(v: &[Block], k: usize, walk: &[Block], near: f64) -> Option<(usize, u
             let mut at = meets(a, b, near);
             at.sort_by(|p, q| len(sub(*p, mid)).total_cmp(&len(sub(*q, mid))));
             let joint = run[0].span.0;
-            let two = at.into_iter().map(|x| {
-                vec![Block::new(a.a, x, a.arc, (a.span.0, joint)), Block::new(x, b.b, b.arc, (joint, b.span.1))]
+            let two = at.into_iter().filter(|_| v.len() >= m + min_blocks).map(|x| {
+                vec![
+                    Block::new(a.a, x, a.arc, (a.span.0, joint), a.src),
+                    Block::new(x, b.b, b.arc, (joint, b.span.1), b.src),
+                ]
             });
             // One arc in place of one arc of the same size is no gain.
             let three = corner(a, b, run)
+                .filter(|_| v.len() + 1 >= m + min_blocks)
                 .filter(|n| m > 1 || run[0].arc.zip(n[1].arc).is_none_or(|(p, q)| (p.1 - q.1).abs() > 2.5e-3))
                 .map(|n| n.to_vec());
             if let Some(new) = two.chain(three).find(|n| stands(n, a, b, walk, near)) {
@@ -233,16 +239,16 @@ fn without(v: &[Block], k: usize, walk: &[Block], near: f64) -> Option<(usize, u
     None
 }
 
-/// The wall's `moves` (one plane, one feed, no leads) without slivers.
-/// `near` is the fit's error. Its first and last points never move.
-pub(super) fn without_slivers(moves: &[Move], near: f64) -> Vec<Move> {
+/// Like [`without_slivers`], keeping at least `min_blocks` blocks so
+/// flanking lead arcs and at least one wall block always remain (#9911).
+pub(super) fn without_slivers_min(moves: &[Move], near: f64, min_blocks: usize) -> Vec<Move> {
     let xy = |q: crate::geometry::Point3| Point2::new(q.x, q.y);
     let walk: Vec<Block> = moves
         .iter()
         .enumerate()
         .map(|(i, m)| {
             let arc = m.arc.map(|a| (a.center, len(sub(xy(m.from), a.center)), a.ccw));
-            Block::new(xy(m.from), xy(m.to), arc, (i, i + 1))
+            Block::new(xy(m.from), xy(m.to), arc, (i, i + 1), i)
         })
         .collect();
     let mut v = walk.clone();
@@ -252,7 +258,7 @@ pub(super) fn without_slivers(moves: &[Move], near: f64) -> Vec<Move> {
     while k + 1 < v.len() && edits < edit_cap {
         if v[k].kept || !sliver(&v, k) {
             k += 1;
-        } else if let Some((i, j, new)) = without(&v, k, &walk, near) {
+        } else if let Some((i, j, new)) = without(&v, k, &walk, near, min_blocks) {
             v.splice(i..j, new);
             edits += 1;
             k = i.saturating_sub(1).max(1);
@@ -266,12 +272,19 @@ pub(super) fn without_slivers(moves: &[Move], near: f64) -> Vec<Move> {
     }
     v.iter()
         .map(|b| {
-            let mut m = moves[b.span.0];
+            let mut m = moves[b.src];
             (m.from.x, m.from.y, m.to.x, m.to.y) = (b.a.x, b.a.y, b.b.x, b.b.y);
             m.arc = b.arc.map(|(center, _, ccw)| ArcMove { center, ccw, plane: ArcPlane::Xy });
             m
         })
         .collect()
+}
+
+/// The wall's `moves` (one plane, one feed, no leads) without slivers.
+/// `near` is the fit's error. Its first and last points never move.
+#[cfg(test)]
+pub(super) fn without_slivers(moves: &[Move], near: f64) -> Vec<Move> {
+    without_slivers_min(moves, near, 1)
 }
 
 #[cfg(test)]
@@ -288,9 +301,10 @@ pub(super) mod tests {
         let xy = |q: Point3| Point2::new(q.x, q.y);
         let b: Vec<Block> = v
             .iter()
-            .map(|m| {
+            .enumerate()
+            .map(|(i, m)| {
                 let arc = m.arc.map(|a| (a.center, len(sub(xy(m.from), a.center)), a.ccw));
-                Block::new(xy(m.from), xy(m.to), arc, (0, 0))
+                Block::new(xy(m.from), xy(m.to), arc, (0, 0), i)
             })
             .collect();
         (1..b.len().saturating_sub(1)).filter(|k| sliver(&b, *k)).count()

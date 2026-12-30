@@ -139,6 +139,62 @@ fn true_up_wear_falls_back_when_snapping_would_shorten_an_engage_lead() {
     let snapped = true_up(&v, 0.01, (true, true));
     let len0 = |m: &Move| (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
     assert!(len0(&snapped[0]) < 0.25, "raw true_up shortened engage to {}", len0(&snapped[0]));
-    let guarded = crate::machining2d::contour_comp_wear::true_up_wear(&v, 0.01, (true, true), (0.25, 0.25));
+    let guarded = crate::machining2d::contour_comp_wear::true_up_wear(&v, 0.01, (true, true), (0.25, 0.25), 0.25);
     assert_eq!(guarded, v, "true_up_wear preserves the 0.25 mm straight engage");
+}
+
+#[test]
+fn seam_stub_beside_lead_out_arc_is_removed_and_arc_stays_tangent() {
+    // SHOULD-FIX 1: a tiny closing chord (~0.01 mm, ~4.4 deg tilt) between a
+    // wall corner arc and the lead-out arc must be removed instead of staying
+    // as a micron stub, while keeping the lead-out arc's own feed rate.
+    let (r_wall, r_lead) = (3.0_f64, 1.5_f64);
+    let c_wall = (0.0, 0.0);
+    let on = |c: (f64, f64), r: f64, deg: f64| (c.0 + r * deg.to_radians().cos(), c.1 + r * deg.to_radians().sin());
+    let s2 = std::f64::consts::FRAC_1_SQRT_2;
+    let p_start = on(c_wall, r_wall, 135.0);
+    let c_in = on(c_wall, r_wall + r_lead, 135.0);
+    let p_in = on(c_in, r_lead, 225.0);
+    let p_pre = (p_in.0 - s2, p_in.1 + s2);
+    let p_near = on(c_wall, r_wall, 45.2);
+    let p_seam = on(c_wall, r_wall + 0.0008, 45.0);
+    let c_lead = on(c_wall, r_wall + 0.0008 + r_lead, 45.0);
+    let p_out = on(c_lead, r_lead, 315.0);
+    let p_end = (p_out.0 + s2, p_out.1 + s2);
+    let mut lead_in = arc(p_in, p_start, c_in);
+    lead_in.feed = Some(50.0);
+    let mut lead_out = line(p_seam, p_out).with_arc(Point2::new(c_lead.0, c_lead.1), true);
+    lead_out.feed = Some(50.0);
+    let v = [
+        line(p_pre, p_in),
+        lead_in,
+        line(p_start, p_near).with_arc(Point2::new(c_wall.0, c_wall.1), false),
+        line(p_near, p_seam),
+        lead_out,
+        line(p_out, p_end),
+    ];
+    let t = true_up(&v, 0.01, (true, true));
+    assert_eq!(t.len(), 5, "the seam stub between wall arc and lead-out arc is gone: {t:?}");
+    assert_eq!(t[3].feed, Some(50.0), "lead-out arc keeps its own feed rate");
+    assert!(t[3].arc.is_some() && t[2].arc.is_some());
+    assert!(worst(&t) < 1e-9, "remaining joins are tangent: {}", worst(&t));
+    assert_eq!((t[0].from, t.last().unwrap().to), (v[0].from, v.last().unwrap().to));
+}
+
+#[test]
+fn move_bound_returns_raw_when_lead_snap_would_shift_past_tolerance() {
+    // Kills M13: a 20 mm lead arc meeting a wall tilted -0.18 rad (< NEAR = 0.2)
+    // rotates its centre by ~3.6 mm and moves the outer tangent point ~4.8 mm,
+    // past the move bound (3 * sqrt(2 * 20 * 0.0151) + 0.0151 ~= 2.35 mm).
+    let tilt = -0.18_f64;
+    let wall_end = (30.0 * tilt.cos(), 30.0 * tilt.sin());
+    let v = [
+        line((-20.0, 30.0), (-20.0, 20.0)),
+        arc((-20.0, 20.0), (0.0, 0.0), (0.0, 20.0)),
+        line((0.0, 0.0), wall_end),
+        line(wall_end, (wall_end.0, wall_end.1 - 10.0)),
+        line((wall_end.0, wall_end.1 - 10.0), (wall_end.0 + 5.0, wall_end.1 - 10.0)),
+    ];
+    let t = true_up(&v, 0.01, (true, false));
+    assert_eq!(t, v, "excessive join shift must fall back to the raw moves");
 }

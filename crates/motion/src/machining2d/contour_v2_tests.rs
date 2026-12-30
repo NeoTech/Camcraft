@@ -308,6 +308,11 @@ fn a_compensated_lap_without_a_proved_straight_lead_is_refused_by_name() {
         let text = refusal(&cp, &rough);
         assert!(text.contains(name), "{name}: {text}");
     }
+    let mut wear_arc_out = compensated(Compensation::Wear, 4.0);
+    wear_arc_out.links.approach.lead_out = Some(Lead::Arc { radius: 1.5 });
+    wear_arc_out.links.approach.ext_out = 1.0;
+    let text = super::comp::line_lead(&wear_arc_out).unwrap_err().to_string();
+    assert!(text.contains("plans compensation with the Perpendicular lead only"), "{text}");
 }
 
 /// `params()` with two levels and the level link `level`.

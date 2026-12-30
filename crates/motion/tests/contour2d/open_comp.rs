@@ -226,6 +226,7 @@ fn centerline_and_invalid_leads_or_tight_open_corners_are_refused_by_name() {
         (Lead::Linear { length: 2.0 }, 0.0, "at least the tool radius"),
         (Lead::Perpendicular { length: 2.0 }, 0.0, "at least the tool radius"),
         (Lead::Arc { radius: 4.0 }, 0.0, "an arc lead-in alone cannot carry G41/G42"),
+        (Lead::Arc { radius: 0.1 }, 1.0, "arc lead-in radius of at least the wear register's ramp"),
         (Lead::Arc { radius: 4.0 }, 0.1, "straight lead-in extension of at least the wear register's ramp"),
         (Lead::Tangential { radius: 1.0 }, 4.0, "tangential lead-in diameter"),
     ];
@@ -297,4 +298,30 @@ fn a_negative_leave_programs_the_open_wall_past_the_chain() {
     p.stock_to_leave = -3.0;
     let err = contour_along_sided_chain(&ride, Some(&wall), &p).expect_err("minus the radius").to_string();
     assert!(err.contains("stock_to_leave -3 mm is as deep as the tool radius 3 mm"), "{err}");
+}
+
+#[test]
+fn open_wear_perpendicular_and_linear_program_centre_moves_verbatim() {
+    // SHOULD-FIX 3: existing open-contour wear paths (Perpendicular, Linear,
+    // and full-radius Arc) keep their centre moves verbatim without true-up
+    // edits, even on a filleted L-chain with fitted corner chords.
+    let mut source = vec![pt(0.0, 0.0), pt(18.0, 0.0)];
+    for k in 1..=16 {
+        let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::FRAC_PI_2 * (k as f64) / 16.0;
+        source.push(pt(18.0 + 2.0 * a.cos(), 2.0 + 2.0 * a.sin()));
+    }
+    source.push(pt(20.0, 20.0));
+    let ride = offset_climb(&source, 3.0, true);
+    for (lead, ext) in [
+        (Lead::Perpendicular { length: 5.0 }, 0.0),
+        (Lead::Linear { length: 5.0 }, 0.0),
+        (Lead::Arc { radius: 4.0 }, 4.0),
+    ] {
+        let p = base_params(6.0, lead, ext, true, Compensation::Wear);
+        let t = contour_along_sided_chain(&ride, None, &p).expect("existing open wear");
+        assert_eq!(t.comps.len(), 2);
+        for c in &t.comps {
+            assert_eq!(c.programmed.as_slice(), &t.moves[c.first..=c.last], "{lead:?} must keep centre moves verbatim");
+        }
+    }
 }
