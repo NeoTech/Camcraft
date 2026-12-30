@@ -102,3 +102,21 @@ fn a_tool_that_stays_in_the_cut_or_has_no_safe_z_is_still_refused() {
     let out = engine::run_with(POST, &travel(-720.0, 720.0), &rings(4, 1.0, true), &none).expect("the post runs");
     assert!(!out.warnings.is_empty(), "{}", out.program);
 }
+
+/// An indexed section holds one A: far from the middle of the travel it is
+/// still not unwound, for no move of it turns A.
+#[test]
+fn an_indexed_section_is_not_unwound() {
+    let held = |x: f64, r: f64, kind| on(kind, x, r, 10.0);
+    let moves = vec![
+        held(0.0, 30.0, MoveKind::Rapid),
+        held(0.0, 10.0, MoveKind::Feed),
+        held(5.0, 10.0, MoveKind::Feed),
+        held(5.0, 30.0, MoveKind::Feed),
+        held(6.0, 30.0, MoveKind::Rapid),
+        held(6.0, 10.0, MoveKind::Feed),
+    ];
+    let out = post(&travel(0.0, 720.0), &cnc::serialize(&section("Held", moves)));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert_eq!(words(&out.program, 'A'), ["A10"], "{}", out.program);
+}

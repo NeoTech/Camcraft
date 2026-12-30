@@ -757,6 +757,7 @@ function endPreamble() {
   sectionMode = null;
   missingEntryA = false;
   aSection = null;           // #6743: the next section indexes afresh
+  aTurned = false;
   aNow = null;               // ... and restates A: an operator may stop and jog between sections
   smoothOff();
   if (inCycle) block(["G80"]);
@@ -1082,10 +1083,12 @@ function motionFor(p, what) {
 // to the same point. Whole turns leave the part as it stood. The index between
 // sections turns A at that Z too. With no such rapid, or no safe Z (Retract
 // None), nothing is written here and the travel refuses the turn by name.
+// A section that has not turned A (an indexed one) is never unwound.
 var airAt = null;        // the end of the last rapid; null after any other motion
+var aTurned = false;     // a move of this section turned A
 function unwindA(p) {    // false: refused by name
   var ax = aRotary();
-  if (!ax || !ax.travel || ax.wrapped || !aSection || xyUnknown || !airAt || retractMode() === "none") return true;
+  if (!ax || !ax.travel || ax.wrapped || !aSection || !aTurned || xyUnknown || !airAt || retractMode() === "none") return true;
   if (!(has(p.StartX) && has(p.StartY) && has(p.StartZ))) return true;
   if (dist3(airAt, [Number(p.StartX), Number(p.StartY), Number(p.StartZ)]) > 1e-6) return true;
   var mid = (ax.travel[0] + ax.travel[1]) / 2, over = ax.sign * aSection - mid;
@@ -1209,6 +1212,7 @@ function turnMove(p, rapid) {
   }
   aSection = a1;
   aNow = ax.sign * a1;
+  aTurned = true;
   return true;
 }
 
