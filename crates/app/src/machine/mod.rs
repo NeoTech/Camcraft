@@ -194,6 +194,9 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         {
             say(&mut out, format!("{name}: {why}"));
         }
+        if let Some(why) = holders::holder_taper_problem(world, machine, &op.tool, &tool_entity) {
+            say(&mut out, format!("{name}: {why}"));
+        }
         // #368: a modelled body is the holder the magazine measures.
         let tool = crate::tool_body::judged(world, &tool_entity, tool)
             .map_err(|e| format!("{name}: tool {}: {e}", op.tool))?

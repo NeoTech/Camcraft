@@ -39,6 +39,29 @@ pub fn tooling_refusal(m: &Machine) -> Option<String> {
     m.tooling_refusal(Some(&holder_lookup)).or_else(|| edm_refusal(m))
 }
 
+/// #9803: whether a tool's library holder taper disagrees with the
+/// machine's stated `tooling.spindle_mount`. Unstated machine mount,
+/// non-library bodies, and straight-shank chucks (no taper) say nothing.
+#[must_use]
+pub fn holder_taper_problem(
+    world: &flecs_ecs::prelude::World,
+    machine: &Machine,
+    tool_name: &str,
+    tool_entity: &flecs_ecs::prelude::Entity,
+) -> Option<String> {
+    let mount = machine.spindle_mount.as_deref()?;
+    let lib = crate::tool_body::body_of(world, tool_entity).and_then(|b| b.library)?;
+    let info = holder_lookup(&lib.entry).ok()?;
+    let taper = info.taper.as_deref()?;
+    if taper.eq_ignore_ascii_case(mount) {
+        return None;
+    }
+    Some(format!(
+        "tool '{tool_name}': holder \"{}\" has a {taper} taper, which does not match the machine's {mount} spindle mount",
+        info.name
+    ))
+}
+
 /// Why a stored EDM machine's `edm.codes` cannot be meant (#535): the
 /// `condition` code is a template that selects the op's condition by
 /// its id, so one without `{id}` would select nothing - the same law

@@ -32,6 +32,9 @@ use flecs_ecs::prelude::World;
 // #8734: the keyless drill chuck family has its own test file.
 #[path = "holder_library/drill_chuck.rs"]
 mod drill_chuck;
+// #9803: holder taper vs. machine spindle mount checks.
+#[path = "holder_library/taper_mount.rs"]
+mod taper_mount;
 
 /// A 4 mm end mill on a 6 mm shank: flutes 12, shank 40 - the holder's
 /// nose face stands 52 above the tip.
