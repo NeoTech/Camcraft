@@ -50,8 +50,23 @@ fn carried(deg: f64) -> (World, History) {
     (w, h)
 }
 
+/// The grid ahead of `Later`. The plan says before the cut if there is one: an upright slot is ahead in each job here.
 fn grid(w: &World) -> Result<Dexel, String> {
-    prior_plan(w, "Later", Some("Setup2"), 3.0).expect("readable").expect("a program ahead").simulate_upright_sure()
+    let plan = prior_plan(w, "Later", Some("Setup2"), 3.0).expect("readable").expect("a program ahead");
+    let grid = plan.simulate_upright_sure();
+    assert_eq!(plan.has_upright_sure(), grid.is_ok());
+    grid
+}
+
+/// One setup with no leaning operation ahead has its own sure grid, and this one is not asked for: a no is no fault to log.
+#[test]
+fn a_plan_of_one_setup_without_a_leaning_operation_says_that_it_has_no_such_grid() {
+    let (w, mut h) = carried(0.0);
+    h.execute(&w, crate::commands::ActivateSetup::new(&w, Some("Setup1")).expect("activate"));
+    h.execute(&w, GenerateOperation::new(&w, "Slot").expect("path"));
+    h.execute(&w, CreateOperation::new(&w, "Here", "Mill", SrcRef::Stock, seed_params(OpType::Face.ordinal())).expect("here"));
+    let plan = prior_plan(&w, "Here", Some("Setup1"), 3.0).expect("readable").expect("a program ahead");
+    assert!(plan.carried.is_empty() && !plan.has_upright_sure() && plan.simulate_upright_sure().is_err());
 }
 
 /// The grid holds the whole turned block, for a law reads what is beside it as air. A cell is lower than the block only where all

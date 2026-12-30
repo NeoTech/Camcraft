@@ -19,6 +19,7 @@ use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
 use camcraft_app::posting;
+use camcraft_app::schema::Location;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
@@ -87,6 +88,8 @@ struct Air {
     carried: bool,
     /// One more leaning contour, over the stock, is ahead of it.
     lean_ahead: bool,
+    /// The stock is a bar of 2 m beside the plates, with its side at this Y. The slot is 4 mm wide in the middle of it.
+    bar: Option<f64>,
 }
 
 /// The block with a channel along X from Y -14 to 14, down to Z 40.5.
@@ -160,9 +163,11 @@ fn job_in(retract: f64, air: Air) -> (Vec<Move>, Vec<usize>, Result<(), String>)
         h.execute(&world, ImportModel::from_mesh("blank", channelled()));
         StockShape::FromModel { source: "blank".into() }
     } else {
-        StockShape::Box { dx: 40.0, dy: 40.0, dz: STOCK_TOP }
+        StockShape::Box { dx: if air.bar.is_some() { 2000.0 } else { 40.0 }, dy: 40.0, dz: STOCK_TOP }
     };
-    h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+    let middle = air.bar.map_or(0.0, |side| side - 20.0);
+    let at = Location { pos: Point3::new(0.0, middle, 0.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
     if air.channel {
         h.execute(&world, SetStockSourceOnly::new(&world, true).expect("raw stock only"));
     }
@@ -171,9 +176,10 @@ fn job_in(retract: f64, air: Air) -> (Vec<Move>, Vec<usize>, Result<(), String>)
     h.execute(&world, AddTool::new(&world, "Ball", ball).expect("tool"));
     let edges = plates(&world, &mut h);
     if air.slot {
-        let mill = Tool { diameter: 24.0, shank_d: 24.0, ..long_mill() };
+        let width = if air.bar.is_some() { 4.0 } else { 24.0 };
+        let mill = Tool { diameter: width, shank_d: width, ..long_mill() };
         h.execute(&world, AddTool::new(&world, "Mill", mill).expect("tool"));
-        let params = channel(24.0, (-40.0, 40.0), 0.0, 40.5);
+        let params = channel(width, (-40.0, 40.0), middle, 40.5);
         h.execute(&world, CreateOperation::new(&world, "Slot", "Mill", SrcRef::Stock, params).expect("slot"));
         h.execute(&world, GenerateOperation::new(&world, "Slot").expect("slot path"));
     }
@@ -249,7 +255,7 @@ fn a_low_link_in_the_air_of_a_channel_or_of_a_slot_ahead_posts() {
 /// round it.
 #[test]
 fn a_low_link_in_the_channel_of_a_carried_stock_posts() {
-    let air = Air { channel: true, slot: true, carried: true, lean_ahead: false };
+    let air = Air { channel: true, slot: true, carried: true, ..Air::default() };
     for air in [air, Air { lean_ahead: true, ..air }] {
         let (_, named, posted) = job_in(42.0, air);
         assert_eq!((named, posted), (vec![], Ok(())), "{air:?}");
@@ -263,5 +269,16 @@ fn a_low_link_in_a_slot_of_an_earlier_setup_posts() {
     for air in [air, Air { lean_ahead: true, ..air }] {
         let (_, named, posted) = job_in(42.0, air);
         assert_eq!((named, posted), (vec![], Ok(())), "{air:?}");
+    }
+}
+
+/// #10114: a leaning operation and an upright one are ahead in one setup. On a bar of 2 m a cell of the grid is 2 mm wide, so
+/// its last row stands past the side of the bar, and the grid alone names two rapids in air there. The raw stock is a reading
+/// of its own and clears them. The tool reaches Y -6.3 at the top of the bar, so a bar with its side at Y -4 stays named.
+#[test]
+fn a_link_past_the_side_of_a_long_bar_is_read_on_the_raw_stock_too() {
+    for (side, clear) in [(-7.0, true), (-4.0, false)] {
+        let (_, named, posted) = job_in(42.0, Air { slot: true, lean_ahead: true, bar: Some(side), ..Air::default() });
+        assert_eq!((named.is_empty(), posted.is_ok()), (clear, clear), "the side at Y {side}: {named:?}");
     }
 }

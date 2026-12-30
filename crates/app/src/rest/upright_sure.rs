@@ -88,6 +88,12 @@ fn turned(ahead: &Ahead, turns: &[CarryTurn]) -> Option<Ahead> {
 }
 
 impl PriorPlan {
+    /// Can [`Self::simulate_upright_sure`] have a grid? It has none by design for a plan
+    /// of one setup with no leaning operation, and where [`one_block`] is a no.
+    pub fn has_upright_sure(&self) -> bool {
+        if self.carried.is_empty() { self.upright.is_some() } else { self.one_block }
+    }
+
     /// The grid that the upright operations ahead surely cut, where
     /// [`Self::simulate_sure`] has none: beside a leaning operation of the setup,
     /// and over a carried stock ([`Self::carried_upright_sure`]). An error when no
