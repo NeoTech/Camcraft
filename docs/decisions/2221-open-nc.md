@@ -43,8 +43,9 @@ Law").
   command control the same overlay. The active move and the cutting
   outline stay visible when the overlay is off. A fitted turning body
   uses its insert zone to distinguish the insert from the holder.
-  The drill view uses two flutes only when the tool declares them and
-  gives a usable helix angle. The grooves are illustrative, inside the
+  A two-flute drill or a four-flute square end mill shows flutes only
+  when the tool declares their count and a usable helix angle.
+  The grooves are illustrative, inside the
   cutting envelope, with a fixed phase. A missing or incompatible
   profile keeps the revolved cutter. Both document and NC views leave
   the shank, holder, stock removal and clearance checks unchanged.

@@ -5,7 +5,7 @@ use camcraft_app::geometry::{Point3, Triangle};
 use camcraft_app::tools::{Tool, ToolKind};
 use std::sync::Arc;
 
-pub(crate) mod drill;
+pub(crate) mod flutes;
 
 const SLACK: f64 = 1e-4;
 

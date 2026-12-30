@@ -45,6 +45,8 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
                 } else {
                     ui.weak("Playback link");
                 }
+                issues =
+                    layout::kit_button(ui, !play.rows.is_empty(), false, format!("Issues · {}", play.rows.len())).clicked();
             });
             ui.horizontal_wrapped(|ui| {
                 if layout::kit_checkbox(ui, &mut play.follow, "Follow").changed() {
@@ -69,8 +71,6 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
                 } else {
                     ui.weak("No target · unjudged");
                 }
-                issues =
-                    layout::kit_button(ui, !play.rows.is_empty(), false, format!("Issues · {}", play.rows.len())).clicked();
             });
             if play.judged
                 && let Some(dev) = &play.report.deviation

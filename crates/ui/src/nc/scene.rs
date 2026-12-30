@@ -20,7 +20,7 @@ use crate::overlay_parts::Overlay;
 use crate::path_lines::{PathDraw, cache_lines};
 use crate::path_overlay::{KEY_ORDER, PathOverlay};
 use crate::state::State;
-use crate::tool_display::{drill, lathe_classes, spindle_classes};
+use crate::tool_display::{flutes, lathe_classes, spindle_classes};
 
 type Vertices = Arc<Vec<[f32; 6]>>;
 type PosedMesh = (Vec<Triangle>, Arc<[f32]>);
@@ -315,7 +315,7 @@ fn mesh(state: &State, setup: &Setup, tool: &NcTool) -> Result<Option<Mesh>, Str
         let stored = JudgedOutline::new(&tool.tool, &stack).map_err(|e| e.to_string())?;
         outline = outline.with_drawn(profile.outline(), stored.cutter).map_err(|e| e.to_string())?;
     }
-    let (tris, classes) = if let Some(mesh) = drill::fluted(&tool.tool, &outline) {
+    let (tris, classes) = if let Some(mesh) = flutes::mesh(&tool.tool, &outline) {
         mesh
     } else {
         let tris = outline.mesh();

@@ -8,7 +8,7 @@ use camcraft_app::tool_body::BodyFrame;
 
 use crate::interact::ftoz;
 use crate::state::State;
-use crate::tool_display::{drill::Drill, lathe_classes, spindle_at};
+use crate::tool_display::{flutes::Cutter, lathe_classes, spindle_at};
 use crate::viewport::{GpuPart, TOOL_HOLDER_CLASS};
 
 /// The operation at the playhead with its tool tip and axis, when the
@@ -51,9 +51,9 @@ fn posed(state: &State) -> Option<(Vec<Triangle>, Vec<f32>)> {
         if let Some(PlayTurn::Turned { work, angle }) = work { turned_tool(tip, &work, angle) } else { (tip, axis) };
     let name = model::find_by_name(&state.world, op).and_then(|e| model::operation_of(&state.world, &e)).map(|o| o.tool)?;
     let tool = model::find_by_name(&state.world, &name).and_then(|e| model::tool_of(&state.world, &e))?;
-    if let Some(drill) = Drill::of(&tool)
+    if let Some(cutter) = Cutter::of(&tool)
         && let Ok(Some(outline)) = camcraft_app::sim_tool_body::for_operation(&state.world, op)
-        && let Some((tris, classes)) = state.frame_cache.drill_mesh.posed(drill, outline, tip, axis)
+        && let Some((tris, classes)) = state.frame_cache.flute_mesh.posed(cutter, outline, tip, axis)
     {
         cache.clear();
         return Some((tris, classes.as_ref().to_vec()));
