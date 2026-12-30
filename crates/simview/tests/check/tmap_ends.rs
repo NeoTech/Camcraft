@@ -282,3 +282,51 @@ fn check_help_names_the_words_of_the_end() {
         assert!(out.contains(want), "{want:?} is not in the help:\n{out}");
     }
 }
+
+/// #9571: a 6 mm cutter cuts a 4 mm deep slot from X-45 to X0, then retracts straight up.
+const RETRACT: &str = "G21 G90 G17\nG54\nT2 M6\nS3000 M3\nG0 X-45. Y0. Z10.\nG0 Z-4.\nG1 X0. F100.\nG0 Z10.\nM30\n";
+/// Same slot, then a rapid that moves 1 mm in X while lifting (not straight up).
+const RETRACT_TILTED: &str = "G21 G90 G17\nG54\nT2 M6\nS3000 M3\nG0 X-45. Y0. Z10.\nG0 Z-4.\nG1 X0. F100.\nG0 X1. Z10.\nM30\n";
+/// A 3 mm flat end cuts a slot to X0, then a 6 mm ball/bull nose starts at Z-4 inside the
+/// narrower slot and retracts straight up: its round end is in material.
+const NARROW_RETRACT: &str = "G21 G90 G17\nG54\nT2 M6\nS3000 M3\nG0 X-45. Y0. Z10.\nG0 Z-4.\nG1 X0. F100.\nG0 Z10.\n\
+T3 M6\nS3000 M3\nG0 X-20. Y0. Z10.\nG0 Z-4.\nG0 Z10.\nM30\n";
+
+#[test]
+fn a_straight_up_retract_of_a_ball_or_bull_nose_passes_the_stock_check() {
+    let (code, out) = run("retract-ball", RETRACT, &format!("T2=6:{BODY}:ball"));
+    assert_eq!(code, Some(3), "{out}");
+    assert_eq!(lines_of(&out, "stock: "), ["PASS        stock: 4 moves cut, 3 rapids clear of material (cell 0.3750 mm)"], "{out}");
+    assert!(!out.contains("FAIL"), "{out}");
+
+    for (name, corner, kind) in [("ball", 3.0, r#""kind":"ball_nose","#), ("bull", 2.0, r#""kind":"bull_nose","#)] {
+        let dir = as_job([6.0, 1.0], corner, kind, r#""kind":"end_mill","#);
+        let (code, out) = run_job(&dir, RETRACT, &["--start", "0,0,100"]);
+        assert_ne!(code, Some(2), "{name}: {out}");
+        assert!(lines_of(&out, "stock: ").iter().all(|l| l.starts_with("PASS")), "{name}: {out}");
+        assert!(!out.contains("FAIL"), "{name}: {out}");
+    }
+}
+
+#[test]
+fn a_straight_up_retract_with_a_round_end_in_material_fails() {
+    for (name, end) in [("ball", "ball"), ("bull", "corner=2")] {
+        let tools = format!("T2=3:{BODY}:flat,T3=6:{BODY}:{end}");
+        let (code, out) = run(&format!("retract-hit-{name}"), NARROW_RETRACT, &tools);
+        assert_eq!(code, Some(2), "{name}: {out}");
+        assert!(
+            lines_of(&out, "stock: ").iter().any(|l| l.contains("line 13: the rapid runs T3 through material")),
+            "{name}: {out}"
+        );
+    }
+}
+
+#[test]
+fn a_rapid_that_is_not_straight_up_reads_the_full_disc_of_a_ball_nose() {
+    let (code, out) = run("retract-tilted", RETRACT_TILTED, &format!("T2=6:{BODY}:ball"));
+    assert_eq!(code, Some(2), "{out}");
+    assert!(
+        lines_of(&out, "stock: ").iter().any(|l| l.contains("line 8: the rapid runs T2 through material")),
+        "{out}"
+    );
+}

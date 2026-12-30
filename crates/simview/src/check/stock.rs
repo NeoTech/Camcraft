@@ -1,8 +1,8 @@
 //! The stock check of `camcraft-sim check` (#2586): the program cuts a
 //! stock box move by move, and before each move is cut it is judged
 //! against the material that is left: a rapid through material, and the holder law (the
-//! shank and holder bands over the flute must not meet material). A drill is cut with its
-//! point cone, and a rapid that goes straight up reads it with that cone too (`cutter`). A
+//! shank and holder bands over the flute must not meet material). A drill, ball or bull
+//! nose rapid that goes straight up reads its real end (`cutter`). A
 //! section cut at an A index (#5120) is cut and judged in the part frame, with the disc and
 //! the bands square to its tool axis (`posed`).
 //! Provenance: height-field and distance-field stock removal is general
@@ -18,7 +18,7 @@ use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::{auto_cell, Stock, FIELD_BAND};
 
 use super::args::ToolSpec;
-use super::cutter::{bands, cut, point_in_material, straight_up, Cutter};
+use super::cutter::{bands, cut, end_in_material, straight_up, Cutter, End};
 use super::{entry::Entry, entry_feed::Feed};
 use super::frames::{shifted, span};
 use super::job::{round_stock, Shapes};
@@ -73,8 +73,8 @@ pub(super) fn disc_in_material(stock: &Stock, p: Point3, r: f64, thr: f64, reads
 /// material, and the first band over the flute in material.
 #[derive(Clone, Copy)]
 enum ProbeMode {
-    /// `point`: the cone of a drill that leaves straight up; else the full disc is read.
-    Rapid { point: Option<f64> },
+    /// `end`: the real end of a drill, ball or bull nose leaving straight up; else the full disc.
+    Rapid { end: Option<End> },
     /// A feed, plunge or arc watched for a stopped spindle (#7966), with the radius of the
     /// flat bottom of the tool (0 for a ball end).
     WatchedFeed { core: f64 },
@@ -111,12 +111,12 @@ impl Probe {
         // field cut removes material from above only, so the column meets
         // material where its lowest readable plane in the stock does. A
         // tip under the stock bottom does not hide the body above it.
-        let mut in_material = |p: Point3, off: f64, radius: f64, top: f64, point: Option<f64>| {
+        let mut in_material = |p: Point3, off: f64, radius: f64, top: f64, end: Option<End>| {
             if let Some(c) = &column {
                 return c.in_material(st, p, (off, top), (radius - cell).max(0.0), thr, &mut reads);
             }
-            if let Some(cot) = point {
-                return point_in_material(st, p, ((radius - cell).max(0.0), cot), top, z, floor, thr, &mut reads);
+            if let Some(end) = end {
+                return end_in_material(st, p, (radius - cell).max(0.0), end, top, z, floor, thr, &mut reads);
             }
             let (p, top) = (if off == 0.0 { p } else { Point3::new(p.x, p.y, p.z + off) }, p.z + top);
             if p.z > z[1] || top <= z[0] {
@@ -129,9 +129,9 @@ impl Probe {
         let flute_top = stack.and_then(|s| s.first()).map_or(f64::INFINITY, |b| b.2);
         let mut hit = Self { rapid: None, band: None, cut: Cut::Clear, exhausted: false };
         let mut judge = || {
-            if let ProbeMode::Rapid { point } = mode {
+            if let ProbeMode::Rapid { end } = mode {
                 for &p in pts {
-                    if in_material(p, 0.0, r, flute_top, point)? {
+                    if in_material(p, 0.0, r, flute_top, end)? {
                         hit.rapid = Some(p);
                         break;
                     }
@@ -286,7 +286,7 @@ pub fn check(
                 },
             };
             let mode = match (mv.kind == MoveKind::Rapid, watch) {
-                (true, _) => ProbeMode::Rapid { point: shape.point.filter(|_| straight_up(&mv)) },
+                (true, _) => ProbeMode::Rapid { end: shape.end().filter(|_| straight_up(&mv)) },
                 (false, true) => ProbeMode::WatchedFeed {
                     core: if tool.ball || shape.point.is_some() { 0.0 } else { r - shape.corner.unwrap_or(0.0) },
                 },
