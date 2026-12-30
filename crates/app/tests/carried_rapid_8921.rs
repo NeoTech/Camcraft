@@ -31,6 +31,9 @@ use flecs_ecs::prelude::World;
 /// What the read must not open, and the stamp of what it reads.
 #[path = "carried_rapid_8921/held.rs"]
 mod held;
+/// A feed that comes out of a lean opens nothing.
+#[path = "carried_rapid_8921/leaning.rs"]
+mod leaning;
 
 const MILL: &str = "EM-0600-4FL";
 const DRILL: &str = "DR-0400";

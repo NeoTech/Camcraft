@@ -28,6 +28,8 @@ with no grid:
 | A path in a pattern folder | each copy sees other cuts |
 | A setup with a yaw, or a 3+2 plane | the moves are in another frame |
 | A move with a leaning or a rotary axis, and an arc in a vertical plane | the proof does not know what it takes |
+| A move that states an upright axis after a leaning one | the tool leans where it starts and turns on the way |
+| A move that states no axis after a leaning one, or no angle after a rotary one | the pose before it holds |
 
 **A setup on the way that declares a block of its own** is not read here: that block is
 in no solid. It holds the post by its own law (#9140), also when it is declared later.

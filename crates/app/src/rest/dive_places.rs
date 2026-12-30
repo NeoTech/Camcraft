@@ -6,10 +6,10 @@ use super::plate::Plate;
 use super::stock_state::Source;
 use super::ahead::Ahead;
 use super::{PriorPlan, atoms, nose_tips};
-use crate::cl::{Move, is_vertical};
+use crate::cl::Move;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use crate::stock_sim::{CarryTurn, SimOp};
+use crate::stock_sim::{CarryTurn, SimOp, upright_all_along};
 use crate::verify::Place;
 
 /// The cuts of `plan` alone, without its copies. `tips` are the nose tips of its operations.
@@ -27,7 +27,8 @@ const UPRIGHT: f64 = 1e-9;
 const SWEEP: f64 = 1e-6;
 
 /// `ahead` as it cut, in the frame that `turns` lead to (#8921). `None` where its tool does not stand upright there: a cut from
-/// below or from the side does not open the stock from above. A move whose cut this read does not know is left out.
+/// below or from the side does not open the stock from above. A move whose cut this read does not know is left out: one that
+/// leans at its start or at its end too, also where it states an upright axis.
 fn turned(ahead: &Ahead, turns: &[CarryTurn]) -> Option<Ahead> {
     let to = |p: Point3| turns.iter().fold(p, |p, t| t.apply(p));
     let (tip, up) = (to(Point3::new(0.0, 0.0, 0.0)), to(Point3::new(0.0, 0.0, 1.0)));
@@ -35,8 +36,8 @@ fn turned(ahead: &Ahead, turns: &[CarryTurn]) -> Option<Ahead> {
     if !upright {
         return None;
     }
-    let known = |m: &&Move| m.rotary.is_none() && m.axis.is_none_or(|a| is_vertical(&a)) && m.arc.is_none_or(|a| a.plane.is_xy());
-    let moves = ahead.moves.iter().filter(known).filter_map(|was| {
+    let known = ahead.moves.iter().zip(upright_all_along(&ahead.moves)).filter(|(m, upright)| *upright && m.arc.is_none_or(|a| a.plane.is_xy()));
+    let moves = known.filter_map(|(was, _)| {
         let mut m = *was;
         (m.from, m.to, m.axis) = (to(was.from), to(was.to), None);
         if let Some(arc) = &mut m.arc {

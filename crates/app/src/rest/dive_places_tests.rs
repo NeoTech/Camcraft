@@ -273,6 +273,24 @@ fn a_move_that_the_turn_can_change_cuts_nothing() {
     }
 }
 
+/// A slot whose feed comes out of a lean, in the setup before and in the setup itself. It turns on the way, so it opens nothing;
+/// the same feed after an upright rapid does.
+#[test]
+fn a_feed_out_of_a_lean_opens_nothing() {
+    let turn = Turn { deg: 30.0, flip: false, shift: [4.0, -7.0, 1.0] };
+    let line = feed(p(-30.0, 0.0, 12.0), p(30.0, 0.0, 12.0));
+    let to = |axis| Move { axis, ..Move::new(MoveKind::Rapid, p(-30.0, 0.0, 50.0), p(-30.0, 0.0, 50.0), None) };
+    let up = Some([0.0, 0.0, 1.0]);
+    let slot = |start, axis| vec![cut(5.0, false, vec![to(start), Move { axis, ..line }])];
+    for (start, axis, stands) in [(Some([1.0, 0.0, 0.0]), up, true), (Some([1.0, 0.0, 0.0]), None, true), (up, None, false), (None, up, false)] {
+        let before = plan(slot(start, axis), vec![(turn.matrix(), Vec::new())]);
+        let q = turn.go([3.0, 0.0, 12.0]);
+        assert_eq!(held(&before, &block(&[turn]), 3.0, p(q[0], q[1], q[2])), stands, "before: {start:?}, {axis:?}");
+        let own = plan(Vec::new(), vec![(turn.matrix(), slot(start, axis))]);
+        assert_eq!(held(&own, &block(&[turn]), 3.0, p(3.0, 0.0, 12.0)), stands, "own: {start:?}, {axis:?}");
+    }
+}
+
 /// A plan with no turn, and one whose copies see other cuts, give no read: the caller keeps its finding.
 #[test]
 fn a_plan_of_one_setup_or_of_a_folder_gives_no_read() {

@@ -64,6 +64,25 @@ fn a_move_that_this_read_does_not_know_cuts_nothing() {
     assert_eq!(count(feed((f64::NAN, 0.0, 0.0), (5.0, 0.0, 0.0))), 0);
 }
 
+/// The pose is modal: a feed that comes out of a lean turns on the way, and one that states no axis keeps the lean before it.
+#[test]
+fn a_feed_out_of_a_lean_cuts_nothing_and_the_next_upright_one_does() {
+    let up = Some([0.0, 0.0, 1.0]);
+    let lean = Some([1.0, 0.0, 0.0]);
+    let cut = feed((-5.0, 0.0, 0.0), (5.0, 0.0, 0.0));
+    let on = |axis| Move { axis, ..cut };
+    let rapid = |axis| Move { kind: MoveKind::Rapid, axis, ..feed((0.0, 0.0, 50.0), (-5.0, 0.0, 50.0)) };
+    let count = |moves: &[Move]| SureCuts::of(&[flat(moves)]).near(Point2::new(0.0, 0.0), 1.0, 1.0, usize::MAX).len();
+    for first in [rapid(lean), on(lean)] {
+        assert_eq!(count(&[first, cut]), 0, "no axis: it leans as before");
+        assert_eq!(count(&[first, on(up)]), 0, "it turns upright on the way");
+        assert_eq!(count(&[first, rapid(up), on(up), cut]), 2, "upright before it cuts");
+    }
+    assert_eq!(count(&[rapid(None), cut, on(up)]), 2);
+    let turned = Move { rotary: Some(30.0), ..rapid(None) };
+    assert_eq!(count(&[turned, cut]), 0, "the rotary angle stays");
+}
+
 /// The area that a line cuts has no hollow side, that of an arc has one: its corners can be cut and its middle not.
 #[test]
 fn only_a_straight_way_covers_the_hull_of_the_points_that_it_cuts() {
