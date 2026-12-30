@@ -10,19 +10,19 @@ use crate::machine::parse_mch;
 use crate::operation::{Height, SrcRef};
 
 /// The WCS origin from the pivot, off the line in Y and in Z.
-const FROM_PIVOT: [f64; 3] = [5.0, 3.0, 10.0];
+pub(super) const FROM_PIVOT: [f64; 3] = [5.0, 3.0, 10.0];
 /// The tip of the one move, in the frame of the part.
-const TIP: [f64; 3] = [20.0, -25.0, 4.0];
+pub(super) const TIP: [f64; 3] = [20.0, -25.0, 4.0];
 /// microARC: A along -X. LinuxCNC 4-axis: A along +X.
-const TABLES: [&str; 2] = ["tormach-770mx-microarc4-right", "linuxcnc-4axis"];
+pub(super) const TABLES: [&str; 2] = ["tormach-770mx-microarc4-right", "linuxcnc-4axis"];
 
-fn shipped(name: &str) -> Machine {
+pub(super) fn shipped(name: &str) -> Machine {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines").join(format!("{name}.mch"));
     parse_mch(&std::fs::read_to_string(&p).expect("shipped machine")).expect("parses")
 }
 
 /// `m` with its one rotary changed.
-fn with(mut m: Machine, change: impl Fn(&mut AxisLimits)) -> Machine {
+pub(super) fn with(mut m: Machine, change: impl Fn(&mut AxisLimits)) -> Machine {
     let mut rotaries: Vec<_> = m.axes.iter_mut().filter(|a| a.rotary).collect();
     assert_eq!(rotaries.len(), 1, "one rotary");
     change(rotaries[0]);
@@ -30,7 +30,7 @@ fn with(mut m: Machine, change: impl Fn(&mut AxisLimits)) -> Machine {
 }
 
 /// A face op `OP` on `m`. `from_pivot` None: the setup states no pivot.
-fn job(m: &Machine, from_pivot: impl Into<Option<[f64; 3]>>) -> (World, Operation) {
+pub(super) fn job(m: &Machine, from_pivot: impl Into<Option<[f64; 3]>>) -> (World, Operation) {
     let world = crate::world::new_world();
     let mut h = History::default();
     let stock = crate::stock::StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
@@ -65,7 +65,7 @@ fn job(m: &Machine, from_pivot: impl Into<Option<[f64; 3]>>) -> (World, Operatio
 }
 
 /// The tool axis of a table at `a` degrees about +X.
-fn lean(a: f64) -> [f64; 3] {
+pub(super) fn lean(a: f64) -> [f64; 3] {
     let a = a.to_radians();
     [0.0, -a.sin(), a.cos()]
 }
@@ -76,7 +76,7 @@ fn moves(axis: [f64; 3]) -> Toolpath {
 }
 
 /// A 4 mm block on the cutter, where the table at `a` degrees puts it.
-fn block_at(a: f64, from_pivot: [f64; 3]) -> FixtureBox {
+pub(super) fn block_at(a: f64, from_pivot: [f64; 3]) -> FixtureBox {
     let (s, c) = a.to_radians().sin_cos();
     let (y, z) = (TIP[1] + from_pivot[1], TIP[2] + from_pivot[2]);
     around(TIP[0], y * c + z * s - from_pivot[1], z * c - y * s - from_pivot[2] + 5.0)
@@ -87,15 +87,15 @@ fn block_in_part() -> FixtureBox {
     around(TIP[0], TIP[1] - 5.0, TIP[2])
 }
 
-fn around(x: f64, y: f64, z: f64) -> FixtureBox {
+pub(super) fn around(x: f64, y: f64, z: f64) -> FixtureBox {
     FixtureBox { min: Point3::new(x - 2.0, y - 2.0, z - 2.0), max: Point3::new(x + 2.0, y + 2.0, z + 2.0) }
 }
 
-fn far() -> FixtureBox {
+pub(super) fn far() -> FixtureBox {
     around(TIP[0] + 400.0, 0.0, 0.0)
 }
 
-type Said = Result<usize, String>;
+pub(super) type Said = Result<usize, String>;
 
 fn said((world, op): &(World, Operation), axis: [f64; 3], turning: &[FixtureBox], fixed: &[FixtureBox]) -> Said {
     crate::fixture_struck::op_hits(world, op, &moves(axis), turning, fixed, &[]).map(|w| w.len())
@@ -105,7 +105,7 @@ fn fixed_at_a90(m: &Machine, clamp: FixtureBox) -> Said {
     said(&job(m, FROM_PIVOT), lean(90.0), &[], &[clamp])
 }
 
-fn refused(said: Said, words: &[&str]) {
+pub(super) fn refused(said: Said, words: &[&str]) {
     let why = said.expect_err("not judged");
     for w in ["a fixture that stands still is not judged"].iter().chain(words) {
         assert!(why.contains(w), "{w}: {why}");

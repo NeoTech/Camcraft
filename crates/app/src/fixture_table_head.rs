@@ -156,7 +156,7 @@ const DISPLAY_STEP: f64 = 0.01;
 /// posted one. A stated `rollover` decides, whatever the travel says. When it
 /// is not stated, only a travel shorter than a whole turn keeps the posted
 /// way: the two ways together cover the circle, so the other one leaves it.
-fn way_unknown(table: &AxisLimits) -> bool {
+pub(crate) fn way_unknown(table: &AxisLimits) -> bool {
     table.rollover.unwrap_or_else(|| table.travel.is_none_or(|(lo, hi)| hi - lo >= 360.0 - DISPLAY_STEP - 1e-9))
 }
 
@@ -167,10 +167,12 @@ fn other_way(table: &AxisLimits) -> String {
     format!("the other way round of table {0}, not the posted one (if the control always turns {0} the posted way, state {keys} for {0} in the machine file)", table.name)
 }
 
-/// What a refusal adds for a strike that no posted turn has (#9841).
+/// What a refusal adds for a strike that no posted turn has (#9841), also
+/// for a lone B table (#9868).
 pub(crate) fn other_way_note(world: &World, op: &Operation) -> Option<String> {
     let m = machine::of_setup(world, op.setup.as_deref()).1?;
-    table_and_head(&m).map(|(_, table)| format!(" on {}", other_way(table)))
+    let table = table_and_head(&m).map(|(_, table)| table).or_else(|| crate::fixture_lone_table::wrapping_b(&m))?;
+    Some(format!(" on {}", other_way(table)))
 }
 
 /// Two reports of a fixture struck by one move.

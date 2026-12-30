@@ -82,7 +82,8 @@ fn in_half_turn(b: f64) -> f64 {
 /// steel that stands still read at the table angle where the table turns
 /// under a tilting head (#9778). Where the post writes a different B at a
 /// pose along Y, the path with that B is read too, and a strike on either one
-/// counts. The same applies to a turn that a lone A table makes about X.
+/// counts. The same applies to a turn that a lone A table makes about X, and
+/// to the other way round of a half turn of a lone B table that wraps (#9868).
 ///
 /// The second list has those of the hits that only the other way round of the
 /// table has (#9841): no strike on the posted way, and none on the steel that
@@ -101,10 +102,17 @@ pub(crate) fn swept_hits(
     let m = machine::of_setup(world, op.setup.as_deref()).1;
     let at_posted_b = m.as_ref().and_then(|m| posted(m, path));
     let about_x = m.as_ref().and_then(|m| crate::swing_pieces::about_x(m, path));
-    let readings = [Some((path, None)), at_posted_b.as_ref().map(|p| (p, None)), about_x.as_ref().map(|t| (&t.path, Some(t)))];
+    // #9868: a lone B table that wraps can take a half turn the other way round.
+    let other_b = m.as_ref().and_then(|m| crate::fixture_lone_table::other_way_of(m, path));
+    let readings = [
+        Some((path, None, false)),
+        at_posted_b.as_ref().map(|p| (p, None, false)),
+        about_x.as_ref().map(|t| (&t.path, Some(t), false)),
+        other_b.as_ref().map(|t| (&t.path, Some(t), true)),
+    ];
     // Each hit, and if only the other way round has it.
     let mut hits: Vec<(Warning, bool)> = Vec::new();
-    for (second, (path, pieces)) in readings.into_iter().flatten().enumerate() {
+    for (second, (path, pieces, other_way)) in readings.into_iter().flatten().enumerate() {
         // A piece of a turn reports the move of the path that it is from.
         let of_path = |w: Warning| match (pieces, w) {
             (None, w) => Some(w),
@@ -121,11 +129,11 @@ pub(crate) fn swept_hits(
             if second > 0 {
                 // The posted program strikes on this move too.
                 for (_, other) in hits.iter_mut().filter(|(h, _)| same_move(h, &w)) {
-                    (*other, known) = (false, true);
+                    (*other, known) = (*other && other_way, true);
                 }
             }
             if !known {
-                hits.push((w, false));
+                hits.push((w, other_way));
             }
         }
         if let Some(runs) = &runs {

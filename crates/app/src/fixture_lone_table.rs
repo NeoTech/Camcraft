@@ -6,6 +6,12 @@
 //! and the post gate. [`judged`] refuses by name what the line cannot read:
 //! the frame of the part is no reading of such steel.
 //!
+//! The moves are read as the machine runs them (#9868): a lone A table turns
+//! by its angle about X, also across A90, where the letters jump from B0 to
+//! B180 ([`crate::swing_pieces::turned_about_x`]). A lone B table that can wrap
+//! is read on the other way round of a half turn too, as #9859 reads a table
+//! under a head ([`other_way_of`]).
+//!
 //! A kind that turns about its own line (the rotary kinds) keeps the reading
 //! of #9702, and is not judged here.
 //!
@@ -13,7 +19,7 @@
 //! Robotics", ch. 2) and RS-274 rotary letters, through our own sweep; no
 //! vendor source consulted.
 
-use camcraft_sim::verify::{RotaryAxis, Workholding, unstated_on_line};
+use camcraft_sim::verify::{RotaryAxis, Warning, Workholding, unstated_on_line};
 use camcraft_tools::holder_profile::HolderStack;
 use flecs_ecs::prelude::World;
 
@@ -27,6 +33,7 @@ use crate::operation::{GOUGE_TOL, OpParams};
 use crate::posting::index_swing::{self, RotaryLine};
 use crate::posting::swing_pivot;
 use crate::schema::Operation;
+use crate::swing_pieces::Pieces;
 
 /// The kinds that turn the part about a line of their own
 /// (`fixture::rotary_axis_of`).
@@ -59,6 +66,22 @@ fn only_rotary(m: &Machine) -> Option<&AxisLimits> {
     let mut rotaries = m.axes.iter().filter(|a| a.rotary);
     let one = rotaries.next()?;
     rotaries.next().is_none().then_some(one)
+}
+
+/// The only rotary of `m` when it is a table along Y that can turn a half turn
+/// or more the other way round to the same pose (#9868): its `rollover` is not
+/// false (`fixture_table_head::way_unknown`). None when it tilts the head.
+pub(crate) fn wrapping_b(m: &Machine) -> Option<&AxisLimits> {
+    only_rotary(m).filter(|a| {
+        let along_y = matches!(index_swing::rotary_line(a), RotaryLine::Horizontal(u) if u[1].abs() >= 1.0 - 1e-9);
+        along_y && a.turns_part != Some(false) && crate::fixture_table_head::way_unknown(a)
+    })
+}
+
+/// The other way round of each half turn of `path` on machine `m`, when its
+/// lone B table can take it ([`wrapping_b`]).
+pub(crate) fn other_way_of(m: &Machine, path: &Toolpath) -> Option<Pieces> {
+    wrapping_b(m).and_then(|_| crate::swing_pieces::other_way_about_y(path))
 }
 
 /// The reading of rotary `a` with its pivot at `pivot`. None: it tilts the
@@ -161,7 +184,11 @@ pub(crate) fn judged(
         return Ok(());
     }
     let Some(Found { machine: m, name, lone, pivot_stated }) = of(world, op) else { return Ok(()) };
-    let off = |line: &RotaryAxis| unstated_on_line(path, geom, holder, line, spindle, GOUGE_TOL, wh.a_turn_short);
+    // The path as the lone A table turns it: across A90 too (#9868).
+    let turned = crate::swing_pieces::turned_about_x(&m, path);
+    let read = turned.as_ref().map_or(path, |t| &t.path);
+    let source = |at: usize| turned.as_ref().map_or(Some(at), |t| t.source(at).or_else(|| t.source(at + 1))).unwrap_or(at);
+    let off = |line: &RotaryAxis| unstated_on_line(read, geom, holder, line, spindle, GOUGE_TOL, wh.a_turn_short).map(source);
     match lone {
         Lone::Turns(line) => match off(&line) {
             None => Ok(()),
@@ -169,13 +196,20 @@ pub(crate) fn judged(
         },
         Lone::Unread(why) => Err(unread(&m, &name, why)),
         Lone::Unstated(line) => {
-            let clear = |axis: Option<RotaryAxis>| {
+            // A piece that a turn starts from is no motion (`swing_pieces::Pieces`).
+            let clear = |axis: Option<RotaryAxis>, pieces: Option<&Pieces>| {
                 let standing = Workholding { turning: &[], axis, ..*wh };
-                padded_hits(path, (geom, holder), &standing, spindle, meshes, (GOUGE_TOL, swell)).is_empty()
+                let on = pieces.map_or(path, |t| &t.path);
+                let hits = padded_hits(on, (geom, holder), &standing, spindle, meshes, (GOUGE_TOL, swell));
+                hits.iter().all(|w| matches!((pieces, w), (Some(t), Warning::FixtureHit { at, .. }) if t.source(*at).is_none()))
             };
-            let as_table = line.filter(|l| off(l).is_none()).map(|l| clear(Some(l)));
+            // As a table: each way that it can turn (#9868).
+            let other = other_way_of(&m, path);
+            let as_table = line
+                .filter(|l| off(l).is_none())
+                .map(|l| clear(Some(l), turned.as_ref()) && other.as_ref().is_none_or(|o| clear(Some(l), Some(o))));
             // Struck in both cases: the law of the caller reports the strike.
-            if as_table == Some(clear(None)) { Ok(()) } else { Err(unstated(&m, &name, pivot_stated)) }
+            if as_table == Some(clear(None, None)) { Ok(()) } else { Err(unstated(&m, &name, pivot_stated)) }
         }
     }
 }
@@ -206,3 +240,7 @@ pub(crate) fn not_measured(world: &World, op: &Operation, path: &Toolpath) -> Op
 #[cfg(test)]
 #[path = "fixture_lone_table_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "fixture_lone_table_ways_tests.rs"]
+mod ways_tests;
