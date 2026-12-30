@@ -58,7 +58,7 @@ use crate::geometry::Point3;
 
 use super::face::GenError;
 use super::thread_depth_law::{lead_z, tip_floor};
-pub use super::thread_passes::{PassSchedule, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS};
+pub use super::thread_passes::{wear_room_refusal, wear_straight_mm, PassSchedule, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS, WEAR_STRAIGHT_MIN};
 
 pub use camcraft_tools::thread_mill::{
     ThreadForm, EXTERNAL_DEPTH_PER_PITCH as EXTERNAL_THREAD_DEPTH_PER_PITCH, INTERNAL_DEPTH_PER_PITCH as THREAD_DEPTH_PER_PITCH,
@@ -156,6 +156,13 @@ impl ThreadParams {
     #[must_use]
     pub fn rising(&self) -> bool {
         ThreadHand::of_turn(self.ccw(), 1.0) == Some(self.hand)
+    }
+
+    /// The straight, mm, the control ramps the wear register over before
+    /// and after a pass's lead arcs (#9912).
+    #[must_use]
+    pub fn wear_straight(&self, x: &ThreadHole) -> f64 {
+        wear_straight_mm(self.tool_diameter, self.external, x.radius)
     }
 
     pub(super) fn link_z(&self) -> f64 {
@@ -262,7 +269,13 @@ impl ThreadParams {
             // #987: the lead arcs keep the form of the lead they ride.
             let depths = self.passes.depths(h, self.infeed);
             let lead = super::boss_lead_refusal(self.form, self.pitch, self.passes.starts, self.tool_diameter, x.xy, x.radius, &depths);
-            return lead.map_or_else(|| super::thread_depth_law::deep_enough(self, x), at);
+            if let Some(msg) = lead {
+                return at(msg);
+            }
+            if self.passes.wear && let Some(msg) = wear_room_refusal(self.tool_diameter, true, x.xy, x.radius) {
+                return at(msg);
+            }
+            return super::thread_depth_law::deep_enough(self, x);
         }
         if x.stepped {
             return at(format!(
@@ -282,6 +295,9 @@ impl ThreadParams {
                 x.xy.x,
                 x.xy.y
             ));
+        }
+        if self.passes.wear && let Some(msg) = wear_room_refusal(self.tool_diameter, false, x.xy, x.radius) {
+            return at(msg);
         }
         super::thread_depth_law::deep_enough(self, x)
     }

@@ -7,7 +7,7 @@
 //! helix's own rate per unit of path, at the feed that keeps the tooth at
 //! the stated one there (#9391).
 
-use crate::cl::{lattice, MoveKind, PathBuilder, Toolpath};
+use crate::cl::{lattice, CompSide, CompSpan, MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -68,10 +68,28 @@ impl Turn {
     }
 }
 
+/// The unit travel at `q` of an arc about `c`.
+fn travel(c: Point2, q: Point2, ccw: bool) -> (f64, f64) {
+    let (x, y) = (q.x - c.x, q.y - c.y);
+    let l = x.hypot(y);
+    if l <= 1e-12 {
+        return (0.0, 0.0);
+    }
+    if ccw { (-y / l, x / l) } else { (y / l, -x / l) }
+}
+
 /// One level of one pass: station, lead-in, `turns` helical turns in
 /// half-arcs, lead-out, station. `low` is the level's lowest tip height;
 /// `turn` is the start's angle about the axis.
-fn ride(b: &mut PathBuilder, p: &ThreadParams, x: &ThreadHole, plan: &HolePlan, q: &Pass, low: f64, turn: Turn) {
+fn ride(
+    b: &mut PathBuilder,
+    p: &ThreadParams,
+    x: &ThreadHole,
+    plan: &HolePlan,
+    q: &Pass,
+    low: f64,
+    turn: Turn,
+) -> Result<(), GenError> {
     let (s_in, s_out, lead_c) = stations(p, x, q);
     let (s_in, s_out, lead_c) = (turn.about(x.xy, s_in), turn.about(x.xy, s_out), turn.about(x.xy, lead_c));
     let zs = low + plan.lead_max;
@@ -86,18 +104,41 @@ fn ride(b: &mut PathBuilder, p: &ThreadParams, x: &ThreadHole, plan: &HolePlan, 
     // the axis (or beside the boss) to the lead-in's start: feeds, never
     // rapids, below the feature's top.
     let here = b.at();
-    b.push(MoveKind::Feed, pt(s_in.x, s_in.y, here.z), Some(p.feed));
-    b.push(MoveKind::Feed, pt(s_in.x, s_in.y, z0), Some(p.plunge_feed));
+    // Under wear (#9912) the lead arcs carry a tangent straight: G41/G42
+    // builds the register before the lead-in arc and G40 withdraws it
+    // after the lead-out arc.
+    let l = if p.passes.wear { p.wear_straight(x) } else { 0.0 };
+    let (ti, to) = (travel(lead_c, s_in, lead_ccw), travel(lead_c, s_out, lead_ccw));
+    let stand = Point2::new(s_in.x - ti.0 * l, s_in.y - ti.1 * l);
+    b.push(MoveKind::Feed, pt(stand.x, stand.y, here.z), Some(p.feed));
+    b.push(MoveKind::Feed, pt(stand.x, stand.y, z0), Some(p.plunge_feed));
+    let first = b.moves_len();
+    if p.passes.wear {
+        b.push(MoveKind::Feed, pt(s_in.x, s_in.y, z0), Some(q.lead_feed));
+    }
     let east = turn.about(x.xy, Point2::new(x.xy.x + q.rho, x.xy.y));
     let west = turn.about(x.xy, Point2::new(x.xy.x - q.rho, x.xy.y));
     b.push_arc(MoveKind::Feed, pt(east.x, east.y, z1), Some(q.lead_feed), lead_c, lead_ccw);
     let halves = 2 * plan.turns;
     for j in 1..=halves {
         let z = z1 + (z2 - z1) * f64::from(j) / f64::from(halves);
-        let to = if j % 2 == 1 { west } else { east };
-        b.push_arc(MoveKind::Feed, pt(to.x, to.y, z), Some(q.feed), x.xy, ccw);
+        let to_xy = if j % 2 == 1 { west } else { east };
+        b.push_arc(MoveKind::Feed, pt(to_xy.x, to_xy.y, z), Some(q.feed), x.xy, ccw);
     }
     b.push_arc(MoveKind::Feed, pt(s_out.x, s_out.y, z3), Some(q.lead_feed), lead_c, lead_ccw);
+    if p.passes.wear {
+        b.push(MoveKind::Feed, pt(s_out.x + to.0 * l, s_out.y + to.1 * l, z3), Some(q.lead_feed));
+        // Counter-clockwise in a hole and clockwise round a boss the thread
+        // stands on the right: the cutter is left of it, G41.
+        let side = if ccw == p.external { CompSide::Right } else { CompSide::Left };
+        let programmed = b.moves()[first..].to_vec();
+        let span = CompSpan { side, radius: p.tool_diameter * 0.5, wear: true, first, last: b.moves_len() - 1, programmed };
+        if !span.is_sane(b.moves()) {
+            return Err(GenError::Invalid("wear compensation could not chain its thread pass".into()));
+        }
+        b.push_comp(span);
+    }
+    Ok(())
 }
 
 /// From the last station of one start to the first station of the next
@@ -148,7 +189,7 @@ pub fn thread_mill(p: &ThreadParams) -> Result<Toolpath, GenError> {
                 let levels: Box<dyn Iterator<Item = &f64>> =
                     if rising { Box::new(plan.lows.iter()) } else { Box::new(plan.lows.iter().rev()) };
                 for low in levels {
-                    ride(&mut b, p, x, &plan, q, *low, turn);
+                    ride(&mut b, p, x, &plan, q, *low, turn)?;
                 }
             }
         }
@@ -159,6 +200,9 @@ pub fn thread_mill(p: &ThreadParams) -> Result<Toolpath, GenError> {
     let end = b.at();
     b.push(MoveKind::Rapid, Point3::new(end.x, end.y, lattice(p.clearance_z)), None);
     let mut path = b.finish();
+    if p.passes.wear && path.comps.is_empty() {
+        return Err(GenError::Invalid("wear compensation recorded no span on the thread".into()));
+    }
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));
     }

@@ -29,19 +29,12 @@ use super::heights::ResolvedHeights;
 pub use super::thread_rims::insert_bores;
 use super::types::OpParams;
 
-/// The thread's radial depth for `pitch`, mm, by the depth law of the
-/// tool's form (#987): ISO 724's in a hole and the ISO 965-1 design root
-/// on a boss for the ISO form, BS 84's for the Whitworth form.
+/// The thread's radial depth for `pitch`, mm (#987).
 fn depth_of(tool: &Tool, pitch: f64, external: bool) -> f64 {
     tool.thread_form.depth(pitch, external)
 }
 
-/// The door (#894): why `tool` cannot cut the thread `params` states, by
-/// name, or `None`. Asked when an operation is created, edited or
-/// re-tooled, and again at generate. `None` for another kind of
-/// operation, for a tool that is no thread mill (the tool law's
-/// family door names that one), and for a mill whose pitch is not
-/// stated or not set yet (#7153: the generator names those one).
+/// The door (#894): why `tool` cannot cut `params`, by name, or `None`.
 #[must_use]
 pub fn door(tool: &Tool, params: &OpParams) -> Option<String> {
     let OpParams::Thread { pitch, infeed, holes, external, bottom_z, passes, top_z, insert, .. } = params else {
@@ -70,17 +63,18 @@ pub fn door(tool: &Tool, params: &OpParams) -> Option<String> {
             )
         })
     };
+    let no_wear_room = || {
+        holes.iter().filter(|_| passes.wear).find_map(|x| {
+            machining2d::wear_room_refusal(tool.diameter, *external, x.xy, x.radius)
+        })
+    };
     let pitch = match form::resolve_pitch(tool, *pitch) {
         Ok(p) => p,
-        // A single-form mill with the pitch not stated yet is an
-        // unfinished operation, not an impossible one: a new Thread
-        // operation starts that way, and the generator refuses it by
-        // name until the pitch is stated. Everything that needs no
-        // pitch is still judged here.
         Err(_) if pitch.is_none() => {
             return passes
                 .refusal(None, *infeed)
                 .or_else(|| no_air(None))
+                .or_else(no_wear_room)
                 .or_else(|| super::thread_r_plane::door(*top_z, holes, *external));
         }
         Err(why) => return Some(why),
@@ -101,7 +95,7 @@ pub fn door(tool: &Tool, params: &OpParams) -> Option<String> {
     if let Some(why) = passes.refusal(Some(h), *infeed).or_else(|| insert.and_then(|i| i.refusal(pitch, tool.thread_form, *external, holes))) {
         return Some(why);
     }
-    no_air(Some(h)).or_else(|| super::thread_r_plane::door(*top_z, holes, *external)).or_else(|| {
+    no_air(Some(h)).or_else(no_wear_room).or_else(|| super::thread_r_plane::door(*top_z, holes, *external)).or_else(|| {
         // #987: the kernel's flank law of the lead arcs beside a boss.
         let depths = if *external { passes.depths(h, *infeed) } else { Vec::new() };
         holes.iter().filter(|_| *external).find_map(|x| {

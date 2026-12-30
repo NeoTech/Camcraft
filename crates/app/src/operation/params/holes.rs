@@ -263,6 +263,10 @@ impl OpParams {
                         h.write_u8(0xE9);
                         h.write_u8(passes.starts);
                     }
+                    // #9912: wear compensation changes the path and its posted G-code.
+                    if passes.wear {
+                        h.write_u8(0xEB);
+                    }
                 }
                 wh(h, *clearance_z);
                 wh(h, *top_z);

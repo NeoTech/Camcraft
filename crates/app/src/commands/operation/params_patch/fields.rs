@@ -206,6 +206,7 @@ pub(super) fn restore_override_defaults(next: &OpParams, back: &mut Map<String, 
         back.entry("spindle_reverse".to_owned()).or_insert_with(|| json!(passes.spindle_reverse));
         back.entry("cutter_left_hand".to_owned()).or_insert_with(|| json!(passes.cutter_left));
         back.entry("thread_starts".to_owned()).or_insert_with(|| json!(passes.starts));
+        back.entry("wear_comp".to_owned()).or_insert_with(|| json!(passes.wear));
     }
     if let OpParams::Threading { infeed_plan, .. } = next {
         back.insert("infeed_plan".into(), full_infeed_plan(infeed_plan));
@@ -279,7 +280,8 @@ mod tests {
             "depth_allowance": 0.0,
             "spindle_reverse": false,
             "cutter_left_hand": false,
-            "thread_starts": 1
+            "thread_starts": 1,
+            "wear_comp": false
         });
         let p = patched_with(&base, &defaults, None).expect("default thread fields are accepted");
         let OpParams::Thread { external, passes, .. } = &p else {
@@ -293,16 +295,17 @@ mod tests {
         assert!(!passes.spindle_reverse);
         assert!(!passes.cutter_left);
         assert_eq!(passes.starts, 1);
+        assert!(!passes.wear);
 
         let edited = patched_with(
             &p,
-            &json!({ "thread_starts": 8, "pass_schedule": "constant_area", "spring_passes": 2 }),
+            &json!({ "thread_starts": 8, "pass_schedule": "constant_area", "spring_passes": 2, "wear_comp": true }),
             None,
         )
         .expect("non-default thread fields are accepted");
         let reset = patched_with(
             &edited,
-            &json!({ "thread_starts": 1, "pass_schedule": "equal", "spring_passes": 0 }),
+            &json!({ "thread_starts": 1, "pass_schedule": "equal", "spring_passes": 0, "wear_comp": false }),
             None,
         )
         .expect("resetting thread fields to defaults is accepted");
@@ -312,6 +315,7 @@ mod tests {
         assert_eq!(passes.starts, 1);
         assert_eq!(passes.schedule, PassSchedule::Equal);
         assert_eq!(passes.spring, 0);
+        assert!(!passes.wear);
 
         let err = patched_with(&base, &json!({ "not_a_real_field": 1 }), None)
             .expect_err("unknown thread field is refused");

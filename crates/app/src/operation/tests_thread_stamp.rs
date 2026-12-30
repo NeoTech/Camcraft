@@ -66,6 +66,7 @@ fn thread_stamp_follows_every_pass_control() {
         spindle_reverse: true,
         cutter_left: true,
         starts: 2,
+        wear: false,
     };
     let b = digest(&world, &thread(base));
     assert_ne!(b, PRE_988_DIGEST, "a stated pass control moves the stamp");
@@ -79,6 +80,7 @@ fn thread_stamp_follows_every_pass_control() {
         // #4740: the start count sets the lead.
         ("starts", ThreadPasses { starts: 1, ..base }),
         ("starts", ThreadPasses { starts: 3, ..base }),
+        ("wear", ThreadPasses { wear: true, ..base }),
     ];
     for (field, v) in variants {
         assert_ne!(digest(&world, &thread(v)), b, "{field} must move the stamp");

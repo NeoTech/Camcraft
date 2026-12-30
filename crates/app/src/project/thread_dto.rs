@@ -165,6 +165,9 @@ pub struct ThreadPassesDto {
     /// Absent - every older file - is 1; written only when more.
     #[serde(default = "one_start", skip_serializing_if = "is_one_start")]
     pub thread_starts: u8,
+    /// Wear compensation in the control (#9912; G41/G42; absent: in computer).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub wear_comp: bool,
 }
 
 impl Default for ThreadPassesDto {
@@ -232,6 +235,7 @@ impl From<ThreadPasses> for ThreadPassesDto {
             spindle_reverse: p.spindle_reverse,
             cutter_left_hand: p.cutter_left,
             thread_starts: p.starts,
+            wear_comp: p.wear,
         }
     }
 }
@@ -249,6 +253,7 @@ impl From<ThreadPassesDto> for ThreadPasses {
             spindle_reverse: d.spindle_reverse,
             cutter_left: d.cutter_left_hand,
             starts: d.thread_starts,
+            wear: d.wear_comp,
         }
     }
 }
