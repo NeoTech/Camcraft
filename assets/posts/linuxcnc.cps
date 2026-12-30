@@ -1067,9 +1067,38 @@ var g93 = false;         // the control is in G93 (inverse time)
 function g94() { if (g93) { block(["G94"]); g93 = false; } }
 // The motion gate every motion hook calls.
 function motionFor(p, what) {
+  airAt = null;
   if (!aRotary()) return upright(p);
   if (!indexFor(p, what)) return false;
   if (!aNext) g94();
+  return true;
+}
+// The unwind inside an operation: rings that each turn A one whole turn the
+// same way (Rotary Contour) would count past the travel. Once the count
+// stands past half of the travel, the next G0 / G1 that starts where a
+// rapid ended (`airAt`: the tool is out of the cut) first goes up to the
+// safe Z, takes whole turns off A there, and comes back down the same line
+// to the same point. Whole turns leave the part as it stood. The index between
+// sections turns A at that Z too. With no such rapid, or no safe Z (Retract
+// None), nothing is written here and the travel refuses the turn by name.
+var airAt = null;        // the end of the last rapid; null after any other motion
+function unwindA(p) {    // false: refused by name
+  var ax = aRotary();
+  if (!ax || !ax.travel || ax.wrapped || !aSection || xyUnknown || !airAt || retractMode() === "none") return true;
+  if (!(has(p.StartX) && has(p.StartY) && has(p.StartZ))) return true;
+  if (dist3(airAt, [Number(p.StartX), Number(p.StartY), Number(p.StartZ)]) > 1e-6) return true;
+  var mid = (ax.travel[0] + ax.travel[1]) / 2, over = ax.sign * aSection - mid;
+  if (!(Math.abs(over) > (ax.travel[1] - ax.travel[0]) / 4)) return true;
+  var a = aSection - ax.sign * 360 * Math.round(over / 360), word = ax.sign * a;
+  if (a === aSection || word < ax.travel[0] - A_EPS || word > ax.travel[1] + A_EPS) return true;
+  var m = tipAt(airAt[0], airAt[1], airAt[2], a);
+  g94();
+  if (!liftZ()) return false;
+  block(["G0", "A" + fa(word)]);
+  block(["G0", "X" + fu(m[0]), "Y" + fu(m[1])]);
+  block(["G0", "Z" + fu(m[2])]);
+  aSection = a;
+  aNow = word;
   return true;
 }
 function tipAt(x, y, z, ang) {
@@ -1274,14 +1303,20 @@ function probeSeat() {
 }
 function onRapid() {
   startPreamble();
-  if (chainRapid() || !motionFor(properties, "")) return;
-  if (aNext) { turnMove(properties, true); return; }
-  if (!xyFirst(properties.X, properties.Y, properties.Z)) return;
-  block(["G0"].concat(xyz(properties)));
+  if (chainRapid() || !unwindA(properties) || !motionFor(properties, "")) return;
+  if (aNext) {
+    if (!turnMove(properties, true)) return;
+  } else {
+    if (!xyFirst(properties.X, properties.Y, properties.Z)) return;
+    block(["G0"].concat(xyz(properties)));
+  }
+  if (has(properties.X) && has(properties.Y) && has(properties.Z)) {
+    airAt = [Number(properties.X), Number(properties.Y), Number(properties.Z)];
+  }
 }
 function onLinear() {
   startPreamble();
-  if (chainCut() || !motionFor(properties, "")) return;
+  if (chainCut() || !unwindA(properties) || !motionFor(properties, "")) return;
   if (spindleStopped("feed move G1")) return;
   if (aNext) { turnMove(properties, false); return; }
   if (!startXY(properties)) return;

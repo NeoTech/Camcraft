@@ -14,18 +14,18 @@ use camcraft_post::post::{cnc, engine, probe_rec};
 use serde_json::{json, Value};
 
 /// The one warning of `out`, which must name `cause`.
-fn refused(out: &engine::PostOutput, cause: &str) {
+pub(super) fn refused(out: &engine::PostOutput, cause: &str) {
     assert_eq!(out.warnings.len(), 1, "{:?}\n{}", out.warnings, out.program);
     assert!(out.warnings[0].contains(cause), "want {cause:?} in {:?}\n{}", out.warnings, out.program);
 }
 
 /// The 4-axis machine file with one of its texts replaced.
-fn four_with(from: &str, to: &str) -> Value {
+pub(super) fn four_with(from: &str, to: &str) -> Value {
     assert!(FOUR.contains(from), "the machine file states {from:?}");
     mirrored(&FOUR.replace(from, to))
 }
 
-const TRAVEL: &str = r#""travel": { "min": -3600.0, "max": 3600.0 }"#;
+pub(super) const TRAVEL: &str = r#""travel": { "min": -3600.0, "max": 3600.0 }"#;
 
 /// A section that indexes to A0 on a 10 mm radius and then feeds X+A to
 /// `a` at `feed` (mm/min).
