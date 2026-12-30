@@ -280,3 +280,18 @@ fn a_shallow_lead_in_and_a_large_fillet_at_the_mouth_are_part_of_the_hole() {
     assert!(other_wall(&with_shoulder, [0.0, 0.0], &[WALL], [DRILL - HALF_BAND, DRILL - TOL], FOOT));
     assert!(other_wall(&with_shoulder, [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT));
 }
+
+#[test]
+fn a_drafted_bore_above_a_short_cone_is_no_part_of_the_mouth() {
+    // A bore of radius 3.36 with a small draft, above a cone on the D1 wall.
+    for (draft, cone) in [(0.01_f64, 0.8), (0.03, 0.8), (0.25, 0.8), (0.01, 1.2), (0.25, 1.2)] {
+        let low = TOP - 4.0;
+        let top_r = 3.36 + (TOP - low) * draft.to_radians().tan();
+        let facets = part(&[(top_r, TOP), (3.36, low), (D1, low - cone), (D1, FOOT)], false);
+        for drill in [DRILL, 3.45] {
+            let ring = [drill - HALF_BAND, drill - TOL];
+            assert!(top_r >= ring[1] || other_wall(&facets, [0.0, 0.0], &[WALL], ring, FOOT), "draft {draft}, cone {cone}, drill {drill}");
+        }
+        assert!(other_wall(&facets, [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT), "draft {draft}, cone {cone}");
+    }
+}

@@ -8,8 +8,11 @@ own `D1` mouth when it has one, and a body without one against the lowest `D1`
 mouth of the other bodies, so adding a second body never frees a wall that
 fewer bodies refused. Facets of a shallow outward slope (`is_flaring_radial`,
 non-vertical and radially aligned, starting at `(own, mouth)` or continuing
-from it) are part of the mouth rather than a shoulder, so shallow lead-ins
-(1.5 to 2.5 degrees) and large fillets (6 to 8 mm) post. Only finished parts
+from it) are part of the mouth rather than a shoulder, but only up to one
+pitch above the mouth: what such a facet has higher than that must be outside
+the drill, as for the credit. So shallow lead-ins (1.5 to 2.5 degrees) and
+large fillets (6 to 8 mm) post, and a drafted bore of another size above a
+short cone is refused. Only finished parts
 (never raw or cored stock when `!part_solid`) are passed to `tap_pair::on_path`
 in `generate` and `kept_rejudge`. `kept_rejudge` passes the kept parts to
 `tap_pair::on_path` so multi-part setups judge each body apart.
@@ -33,6 +36,11 @@ read by nearest distance above the mouth. Restoring `r.iter().any(|r| *r >=
 ring[1])` alone: that frees the narrow rib pinned in `tap_bore_tests.rs`. The
 ear rule of #10085 is not part of this change: that rule is not in this file
 on this base, and this PR does not add it.
+
+**Not closed.** The test reads each facet by itself. A shoulder on one side
+of the hole that starts at D1 with a draft of 2.0 to 2.8 degrees, up to one
+pitch high, reads as a lead-in and posts (cuts of 0.046 to 0.129 mm, review
+6567586921 of PR #10148).
 
 **Held, unchanged.** This PR does not free a job that #9909 left held: a coarse
 mesh of 16 to 32 sides, a hole narrower than D1, an STI insert drawn at its

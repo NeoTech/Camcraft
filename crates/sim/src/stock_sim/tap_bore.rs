@@ -254,11 +254,18 @@ fn other_against(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring: 
     let top = |t: &Triangle| t.a.z.max(t.b.z).max(t.c.z);
     let own = |r: &f64| walls.iter().any(|w| w.has(*r));
     let slope = mouth.map(|m| mouth_slope(facets, at, walls, tip, m)).unwrap_or_default();
+    // A facet of the slope is free only if what it has above one pitch over
+    // the mouth is outside the drill: the limit of the credit itself. A
+    // drafted bore of another size goes on past it (#10093).
+    let rise = walls.iter().map(|w| w.pitch).fold(f64::INFINITY, f64::min);
+    let free = |idx: usize, t: &Triangle| {
+        slope.get(idx).copied().unwrap_or(false) && mouth.is_some_and(|m| top(t) <= m + rise + SAME_Z || nearest_above(t, at, m + rise) >= ring[1])
+    };
     let steep = || {
         facets
             .iter()
             .enumerate()
-            .filter(|(idx, t)| !slope.get(*idx).copied().unwrap_or(false) && top(t) > tip)
+            .filter(|(idx, t)| !free(*idx, t) && top(t) > tip)
             .filter_map(|(_, t)| steep_radii(t, at[0], at[1], OTHER_LEAN).map(|r| (t, r)))
     };
     if steep().any(|(_, r)| r.iter().all(|r| *r > ring[0] && *r < ring[1] && !own(r))) {
@@ -326,13 +333,31 @@ fn is_flaring_radial(t: &Triangle, r: [f64; 3], at: [f64; 2]) -> Option<f64> {
 
 /// The least distance in plan from the axis at `(x, y)` to the edges of `t`.
 fn nearest(t: &Triangle, x: f64, y: f64) -> f64 {
-    let edge = |a: Point3, b: Point3| {
-        let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let len2 = dx * dx + dy * dy;
-        let s = if len2 > 0.0 { (((x - a.x) * dx + (y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
-        (a.x + s * dx - x).hypot(a.y + s * dy - y)
-    };
+    let edge = |a, b| edge_distance(a, b, x, y);
     edge(t.a, t.b).min(edge(t.b, t.c)).min(edge(t.c, t.a))
+}
+
+/// The same for the part of `t` at or above `z`; infinite when there is none.
+fn nearest_above(t: &Triangle, at: [f64; 2], z: f64) -> f64 {
+    let mut kept = Vec::with_capacity(4);
+    for (a, b) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
+        if a.z >= z {
+            kept.push(a);
+        }
+        if (a.z >= z) != (b.z >= z) {
+            let s = ((z - a.z) / (b.z - a.z)).clamp(0.0, 1.0);
+            kept.push(Point3::new(a.x + s * (b.x - a.x), a.y + s * (b.y - a.y), z));
+        }
+    }
+    kept.iter().zip(kept.iter().cycle().skip(1)).map(|(a, b)| edge_distance(*a, *b, at[0], at[1])).fold(f64::INFINITY, f64::min)
+}
+
+/// The distance in plan from `(x, y)` to the segment `a`-`b`.
+fn edge_distance(a: Point3, b: Point3, x: f64, y: f64) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len2 = dx * dx + dy * dy;
+    let s = if len2 > 0.0 { (((x - a.x) * dx + (y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    (a.x + s * dx - x).hypot(a.y + s * dy - y)
 }
 
 /// Re-judge `dev`'s gouge columns that stand in a tap-drilled ring (module

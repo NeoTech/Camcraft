@@ -78,3 +78,19 @@ fn a_shoulder_beside_an_8mm_fillet_is_refused() {
         assert!(blocking(&world, "Drill1") > 0, "{what}: the drill's own verdict");
     }
 }
+
+#[test]
+fn a_drafted_bore_above_a_short_cone_is_refused_by_the_drill() {
+    // The cone leaves the D1 wall, and a bore of radius 3.36 with a small
+    // draft goes on above it: the drill cuts 0.04 or 0.09 mm from that bore.
+    for draft in [0.01_f64, 0.25] {
+        let low = TOP - 4.0;
+        let profile = vec![(3.36 + (TOP - low) * draft.to_radians().tan(), TOP), (3.36, low), (R_M8, low - 0.8), (R_M8, DRILL_FLOOR)];
+        for drill_d in [6.8, 6.9] {
+            let world = one(&profile, By::Tap(8.0, 1.25), drill_d, DRILL_FLOOR);
+            let what = format!("draft {draft}, drill {drill_d}");
+            assert_refused(&world, &what);
+            assert!(blocking(&world, "Drill1") > 0, "{what}: the drill's own verdict");
+        }
+    }
+}
