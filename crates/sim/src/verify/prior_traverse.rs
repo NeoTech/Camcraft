@@ -192,9 +192,15 @@ pub fn prior_band_ceiling(dex: &Columns<'_>, ab: (Point2, Point2), bands: &[Wide
 /// proof: `None`. The 3D Finish links lift a lowered hop over this bound too
 /// (#9080), so a hop they lower is one that verify acquits.
 pub fn part_band_ceiling(part: &[Triangle], (a, b): (Point2, Point2), bands: &[WideBand]) -> Option<f64> {
+    if !(a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite()) {
+        return None;
+    }
     bands.iter().try_fold(f64::NEG_INFINITY, |low, &(above, r)| {
+        if !(above.is_finite() && r.is_finite() && r >= 0.0) {
+            return None;
+        }
         let top = top_over(part.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some()), a, b, r);
-        (above.is_finite() && r.is_finite()).then(|| top.map_or(low, |z| low.max(z - above)))
+        Some(top.map_or(low, |z| low.max(z - above)))
     })
 }
 
