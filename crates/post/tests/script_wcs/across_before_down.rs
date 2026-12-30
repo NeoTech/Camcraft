@@ -150,15 +150,23 @@ fn lowest_at_change(program: &str, datum2: f64, nth: usize, to: (f64, f64)) -> R
         let word = |a: char| t.iter().find(|(c, _)| *c == a).map(|(_, v)| *v);
         if has_val(&t, 'G', 15.0) {
             match word('H') {
-                Some(h) if h == 0.0 => {
+                Some(0.0) => {
                     machine_cs = true;
                     continue;
                 }
-                Some(h) if h == 1.0 || h == 2.0 => {
+                Some(1.0) => {
                     machine_cs = false;
-                    let (w, its_datum) = if h == 1.0 { (54.0, 0.0) } else { (55.0, datum2) };
-                    if offset != w {
-                        (offset, datum) = (w, its_datum);
+                    if offset != 54.0 {
+                        (offset, datum) = (54.0, 0.0);
+                        changes += 1;
+                        changed = changes == nth;
+                    }
+                    continue;
+                }
+                Some(2.0) => {
+                    machine_cs = false;
+                    if offset != 55.0 {
+                        (offset, datum) = (55.0, datum2);
                         changes += 1;
                         changed = changes == nth;
                     }

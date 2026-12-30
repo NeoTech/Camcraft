@@ -85,8 +85,7 @@ fn has_osp_token(low: &str) -> bool {
         tok == "osp"
             || tok.strip_prefix("osp").is_some_and(|rest| {
                 rest.starts_with(|c: char| c.is_ascii_digit())
-                    || (matches!(rest.as_bytes().first(), Some(b'p' | b'e' | b'u'))
-                        && rest[1..].starts_with(|c: char| c.is_ascii_digit()))
+                    || matches!(rest.as_bytes().get(0..2), Some([b'p' | b'e' | b'u', b'0'..=b'9']))
             })
     })
 }
