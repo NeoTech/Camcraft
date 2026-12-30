@@ -83,35 +83,21 @@ impl LevelFlatArc {
             return None;
         }
         let sweep = ArcSweep {
-            ox: piece.ox,
-            oy: piece.oy,
-            rad: piece.rad,
-            a0: piece.b0,
-            dir: piece.dir,
-            span: piece.span,
-            from: piece.p0,
-            to: piece.p1,
+            ox: piece.ox, oy: piece.oy, rad: piece.rad, a0: piece.b0,
+            dir: piece.dir, span: piece.span, from: piece.p0, to: piece.p1,
         };
         Some(LevelFlatArc { sweep, r: *r, floor: piece.z0, top: piece.z0 + *flank })
     }
 
-    /// Horizontal cross-section of a helical flat end mill piece at height `z`.
-    /// Returns `None` for a level piece, another tool, or non-finite inputs;
-    /// `Some(None)` when `z` misses the active flank band (including
-    /// `HELICAL_Z_TIE` floor/top ties); and `Some(Some(section))` for the
-    /// contiguous sub-arc whose poses strictly span `z`.
+    /// Horizontal cross-section of a helical flat end mill piece at height `z`:
+    /// `None` for a level piece, another tool, or non-finite inputs; `Some(None)`
+    /// when `z` misses the active flank band (with `HELICAL_Z_TIE`); and
+    /// `Some(Some(section))` for the contiguous sub-arc spanning `z`.
     fn helical_slice(piece: &ArcPiece, z: f64) -> Option<Option<LevelFlatArc>> {
         let ArcKind::Rev(RevKind::Flat { r, flank }) = &piece.kind else { return None };
-        if piece.level()
-            || !(z.is_finite()
-                && piece.z0.is_finite()
-                && piece.z1.is_finite()
-                && *r > 0.0
-                && r.is_finite()
-                && flank.is_finite()
-                && piece.span > 0.0
-                && piece.span.is_finite())
-        {
+        let ok = !piece.level() && *r > 0.0 && piece.span > 0.0
+            && [z, piece.z0, piece.z1, *r, *flank, piece.span].iter().all(|v| v.is_finite());
+        if !ok {
             return None;
         }
         let tie = HELICAL_Z_TIE + 1e-15 * z.abs();
@@ -130,20 +116,10 @@ impl LevelFlatArc {
         }
         let a0 = piece.b0 + piece.dir * (u0 * piece.span);
         let span = (u1 - u0) * piece.span;
-        let a1 = a0 + piece.dir * span;
         let at = |b: f64| Point3::new(piece.ox + piece.rad * b.cos(), piece.oy + piece.rad * b.sin(), z);
         let from = if u0 == 0.0 { piece.p0 } else { at(a0) };
-        let to = if u1 == 1.0 { piece.p1 } else { at(a1) };
-        let sweep = ArcSweep {
-            ox: piece.ox,
-            oy: piece.oy,
-            rad: piece.rad,
-            a0,
-            dir: piece.dir,
-            span,
-            from,
-            to,
-        };
+        let to = if u1 == 1.0 { piece.p1 } else { at(a0 + piece.dir * span) };
+        let sweep = ArcSweep { ox: piece.ox, oy: piece.oy, rad: piece.rad, a0, dir: piece.dir, span, from, to };
         Some(Some(LevelFlatArc { sweep, r: *r, floor: piece.z0.min(piece.z1), top: piece.z0.max(piece.z1) + *flank }))
     }
 
