@@ -244,7 +244,7 @@ fn tilted_hits(dia: f64, turn: f64, shank: f64, of_stock: bool, a_deg: f64, band
 }
 
 /// #10078 point 1: pins the lying round bar passed through `cap_solids` at
-/// `generate.rs:5547` on a tilted plane (side plane A90, 10 mm shank in the
+/// `generate.rs:5551` on a tilted plane (side plane A90, 10 mm shank in the
 /// metal between the 32-gon mesh and the true circle).
 #[test]
 fn a_tilted_plane_on_a_lying_round_bar_holds_the_band_over_the_mesh() {
