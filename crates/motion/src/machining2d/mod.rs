@@ -73,6 +73,7 @@ mod contour_band_start;
 mod contour_parts;
 mod contour_region;
 mod contour_finish;
+mod contour_final_depth;
 mod contour_arc_lane;
 mod contour_auto;
 mod contour_band;

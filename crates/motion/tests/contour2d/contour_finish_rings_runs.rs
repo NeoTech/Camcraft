@@ -88,6 +88,7 @@ fn each_band_cuts_its_rings_then_its_runs_before_the_next_band() {
         allowance: 0.4,
         passes: 1,
         spring_passes: 1,
+        at_final_depth: false,
     };
     let mut seen = Vec::new();
     let path = contour_finish_rings_runs(&square(), None, &p, &f, Some(600.0), |bp| {
@@ -179,6 +180,7 @@ fn a_failed_run_refuses_the_operation_by_band_after_the_rings_of_the_band() {
         allowance: 0.3,
         passes: 1,
         spring_passes: 0,
+        at_final_depth: false,
     };
     let mut k = 0;
     let err = contour_finish_rings_runs(&square(), None, &p, &f, None, |bp| {

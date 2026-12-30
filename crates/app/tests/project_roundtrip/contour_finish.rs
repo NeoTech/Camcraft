@@ -43,7 +43,7 @@ fn contour_of(world: &World) -> OpParams {
 
 #[test]
 fn finish_records_round_trip_and_step_the_version() {
-    let f = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1 };
+    let f = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1, at_final_depth: false };
     let world = with_contour(Some(f), Some(650.0));
     let text = project::save_text(&world).expect("save");
     assert_eq!(version(&text), u64::from(CONTOUR_FINISH_PROJECT_VERSION), "a finish record steps the file");
@@ -72,6 +72,31 @@ fn a_contour_without_finish_keeps_its_version_and_keys() {
 }
 
 #[test]
+fn final_depth_round_trips_steps_the_version_and_absent_is_off() {
+    let f = ContourFinish { at_final_depth: true, ..ContourFinish::DEFAULT };
+    let world = with_contour(Some(f), None);
+    let text = project::save_text(&world).expect("save");
+    assert_eq!(version(&text), u64::from(project::CONTOUR_FINAL_DEPTH_PROJECT_VERSION));
+    assert!(text.contains("at_final_depth"));
+    let back = new_world();
+    project::open(&back, &text).expect("open");
+    let OpParams::Contour { finish, .. } = contour_of(&back) else { panic!("not a contour") };
+    assert_eq!(finish, Some(f));
+    assert_eq!(project::save_text(&back).expect("save"), text);
+    let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+    if let Some(entities) = doc["entities"].as_array_mut() {
+        for e in entities {
+            if let Some(f) = e.pointer_mut("/operation/params/contour/finish") { f.as_object_mut().expect("finish").remove("at_final_depth"); }
+        }
+    }
+    doc["version"] = PROJECT_VERSION.into();
+    let old = new_world();
+    project::open(&old, &doc.to_string()).expect("old shape");
+    let OpParams::Contour { finish, .. } = contour_of(&old) else { panic!("not a contour") };
+    assert!(!finish.expect("finish").at_final_depth);
+}
+
+#[test]
 fn an_older_reader_cannot_read_a_finish_file() {
     // The finish step stands above every version a reader without the
     // records accepts, including the unconditional project version.
@@ -92,7 +117,7 @@ fn an_older_reader_cannot_read_a_finish_file() {
 
 #[test]
 fn a_downgraded_finish_file_keeps_its_records_and_restores_the_version_barrier() {
-    let expected = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1 };
+    let expected = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1, at_final_depth: false };
     let world = with_contour(Some(expected), Some(650.0));
     let text = project::save_text(&world).expect("save");
     assert!(version(&text) > u64::from(PROJECT_VERSION));
@@ -113,7 +138,7 @@ fn a_finish_file_stands_above_the_trunnion_mount_step_and_keeps_both_records() {
     // v89 reader must refuse a finish file, so the finish step stands
     // above it, and a file with both records keeps both.
     const { assert!(CONTOUR_FINISH_PROJECT_VERSION > project::TRUNNION_MOUNT_PROJECT_VERSION) };
-    let finish = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1 };
+    let finish = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1, at_final_depth: false };
     let world = with_contour(Some(finish), Some(650.0));
     let mut h = History::default();
     h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize"));

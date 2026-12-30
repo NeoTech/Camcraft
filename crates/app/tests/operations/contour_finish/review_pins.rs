@@ -11,6 +11,7 @@ fn a_second_dive_keeps_the_explicit_entry_plunge_feed() {
         allowance: 0.3,
         passes: 2,
         spring_passes: 1,
+        at_final_depth: false,
     };
     let mut params = contour(Some(finish), Some(650.0), 0);
     if let OpParams::Contour { links, .. } = &mut params {
@@ -60,6 +61,7 @@ fn the_command_door_refuses_excessive_finish_work_before_create_or_edit() {
             allowance: 0.3,
             passes: 64,
             spring_passes: 4,
+            at_final_depth: false,
         }),
         None,
         0,
@@ -191,6 +193,7 @@ fn the_work_bound_counts_the_top_level_when_material_stands_above_top() {
         allowance: 0.3,
         passes: 9,
         spring_passes: 0,
+        at_final_depth: false,
     };
     let mut params = contour(Some(finish), None, 0);
     if let OpParams::Contour { stepdown, .. } = &mut params {

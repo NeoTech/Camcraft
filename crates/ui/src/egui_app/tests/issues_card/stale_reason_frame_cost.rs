@@ -108,7 +108,7 @@ fn stale_contour_finish_on_edge_chains_does_no_still_frame_rebuilds_across_undo(
         .unwrap()
         .params;
     if let OpParams::Contour { finish, .. } = &mut finish_params {
-        *finish = Some(ContourFinish { allowance: 1.0, passes: 2, spring_passes: 0 });
+        *finish = Some(ContourFinish { allowance: 1.0, passes: 2, spring_passes: 0, at_final_depth: false });
     }
     h.state_mut().state.pending.push_back(CommandKind::EditOperationParams {
         name: "Contour1".into(),

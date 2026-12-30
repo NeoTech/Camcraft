@@ -247,6 +247,15 @@ passes remove on top of **Stock to leave** `S`), **Finishing passes** (`N`)
   `0.10` mm larger (`0.40, 0.25, 0.10, 0.10`) and `0.10` mm of stock to
   leave remains; the finishing allowance `A` is the material between the
   rough band and `S`, not the final stock.
+- **Finish at final depth:** off by default and disabled when **Finish in
+  this operation** is off. On, roughing still follows **Stepdown**. Each
+  finishing pass and each spring pass cuts only at its final legal depth.
+  The spring pass repeats the last finishing path at that depth and the
+  same radial offset. Floor stock and the part's geometry still set the
+  effective floor; this never substitutes nominal Bottom Z for a shallower
+  geometry floor. If the cutter flute cannot reach the full depth, or roughing
+  does not reach the remaining material of a finishing band, the operation
+  refuses by name; it never falls back to stepdowns or posts that path.
 - **Finish feed:** **Override finish feed** (Tool group)
   copies the current **Feed** into **Finish feed** when enabled, and then
   holds it independent of later **Feed** edits; clearing it makes the

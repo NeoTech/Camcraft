@@ -74,7 +74,7 @@ fn params(level: Link) -> ContourParams {
     }
 }
 
-const FINISH: ContourFinish = ContourFinish { allowance: 0.127, passes: 1, spring_passes: 1 };
+const FINISH: ContourFinish = ContourFinish { allowance: 0.127, passes: 1, spring_passes: 1, at_final_depth: false };
 
 fn dump(t: &Toolpath) -> String {
     let mut s = String::new();
@@ -301,8 +301,8 @@ fn each_level_of_a_band_takes_the_same_helix_site_and_crosses_no_earlier_band() 
     (two.helix_radius, two.lead) = (2.224942891342805, Lead::None);
     two.links.approach.plunge_height = 0.5;
     let cases = [
-        (rounded(&sheared, 5.878004319479541), one, ContourFinish { allowance: 1.0, passes: 1, spring_passes: 2 }, 4),
-        (rounded(&[(-w, -h), (w, -h), (w, h), (-w, h)], 4.15222598998269), two, ContourFinish { allowance: 1.0, passes: 2, spring_passes: 1 }, 4),
+        (rounded(&sheared, 5.878004319479541), one, ContourFinish { allowance: 1.0, passes: 1, spring_passes: 2, at_final_depth: false }, 4),
+        (rounded(&[(-w, -h), (w, -h), (w, h), (-w, h)], 4.15222598998269), two, ContourFinish { allowance: 1.0, passes: 2, spring_passes: 1, at_final_depth: false }, 4),
     ];
     for (k, (region, p, finish, levels)) in cases.iter().enumerate() {
         let t = contour_finish_bands(region, None, p, finish, None).expect("bands");

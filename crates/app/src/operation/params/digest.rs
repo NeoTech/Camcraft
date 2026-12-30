@@ -81,6 +81,7 @@ pub(super) fn write_contour_finish(
         w(h, f.allowance);
         h.write_u32(f.passes);
         h.write_u32(f.spring_passes);
+        if f.at_final_depth { h.write(b"contour-finish-final-depth"); }
     }
     if let Some(feed) = finish_feed {
         h.write(b"contour-finish-feed");

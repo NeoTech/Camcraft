@@ -34,13 +34,28 @@ fn discovery_lists_the_optional_finish_fields() {
     assert_eq!(finish["default"], Value::Null);
     assert_eq!(finish["optional"], true);
     let shape = finish["shape"].as_str().unwrap_or_default();
-    for key in ["allowance", "passes", "spring_passes"] {
+    for key in ["allowance", "passes", "spring_passes", "at_final_depth"] {
         assert!(shape.contains(key), "{key} missing from the shape: {finish}");
     }
     let feed = field("finish_feed");
     assert_eq!(feed["type"], "number");
     assert_eq!(feed["default"], Value::Null);
     assert_eq!(feed["optional"], true);
+}
+
+#[test]
+fn final_depth_mcp_patch_is_optional_and_undoable() {
+    let mut c = Client::new();
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 50.0, "dz": 10.0 } }));
+    c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
+    c.ok("add_operation", json!({ "kind": "2D Contour", "tool": "EM-0600-4FL", "name": "C1", "params": { "finish": { "at_final_depth": true } } }));
+    assert_eq!(contour(&mut c)["finish"]["at_final_depth"], true);
+    c.ok("edit_operation", json!({ "name": "C1", "params": { "finish": { "passes": 2 } } }));
+    assert_eq!(contour(&mut c)["finish"]["at_final_depth"], true);
+    c.ok("undo", json!({}));
+    assert_eq!(contour(&mut c)["finish"]["passes"], 1);
+    c.ok("edit_operation", json!({ "name": "C1", "params": { "finish": { "at_final_depth": false } } }));
+    assert!(contour(&mut c)["finish"].get("at_final_depth").is_none());
 }
 
 #[test]

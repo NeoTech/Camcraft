@@ -116,7 +116,7 @@ fn levels(path: &Toolpath) -> (Vec<f64>, Vec<f64>) {
 
 #[test]
 fn every_ring_and_depth_band_is_cut_at_one_radial_band_before_the_next() {
-    let f = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 0, at_final_depth: false };
     let path = banded(&params(0.0), &f, Some(600.0)).expect("bands");
     let (top, base) = offsets(&path, 1000.0);
     assert_eq!((top.len(), base.len()), (1, 1), "rough: one offset on each wall: {top:?} {base:?}");
@@ -144,13 +144,28 @@ fn the_finish_allowance_never_moves_a_floor() {
     assert_eq!(top.len(), 1, "the top block's ring is cut at one level: {top:?}");
     assert!((top[0] - (SHOULDER + 0.2)).abs() < 1e-9, "the top block's ring stops at the shoulder + S: {top:?}");
     for a in [0.0, 0.5, 2.0] {
-        let f = ContourFinish { allowance: a, passes: 2, spring_passes: 1 };
+        let f = ContourFinish { allowance: a, passes: 2, spring_passes: 1, at_final_depth: false };
         let (t, b) = levels(&banded(&p, &f, None).expect("bands"));
         assert_eq!(t.len(), top.len(), "allowance {a} moved a floor of the top block's ring: {t:?} vs {top:?}");
         assert!(t.iter().zip(&top).all(|(x, y)| (x - y).abs() < 1e-9), "allowance {a}: {t:?} vs {top:?}");
         assert_eq!(b.len(), base.len(), "allowance {a} moved a level of the base ring: {b:?} vs {base:?}");
         assert!(b.iter().zip(&base).all(|(x, y)| (x - y).abs() < 1e-9), "allowance {a}: {b:?} vs {base:?}");
     }
+}
+
+#[test]
+fn final_depth_whole_keeps_each_geometry_floor_and_repeats_the_spring() {
+    let p = params(0.2);
+    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 1, at_final_depth: true };
+    let path = banded(&p, &f, Some(600.0)).expect("final whole");
+    let (top, base) = levels(&path);
+    assert!(top.iter().all(|z| (*z - (SHOULDER + 0.2)).abs() < 1e-6), "{top:?}");
+    assert_eq!(base, [-6.0, -3.0], "rough base levels and final base level: {base:?}");
+    let fin = Toolpath::new(path.moves.iter().filter(|m| m.feed == Some(600.0)).cloned().collect());
+    let (ft, fb) = levels(&fin);
+    assert_eq!(ft, [SHOULDER + 0.2], "{ft:?}");
+    assert_eq!(fb, [-6.0], "{fb:?}");
+    assert!(fin.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z + 6.0).abs() < 1e-9).count() > 4);
 }
 
 #[test]
@@ -170,7 +185,7 @@ fn a_failed_later_band_refuses_the_operation_by_band() {
         seen += 1;
         if seen > calls { Err(GenError::Invalid("no machinable region".into())) } else { Ok(r) }
     };
-    let f = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 0, at_final_depth: false };
     let err = contour_finish_whole(&top_region(), &part, &bodies, &p, &f, None, &mut area_at).expect_err("refused");
     assert!(err.to_string().contains("finishing band 2 of 2"), "{err}");
 }
@@ -181,7 +196,7 @@ fn inside_and_bad_values_are_refused_by_name() {
     p.side = Side::Inside;
     let err = banded(&p, &ContourFinish::DEFAULT, None).expect_err("inside");
     assert!(err.to_string().contains("Outside side"), "{err}");
-    let bad = ContourFinish { allowance: -1.0, passes: 1, spring_passes: 0 };
+    let bad = ContourFinish { allowance: -1.0, passes: 1, spring_passes: 0, at_final_depth: false };
     let err = banded(&params(0.0), &bad, None).expect_err("negative allowance");
     assert!(err.to_string().contains("finish allowance"), "{err}");
     let err = banded(&params(0.0), &ContourFinish::DEFAULT, Some(0.0)).expect_err("zero feed");
@@ -196,7 +211,7 @@ fn close_radial_bands_of_the_whole_model_cross_nowhere() {
         for (allowance, passes) in [(0.2, 2), (0.2, 3), (0.05, 1)] {
             let mut p = params(0.0);
             p.lead = lead;
-            let path = banded(&p, &ContourFinish { allowance, passes, spring_passes: 1 }, None).expect("bands");
+            let path = banded(&p, &ContourFinish { allowance, passes, spring_passes: 1, at_final_depth: false }, None).expect("bands");
             let pairs = crossed_pairs(&path, 0.01);
             assert!(pairs.is_empty(), "{lead:?}, allowance {allowance}, {passes} passes: {pairs:?}, {:?}", path.notes);
         }

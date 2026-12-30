@@ -12,6 +12,7 @@ use crate::geo2d::Region;
 use crate::geometry::Triangle;
 
 use super::contour_finish::{BandKind, ContourFinish, append_band, finish_feed_refusal, finish_schedule, in_band};
+use super::contour_final_depth::{final_cover, final_depth_refusal, final_ring_levels};
 use super::contour_params::{ContourParams, Side};
 use super::contour_depth::PlaneScope;
 use super::contour_whole::plan_whole;
@@ -52,6 +53,7 @@ pub fn contour_finish_whole(
         return Err(GenError::Invalid(why));
     }
     let bands = finish_schedule(p.stock_to_leave, finish)?;
+    if let Some(why) = final_depth_refusal(p, finish) { return Err(GenError::Invalid(why)); }
     if let Some(why) = finish.work_refusal(p.ring_levels()?.len()) {
         return Err(GenError::Invalid(why));
     }
@@ -64,10 +66,20 @@ pub fn contour_finish_whole(
         if band.kind != BandKind::Rough {
             bp.feed = finish_feed.unwrap_or(p.feed);
         }
-        let plan = plan_whole(top_region, part, bodies, &bp, p.stock_to_leave, area_at)
+        let mut plan = plan_whole(top_region, part, bodies, &bp, p.stock_to_leave, area_at)
             .map_err(|e| in_band(e, k + 1, count, band))?;
+        if finish.at_final_depth && band.kind != BandKind::Rough {
+            for pl in &mut plan.planned { final_ring_levels(pl); }
+        }
         plans.push(plan);
         params.push(bp);
+    }
+    if finish.at_final_depth {
+        let rough = &plans[0].planned;
+        for (k, plan) in plans.iter().enumerate().skip(1) {
+            final_cover(&plan.planned, rough, p.tool_diameter * 0.5)
+                .map_err(|e| in_band(e, k + 1, count, &bands[k]))?;
+        }
     }
     // One fence over the depth bands of every radial band (#2677 across #4303's bands).
     let mut all = Vec::new();

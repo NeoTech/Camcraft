@@ -53,7 +53,7 @@ fn params(side: Side, leave: f64) -> ContourParams {
 }
 
 fn finish(allowance: f64, passes: u32, spring_passes: u32) -> ContourFinish {
-    ContourFinish { allowance, passes, spring_passes }
+    ContourFinish { allowance, passes, spring_passes, at_final_depth: false }
 }
 
 /// The distance of a point from the square's boundary (outside or in).
@@ -170,6 +170,46 @@ fn each_band_is_a_fresh_contour_at_its_offset_and_feed() {
         assert_eq!(fin.len(), 2, "{side:?}: two finish offsets: {fin:?}");
         assert!((fin[0] - R).abs() < 1e-6 && (fin[1] - (R + 0.15)).abs() < 1e-6, "{side:?}: {fin:?}");
     }
+}
+
+#[test]
+fn final_depth_keeps_rough_ladder_and_repeats_the_final_finish_and_spring() {
+    let mut p = params(Side::Outside, 0.1);
+    p.bottom_z = -15.0;
+    p.stepdown = 5.0;
+    let f = ContourFinish { at_final_depth: true, allowance: 0.3, passes: 2, spring_passes: 2 };
+    let path = contour_finish_bands(&square(), None, &p, &f, Some(600.0)).expect("final bands");
+    let wall = |m: &&Move| m.kind == MoveKind::Feed && m.arc.is_none()
+        && (m.from.z - m.to.z).abs() < 1e-9
+        && ((m.from.x - m.to.x).abs() > 10.0 || (m.from.y - m.to.y).abs() > 10.0);
+    let rough: Vec<_> = path.moves.iter().filter(wall).filter(|m| m.feed == Some(1000.0)).collect();
+    let mut rough_z: Vec<_> = rough.iter().map(|m| m.to.z).collect();
+    rough_z.sort_by(f64::total_cmp); rough_z.dedup_by(|a,b| (*a-*b).abs() < 1e-9);
+    assert_eq!(rough_z, [-15.0, -10.0, -5.0]);
+    let fin: Vec<_> = path.moves.iter().filter(wall).filter(|m| m.feed == Some(600.0)).collect();
+    assert!(fin.iter().all(|m| m.to.z == -15.0), "{fin:?}");
+    let final_offset = R + 0.1;
+    let repeated: Vec<_> = fin.iter().filter(|m| (wall_gap(Point2::new(m.to.x, m.to.y)) - final_offset).abs() < 1e-6).collect();
+    assert_eq!(repeated.len(), 3 * rough.iter().filter(|m| m.to.z == -15.0).count());
+    assert!(path.moves.windows(2).any(|w| w[0].kind == MoveKind::Rapid && w[0].to.z == p.clearance_z && w[1].kind == MoveKind::Rapid));
+    let mut rp = p.clone(); rp.stock_to_leave += f.allowance;
+    let old = contour(&square(), &rp).expect("rough");
+    assert_eq!(path.moves[..old.moves.len()], old.moves);
+}
+
+#[test]
+fn final_depth_refuses_short_flute_and_remaining_material_by_name() {
+    let mut p = params(Side::Outside, 0.0);
+    let f = ContourFinish { at_final_depth: true, ..ContourFinish::DEFAULT };
+    p.links.approach.tool_flute = 5.0;
+    let e = contour_finish_bands(&square(), None, &p, &f, None).expect_err("short flute");
+    assert!(e.to_string().contains("Finish at final depth: cutter flute length 5.000"), "{e}");
+    p.links.approach.tool_flute = 6.0;
+    contour_finish_bands(&square(), None, &p, &f, None).expect("flute at depth");
+    let e = contour_finish_bands(&square(), None, &p, &ContourFinish { allowance: 4.0, ..f }, None).expect_err("uncut strip");
+    assert!(e.to_string().contains("remaining material"), "{e}");
+    let off = ContourFinish { at_final_depth: false, ..f };
+    contour_finish_bands(&square(), None, &p, &off, None).expect("off ignores flute guard");
 }
 
 #[test]

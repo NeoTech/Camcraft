@@ -14,6 +14,7 @@ use super::*;
 
 const OP: &str = "Contour1";
 const FINISH: &str = "Finish in this operation";
+const FINAL: &str = "Finish at final depth";
 const OVERRIDE: &str = "Override finish feed";
 const FINISH_FIELDS: [&str; 3] = ["Finish allowance", "Finishing passes", "Spring passes"];
 /// The Feed of the seeded Contour1.
@@ -110,6 +111,8 @@ fn finish_sequence_defaults_visibility_and_count_limits() {
     let mut h = shell_harness();
     open_tab(&mut h, "Passes");
     assert!(!checked(&h, FINISH), "the finish sequence is off by default");
+    assert!(!checked(&h, FINAL));
+    assert!(h.get_by_role_and_label(Role::CheckBox, FINAL).accesskit_node().is_disabled());
     for field in FINISH_FIELDS {
         assert!(h.query_by_label(field).is_none(), "{field} is hidden while the sequence is off");
     }
@@ -117,12 +120,29 @@ fn finish_sequence_defaults_visibility_and_count_limits() {
 
     toggle(&mut h, FINISH);
     assert!(checked(&h, FINISH));
-    let on = ContourFinish { allowance: 0.25, passes: 1, spring_passes: 0 };
+    let on = ContourFinish { allowance: 0.25, passes: 1, spring_passes: 0, at_final_depth: false };
     assert_eq!(records(&draft(&h)), (Some(on), None), "enable seeds 0.25 mm, one pass, no spring pass");
     assert_eq!(records(&live(&h)), (None, None), "the switch edits the draft only");
     for field in FINISH_FIELDS {
         assert_eq!(h.query_all_by_label(field).count(), 1, "{field} shows while the sequence is on");
         h.get_by_role_and_label(Role::SpinButton, field);
+    }
+
+    #[test]
+    fn final_depth_checkbox_is_disabled_until_finish_and_applies_with_undo() {
+        let mut h = shell_harness();
+        let before = live(&h);
+        open_tab(&mut h, "Passes");
+        assert!(h.get_by_role_and_label(Role::CheckBox, FINAL).accesskit_node().is_disabled());
+        toggle(&mut h, FINISH);
+        assert!(!h.get_by_role_and_label(Role::CheckBox, FINAL).accesskit_node().is_disabled());
+        toggle(&mut h, FINAL);
+        assert!(records(&draft(&h)).0.is_some_and(|f| f.at_final_depth));
+        apply(&mut h);
+        assert!(records(&live(&h)).0.is_some_and(|f| f.at_final_depth));
+        h.state_mut().state.pending.push_back(CommandKind::Undo);
+        h.run();
+        assert_eq!(live(&h), before);
     }
 
     type_into(&mut h, "Finishing passes", "99");
@@ -137,7 +157,7 @@ fn finish_sequence_defaults_visibility_and_count_limits() {
         "spring passes stop at the core limit"
     );
     type_into(&mut h, "Finish allowance", "0.4");
-    let edited = ContourFinish { allowance: 0.4, passes: 3, spring_passes: MAX_CONTOUR_SPRING_PASSES };
+    let edited = ContourFinish { allowance: 0.4, passes: 3, spring_passes: MAX_CONTOUR_SPRING_PASSES, at_final_depth: false };
     assert_eq!(records(&draft(&h)).0, Some(edited));
 
     toggle(&mut h, FINISH);
@@ -194,7 +214,7 @@ fn finish_controls_apply_undo_and_redo_as_one_edit() {
     assert_eq!(live(&h), before, "the draft edits wait for Apply");
 
     apply(&mut h);
-    let finish = ContourFinish { allowance: 0.25, passes: 2, spring_passes: 0 };
+    let finish = ContourFinish { allowance: 0.25, passes: 2, spring_passes: 0, at_final_depth: false };
     assert_eq!(records(&live(&h)), (Some(finish), Some(600.0)));
     assert_eq!(history_len(&h), history + 1, "Apply is one history entry");
     let applied = live(&h);
@@ -229,7 +249,7 @@ fn finish_controls_apply_undo_and_redo_as_one_edit() {
 
 #[test]
 fn opening_passes_or_feeds_changes_no_value() {
-    let on = ContourFinish { allowance: 0.123_456_789, passes: 7, spring_passes: 2 };
+    let on = ContourFinish { allowance: 0.123_456_789, passes: 7, spring_passes: 2, at_final_depth: false };
     for (finish, finish_feed) in [(None, None), (Some(on), None), (None, Some(333.333_333)), (Some(on), Some(333.333_333))] {
         let mut h = shell_harness();
         let mut params = live(&h);
@@ -263,7 +283,7 @@ fn the_page_and_mcp_give_the_same_settings() {
     toggle(&mut h, OVERRIDE);
     apply(&mut h);
     let by_page = live(&h);
-    let finish = ContourFinish { allowance: 0.25, passes: 2, spring_passes: 1 };
+    let finish = ContourFinish { allowance: 0.25, passes: 2, spring_passes: 1, at_final_depth: false };
     assert_eq!(records(&by_page), (Some(finish), Some(SEED_FEED)));
 
     // The same edit on the same operation, through MCP.

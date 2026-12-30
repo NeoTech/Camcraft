@@ -295,7 +295,7 @@ fn the_radial_bands_of_a_finish_sequence_share_one_plane_budget() {
     let one = LAST_SCOPE_WORK.with(std::cell::Cell::get);
     let one_reads = FRESH_READS.with(|c| c.replace(0));
     assert!(one > 0 && one_reads > 0, "the single band read planes");
-    let f = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 0, at_final_depth: false };
     contour_finish_whole(&top, &facets, &bodies, &p, &f, None, &mut Ok).expect("two bands generate");
     let both = LAST_SCOPE_WORK.with(std::cell::Cell::get);
     let both_reads = FRESH_READS.with(std::cell::Cell::get);

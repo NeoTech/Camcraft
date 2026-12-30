@@ -120,7 +120,7 @@ fn close_finish_bands_around_a_boss_are_not_held() {
                 for climb in [true, false] {
                     let mut p = params(Side::Outside, 10.0, 2.0, lead);
                     p.climb = climb;
-                    bad.extend(held(&boss(), &p, &ContourFinish { allowance: 0.2, passes, spring_passes }));
+                    bad.extend(held(&boss(), &p, &ContourFinish { allowance: 0.2, passes, spring_passes, at_final_depth: false }));
                 }
             }
         }
@@ -139,7 +139,7 @@ fn close_finish_bands_in_a_hole_are_not_held() {
                 for climb in [true, false] {
                     let mut p = params(Side::Inside, 4.7625, 6.0, lead);
                     p.climb = climb;
-                    bad.extend(held(&hole(), &p, &ContourFinish { allowance, passes, spring_passes }));
+                    bad.extend(held(&hole(), &p, &ContourFinish { allowance, passes, spring_passes, at_final_depth: false }));
                 }
             }
         }
@@ -167,7 +167,7 @@ fn close_finish_bands_around_a_plate_with_round_corners_are_not_held() {
                 for passes in 1..=3 {
                     let mut p = params(Side::Outside, 16.0, 2.0, Lead::Linear { length: 8.0 });
                     (p.entry, p.climb) = (entry, climb);
-                    let row = held(&plate, &p, &ContourFinish { allowance: 0.2, passes, spring_passes: 0 });
+                    let row = held(&plate, &p, &ContourFinish { allowance: 0.2, passes, spring_passes: 0, at_final_depth: false });
                     bad.extend(row.map(|r| format!("{n} chords, {entry:?}, climb {climb}: {r}")));
                 }
             }
@@ -187,7 +187,7 @@ fn no_distance_between_two_bands_from_8_um_up_is_held() {
                 for climb in [true, false] {
                     let mut p = params(side, d, depth, lead);
                     p.climb = climb;
-                    bad.extend(held(&region, &p, &ContourFinish { allowance: step, passes: 1, spring_passes: 0 }));
+                    bad.extend(held(&region, &p, &ContourFinish { allowance: step, passes: 1, spring_passes: 0, at_final_depth: false }));
                 }
             }
         }
@@ -200,7 +200,7 @@ fn no_distance_between_two_bands_from_8_um_up_is_held() {
 /// not shorten a lead and gives it no second dive.
 #[test]
 fn a_close_band_does_not_change_the_entry_of_the_rough_band() {
-    let close = |allowance| ContourFinish { allowance, passes: 1, spring_passes: 0 };
+    let close = |allowance| ContourFinish { allowance, passes: 1, spring_passes: 0, at_final_depth: false };
     let p = params(Side::Outside, 10.0, 2.0, Lead::Linear { length: 8.0 });
     let t = contour_finish_bands(&boss(), None, &p, &close(0.04), None).expect("bands");
     let first = t.moves.iter().find(|m| m.kind == MoveKind::Feed).expect("a lead");
@@ -220,7 +220,7 @@ fn a_close_band_does_not_change_the_entry_of_the_rough_band() {
 #[test]
 fn a_feed_across_the_close_rings_is_still_held() {
     let p = params(Side::Outside, 10.0, 2.0, Lead::Linear { length: 8.0 });
-    let mut t = contour_finish_bands(&boss(), None, &p, &ContourFinish { allowance: 0.2, passes: 2, spring_passes: 0 }, None).expect("bands");
+    let mut t = contour_finish_bands(&boss(), None, &p, &ContourFinish { allowance: 0.2, passes: 2, spring_passes: 0, at_final_depth: false }, None).expect("bands");
     assert!(holds(&boss(), &p, &t).is_empty(), "the path is clean before the added feed");
     let at = t.moves.last().expect("moves").to;
     let (a, b) = (Point3::new(0.0, -25.0, -2.0), Point3::new(0.0, -14.95, -2.0));
@@ -261,6 +261,7 @@ fn close_finish_bands_5_to_12_um_do_not_cross_with_short_leads() {
                 allowance: step * f64::from(passes),
                 passes,
                 spring_passes: 0,
+                at_final_depth: false,
             };
             for &lead in &leads {
                 for climb in [true, false] {

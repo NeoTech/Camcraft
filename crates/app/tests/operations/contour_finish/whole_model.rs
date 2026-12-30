@@ -53,7 +53,7 @@ fn walls(moves: &[&camcraft_app::cl::Move]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
 #[test]
 fn the_whole_model_takes_every_radial_band_over_all_rings_and_levels() {
     let (world, _h) = world();
-    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0, at_final_depth: false };
     let path = generate(&world, model(), whole(Some(f), Some(650.0), 0.0, FLOOR)).expect("the model takes the bands");
     let feeds: Vec<usize> =
         path.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Feed).map(|(i, _)| i).collect();
@@ -91,7 +91,7 @@ fn the_finish_allowance_never_moves_the_floor_of_the_whole_model() {
     let base = hole_floor(&plain);
     assert!((FLOOR + 0.5 - 1e-9..FLOOR + 5.0).contains(&base),"the hole ring stops on its floor: {base}");
     for a in [0.0, 0.3, 1.2] {
-        let f = ContourFinish { allowance: a, passes: 2, spring_passes: 1 };
+        let f = ContourFinish { allowance: a, passes: 2, spring_passes: 1, at_final_depth: false };
         let path = generate(&world, model(), whole(Some(f), None, 0.5, 0.0)).expect("bands");
         assert!((hole_floor(&path) - base).abs() < 1e-9, "allowance {a} moved the floor");
     }
@@ -100,7 +100,7 @@ fn the_finish_allowance_never_moves_the_floor_of_the_whole_model() {
 #[test]
 fn the_stock_source_takes_the_bands() {
     let (world, _h) = world();
-    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0, at_final_depth: false };
     let plain = generate(&world, SrcRef::Stock, whole(None, None, 0.0, FLOOR)).expect("plain stock contour");
     let path = generate(&world, SrcRef::Stock, whole(Some(f), Some(650.0), 0.0, FLOOR)).expect("stock bands");
     let fin = body(path.moves.iter().filter(|m| m.feed == Some(650.0)));

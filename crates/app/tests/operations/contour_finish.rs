@@ -150,9 +150,36 @@ fn walls_at(path: &Toolpath, feed: f64) -> (Vec<f64>, usize) {
 }
 
 #[test]
+fn final_depth_keeps_effective_floor_stock_and_posts_with_rough_and_finish_feeds() {
+    let (world, mut h) = world();
+    let f = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 1, at_final_depth: true };
+    let mut params = contour(Some(f), Some(650.0), 0);
+    if let OpParams::Contour { floor_stock, bottom_z, .. } = &mut params {
+        *floor_stock = 1.0;
+        *bottom_z = Height::fixed(FLOOR - 1.0);
+    }
+    let path = generate(&world, hole(&world), params.clone()).expect("final contour verifies");
+    let z = |m: &&camcraft_app::cl::Move| m.kind == MoveKind::Feed && m.arc.is_none()
+        && (m.from.z - m.to.z).abs() < 1e-9
+        && ((m.from.x - m.to.x).abs() > 5.0 || (m.from.y - m.to.y).abs() > 5.0);
+    let rough: Vec<_> = path.moves.iter().filter(z).filter(|m| m.feed == Some(1200.0)).collect();
+    assert!(rough.iter().any(|m| m.to.z > FLOOR), "{rough:?}");
+    let fin: Vec<_> = path.moves.iter().filter(z).filter(|m| m.feed == Some(650.0)).collect();
+    assert!(!fin.is_empty() && fin.iter().all(|m| (m.to.z - FLOOR).abs() < 1e-6), "{fin:?}");
+    assert!(path.moves.iter().all(|m| m.to.z >= FLOOR - 1e-6), "cut below effective floor");
+    assert!(path.moves.windows(2).any(|w| w[0].kind == MoveKind::Rapid && w[0].to.z == 40.0 && w[1].kind == MoveKind::Rapid));
+    h.execute(&world, CreateOperation::new(&world, "Final", TOOL, hole(&world), params).expect("create"));
+    h.execute(&world, camcraft_app::commands::GenerateOperation::new(&world, "Final").expect("generate"));
+    let out = std::env::temp_dir().join(format!("camcraft-contour-10240-{}.nc", std::process::id()));
+    let posted = camcraft_app::posting::post_setup(&world, &out).expect("final contour posts");
+    assert!(posted.program.contains("F650") && posted.program.contains("F1200"), "{}", posted.program);
+    let _ = std::fs::remove_file(out);
+}
+
+#[test]
 fn the_research_example_cuts_rough_finish_and_spring_bands() {
     let (world, _h) = world();
-    let f = ContourFinish { allowance: 0.30, passes: 2, spring_passes: 1 };
+    let f = ContourFinish { allowance: 0.30, passes: 2, spring_passes: 1, at_final_depth: false };
     let path = generate(&world, hole(&world), contour(Some(f), Some(650.0), 0)).expect("bands");
     let (rough, _) = walls_at(&path, 1200.0);
     assert_eq!(rough.len(), 1, "one rough offset: {rough:?}");
@@ -186,7 +213,7 @@ fn the_finish_feed_follows_the_wall_feed_and_has_no_effect_alone() {
     let plain = generate(&world, hole(&world), contour(None, None, 0)).expect("plain");
     let fed = generate(&world, hole(&world), contour(None, Some(650.0), 0)).expect("override alone");
     assert_eq!(plain.moves, fed.moves, "a finish feed without a finish sequence changes no move");
-    let f = ContourFinish { allowance: 0.0, passes: 2, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.0, passes: 2, spring_passes: 0, at_final_depth: false };
     let path = generate(&world, hole(&world), contour(Some(f), None, 0)).expect("zero allowance");
     let (gaps, count) = walls_at(&path, 1200.0);
     let (_, one) = walls_at(&plain, 1200.0);
@@ -202,7 +229,7 @@ fn forms_outside_this_slice_are_refused_by_name() {
     assert!(err.contains("finish sequence") && err.contains("tabs"), "{err}");
     // #4308: a whole-model source takes the bands (contour_finish/whole_model.rs).
     // A rough band that the bore cannot hold refuses the operation.
-    let f = ContourFinish { allowance: 6.0, passes: 1, spring_passes: 0 };
+    let f = ContourFinish { allowance: 6.0, passes: 1, spring_passes: 0, at_final_depth: false };
     let err = generate(&world, hole(&world), contour(Some(f), None, 0)).expect_err("rough band collapses");
     assert!(err.contains("rough band 1 of 2"), "{err}");
 }
@@ -210,13 +237,13 @@ fn forms_outside_this_slice_are_refused_by_name() {
 #[test]
 fn the_command_door_refuses_bad_values_and_the_digest_moves() {
     let (world, mut h) = world();
-    let bad = ContourFinish { allowance: 0.2, passes: 0, spring_passes: 0 };
+    let bad = ContourFinish { allowance: 0.2, passes: 0, spring_passes: 0, at_final_depth: false };
     let err = CreateOperation::new(&world, "C1", TOOL, hole(&world), contour(Some(bad), None, 0)).err().expect("refused");
     assert!(err.to_string().contains("finishing passes must be 1 to 64, not 0"), "{err}");
     let err = CreateOperation::new(&world, "C1", TOOL, hole(&world), contour(None, Some(-5.0), 0)).err().expect("refused");
     assert!(err.to_string().contains("finish feed"), "{err}");
     h.execute(&world, CreateOperation::new(&world, "C1", TOOL, hole(&world), contour(None, None, 0)).expect("create"));
-    let bad = ContourFinish { allowance: f64::NAN, passes: 1, spring_passes: 0 };
+    let bad = ContourFinish { allowance: f64::NAN, passes: 1, spring_passes: 0, at_final_depth: false };
     let err = EditOperationParams::new(&world, "C1", contour(Some(bad), None, 0)).err().expect("refused");
     assert!(err.to_string().contains("finish allowance"), "{err}");
 
@@ -229,6 +256,7 @@ fn the_command_door_refuses_bad_values_and_the_digest_moves() {
         contour(Some(ContourFinish { allowance: 0.3, ..f }), None, 0),
         contour(Some(ContourFinish { passes: 2, ..f }), None, 0),
         contour(Some(ContourFinish { spring_passes: 1, ..f }), None, 0),
+        contour(Some(ContourFinish { at_final_depth: true, ..f }), None, 0),
         contour(None, Some(650.0), 0),
         contour(Some(f), Some(650.0), 0),
     ] {

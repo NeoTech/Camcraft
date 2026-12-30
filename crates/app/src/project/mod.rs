@@ -113,6 +113,7 @@ mod file;
 pub use file::*;
 mod floor_stock_version;
 pub use floor_stock_version::FLOOR_STOCK_PROJECT_VERSION;
+pub use contour_finish_dto::CONTOUR_FINAL_DEPTH_PROJECT_VERSION;
 mod corner_relief_dto;
 pub use corner_relief_dto::*;
 // #5172: the per-operation spindle speed step (v101).
