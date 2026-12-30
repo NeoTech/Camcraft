@@ -33,6 +33,11 @@ none. The first `SetStock` there asks the operations of the setup that takes it.
 of the setup of the operation; a vise or a plate that CamCraft made; an operation on the jaw, or a
 stock that is made from it. A link that gives an equal block at the same place also stays silent.
 
+**Not repaired here.** An operation that goes to another setup (`SetOperationSetup`), where the jaw is
+in the stock already, still gets no note and posts. The same question there makes 5 rows of two
+older tests ask, which pin that this step is silent (#8605), and a paste has the same answer in
+them. The move and the paste are decided together in #10182.
+
 **Dropped.** One check at the post for each fixture in a stock. It is a larger change with a new
 file version, and the coordinator put it in an issue of its own
 (https://github.com/NeoTech/Camcraft/issues/10166#issuecomment-8224271107).
