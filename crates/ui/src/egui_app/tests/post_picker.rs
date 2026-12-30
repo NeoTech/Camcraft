@@ -187,6 +187,13 @@ fn a_user_script_for_another_machine_is_hidden_until_show_all_posts() {
     let has = |h: &Harness<'static, ShellUi>| h.state().state.post_pane.rows.view().row(&id).is_some();
     assert!(!has(&h), "a waterjet script on a mill");
     let builds = h.state().state.post_pane.rows.builds;
+    // #9388: a rescan triggered by another test thread must not invalidate this
+    // thread's `SCAN_FOR_TEST` cache and add an extra row rebuild.
+    std::thread::spawn(|| {
+        let _ = posting::rescan();
+    })
+    .join()
+    .expect("rescan thread");
     h.run_steps(10);
     assert_eq!(h.state().state.post_pane.rows.builds, builds, "a still frame");
     show_all(&mut h);
