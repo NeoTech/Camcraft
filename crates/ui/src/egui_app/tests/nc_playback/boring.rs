@@ -6,6 +6,15 @@ use camcraft_app::nc_sim::{NcFindingKind, playback};
 
 #[test]
 fn a_q3_edge_is_available_only_with_a_turning_reader_and_cuts_up_to_the_live_insert() {
+    exercise_bore(false);
+}
+
+#[test]
+fn a_fitted_lathe_body_can_be_restored_from_the_listing_without_changing_the_cut() {
+    exercise_bore(true);
+}
+
+fn exercise_bore(fitted: bool) {
     let mut sh = ShellUi::blank();
     let st = &mut sh.state;
     let stock = StockShape::Cylinder { diameter: 24.0, height: 26.0 };
@@ -14,6 +23,14 @@ fn a_q3_edge_is_available_only_with_a_turning_reader_and_cuts_up_to_the_live_ins
     st.history.execute(&st.world, AddTool::new(&st.world, "ID", bar).expect("T1"));
     st.history.execute(&st.world, SetWcsOrigin::new(&st.world, Location::default()).expect("G54"));
     st.history.execute(&st.world, LoadMachine::builtin(&st.world, "Lathe").expect("lathe"));
+    if fitted {
+        // The same displaced test holder and tool frame used by the tool editor.
+        use camcraft_app::commands::SetToolBody;
+        use camcraft_app::lathe_holder::LathePlacement;
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/lathe_holder_offset.step");
+        let place = LathePlacement { radial: [0.0, 1.0, 0.0], along: [1.0, 0.0, 0.0], tip: [5.0, 10.0, 3.0] };
+        st.history.execute(&st.world, SetToolBody::lathe_from_file(&st.world, "ID", &file, place).expect("fit a holder"));
+    }
     let program =
         b"G21 G18 G99\nT0101\nG97 S1000 M3\nG0 X9. Z28.\nG1 Z6. F0.1\nG0 Z28.\nG0 X12.8\nG1 Z6. F0.1\nG0 X18.\nM5\nM30\n";
     let mut h = Harness::builder().with_size(Vec2::new(1440.0, 1000.0)).build_ui_state(frame, sh);
@@ -55,9 +72,15 @@ fn a_q3_edge_is_available_only_with_a_turning_reader_and_cuts_up_to_the_live_ins
         h.get_by_role_and_label(Role::CheckBox, "Paths").click();
         h.run_steps(3);
         assert_eq!(h.state().state.inspect.paths, Paths::Normal);
-        h.get_by_role_and_label(Role::CheckBox, "Tool body").click();
-        h.run_steps(3);
-        assert_eq!(h.state().state.inspect.tool, Tool::Complete);
+        if fitted {
+            h.get_by_role_and_label(Role::CheckBox, "Tool body").click();
+            h.run_steps(3);
+            assert_eq!(h.state().state.inspect.tool, Tool::Complete);
+            assert_eq!(h.state().state.nc.play.as_ref().unwrap().scene.insert_bodies, Some(true));
+        } else {
+            assert_eq!(h.state().state.nc.play.as_ref().unwrap().scene.insert_bodies, None);
+            assert!(h.query_by_role_and_label(Role::CheckBox, "Tool body").is_none());
+        }
         let st = &mut h.state_mut().state;
         menu::pick(st, menu::RESET);
         assert!(!st.nc.play.as_ref().unwrap().scene.visible);
