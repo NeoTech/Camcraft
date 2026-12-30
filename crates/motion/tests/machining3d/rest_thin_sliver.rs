@@ -381,10 +381,13 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
             ..Default::default()
         };
         // Verify the rest op alone with its own 6.35 mm tool, then re-read
-        // dives and plunges against the conservative sure prior grid of the
+        // dives against the conservative sure prior grid (`sure_cols`) of the
         // 12.7 mm rough, matching `crates/app::operation::prior_reread::acquit_dives`
         // (#8866: combining rough and rest under the 6.35 mm radius shrank the
         // rough's cuts by 3.175 mm and flagged air as RapidInStock).
+        // Plunges re-read on `mask_cols` rather than `sure_cols`: the app reads
+        // both on the sure grid, whereas 5 of 7 cases here fail `PlungeTooDeep`
+        // on `sure_cols` (noted in PR #9174 review / #9254).
         let mut warns = verify(&rest, &cx);
         acquit_by_prior(&rest, &sure_cols, tool.radius, cx.z_tol, &mut warns);
         acquit_plunge_by_prior(&rest, &mask_cols, tool.radius, cx.z_tol, &mut warns);
