@@ -150,7 +150,7 @@ fn face() -> crate::operation::OpParams {
 
 /// The two laws of a lone A table on one path, over the seam at 180 degrees: a jaw that rides the part is
 /// struck on the way of the table (#9863), and a clamp that stands still is judged about its line (#9833).
-/// A turn whose letters leave the plane of the table is refused with a clamp that stands still, clear or not.
+/// A turn whose letters leave the plane of the table is read by its angle about X (#9868).
 #[test]
 fn a_jaw_that_rides_and_a_clamp_that_stands_still_are_both_judged() {
     for (name, _) in SHIPPED {
@@ -172,8 +172,8 @@ fn a_jaw_that_rides_and_a_clamp_that_stands_still_are_both_judged() {
             assert_eq!(said(&seam, &[], &[far]), Ok(vec![]), "{name} {kind:?}: clear");
             let into = [[0.0, 0.0], [90.0, 90.0]];
             assert_eq!(said(&into, &[boxed(on_the_tool(45.0))], &[]), Ok(vec![1]), "{name} {kind:?}: B 90 with nothing that stands still");
-            let why = said(&into, &[], &[far]).expect_err("the letters leave the plane");
-            assert!(why.contains("a fixture that stands still is not judged"), "{name} {kind:?}: {why}");
+            // #9868: the table turns by its angle about X, not by the letters that leave its plane.
+            assert_eq!(said(&into, &[], &[far]), Ok(vec![]), "{name} {kind:?}: read about the line");
         }
     }
 }

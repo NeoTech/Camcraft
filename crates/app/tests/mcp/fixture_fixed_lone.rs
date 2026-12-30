@@ -7,7 +7,8 @@
 //!
 //! Gate map: covers app::fixture_lone_table, app::fixture,
 //! app::fixture_struck, app::fixture_clearance, app::fixture_clearance_gate,
-//! app::posting (fixture gate), sim::verify::workholding.
+//! app::posting (fixture gate), sim::verify::workholding, app::swing_pieces,
+//! app::fixture_pole_b, sim::verify::posed_steel.
 
 use super::super::{tmp_dir, Client};
 use super::fixture_fixed::write_box;

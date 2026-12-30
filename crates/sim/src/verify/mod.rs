@@ -252,6 +252,7 @@ pub mod plasma;
 // #534: the wire EDM 2.5D laws (kerf, threading, slug).
 pub mod wire;
 mod posed_steel;
+pub use posed_steel::PLANE_TOL; // #9868: the plane of a lone table
 // #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
 // #8197: the dip of that cutter's rim into the part.
 mod posed_dip;

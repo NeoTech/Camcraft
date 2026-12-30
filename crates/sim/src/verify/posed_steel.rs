@@ -315,9 +315,9 @@ fn flat_band_clear(
     band_clear_of_box(p0, p1, axis, lo, hi, r, b, FIXTURE_HIT_TOL + pad + grow)
 }
 
-/// Pose and rotary within this of the rotary's plane / of horizontal:
-/// the rotary alone stands the pose upright.
-const PLANE_TOL: f64 = 1e-6;
+/// Pose and rotary within this of the rotary's plane / of horizontal: the rotary alone stands the
+/// pose upright. The sine of 0.0005 deg, half a step of the posted angle (#9868, as #9823).
+pub const PLANE_TOL: f64 = 8.7e-6;
 
 /// The signed turn about `ax` carrying the unit pose `a` onto machine
 /// +Z - unique, both lying in the plane normal to the axis, so it is

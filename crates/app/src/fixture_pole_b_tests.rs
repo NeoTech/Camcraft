@@ -143,8 +143,8 @@ fn the_posted_b_and_the_lone_table_are_both_judged() {
         crate::fixture_struck::op_hits(&world, &op, &path, &rides, fixed, &[]).map(|w| crate::fixture_struck::warned_moves(&w))
     };
     assert_eq!(said(&endless_b_table(), &clamp), Ok(vec![1]), "the table holds B 0");
-    let why = said(&a_table_with(None), &clamp).expect_err("a lone table");
-    assert!(why.contains("a fixture that stands still is not judged") && why.contains("no turn about its line"), "{why}");
+    // #9868: the lone table turns by its angle about X, in the plane of the table.
+    assert_eq!(said(&a_table_with(None), &clamp), Ok(vec![1]), "a lone table: the jaw only");
     assert!(said(&a_table_with(None), &[]).is_ok(), "nothing stands still");
 }
 

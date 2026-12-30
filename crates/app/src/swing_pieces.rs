@@ -9,6 +9,11 @@
 //! piece the letters and the angle hold the same axis, and a law that reads a
 //! path reads the real way.
 //!
+//! A lone B table turns about Y, and its letters are that angle. A control
+//! that wraps the table can take a half turn or more the other way round
+//! (#9868, as #9841 reads a table under a head): [`other_way_about_y`] gives
+//! that way in pieces, which do not go over B 180 either.
+//!
 //! Provenance: RS-274 rotary words; our own LinuxCNC and PathPilot posts
 //! (`toolAngle`); no vendor source consulted.
 
@@ -24,8 +29,8 @@ const PIECE: f64 = 1.0;
 /// The chord error of an arc, mm: that of the solid law.
 const ARC_SAG: f64 = 0.002;
 /// The X part of an axis in the YZ plane is under this: the limit of the turn
-/// laws. The posts refuse a pose further out by name.
-const IN_PLANE: f64 = 1e-6;
+/// laws (#9868). The posts refuse a pose further out by name.
+const IN_PLANE: f64 = crate::verify::PLANE_TOL;
 /// A turn this close to 180 degrees can post on either side.
 const HALF_TURN: f64 = 1e-3;
 /// The Z part of an axis at a pole: its sign says on which side the letters are.
@@ -55,11 +60,15 @@ impl Pieces {
     /// with the tool on `axis` at each share of the move. No piece goes over a
     /// pole (at the shares `poles`): the letters change B there, and in between
     /// they leave the plane, where the law about the line of the table reads
-    /// nothing. The piece past the pole starts from the pole of its own side.
-    fn turn(&mut self, (at, mv): (usize, &Move), turn: f64, axis: &impl Fn(f64) -> [f64; 3], poles: &[f64]) {
+    /// nothing. The piece past the pole starts from the pole of its own side:
+    /// part `k` of the axis, zero at the pole, takes the sign of that side.
+    fn turn(&mut self, (at, mv): (usize, &Move), turn: f64, axis: &impl Fn(f64) -> [f64; 3], poles: &[f64], k: usize) {
         let on = |s: f64, side: f64| {
-            let ([x, y, z], [_, _, beside]) = (axis(s), axis(side));
-            if z.abs() < AT_POLE { [x, y, AT_POLE.copysign(beside)] } else { [x, y, z] }
+            let (mut v, beside) = (axis(s), axis(side)[k]);
+            if v[k].abs() < AT_POLE {
+                v[k] = AT_POLE.copysign(beside);
+            }
+            v
         };
         let start = |p: Point3, axis| Move { axis: Some(axis), ..Move::new(MoveKind::Rapid, p, p, None) };
         let mut done = 0.0;
@@ -71,7 +80,7 @@ impl Pieces {
                 let t = (s - first) / (end - first);
                 let to = if s == end { b } else { Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t) };
                 let side = 0.5 * (done + s);
-                if on(done, side)[2].abs() <= AT_POLE {
+                if on(done, side)[k].abs() <= AT_POLE {
                     self.push(start(from, on(done, side)), None);
                 }
                 self.push(Move { from, to, arc: None, axis: Some(on(s, side)), ..*mv }, Some(at));
@@ -86,33 +95,91 @@ impl Pieces {
 /// with a different set of rotaries. A pose off the YZ plane gives no turn:
 /// the machine cannot reach it, and the post refuses it by name.
 pub(crate) fn about_x(m: &Machine, path: &Toolpath) -> Option<Pieces> {
+    walk_x(m, path, false)
+}
+
+/// The whole of `path` as machine `m` runs it (#9868): each move that
+/// [`about_x`] cuts in its pieces, each other move as it is. None as for
+/// [`about_x`].
+pub(crate) fn turned_about_x(m: &Machine, path: &Toolpath) -> Option<Pieces> {
+    walk_x(m, path, true)
+}
+
+/// [`about_x`]; `keep`: each move that it does not cut too.
+fn walk_x(m: &Machine, path: &Toolpath, keep: bool) -> Option<Pieces> {
     if !path.moves.iter().any(|mv| mv.axis.is_some()) || !tilt_chain::posts_a_turn_short(m) {
         return None;
     }
     let mut out = Pieces::default();
+    let mut cut = false;
     // The first move starts on its own pose (`verify::midpose`).
     let mut held = path.moves.first().and_then(|mv| mv.axis).unwrap_or(UP);
     for (i, mv) in path.moves.iter().enumerate() {
         let from = held;
         held = mv.axis.unwrap_or(from);
-        let (Some(a), Some(b)) = (angle_about_x(from), angle_about_x(held)) else { continue };
-        if !(mv.from.is_finite() && mv.to.is_finite()) {
+        let before = out.path.moves.len();
+        if let (Some(a), Some(b)) = (angle_about_x(from), angle_about_x(held))
+            && mv.from.is_finite()
+            && mv.to.is_finite()
+        {
+            x_turns(&mut out, (i, mv), (from, held), (a, b));
+        }
+        cut |= out.path.moves.len() > before;
+        if keep && out.path.moves.len() == before {
+            out.push(*mv, Some(i));
+        }
+    }
+    cut.then_some(out)
+}
+
+/// The pieces of move `i` from pose `from` to `to`, at `a` and `b` degrees
+/// about X, where the way about X is not that of the letters.
+fn x_turns(out: &mut Pieces, (i, mv): (usize, &Move), (from, held): ([f64; 3], [f64; 3]), (a, b): (f64, f64)) {
+    let whole = (b - a) - 360.0 * ((b - a) / 360.0).round();
+    // At a half turn the post takes one side by the last digit: read both.
+    let other = (whole.abs() > 180.0 - HALF_TURN).then(|| whole - 360.0_f64.copysign(whole));
+    for turn in std::iter::once(whole).chain(other) {
+        let axis = |s: f64| {
+            let (sin, cos) = (a + turn * s).to_radians().sin_cos();
+            [0.0, -sin, cos]
+        };
+        if differs(&axis, from, held) {
+            let mut poles = [-270.0, -90.0, 90.0, 270.0].map(|p| (p - a) / turn);
+            poles.sort_by(f64::total_cmp);
+            out.turn((i, mv), turn.abs(), &axis, &poles, 2);
+        }
+    }
+}
+
+/// The other way round of each turn of `path` about Y of a half turn or more
+/// (#9868), in pieces: the way of a lone B table that a control which wraps
+/// it can take. The letters of such a pose are the angle about Y, so the
+/// path itself is the way of the letters. None when no turn is that long. A
+/// pose off the XZ plane gives no turn: the table cannot stand it upright,
+/// and the post gate refuses it by name.
+pub(crate) fn other_way_about_y(path: &Toolpath) -> Option<Pieces> {
+    let about_y = |[x, y, z]: [f64; 3]| {
+        let deg = x.atan2(z).to_degrees();
+        (y.abs() <= IN_PLANE && deg.is_finite()).then_some(deg)
+    };
+    let mut out = Pieces::default();
+    let mut held = path.moves.first().and_then(|mv| mv.axis).unwrap_or(UP);
+    for (i, mv) in path.moves.iter().enumerate() {
+        let from = held;
+        held = mv.axis.unwrap_or(from);
+        let (Some(a), Some(b)) = (about_y(from), about_y(held)) else { continue };
+        if !(mv.from.is_finite() && mv.to.is_finite()) || (b - a).abs() < 180.0 - HALF_TURN {
             continue;
         }
-        let whole = (b - a) - 360.0 * ((b - a) / 360.0).round();
-        // At a half turn the post takes one side by the last digit: read both.
-        let other = (whole.abs() > 180.0 - HALF_TURN).then(|| whole - 360.0_f64.copysign(whole));
-        for turn in std::iter::once(whole).chain(other) {
-            let axis = |s: f64| {
-                let (sin, cos) = (a + turn * s).to_radians().sin_cos();
-                [0.0, -sin, cos]
-            };
-            if differs(&axis, from, held) {
-                let mut poles = [-270.0, -90.0, 90.0, 270.0].map(|p| (p - a) / turn);
-                poles.sort_by(f64::total_cmp);
-                out.turn((i, mv), turn.abs(), &axis, &poles);
-            }
-        }
+        let turn = (b - a) - 360.0_f64.copysign(b - a);
+        let axis = |s: f64| {
+            let (sin, cos) = (a + turn * s).to_radians().sin_cos();
+            [sin, 0.0, cos]
+        };
+        // The letters say B 180 or B -180 by the sign of a zero X.
+        let mut poles = [-540.0, -180.0, 180.0, 540.0].map(|p| (p - a) / turn);
+        poles.sort_by(f64::total_cmp);
+        out.turn((i, mv), turn.abs(), &axis, &poles, 0);
     }
     (!out.path.moves.is_empty()).then_some(out)
 }
