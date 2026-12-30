@@ -153,7 +153,7 @@ fn comes_to(world: &World, name: &str, e: &Entity, to: Moved) -> Vec<Vec<Triangl
 
 /// Each operation that `asks`, with its notes. The probe of the work offset finds its
 /// target again at each generation, so it asks nothing.
-fn rows(world: &World, asks: impl Fn(&Operation) -> bool) -> Placed {
+pub(super) fn rows(world: &World, asks: impl Fn(&Operation) -> bool) -> Placed {
     let all = setup::operation_order(world).into_iter();
     all.filter_map(|(key, e)| {
         let op = model::operation_of(world, &e)?;

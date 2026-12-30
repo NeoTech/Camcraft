@@ -146,7 +146,7 @@ impl AlignPartToSetup {
         };
         // Each setup that turns, before any place is read: a block can come from
         // a setup that turns in the same change (#8877).
-        let mut change = super::turn_places::Next { turned: vec![(setup.to_string(), next)], link, gone: None };
+        let mut change = super::turn_places::Next { turned: vec![(setup.to_string(), next)], link, ..Default::default() };
         let mut children = Vec::new();
         for (child, c_prev, c_next) in crate::setup_relative::carried(world, setup, prev, next) {
             let c_next = c_next.map(|a| check_location(a, "the carried part alignment")).transpose().map_err(|e| follow(&child, e))?;

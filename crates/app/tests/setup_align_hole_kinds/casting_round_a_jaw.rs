@@ -14,7 +14,7 @@ use super::*;
 use camcraft_app::commands::turn_places::{LOOSE, VERSION};
 use camcraft_app::commands::{ImportFixture, MoveModel, SetStockSourceOnly};
 
-type Step = fn(&World, &mut History);
+pub(super) type Step = fn(&World, &mut History);
 
 fn casting_to(world: &World, h: &mut History, x: f64) {
     let to = Location { pos: Point3::new(x, 0.0, 0.0), ..Default::default() };
@@ -25,7 +25,7 @@ fn casting_of(world: &World, h: &mut History, long: f64) {
     update(world, h, "blank", block(long, 60.0, 20.0));
 }
 
-fn raw_stock_only(world: &World, h: &mut History) {
+pub(super) fn raw_stock_only(world: &World, h: &mut History) {
     h.execute(world, SetStockSourceOnly::new(world, true).expect("raw stock only"));
 }
 
@@ -53,7 +53,7 @@ fn wrong(world: &World, h: &mut History, step: Step, by: &[&str], clear: &str) -
 }
 
 /// The operation on the part, in the casting.
-fn job(kind: OpType) -> (World, History) {
+pub(super) fn job(kind: OpType) -> (World, History) {
     let (world, h) = casting();
     typed_heights(&world, kind);
     source(&world, "part");
@@ -128,7 +128,7 @@ fn a_jaw_of_the_own_setup_asks_nothing_when_the_casting_comes_round_it() {
     }
 }
 
-fn jaw_at(world: &World, h: &mut History, x: f64, y: f64, setup: &str) {
+pub(super) fn jaw_at(world: &World, h: &mut History, x: f64, y: f64, setup: &str) {
     let import = ImportModel::from_mesh(JAW, Mesh::from_facets(at(x, y, block(8.0, 8.0, 14.0))));
     h.execute(world, ImportFixture::new(world, import, Some(setup)).expect("the jaw"));
 }
@@ -139,7 +139,7 @@ fn turned_by(angle: f64) -> Option<Location> {
     (angle != 0.0).then(|| Location { pos: Point3::new(0.0, 0.0, 0.0), rot: [0.0, 0.0, half.sin(), half.cos()] })
 }
 
-fn turn(world: &World, h: &mut History, setup: &str, angle: f64) {
+pub(super) fn turn(world: &World, h: &mut History, setup: &str, angle: f64) {
     h.execute(world, AlignPartToSetup::new(world, setup, turned_by(angle)).expect("turn the setup"));
 }
 

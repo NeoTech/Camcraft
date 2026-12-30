@@ -9,6 +9,7 @@
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
+use crate::commands::turn_places::{LOOSE, Placed, stated, write_note};
 use crate::commands::{Command, CommandError};
 use crate::geometry::{Triangle, normalize_quat};
 use crate::model;
@@ -43,6 +44,9 @@ pub struct SetStock {
     /// #8281: each WCS anchored on a point of this stock goes to the same
     /// point of the new box, in this one undo step.
     follow: super::wcs_follow_stock::WcsFollow,
+    /// #10166: the operations that cut this stock with a fixture of another
+    /// setup in it. No check of their setup reads that fixture, so they ask.
+    places: Placed,
 }
 
 /// The stock's prior state, including its saved geometry revision.
@@ -75,10 +79,11 @@ impl SetStock {
     }
 
     /// This stock as a proposal: no operation generates from it until a
-    /// `SetStock` without the mark states the stock.
+    /// `SetStock` without the mark states the stock. It asks nothing: that
+    /// later step does, and a proposal has no undo step to take a note away.
     #[must_use]
     pub(crate) fn into_proposal(self) -> Self {
-        Self { proposed: true, ..self }
+        Self { proposed: true, places: Placed::new(), ..self }
     }
 
     /// Validates against the world now. `location` places the stock; for
@@ -221,6 +226,9 @@ impl SetStock {
             }
             None => None,
         };
+        // The same stock again is no new one, but for a proposal: that asked nothing.
+        let again = prev.as_ref().is_some_and(|p| !p.proposed && p.shape == shape && p.location.unwrap_or_default() == location && p.facets.as_deref() == Some(&facets[..]));
+        let places = if again { Placed::new() } else { stated(world, &stock_name, &shape, &facets, location) };
         let changed = [(stock_name.as_str(), &facets[..], location)];
         let follow = if goes_to_parts {
             super::wcs_follow_stock::WcsFollow::of(world, changed).unwrap_or_default()
@@ -229,6 +237,7 @@ impl SetStock {
         };
         Ok(SetStock {
             follow,
+            places,
             marks: super::stock_source_only::MarkDrops::of_stock(world, &stock_name),
             stock_name,
             shape,
@@ -265,10 +274,12 @@ impl Command for SetStock {
             .remove(world.component::<crate::schema::CopiedStock>());
         self.marks.write(world, true);
         self.follow.apply(world);
+        write_note(world, &self.places, LOOSE, true);
     }
 
     fn invert(&self, world: &World) {
         self.follow.invert(world);
+        write_note(world, &self.places, LOOSE, false);
         let Some(entity) = model::find_by_name(world, &self.stock_name) else {
             return; // already undone (idempotent undo path)
         };

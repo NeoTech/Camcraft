@@ -3,12 +3,13 @@
 //! still. An operation on the stock of a fixture keeps its places, so it can
 //! come to stand beside the block that it cuts: then the user is asked. A turn or
 //! a link can also give the setup another block: the same question. So can the
-//! delete of the setup before it.
+//! delete of the setup before it, and a pick of the stock source (#10166).
 //! Provenance: our own fixture and setup frame laws.
 
 use flecs_ecs::prelude::World;
 
 use super::bodies::{Stocks, naming_sources, stock_at};
+use super::round::takes_round;
 use super::tag::turn_with_setup;
 use super::{Changes, CommandError, Frame};
 use crate::schema::{Location, Operation};
@@ -32,6 +33,8 @@ pub(in crate::commands) struct Next {
     /// The setup that goes away. The setup after it then stands behind another
     /// one, or is the first.
     pub(in crate::commands) gone: Option<String>,
+    /// The setup that gets this pick of its stock source.
+    pub(in crate::commands) picked: Option<(String, StockSource)>,
 }
 
 impl Next {
@@ -41,6 +44,10 @@ impl Next {
 
     fn relative_to(&self, world: &World, name: &str) -> Option<String> {
         self.link.as_ref().filter(|(n, _)| n == name).map_or_else(|| setup_relative::relative_to(world, name), |(_, to)| to.clone())
+    }
+
+    fn pick(&self, world: &World, name: &str) -> Option<StockSource> {
+        self.picked.as_ref().filter(|(n, _)| n == name).map_or_else(|| setup_stock::stored(world, name), |(_, pick)| Some(*pick))
     }
 
     /// The setup before `name` (`setup_stock::previous`), past the one that goes.
@@ -63,8 +70,13 @@ impl Changes {
         Self::block(world, &Next { gone: Some(name.to_owned()), ..Next::default() })
     }
 
+    /// A pick of the stock source, which turns no setup either.
+    pub(in crate::commands) fn picked(world: &World, name: &str, source: StockSource) -> Result<Self, CommandError> {
+        Self::block(world, &Next { picked: Some((name.to_owned(), source)), ..Next::default() })
+    }
+
     fn block(world: &World, next: &Next) -> Result<Self, CommandError> {
-        Self::collect(world, Vec::new(), |_| Ok(None), |op| block_changes(world, op, next), false)
+        Self::collect(world, Vec::new(), |_| Ok(None), |op| block_changes(world, op, next) || comes_round(world, op, next), false)
     }
 }
 
@@ -84,7 +96,7 @@ pub(super) fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> O
     let mut origin = target.clone();
     for _ in setup::names(world) {
         let Some(before) = next.previous(world, &origin) else { break };
-        let carries = match setup_stock::stored(world, &origin) {
+        let carries = match next.pick(world, &origin) {
             Some(pick) => pick == StockSource::FromPrevious,
             None => next.relative_to(world, &origin).as_ref() == Some(&before) || !setup_relative::same(next.held(world, &before), next.held(world, &origin)),
         };
@@ -118,6 +130,14 @@ fn block_changes(world: &World, op: &Operation, next: &Next) -> bool {
     let declared = op.setup.as_deref();
     let (Some((from, before)), Some((to, after))) = (origin_in(world, declared, &Next::default()), origin_in(world, declared, next)) else { return false };
     turns_under(world, op, before, after, false) || another(world, &from, &to, next) && on_block_of_fixture(world, op, false)
+}
+
+/// Whether the change puts another block under the operation, or the same one in another way, with
+/// a fixture of another setup in it. An operation on the part cuts that block too (#10166).
+fn comes_round(world: &World, op: &Operation, next: &Next) -> bool {
+    let declared = op.setup.as_deref();
+    let (Some((from, before)), Some((to, after)), Some(target)) = (origin_in(world, declared, &Next::default()), origin_in(world, declared, next), setup::effective(world, declared)) else { return false };
+    from != to && (another(world, &from, &to, next) || !setup_relative::same(Some(before), Some(after))) && takes_round(world, op, (&target, &to), next)
 }
 
 /// Whether the setup `to` has another block than the setup `from`. An equal

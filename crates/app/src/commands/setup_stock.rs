@@ -19,6 +19,8 @@
 //!   (the pick rides their stamp). One exception (#8281): an origin
 //!   anchored on a stock point goes to the same point of the stock that the
 //!   setup reads from now (`wcs_follow_stock`).
+//! - **Another block asks.** Where the pick puts another block under an operation, with a
+//!   fixture of another setup in it, the operation asks for a check, as at a link (#10166).
 
 use flecs_ecs::core::EntityViewGet; // try_get is not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::World;
@@ -35,6 +37,8 @@ pub struct SetSetupStockSource {
     next: StockSource,
     /// #8281: an anchored origin, on the stock that the setup reads now.
     follow: super::wcs_follow_stock::WcsFollow,
+    /// The operations that ask for a check of their new block.
+    places: super::turn_places::Changes,
 }
 
 impl SetSetupStockSource {
@@ -63,7 +67,8 @@ impl SetSetupStockSource {
         }
         let rehold = crate::setup_rehold::Rehold { picked: Some((name, source)), ..Default::default() };
         let follow = super::wcs_follow_stock::WcsFollow::after(world, &rehold)?;
-        Ok(SetSetupStockSource { setup: name.to_string(), prev, next: source, follow })
+        let places = super::turn_places::Changes::picked(world, name, source)?;
+        Ok(SetSetupStockSource { setup: name.to_string(), prev, next: source, follow, places })
     }
 
     fn write(&self, world: &World, source: Option<StockSource>) {
@@ -81,10 +86,12 @@ impl Command for SetSetupStockSource {
     fn apply(&self, world: &World) {
         self.write(world, Some(self.next));
         self.follow.apply(world);
+        self.places.write(world, true);
     }
 
     fn invert(&self, world: &World) {
         self.follow.invert(world);
+        self.places.write(world, false);
         self.write(world, self.prev);
     }
 }

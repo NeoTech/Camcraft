@@ -3,7 +3,9 @@
 //! shape. The gouge check reads no fixture, and the strike check of a setup reads the
 //! fixtures of that setup only. So a step that puts the stock round a fixture of another setup
 //! asks each operation that cuts this stock, also when its places are on the part. The stock is
-//! read as the step leaves it, as the fixture is there (#10111).
+//! read as the step leaves it, as the fixture is there (#10111). `SetStock` puts a new solid
+//! there, and a pick of the stock source, a link or the delete of a setup gives the operation
+//! the block of another setup: the same question (#10166).
 //! Provenance: our own fixture and setup frame laws.
 
 use flecs_ecs::prelude::World;
@@ -13,11 +15,12 @@ use super::bodies::{Stocks, is_workholding, sources, standing_stocks};
 use super::castings::made_from;
 use super::in_block::{Moved, sinks};
 use super::tag::carried_turn;
-use super::version::tag_of;
+use super::version::{Placed, rows, tag_of};
 use crate::fixture_clash::place;
 use crate::geometry::Triangle;
 use crate::schema::{Location, Operation};
 use crate::setup_align::{compose, inverse, stored};
+use crate::stock::StockShape;
 use crate::{model, setup};
 
 /// A stock that a step changes: its name, and its solid after the step, as the setup that has
@@ -39,13 +42,28 @@ pub(super) fn reshaped(world: &World, name: &str, new: Moved) -> Vec<Left> {
 /// Whether one of the stocks that the step changes is under the operation, with a fixture of
 /// another setup in it then.
 pub(super) fn comes_round(world: &World, op: &Operation, left: &[Left]) -> bool {
-    if left.is_empty() {
-        return false;
-    }
+    left.iter().any(|stock| is_round(world, op, stock, made_from(world, &stock.0).as_deref()))
+}
+
+/// The operations that ask because `SetStock` gives the stock `name` this `shape`, with its
+/// solid `block` at the place `at` (#10166). The world has the old stock still, or none.
+pub(in crate::commands) fn stated(world: &World, name: &str, shape: &StockShape, block: &[Triangle], at: Location) -> Placed {
+    let stock = (name.to_owned(), block.iter().map(|t| place(*t, at)).collect());
+    let source = if let StockShape::FromModel { source } = shape { Some(source.as_str()) } else { None };
+    rows(world, |op| is_round(world, op, &stock, source))
+}
+
+/// Whether the stock is under the operation, with a fixture of another setup in it. `source` is
+/// the model that the stock is made from after the step. A setup can take the stock of a setup
+/// that has none yet: then [`standing_stocks`] does not name it.
+fn is_round(world: &World, op: &Operation, stock: &Left, source: Option<&str>) -> bool {
     let declared = op.setup.as_deref();
-    let (own, second) = standing_stocks(world, declared);
-    let under = left.iter().filter(|(name, _)| *name == own || second.as_ref() == Some(name));
-    under.into_iter().any(|stock| holds_unread(world, op, stock, carried_turn(world, declared, &stock.0).unwrap_or_default()))
+    let turn = carried_turn(world, declared, &stock.0);
+    let under = || {
+        let (own, second) = standing_stocks(world, declared);
+        own == stock.0 || second.as_ref() == Some(&stock.0)
+    };
+    (turn.is_some() || under()) && holds_unread(world, op, stock, source, turn.unwrap_or_default())
 }
 
 /// The same for a turn of setups, in the step of the setup `name`. `left` is its own stock after
@@ -63,29 +81,36 @@ pub(super) fn turns_round(world: &World, op: &Operation, name: &str, next: &Next
         return false;
     }
     if to == target && let Some(stock) = left.filter(|_| turned) {
-        return holds_unread(world, op, stock, Location::default());
+        return holds_unread(world, op, stock, made_from(world, &stock.0).as_deref(), Location::default());
     }
     if to == target && from == to {
         return false;
     }
-    let stock = setup::stock_entity_name(world, Some(&to));
+    takes_round(world, op, (&target, &to), next)
+}
+
+/// Whether a fixture of another setup is in the block of the setup `to`, as the setup `target` of
+/// the operation takes it after the change.
+pub(super) fn takes_round(world: &World, op: &Operation, (target, to): (&str, &str), next: &Next) -> bool {
+    let stock = setup::stock_entity_name(world, Some(to));
     let Some(block) = model::find_by_name(world, &stock).and_then(|e| model::world_facets(world, &e)) else { return false };
     // The world has the block as its setup holds it now.
-    let pose = compose(stored(world, &to).unwrap_or_default(), inverse(next.held(world, &target).unwrap_or_default()));
-    holds_unread(world, op, &(stock, block.to_vec()), if to == target { Location::default() } else { pose })
+    let pose = compose(stored(world, to).unwrap_or_default(), inverse(next.held(world, target).unwrap_or_default()));
+    let source = made_from(world, &stock);
+    holds_unread(world, op, &(stock, block.to_vec()), source.as_deref(), if to == target { Location::default() } else { pose })
 }
 
 /// Whether the solid of a fixture of another setup than that of the operation is in the stock.
 /// `turn` puts the fixture, which stands in the setup of the operation, into the setup that has
 /// the stock. A vise or a plate of CamCraft is no part. An operation on the fixture itself, or
 /// on a stock that is made from it, cuts it on purpose.
-fn holds_unread(world: &World, op: &Operation, (stock, block): &Left, turn: Location) -> bool {
-    let (from, source) = (sources(world, op, Stocks::All), made_from(world, stock));
+fn holds_unread(world: &World, op: &Operation, (_, block): &Left, source: Option<&str>, turn: Location) -> bool {
+    let from = sources(world, op, Stocks::All);
     let here = setup::effective(world, op.setup.as_deref());
     model::model_entities(world).into_iter().any(|(name, e)| {
         model::is_fixture(world, &e)
             && setup::effective(world, tag_of(world, &e).as_deref()) != here
-            && source.as_ref() != Some(&name)
+            && source != Some(name.as_str())
             && from.iter().any(|n| *n != name)
             && !is_workholding(world, &name)
             && model::world_facets(world, &e).is_some_and(|solid| sinks(&solid.iter().map(|t| place(*t, turn)).collect::<Vec<_>>(), block))

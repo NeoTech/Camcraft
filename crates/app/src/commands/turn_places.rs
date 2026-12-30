@@ -21,7 +21,7 @@ pub(super) use joint::join;
 mod ride;
 pub(super) use ride::{Ride, ride};
 mod round;
-pub(super) use round::Left;
+pub(super) use round::{Left, stated};
 use ride::{NO_FACE, ridden};
 pub use bodies::LOOSE;
 use bodies::Part;
