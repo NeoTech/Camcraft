@@ -273,9 +273,41 @@ fn a_shoulder_in_a_second_model_blocks_the_drill() {
         let shoulder = camcraft_app::accessory::mesh::cuboid(Point3::new(near, -8.0, mouth - 1.0), Point3::new(12.0, 8.0, TOP));
         let (world, mut h) = job(hole, &[Threaded { at: [0.0, 0.0], by: By::Tap(8.0, 1.25) }], 6.9, DRILL_FLOOR);
         h.execute(&world, ImportModel::from_mesh("shoulder", Mesh::from_facets(shoulder)));
+        let e = model::find_by_name(&world, "Drill1").expect("Drill1");
+        let (op, path) = (model::operation_of(&world, &e).expect("op"), model::toolpath_of(&world, &e).expect("path").path);
+        assert!(camcraft_app::operation::kept_rejudge::moved_part_problem(&world, "Drill1", &op, &path).is_some(), "kept_rejudge at {near}, {rise}");
         generate(&world, &mut h, "Drill1");
         assert!(blocking(&world, "Drill1") > 0, "a shoulder at {near}, {rise} high, as a second model");
     }
+}
+
+fn plate_with_hole(r_in: f64, r_out: f64, z0: f64, z1: f64) -> Vec<Triangle> {
+    let p = |r: f64, k: usize, z: f64| {
+        let a = std::f64::consts::TAU * (k % 96) as f64 / 96.0;
+        Point3::new(r * a.cos(), r * a.sin(), z)
+    };
+    let ring = [(r_in, z0), (r_out, z0), (r_out, z1), (r_in, z1), (r_in, z0)];
+    (0..96)
+        .flat_map(|k| {
+            ring.windows(2).flat_map(move |w| {
+                let (a, b, c, d) = (p(w[0].0, k, w[0].1), p(w[0].0, k + 1, w[0].1), p(w[1].0, k + 1, w[1].1), p(w[1].0, k, w[1].1));
+                [Triangle::new(a, b, c), Triangle::new(a, c, d)]
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn a_second_plate_with_its_own_hole_never_frees_a_shoulder() {
+    let mouth = TOP - 0.5;
+    let mut hole = block([0.0, 0.0], 18.0, &[(17.0, TOP), (17.0, mouth), (R_M8, mouth), (R_M8, DRILL_FLOOR)], 96);
+    hole.extend(camcraft_app::accessory::mesh::cuboid(Point3::new(3.361, -8.0, mouth - 1.0), Point3::new(12.0, 8.0, TOP)));
+    let plate = plate_with_hole(R_M8, 12.0, TOP + 0.5, TOP + 4.5);
+    let (world, mut h) = job(hole, &[Threaded { at: [0.0, 0.0], by: By::Tap(8.0, 1.25) }], 6.9, DRILL_FLOOR);
+    h.execute(&world, ImportModel::from_mesh("plate", Mesh::from_facets(plate)));
+    generate(&world, &mut h, "Drill1");
+    assert!(blocking(&world, "Drill1") > 0, "plate D1 hole must not free the shoulder");
+    assert_refused(&world, "plate over shoulder");
 }
 
 #[test]

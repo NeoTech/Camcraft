@@ -78,7 +78,22 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     if job.keep_parts.is_empty() && job.neighbour_parts.is_empty() {
         return None;
     }
-    let parts = keep_law::kept_parts_named(world, op.setup.as_deref(), &op.params, &op.src, job.part_solid);
+    let mut parts = keep_law::kept_parts_named(world, op.setup.as_deref(), &op.params, &op.src, job.part_solid);
+    if let Some(f) = &job.frame {
+        for (_, facets) in &mut parts {
+            *facets = f.local_facets(facets);
+        }
+    }
+    let material_facets = if job.tap_pair.is_some() {
+        job.frame.as_ref().map_or_else(|| job.material.facets.clone(), |f| f.local_facets(&job.material.facets))
+    } else {
+        Vec::new()
+    };
+    let all_parts: Vec<&[crate::geometry::Triangle]> = if job.tap_pair.is_some() {
+        std::iter::once(material_facets.as_slice()).chain(parts.iter().map(|(_, f)| f.as_slice())).collect()
+    } else {
+        Vec::new()
+    };
     let geom = job.tool.geom();
     let holder = crate::tool_body::stack(&geom, job.body.as_ref()).with_neck(job.neck.clone());
     let cutter = verify::Cutter::of(&job.tool).with_body(&geom, &holder);
@@ -111,20 +126,19 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     // The laws run in the frame generation judged in: a 3+2 op's local one.
     let local = job.frame.as_ref().map(|f| local_path(f, path));
     let judged = local.as_ref().unwrap_or(path);
-    for (part, facets) in parts {
-        let facets = job.frame.as_ref().map_or(facets.clone(), |f| f.local_facets(&facets));
+    for (part, facets) in &parts {
         let found = match law {
-            Law::Cross => cross_problem(judged, &facets, &job, &cutter).map(|w| if local.is_none() { w } else { String::new() }),
+            Law::Cross => cross_problem(judged, facets, &job, &cutter).map(|w| if local.is_none() { w } else { String::new() }),
             _ => {
                 let judge = |c: &verify::Cutter, bores: &[verify::ThreadBore]| {
                     let mut w = Vec::new();
                     match law {
                         Law::Mark => {
-                            mark_law::mark_into(&mut w, judged, &facets, c, budget, excess, job.material.file_tolerance);
+                            mark_law::mark_into(&mut w, judged, facets, c, budget, excess, job.material.file_tolerance);
                         }
-                        Law::Hole => contain_into(&mut w, judged, &facets, c, DepthLaw::Contain, stl, excess, job.material.file_tolerance, &job.params, bores),
+                        Law::Hole => contain_into(&mut w, judged, facets, c, DepthLaw::Contain, stl, excess, job.material.file_tolerance, &job.params, bores),
                         _ => {
-                            contain_into(&mut w, judged, &facets, c, DepthLaw::Keep, stl, excess, job.material.file_tolerance, &job.params, &[]);
+                            contain_into(&mut w, judged, facets, c, DepthLaw::Keep, stl, excess, job.material.file_tolerance, &job.params, &[]);
                             super::keep_law::note_stock_chamfer_gouges(&job.params, job.part_solid, &mut w);
                         }
                     }
@@ -133,7 +147,7 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                 let mut warns = judge(&cutter, &thread_bores);
                 // #266: a tap's fluted edge is read at its thread's core,
                 // as at generation (the core takes no thread grant there).
-                let own = super::tap_pair::on_path(job.tap_pair.as_ref(), judged, (&job.tool, &job.params), &[&facets]);
+                let own = super::tap_pair::on_path(job.tap_pair.as_ref(), judged, (&job.tool, &job.params), &all_parts);
                 super::tap_core::acquit(&mut warns, &job.tool, &job.params, own, |core| {
                     let g = core.geom();
                     judge(&verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, job.body.as_ref()).with_neck(holder.neck.clone())), &[])
@@ -148,7 +162,7 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                     } else {
                         String::new()
                     }
-                }).or_else(|| neighbour_cross_problem(judged, &facets, &job, &cutter).map(|w| if local.is_none() { w } else { String::new() }))
+                }).or_else(|| neighbour_cross_problem(judged, facets, &job, &cutter).map(|w| if local.is_none() { w } else { String::new() }))
             }
         };
         if let Some(w) = found {

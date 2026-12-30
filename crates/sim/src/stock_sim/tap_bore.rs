@@ -223,16 +223,18 @@ fn steep_radii(t: &Triangle, x: f64, y: f64, lean: f64) -> Option<[f64; 3]> {
 /// down is part of what the thread goes through.
 #[must_use]
 pub fn other_wall(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64) -> bool {
-    other_against(facets, at, walls, ring, tip, None)
+    other_against(facets, at, walls, ring, tip, own_mouth(facets, at, walls, tip))
 }
 
 /// Whether any body in `parts` draws a wall the drill cuts that is not the
-/// thread's own. The mouth is the highest own wall of every body, so a
-/// shoulder that stands in a second body is seen (#10093).
+/// thread's own. Each body keeps its own D1 mouth, and a body without one
+/// reads the lowest D1 mouth of the others, so adding a body never frees a
+/// wall that fewer bodies refused (#10093).
 #[must_use]
 pub fn other_wall_of(parts: &[&[Triangle]], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64) -> bool {
-    let mouth = parts.iter().filter_map(|part| own_mouth(part, at, walls, tip)).reduce(f64::max);
-    parts.iter().any(|part| other_against(part, at, walls, ring, tip, mouth))
+    let mouths: Vec<Option<f64>> = parts.iter().map(|part| own_mouth(part, at, walls, tip)).collect();
+    let known = mouths.iter().flatten().copied().reduce(f64::min);
+    parts.iter().zip(mouths).any(|(part, here)| other_against(part, at, walls, ring, tip, here.or(known)))
 }
 
 /// The highest top of a steep wall at the thread's own radius, above `tip`.
@@ -245,8 +247,7 @@ fn own_mouth(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], tip: f64) 
     facets.iter().filter(|t| top(t) > tip).filter_map(|t| steep_radii(t, at[0], at[1], OTHER_LEAN).and_then(|r| r.iter().all(own).then_some(top(t)))).reduce(f64::max)
 }
 
-/// `known` is a mouth already read on another body. `None` reads it here.
-fn other_against(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64, known: Option<f64>) -> bool {
+fn other_against(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64, mouth: Option<f64>) -> bool {
     if walls.is_empty() {
         return false;
     }
@@ -256,16 +257,8 @@ fn other_against(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring: 
     if steep().any(|(_, r)| r.iter().all(|r| *r > ring[0] && *r < ring[1] && !own(r))) {
         return true;
     }
-    let mouth = match (own_mouth(facets, at, walls, tip), known) {
-        (Some(here), Some(there)) => here.max(there),
-        (Some(here), None) => here,
-        (None, Some(there)) => there,
-        (None, None) => return false,
-    };
-    steep().any(|(t, r)| {
-        let near = nearest(t, at[0], at[1]);
-        top(t) > mouth + SAME_Z && r.iter().any(|r| *r >= ring[1]) && near < ring[1]
-    })
+    let Some(mouth) = mouth else { return false };
+    steep().any(|(t, r)| !r.iter().all(own) && top(t) > mouth + SAME_Z && nearest(t, at[0], at[1]) < ring[1])
 }
 
 /// The least distance in plan from the axis at `(x, y)` to the edges of `t`.

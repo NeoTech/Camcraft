@@ -211,6 +211,28 @@ fn a_shoulder_beside_the_mouth_is_no_part_of_the_hole() {
     // lower down, refuse nothing.
     assert!(refuses(3.361, TOP - 1.0, TOP + 0.5));
     assert!(!refuses(3.46, TOP - 1.0, TOP + 0.5) && !refuses(3.361, FOOT, TOP - 3.0));
+    // A narrow rib above the mouth whose vertices are all inside `ring[1]`.
+    let mut rib = part(&[(D1, TOP), (D1, FOOT)], false);
+    rib.extend(cuboid([3.310, -0.3, TOP - 1.0], [3.360, 0.3, TOP + 0.5]));
+    assert!(other_wall(&rib, [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT));
+}
+
+#[test]
+fn a_second_body_with_its_own_hole_never_frees_a_shoulder() {
+    let mut hole_with_shoulder = part(&[(D1, TOP), (D1, FOOT)], false);
+    hole_with_shoulder.extend(cuboid([3.361, -3.0, TOP - 1.0], [5.5, 3.0, TOP + 0.5]));
+    let plate = part(&[(D1, TOP + 5.0), (D1, TOP + 0.5)], true);
+    let ring = [3.45 - HALF_BAND, 3.45 - TOL];
+    assert!(other_wall_of(&[&hole_with_shoulder, &plate], [0.0, 0.0], &[WALL], ring, FOOT));
+    assert!(other_wall_of(&[&plate, &hole_with_shoulder], [0.0, 0.0], &[WALL], ring, FOOT));
+
+    let hole_only = part(&[(D1, TOP), (D1, FOOT)], false);
+    let shoulder_only = cuboid([3.361, -3.0, TOP - 1.0], [5.5, 3.0, TOP + 0.5]);
+    assert!(other_wall_of(&[&hole_only, &shoulder_only, &plate], [0.0, 0.0], &[WALL], ring, FOOT));
+    // Aligned D1 bodies without a shoulder still pass.
+    assert!(!other_wall_of(&[&hole_only, &plate], [0.0, 0.0], &[WALL], ring, FOOT));
+    let relief_over_lower = part(&[(D1, TOP + 5.0), (D1, TOP + 2.0), (D1 + 0.4, TOP + 2.0), (D1 + 0.4, TOP)], true);
+    assert!(!other_wall_of(&[&hole_only, &relief_over_lower], [0.0, 0.0], &[WALL], ring, FOOT));
 }
 
 #[test]
