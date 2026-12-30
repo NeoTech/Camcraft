@@ -446,3 +446,8 @@ mod broken_outline_far;
 // #9675: each way out that the refusal names, in a job that needs both sides.
 #[path = "contour_dxf_sketch/way_out.rs"]
 mod way_out;
+// #10159: a contour round the picks that the job does not cut, or that is drawn twice.
+#[path = "contour_dxf_sketch/turned_side.rs"]
+mod turned_side;
+#[path = "contour_dxf_sketch/side_judge.rs"]
+mod side_judge;

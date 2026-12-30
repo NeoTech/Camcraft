@@ -10,11 +10,11 @@ use super::open_contours::{drawing, lines, mixed, sides, stands, FRAME, RINGS};
 use super::*;
 use camcraft_app::cl::Toolpath;
 
-fn layers(names: &[&str]) -> SrcRef {
+pub(super) fn layers(names: &[&str]) -> SrcRef {
     SrcRef::Selection(names.iter().map(|n| GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer((*n).into()) }).collect())
 }
 
-fn with_side(contour: bool, to: Side) -> OpParams {
+pub(super) fn with_side(contour: bool, to: Side) -> OpParams {
     let mut params = if contour { stock_contour_params() } else { chamfer() };
     if let OpParams::Contour { side, .. } | OpParams::Chamfer2D { side, .. } = &mut params {
         *side = to;
@@ -24,12 +24,12 @@ fn with_side(contour: bool, to: Side) -> OpParams {
 
 /// Where the feeds stand beside each contour. The contour tool stands 2 mm off its line, and the
 /// centre of the cone less.
-fn off(path: &Toolpath) -> [Option<f64>; 5] {
+pub(super) fn off(path: &Toolpath) -> [Option<f64>; 5] {
     let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| [m.to.x, m.to.y]).collect();
     stands(&feeds, 2.5)
 }
 
-fn why(made: Result<Toolpath, String>, tag: &str) -> String {
+pub(super) fn why(made: Result<Toolpath, String>, tag: &str) -> String {
     made.err().unwrap_or_else(|| panic!("{tag}: it is cut"))
 }
 
@@ -38,7 +38,7 @@ fn right_side(i: usize) -> Side {
     if RINGS.get(i).is_some_and(|r| r.2) { Side::Inside } else { Side::Outside }
 }
 
-fn all_right(tag: &str, off: [Option<f64>; 5], cut: &[usize]) {
+pub(super) fn all_right(tag: &str, off: [Option<f64>; 5], cut: &[usize]) {
     for i in 0..5 {
         match off[i] {
             Some(d) if cut.contains(&i) => assert_eq!(d > 0.0, right_side(i) == Side::Outside, "{tag}: contour {i} stands {d}: {off:?}"),

@@ -74,11 +74,15 @@ and slits, or holes and bend lines, in one drawing. Take out only lines that are
 part of an outline.
 
 **A closed frame round the part turns the sides round:** a sheet frame, or an
-outline that is drawn twice. The outline is then cut inside and the holes outside,
-and the part is too small. Take the frame out of the drawing. Do not pick it, and
-do not cut the whole profile while it is there. With the picks of the outline and
-the holes the job is refused, but the whole profile, or the holes alone, is cut
-with no word.
+outline that is drawn twice. The outline would then be cut inside and the holes
+outside, and the part would be too small. The job is refused by name when a contour
+that is not cut stands round a ring, when two contours lie on each other (0.5 mm or
+less), and when the whole profile has contours that stand in each other three deep.
+Take the frame out of the drawing. If the outermost contour is a part, pick the
+layers or the chains, and not the whole profile. Do not pick a frame: then it is a
+part for the program. A frame round one contour only is the same drawing as a plate
+with one hole, so that one is cut. See
+[DXF profiles](@/guide/operations/operations-2d.md#dxf-profiles).
 
 | Tab | Setting | Default |
 |---|---|---|

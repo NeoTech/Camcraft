@@ -5,6 +5,9 @@ mod common;
 // #9556: the open chains and the lost geometry of a drawing, by place.
 #[path = "sketch_chains/faults.rs"]
 mod faults;
+// #10159: the loops that a loop round them can turn.
+#[path = "sketch_chains/turned.rs"]
+mod turned;
 
 use camcraft_geometry::drawing::{Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::geo2d::Point2;

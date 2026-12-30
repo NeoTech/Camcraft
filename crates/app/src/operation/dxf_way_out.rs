@@ -45,3 +45,20 @@ pub(super) const CHAMFER: &str = concat!(
     no_outline!(),
     frame!()
 );
+
+/// For a side that a contour round the chain can turn round (#10159). It stands after the text of
+/// `dxf_sides`, which says what to do in the drawing and with the picks.
+/// The holes come first, so that no part is free before its holes are cut.
+pub(super) const CONTOUR_TURNED: &str = "Or choose Inside or Outside for this chain (per-chain side), or cut the holes in a first operation \
+     with the Side Inside, and the outlines in a second one with the Side Outside";
+
+/// In place of `CONTOUR_TURNED` where contours stand in each other three deep: one of them can be an
+/// island in a hole. With a stated side the entry into the hole can go through that island (#10214),
+/// so the text offers only the ways out in the drawing and with the picks.
+pub(super) const CONTOUR_TURNED_DEEP: &str = "Do not state a side in place of that: the entry into a hole can go through an island in it";
+
+pub(super) const PLASMA_TURNED: &str = "Or choose Inside or Outside for this chain (per-chain side). \
+     Outside is for the outlines and the islands that stay, Inside is for the holes";
+
+pub(super) const CHAMFER_TURNED: &str = "Or pick the outlines and the holes in two operations \
+     (Outside for the outlines and the islands that stay, Inside for the holes)";

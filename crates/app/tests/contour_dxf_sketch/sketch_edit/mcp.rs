@@ -6,7 +6,7 @@
 
 use serde_json::{json, Value};
 
-use camcraft_app::machining2d::Lead;
+use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::mcp::Server;
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpType};
 use camcraft_app::project;
@@ -75,10 +75,12 @@ fn sheet_client() -> Client {
     c
 }
 
-/// A 2D Contour that cuts 2 mm down from the stock top, with no lead.
+/// A 2D Contour of holes that cuts 2 mm down from the stock top, with no lead. The side is stated:
+/// the outlines round the holes are not cut (#10159).
 fn contour_params() -> Value {
     let mut params = operation::seed_params(OpType::Contour.ordinal());
-    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, lead, tolerance, .. } = &mut params {
+    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, lead, tolerance, side, .. } = &mut params {
+        *side = Side::Inside;
         *clearance_z = Height::of(HeightReference::TopOfStock, 10.0);
         *retract_z = Height::of(HeightReference::TopOfStock, 5.0);
         *top_z = Height::of(HeightReference::TopOfStock, 0.0);

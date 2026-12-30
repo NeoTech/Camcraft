@@ -20,7 +20,8 @@ use crate::machining2d::{AutoSide, GenError};
 use crate::sheet::{nest, Voice};
 
 use super::contour_sketch_pick::{transform_chain_pts, visit_src_chains};
-use super::dxf_outline::{refuse_broken_outline, AutoSides, Cut};
+use super::dxf_outline::{refuse_broken_outline, Cut};
+use super::dxf_sides::AutoSides;
 use super::dxf_way_out::FRAME;
 use super::selection::SelectionGeometry;
 use super::{FeatureSel, OpParams, SrcRef};
@@ -44,7 +45,7 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
     // The label of each picked ring, and its role in the whole drawing.
     let mut roles: Vec<(String, LoopRole)> = Vec::new();
     let mut runs: Vec<Vec<Point2>> = Vec::new();
-    let mut sides = AutoSides::default();
+    let mut sides = AutoSides::of(src);
     visit_src_chains(world, src, |name, pose, chain, label| {
         let Some(pose) = pose else {
             return Err(GenError::Invalid(format!("DXF profile '{name}' has no stock to lie on - set up stock first")));
@@ -54,19 +55,25 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
             runs.push(pts);
             return Ok(());
         }
+        let no_side = |why: String| {
+            GenError::Invalid(format!("laser profile: {label}: cannot determine inside vs outside automatically, because {why}"))
+        };
         if picked && let Some(nesting) = chain.nesting() {
-            let unsure = sides.unsure(world, name).filter(|_| !holds_the_picked_runs(world, src, name, chain));
+            let unsure = sides.open(world, name).filter(|_| !holds_the_picked_runs(world, src, name, chain));
             let role = match (nesting, unsure) {
                 (Ok(n), None) => Ok(n.role),
                 (Ok(_), Some(why)) => Err(format!(
-                    "because {why} Close the gap in the drawing. A laser profile has no side for one chain: if the open contours \
+                    "{why} Close the gap in the drawing. A laser profile has no side for one chain: if the open contours \
                      are lines to cut or to mark, cut this ring from a drawing without them. {FRAME}"
                 )),
-                (Err(e), _) => Err(format!("because {e}. Repair the outline in the drawing: a laser profile has no side for one chain. {FRAME}")),
+                (Err(e), _) => Err(format!("{e}. Repair the outline in the drawing: a laser profile has no side for one chain. {FRAME}")),
             };
-            let role = role
-                .map_err(|why| GenError::Invalid(format!("laser profile: {label}: cannot determine inside vs outside automatically, {why}")))?;
+            let role = role.map_err(no_side)?;
             roles.push((label.clone(), role));
+        }
+        // #10159: a contour round this one can turn its side round, also in the whole drawing.
+        if let Some(why) = sides.turned(world, name, chain.id()) {
+            return Err(no_side(why));
         }
         if pts.len() > 1 && pts.first() == pts.last() {
             pts.pop();

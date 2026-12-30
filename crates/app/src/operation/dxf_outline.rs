@@ -25,6 +25,7 @@ use crate::machining2d::{GenError, Side};
 use crate::script::dxf::unit_word;
 use crate::sketch_data::SketchData;
 
+use super::dxf_sides::AutoSides;
 use super::dxf_way_out::FRAME;
 use super::{ChainOverride, ChainSide, FeatureSel, OpParams, SrcRef};
 
@@ -147,23 +148,6 @@ pub(super) fn open_ends(world: &World, name: &str, id: ChainId) -> Option<String
     })
 }
 
-/// Asks for each drawing if its Auto sides are sure. It keeps the last answer,
-/// so a walk of a profile reads its outlines one time.
-#[derive(Default)]
-pub(super) struct AutoSides(Option<(String, Option<String>)>);
-
-impl AutoSides {
-    /// Why the nesting of the closed chains of the profile `name` gives no sure
-    /// side; `None` when it does.
-    pub(super) fn unsure(&mut self, world: &World, name: &str) -> Option<String> {
-        if self.0.as_ref().is_none_or(|(last, _)| last != name) {
-            let (_, sketch) = crate::sketch::find(world, name)?;
-            self.0 = Some((name.to_owned(), unsure_role(&sketch.data)));
-        }
-        self.0.as_ref()?.1.clone()
-    }
-}
-
 /// Why the nesting of the closed chains of `data` is not sure; `None` when it is
 /// (#9675). There is one rule: the nesting knows closed chains only, so it is sure
 /// only when the drawing has no other contour. [`outline_faults`] says that, as for
@@ -197,18 +181,20 @@ fn has_unsure_side(world: &World, src: &SrcRef, params: &OpParams) -> bool {
         OpParams::PlasmaProfile(op) => &op.chain_overrides,
         OpParams::Contour { side: Side::Auto, chain_overrides, .. } => chain_overrides,
         OpParams::Chamfer2D { side: Side::Auto, .. } => &[],
-        // A laser reads the side of each picked ring (`laser_sketch`).
-        OpParams::LaserProfile(_) if matches!(src, SrcRef::Selection(_)) => &[],
+        // A laser reads the side of each ring (`laser_sketch`).
+        OpParams::LaserProfile(_) => &[],
         _ => return false,
     };
     let laser = matches!(params, OpParams::LaserProfile(_));
-    let (mut sides, mut found) = (AutoSides::default(), false);
+    let (mut sides, mut found) = (AutoSides::of(src), false);
     let _ = super::contour_sketch_pick::visit_src_chains(world, src, |name, _, chain, _| {
         found = found
             || chain.is_closed()
                 && !rows.iter().any(|o| o.entity == name && o.chain == chain.id() && o.side.is_some())
-                && sides.unsure(world, name).is_some()
-                && !(laser && super::laser_sketch::holds_the_picked_runs(world, src, name, chain));
+                && (sides.turned(world, name, chain.id()).is_some()
+                    || !(laser && matches!(src, SrcRef::Entity(_)))
+                        && sides.open(world, name).is_some()
+                        && !(laser && super::laser_sketch::holds_the_picked_runs(world, src, name, chain)));
         Ok(())
     });
     found
@@ -216,7 +202,7 @@ fn has_unsure_side(world: &World, src: &SrcRef, params: &OpParams) -> bool {
 
 /// Writes places and lengths in the unit of the drawing, so that the user finds
 /// them in the program that made it.
-struct Place {
+pub(super) struct Place {
     unit: String,
     mm: f64,
     decimals: usize,
@@ -224,7 +210,7 @@ struct Place {
 }
 
 impl Place {
-    fn of(data: &SketchData) -> Self {
+    pub(super) fn of(data: &SketchData) -> Self {
         let unit = data.units().applied;
         let mm = unit.millimeters_per_unit();
         // About a micron in each unit: 3 decimals of a millimetre, 4 of an inch.
@@ -246,7 +232,7 @@ impl Place {
     }
 
     /// Two points of the drawing, with its unit.
-    fn span(&self, from: Point2, to: Point2) -> String {
+    pub(super) fn span(&self, from: Point2, to: Point2) -> String {
         format!("from {} to {} (drawing coordinates, {})", self.at(from), self.at(to), self.unit)
     }
 
@@ -364,5 +350,33 @@ mod tests {
         let run = GeoSel { entity: "ring".into(), feature: FeatureSel::SketchChain(sketch.data.chains().open[0].id) };
         let SrcRef::Selection(holes) = &src else { unreachable!() };
         assert!(has_unsure_side(&world, &SrcRef::Selection(vec![holes[0].clone(), run]), &laser));
+    }
+
+    /// #10159: an operation that read a side which a contour round its picks can turn round gets the
+    /// entry too, so its old program reads Stale. With each contour picked it keeps its stamp.
+    #[test]
+    fn a_side_that_a_contour_round_the_picks_can_turn_has_the_entry() {
+        let world = crate::world::new_world();
+        SetStock::new(&world, StockShape::Box { dx: 200.0, dy: 200.0, dz: 10.0 }, Location::default()).expect("stock").apply(&world);
+        let ring = |layer: &str, r: f64| format!("0\nCIRCLE\n8\n{layer}\n10\n50\n20\n50\n40\n{r}\n");
+        let dxf = format!("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{}{}{}0\nENDSEC\n0\nEOF\n",
+            ring("frame", 45.0), ring("cut", 30.0), ring("holes", 10.0));
+        ImportDxf::from_bytes(&world, None, "ring.dxf", dxf.as_bytes(), &DxfOptions::default()).expect("dxf").apply(&world);
+        let layers = |names: &[&str]| {
+            SrcRef::Selection(names.iter().map(|n| GeoSel { entity: "ring".into(), feature: FeatureSel::SketchLayer((*n).into()) }).collect())
+        };
+        for op in [OpType::Contour, OpType::Chamfer2D, OpType::PlasmaProfile, OpType::LaserProfile] {
+            let params = seed_params(op.ordinal());
+            let salted = |src: &SrcRef| {
+                let mut h = DefaultHasher::new();
+                stamp_salt(&world, src, &params, &mut h);
+                h.finish() != DefaultHasher::new().finish()
+            };
+            assert!(salted(&layers(&["cut", "holes"])), "the frame is not cut");
+            assert!(salted(&layers(&["holes"])), "the outline is not cut");
+            assert!(salted(&SrcRef::Entity("ring".into())), "the whole drawing, three deep");
+            assert!(!salted(&layers(&["frame"])), "nothing stands round the frame");
+            assert!(!salted(&layers(&["frame", "cut", "holes"])), "each contour is stated");
+        }
     }
 }

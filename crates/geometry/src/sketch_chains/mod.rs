@@ -24,6 +24,7 @@ mod identity;
 mod intersect;
 mod nesting;
 mod sample;
+mod turned;
 mod types;
 
 use crate::drawing::LayeredEntity as LayeredPrimitive;
@@ -37,6 +38,7 @@ pub use sample::{
     SketchChainRef, chain_bounds, chain_length, dist_to_primitive, nearest_point_on_primitive,
     parse_chain_id_hex, primitive_length, sample_segments,
 };
+pub use turned::{ON_EACH_OTHER, Taken, Turned, turned};
 pub use types::*;
 
 /// Pair tests one call may spend on joining, crossing search and nesting before it is refused.

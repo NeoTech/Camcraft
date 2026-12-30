@@ -17,8 +17,8 @@ fn layer(name: &str) -> GeoSel {
 
 #[test]
 fn a_setup_collector_owning_the_drawn_picks_gets_no_chamfer_arrows() {
-    let mut st = chamfer_state("bore");
-    assert!(!strokes(&st).is_empty(), "the Chamfer's own bore carries arrows");
+    let mut st = chamfer_state("cwbox");
+    assert!(!strokes(&st).is_empty(), "the Chamfer's own ring carries arrows");
     // The Setups face picker collects while the Chamfer stays open.
     crate::plane_pick::arm(&mut st, "Setup1");
     st.plane_pick.as_mut().expect("armed").picks.push(layer("outer"));

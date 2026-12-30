@@ -90,9 +90,11 @@ contour too. You can take such a line out of the drawing when it is no part of a
 outline.
 
 **A closed frame round the part turns the sides round:** a sheet frame, or an
-outline that is drawn twice. Auto then cuts the outline inside and the holes
-outside, with no word.
-Take the frame out of the drawing, or choose the side of each chain.
+outline that is drawn twice. Auto asks where a contour round a chain is not cut by
+the operation, where two contours lie on each other, and where the whole drawing has
+contours that stand in each other three deep. Take the frame out of the drawing, or
+choose the side of each chain. See
+[DXF profiles](@/guide/operations/operations-2d.md#dxf-profiles).
 
 | Tab | Setting | Default |
 |---|---|---|

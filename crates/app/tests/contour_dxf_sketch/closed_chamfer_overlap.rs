@@ -217,6 +217,7 @@ fn contained_strip_sharing_two_boundaries_refuses() {
 fn auto_island_in_a_hole_generates_at_zero_offset() {
     let text = dxf(&format!("{}{}{}", circle(0.0, 15.0, "outer"), circle(0.0, 8.0, "hole"), circle(0.0, 4.0, "island")));
     let (dir, world, mut history) = fixture("overlap-zero-island", &text, chamfer_params());
+    pick_each(&world, &mut history);
     let path = generate(&world, &mut history);
     assert_eq!(path.breaks.len(), 3);
     assert!(path.notes.iter().any(|note| note.contains("2 outside, 1 inside")));

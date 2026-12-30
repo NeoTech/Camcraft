@@ -60,6 +60,14 @@ pub(super) fn fixture(tag: &str, dxf: &str, params: OpParams) -> (PathBuf, World
     (dir, world, history)
 }
 
+/// Picks each chain of the profile: three deep, Auto needs each contour stated (#10159).
+pub(super) fn pick_each(world: &World, history: &mut History) {
+    let (_, sketch) = sketch::find(world, "rim").expect("profile");
+    let picks = sketch.data.chains().closed.iter()
+        .map(|chain| GeoSel { entity: "rim".into(), feature: FeatureSel::SketchChain(chain.id) }).collect();
+    run(world, history, camcraft_app::commands::SetOperationGeometry::new(world, "Break", picks), "pick each chain");
+}
+
 pub(super) fn generate(world: &World, history: &mut History) -> camcraft_app::cl::Toolpath {
     run(world, history, GenerateOperation::new(world, "Break"), "closed sketch chamfer");
     let entity = model::find_by_name(world, "Break").expect("operation");
@@ -89,6 +97,10 @@ fn mcp_whole_profile_and_one_of_its_closed_chains_generate_and_reopen() {
         assert_eq!(picks.len(), if picked_only { 1 } else { 2 });
         // MCP has chain/layer picks; all chains represent the whole profile.
         mcp_ok(&mut server, "set_operation_geometry", json!({ "operation": "Break", "picks": picks }));
+        if picked_only {
+            // The rectangle round the circle is not cut, so Auto has no side (#10159).
+            mcp_ok(&mut server, "edit_operation", json!({ "name": "Break", "params": { "side": "inside" } }));
+        }
         mcp_ok(&mut server, "generate", json!({ "name": "Break" }));
         let path = dir.join("nested.camproj");
         mcp_ok(&mut server, "save_project", json!({ "path": path.to_string_lossy() }));

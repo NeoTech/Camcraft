@@ -86,12 +86,34 @@ The ways out:
   an outline. Do not take out a side of a broken outline: its hole then reads as
   an outside.
 
-**A closed frame round the part turns the sides round.** A sheet frame, the
+**A contour round the part can turn the sides round.** A sheet frame, the
 rectangle of a sheet, or an outline that is drawn twice adds one contour round the
-part. Then Auto cuts the outline inside and the holes outside, and no text says so.
-Take the frame out of the drawing, or state each side as above. Also look for a frame after you
-take open lines out: a title block that is gone can leave its frame. An outline
-that import skips, such as a `HATCH`, turns the sides of its holes round too.
+part, and each side in it turns. The lines do not say which contour is a frame.
+Thus Auto gives a side only where you state the contours, and asks in three cases.
+The text names the contour, its layer and its size.
+
+- **The operation does not cut a contour that stands round the chain.** Take a
+  frame out of the drawing, each line of it. If it is an outline of the part that the operation cuts
+  too, pick it also. This includes holes that are picked without their outline.
+  Do not pick a frame: then it is an outline for the program.
+- **Two contours lie on each other**, with a mean distance of 0.5 mm or less. Take
+  one of the two out of the drawing.
+- **The operation takes the whole drawing, and contours stand in each other three
+  deep** (a part with an island in a window, or a frame round a plate with holes).
+  Pick the layers or the chains to cut, and not the whole drawing.
+
+You can also state each side as above, with one exception in a 2D Contour: do not
+state a side for a hole with an island in it. The entry can then go through the
+island. Pick each contour of the part and keep Auto. Cut the holes before the
+outlines. A program from before this rule that read such a side reads Stale. Three cases stay that Auto cannot see:
+
+- A frame round **one** closed contour is the same drawing as a plate with one
+  hole. With the whole drawing taken, or with the frame picked, it is cut so.
+- Of two circles with one centre in a plate (a counterbore, a countersink), Auto
+  cuts the inner one on its outside, as a ring in a hole. State its side as
+  **Inside**, or cut it in an operation of its own with the Side **Inside**.
+- An outline that import skips, such as a `HATCH`, is not in the drawing, and its
+  hole is cut outside. State its side as **Inside**, or draw the outline in lines.
 
 A DXF profile belongs to a setup's stock; it is not a solid model. See
 [Place a DXF profile](@/guide/set-up/setups.md#place-a-dxf-profile).
@@ -1580,8 +1602,9 @@ edges. **Inside** and **Outside** use the specified material side. While the
 drawing has an open contour, Auto is refused: close the gap, or pick the outlines
 and the holes in two operations (Outside for the outlines and the islands that
 stay, Inside for the holes). One Side for both is wrong for a part of them. A
-closed frame round the part turns the sides round: take it out of the drawing. See
-[DXF profiles](#dxf-profiles).
+closed frame round the part turns the sides round: take it out of the drawing. Auto
+also asks where a contour round the chain is not cut by the operation, or is drawn
+twice. See [DXF profiles](#dxf-profiles).
 Every selected chain must be closed and retain a nonempty region on the
 0.000001 mm grid. An open or grid-collapsed chain refuses the entire
 selection by name rather than silently disappearing beside another chain.

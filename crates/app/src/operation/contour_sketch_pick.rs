@@ -26,7 +26,8 @@ pub struct SketchChainInfo {
     pub layer: String,
     pub closed: bool,
     /// Natural `Side::Auto` side (`Some(Outside | Inside)`) for unambiguous closed chains,
-    /// `None` for open chains, ambiguous closed chains and each chain of a drawing with an open contour.
+    /// `None` for open chains, ambiguous closed chains, each chain of a drawing with an open contour,
+    /// and a chain that a contour round it can turn round (`dxf_sides`).
     pub auto_side: Option<Side>,
 }
 
@@ -176,9 +177,9 @@ pub fn sketch_chain_infos_fresh(world: &World, src: &SrcRef) -> Vec<SketchChainI
         return Vec::new();
     }
     let mut infos = Vec::new();
-    let mut auto = super::dxf_outline::AutoSides::default();
+    let mut auto = super::dxf_sides::AutoSides::of(src);
     let _ = visit_src_chains(world, src, |entity_name, _, chain, label| {
-        let sure = chain.nesting().filter(|_| auto.unsure(world, entity_name).is_none());
+        let sure = chain.nesting().filter(|_| auto.question(world, entity_name, chain.id()).is_none());
         let auto_side = sure.and_then(|res| {
             res.as_ref().ok().map(|n| match n.role {
                 LoopRole::Outer => Side::Outside,
@@ -207,7 +208,7 @@ pub(super) fn collect_chains(
     overrides: &[ChainOverride],
 ) -> Result<Vec<ResolvedSketchChain>, GenError> {
     let mut out: Vec<ResolvedSketchChain> = Vec::new();
-    let mut auto = super::dxf_outline::AutoSides::default();
+    let mut auto = super::dxf_sides::AutoSides::of(src);
     visit_src_chains(world, src, |entity_name, pose_opt, chain, label| {
         let Some(pose) = pose_opt else {
             return Err(GenError::Invalid(format!(
@@ -276,11 +277,10 @@ pub(super) fn collect_chains(
         } else {
             natural_auto = true;
             if let Some(nest) = chain.nesting() {
-                let unsure = nest.is_ok().then(|| auto.unsure(world, entity_name)).flatten();
+                // #9675, #10159: an open contour, or one round this one, makes the side unsure.
+                let unsure = nest.is_ok().then(|| auto.question(world, entity_name, chain_id)).flatten();
                 match (nest, unsure) {
-                    // #9580, #9675: the nesting does not know a contour that is not closed.
-                    (Ok(_), Some(why)) => {
-                        let way_out = super::dxf_way_out::CONTOUR;
+                    (Ok(_), Some((why, way_out))) => {
                         auto_role_err = Some(format!("{label}: cannot determine inside vs outside automatically, because {why} {way_out}"));
                     }
                     (Ok(n), None) => {

@@ -272,7 +272,7 @@ fn a_picked_ring_is_cut_on_the_side_of_the_drawing_or_refused() {
     let hole = square(15.0, 25.0).replace("cut", "holes");
     let (world, mut h) = dxf_doc(&hole);
     let why = cut_picks(&world, &mut h, vec![layer("holes")]).expect_err("a hole without its outline");
-    assert!(why.contains("a hole in the drawing, but the picks make it an outline"), "{why}");
+    assert!(why.contains("a contour that this operation does not cut stands round it") && why.contains("on layer 'cut'"), "{why}");
     let runs = cuts(&cut_picks(&world, &mut h, vec![layer("holes"), layer("cut")]).expect("the hole and its outline"));
     let centre = (20.0 + AT.0, 20.0 + AT.1);
     assert!((reach(&runs[0], centre).0 - 4.9).abs() < 1e-6, "inside the hole");
@@ -285,7 +285,7 @@ fn a_picked_ring_is_cut_on_the_side_of_the_drawing_or_refused() {
     let island = hole + &square(18.0, 22.0).replace("cut", "island");
     let (world, mut h) = dxf_doc(&island);
     let why = cut_picks(&world, &mut h, vec![layer("island"), layer("cut")]).expect_err("an island without its hole");
-    assert!(why.contains("an outline in the drawing, but the picks make it a hole"), "{why}");
+    assert!(why.contains("a contour that this operation does not cut stands round it") && why.contains("on layer 'holes'"), "{why}");
 }
 
 /// #9580: a ring in a broken window has no sure side, also when the window is picked as a run.
