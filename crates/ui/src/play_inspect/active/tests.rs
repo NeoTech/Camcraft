@@ -69,7 +69,7 @@ fn a_lift_follows_each_leg_and_the_helix_keeps_its_midpoint() {
     assert_eq!(lines.len(), legs.len() * 2);
     assert!(lines.iter().all(crate::viewport::is_dashed));
     let xyz = |p: Point3| [p.x as f32, p.y as f32, p.z as f32];
-    for (leg, pair) in legs.iter().zip(lines.chunks_exact(2)) {
+    for (leg, pair) in legs.iter().zip(lines.as_chunks::<2>().0) {
         assert_eq!(pair[0][..3], xyz(leg.from));
         assert_eq!(pair[1][..3], xyz(leg.to));
     }

@@ -54,7 +54,7 @@ fn separate_holder(tris: &[Triangle], classes: &[f32]) -> Option<(GpuPart, GpuPa
     }
     let mut cut = Vec::new();
     let mut steel = Vec::new();
-    for (t, c) in tris.iter().zip(classes.chunks_exact(3)) {
+    for (t, &c) in tris.iter().zip(classes.as_chunks::<3>().0) {
         if c == [TOOL_INSERT_CLASS; 3] {
             cut.push(*t);
         } else if c == [TOOL_HOLDER_CLASS; 3] {
@@ -81,7 +81,7 @@ fn cutting_part(tris: &[Triangle], classes: &[f32]) -> Option<GpuPart> {
         return None;
     }
     let cutting: Vec<_> =
-        tris.iter().zip(classes.chunks_exact(3)).filter_map(|(t, c)| (c == [TOOL_INSERT_CLASS; 3]).then_some(*t)).collect();
+        tris.iter().zip(classes.as_chunks::<3>().0).filter_map(|(t, &c)| (c == [TOOL_INSERT_CLASS; 3]).then_some(*t)).collect();
     (!cutting.is_empty()).then(|| to_part(&cutting, vec![TOOL_INSERT_CLASS; cutting.len() * 3]))
 }
 
