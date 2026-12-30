@@ -330,7 +330,7 @@ pub(in crate::egui_app) fn tip_of(c: Cmd, state: &State) -> String {
         Cmd::RegenerateStale | Cmd::RegenerateAll => regeneration_tip(c, state).into(),
         Cmd::Delete => with_key("Delete the selection", c),
         Cmd::Frame => with_key("Frame all", c),
-        Cmd::Paths => if state.nc.play.as_ref().map_or(state.show_all_paths, |p| p.scene.visible) {
+        Cmd::Paths => if state.all_toolpaths_shown() {
             "Hide every toolpath".into()
         } else {
             "Show every cached toolpath".into()

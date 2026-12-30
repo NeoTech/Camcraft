@@ -195,7 +195,7 @@ fn view_menu(ui: &mut Ui, state: &mut State) {
     if super::settings_moved::link(ui, state, super::settings_moved::LINK_ORIGIN_NAMES, super::settings_window::Section::Graphics) {
         close_view_door(ui);
     }
-    let mut show_all_paths = state.show_all_paths;
+    let mut show_all_paths = state.all_toolpaths_shown();
     if checkbox(ui, &mut show_all_paths, "Show all toolpaths").changed() {
         if show_all_paths {
             state.show_all_toolpaths();

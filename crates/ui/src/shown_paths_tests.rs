@@ -52,6 +52,28 @@ fn show_all_includes_unselected_operations() {
 }
 
 #[test]
+fn restoring_paths_during_a_generated_run_clears_the_temporary_filter() {
+    use crate::play_inspect::Paths;
+    let (mut state, e) = document();
+    state.sim = Some(crate::state::Sim::new());
+    for prior in [false, true] {
+        for filter in [Paths::Hidden, Paths::Current] {
+            state.selection.clear();
+            state.show_all_paths = prior;
+            state.inspect.paths = filter;
+            shown(&state, &[]);
+            assert!(!state.all_toolpaths_shown());
+            state.toggle_all_toolpaths();
+            shown(&state, &[e]);
+            assert!(state.all_toolpaths_shown());
+            assert_eq!(state.inspect.paths, Paths::Normal);
+            state.toggle_all_toolpaths();
+            shown(&state, &[]);
+        }
+    }
+}
+
+#[test]
 fn current_follows_the_playing_setup_and_both_eyes_then_restores_browser_selection() {
     use crate::path_overlay::{shown_move_kinds, toolpath_overlay};
     use crate::play_inspect::Paths;

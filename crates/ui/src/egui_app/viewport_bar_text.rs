@@ -121,8 +121,13 @@ pub(crate) fn tooltip(kind: Nav, state: &State) -> String {
             }
         }
         Nav::Paths => {
-            if state.show_all_paths {
+            if state.all_toolpaths_shown() {
                 "Toolpaths: on\nShow or hide all cached toolpaths.".to_owned()
+            } else if state.sim.is_some()
+                && state.inspect.paths == crate::play_inspect::Paths::Current
+                && state.nc.play.as_ref().is_none_or(|play| play.scene.visible)
+            {
+                "Toolpaths: current operation\nShow every cached toolpath.".to_owned()
             } else {
                 "Toolpaths: off\nShow or hide all cached toolpaths.".to_owned()
             }

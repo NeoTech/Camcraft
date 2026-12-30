@@ -54,10 +54,7 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::RegenerateAll => crate::regenerate_actions::regenerate_all(state),
         Cmd::Delete => actions::delete_selected(state),
         Cmd::Frame => actions::frame_all(state),
-        Cmd::Paths => match &mut state.nc.play {
-            Some(play) => play.scene.visible = !play.scene.visible,
-            None => state.toggle_all_toolpaths(),
-        },
+        Cmd::Paths => state.toggle_all_toolpaths(),
         Cmd::Simulate => {
             // View state, like Paths: the cell arms or disarms the
             // transport. The playhead inside is immediate-mode by

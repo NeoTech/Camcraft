@@ -242,7 +242,7 @@ pub(super) fn tool_law_note(i: usize, state: &State) -> Option<String> {
 
 pub(in crate::egui_app) fn toggled(c: Cmd, state: &State) -> bool {
     match c {
-        Cmd::Paths => state.nc.play.as_ref().map_or(state.show_all_paths, |p| p.scene.visible),
+        Cmd::Paths => state.all_toolpaths_shown(),
         Cmd::Simulate => state.sim.is_some(),
         Cmd::Deviate => state.nc.play.as_ref().map_or_else(|| state.program_sim.is_some(), |p| p.judged),
         // The button of the open list stands pressed.

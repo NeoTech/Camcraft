@@ -4,6 +4,46 @@ use super::*;
 use camcraft_app::commands::LoadMachine;
 use camcraft_app::nc_sim::{NcFindingKind, playback};
 
+// Gate map: covers ui::egui_app::panes::run, ui::egui_app::panes::gates,
+// ui::egui_app::viewport_bar, ui::egui_app::display_menu and ui::state_visibility.
+#[test]
+fn restoring_paths_uses_the_same_switch_on_an_imported_mill() {
+    let mut h = fixture(true, true);
+    document_pass(&mut h);
+    h.state_mut().state.hidden_paths.push("Keep the document eyes".into());
+    check_switches(&mut h.state_mut().state);
+}
+
+fn check_switches(st: &mut State) {
+    use crate::egui_app::{display_menu::playback as menu, viewport_bar as bar};
+    let prior = (st.show_all_paths, st.hidden_paths.clone(), st.sim.as_ref().unwrap().t, st.inspect.map.open);
+    let check = |st: &State, expected| {
+        assert_eq!(panes::toggled(Cmd::Paths, st), expected);
+        assert_eq!(bar::is_active(st, bar::Nav::Paths), expected);
+        assert_eq!(!st.nc.play.as_ref().unwrap().scene.kinds(st).is_empty(), expected);
+        assert_eq!(
+            (st.show_all_paths, &st.hidden_paths, st.sim.as_ref().unwrap().t, st.inspect.map.open),
+            (prior.0, &prior.1, prior.2, prior.3)
+        );
+    };
+    menu::pick(st, menu::HIDE_PATH);
+    check(st, false);
+    panes::run_cmd(Cmd::Paths, st);
+    check(st, true);
+    bar::act(st, bar::Nav::Paths);
+    check(st, false);
+    menu::pick(st, menu::HIDE_PATH);
+    bar::act(st, bar::Nav::Paths);
+    check(st, true);
+    menu::pick(st, menu::CURRENT_PATH);
+    assert!(!bar::is_active(st, bar::Nav::Paths));
+    panes::run_cmd(Cmd::Paths, st);
+    assert_eq!(st.inspect.paths, crate::play_inspect::Paths::Normal);
+    check(st, true);
+    panes::run_cmd(Cmd::Paths, st);
+    check(st, false);
+}
+
 #[test]
 fn a_q3_edge_is_available_only_with_a_turning_reader_and_cuts_up_to_the_live_insert() {
     exercise_bore(false);
@@ -62,6 +102,7 @@ fn exercise_bore(fitted: bool) {
     h.get_by_role_and_label(Role::CheckBox, "Full travel").click();
     h.run_steps(3);
     assert!(h.state().state.inspect.map.full);
+    check_switches(&mut h.state_mut().state);
     h.get_by_role_and_label(Role::Button, "Close map").click();
     h.run_steps(3);
     assert!(!h.state().state.inspect.map.open);
