@@ -363,6 +363,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             crate::verify::Mode::Radial
         }
         OpParams::Drill { .. } if lathe_axial => crate::verify::Mode::Revolve,
+        // #9814: on a sketch the mark law judges the stack against the stock. #9822: on a part it reads the part alone, so the
+        // raw stock over the part answers to the reach laws, as the outline of the stock does. With no stock there is none to read.
+        OpParams::Trace { .. } | OpParams::Engrave { .. }
+            if sketch_mark.is_some()
+                || part_solid && super::material_source::judged_stock(stock_facets.as_deref(), &src, &params, &material).is_none_or(<[_]>::is_empty) =>
+        {
+            crate::verify::Mode::Mark
+        }
         _ => params.kind().info().mode,
     };
 
@@ -3637,7 +3645,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         // #4888: the V2 path planner has its own arm. The old one: concentric rings, any tool kind (`machining2d::circular`).
         OpParams::Circular { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => {
             let gen_v2 = v2::circular::Gen { d, hl, links: lk, tool: &tool, framed: frame.is_some(), yawed: yaw_ctx.is_some(), planner: &planner, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), picked: matches!(&src, SrcRef::Selection(s) if !s.is_empty()), unit,
-                aabb: stock_aabb, stack: verify::steel_stack(&steel_geom, &holder, spindle), fixtures: &fixtures, names: &fixture_names, unread: &unread_steel };
+                aabb: stock_aabb, stack: verify::steel_stack(&steel_geom, &holder, spindle), fixtures: &fixtures, names: &fixture_names, unread: &unread_steel, meshes: mesh_steel };
             v2::circular::plan(&params, gen_v2, (&ls, &mut verify_prior, &mut lk.approach.stock_top), || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?
         }
         OpParams::Circular {
@@ -3965,7 +3973,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         }
         // M2.4 C: standalone boring. #4889: the V2 path planner has its own arm. The old one: `bottom_z` overrides the model's floor of every hole; a hole no wider than the cutter and a counterbore fold are the refusals of the kernel.
         OpParams::Bore { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => {
-            let gen_v2 = v2::circular::Gen { d, hl, links: lk, tool: &tool, framed: frame.is_some(), yawed: yaw_ctx.is_some(), planner: &planner, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), picked: false, unit, aabb: stock_aabb, stack: verify::steel_stack(&steel_geom, &holder, spindle), fixtures: &fixtures, names: &fixture_names, unread: &unread_steel };
+            let gen_v2 = v2::circular::Gen { d, hl, links: lk, tool: &tool, framed: frame.is_some(), yawed: yaw_ctx.is_some(), planner: &planner, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), picked: false, unit, aabb: stock_aabb, stack: verify::steel_stack(&steel_geom, &holder, spindle), fixtures: &fixtures, names: &fixture_names, unread: &unread_steel, meshes: mesh_steel };
             let (region, path, tips) = v2::bore::plan(&params, gen_v2, (&ls, &mut verify_prior), || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?;
             broke = tips; (region, path)
         }
@@ -5318,7 +5326,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
             }
             // #266: a tap's cutting moves re-read at its thread's core.
-            super::tap_core::acquit(&mut warns, &tool, &params, super::tap_pair::on_path(tap_pair.as_ref(), &path), |core| {
+            let own = super::tap_pair::on_path(tap_pair.as_ref(), &path, (&tool, &params), &[&material.facets, &keep_parts, &neighbour_parts]);
+            super::tap_core::acquit(&mut warns, &tool, &params, own, |core| {
                 let g = core.geom();
                 let c = verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, body.as_ref()).with_neck(holder.neck.clone()));
                 let mut w = verify::verify_bodies(&path, &VerifyContext { tool: &g, cutter: Some(c), ..ctx.clone() }, &material.bodies);
@@ -5361,7 +5370,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     &mut warns,
                     &path,
                     &material.facets,
-                    stock_facets.as_deref(),
+                    (stock_facets.as_deref(), ctx.round_bar), // #9852
                     &cutter,
                     (tol, material.excess),
                     rotary_axis.as_ref(),
@@ -5456,12 +5465,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #9000: as upright, in the plane's frame.
             let stack_stock = super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t));
             let outline = super::stock_top_law::outline(stock_region_local.as_ref(), stack_stock.as_deref());
+            let lying_bar = super::stock_top_law::round_bar(analytic_stock, stack_stock.as_deref()); // #9335
+            let bar_solid = lying_bar.filter(|b| !b.is_upright()).map(|b| b.solid()); // #9921
             let ctx_plane = VerifyContext {
                 region: &region,
                 stock: stock_region_local.as_ref(),
                 stock_outline: outline.as_ref(),
                 analytic_stock, // #9289
-                round_bar: super::stock_top_law::round_bar(analytic_stock, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref()), // #9335
+                round_bar: lying_bar,
                 stock_facets: stack_stock.as_deref(), // #9360
                 // The local facets: the path is local here, and
                 // the depth law reads the part in the same frame.
@@ -5534,7 +5545,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // #5811: the open-centre-line stand-down is a 2D Contour
                 // reading; a tilted plane's re-verify never carries it.
                 open_centerline: false,
-                cap_solids: &super::stock_top_law::cap_solids(cap_stock.as_deref(), &m_gen.facets), // #4816, #5645: the solids under the corner cap
+                cap_solids: &super::stock_top_law::cap_solids(cap_stock.as_deref(), &m_gen.facets, bar_solid.as_deref()), // #4816, #5645: the solids under the corner cap
             };
             let round_solid = super::stock_top_law::round_solid(&ctx_plane, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref()); // #9289, #9335
             let stock_solids = super::stock_top_law::stock_solids(stock_local.as_deref(), round_solid.as_deref());

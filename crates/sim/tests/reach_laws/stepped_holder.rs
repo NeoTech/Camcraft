@@ -151,12 +151,12 @@ fn a_holder_disc_that_reaches_the_post_by_a_millimetre_keeps_the_hit() {
 
 #[test]
 fn a_word_law_c_does_not_give_keeps_it() {
-    // An engraving, a turned path and an undercut: law (c) does not judge them, so a stock word
+    // A mark (#9814: `Mode::Mark`; an engraving of the stock is judged now), a turned path and an undercut: law (c) does not judge them, so a stock word
     // on them is another law's. And a rapid, in a mode law (c) does judge: the rapid law's.
     let solid = stepped(POST, false);
     let (block, region) = (sq(0.0, 0.0, 100.0, 60.0), sq(55.0, 20.0, 85.0, 40.0));
     let tool = em12();
-    for (mode, at) in [(Mode::Engrave, 7), (Mode::Revolve, 7), (Mode::Undercut, 7), (Mode::Area, 0)] {
+    for (mode, at) in [(Mode::Mark, 7), (Mode::Revolve, 7), (Mode::Undercut, 7), (Mode::Area, 0)] {
         let cx = VerifyContext { region: &region, stock: Some(&block), tool: &tool, mode, stock_top_z: POST, clearance_z: 100.0, gouge_tol: 0.01, z_tol: 0.05, ..Default::default() };
         let given = vec![Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 }];
         let mut w = given.clone();

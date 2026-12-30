@@ -263,10 +263,11 @@ fn post_per_op_with(
         })
     };
     let mut report = crate::posting::verification_report_by(world, &voice);
-    // PR #5824 review: the opening traverse in each op's own script's order.
-    report.add(crate::posting::GateProblemKind::DoNotTouch, crate::operation::avoid::script_avoid_problems(world, &|declared| {
-        script(&crate::setup::effective(world, declared).unwrap_or_default()).map(|(_, c)| c)
-    }));
+    // PR #5824 review: the opening traverse in each op's own script's order;
+    // #9876: and a rapid on the joints that this script writes.
+    let own = |declared: Option<&str>| script(&crate::setup::effective(world, declared).unwrap_or_default()).map(|(_, c)| c);
+    report.add(crate::posting::GateProblemKind::DoNotTouch, crate::operation::avoid::script_avoid_problems(world, &own));
+    report.add(crate::posting::GateProblemKind::RotaryTurn, crate::operation::rotary_turn_law::script_problems(world, &own));
     report.add_first(crate::posting::GateProblemKind::PostServes, unserved);
     if !report.problems.is_empty() {
         return Err(Refusal::by_gate("post blocked", &report));

@@ -18,8 +18,12 @@
 
 #[path = "rotary_verify/ladder.rs"]
 mod ladder;
+#[path = "rotary_verify/long_turn.rs"]
+mod long_turn;
 #[path = "rotary_verify/retract_seed.rs"]
 mod retract_seed;
+#[path = "rotary_verify/shank_rub_9852.rs"]
+mod shank_rub_9852;
 
 use flecs_ecs::prelude::World;
 

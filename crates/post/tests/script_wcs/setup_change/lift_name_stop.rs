@@ -1,7 +1,7 @@
 //! #9835: the marker of a setup change alone makes LinuxCNC, Tormach, Fanuc
-//! and Mach4 lift Z, name the next setup and stop. With no safe Z LinuxCNC and
-//! Tormach refuse by name and write neither the name nor the stop.
-//! Provenance: our synthetic streams; the order on issue #9835. The heights
+//! and Mach4 lift Z, name the next setup and stop. With no safe Z each of the
+//! four refuses by name and writes neither the name nor the stop (#9867).
+//! Provenance: our synthetic streams; the orders on #9835 and #9867. The heights
 //! are those of the streams and of the machine in `setup_change.rs`.
 //! Gate map: covers assets/posts/linuxcnc.cps, assets/posts/tormach.cps,
 //! assets/posts/fanuc.cps, assets/posts/mach4.cps.
@@ -62,13 +62,29 @@ fn unnamed(stem: &str) {
     }
 }
 
-fn no_safe_z(stem: &str) {
-    let mut unstated = machine();
-    unstated.as_object_mut().expect("machine object").remove("safeRetractZ");
-    let (m, options) = match stem {
-        "linuxcnc" => (machine(), json!({ "retractMode": "none" })),
-        _ => (unstated, Value::Null),
-    };
+/// #9867: a setup named `0` or `false` reaches the script as a number or a
+/// truth value. It is a name.
+fn value_name(stem: &str) {
+    for (value, name) in [(json!(0), "0"), (json!(false), "FALSE")] {
+        let mut r = change(Some("stop"), "Flip B");
+        for v in &mut r {
+            if let cnc::Record::Param { name: key, value: v } = v
+                && key == "SetupChange"
+            {
+                *v = value.clone();
+            }
+        }
+        assert_lift_name_stop(stem, &run(stem, &machine(), &r, &Value::Null), name, "M0");
+    }
+}
+
+fn unstated() -> Value {
+    let mut m = machine();
+    m.as_object_mut().expect("machine object").remove("safeRetractZ");
+    m
+}
+
+fn no_safe_z(stem: &str, m: &Value, options: &Value) {
     for ask in [None, Some("stop"), Some("optional-stop"), Some("home")] {
         let mut r = change(ask, "Flip B");
         for v in &mut r {
@@ -79,9 +95,9 @@ fn no_safe_z(stem: &str) {
                 *value = json!(100.0);
             }
         }
-        let out = run(stem, &m, &r, &options);
+        let out = run(stem, m, &r, options);
         assert!(!out.warnings.is_empty(), "{stem} {ask:?}: a refusal\n{}", out.program);
-        if stem == "linuxcnc" && ask != Some("home") {
+        if options["retractMode"] == "none" && ask != Some("home") {
             let named = |w: &String| w.contains("Flip B") && w.contains("Retract option None");
             assert!(out.warnings.iter().any(named), "{ask:?}: {:?}", out.warnings);
         }
@@ -106,6 +122,7 @@ macro_rules! pins {
         mod $post {
             #[test] fn the_marker_alone_lifts_names_and_stops() { super::marker_alone($stem); }
             #[test] fn a_name_that_cleans_to_nothing_lifts_and_stops() { super::unnamed($stem); }
+            #[test] fn a_name_that_reads_as_a_value_is_named() { super::value_name($stem); }
             #[test] fn other_operations_are_not_changed() { super::others_unchanged($stem); }
         }
     )* };
@@ -116,10 +133,25 @@ pins! { linuxcnc = "linuxcnc", tormach = "tormach", fanuc = "fanuc", mach4 = "ma
 
 #[test]
 fn linuxcnc_with_retract_none_is_refused_with_no_stop() {
-    no_safe_z("linuxcnc");
+    no_safe_z("linuxcnc", &machine(), &json!({ "retractMode": "none" }));
+}
+
+#[test]
+fn linuxcnc_with_g53_and_no_safe_z_is_refused_with_no_stop() {
+    no_safe_z("linuxcnc", &unstated(), &json!({ "retractMode": "g53" }));
 }
 
 #[test]
 fn tormach_with_no_safe_z_is_refused_with_no_stop() {
-    no_safe_z("tormach");
+    no_safe_z("tormach", &unstated(), &Value::Null);
+}
+
+#[test]
+fn fanuc_with_g53_and_no_safe_z_is_refused_with_no_stop() {
+    no_safe_z("fanuc", &unstated(), &json!({ "safeRetract": "G53" }));
+}
+
+#[test]
+fn mach4_with_g53_and_no_safe_z_is_refused_with_no_stop() {
+    no_safe_z("mach4", &unstated(), &json!({ "safeRetract": "G53" }));
 }

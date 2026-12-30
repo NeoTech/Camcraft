@@ -50,6 +50,7 @@ fn planned_op(name: &str, setup: Option<&str>, moves: Vec<Move>, insert_bores: V
         undercut: None,
         corner_reliefs: Vec::new(),
         insert_bores,
+        tap_bores: Vec::new(),
     }
 }
 

@@ -16,6 +16,9 @@
 //! from the line), and a chord stands off its curve by at most an eighth
 //! of that.
 //!
+//! A control that wraps the table at a whole turn can take the other way
+//! round to the same pose. [`other_ways`] gives the poses of those ways.
+//!
 //! Provenance: rotation about a fixed line and the interpolation error of
 //! a chord are textbook (J. J. Craig, "Introduction to Robotics", ch. 2;
 //! any numerical analysis text); rotary letters are RS-274 / ISO 841. Our
@@ -34,6 +37,9 @@ const MAX_PIECES: f64 = 4096.0;
 /// The tool axis of the path and the one of the joints agree this closely
 /// (the letters stand on a 0.001 deg lattice, 1.7e-5 rad).
 const AXIS_TOL: f64 = 1e-4;
+/// A table turn (deg) from here on has a way round that is as short or
+/// shorter. The slack is under the 0.001 deg lattice of the letters.
+const HALF_TURN: f64 = 180.0 - 1e-6;
 
 /// The two posted angles (deg) that a move ends on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,6 +84,40 @@ pub struct MachinePath {
     pub source: Vec<usize>,
     /// The most (mm) that the true tip stands off `path`.
     pub pad: f64,
+}
+
+/// The other ways that a control which wraps the table can run `poses`
+/// (#9841): for each turn of a half turn or more, the short way round and
+/// the way against it. Each result has the poses of `poses`, their table
+/// angles off by whole turns, so each move ends on its own pose. A way that
+/// is `poses` itself is left out; empty when no turn is that long.
+#[must_use]
+pub fn other_ways(poses: &[TablePose]) -> Vec<Vec<TablePose>> {
+    let way = |against: bool| {
+        let mut before = poses.first().map_or(0.0, |p| p.table);
+        let mut at = before;
+        let mut other = false;
+        let run: Vec<_> = poses
+            .iter()
+            .map(|p| {
+                let turn = p.table - before;
+                before = p.table;
+                let mut taken = turn;
+                if turn.abs() >= HALF_TURN {
+                    let up = turn.rem_euclid(360.0);
+                    let short = if up <= 180.0 { up } else { up - 360.0 };
+                    // A whole turn stands still the short way: against it is the turn back.
+                    let lead = if short.abs() < 1e-6 { turn } else { short };
+                    taken = if against { short - 360.0 * lead.signum() } else { short };
+                    other |= (taken - turn).abs() > 1.0;
+                }
+                at += taken;
+                TablePose { table: at, head: p.head }
+            })
+            .collect();
+        other.then_some(run)
+    };
+    [false, true].into_iter().filter_map(way).collect()
 }
 
 /// `path` as the machine runs it: `poses` has the angles at the end of

@@ -946,7 +946,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::CarriedStock, crate::operation::standing_path::problems(world)); // #9175: ... or a path into stock beside its own block.
     gate.add(K::CarriedStock, crate::setup_stock_stated::program_problems(world)); // #9217: a stated block that the simulation does not have.
     gate.add(K::CarriedStock, crate::setup_stock_open::program_problems(world)); // #9328: a stock from an open mesh.
-    gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); // #8078: a copy its source outgrew
+    gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); gate.add(K::ProbeOnOwnStock, crate::setup_stock_probe::program_problems(world)); // #8078: a copy its source outgrew; #9854: a probe on another part
     gate.add(K::ProposedStock, crate::stock_proposal::program_problems(world)); gate.one_piece = crate::stock_one_piece::Reading::of(world); gate.add(K::OnePieceTwoMaterials, gate.one_piece.problems()); // a stock that nobody stated; #9632
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.
@@ -966,6 +966,9 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // stands on and the fixed fixtures over its length.
     let standing = swing_standing::standing_problems(world);
     gate.add(K::SwingStanding, standing.problems);
+    // #9876: a rapid of a rotary kind on the joint angles that the mounted post writes.
+    let (turns, turn_ops) = operation::rotary_turn_law::problems(world);
+    gate.add_named(K::RotaryTurn, turns, turn_ops);
 
     // The workholding clause (M3.2 B, live-gate law): the same fixture
     // bands and rapid laws generation reports early, re-run HERE against

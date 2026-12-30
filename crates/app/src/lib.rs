@@ -61,6 +61,8 @@ pub mod fixture_clash;
 pub mod fixture_housing;
 pub mod fixture_in_work;
 pub mod fixture_locate;
+// #9840: the B that the post writes where the tool lies along Y.
+mod fixture_pole_b;
 pub mod fixture_stack;
 pub mod fixture_struck;
 // #9778: steel that stands still beside a turning table under a tilting head.
@@ -125,6 +127,7 @@ pub mod pick;
 pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
+mod swing_pieces;
 pub mod posting;
 // #8467: the mesh-judged warnings of the carried clause, one scan with its refusals.
 mod posting_mesh_judged;
@@ -268,6 +271,7 @@ pub mod setup_stock;
 pub mod stock_corner;
 // #8078: an own stock that is a copy, and that its source stock outgrew.
 pub mod setup_stock_copy;
+pub(crate) mod setup_stock_probe;
 // #9217: a stated own stock that is larger than the stock that is there.
 mod setup_stock_stated;
 // #9328: an own stock that is a model with an open mesh.

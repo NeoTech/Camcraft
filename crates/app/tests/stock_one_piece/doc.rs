@@ -8,7 +8,8 @@ use camcraft_app::commands::{
     ImportModel, SetSetupStockSource, SetStock, SetStockMaterial, SetWorkMaterial,
 };
 use camcraft_app::geometry::{Point3, cube};
-use camcraft_app::operation::{KindInfo, SrcRef, seed_for_tool, seed_params};
+use camcraft_app::operation::{Height, KindInfo, OpParams, SrcRef, seed_for_tool, seed_params};
+use camcraft_app::schema::Location;
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tool_cutting_rows::CuttingRow;
@@ -68,8 +69,14 @@ impl Doc {
     }
 
     pub fn block(&mut self, setup: usize, dz: f64) {
+        self.block_at(setup, dz, 0.0);
+    }
+
+    /// A block whose middle is at `x`.
+    pub fn block_at(&mut self, setup: usize, dz: f64, x: f64) {
         self.on(setup);
-        self.h.execute(&self.w, SetStock::new(&self.w, StockShape::Box { dx: 60.0, dy: 60.0, dz }, Default::default()).expect("stock"));
+        let at = Location { pos: Point3::new(x, 0.0, 0.0), ..Default::default() };
+        self.h.execute(&self.w, SetStock::new(&self.w, StockShape::Box { dx: 60.0, dy: 60.0, dz }, at).expect("stock"));
     }
 
     /// The pick on the stock page. A pick that the program refuses changes nothing.
@@ -87,16 +94,16 @@ impl Doc {
     }
 
     pub fn takes(&mut self, setup: usize) {
-        self.source(setup, StockSource::FromPrevious);
+        if setup_stock::effective(&self.w, &name(setup)) != Some(StockSource::FromPrevious) {
+            self.h.execute(&self.w, SetSetupStockSource::new(&self.w, &name(setup), StockSource::FromPrevious).expect("source"));
+        }
     }
 
+    /// The own stock, picked by hand. In the same hold it is in force before the pick, and `main`
+    /// refuses the pick there (#9854). The program of `main` is the same with it and without.
     pub fn own(&mut self, setup: usize) {
-        self.source(setup, StockSource::Own);
-    }
-
-    fn source(&mut self, setup: usize, source: StockSource) {
-        if setup_stock::effective(&self.w, &name(setup)) != Some(source) {
-            self.h.execute(&self.w, SetSetupStockSource::new(&self.w, &name(setup), source).expect("source"));
+        if let Ok(own) = SetSetupStockSource::new(&self.w, &name(setup), StockSource::Own) {
+            self.h.execute(&self.w, own);
         }
     }
 
@@ -111,10 +118,18 @@ impl Doc {
 
     /// A Face with the seeds of the tool, `OpN` in setup N.
     pub fn face(&mut self, setup: usize) {
+        self.face_to(setup, None);
+    }
+
+    /// The same Face, down to `z`.
+    pub fn face_to(&mut self, setup: usize, z: Option<f64>) {
         self.on(setup);
         let t = model::find_by_name(&self.w, "T").and_then(|e| model::tool_of(&self.w, &e)).expect("tool");
         let mut p = seed_params(KindInfo::ALL.iter().position(|k| k.label == "Face").expect("kind"));
         seed_for_tool(&self.w, &mut p, &t);
+        if let (OpParams::Face { cut_z, clearance_z, .. }, Some(z)) = (&mut p, z) {
+            (*cut_z, *clearance_z) = (Height::fixed(z), Height::fixed(40.0));
+        }
         self.h.execute(&self.w, CreateOperation::new(&self.w, &format!("Op{setup}"), "T", SrcRef::Stock, p).expect("operation"));
     }
 

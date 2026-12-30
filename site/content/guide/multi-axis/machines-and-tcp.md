@@ -65,7 +65,7 @@ states a direction off Z) and does the following:
 | Post | Tilted moves |
 |---|---|
 | `fanuc.cps` | With `machine.rtcp` true, arms `G43.4 H<tool>` once per tool and writes the rotary words, modally. Refuses (counted warning, post blocked) a tilt on a machine with no tilting rotary, a letter the machine states no rotary for, a tilt inside a canned-cycle group, and a lone rotary stated along -X. |
-| `doosan-dnm.cps` | The same `G43.4` path when `machine.rtcp` is true. When it is false, a no-TCP path indexes an A table only: it needs rotary clamp and unclamp codes declared by the machine or post options, and refuses B or C words. |
+| `doosan-dnm.cps` | The same `G43.4` path when `machine.rtcp` is true. When it is false, the post refuses each tilted move by name: it does not turn the positions with the part. An upright operation posts, and needs rotary clamp and unclamp codes declared by the machine or post options when it states its A0. |
 | `tormach.cps` | No TCP. A table about X is indexed between operations; an A that turns inside an operation is written in `G93` with the X Y Z moves that the post computes. See [Indexed work](@/guide/multi-axis/indexed.md) and [Continuous 4-axis](@/guide/multi-axis/continuous-4-axis.md). |
 | `haas.cps` | No TCP. An A table about X is indexed between operations; an A that turns inside an operation is written in `G93` with the X Y Z moves that the post computes; any other tilt is refused. See [Indexed work](@/guide/multi-axis/indexed.md) and [Continuous 4-axis](@/guide/multi-axis/continuous-4-axis.md). |
 | `mach4.cps` | No TCP. Indexes an AC table-table trunnion with measured pivot data. Refuses simultaneous rotary motion. |
@@ -83,7 +83,8 @@ Use a post that supports the machine's actual configuration. Without TCP,
 `mach4.cps` supports indexed AC work only. Do not extend those modes to
 another rotary layout.
 
-On the no-TCP path of `doosan-dnm.cps`, the first index is explicit even
-when it is A0, including after a tool change. The post needs declared
-rotary clamp and unclamp codes. Check the selected post's requirements
+`doosan-dnm.cps` and `fanuc.cps` tilt under `G43.4` only. On a machine
+whose file states `controller.rtcp` as `false`, they refuse the operation
+by name and write no program. Set `controller.rtcp` to `true` only when
+the control has that function. Check the selected post's requirements
 before using its output.

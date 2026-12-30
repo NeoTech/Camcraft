@@ -399,3 +399,18 @@ fn feeds_upright_rapids_and_other_laws_modes_are_not_read() {
     }
     assert_eq!(of(hop(31.0, lean(45.0)), Mode::Envelope), vec![0]);
 }
+
+#[test]
+fn an_upright_cut_ahead_still_clears_a_leaning_rapid() {
+    let t = ToolGeom { flute_len: 30.0, ..tool(50.0) };
+    let up_passes = |y0: i32, y1: i32| -> Vec<Move> {
+        (y0..=y1).map(|k| go(MoveKind::Feed, (-50.0, f64::from(k * 2), 15.0), (50.0, f64::from(k * 2), 15.0), Some([0.0, 0.0, 1.0]))).collect()
+    };
+    let mut cleared = up_passes(-25, 25);
+    let rapid = hop(31.0, lean(60.0));
+    cleared.push(rapid);
+    assert_eq!(judged(cleared, &t, Mode::Boundary, None), vec![], "upright cuts clear whole column");
+    let mut beside = up_passes(-25, -15);
+    beside.push(rapid);
+    assert_eq!(judged(beside, &t, Mode::Boundary, None), hit(11), "uncut beside stays held");
+}

@@ -3,12 +3,17 @@
 //! with the file and the field in the message.
 //! Provenance: our own tests, from the validator's list of rules.
 
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
 use camcraft_app::commands::{CommandError, CreateSetup, History, LoadMachine, SetSetupMachine};
+use camcraft_app::machine::library::MachineEntry;
 use camcraft_app::machine::validate::validate_text;
 use serde_json::{json, Value};
 
 use super::{at, mill, COOLANTS, SPINDLE, X_TRAVEL};
 
+const HEAD: &str = "/kinematics/default/parts/0/parts/1";
 const STATION: &str = "/kinematics/default/parts/0/parts/1/tool_station";
 const X_AXIS: &str = "/kinematics/default/parts/0/parts/0/parts/0/parts/0";
 const SPEEDS: &str = "/controller/synced_configuration/parts";
@@ -50,6 +55,41 @@ fn refused_files() -> Vec<(&'static str, String)> {
         ("kinematics.default.parts", mill(|v| v["kinematics"] = json!({}))),
         ("Y", with(X_AXIS, "name", json!("Y"))),
     ]
+    .into_iter()
+    .chain(limits_at_the_wrong_level().into_iter().map(|(key, _, text)| (key, text)))
+    .collect()
+}
+
+/// #9818: a limit that stands one level too high, or beside its block: the
+/// key and the value that the refusal names, and the text.
+fn limits_at_the_wrong_level() -> Vec<(&'static str, &'static str, String)> {
+    let x_entry = "controller.synced_configuration.parts.X";
+    vec![
+        ("spindle", "\"4500 rpm\"", mill(|v| *at(v, SPINDLE) = json!("4500 rpm"))),
+        ("spindle", "4500", mill(|v| *at(v, SPINDLE) = json!(4500))),
+        ("spindle", "[{\"max_speed\":4500}]", mill(|v| *at(v, SPINDLE) = json!([{ "max_speed": 4500 }]))),
+        ("spindle max_speed", "4500", with(HEAD, "max_speed", json!(4500))),
+        (x_entry, "2000", with(SPEEDS, "X", json!(2000))),
+        (x_entry, "\"2000 mm/min\"", with(SPEEDS, "X", json!("2000 mm/min"))),
+        ("controller", "\"Fanuc\"", mill(|v| v["controller"] = json!("Fanuc"))),
+        ("controller.synced_configuration", "2000", with("/controller", "synced_configuration", json!(2000))),
+        (
+            "controller.synced_configuration.X",
+            "{\"max_normal_speed\":2000}",
+            with("/controller", "synced_configuration", json!({ "X": { "max_normal_speed": 2000 } })),
+        ),
+        ("controller.synced_configuration.X", "2000", with("/controller/synced_configuration", "X", json!(2000))),
+        ("controller.X", "2000", with("/controller", "X", json!(2000))),
+        (
+            "controller.synced_configuration.max_normal_speed",
+            "2000",
+            with("/controller/synced_configuration", "max_normal_speed", json!(2000)),
+        ),
+        ("tool_station", "120", with(HEAD, "tool_station", json!(120))),
+        ("tooling", "8", mill(|v| v["tooling"] = json!(8))),
+        // The reader takes such a file as mm.
+        ("kinematics.default.units", "\"inch\"", with("/kinematics/default", "units", json!("inch"))),
+    ]
 }
 
 #[test]
@@ -65,6 +105,10 @@ fn a_file_that_the_validator_refuses_is_refused_by_its_path() {
         let refusals = validate_text(&text);
         assert!(refusals.iter().any(|r| r.key == key), "{key}: {refusals:?}");
         let first = refusals[0].to_string();
+        let listed = MachineEntry::from_file(&path);
+        if listed.is_valid() || listed.refusals != refusals {
+            wrong.push(format!("list, {key}: {:?}", listed.refusals));
+        }
         for (door, made) in [
             ("document", LoadMachine::from_file(&world, &path).map(|_| ())),
             ("setup", SetSetupMachine::from_file(&world, "Setup1", &path).map(|_| ())),
@@ -76,6 +120,83 @@ fn a_file_that_the_validator_refuses_is_refused_by_its_path() {
         }
     }
     assert!(wrong.is_empty(), "each refusal names the file and the field:\n{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_limit_at_the_wrong_level_is_refused_with_its_value() {
+    for (key, value, text) in limits_at_the_wrong_level() {
+        let refusals = validate_text(&text);
+        assert!(refusals.iter().any(|r| r.key == key && r.rule.starts_with(value)), "{key} {value}: {refusals:?}");
+    }
+}
+
+#[test]
+fn a_block_that_is_null_states_nothing_and_loads() {
+    for text in [
+        mill(|v| *at(v, SPINDLE) = Value::Null),
+        with(SPEEDS, "X", Value::Null),
+        with("/controller", "synced_configuration", Value::Null),
+        mill(|v| v["controller"] = Value::Null),
+        mill(|v| v["tooling"] = Value::Null),
+        with(HEAD, "tool_station", Value::Null),
+    ] {
+        assert_eq!(validate_text(&text), vec![], "{text}");
+    }
+}
+
+/// The one shipped file that has the form of the post and not the `.mch` form.
+const POST_FORM: &str = "3axis-vmc.mch";
+
+fn repo(path: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").join(path)
+}
+
+#[test]
+fn each_shipped_machine_file_loads_by_its_path() {
+    let world = camcraft_app::world::new_world();
+    let mut loaded = 0;
+    for entry in std::fs::read_dir(repo("assets/machines")).expect("the shipped machines") {
+        let path = entry.expect("entry").path();
+        if path.extension().is_none_or(|e| e != "mch") || path.ends_with(POST_FORM) {
+            continue;
+        }
+        if let Err(e) = LoadMachine::from_file(&world, &path) {
+            panic!("{}: {e:?}", path.display());
+        }
+        loaded += 1;
+    }
+    assert!(loaded > 60, "only {loaded} files were read");
+}
+
+/// Each `.mch` name in the Markdown files below `dir`.
+fn guide_machines(dir: &Path, out: &mut BTreeSet<String>) {
+    for entry in std::fs::read_dir(dir).expect("guide folder") {
+        let path = entry.expect("entry").path();
+        if path.is_dir() {
+            guide_machines(&path, out);
+        } else if path.extension().is_some_and(|e| e == "md") {
+            let text = std::fs::read_to_string(&path).expect("guide page");
+            let words = text.split(|c: char| !(c.is_ascii_alphanumeric() || "-_.".contains(c)));
+            out.extend(words.filter(|w| w.len() > 4 && w.ends_with(".mch")).map(str::to_owned));
+        }
+    }
+}
+
+#[test]
+fn each_machine_file_that_the_guide_names_loads_by_its_path() {
+    let mut names = BTreeSet::new();
+    guide_machines(&repo("site/content/guide"), &mut names);
+    // Placeholders for a file of the reader.
+    for placeholder in ["machine.mch", "file.mch"] {
+        names.remove(placeholder);
+    }
+    assert!(names.contains("vmc.mch") && names.len() > 50, "{names:?}");
+    let world = camcraft_app::world::new_world();
+    let bad: Vec<String> = names
+        .iter()
+        .filter_map(|n| LoadMachine::from_file(&world, &repo("assets/machines").join(n)).err().map(|e| format!("{n}: {e:?}")))
+        .collect();
+    assert!(bad.is_empty(), "the guide names a file that does not load:\n{}", bad.join("\n"));
 }
 
 #[test]

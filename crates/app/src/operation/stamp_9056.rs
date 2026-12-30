@@ -21,7 +21,7 @@ fn leans(params: &OpParams) -> bool {
 }
 
 /// Whether this op can hold a rapid that #9056 judges.
-fn applies(params: &OpParams) -> bool {
+pub(super) fn applies(params: &OpParams) -> bool {
     leans(params) && !matches!(params.kind().info().mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve)
 }
 

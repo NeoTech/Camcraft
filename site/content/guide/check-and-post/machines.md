@@ -138,6 +138,11 @@ fields of each rotary: **pivot** and **offset** (three numbers, for example
 that a rotary carries has it. A machine with a rotary also has **Tool-tip
 control (RTCP)**: true when the control keeps the tool tip in place as the
 rotaries turn. An empty field means not stated.
+On a machine with a rotary table under a tilting head, **rollover** of the
+table also sets how the post checks a fixture that stands still. When a move
+turns the table by 180 degrees or more, true checks both ways round, and false
+checks only the posted way. If it is not stated, both ways are checked, unless
+the travel of the table is shorter than a full turn.
 
 The post reads these control and tooling settings from the machine file.
 

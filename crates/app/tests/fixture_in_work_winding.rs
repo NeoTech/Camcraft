@@ -159,6 +159,34 @@ fn two_bodies_that_share_a_face_are_judged() {
     assert!(quiet(&found), "on the stock: {found:?}");
 }
 
+/// #9147: the wall of a cavity winds the other way than the outside of its
+/// body. The fixture is held by its steel, and never only named.
+#[test]
+fn a_fixture_with_a_cavity_is_judged() {
+    for out in [true, false] {
+        let hollow = |lo: Point3, hi: Point3, wall: f64| {
+            let mut all = body(lo, hi, out);
+            all.extend(body(p(lo.x + wall, lo.y + wall, lo.z + wall), p(hi.x - wall, hi.y - wall, hi.z - wall), !out));
+            all
+        };
+        for half in [50.0, 8.0] {
+            let strap = |z0: f64| hollow(p(-7.0, -half, z0), p(9.0, half, z0 + 10.0), 2.0);
+            let world = job(strap(5.0));
+            let found = judge(&world);
+            let what = format!("outward {out}, {half} mm: {found:?}");
+            assert!(found.problems.len() == 1 && found.not_judged.is_none(), "{what}");
+            assert!(found.problems[0].contains("the part 'part'") && found.problems[0].contains("the stock '"), "{what}");
+            let Err(why) = posting::post_setup_unwritten(&world) else { panic!("the job posts: {what}") };
+            assert!(why.contains(FIXTURE_IN_WORK), "{why}");
+            let found = judge(&job(strap(12.0)));
+            assert!(quiet(&found), "on the stock, outward {out}, {half} mm: {found:?}");
+        }
+        // The whole block stands free in the cavity: no steel is in the work.
+        let found = judge(&job(hollow(p(-80.0, -40.0, -30.0), p(80.0, 40.0, 40.0), 20.0)));
+        assert!(quiet(&found), "round the block, outward {out}: {found:?}");
+    }
+}
+
 /// Each face of the box split on the other diagonal, still outward.
 fn other_diagonal(lo: Point3, hi: Point3) -> Vec<Triangle> {
     let p = [

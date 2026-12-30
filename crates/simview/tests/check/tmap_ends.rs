@@ -2,7 +2,7 @@
 //! `point=<angle>`), and the stock check cuts it as it cuts the same tool of a sim job. A
 //! tool that states no end is cut as a flat end, as before, and a note names it.
 //!
-//! Gate map: covers camcraft-simview src/check/args.rs, src/check/cutter.rs,
+//! Gate map: covers camcraft-simview src/check/args.rs, src/check/tmap.rs, src/check/cutter.rs,
 //! src/check/stock.rs, src/check/job/tools.rs and src/play_seed.rs.
 //!
 //! Provenance: the program of issue #9519, the slot program and the chamfer program are
@@ -36,7 +36,7 @@ const BOX: [f64; 6] = [-40.0, -20.0, -20.0, 40.0, 20.0, 0.0];
 const HOLDER: &str = r#""stickout_mm":20,"holder":{"segments":[{"height_mm":50,"dia_lower_mm":40,"dia_upper_mm":40}]}"#;
 const BODY: &str = "flute=20:holder=40x50";
 
-const UNSTATED: &str = "note        --tools states no cutter end (flat, ball, corner= or point=) for T2, T3: cut as a flat end mill. \
+const UNSTATED: &str = "note        --tools states no cutter end (flat, ball, corner=, point= or form) for T2, T3: cut as a flat end mill. \
 A drill or a bull nose leaves more material than that, and a move into it is read as a move in air";
 const CONE: &str = "note        T2: a drill with a 118 degree point, cut with its cone; a rapid that does not go straight up reads its full disc (it can only over-report)";
 
@@ -192,11 +192,11 @@ fn the_t_map_refuses_an_end_that_no_cutter_has() {
         ("T2=10:corner=0", "--tools: corner must be a positive length, not \"0\""),
         ("T2=10:corner=5", "--tools: T2: the corner radius 5 is not under half the diameter (a ball end has the word ball)"),
         ("T2=10:corner=6", "--tools: T2: the corner radius 6 is not under half the diameter"),
-        ("T2=10:flat:ball", "--tools: T2 states more than one end (flat, ball, corner=, point=): a cutter has one"),
+        ("T2=10:flat:ball", "--tools: T2 states more than one end (flat, ball, corner=, point=, form): a cutter has one"),
         ("T2=10:ball:corner=2", "--tools: T2 states more than one end"),
         ("T2=10:corner=2:point=118", "--tools: T2 states more than one end"),
         ("T2=10:point=118:flat", "--tools: T2 states more than one end"),
-        ("T2=10:taper", "--tools: T2: unknown word \"taper\" (flat, ball, corner=, point=, probe, flute=, shank=, holder=, center-cut, no-center-cut)"),
+        ("T2=10:taper", "--tools: T2: unknown word \"taper\" (flat, ball, corner=, point=, form, probe, flute=, shank=, holder=, center-cut, no-center-cut)"),
     ] {
         let refused = parsed(tools).expect_err(tools);
         assert!(refused.starts_with(why), "{tools}: {refused}");
@@ -277,7 +277,7 @@ fn check_help_names_the_words_of_the_end() {
         "the end of the cutter is one of `flat`, `ball`, `corner=<radius>` (a bull",
         "nose) and `point=<angle>` (a drill: the angle of its point in degrees; it",
         "A tool that states no end is cut as a flat",
-        "names each such tool that the program uses",
+        "a note names each such tool that the",
     ] {
         assert!(out.contains(want), "{want:?} is not in the help:\n{out}");
     }

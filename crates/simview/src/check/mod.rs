@@ -21,9 +21,11 @@ pub(crate) mod model;
 mod posed;
 pub mod program;
 pub mod report;
+mod samples;
 mod sat;
 mod stock;
 mod stopped;
+mod tmap;
 pub mod urdf;
 
 use std::sync::Arc;

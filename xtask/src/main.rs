@@ -106,6 +106,7 @@ mod path_mods;
 mod plan;
 mod process_bump;
 mod queue;
+mod review_brief;
 mod reviewed_heads;
 mod reviewed_heads_graphql;
 #[cfg(test)]
@@ -210,6 +211,8 @@ usage:
                                                     the time of each cut step: record start and end,
                                                     print the table for the release PR body, name the
                                                     slow steps when the cut passes the threshold (#5347)
+  cargo xtask review-brief <PR> [--head <sha>] [--graph <graph.json>] [--repo owner/name]
+                                                   one page of facts about a PR for its reviewer: no model, no build (#9750)
   cargo xtask process-bump                         PROCESS_VERSION + 1, the one writer of that file (#1153)
   cargo xtask boundary [--list] [--lower]          the front-end bypass counts against xtask/boundary-baseline.txt: fail on a rise (#6886)
   cargo xtask package [--version X.Y.Z] [--out dist] [--bin-dir target/release] [--dry-run]
@@ -255,6 +258,7 @@ fn run(args: &[String]) -> Result<i32, String> {
         Some("gate-verdict") => verdict::run(&args[1..]),
         Some("cut-runners") => cut_runners::run(&args[1..]),
         Some("merge-plan") => merge_plan_git::run(&root(), &args[1..]),
+        Some("review-brief") => review_brief::run(&root(), &args[1..]),
         Some("process-bump") => process_bump::run(&root(), &args[1..]),
         Some("package") => {
             let a = package::parse(&args[1..]).map_err(|e| format!("{e}\n{USAGE}"))?;

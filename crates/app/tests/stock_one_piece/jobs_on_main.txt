@@ -57,3 +57,23 @@ steel, brass with its cut off, steel | S1500 F300. F120. S1500 F300. F120. | 551
 two parts, held in the same way | S1500 F300. F120. S4000 F300. F1200. | 54f4557ef308e911
 two parts, the second one turned | S1500 F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. S4000 F300. F1200. | 0fb66e499010a1a3
 two parts, the second one turned, its own stock | S1500 F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. F300. F120. S4000 F300. F1200. | 0fb66e499010a1a3
+a copy in the same hold | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | 89d9985a73f457af
+a copy in the same hold, saved and opened | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | 89d9985a73f457af
+a copy in the same hold, each its own stock | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | 89d9985a73f457af
+an equal second block by hand | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | 89d9985a73f457af
+an equal second block by hand, saved and opened | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | 89d9985a73f457af
+an equal second block by hand, each its own stock | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | 89d9985a73f457af
+a higher second block | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | f11ce56f96d2149f
+a higher second block, saved and opened | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | f11ce56f96d2149f
+a higher second block, each its own stock | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | f11ce56f96d2149f
+a second block beside the first one | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | b1944bf9936197b1
+a second block beside the first one, saved and opened | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | b1944bf9936197b1
+a second block beside the first one, each its own stock | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | b1944bf9936197b1
+Setup3 is a copy of Setup2 | S1500 F300. F120. F300. F120. S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. F300. F1200. F300. F1200. | 400a6f75503de5af
+Setup3 is a copy of Setup2, saved and opened | S1500 F300. F120. F300. F120. S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. F300. F1200. F300. F1200. | 400a6f75503de5af
+Setup3 is a copy of Setup2, each its own stock | S1500 F300. F120. F300. F120. S1500 F300. F120. F300. F120. F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. F300. F1200. F300. F1200. | ba60eaae2f531deb
+three metals in one hold | S1500 F300. F120. S4000 F300. F1200. S4000 F300. F1200. | 88c33db958005c57
+three metals in one hold, saved and opened | S1500 F300. F120. S4000 F300. F1200. S4000 F300. F1200. | 88c33db958005c57
+three metals in one hold, each its own stock | S1500 F300. F120. S4000 F300. F1200. S4000 F300. F1200. | 88c33db958005c57
+a copy in the same hold, the same material | S1500 F300. F120. F300. F120. S1500 F300. F120. F300. F120. F300. F120. F300. F120. | 9dfa46b504d68ec3
+a copy in the same hold, its material is gone | S1500 F300. F120. F300. F120. S4000 F300. F1200. F300. F1200. F300. F1200. F300. F1200. | 89d9985a73f457af

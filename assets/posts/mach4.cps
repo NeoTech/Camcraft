@@ -94,7 +94,7 @@ function has(v) { return typeof v !== "undefined" && v !== null; }
 function num(v, d) { return has(v) && isFinite(Number(v)) ? Number(v) : d; }
 function who() { return opName ? "operation " + opName + ": " : (coolantOp ? "operation " + coolantOp + ": " : ""); }
 function msg(s) { if (typeof message === "function") message(s); else writeln("(MSG: " + s + ")"); }
-function clean(s) { return String(s || "").replace(/[()]/g, " ").replace(/\s+/g, " ").trim(); }
+function clean(s) { return String(s === null || s === undefined ? "" : s).replace(/[()]/g, " ").replace(/\s+/g, " ").trim(); }
 function note(s) { if (s) block(["(" + clean(s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(s)); }
@@ -720,7 +720,8 @@ function onSectionEnd() {
     if (coolant) { block(["M9"]); coolant = ""; }
     if (spindleOn) { block(["M5"]); spindleOn = false; if (sRpm > 0) spindleWait = true; }
     if (setupNext !== null && (afterAsk === "optional-stop" || afterAsk === "stop")) {
-      safeRetractBlock();
+      // #9867: no lift (refused by name) - no name and no stop.
+      if (!safeRetractBlock()) { afterAsk = ""; setupNext = null; return; }
       note("SETUP CHANGE - NEXT: " + (setupNext || "UNNAMED SETUP"));
     }
     if (afterAsk === "optional-stop") block(["M1"]);

@@ -19,7 +19,7 @@ const OFF_LINE: &str = "WCS origin off the rotary line";
 
 /// The file of each shipped machine with an A that turns the work, and its
 /// own post.
-const A_POSTS: [(&str, &str); 6] = [
+pub(super) const A_POSTS: [(&str, &str); 6] = [
     ("linuxcnc-4axis", "LinuxCNC"),
     ("grbl-4axis", "Grbl 1.1"),
     ("fluidnc-4axis", "FluidNC"),
@@ -30,7 +30,7 @@ const A_POSTS: [(&str, &str); 6] = [
 
 /// The shipped machine file `stem`, changed by `edit`, as the argument of
 /// `load_machine`.
-fn machine(dir: &Path, stem: &str, edit: impl Fn(&mut Value)) -> Value {
+pub(super) fn machine(dir: &Path, stem: &str, edit: impl Fn(&mut Value)) -> Value {
     let from = format!("{}/../../assets/machines/{stem}.mch", env!("CARGO_MANIFEST_DIR"));
     let mut m: Value = serde_json::from_str(&std::fs::read_to_string(from).expect("machine")).expect("json");
     edit(&mut m);
@@ -41,7 +41,7 @@ fn machine(dir: &Path, stem: &str, edit: impl Fn(&mut Value)) -> Value {
 
 /// The templates of the Grbl family leave the distance from the spindle
 /// nose to the A line for the user to measure: state one where none is.
-fn calibrate(part: &mut Value) {
+pub(super) fn calibrate(part: &mut Value) {
     if part["type"] == json!("rotary") && part["nose_to_axis"].is_null() {
         part["nose_to_axis"] = json!(250.0);
     }
@@ -52,7 +52,7 @@ fn calibrate(part: &mut Value) {
 
 /// The issue's job on `machine`: the bar on X from 0 to 30, faced at
 /// A`a_deg`.
-fn job(machine: Value, a_deg: f64) -> Client {
+pub(super) fn job(machine: Value, a_deg: f64) -> Client {
     let mut c = Client::new();
     c.ok("load_machine", machine);
     c.ok("set_stock", json!({
@@ -71,7 +71,7 @@ fn job(machine: Value, a_deg: f64) -> Client {
 }
 
 /// State `pivot`, then post: the program, or the refusal (and no file).
-fn posted(c: &mut Client, nc: &Path, post: &str, pivot: [f64; 3]) -> Result<String, String> {
+pub(super) fn posted(c: &mut Client, nc: &Path, post: &str, pivot: [f64; 3]) -> Result<String, String> {
     let _ = std::fs::remove_file(nc);
     let (err, why) = c.call("set_setup_wcs_from_pivot", json!({ "setup": "Setup1", "wcs_from_pivot": pivot }));
     assert!(!err || why.to_string().contains("already states"), "{pivot:?}: {why}");
@@ -103,6 +103,26 @@ fn a_tilt_about_a_line_that_the_wcs_origin_is_not_on_is_refused_by_name() {
     }
     // Along the line only: the same program, word for word.
     assert_eq!(posted(&mut c, &nc, "LinuxCNC", [5.0, 0.0, 0.0]).as_ref(), Ok(&on));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_wcs_origin_moved_off_the_line_is_refused_until_it_is_back() {
+    // The usual way to a figure that is not zero: the user moves the origin.
+    let dir = tmp_dir("pivot_off_line_set_wcs");
+    let nc = dir.join("out.ngc");
+    let mut c = job(json!({ "builtin": "LinuxCNC 4-axis" }), 90.0);
+    let on = posted(&mut c, &nc, "LinuxCNC", [0.0; 3]).expect("on the line");
+    let mut post_at = |origin: [f64; 3]| {
+        let _ = std::fs::remove_file(&nc);
+        c.ok("set_wcs", json!({ "origin": origin }));
+        c.ok("generate", json!({}));
+        let (err, body) = c.call("post", json!({ "output": nc.display().to_string(), "post": "LinuxCNC" }));
+        if err { Err(body.to_string()) } else { Ok(std::fs::read_to_string(&nc).expect("the posted program")) }
+    };
+    let why = post_at([0.0, 0.0, 11.0]).expect_err("11 mm over the line: refused");
+    assert!(why.contains(OFF_LINE) && why.contains("11.000 mm"), "{why}");
+    assert_eq!(post_at([0.0; 3]), Ok(on), "back on the line: the same program");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

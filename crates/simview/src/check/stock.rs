@@ -4,7 +4,8 @@
 //! shank and holder bands over the flute must not meet material). A drill is cut with its
 //! point cone, and a rapid that goes straight up reads it with that cone too (`cutter`). A
 //! section cut at an A index (#5120) is cut and judged in the part frame, with the disc and
-//! the bands square to its tool axis (`posed`).
+//! the bands square to its tool axis (`posed`). A tool that is no cylinder (`form`, #9577) cuts
+//! nothing here: its feeds are named as not judged, and all their material stays.
 //! Provenance: height-field and distance-field stock removal is general
 //! CAM verification practice from published literature (the `stock_sim`
 //! module states its sources); the band stack over the flute is the
@@ -18,13 +19,14 @@ use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::{auto_cell, Stock, FIELD_BAND};
 
 use super::args::ToolSpec;
-use super::cutter::{bands, cut, point_in_material, straight_up, Cutter};
+use super::cutter::{bands, cut, point_in_material, straight_up, uncut_feeds, Cutter};
 use super::{entry::Entry, entry_feed::Feed};
 use super::frames::{shifted, span};
 use super::job::{round_stock, Shapes};
 use super::posed::{ring_disc, Column};
 use super::program::Program;
 use super::report::{Frame, Position, Report};
+use super::samples::{samples, MAX_SAMPLES};
 use super::stopped::Cut;
 
 const CHECK: &str = "stock";
@@ -35,33 +37,8 @@ const SPINDLE: &str = "spindle";
 fn spindle_gap(report: &mut Report, why: &str) {
     report.not_judged(SPINDLE, &format!("{why}: the spindle state is not judged"));
 }
-/// The most sample points along one move.
-const MAX_SAMPLES: usize = 20_000;
 /// Stock-distance reads allowed in one pass over a move, across both probes.
 const MAX_DISC_READS: usize = 2_000_000;
-
-/// The sample points of the tool tip along `mv`, about `step` apart,
-/// the two ends exact. `false`: the limit is reached, and the points
-/// stop before the end of the move or are more than `step` apart.
-pub fn samples(mv: &Move, step: f64) -> (Vec<Point3>, bool) {
-    let mut out = vec![mv.from];
-    let mut whole = true;
-    let mut segments = mv.segments3(step * 0.25).into_iter().peekable();
-    while let Some((a, b)) = segments.next() {
-        let len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt();
-        let need = (len / step).ceil();
-        whole &= need <= MAX_SAMPLES as f64;
-        let n = need.clamp(1.0, MAX_SAMPLES as f64) as usize;
-        for k in 1..=n {
-            let f = k as f64 / n as f64;
-            out.push(Point3::new(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f));
-        }
-        if out.len() > MAX_SAMPLES && segments.peek().is_some() {
-            return (out, false);
-        }
-    }
-    (out, whole)
-}
 
 /// Whether the disc of radius `r` about `(x, y)` at height `z` holds
 /// material deeper than `thr`: the ring disc in the X-Y plane.
@@ -200,6 +177,8 @@ pub fn check(
     // Whether a move with a tool axis (#5120) has been cut: then material can stand past air
     // on any column, and each probe reads its whole column.
     let mut posed_cut = false;
+    // Whether a `form` tool feeds (#9577): the check then gives no PASS.
+    let mut uncut = false;
     let mut entry = Entry::default();
     for s in &program.sections {
         // #7967: also the moves that this check skips, and the sections that it leaves out.
@@ -288,7 +267,7 @@ pub fn check(
             let mode = match (mv.kind == MoveKind::Rapid, watch) {
                 (true, _) => ProbeMode::Rapid { point: shape.point.filter(|_| straight_up(&mv)) },
                 (false, true) => ProbeMode::WatchedFeed {
-                    core: if tool.ball || shape.point.is_some() { 0.0 } else { r - shape.corner.unwrap_or(0.0) },
+                    core: if tool.ball || tool.form || shape.point.is_some() { 0.0 } else { r - shape.corner.unwrap_or(0.0) },
                 },
                 (false, false) => ProbeMode::Other,
             };
@@ -366,9 +345,12 @@ pub fn check(
                 }
             }
             posed_cut |= mv.axis.is_some();
-            pending.push(mv);
+            if !tool.form {
+                pending.push(mv);
+            }
             judged += 1;
         }
+        uncut |= tool.form && uncut_feeds(s, t_no, CHECK, report);
         if let Err(e) = cut(&mut stock, &mut pending, shape) {
             let why = format!("lines {first}-{last}: the stock engine refuses a move: {e}; later moves are not judged");
             report.not_judged(CHECK, &why);
@@ -383,7 +365,7 @@ pub fn check(
         }
         return;
     }
-    if found == 0 && stock_part.is_none() {
+    if found == 0 && stock_part.is_none() && !uncut {
         report.pass(CHECK, &format!("{judged} moves cut, {rapids} rapids clear of material (cell {cell:.4} mm)"));
     }
     if spindle_found == 0 && !spindle_open {

@@ -49,6 +49,8 @@ pub enum GateProblemKind {
     CarriedStock,
     /// #8078: a setup on an unedited copy of a stock that is larger now.
     CopiedStock,
+    /// #9854: a work-offset probe expects the cut stock of an earlier setup, and the own stock is picked.
+    ProbeOnOwnStock,
     /// A setup whose stock is only proposed by the window, not stated.
     ProposedStock,
     /// #9632: a setup cuts the block of an earlier one, and the two state different materials.
@@ -67,6 +69,8 @@ pub enum GateProblemKind {
     SwingPivot,
     /// #1107: the swept work against the rotary's face and fixed fixtures.
     SwingStanding,
+    /// #9876: a rapid that turns through the work on the joints that the post writes.
+    RotaryTurn,
     /// M3.2 B: a live collision with the workholding.
     Fixture,
     /// #9034: a fixture drawn inside the part or the uncut stock of its setup.
@@ -94,14 +98,12 @@ pub enum GateProblemKind {
 impl GateProblemKind {
     /// Every kind, in the order of the gate's clauses (#5859 I2 pins the
     /// names and their order).
-    pub const ALL: [Self; 38] = [
+    pub const ALL: [Self; 40] = [
         Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
-        Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange,
-        Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
-        Self::CarriedStock, Self::CopiedStock, Self::ProposedStock, Self::OnePieceTwoMaterials, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
-        Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding,
-        Self::Fixture, Self::FixtureInWork, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes,
-        Self::SharedOffsetWord, Self::EmptyProgram,
+        Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange, Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
+        Self::CarriedStock, Self::CopiedStock, Self::ProbeOnOwnStock, Self::ProposedStock, Self::OnePieceTwoMaterials, Self::MachineLimits, Self::FeedRating, Self::SyncedFeed,
+        Self::ChipLoad, Self::IndexSwing, Self::SwingPivot, Self::SwingStanding, Self::RotaryTurn,
+        Self::Fixture, Self::FixtureInWork, Self::CarriedFixture, Self::FixtureStack, Self::Probe, Self::DoNotTouch, Self::PatternCopy, Self::ProgramPlan, Self::PostServes, Self::SharedOffsetWord, Self::EmptyProgram,
     ];
 
     /// The stable name that a client reads (`gate_kind`).
@@ -126,6 +128,7 @@ impl GateProblemKind {
             Self::PartInSpindle => "part_in_spindle",
             Self::CarriedStock => "carried_stock",
             Self::CopiedStock => "copied_stock",
+            Self::ProbeOnOwnStock => "probe_on_own_stock",
             Self::ProposedStock => "proposed_stock",
             Self::OnePieceTwoMaterials => "one_piece_two_materials",
             Self::MachineLimits => "machine_limits",
@@ -135,6 +138,7 @@ impl GateProblemKind {
             Self::IndexSwing => "index_swing",
             Self::SwingPivot => "swing_pivot",
             Self::SwingStanding => "swing_standing",
+            Self::RotaryTurn => "rotary_turn",
             Self::Fixture => "fixture",
             Self::FixtureInWork => "fixture_in_work",
             Self::CarriedFixture => "carried_fixture",
