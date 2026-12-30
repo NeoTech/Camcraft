@@ -104,6 +104,23 @@ pub(crate) fn a_head_over_b_table(m: &Machine) -> bool {
     table_and_head(m).is_some_and(|(tilt, _)| tilt == HeadTilt::A)
 }
 
+/// #10232: the post keeps the table of `m` at zero on the whole of `path`, and the head alone leans the tool.
+/// The frame of the part is then that of the machine: steel that stands still is read there, and not about the
+/// line of a rotary kind, where a tool from below is a half turn of the part. `joints` says that the post writes
+/// the joints of the solver; one that writes A alone turns an A table. A C turn on the path keeps the line.
+pub(crate) fn table_stays_at_zero(m: &Machine, path: &Toolpath, joints: bool) -> bool {
+    let Some((tilt, _)) = table_and_head(m).filter(|(tilt, _)| joints || *tilt == HeadTilt::A) else { return false };
+    leans(path) && path.moves.iter().all(|mv| mv.rotary.is_none()) && poses(m, tilt, path).is_ok_and(|p| p.iter().all(|p| p.table == 0.0))
+}
+
+/// The line for the steel that stands still on `path` of `op`: [`crate::fixture::fixed_rotary_axis_of`], and None
+/// where the table stays at zero ([`table_stays_at_zero`]).
+pub(crate) fn line_on(world: &World, op: &Operation, path: &Toolpath) -> Option<crate::verify::RotaryAxis> {
+    let setup = op.setup.as_deref();
+    let zero = |m: Machine| table_stays_at_zero(&m, path, crate::pole_swing::mounted(world, setup));
+    crate::fixture::fixed_rotary_axis_of(world, op).filter(|_| !machine::of_setup(world, setup).1.is_some_and(zero))
+}
+
 /// True when the line of rotary `a` stands on the positive world axis `k` (0 is X, 1 is Y).
 pub(crate) fn along(a: &AxisLimits, k: usize) -> bool {
     matches!(index_swing::rotary_line(a), RotaryLine::Horizontal(u) if u[k] >= 1.0 - 1e-9)

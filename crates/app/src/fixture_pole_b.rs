@@ -14,7 +14,7 @@ use camcraft_tools::holder_profile::HolderStack;
 use crate::cl::Toolpath;
 use crate::fixture::MeshedFixture;
 use crate::fixture_struck::padded_hits;
-use crate::fixture_table_head::{machine_path_of, riding_hits, same_move, standing_hits};
+use crate::fixture_table_head::{machine_path_of, riding_hits, same_move, standing_hits, table_stays_at_zero};
 use crate::machine;
 use crate::operation;
 use crate::schema::Operation;
@@ -49,7 +49,11 @@ pub(crate) fn swept_hits(
     // steel that stands still: that steel is read on its own paths, which
     // take the joints of the post at each move.
     let runs = if wh.fixed.is_empty() { None } else { machine_path_of(world, op, path)? };
-    let in_part_frame = Workholding { fixed: if runs.is_some() { &[] } else { wh.fixed }, ..*wh };
+    let m = machine::of_setup(world, op.setup.as_deref()).1;
+    // A table that stays at zero turns nothing, so no line of the operation is read (#10232).
+    let zero = runs.is_none() && m.as_ref().is_some_and(|m| table_stays_at_zero(m, path, joints));
+    let (axis, chain) = if zero { (None, wh.chain.filter(|c| c.stacked())) } else { (wh.axis, wh.chain) };
+    let in_part_frame = Workholding { fixed: if runs.is_some() { &[] } else { wh.fixed }, axis, chain, ..*wh };
     // Each hit, and if only the other way round has it.
     let mut hits: Vec<(Warning, bool)> = laws(path, &in_part_frame).into_iter().map(|w| (w, false)).collect();
     for (w, other) in runs.iter().flat_map(|runs| standing_hits(runs, tool, wh.fixed, spindle, meshes, swell)) {
@@ -57,7 +61,6 @@ pub(crate) fn swept_hits(
             hits.push((w, other));
         }
     }
-    let m = machine::of_setup(world, op.setup.as_deref()).1;
     let swings = m.as_ref().and_then(|m| crate::pole_swing::of(m, path, joints));
     if let Some(m) = m.as_ref().filter(|_| !wh.turning.is_empty()) {
         crate::fixture_posted_turn::readable(m, path, swings.as_ref(), joints)?;
@@ -71,7 +74,7 @@ pub(crate) fn swept_hits(
         // zero: the frame of the part is that of the machine on its own way.
         let b_stands = !joints && crate::fixture_table_head::a_head_over_b_table(&m);
         let fixed = if b_stands { wh.fixed } else { in_part_frame.fixed };
-        let on_swing = Workholding { fixed: if stacked { &[] } else { fixed }, chain: wh.chain.filter(|_| !stacked), ..in_part_frame };
+        let on_swing = Workholding { fixed: if stacked { &[] } else { fixed }, chain: chain.filter(|_| !stacked), ..in_part_frame };
         for w in laws(&swings.posted.path, &on_swing) {
             // A piece of a turn reports the move of the path that it is from.
             let Warning::FixtureHit { at, fixture_part } = w else { continue };
