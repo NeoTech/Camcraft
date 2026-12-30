@@ -379,3 +379,7 @@ pub(super) fn judge(
     verify::rapid_stack_hits(path, cx, bodies, &suspects, &standing, warns);
     verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
 }
+
+#[cfg(test)]
+#[path = "rapid_stack_tests.rs"]
+mod tests;

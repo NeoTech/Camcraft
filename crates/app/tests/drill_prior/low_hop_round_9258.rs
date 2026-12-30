@@ -167,3 +167,30 @@ fn a_round_that_lies_in_a_tilted_plane_is_read_to_its_true_top() {
     assert_eq!(hops_named(49.9), [true; 3], "0.1 mm under the true top");
     assert_eq!(hops_named(50.1), [false; 3], "0.1 mm over it");
 }
+
+/// #9450: a Ø100 round whose axis sits 25 mm off the origin, carried into Setup2 turned 58° about Z.
+/// Pins the `turn` transform in `round_cover::of`: replacing it with `Location::default()` flips both rows.
+fn turned_off_center(deep: f64) -> (Doc, [Hole; 2]) {
+    let offset = 25.0;
+    let angle = 58.0_f64;
+    let (s, c) = angle.to_radians().sin_cos();
+    let (cx, cy) = (offset * c, offset * s);
+    let mut d = Doc::carrying(None, cylinder(100.0), Location { pos: Point3::new(offset, 0.0, 0.0), ..Location::default() });
+    d.history.execute(&d.world, AlignPartToSetup::angles(&d.world, "Setup2", [0.0, 0.0, angle]).expect("turn"));
+    d.activate("Setup2");
+    let raw = beside(50.0, SIDE + angle, deep);
+    let shifted = [(raw[0].0 + cx, raw[0].1 + cy), (raw[1].0 + cx, raw[1].1 + cy)];
+    (d, shifted)
+}
+
+#[test]
+fn a_holder_in_a_turned_off_center_round_holds_the_post() {
+    let (d, at) = turned_off_center(0.1);
+    refused("turned 58° off origin, 0.1 mm in true round", d, at);
+}
+
+#[test]
+fn a_holder_clear_of_a_turned_off_center_round_posts() {
+    let (d, at) = turned_off_center(-0.3);
+    posts("turned 58° off origin, 0.3 mm clear of true round", d, at);
+}
