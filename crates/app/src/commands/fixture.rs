@@ -34,7 +34,7 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::commands::turn_places::Changes;
+use crate::commands::turn_places::{Changes, LOOSE, Placed, tagged_in, write_note};
 use crate::commands::{Command, CommandError};
 use crate::fixture::{self, MACHINE_TABLE};
 use crate::geometry::{normalize_quat, Triangle};
@@ -84,6 +84,9 @@ pub struct TagFixture {
     next: FixtureDef,
     /// #8877: a setup that holds the part turned turns no fixture.
     places: Changes,
+    /// #10060: the operations that ask for a check, because the solid of the body is in a
+    /// stock that they cut, and another check reads it from here.
+    asked: Placed,
     /// The user names it: a vise that had it as steel is not as CamCraft placed it.
     ended: crate::vise_print::Marks,
 }
@@ -111,6 +114,7 @@ impl TagFixture {
         Ok(TagFixture {
             name: name.to_string(),
             places: Changes::tag(world, name, true)?,
+            asked: tagged_in(world, name, setup_name),
             ended: crate::vise_print::Marks::ended_by(world, name),
             // A re-bind keeps whether the steel turns: that is
             // [`SetFixtureFixed`]'s write, not the binding's.
@@ -172,6 +176,7 @@ impl Command for TagFixture {
     fn apply(&self, world: &World) {
         self.ended.write(world, true);
         self.places.write(world, true);
+        write_note(world, &self.asked, LOOSE, true);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
         }
@@ -179,6 +184,7 @@ impl Command for TagFixture {
 
     fn invert(&self, world: &World) {
         self.ended.write(world, false);
+        write_note(world, &self.asked, LOOSE, false);
         self.places.write(world, false);
         let Some(entity) = model::find_by_name(world, &self.name) else {
             return;

@@ -277,6 +277,13 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
             format!("lower the clearance plane to {} or under", at_most(*limit_mm, u)),
             CLEARANCE,
         ),
+        Warning::HeadTurnHit { fixture, clear_mm, .. } => say(
+            if *fixture { "head turn fixture" } else { "head turn stock" },
+            format!("the first rapid turns the head, and the tool can go through the {}", if *fixture { "fixture" } else { "stock" }),
+            clear_mm.map_or_else(|| "use a different setup or tool".into(), |z| format!("raise the clearance height to {}", at_least(z, u))),
+            CLEARANCE,
+        ),
+        Warning::TiltedRetract { what, tilt_deg, raise_clears, .. } => super::way_up::said(*what, *tilt_deg, *raise_clears),
         Warning::FixtureHit { fixture_part, .. } => say(
             match fixture_part {
                 FixturePart::Shank => "fixture shank",

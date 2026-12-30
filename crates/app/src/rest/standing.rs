@@ -141,6 +141,32 @@ pub fn standing_stock(world: &World, name: &str, setup: Option<&str>, finest: f6
     carry::walk(world, &planned, lead, (Some(&into), read), false, finest)?.held.into_tops().map(Some)
 }
 
+/// The stock that would come into `setup` before `name` when another part lies in `from` (#9854): it starts on
+/// the block of `from`, and only the cuts from there on are in it. `None` without a cut in a setup before
+/// `from`: the program has nothing else to bring then.
+///
+/// # Errors
+/// Each refusal of the program sim.
+pub(crate) fn standing_from(world: &World, name: &str, from: &str, setup: &str, finest: f64) -> Result<Option<Dexel>, String> {
+    let names = crate::setup::names(world);
+    let at = |s: Option<&str>| names.iter().position(|n| Some(n.as_str()) == s);
+    let in_program = |a: &Ahead| crate::model::find_by_name(world, &a.name).is_some_and(|e| !crate::active_program::is_suppressed(world, &e));
+    let ahead: Vec<Ahead> = all_ahead_placed(world, name, false).into_iter().filter(|a| a.cut && a.setup.as_deref() != Some(setup) && in_program(a)).collect();
+    if !ahead.iter().any(|a| at(a.setup.as_deref()) < at(Some(from))) {
+        return Ok(None);
+    }
+    let later = ahead.iter().filter(|a| at(a.setup.as_deref()) >= at(Some(from)));
+    let ops: Vec<_> = later.filter_map(|a| crate::model::find_by_name(world, &a.name).map(|e| (a.name.clone(), e))).collect();
+    let planned = plan_placed_ops(world, &ops)?;
+    refuse_unjudged(&planned)?;
+    let first = planned.first().map_or_else(|| Some(setup.to_owned()), |p| crate::setup::effective(world, p.setup.as_deref()));
+    let mut lead = vec![Some(from.to_owned())];
+    if first.as_deref() != Some(from) {
+        lead.extend(crate::stock_sim::route::route(world, Some(from), first.as_deref()));
+    }
+    carry::walk(world, &planned, lead, (Some(setup), TiltRead::Exact), false, finest)?.held.into_tops().map(Some)
+}
+
 fn all_disabled_folders(world: &World, ops: &[(String, flecs_ecs::prelude::Entity)]) -> bool {
     !ops.is_empty()
         && ops.iter().all(|(name, _)| {

@@ -178,8 +178,7 @@ pub enum Panel {
     /// View > Panels beside the properties pane.
     AiChat,
     /// #7534: the read-only "Operation graph" pane. Closed by default; its
-    /// View > Panels row is listed only while the "DEBUG Operation graph"
-    /// setting is on.
+    /// row is in View > Debug (#9758: no setting stands behind it).
     OperationGraph,
 }
 

@@ -330,12 +330,14 @@ impl Held {
         }
     }
 
-    /// The tops standing, on the stock's lattice: the rest grid.
+    /// The tops standing, on the stock's lattice: the rest grid. A column
+    /// the program cut through stands no top: it reads air, as the viewer's
+    /// `display` does (#9075). An unjudged floor keeps the raw reading.
     pub(crate) fn into_tops(self) -> Result<Dexel, String> {
         match self {
             Held::Plain(Stock::Column(d)) => Ok(d),
             Held::Plain(Stock::Field(_)) => Err(PLAIN_FIELD_REFUSAL.into()),
-            Held::Carried(c) => c.into_body().map(|b| b.dex),
+            Held::Carried(c) => c.into_body().map(|b| b.display()),
         }
     }
 }

@@ -2,6 +2,7 @@
 //! our own fixtures.
 
 use super::*;
+use crate::verify::turns_two_ways;
 
 /// A turn in place at `(0, 0, z)` from the axis `from` to the axis `to`.
 fn turn_at(z: f64, from: [f64; 3], to: [f64; 3]) -> Vec<Move> {

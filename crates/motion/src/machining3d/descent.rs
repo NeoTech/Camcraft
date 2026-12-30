@@ -180,7 +180,7 @@ pub(super) fn start(lvl: &LevelCtx, a: &Ask, leg: Point2) -> Point2 {
         },
         Entry3D::Arc => arc(lvl, a).map_or_else(|_| sub(), |l| l.start),
         Entry3D::Helix => helix(lvl, a).map_or_else(|_| if zig_fallback(lvl, a).is_ok() { a.entry } else { sub() }, |h| h.start),
-        Entry3D::Plunge if !cc => helix(lvl, a).map_or_else(|_| a.entry, |h| h.start),
+        Entry3D::Plunge if !cc => helix(lvl, a).map_or(a.entry, |h| h.start),
         Entry3D::Plunge => sub(),
     }
 }

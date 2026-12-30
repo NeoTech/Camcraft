@@ -43,7 +43,7 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
 
 /// #9632: the other material that the piece of the setup has, and that the post waits.
 fn two_materials(ui: &mut Ui, state: &State, setup: Option<&str>) {
-    if let Some(note) = super::issues_card::one_piece_rows::note(state, setup) {
+    if let Some(note) = setup.and_then(|setup| super::issues_card::one_piece_rows::page_note(state, setup)) {
         super::layout::note(ui, note);
     }
 }

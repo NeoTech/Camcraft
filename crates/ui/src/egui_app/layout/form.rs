@@ -17,7 +17,7 @@
 //! - concept groups, collapsible, an optional feature's group enabled by
 //!   a checkbox in its header ([`group`]);
 //! - a one-line coloured status banner that expands on click
-//!   (`status_banner`) and a bottom action bar (`action_bar`), in
+//!   (`status_banner`), in
 //!   the sibling module `status`.
 //!
 //! Every helper is immediate-mode layout only: it edits the `&mut` it is

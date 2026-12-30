@@ -25,6 +25,8 @@ impl Cmd {
             | Cmd::SaveAs
             | Cmd::Post
             | Cmd::Activate(_)
+            // #7698: Setup adds a setup, so it waits for the typed number as Create does.
+            | Cmd::Setups
             | Cmd::Create(_)
             | Cmd::Undo
             | Cmd::Redo
@@ -38,7 +40,7 @@ impl Cmd {
             | Cmd::Paste
             | Cmd::Quit => true,
             // These open a page through `actions::target`, which waits itself.
-            Cmd::Setups | Cmd::Stock | Cmd::Origin | Cmd::Tools => false,
+            Cmd::Stock | Cmd::Origin | Cmd::Tools => false,
             // These leave the page as it is.
             Cmd::Model
             | Cmd::More(_)

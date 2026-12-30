@@ -156,7 +156,10 @@ pub(crate) fn write_ahead(world: &World, name: &str, setup: Option<&str>, h: &mu
 pub(super) fn write_step(world: &World, p: &Placing, name: &str, setup: Option<&str>, chain: &Chain, h: &mut std::hash::DefaultHasher) {
     if !skip_step() && super::others::a_step_under_the_width(world, p, name, setup, chain) {
         h.write(b"a-rounding-step-under-the-width-9402");
-        h.write_u64(p.stretch.to_bits());
+        h.write_u64(p.rounding.stretch.to_bits());
+    }
+    if !skip_step() && super::others::a_grid_step_under_the_width(world, p, name, setup, chain) {
+        h.write(b"the-steps-of-a-grid-under-the-width-9871");
     }
 }
 
@@ -259,6 +262,27 @@ mod tests {
             }
         }
         assert!(moved(StockShape::Cylinder { diameter: 40.0, height: 30.0 }, "Op", 20.0), "no proof for a round stock");
+    }
+
+    /// #9871: one step along each direction of a grid is 277 mm along X and 40 mm along Y, rounded, on a block of 300 x 40. The factor of
+    /// #9402 is too short there, and the steps decide.
+    #[test]
+    fn a_grid_a_rounding_step_under_the_width_reads_stale_once() {
+        for member in ["Op", "Later"] {
+            for (s1, s2, stale) in [(7.874 * 25.4, 12.599 * 25.4, true), (200.001, 320.002, false), (199.9, 320.0, false)] {
+                let world = crate::world::new_world();
+                let mut h = History::default();
+                let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("end mill");
+                h.execute(&world, AddTool::new(&world, "EM8", mill).expect("tool"));
+                h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 300.0, dy: 40.0, dz: 30.0 }, Location::default()).expect("stock"));
+                for name in ["Op", "Later"] {
+                    h.execute(&world, CreateOperation::new(&world, name, "EM8", SrcRef::Stock, seed_params(OpType::Face.ordinal())).expect("operation"));
+                }
+                let kind = PatternKind::Grid { dir1: [0.0, 1.0, 0.0], count1: 2, spacing1: s1, dir2: [0.75_f64.sqrt(), -0.5, 0.0], count2: 2, spacing2: s2 };
+                h.execute(&world, CreatePatternFolder::new(&world, &kind, Default::default(), &[member.to_owned()]).expect("folder"));
+                assert_eq!(moves_the_digest(&world, None), stale, "{member}, {s1}, {s2}");
+            }
+        }
     }
 
     /// A block that is a rounding step under the width away still meets the cut of the first part, as before #9402. A part that nothing cut has

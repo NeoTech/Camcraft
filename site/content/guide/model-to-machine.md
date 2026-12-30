@@ -139,7 +139,7 @@ Both files describe the machine side, but for different readers. The
 - Which post CamCraft offers for it, when the file states one.
 
 CamCraft uses it to plan and to check. It refuses a path that the
-machine cannot reach. **Show work envelope** draws the machine travel as an
+machine cannot reach. **Work envelope** (Display menu, flyout **Show**) draws the machine travel as an
 outline in the view. An example is `assets/machines/tormach-770mx-microarc4.mch`. See
 [Machine types](@/guide/check-and-post/machines.md).
 

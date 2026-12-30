@@ -756,8 +756,9 @@ function smoothOff() {
 // change: one G43 H<register> applies the STOCK's length (collet nose to
 // stock end), restated at every station because a milling section of the
 // same file may have changed it. Z then goes straight up in machine
-// coordinates (G53, liftZ). The first traverse then states its work
-// clearance Z before crossing X Y (xyFirst), even for a table station.
+// coordinates (G53, liftZ). At a new station offset the first traverse
+// crosses X Y at that height, then states its work clearance Z (#9963);
+// at the same offset it states the clearance Z first (xyFirst).
 // X is a radius: a mill control has no diameter mode (LinuxCNC G-code
 // reference: G7 is lathe diameter mode), and the engine has already
 // mirrored a +X station's section, so the words are written as they come.
@@ -777,7 +778,7 @@ function stationPreamble() {
   block(["M0"]);
   toolKind = ""; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";  // the tool is named above; no T word is written
   block(["G43", "H" + ni(pisH)]);
-  liftZ();
+  wcsLifted = liftZ() !== null;  // #9963
   toolWait = false;
   loadedTool = null;         // the spindle holds the stock: a milling section after this one changes its tool
   xyUnknown = true;
@@ -822,6 +823,7 @@ function startPreamble() {
   sectionOpen = true;
   var secIdx = secStarted;
   secStarted += 1;
+  offsetSeen();              // #9963
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   // #574: a touch probe (a stated speed of 0) states its spindle
   // stopped before its first move, whatever the tool change did.
@@ -878,7 +880,7 @@ function startPreamble() {
     // the vise. Also after a non-G30 retract: M6 may move Z.
     // #6139: a kept spindle had no G30 and no M6; the tool stands where
     // the last section left it, and xyFirst rapids Z to the clearance.
-    if (!kept) liftZ();
+    if (!kept) wcsLifted = liftZ() !== null;  // #9963
     toolWait = false;
   }
   // A touch probe (#108, #362) states 0 rpm: no spindle start, no belt
@@ -1080,7 +1082,9 @@ var aNext = null;
 function indexFor(p, what) {
   aNext = null;
   if (missingEntryA) return false;
-  var tilted = has(p.A);
+  var head = headTilt(p, "Tormach PathPilot", inOp());  // #9864: tip() turns the positions with the part
+  if (head) return aRefuse(head);
+  var tilted = has(p.A) || has(p.B) || has(p.C);
   var ax = aRotary();
   if (!ax) {
     if (!tilted) return true;
@@ -1088,7 +1092,7 @@ function indexFor(p, what) {
   }
   var a = 0;
   if (tilted) {
-    var a0 = Number(p.A), b0 = has(p.B) ? Number(p.B) : 0, c0 = has(p.C) ? Number(p.C) : 0;
+    var a0 = has(p.A) ? Number(p.A) : 0, b0 = has(p.B) ? Number(p.B) : 0, c0 = has(p.C) ? Number(p.C) : 0;
     var t = toolAngle(a0, b0, c0);
     if (t === null) {
       return aRefuse("tilt A" + fa(a0) + " B" + fa(b0) + " C" + fa(c0) + inOp() + " - the A axis about X cannot reach it; " + mName() + " indexes A only");
@@ -1331,6 +1335,21 @@ function turnMove(p, rapid) {
 // its target; a feed or arc at the point the stream says it starts from
 // (the target when the stream names none); a cycle at its first hole.
 var xyUnknown = true;
+// #9963: the work offset changed since the last traverse. The clearance
+// height is a height of the new datum, and the tool still stands over the
+// part of the old one: down first can drive it into that part. So the
+// section lifts Z in machine coordinates (liftZ), goes across at that
+// height and only then comes down (xyFirst). Inside one offset the order of
+// #1614 below stays.
+var wcsLast = "";             // the offset word of the section before
+var wcsNew = false;           // true until the first traverse in the new offset
+var wcsLifted = false;        // this section's preamble wrote the lift, after its last stop
+function offsetSeen() {
+  wcsLifted = false;
+  if (wcsLast !== "" && wcsLast !== wcsWord) wcsNew = true;
+  wcsLast = wcsWord;
+  if (wcsNew && safeZ() !== null) xyUnknown = true;  // also with no TOOL record
+}
 // #1614: the height that traverse is made at is STATED, never assumed.
 // The top of Z travel (G53 G0 Z0, #1596) clears the part only while the
 // tool is short enough for the work offset: a PathPilot Hub run with a
@@ -1366,8 +1385,17 @@ function xyFirst(x, y, z) {
       }
       return false;
     }
-    block(["G0", wo("Z", tz, orgZ)]);
     traversedAt = tz;
+    // #9963: across at the lift height, then down. A lift that is refused
+    // named itself, and the order below stands.
+    if (wcsNew && (wcsLifted || liftZ() !== null)) {
+      block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+      block(["G0", wo("Z", tz, orgZ)]);
+      wcsNew = false;
+      xyUnknown = false;
+      return true;
+    }
+    block(["G0", wo("Z", tz, orgZ)]);
   }
   if (indexed()) {  // #785: X Y of the turned tip, which Z enters
     if (!has(z)) return true;
@@ -1376,6 +1404,7 @@ function xyFirst(x, y, z) {
   } else {
     block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
   }
+  wcsNew = false;
   xyUnknown = false;
   return true;
 }

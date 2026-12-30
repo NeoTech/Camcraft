@@ -101,7 +101,7 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     let texts = painted(h);
     let shows = |want: &str| texts.iter().any(|(t, _)| t == want);
     let shows_prefix = |want: &str, has: &str| texts.iter().any(|(t, _)| t.starts_with(want) && t.contains(has));
-    for t in ["Setup", "Tools", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
+    for t in ["Setup", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
         assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, t).is_some(), "the ribbon has {t:?}");
     }
     for t in ["Browser", "Properties"] {
@@ -119,8 +119,8 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     assert!(shows_prefix("no machine", ""), "the setup's machine stands under its name");
     assert!(shows_prefix("Contour1", ""), "the seed's operation row must show in the browser");
     assert!(shows("G54 \u{b7} Top front right"), "the view compass's caption names the WCS and the view");
-    // View switches live behind the browser's View door now.
-    assert!(h.query_by_label("View").is_some(), "browser View door");
+    // The view switches are in the bottom bar's Display menu (#9962): the Browser has no View door.
+    assert!(h.query_by_label("View").is_none(), "no View drop-down in the Browser");
     // Properties: the seed's page, its sections, and the draft law's
     // disabled Apply (nothing staged on a fresh frame).
     for label in ["Operation: Contour1", "Type: 2D Contour", "Tool group", "Geometry", "Heights", "Passes", "Entry and exit", "Accuracy and output"] {
@@ -416,7 +416,7 @@ fn wire_machine_editor_structure() {
     m.edm = None;
     m.edm_codes.clear();
     harness.state_mut().state.machine_editor =
-        Some(crate::egui_app::machine_editor::MachineEditor { path: "wire.mch".to_owned(), machine: m });
+        Some(crate::egui_app::machine_editor::MachineEditor { path: "wire.mch".to_owned(), machine: m, setup: None });
     harness.run_steps(3);
     let mut last_y = f32::MIN;
     for label in ["Wire keys", "EDM codes (the control's words)", "Conditions"] {
@@ -496,7 +496,7 @@ fn ribbon_labels_whole_and_captions_painted() {
         for s in &h.output().shapes {
             walk(&s.shape, &mut all);
         }
-        let top = h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").rect().top();
+        let top = h.get_by_role_and_label(egui::accesskit::Role::Button, "Setup").rect().top();
         let dock_y = at(&painted(&h), "Browser").y;
         let ribbon: Vec<_> = all.iter().filter(|(_, p, _)| p.y > top && p.y < dock_y).cloned().collect();
         assert!(!ribbon.is_empty(), "the ribbon paints text");
@@ -504,12 +504,12 @@ fn ribbon_labels_whole_and_captions_painted() {
             assert!(!elided && !t.contains('\u{2026}'), "{size:?}: ribbon text {t:?} is cut");
         }
         let times = |w: &str| ribbon.iter().filter(|(t, _, _)| t.replace('\n', " ") == w).count();
-        for w in ["Tools", "Face", "Contour", "Pocket", "Adaptive", "Slot", "Chamfer", "Bore", "Thread", "3D Pocket", "3D Finish", "Generate", "Simulate", "Post"] {
+        for w in ["Face", "Contour", "Pocket", "Adaptive", "Slot", "Chamfer", "Bore", "Thread", "3D Pocket", "3D Finish", "Generate", "Simulate", "Post"] {
             assert_eq!(times(w), 1, "{size:?}: ribbon button {w:?} must be painted exactly once");
         }
         assert_eq!(times("More"), more, "{size:?}: the More buttons");
         // The group names stand under the buttons, left to right.
-        let first_y = ribbon.iter().find(|(t, _, _)| t == "Tools").map(|(_, p, _)| p.y).unwrap_or(0.0);
+        let first_y = ribbon.iter().find(|(t, _, _)| t == "Face").map(|(_, p, _)| p.y).unwrap_or(0.0);
         let mut last = f32::NEG_INFINITY;
         for c in ["Setup", "2D", "Drill", "3D", "Probe", "Run"] {
             let x = ribbon.iter().filter(|(t, p, _)| t == c && p.y > first_y + 4.0).map(|(_, p, _)| p.x).next();

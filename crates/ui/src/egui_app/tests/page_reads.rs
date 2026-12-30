@@ -128,7 +128,6 @@ fn escape_of_an_open_search_or_list_leaves_the_edits_of_the_page() {
         let mut h = shell_harness();
         show(&mut h, SEC_PASSES);
         type_and_enter(&mut h, "0.7");
-        h.state_mut().state.session_prefs.library.show_machine_type = true;
         h.run_steps(2);
         let view = &mut h.state_mut().state.ribbon_view;
         if search { view.open_search() } else { view.mode_open = true }

@@ -16,6 +16,24 @@ fn restoring_paths_uses_the_same_switch_on_an_imported_mill() {
     assert!(menu::pick(&mut h.state_mut().state, menu::MOVE_PATH).is_none());
     h.state_mut().state.hidden_paths.push("Keep the document eyes".into());
     check_switches(&mut h.state_mut().state);
+    check_display_row(&mut h);
+}
+
+// Gate map: covers ui::egui_app::display_menu.
+fn check_display_row(h: &mut H) {
+    use crate::egui_app::display_menu::TOOLPATHS;
+    use egui::accesskit::Toggled;
+    let prior = (h.state().state.show_all_paths, h.state().state.hidden_paths.clone());
+    super::super::open_view_menu(h);
+    for (expected, shown) in [(Toggled::False, true), (Toggled::True, false)] {
+        let row = h.get_by_label(TOOLPATHS);
+        assert_eq!(row.accesskit_node().toggled(), Some(expected));
+        row.click();
+        h.run_steps(3);
+        let st = &h.state().state;
+        assert_eq!(st.nc.play.as_ref().unwrap().scene.visible, shown);
+        assert_eq!((st.show_all_paths, &st.hidden_paths), (prior.0, &prior.1));
+    }
 }
 
 fn check_switches(st: &mut State) {

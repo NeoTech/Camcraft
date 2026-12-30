@@ -227,6 +227,8 @@ pub struct GenJob {
     pub(super) sinker_pass: Option<Result<super::sinker_pass::PassRead, String>>,
     /// #546: that condition's stated axial wear rate, when it states one.
     pub(super) sinker_wear: Option<f64>,
+    /// #8946: a link through standing stock may go over the clearance plane.
+    pub(super) lifts: bool,
     /// #740: the document's display unit, read off the world here where
     /// it can be. The drill-reach refusals run on worker threads with
     /// no World to read, so they spell their depths through this lens.
@@ -723,6 +725,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         has_marking_head: crate::machine::of_setup(world, setup).1.map(|m| m.marking_head.is_some()),
         sinker_pass,
         sinker_wear,
+        lifts: super::lifted_links::may_lift(world, op_name, &op.params),
         unit: crate::units::of(world),
         wcs_yaw,
         walk,
