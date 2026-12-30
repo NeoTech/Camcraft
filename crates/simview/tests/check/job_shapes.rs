@@ -17,7 +17,7 @@ fn the_stock_holder_law_reads_the_holder_segments_of_the_job() {
     let t1 = tool("1", 4.0, 0.0, r#","stickout_mm":20,"holder":{"segments":[{"height_mm":30,"dia_lower_mm":8,"dia_upper_mm":40}]}"#);
     let stock = analytic("rectangular", [-40.0, -20.0, -40.0, 40.0, 20.0, 0.0]);
     let body = "G21 G90 G17\nG54\nT1 M6\nS8000 M3\nG0 X-46. Y-30. Z10.\nG0 Z-30.\nG1 Y30. F300.\nG0 Z10.\nM30\n";
-    let (code, out) = run(&Job { stock, tools: vec![t1], solids: vec![], ..job() }.write(), body, &[]);
+    let (code, out) = run(Job { stock, tools: vec![t1], solids: vec![], ..job() }.write().as_str(), body, &[]);
     assert_eq!(code, Some(2), "{out}");
     assert!(out.contains("FAIL        holder law: line 7: the holder of T1 meets material"), "{out}");
     assert!(out.contains("PASS        stock: ") && !out.contains("FAIL        stock"), "{out}");
@@ -30,7 +30,7 @@ fn a_stopped_spindle_is_proved_on_the_flat_bottom_of_a_bull_nose_only() {
     let t1 = tool("1", 10.0, 3.0, r#","stickout_mm":20"#);
     let dir = Job { tools: vec![t1], solids: vec![], ..job() }.write();
     let body = |x: &str| format!("G21 G90 G17\nG54\nT1 M6\nG0 X{x} Y-35. Z10.\nG0 Z-0.5\nG1 Y35. F300.\nG0 Z10.\nM30\n");
-    let judged = |x| run(&dir, &body(x), &["--cell", "0.25"]).1;
+    let judged = |x| run(dir.as_str(), &body(x), &["--cell", "0.25"]).1;
     // The face is 1 mm from the axis, under the flat bottom: a proved cut.
     let under = judged("-41.");
     assert!(under.contains("FAIL        spindle: line 6: the spindle is stopped while T1 cuts stock"), "{under}");

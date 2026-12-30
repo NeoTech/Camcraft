@@ -5,21 +5,22 @@
 //!
 //! Provenance: public binary STL and JSON `camcraft.sim-bundle.v1` layout.
 
-use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::TempDir;
 
 fn run_bundle(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_camcraft-sim")).args(args).output().expect("spawn")
 }
 
-fn fresh_dir(tag: &str) -> PathBuf {
+fn fresh_dir(tag: &str) -> TempDir {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("cc-simview-bundle-{tag}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("mkdir");
-    dir
+    TempDir::new(dir)
 }
 
 fn box_stl(lo: [f32; 3], hi: [f32; 3], drop_last: bool) -> Vec<u8> {

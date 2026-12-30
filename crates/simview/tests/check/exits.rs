@@ -132,11 +132,11 @@ fn check_refuses_bad_input_with_exit_1() {
         (with(&good, &["--wcs", "G60=0,0,0"]), "--wcs names"),
         (with(&good, &["--start", "1,2"]), "--start needs 3 finite numbers"),
         (with(&good, &["--dialect", "nosuch"]), "--dialect"),
-        (vec![good.clone(), "--post".into(), post.clone(), "--stock".into(), STOCK.into(), "--tools".into(), "T2=6".into()], "the program uses T1, and --tools does not state it"),
-        (vec![good.clone(), "--stock".into(), STOCK.into(), "--tools".into(), TOOLS.into()], "name the post"),
-        (vec![good.clone(), "--dialect".into(), "fanuc".into(), "--stock".into(), "1,1,1,0,0,0".into(), "--tools".into(), TOOLS.into()], "x0 < x1"),
-        (vec![good.clone(), "--dialect".into(), "fanuc".into(), "--stock".into(), STOCK.into(), "--tools".into(), "tools.camtools".into()], ".camtools"),
-        (vec![good.clone(), "--dialect".into(), "fanuc".into(), "--stock".into(), STOCK.into()], "--tools is required"),
+        (vec![good.to_owned(), "--post".into(), post.clone(), "--stock".into(), STOCK.into(), "--tools".into(), "T2=6".into()], "the program uses T1, and --tools does not state it"),
+        (vec![good.to_owned(), "--stock".into(), STOCK.into(), "--tools".into(), TOOLS.into()], "name the post"),
+        (vec![good.to_owned(), "--dialect".into(), "fanuc".into(), "--stock".into(), "1,1,1,0,0,0".into(), "--tools".into(), TOOLS.into()], "x0 < x1"),
+        (vec![good.to_owned(), "--dialect".into(), "fanuc".into(), "--stock".into(), STOCK.into(), "--tools".into(), "tools.camtools".into()], ".camtools"),
+        (vec![good.to_owned(), "--dialect".into(), "fanuc".into(), "--stock".into(), STOCK.into()], "--tools is required"),
         (vec![], "expected a G-code file"),
     ];
     for (args, words) in cases {

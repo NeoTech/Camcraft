@@ -12,7 +12,7 @@ use camcraft_simview::check::args::{parse, Parsed};
 use camcraft_simview::play_seed::seed;
 
 use super::job::{analytic, fresh, job, nc, run, tool, Job};
-use super::{check, program, text, STOCK, TOOLS};
+use super::{check, program, text, TempDir, STOCK, TOOLS};
 
 #[test]
 fn options_that_the_job_answers_are_refused_by_name() {
@@ -27,7 +27,7 @@ fn options_that_the_job_answers_are_refused_by_name() {
         (&["--job", "x"], "--job is given two times"),
     ];
     for (more, why) in cases {
-        let (code, out) = run(&dir, &program(""), more);
+        let (code, out) = run(dir.as_str(), &program(""), more);
         assert_eq!(code, Some(1), "{out}");
         assert!(out.contains(why), "{why}: {out}");
     }
@@ -41,7 +41,8 @@ fn options_that_the_job_answers_are_refused_by_name() {
 fn the_play_seed_plays_a_job_box_and_refuses_another_stock() {
     let seeded = |job: Job| {
         let dir = job.write();
-        let raw: Vec<String> = [nc(&program("")).as_str(), "--job", &dir, "--dialect", "fanuc"].iter().map(|s| (*s).to_owned()).collect();
+        let file = nc(&program(""));
+        let raw: Vec<String> = [file.as_str(), "--job", dir.as_str(), "--dialect", "fanuc"].iter().map(|s| (*s).to_owned()).collect();
         let Ok(Parsed::Run(a)) = parse(&raw) else { panic!("the arguments parse") };
         seed(&a)
     };
@@ -59,7 +60,7 @@ fn the_play_seed_plays_a_job_box_and_refuses_another_stock() {
 }
 
 /// A copy of `camcraft-sim` in an empty folder, with `cli` beside it when given.
-fn beside(cli: Option<&str>) -> (PathBuf, PathBuf) {
+fn beside(cli: Option<&str>) -> (TempDir, PathBuf, TempDir) {
     let dir = fresh("bin");
     let name = format!("camcraft-sim{}", std::env::consts::EXE_SUFFIX);
     std::fs::copy(env!("CARGO_BIN_EXE_camcraft-sim"), dir.join(&name)).expect("copy");
@@ -69,7 +70,8 @@ fn beside(cli: Option<&str>) -> (PathBuf, PathBuf) {
         #[cfg(unix)]
         std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("mode");
     }
-    (dir.join(name), fresh("temp"))
+    let exe = dir.join(name);
+    (dir, exe, fresh("temp"))
 }
 
 /// Run that copy on a project, with its temporary folders under `temp`.
@@ -103,7 +105,7 @@ fn project(exe: &Path, temp: &Path, more: &[&str]) -> (Option<i32>, String) {
 
 #[test]
 fn a_project_without_camcraft_cli_beside_is_refused_with_the_path() {
-    let (exe, temp) = beside(None);
+    let (_bin, exe, temp) = beside(None);
     let (code, out) = project(&exe, &temp, &[]);
     assert_eq!(code, Some(1), "{out}");
     let cli = exe.with_file_name(format!("camcraft-cli{}", std::env::consts::EXE_SUFFIX));
@@ -115,18 +117,19 @@ fn a_project_without_camcraft_cli_beside_is_refused_with_the_path() {
 #[test]
 fn a_project_is_exported_by_the_cli_beside_and_its_failure_is_passed_on() {
     let dir = job().write();
-    let log = fresh("log").join("args");
+    let log_dir = fresh("log");
+    let log = log_dir.join("args");
     let script = format!(
         "#!/bin/sh\nprintf '%s|' \"$@\" > '{}'\nwhile [ \"$1\" != -o ]; do shift; done\ncp -r '{dir}' \"$2\"\necho exported\n",
         log.display()
     );
-    let (exe, temp) = beside(Some(&script));
+    let (_bin, exe, temp) = beside(Some(&script));
     let (_, out) = project(&exe, &temp, &["--setup", "Op 1"]);
     assert!(out.contains("job: my job.camproj (G54 at setup X100.000") && out.contains("PASS        stock: "), "{out}");
     assert!(!out.contains("exported"), "the CLI's text is not part of the report: {out}");
     let args = std::fs::read_to_string(&log).expect("log");
     assert!(args.starts_with("sim-job|my job.camproj|--setup|Op 1|-o|"), "{args}");
-    let (exe, temp) = beside(Some("#!/bin/sh\necho 'no setup named Nope' >&2\nexit 1\n"));
+    let (_bin, exe, temp) = beside(Some("#!/bin/sh\necho 'no setup named Nope' >&2\nexit 1\n"));
     let (code, out) = project(&exe, &temp, &[]);
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("camcraft-cli sim-job failed") && out.contains("no setup named Nope"), "{out}");

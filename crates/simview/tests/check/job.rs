@@ -6,11 +6,11 @@
 //!
 //! Provenance: our own jobs, meshes and programs in the public bundle layout.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::{at, check, program, text, tmp, tree_mch, STOCK, TOOLS};
+use super::{at, check, program, text, tmp, tree_mch, TempDir, TempFile, STOCK, TOOLS};
 
 /// The work offset origin of the jobs, in the setup frame: nothing is zero.
 const ORIGIN: [f64; 3] = [100.0, -40.0, 25.0];
@@ -22,13 +22,13 @@ const JAW: [f64; 6] = [45.0, -20.0, -10.0, 55.0, 20.0, 0.0];
 /// A rapid from the slot end through the stock into [`JAW`] (line 13).
 const CRASH: &str = "G0 Z-2.\nG0 X50.\nG0 Z10.\n";
 
-pub(super) fn fresh(tag: &str) -> PathBuf {
+pub(super) fn fresh(tag: &str) -> TempDir {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("cc-simview-job-{tag}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("mkdir");
-    dir
+    TempDir::new(dir)
 }
 
 /// The 12 outward triangles of a box given in program coordinates, in the setup frame.
@@ -102,7 +102,7 @@ pub(super) fn job() -> Job {
 }
 
 impl Job {
-    pub(super) fn write(&self) -> String {
+    pub(super) fn write(&self) -> TempDir {
         let dir = fresh("job");
         let part = stl(&boxed([-1.0, -1.0, -2.0, 1.0, 1.0, -1.0]));
         std::fs::write(dir.join("part.stl"), &part).expect("part");
@@ -129,15 +129,15 @@ impl Job {
             listed.join(",")
         );
         std::fs::write(dir.join("setup.json"), setup).expect("setup");
-        dir.to_string_lossy().into_owned()
+        dir
     }
 
     fn run(&self, nc: &str) -> (Option<i32>, String) {
-        run(&self.write(), nc, &[])
+        run(self.write().as_str(), nc, &[])
     }
 }
 
-pub(super) fn nc(body: &str) -> String {
+pub(super) fn nc(body: &str) -> TempFile {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     tmp(&format!("job-{}.nc", NEXT.fetch_add(1, Ordering::Relaxed)), body)
 }
@@ -170,7 +170,7 @@ fn a_job_with_an_offset_origin_judges_as_the_same_check_in_program_coordinates()
     let tools = TOOLS.replace(":center-cut", "");
     for (extra, code) in [("", 3), (CRASH, 2), ("G0 Z-5.\nG0 Y10.\nG0 Z10.\n", 2)] {
         let file = nc(&program(extra));
-        let by_job: Vec<&str> = [&[file.as_str(), "--job", &dir][..], &common].concat();
+        let by_job: Vec<&str> = [&[file.as_str(), "--job", dir.as_str()][..], &common].concat();
         let by_hand: Vec<&str> =
             [&[file.as_str(), "--stock", STOCK, "--tools", &tools, "--fixture", &jaw][..], &common].concat();
         let (a, b) = (check(&by_job), check(&by_hand));
@@ -245,7 +245,7 @@ fn a_workholding_list_that_is_not_whole_is_never_a_pass() {
     let unlisted = {
         let dir = job().write();
         std::fs::write(Path::new(&dir).join("workholding/extra.stl"), stl(&jaws())).expect("extra");
-        run(&dir, &clear, &[])
+        run(dir.as_str(), &clear, &[])
     };
     let status = |more: &str| Job { more: more.to_owned(), ..job() }.run(&clear);
     let cases = [
@@ -271,13 +271,13 @@ fn a_workholding_list_that_is_not_whole_is_never_a_pass() {
 #[test]
 fn a_mesh_stock_is_not_judged() {
     let dir = Job { stock: r#""stock_source":"mesh","stock":{"file":"part.stl"}"#.to_owned(), ..job() }.write();
-    let (code, out) = run(&dir, &program(CRASH), &[]);
+    let (code, out) = run(dir.as_str(), &program(CRASH), &[]);
     assert_eq!(code, Some(2), "the fixture hit stands: {out}");
     for check in ["stock", "holder law", "spindle", "entry"] {
         assert!(out.contains(&format!("NOT JUDGED  {check}: the job states its stock as a mesh (part.stl)")), "{out}");
     }
     assert!(!out.contains("PASS        stock") && !out.contains("FAIL        stock"), "{out}");
-    let (code, out) = run(&dir, &program(""), &[]);
+    let (code, out) = run(dir.as_str(), &program(""), &[]);
     assert_eq!(code, Some(3), "{out}");
 }
 
@@ -355,7 +355,7 @@ fn a_program_that_leaves_the_job_frame_is_refused_by_line() {
         (program("T7 M6\nG0 Z20.\n"), "the program uses T7, and the job does not state it"),
     ];
     for (body, why) in cases {
-        let (code, out) = run(&dir, &body, &[]);
+        let (code, out) = run(dir.as_str(), &body, &[]);
         assert_eq!(code, Some(1), "{out}");
         assert!(out.contains(why), "{why}: {out}");
     }
@@ -390,7 +390,7 @@ fn a_job_that_cannot_be_placed_is_refused_by_name() {
 #[test]
 fn an_a_word_with_a_job_is_refused_with_no_hint_of_a_flag_that_a_job_refuses() {
     let body = "G21 G90 G17\nG54\nT1 M6\nS8000 M3\nG0 X0. Y0. Z10.\nG0 A90.\nM30\n";
-    let (code, out) = run(&job().write(), body, &[]);
+    let (code, out) = run(job().write().as_str(), body, &[]);
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("rotary axis word 'A'") && !out.contains("--indexed-a"), "{out}");
 }

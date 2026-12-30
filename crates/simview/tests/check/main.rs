@@ -61,11 +61,113 @@ pub fn tree_mch() -> String {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vmc-tree.mch").to_string_lossy().into_owned()
 }
 
+/// A temporary directory removed on drop when the test passes.
+pub struct TempDir {
+    path: PathBuf,
+    text: String,
+}
+
+impl TempDir {
+    pub fn new(path: PathBuf) -> Self {
+        let text = path.to_string_lossy().into_owned();
+        Self { path, text }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+}
+
+impl std::ops::Deref for TempDir {
+    type Target = Path;
+
+    fn deref(&self) -> &Self::Target {
+        &self.path
+    }
+}
+
+impl AsRef<Path> for TempDir {
+    fn as_ref(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl AsRef<std::ffi::OsStr> for TempDir {
+    fn as_ref(&self) -> &std::ffi::OsStr {
+        self.path.as_os_str()
+    }
+}
+
+impl std::fmt::Display for TempDir {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
+/// A temporary file removed on drop when the test passes.
+pub struct TempFile {
+    path: PathBuf,
+    text: String,
+}
+
+impl TempFile {
+    pub fn new(path: PathBuf) -> Self {
+        let text = path.to_string_lossy().into_owned();
+        Self { path, text }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+}
+
+impl std::ops::Deref for TempFile {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        &self.text
+    }
+}
+
+impl AsRef<Path> for TempFile {
+    fn as_ref(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl AsRef<std::ffi::OsStr> for TempFile {
+    fn as_ref(&self) -> &std::ffi::OsStr {
+        self.path.as_os_str()
+    }
+}
+
+impl std::fmt::Display for TempFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
 /// Write `body` to a temporary file named for this process and `name`.
-pub fn tmp(name: &str, body: &str) -> String {
+pub fn tmp(name: &str, body: &str) -> TempFile {
     let p = std::env::temp_dir().join(format!("cc-simview-{}-{name}", std::process::id()));
     std::fs::write(&p, body).expect("write fixture");
-    p.to_string_lossy().into_owned()
+    TempFile::new(p)
 }
 
 /// Run `camcraft-sim check` with `args`.
