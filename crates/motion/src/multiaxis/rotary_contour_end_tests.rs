@@ -81,6 +81,9 @@ fn centre(to: Point3, axis: Option<[f64; 3]>) -> Point3 {
     Point3::new(to.x + BALL * a[0], to.y + BALL * a[1], to.z + BALL * a[2])
 }
 
+/// The distance from a point to an exact part.
+type Off<'a> = &'a dyn Fn(Point3) -> f64;
+
 /// How deep the ball goes into the exact part on the feed moves; `off` is the
 /// distance from a point to that part.
 fn depth(path: &Toolpath, off: impl Fn(Point3) -> f64) -> f64 {
@@ -157,22 +160,41 @@ fn the_last_digit_of_the_mesh_does_not_move_the_start() {
     }
 }
 
+/// The X of each ring, in order.
+fn stations(path: &Toolpath) -> Vec<f64> {
+    let along = path.moves.windows(2).filter(|w| w[1].kind == MoveKind::Feed && (w[1].to.x - w[0].to.x).abs() < 1e-9);
+    let mut at: Vec<f64> = along.map(|w| w[1].to.x).collect();
+    at.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    at
+}
+
 /// A file in single precision moves each point by up to its last digit, so the
-/// points of an end do not stand in one plane.
+/// points of an end do not stand in one plane. Before, the ring past such an
+/// end could be all air. No ring then held the next one at the stepover, and
+/// each ring after it stood at a different X.
 #[test]
-fn the_points_of_an_end_out_of_one_plane_do_not_move_the_start() {
-    let want = job(&flat_bar(R, FLAT, sin_cos(TAU / 3.0)), None);
-    for seed in 1..=3u64 {
-        let nudge = |x: f64, y: f64| {
+fn the_points_of_an_end_out_of_one_plane_do_not_move_the_rings() {
+    let digit = f64::from(HALF as f32 * f32::EPSILON);
+    let plain = flat_bar(R, FLAT, sin_cos(TAU / 3.0));
+    let want = stations(&job(&plain, None));
+    let nudged = |seed: u64| {
+        let nudge = move |x: f64, y: f64| {
             let k = ((x + 3.0 * y).to_bits().wrapping_mul(0x9e37_79b9_7f4a_7c15 ^ seed) >> 61) as f32 - 3.5;
             f64::from(x as f32 + k.signum() * f32::EPSILON * (x as f32).abs())
         };
-        let at = |q: Point3| Point3::new(nudge(q.x, q.y + q.z), nudge(q.y, q.z), nudge(q.z, q.y));
-        let mesh: Vec<Triangle> = flat_bar(R, FLAT, sin_cos(TAU / 3.0)).iter().map(|t| Triangle::new(at(t.a), at(t.b), at(t.c))).collect();
-        let got = job(&mesh, None);
-        let (rings, closed) = closed_of(&got);
-        assert_eq!(closed, rings, "seed {seed}: each ring is whole");
-        assert!((got.moves[0].to.y - want.moves[0].to.y).abs() < 1e-3 && (got.moves[0].to.z - want.moves[0].to.z).abs() < 1e-3, "seed {seed}: {:?}", got.moves[0].to);
+        move |q: Point3| Point3::new(nudge(q.x, q.y + q.z), nudge(q.y, q.z), nudge(q.z, q.y))
+    };
+    // The middle of each end stands out by one last digit.
+    let middle = |q: Point3| Point3::new(if q.y == 0.0 && q.z == 0.0 { q.x + digit.copysign(q.x) } else { q.x }, q.y, q.z);
+    let moves: [(&str, &dyn Fn(Point3) -> Point3); 4] = [("middle", &middle), ("1", &nudged(1)), ("2", &nudged(2)), ("3", &nudged(3))];
+    for (tag, at) in moves {
+        let mesh: Vec<Triangle> = plain.iter().map(|t| Triangle::new(at(t.a), at(t.b), at(t.c))).collect();
+        let path = job(&mesh, None);
+        let (got, (rings, closed)) = (stations(&path), closed_of(&path));
+        assert_eq!((rings, closed), (want.len(), want.len()), "{tag}: each ring is whole");
+        assert!(got.len() == want.len() && got.iter().zip(&want).all(|(a, b)| (a - b).abs() < 1e-3), "{tag}: the rings stand at {got:.4?}, not at {want:.4?}");
+        let to = path.moves[0].to;
+        assert!((to - Point3::new(-HALF - BALL, -17.7, 0.0)).dot(to - Point3::new(-HALF - BALL, -17.7, 0.0)) < 1e-6, "{tag}: the path starts at {to:?}");
     }
 }
 
@@ -212,6 +234,7 @@ fn a_bar_with_two_held_ends_keeps_its_path() {
 #[test]
 fn the_whole_end_ring_stays_out_of_the_exact_part() {
     let round = |c: Point3| (c.y.hypot(c.z) - R).max(0.0).hypot(past_end(c.x));
+    let thin = |c: Point3| (c.y.hypot(c.z) - 2.95).max(0.0).hypot(past_end(c.x));
     let cone = |c: Point3| off_cone_bar(c.x, c.y.hypot(c.z));
     let flat = |c: Point3| off_cut_disc(c.y, c.z).hypot(past_end(c.x));
     // The corners of the flat are points of the mesh.
@@ -222,10 +245,12 @@ fn the_whole_end_ring_stays_out_of_the_exact_part() {
     };
     let half = 5.0;
     let square = |c: Point3| (c.y.abs() - half).max(0.0).hypot((c.z.abs() - half).max(0.0)).hypot(past_end(c.x));
-    let bars: [(&str, Vec<Triangle>, &dyn Fn(Point3) -> f64, usize); 4] = [
+    let bars: [(&str, Vec<Triangle>, Off<'_>, usize); 5] = [
         ("round", prism(256, HALF, on_circle(256, R)), &round, 0),
         ("flat", prism(256, HALF, arc), &flat, 0),
         ("square", prism(4, HALF, |j| [(half, half), (-half, half), (-half, -half), (half, -half)][j]), &square, 0),
+        // A little thinner than the ball: a ring there keeps the ball off the axis.
+        ("thin", prism(256, HALF, on_circle(256, 2.95)), &thin, 0),
         ("cone", prism(256, CONE, on_circle(256, R)), &cone, 2),
     ];
     for (tag, mesh, off, open) in bars {
@@ -237,9 +262,10 @@ fn the_whole_end_ring_stays_out_of_the_exact_part() {
     }
 }
 
-/// On a bar thinner than the ball the ring past an end is no ring. The note of
-/// what is left there reads the depth of the stock off the edge of the end, not
-/// off a line inside of it.
+/// The flat of this bar is nearer to the axis than the radius of the ball, so
+/// the ring past an end has a gap over the flat (the round of radius 3 is cut).
+/// The note of what is left there reads the depth of the stock off the edge of
+/// the end, not off a line inside of it.
 #[test]
 fn the_depth_that_is_left_at_a_thin_end_is_read_off_its_edge() {
     let stock = prism(64, HALF, on_circle(64, 3.2));
