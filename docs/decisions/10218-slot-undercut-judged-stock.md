@@ -4,6 +4,8 @@
 
 **Why.** `slot_undercut_op::footprint` computes the authored slot band `a..b` as `region`, omitting the entry station `a - tangent * run_in`. With `VerifyContext::stock == None`, `undercut_law` (`crates/sim/src/verify/undercut.rs`) and `rapids_in_stock` (`crates/sim/src/verify/rapids.rs`) both fell back to `cx.region`, so a rapid or plunge down at the entry station into uncut stock outside `a..b` missed both laws and posted without findings. Supplying the stock mesh lets both laws test the full cutter disc against the actual uncut stock and prior cuts, while keeping clearance when the entry station stands past the stock edge or in prior-cleared stock.
 
+**What a user sees.** A Slot Undercut in the stock whose run-in leaves the head over the block at the entry or at the exit is now held, and the refusal names each Z move. A longer run-in, or a pocket cut before at that station, releases it. The two are pinned as jobs that still post.
+
 **Considered and dropped.**
 
 - Widening `slot_undercut_op::footprint` to include the entry station or the stock perimeter: `region` defines the machined slot walls for path generation and gouge checking; widening it would conflate entry air clearance with the cut boundary.

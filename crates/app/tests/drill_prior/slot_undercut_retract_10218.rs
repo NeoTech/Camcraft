@@ -10,6 +10,10 @@ use camcraft_app::verify::Warning;
 
 use super::*;
 
+fn status(world: &World) -> OpStatus {
+    operation::status_of(world, &model::find_by_name(world, "Under").expect("op"))
+}
+
 fn job(retract: f64, run_in: f64, pocket_entry: bool) -> (World, Vec<Warning>, Vec<MoveKind>, Result<(), String>) {
     let world = new_world();
     let mut h = History::default();
@@ -76,15 +80,15 @@ fn job(retract: f64, run_in: f64, pocket_entry: bool) -> (World, Vec<Warning>, V
 
 #[test]
 fn a_slot_undercut_retract_under_stock_top_gives_finding_on_move_1_and_refuses_post() {
-    let (world, warns, kinds, post) = job(18.0, 15.0, false);
+    let (_, warns, kinds, post) = job(18.0, 15.0, false);
     assert_eq!(kinds.get(1), Some(&MoveKind::Rapid), "move 1 is the rapid down to Retract: {kinds:?}");
     assert!(
         warns.iter().any(|w| matches!(w, Warning::UndercutLift { at: 1 } | Warning::RapidInStock { at: 1 })),
         "move 1 must hold a finding: {warns:?}"
     );
     assert!(warns.iter().any(|w| matches!(w, Warning::UndercutLift { at: 1 })), "law (g) on move 1: {warns:?}");
-    assert_ne!(operation::status(&world, "Under"), OpStatus::Ok);
-    assert!(post.is_err(), "post must be refused: {warns:?}");
+    let why = post.expect_err("post must be refused");
+    assert!(why.contains("Under: move 1 moves the undercut cutter in Z"), "the refusal names the move: {why}");
 }
 
 #[test]
@@ -92,14 +96,14 @@ fn a_slot_undercut_clear_of_stock_with_run_in_35_posts_without_findings() {
     for retract in [18.0, 25.0] {
         let (world, warns, _, post) = job(retract, 35.0, false);
         assert!(warns.is_empty(), "retract {retract} with run-in 35 must have no findings: {warns:?}");
-        assert_eq!(operation::status(&world, "Under"), OpStatus::Ok);
+        assert_eq!(status(&world), OpStatus::Ok);
         assert!(post.is_ok(), "retract {retract} with run-in 35 must post: {post:?}");
     }
 }
 
 #[test]
 fn a_slot_undercut_with_retract_over_stock_top_pins_finding_on_plunge_move_2() {
-    let (world, warns, kinds, post) = job(25.0, 15.0, false);
+    let (_, warns, kinds, post) = job(25.0, 15.0, false);
     assert_eq!(kinds.get(1), Some(&MoveKind::Rapid), "move 1 is the rapid to Z25: {kinds:?}");
     assert_eq!(kinds.get(2), Some(&MoveKind::Plunge), "move 2 is the plunge into stock: {kinds:?}");
     assert!(
@@ -110,14 +114,14 @@ fn a_slot_undercut_with_retract_over_stock_top_pins_finding_on_plunge_move_2() {
         warns.iter().any(|w| matches!(w, Warning::UndercutLift { at: 2 })),
         "move 2 plunge into stock must emit UndercutLift: {warns:?}"
     );
-    assert_ne!(operation::status(&world, "Under"), OpStatus::Ok);
-    assert!(post.is_err(), "post must be refused: {warns:?}");
+    let why = post.expect_err("post must be refused");
+    assert!(why.contains("Under: move 2 moves the undercut cutter in Z"), "the refusal names the move: {why}");
 }
 
 #[test]
 fn a_slot_undercut_retract_after_clearing_entry_station_posts() {
     let (world, warns, _, post) = job(18.0, 15.0, true);
     assert!(warns.is_empty(), "cleared entry station must acquit: {warns:?}");
-    assert_eq!(operation::status(&world, "Under"), OpStatus::Ok);
+    assert_eq!(status(&world), OpStatus::Ok);
     assert!(post.is_ok(), "cleared entry station must post: {post:?}");
 }
