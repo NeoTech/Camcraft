@@ -380,5 +380,6 @@ pub fn all() -> Vec<(String, Doc)> {
     job("two parts, the second one turned", Doc::open(&d.text()));
     d.own(2);
     job("two parts, the second one turned, its own stock", d);
+    super::same_hold_jobs::add(&mut job);
     out
 }

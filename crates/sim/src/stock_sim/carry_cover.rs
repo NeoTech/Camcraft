@@ -38,8 +38,9 @@
 //!
 //! In both cases that column is at most two cells from the cell of `p` along
 //! each axis. So each column takes the highest top and the lowest floor of its
-//! five by five block, and the smaller of the two bounds. A web thinner than
-//! that cube is below the grid, as it is before the turn.
+//! five by five block, and the smaller of the two bounds. Metal thinner than
+//! that cube can be below the grid. Where two upright walls of the record make
+//! it, `side_feature` finds it, and it goes into its columns first (#9670).
 //!
 //! Provenance: our own geometry (the covering radius of a square lattice and
 //! the ball in a cube). No vendor material consulted.
@@ -53,7 +54,7 @@ use super::carry_tilt::TiltTurn;
 use super::dexel::Dexel;
 
 /// How many cells away the column of the bound can be.
-const REACH: usize = 2;
+pub(super) const REACH: usize = 2;
 
 /// How a body is read after a tilted turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,8 +75,13 @@ impl CarriedStock {
     pub fn carry_read(self, turn: &CarryTurn, read: TiltRead) -> Result<CarriedStock, String> {
         match (turn, self) {
             (CarryTurn::Tilted(t), CarriedStock::Column(b)) if read == TiltRead::Covering => {
-                let (seen, exact) = b.tilted_and_exact(t)?;
-                let over = seen.covering(cells_under(t, exact && b.level_faced()))?;
+                let (mut seen, exact) = b.tilted_and_exact(t)?;
+                let cells = cells_under(t, exact && b.level_faced());
+                // Metal thinner than the cube of the module law (#9670).
+                if let Some(history) = b.dex.history.as_ref() {
+                    super::side_cross::fold_tilted_features(&mut seen, &history.thin(b.dex.cell), Frame::tilted(t), cells * b.dex.cell);
+                }
+                let over = seen.covering(cells)?;
                 Ok(CarriedStock::Column(over.remember(b.memory_through(Frame::tilted(t), true))))
             }
             (_, stock) => stock.carry_through(turn),

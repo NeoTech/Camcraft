@@ -29,7 +29,7 @@ impl Changes {
         // or not, and nothing says it: so each block that it has a share of. A tag
         // can take the body into a block that it was away from (#9131).
         let loose = if tags {
-            let mut stocks = castings::unnamed_stocks(world, name, None);
+            let mut stocks = castings::unnamed_stocks(world, name, Moved::Nothing);
             stocks.extend(blocks(world, |block| has_share_as_fixture(world, name, block)));
             stocks
         } else {

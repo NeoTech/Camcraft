@@ -100,7 +100,13 @@ impl Cut {
             return vec![(from, to)];
         }
         if self.profile.flat_endmill() && self.frame.q[2][2] == 0.0 {
-            return Vec::new();
+            let q = self.frame.q;
+            let axis_aligned = (0..2).all(|r| q[r].iter().filter(|v| v.abs() > 1e-6).count() <= 1);
+            let straight_ortho = m.arc.is_none() && (m.from.x == m.to.x || m.from.y == m.to.y);
+            if axis_aligned && straight_ortho {
+                return Vec::new();
+            }
+            return vec![(from, to)];
         }
         let row = self.frame.q[i];
         let along = row[0] != 0.0 && m.from.y == m.to.y || row[1] != 0.0 && m.from.x == m.to.x;
@@ -143,27 +149,36 @@ impl Cut {
         let reach = self.reach();
         let mut out = vec![reach[2 * i], reach[2 * i + 1]];
         let row = self.frame.q[i];
-        let Some(j) = (0..3).find(|&j| row[j] != 0.0).filter(|_| reach != Self::OPEN) else {
+        let row_norm = (row[0] * row[0] + row[1] * row[1] + row[2] * row[2]).sqrt();
+        if reach == Self::OPEN || row_norm == 0.0 {
             return out;
-        };
+        }
         let (m, r) = (&self.profile.motion, self.profile.radius.max(0.0));
-        let slanted = m.arc.is_some() || m.from.x != m.to.x && m.from.y != m.to.y;
-        let own = |p: Point3| [p.x, p.y, p.z][j];
-        let r_here = if j == 2 { 0.0 } else { r };
-        let mut add = |v: f64| out.push(row[j] * v + if i == 0 { self.frame.t.x } else { self.frame.t.y });
+        let slanted = m.arc.is_some() || m.from.x != m.to.x && m.from.y != m.to.y || row.iter().filter(|v| v.abs() > 1e-6).count() > 1;
+        let xy_proj = row[0].hypot(row[1]);
+        let shift = if i == 0 { self.frame.t.x } else { self.frame.t.y };
+        let mut add_coord = |p: Point3, radius: f64| {
+            let v = row[0] * p.x + row[1] * p.y + row[2] * p.z + shift;
+            out.push(v - radius);
+            out.push(v + radius);
+        };
         if slanted {
+            let r_here = r * xy_proj;
             for end in [m.from, m.to] {
-                add(own(end) - r_here);
-                add(own(end) + r_here);
+                add_coord(end, r_here);
             }
         }
-        if let Some(arc) = m.arc.filter(|a| a.plane.is_xy() && j != 2) {
+        if let Some(arc) = m.arc.filter(|a| a.plane.is_xy())
+            && let Some(j) = (0..2).find(|&j| row[j].abs() > 1e-6)
+        {
             let to = |p: Point3| (p.x - arc.center.x).hypot(p.y - arc.center.y);
             let rad = to(m.from).max(to(m.to));
             if rad > r {
                 let center = if j == 0 { arc.center.x } else { arc.center.y };
-                add(center - (rad - r));
-                add(center + (rad - r));
+                let r_here = (rad - r) * xy_proj;
+                let v = row[j] * center + shift;
+                out.push(v - r_here);
+                out.push(v + r_here);
             }
         }
         out

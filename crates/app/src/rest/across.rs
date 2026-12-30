@@ -29,7 +29,7 @@
 #[path = "standing.rs"]
 mod standing;
 pub use standing::{carried_placed_body, carried_placed_digest, clipped_digest, standing_stock};
-pub(crate) use standing::standing_start;
+pub(crate) use standing::{standing_from, standing_start};
 #[path = "upright.rs"]
 mod upright;
 pub use upright::entered_upright_body;

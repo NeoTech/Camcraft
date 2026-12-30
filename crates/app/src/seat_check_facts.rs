@@ -42,7 +42,8 @@ pub struct ViseFact {
     /// What stands between the jaws, whatever it is.
     pub steel: Vec<String>,
     /// What of that steel stands in the steel of the vise too: in a jaw, or in its bed. No
-    /// machine has it so, and the check does not judge a block there (#9674).
+    /// machine has it so. The seat check holds a block that stands in a jaw, or in the
+    /// bed, by its words (#9674, #9721).
     pub sunk: Vec<String>,
     /// A jaw meets an edge of the stock, and no flat face of it and no round.
     pub on_edges: bool,
@@ -195,7 +196,9 @@ fn read(s: &Scene, f: &mut ViseFact) {
     f.above = Some(s.all.max.z - floor - reach);
     // What the check reads for the seat. A block that is only in the bed, or past a jaw, is
     // not in it: `vise_print::between` has what really reaches between the jaws.
-    let shims = shims::in_the_seat(s, shims::between(s, v, p, &plan), &plan, jaws);
+    // The heights are those of the plain seat (#9733 gave the soft path its own range
+    // inside `soft::shims_between`).
+    let shims = shims::in_the_seat(s, shims::between(s, v, p, &plan, (0.0, p.jaw_height)), &plan, jaws);
     for t in &shims {
         if !f.steel.contains(&t.steel.name) {
             f.steel.push(t.steel.name.clone());

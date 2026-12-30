@@ -38,7 +38,7 @@ fn under(a: f64, b: f64) -> Toolpath {
 fn judge(path: &Toolpath, joints: &[Option<[f64; 2]>], stock: f64) -> Result<Option<RapidTurn>, &'static str> {
     let ax = RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] };
     let law = RotaryLaw { cell: 0.5, step: 0.25, allow: 0.01, rapid_allow: 0.1 };
-    rapid_turn_hit(path, joints, &ax, Some(&bar(stock)), &bar(6.0), &cutter(), &law)
+    rapid_turn_hit(path, joints, &ax, (Some(&bar(stock)), None), &bar(6.0), &cutter(), &law)
 }
 
 #[test]

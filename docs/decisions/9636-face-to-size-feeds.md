@@ -26,10 +26,9 @@ operation back starts from `model::stored_operation_of`.
   field says so (`EditOperationParams::beside_the_feeds`); one that forgets it gives the
   feed, as before this rule. An edit of the tool never moves a given feed. A change of
   material moves it where it equals the row of the old material, as on `main` (#8143).
-- **Only a Face has marks.** A change of kind drops the two, and undo gives them back. The
-  stored numbers go along as before, so a face to size that becomes a pocket runs the start
-  feeds, 1200 and 300. A mark that went along was wrong where the other kind has one feed for
-  the two (a drill, a laser cut), and each page and pane of each kind had to know it.
+- **A change of kind** drops the two marks where the other kind cannot have them (a drill, a laser
+  cut), and undo gives them back. Since #9884 each new milling operation has the marks
+  (`9884-start-feed.md`), and a face to size that becomes a pocket keeps them.
 - An edit of a tool that the machine holds to its maximum speed is judged with the feed that
   will run with the new numbers. The refusal judges the speed and the feed of the rows as they
   land, after `follow_running` (#2015), never those of the table before it. So a stored

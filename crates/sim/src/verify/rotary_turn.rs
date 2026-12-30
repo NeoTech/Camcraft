@@ -25,6 +25,7 @@ use crate::geometry::{Point3, Triangle};
 use super::probe::Cutter;
 use super::rotary::{dist, lerp, pose, RotaryAxis, RotaryLaw, GRID_PATH, MAX_SAMPLES};
 use super::rotary_field::Field;
+use super::RoundBar;
 
 /// The largest turn between two samples, degrees (the letters' law too).
 const TURN_STEP: f64 = 2.0;
@@ -108,7 +109,8 @@ pub fn turns_off_the_letters(path: &Toolpath, joints: &[Option<[f64; 2]>]) -> bo
 }
 
 /// The first rapid that strikes the work on the turn of its joints, or
-/// `Ok(None)` when each one is clear.
+/// `Ok(None)` when each one is clear. `round` is the bar that a declared round
+/// `stock` is the mesh of: it is read in place of the mesh (#9852).
 ///
 /// # Errors
 /// The path cannot be judged (a degenerate axis, field, tool or list of
@@ -117,7 +119,7 @@ pub fn rapid_turn_hit(
     path: &Toolpath,
     joints: &[Option<[f64; 2]>],
     ax: &RotaryAxis,
-    stock: Option<&[Triangle]>,
+    (stock, round): (Option<&[Triangle]>, Option<RoundBar>),
     part: &[Triangle],
     cutter: &Cutter,
     law: &RotaryLaw,
@@ -129,7 +131,7 @@ pub fn rapid_turn_hit(
     if atoms.is_empty() || !(law.step.is_finite() && law.step > 0.0) {
         return Err("its tool has no shape to judge");
     }
-    let mut f = Field::build(ax, stock, part, law.cell).ok_or("the work about its axis cannot be read")?;
+    let mut f = Field::build(ax, stock, round, part, law.cell).ok_or("the work about its axis cannot be read")?;
     let spans = spans(joints);
     let judged = off_the_letters(path, &spans);
     let (fl, pilot) = (cutter.flute_len, cutter.pilot_band());

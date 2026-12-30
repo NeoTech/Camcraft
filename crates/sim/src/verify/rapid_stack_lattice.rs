@@ -26,16 +26,16 @@ pub(super) struct Lattice {
 
 impl Lattice {
     /// The lattice under the `placed` bands; `Ok(None)` is off the grid of the
-    /// program ahead, and an error is a lattice that can not be read.
-    pub(super) fn under(placed: &[Placed], stock: &StandingStock<'_>) -> Result<Option<Self>, ()> {
-        let span = |f: &dyn Fn(&Placed) -> f64| placed.iter().map(f).fold(f64::INFINITY, f64::min);
+    /// program ahead, and an error is a lattice that can not be read. `cell` is
+    /// [`cell_of`] the bands.
+    pub(super) fn under<'p>(placed: impl Iterator<Item = &'p Placed> + Clone, stock: &StandingStock<'_>, cell: f64) -> Result<Option<Self>, ()> {
+        let span = |f: &dyn Fn(&Placed) -> f64| placed.clone().map(f).fold(f64::INFINITY, f64::min);
         let (x0, x1) = (span(&|p| p.c.x - p.r), -span(&|p| -(p.c.x + p.r)));
         let (y0, y1) = (span(&|p| p.c.y - p.r), -span(&|p| -(p.c.y + p.r)));
-        // The grid of the program ahead on its own cells, else an eighth of
-        // the narrowest band over the bands' own box.
-        let (ox, oy, cell, most) = match stock.prior {
-            Some(p) => (p.origin().x, p.origin().y, p.cell(), (p.nx() as f64, p.ny() as f64)),
-            None => (x0, y0, (span(&|p| p.band.1) / 8.0).clamp(0.2, 0.5), (f64::INFINITY, f64::INFINITY)),
+        // The grid of the program ahead on its own cells, else the bands' own box.
+        let (ox, oy, most) = match stock.prior {
+            Some(p) => (p.origin().x, p.origin().y, (p.nx() as f64, p.ny() as f64)),
+            None => (x0, y0, (f64::INFINITY, f64::INFINITY)),
         };
         if !(cell > 0.0 && [cell, ox, oy, x0, x1, y0, y1].iter().all(|v| v.is_finite())) {
             return Err(());
@@ -53,6 +53,47 @@ impl Lattice {
             return Err(());
         }
         Ok(Some(Self { x0: ox + ix * cell, y0: oy + iy * cell, cell, nx: nx as usize, ny: ny as usize, ix: ix as usize, iy: iy as usize }))
+    }
+}
+
+/// The side of a cell: that of the program ahead, else an eighth of the radius of the
+/// `narrowest` band.
+pub(super) fn cell_of(stock: &StandingStock<'_>, narrowest: f64) -> f64 {
+    stock.prior.map_or_else(|| (narrowest / 8.0).clamp(0.2, 0.5), |p| p.cell())
+}
+
+/// The height of the stock ahead of this path over each cell of a lattice.
+pub(super) struct Tops<'s> {
+    stock: &'s StandingStock<'s>,
+    l: &'s Lattice,
+    /// The raw solid's, without a program ahead.
+    raw: Option<Vec<f64>>,
+    cap: f64,
+}
+
+impl<'s> Tops<'s> {
+    pub(super) fn new(stock: &'s StandingStock<'s>, l: &'s Lattice, cap: f64) -> Self {
+        Self { stock, l, raw: stock.solid.map(|s| cell_tops(s, l)), cap }
+    }
+
+    /// Over cell `(ix, iy)`: `-inf` beside the lattice, and no number is not read.
+    pub(super) fn cell(&self, ix: usize, iy: usize) -> f64 {
+        let l = self.l;
+        if ix >= l.nx || iy >= l.ny {
+            return f64::NEG_INFINITY;
+        }
+        match (self.stock.prior, &self.raw) {
+            (Some(p), _) => p.top_at(l.ix + ix, l.iy + iy),
+            (None, Some(tops)) => tops.get(iy * l.nx + ix).copied().unwrap_or(f64::NAN),
+            (None, None) => self.cap,
+        }
+    }
+
+    /// The highest over the cells round the corner `(ix, iy)`: a higher top is never less
+    /// stock. No number is stock to the cap.
+    pub(super) fn round(&self, ix: usize, iy: usize) -> f64 {
+        let of = |dx: usize, dy: usize| ix.checked_sub(dx).zip(iy.checked_sub(dy)).map_or(f64::NEG_INFINITY, |(x, y)| self.cell(x, y));
+        [of(0, 0), of(1, 0), of(0, 1), of(1, 1)].into_iter().map(|z| if z.is_nan() { f64::INFINITY } else { z }).fold(f64::NEG_INFINITY, f64::max)
     }
 }
 
@@ -113,7 +154,7 @@ impl Points {
 
 /// The highest that the closed shell `solid` stands over each cell of `l`;
 /// `-inf` where it does not stand.
-pub(super) fn cell_tops(solid: &[Triangle], l: &Lattice) -> Vec<f64> {
+fn cell_tops(solid: &[Triangle], l: &Lattice) -> Vec<f64> {
     let mut tops = vec![f64::NEG_INFINITY; l.nx * l.ny];
     let half = l.cell * 0.5;
     for t in solid {

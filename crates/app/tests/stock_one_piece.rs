@@ -1,5 +1,6 @@
 //! #9632: one piece of metal has one material. The post is held where a setup cuts what an earlier
-//! setup leaves behind and the two state different materials. Each other program is the one of
+//! setup leaves behind and the two state different materials, also where nobody picked a source and the
+//! hold is the same (#9854). Each other program is the one of
 //! `main`, byte for byte: no command and no number changes.
 //!
 //! Gate map: covers app::stock_one_piece, app::commands
@@ -23,5 +24,23 @@ mod doc;
 mod jobs;
 #[path = "stock_one_piece/oracle.rs"]
 mod oracle;
+#[path = "stock_one_piece/law.rs"]
+mod law;
+#[path = "stock_one_piece/metal.rs"]
+mod metal;
 #[path = "stock_one_piece/table.rs"]
 mod table;
+#[path = "stock_one_piece/same_hold.rs"]
+mod same_hold;
+#[path = "stock_one_piece/same_hold_jobs.rs"]
+mod same_hold_jobs;
+#[path = "stock_one_piece/other_blocks.rs"]
+mod other_blocks;
+#[path = "stock_one_piece/strap.rs"]
+mod strap;
+#[path = "stock_one_piece/probe.rs"]
+mod probe;
+#[path = "stock_one_piece/rest.rs"]
+mod rest;
+#[path = "stock_one_piece/chains.rs"]
+mod chains;

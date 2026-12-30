@@ -20,6 +20,14 @@ mod common;
 // #9716: a neck in stock over the flutes, in a path of short moves.
 #[path = "drill_prior/neck_short_moves_9716.rs"]
 mod neck_short_moves_9716;
+// #9814: the neck and the shank on a Trace or an Engrave of the outline of the stock.
+#[path = "drill_prior/stock_outline_9814.rs"]
+mod stock_outline_9814;
+// #9822: the neck and the shank on a Trace or an Engrave of a part under raw stock.
+#[path = "drill_prior/part_under_stock_9822.rs"]
+mod part_under_stock_9822;
+#[path = "drill_prior/part_under_stock_tilted_9822.rs"]
+mod part_under_stock_tilted_9822;
 // #2443: Auto reads the depth in material over the stock the program
 // ahead leaves.
 #[path = "drill_prior/auto_material.rs"]
@@ -89,6 +97,9 @@ mod faced_side_9365;
 // #9392: the same, where cusps or a slope stand at that side.
 #[path = "drill_prior/cusped_side_9392.rs"]
 mod cusped_side_9392;
+// #9670: steep flanks, thin crossing teeth, fine cusps, and non-quarter thin posts.
+#[path = "drill_prior/edge_cases_9670.rs"]
+mod edge_cases_9670;
 // #9373: a low rapid through a rib of a carried model that no grid column shows.
 #[path = "drill_prior/carried_rib_9373.rs"]
 mod carried_rib_9373;

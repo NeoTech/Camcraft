@@ -7,7 +7,7 @@ use super::reach::ReachStats;
 use super::reach_points::{reach_cut, reach_points, reach_step};
 use super::rest::Rest;
 use super::slice_index::IndexedSlice;
-use super::types::{VerifyContext, Warning};
+use super::types::{Mode, VerifyContext, Warning};
 use super::upright::is_upright;
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
@@ -82,8 +82,10 @@ pub(super) fn judge(
     // through the exact edge index (`IndexedSlice::contains` is
     // `Region::contains`, bit for bit): a query reads the edges near its Y.
     let region = IndexedSlice::new(cx.region.clone());
+    // #9814: the region of an Engrave is a line of the stock, so what stands outside is stock too.
+    let edge_is_part = cx.mode != Mode::Engrave;
     let part_at = |q: Point2| -> bool {
-        !region.contains(q)
+        edge_is_part && !region.contains(q)
             || deepest_island
                 .as_ref()
                 .and_then(|o| o.as_ref())

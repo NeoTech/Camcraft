@@ -50,8 +50,8 @@
 //! A coarse model (#864/#904) may stand up to its excess `e` outside its
 //! facets, sideways and up: a column reads the facets within `e` of it
 //! and every top rises by `e`. Fails closed, as those re-reads do: with
-//! no solids, a solid that is not one closed outward shell
-//! ([`super::stock_top_shell`]), or an excess or tolerance that is not a
+//! no solids, a solid that is not made of closed outward shells
+//! ([`super::stock_top_shell`]; more than one since #9822), or an excess or tolerance that is not a
 //! finite number, every conviction stands. A column no facet stands over
 //! holds no material: the solids bound everything the op can meet.
 
@@ -59,7 +59,7 @@ use super::facet_grid::FacetGrid;
 use super::kerf_reach::{arc_heights, buried, kerf_bands, left::Left, stands_down};
 use super::reach_points::{reach_points, reach_step};
 use super::rest::Rest;
-use super::stock_top_shell::closed_shell;
+use super::stock_top_shell::closed_shells;
 use super::types::{VerifyContext, Warning};
 use super::upright::is_upright;
 
@@ -80,7 +80,7 @@ pub fn acquit_kerf_by_stock_top(
     warns: &mut Vec<Warning>,
 ) {
     let e = cx.model_excess;
-    if solids.is_empty() || !z_tol.is_finite() || !e.is_finite() || !solids.iter().all(|s| closed_shell(s)) {
+    if solids.is_empty() || !z_tol.is_finite() || !e.is_finite() || !solids.iter().all(|s| closed_shells(s)) {
         return;
     }
     if !warns.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. })) {

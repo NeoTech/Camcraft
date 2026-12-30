@@ -11,9 +11,8 @@ Deburr. For the tabs themselves and what a click picks, see that page; for
 what a refusal means in general, see [Reading a refusal](@/guide/reference/refusals.md).
 
 Lengths are in mm (inches in an inch document), feeds in mm/min (in/min).
-The defaults below are what a freshly created operation starts with: feed
-1200, plunge feed 300, climb milling on, clearance 25 above the stock top,
-top at the model top, bottom at the model bottom, stepdown 5 and stepover
+The defaults below are what a freshly created operation starts with: a feed and
+plunge feed from its tool ([Feeds and speeds](@/guide/fundamentals/feeds-and-speeds.md)), climb milling on, clearance 25 above the stock top, top at the model top, bottom at the model bottom, stepdown 5 and stepover
 3. A retyped operation keeps the numbers it already had. A new 3D Pocket
 created with a tool sizes its entry helix to 0.4 x the tool radius, rounded
 to 0.01 mm and limited to the tool radius. Without a tool, the initial
@@ -479,7 +478,7 @@ Passes or Lead in / Lead out tab.
 | Geometry | Skip round holes | off; optional minimum and maximum hole diameter |
 | Geometry | Unreachable edges | Skip with note (or Refuse) |
 | Heights | Window Top Z / Window Bottom Z | model top / model bottom |
-| Feeds | Feed / Plunge feed | 1200 / 300 |
+| Feeds | Feed / Plunge feed | from the tool / a quarter of the feed |
 
 On **Geometry**, **Constant width** holds the chamfer's **chord width**
 across the edge. **Constant depth** holds the perpendicular depth from

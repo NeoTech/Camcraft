@@ -4,6 +4,10 @@
 //! post. Only an operation whose setup is entered through such a turn is
 //! salted: back from its setup to the last new block. A quarter turn, a setup
 //! with a new block and a program with one setup keep their stamps.
+//!
+//! The salt of #9670 has the same scope: that read now holds metal that is thinner than a
+//! cell too, for example a post between four pockets. A path from before it can go
+//! through such a post with a clean verdict.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #9237
 //! pattern); no vendor material.
 
@@ -28,10 +32,13 @@ fn applies(world: &World, setup: Option<&str>) -> bool {
         .any(|e| matches!(e, Ok(Entry::Carry(CarryTurn::Tilted(_)))))
 }
 
-/// Write the #9351 salt into `h` where [`applies`] holds.
+/// Write the salts of #9351 and #9670 into `h` where [`applies`] holds.
 pub(in crate::operation) fn write(world: &World, setup: Option<&str>, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, setup) {
         h.write(b"tilted-carry-covering-read-9351");
+        if !skip_thin_salt() {
+            h.write(b"tilted-carry-thin-metal-9670");
+        }
     }
 }
 
@@ -39,6 +46,18 @@ pub(in crate::operation) fn write(world: &World, setup: Option<&str>, h: &mut st
 thread_local! {
     /// Test seam (#9351): digest as a document saved before the salt did.
     static SKIP_9351: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #9670 alone.
+    static SKIP_9670: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_thin_salt() -> bool {
+    SKIP_9670.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_thin_salt() -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -98,6 +117,35 @@ mod tests {
         assert!(!stale(30.0, StockSource::FromPrevious, "Setup1"), "Setup1 stands before the turn");
         assert!(!stale(90.0, StockSource::FromPrevious, "Setup2"), "a quarter turn is read as before");
         assert!(!stale(30.0, StockSource::Own, "Setup2"), "a new block is carried through nothing");
+    }
+
+    /// The salt of #9670 alone: a path from before it is out of date, and it does not post
+    /// until it is generated again.
+    #[test]
+    fn a_path_stored_before_the_thin_metal_repair_does_not_post() {
+        use crate::commands::{ActivateSetup, CreateOperation, GenerateOperation};
+        use crate::operation::{Height, OpParams, OpStatus, status_of};
+        let world = two_setups(30.0, StockSource::FromPrevious);
+        let mut h = History::default();
+        // About Z: the stock keeps its top.
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("turn"));
+        h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+        assert!(applies(&world, Some("Setup2")), "a tilted turn");
+        let mut p = seed_params(OpType::Face.ordinal());
+        let OpParams::Face { clearance_z, cut_z, top_z, .. } = &mut p else { panic!("a face") };
+        (*clearance_z, *cut_z, *top_z) = (Height::fixed(75.0), Height::fixed(59.0), Some(Height::fixed(60.0)));
+        h.execute(&world, CreateOperation::new(&world, "F", TOOL, SrcRef::Stock, p).expect("face"));
+        let status = || status_of(&world, &crate::model::find_by_name(&world, "F").expect("op"));
+        SKIP_9670.set(true);
+        h.execute(&world, GenerateOperation::new(&world, "F").expect("old path"));
+        let (before, posts) = (status(), crate::posting::post_setup_unwritten(&world).err());
+        SKIP_9670.set(false);
+        assert!(before == OpStatus::Ok && posts.is_none(), "the old path posted in the old version: {posts:?}");
+        assert!(status() == OpStatus::Stale);
+        let why = format!("{:?}", crate::posting::post_setup_unwritten(&world).expect_err("refused"));
+        assert!(why.contains("regenerate before posting"), "{why}");
+        h.execute(&world, GenerateOperation::new(&world, "F").expect("new path"));
+        assert!(status() == OpStatus::Ok && crate::posting::post_setup_unwritten(&world).is_ok());
     }
 
     /// An opened project can name a setup that it does not hold (#8206).

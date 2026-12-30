@@ -271,6 +271,7 @@ pub mod setup_stock;
 pub mod stock_corner;
 // #8078: an own stock that is a copy, and that its source stock outgrew.
 pub mod setup_stock_copy;
+pub(crate) mod setup_stock_probe;
 // #9217: a stated own stock that is larger than the stock that is there.
 mod setup_stock_stated;
 // #9328: an own stock that is a model with an open mesh.

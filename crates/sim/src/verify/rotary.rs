@@ -17,9 +17,10 @@
 //! coming in (the post keeps the tilt modal; a move stating nothing
 //! keeps it), the end on the one it states, the letters between lerped
 //! as the controller lerps them ([`crate::cl::pose`]). A cutting
-//! sample first CARVES: on every ray its flute (the ball, the flute
-//! cylinder above it) enters below `M` and leaves at or beyond it,
-//! `M` drops to where the flute entered - never below `P`. A flute
+//! sample first CARVES: on every ray its flute (the part of the ball in
+//! it, the flute cylinder above it) enters below `M` and leaves at or
+//! beyond it, `M` drops to where the flute entered - never below `P`.
+//! A ball over the end of a short flute cuts nothing (#9852). A flute
 //! buried along its ray (cut deeper than its length) carves nothing,
 //! so the shank behind it meets what stands. Then the shank and
 //! holder bands are checked: a band entering below `M` (less `allow`)
@@ -41,6 +42,20 @@
 //! cylinder) and their enclosed ones when carving (a bull's flat
 //! core, a cone not at all) - both directions err toward a warning.
 //!
+//! The size of each reading's error (#9852):
+//! - A declared round stock is read at its true radius: 0. Its mesh of 32
+//!   sides is up to 0.0048 x R inside the bar (0.05 mm at R 10, 0.45 mm at
+//!   R 94), and a shank rubbed in that metal with no finding.
+//! - Each other stock is read as its mesh. A model that stands for a round
+//!   is as good as its own sides.
+//! - The end of the flute in the ball is a plane: 0.
+//! - The cells of width `c`: the ray nearest to the deepest metal of a round
+//!   bar is up to `c / 2` beside it, and reads the depth of a flat shank end
+//!   up to `c^2 / (8 R)` too small: 0.0008 mm for a 0.25 mm cell at R 10.
+//! - An edge of a mesh that is on top is read the same way, `c / 2` beside it:
+//!   up to `c / 2 x tan(e)` too small, where `e` is the angle of its side from
+//!   square to the ray. A declared round has no such edge.
+//!
 //! The field itself (cells, carve, conviction and the spot each
 //! conviction names) is [`super::rotary_field`].
 //!
@@ -55,6 +70,7 @@ use crate::geometry::{Point3, Triangle};
 use super::probe::Cutter;
 use super::rotary_field::{Field, Hit};
 use super::types::Warning;
+use super::RoundBar;
 use super::warning::{unjudged, EnvelopeUnjudgedWhy};
 
 /// The fitted axis of the work, in the path's own (part) frame.
@@ -90,6 +106,7 @@ pub(super) const MAX_SAMPLES: usize = 2048;
 /// The radial field law over one path; ascending, one warning per move.
 /// A degenerate axis, field or tool fails closed (#7156): an
 /// [`Warning::EnvelopeUnjudged`] naming the refusal, never a pass.
+/// `stock` is read as the mesh that it is: [`rotary_hits_in`] reads a round.
 pub fn rotary_hits(
     path: &Toolpath,
     ax: &RotaryAxis,
@@ -98,9 +115,22 @@ pub fn rotary_hits(
     cutter: &Cutter,
     law: &RotaryLaw,
 ) -> Vec<Warning> {
+    rotary_hits_in(path, ax, (stock, None), part, cutter, law)
+}
+
+/// [`rotary_hits`] in a stock that can be declared as a round: `round` is the
+/// bar that `stock` is the mesh of, and it is read in place of the mesh (#9852).
+pub fn rotary_hits_in(
+    path: &Toolpath,
+    ax: &RotaryAxis,
+    (stock, round): (Option<&[Triangle]>, Option<RoundBar>),
+    part: &[Triangle],
+    cutter: &Cutter,
+    law: &RotaryLaw,
+) -> Vec<Warning> {
     let first_cut = path.moves.iter().position(|m| m.kind != MoveKind::Rapid);
     let atoms = cutter.atoms();
-    let Some(mut f) = Field::build(ax, stock, part, law.cell) else {
+    let Some(mut f) = Field::build(ax, stock, round, part, law.cell) else {
         return unjudged(first_cut, EnvelopeUnjudgedWhy::ScanRefused);
     };
     if atoms.is_empty() || !(law.step.is_finite() && law.step > 0.0) {
@@ -188,3 +218,6 @@ pub(super) fn dist(a: Point3, b: Point3) -> f64 {
 #[cfg(test)]
 #[path = "rotary_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "rotary_round_tests.rs"]
+mod round_tests;

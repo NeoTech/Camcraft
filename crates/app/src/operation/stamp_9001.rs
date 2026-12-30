@@ -149,6 +149,7 @@ pub(in crate::operation) fn write(
     let round = super::round_cover::of(world, setup, src);
     let judged = applies(world, tool_name, setup, src, params, round.as_deref());
     super::stamp_9059::write(world, tool_name, params, judged || beside, h); // #9059: the first reading of a boring bar with a nose radius
+    super::stamp_9814::write(world, tool_name, setup, src, params, beside, h); // #9814, #9822: the neck, the shank and the holder in stock on a Trace or an Engrave
     if !skip_salt() && judged {
         // #9049 changed the text: a verdict of the law before it can miss a
         // contact at the corner of a cell.

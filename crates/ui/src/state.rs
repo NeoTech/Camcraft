@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
-    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
+    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
@@ -609,6 +609,8 @@ pub enum CommandKind {
         count: usize,
         draft: Box<OpUi>,
     },
+    /// An edit in the operation graph, of an operation with a feed that nobody gave: `given` names the port.
+    EditOperationPort { name: String, params: OpParams, given: camcraft_app::open_feeds::OpenFeeds },
     /// The properties page's parameter draft.
     EditOperationParams {
         name: String,
@@ -2249,21 +2251,7 @@ impl State {
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("material not set: {err}")),
             },
-            CommandKind::ApplyCuttingData(name) => match ApplyCuttingData::new(&self.world, &name) {
-                Ok(command) => {
-                    let s = command.suggestion();
-                    let u = self.units();
-                    *self.status = format!(
-                        "{name}: suggestion applied - {:.0} rpm, {} {}",
-                        s.rpm,
-                        units::feed(s.feed, u),
-                        u.feed_suffix()
-                    );
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                }
-                Err(err) => self.refuse(ErrorScope::Operation, format!("suggestion not applied: {err}")),
-            },
+            CommandKind::ApplyCuttingData(name) => self.apply_cutting_data(&name),
             CommandKind::DeleteTool(name) => match DeleteTool::new(&self.world, &name) {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
@@ -2282,8 +2270,8 @@ impl State {
                 params,
             } => match CreateOperation::new(&self.world, &name, &tool, src, params) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
+                    // Nobody gave its feeds.
+                    self.execute_edit(camcraft_app::commands::WithOpenFeeds::new(command, &name, camcraft_app::open_feeds::OpenFeeds::BOTH));
                     *self.status = format!("operation {name} created");
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("operation not created: {err}")),
@@ -2304,6 +2292,7 @@ impl State {
                 }
             }
             CommandKind::EditOperationPage { edit, count, draft, .. } => self.run_page_edit(*draft, &edit, count),
+            CommandKind::EditOperationPort { name, params, given } => self.edit_operation_port(&name, params, given),
             CommandKind::EditOperationParams { name, params } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
