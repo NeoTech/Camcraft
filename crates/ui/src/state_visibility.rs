@@ -15,6 +15,7 @@ impl State {
     #[must_use]
     pub(crate) fn hidden_in_view(&self, name: &str) -> bool {
         self.model_hidden_in_view(name)
+            || (self.sim.is_some() && self.inspect.hidden(&self.world, name))
             || self.hidden_stocks.iter().any(|n| n == name)
             || self.fixture_hidden_by_setup(name)
     }

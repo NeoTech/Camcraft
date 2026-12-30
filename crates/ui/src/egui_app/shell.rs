@@ -342,6 +342,9 @@ fn viewport_panel(
     // The camera orbits in the mounted machine's frame (#1993): a lathe
     // shows its spindle axis across the screen.
     crate::view_frame::sync(state);
+    if state.sim.is_none() {
+        state.inspect = Default::default();
+    }
     // M1.7c move simulation: the timeline is rebuilt from the world on
     // every document change (`cached_script`, keyed on `doc_version`),
     // which is why a document switch needs no reset - the playhead simply
@@ -824,7 +827,7 @@ fn viewport_panel(
         // as the labels. Stubs keep screen-space length (a zoomed-out view
         // must not lose the marker) and drop when they project away, so a
         // behind-the-camera point never draws garbage.
-        if let Some((p, axis)) = sim_marker {
+        if let Some((p, axis)) = sim_marker.filter(|_| !state.inspect.hide_point) {
             let mvp = state.cam.mvp(aspect);
             if let Some((play, sim)) = state.nc.play.as_ref().zip(state.sim) && play.turning {
                 let project = |q| interact::project_uv(&mvp, q)

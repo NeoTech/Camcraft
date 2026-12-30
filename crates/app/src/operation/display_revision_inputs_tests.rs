@@ -85,6 +85,66 @@ fn a_direct_write_moves_the_revision_and_a_read_does_not() {
     ];
 }
 
+#[test]
+fn path_revision_tracks_path_inputs_but_leaves_the_setup_cursor_to_the_view() {
+    use crate::commands::{CreateSetup, History};
+    use crate::operation::{Height, OpParams, SrcRef, path_display_revision};
+
+    let world = new_world();
+    History::default().execute(&world, CreateSetup::new(&world, Some("First"), None).expect("setup"));
+    let copy = model::spawn(&world, "Copy");
+    let rev = || path_display_revision(&world);
+    let start = rev();
+    let full = display_revision(&world);
+    crate::setup::set_active(&world, None);
+    crate::setup::set_active(&world, Some("First".into()));
+    assert_ne!(display_revision(&world), full, "verdict readers still see cursor writes");
+    assert_eq!(rev(), start);
+    macro_rules! changed {
+        ($record:expr) => {{
+            let before = rev();
+            copy.entity_view(&world).set($record);
+            let set = rev();
+            assert_ne!(set, before, "set {}", stringify!($record));
+            assert_eq!(rev(), set, "reads leave the revision alone");
+            end(&world, &copy, &$record);
+            assert_ne!(rev(), set, "removed {}", stringify!($record));
+        }};
+    }
+    changed!(crate::setup::def_of(&world, "First").expect("setup"));
+    changed!(crate::schema::Operation {
+        tool: "Drill".into(),
+        src: SrcRef::Stock,
+        params: OpParams::Drill {
+            break_through: None,
+            break_through_from: Default::default(),
+            clearance_z: Height::fixed(5.0),
+            retract_z: None,
+            top_z: Height::fixed(3.0),
+            bottom_z: None,
+            cycle: crate::drilling::CycleChoice::Drill,
+            peck: 0.0,
+            dwell: 0.0,
+            feed: 120.0,
+            plunge_feed: 80.0,
+            holes: vec![],
+            cross: vec![],
+            picks: Default::default(),
+            deep_peck: None,
+        },
+        stamp: None,
+        setup: None,
+        area: Default::default(),
+        coolant: Default::default(),
+        after: Default::default(),
+        suppressed: false,
+        spindle_rpm: None,
+    });
+    changed!(OperationMeta { order: Some(1), ..Default::default() });
+    changed!(crate::schema::Toolpath::new(Default::default(), vec![]));
+    changed!(Name("Renamed".into()));
+}
+
 /// Take the record of the type of `_like` away.
 fn end<T: ComponentId + DataComponent>(world: &World, e: &Entity, _like: &T) {
     e.entity_view(world).remove(world.component::<T>());

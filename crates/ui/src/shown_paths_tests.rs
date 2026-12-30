@@ -52,6 +52,103 @@ fn show_all_includes_unselected_operations() {
 }
 
 #[test]
+fn current_follows_the_playing_setup_and_both_eyes_then_restores_browser_selection() {
+    use crate::path_overlay::{shown_move_kinds, toolpath_overlay};
+    use crate::play_inspect::Paths;
+    use crate::play_setup::{seen, tests::turned_job};
+
+    let mut state = turned_job();
+    let first = model::find_by_name(&state.world, "Face1").expect("first");
+    let second = model::find_by_name(&state.world, "Face2").expect("second");
+    state.show_all_paths = false;
+    state.selection.clear();
+    assert!(SelectEntity::new(Some("Face2")).add_to(&state.world, &mut state.selection));
+    state.sim = Some(crate::state::Sim::new());
+    let sc = crate::egui_app::shell::cached_script(&mut state);
+    state.inspect.paths = Paths::Current;
+    shown(&state, &[]); // User's active Setup2 hides Setup1.
+    check_gate(&state, true, 1);
+    seen(&state, || shown(&state, &[first]));
+    seen(&state, || check_gate(&state, true, 0));
+    let a = seen(&state, || {
+        assert!(!toolpath_overlay(&state).lines.is_empty());
+        assert!(!shown_move_kinds(&state).is_empty());
+        shown_paths(&state)
+    });
+    let builds = state.frame_cache.paths.line_builds();
+    let first_end = camcraft_app::sim::OpStarts::of(&sc).as_slice()[1].1;
+    state.sim.as_mut().expect("play").t = first_end * 0.5;
+    seen(&state, || {
+        assert!(Arc::ptr_eq(&a, &shown_paths(&state)));
+        assert!(!toolpath_overlay(&state).lines.is_empty());
+        assert_eq!(state.frame_cache.paths.line_builds(), builds);
+    });
+    state.shown_setups.push("Setup1".into());
+    state.show_all_paths = true;
+    state.sim.as_mut().expect("play").t = sc.total;
+    seen(&state, || shown(&state, &[second]));
+    state.hidden_paths.push("Face2".into());
+    shown(&state, &[]);
+    assert!(shown_move_kinds(&state).is_empty());
+    state.hidden_paths.clear();
+    state.inspect.paths = Paths::Normal;
+    shown(&state, &[first, second]);
+    state.inspect.paths = Paths::Hidden;
+    shown(&state, &[]);
+    let hidden = toolpath_overlay(&state);
+    assert!(hidden.lines.is_empty() && hidden.arrows.is_empty() && shown_move_kinds(&state).is_empty());
+    assert!(state.has_toolpaths());
+    state.show_all_paths = false;
+    state.sim = None;
+    shown(&state, &[second]);
+}
+
+#[test]
+fn current_cannot_show_a_stale_timeline_or_reuse_a_replaced_operation_name() {
+    let (mut state, e) = document();
+    state.sim = Some(crate::state::Sim::new());
+    state.inspect.paths = crate::play_inspect::Paths::Current;
+    let mut script = crate::egui_app::shell::cached_script(&mut state);
+    shown(&state, &[e]);
+    state.doc_version += 1;
+    shown(&state, &[]);
+    state.sim_script_cache = Some((state.doc_version, Arc::clone(&script)));
+    shown(&state, &[e]);
+    Arc::make_mut(&mut script).ops[0] = "Other".into();
+    state.sim_script_cache = Some((state.doc_version, script));
+    shown(&state, &[]);
+}
+
+#[test]
+fn even_an_existing_current_script_cannot_reveal_a_suppressed_operation() {
+    let (mut state, e) = document();
+    state.sim = Some(crate::state::Sim::new());
+    state.inspect.paths = crate::play_inspect::Paths::Current;
+    crate::egui_app::shell::cached_script(&mut state);
+    shown(&state, &[e]);
+    let edit = camcraft_app::commands::EditOperationParams::with_suppressed(&state.world, OP, true).expect("suppress");
+    state.history.execute(&state.world, edit);
+    shown(&state, &[]);
+    assert!(!state.has_toolpaths());
+}
+
+#[test]
+fn a_paused_key_before_the_first_scene_shares_its_walk_even_if_the_browser_selection_changes() {
+    use crate::path_overlay::shown_move_kinds;
+    let (mut state, _) = document();
+    state.sim = Some(crate::state::Sim::new());
+    state.inspect.paths = crate::play_inspect::Paths::Current;
+    crate::egui_app::shell::cached_script(&mut state);
+    let key = shown_move_kinds(&state);
+    assert!(!key.is_empty());
+    state.show_all_paths = true;
+    state.selection.clear();
+    let (again, costs) = crate::frame_cost::record(|| shown_move_kinds(&state));
+    assert_eq!(key, again);
+    assert!(!costs.iter().any(|c| matches!(c.name, "view/paths.build" | "view/move_kinds.build")));
+}
+
+#[test]
 fn the_operation_eye_can_hide_the_selected_path() {
     let (mut state, e) = document();
     shown(&state, &[e]);

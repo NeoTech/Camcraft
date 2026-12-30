@@ -156,8 +156,12 @@ pub(crate) fn ensure_field_view(state: &mut State) {
     let playing = state.sim.is_some();
     let judged = state.program_sim.is_some();
     let mode = (playing || judged).then_some((playing, judged, if playing { state.doc_version } else { 0 }));
-    if mode != state.field_mode {
+    // A layer frame's CPU stock omits the layer cuts (#3336). Switch
+    // workers once, at the same playhead, without disabling the device.
+    if mode != state.field_mode || (playing && state.inspect.section && state.layer_play.on) {
+        state.layer_play.on = false;
         state.field_mode = mode;
+        state.inspect.clock = Default::default();
         state.field_view = None;
         state.field_play = None;
     }
@@ -227,13 +231,17 @@ fn follow_playhead(state: &mut State, judged: bool) -> Result<(), String> {
     };
     // During a dwell, travelled() is 1 but the timeline still names
     // this move. A completed NC cut belongs in the worker's prefix.
-    if state.nc.play.is_some() && f >= 1.0 && k < play.index().total() {
-        play.request_at(k + 1, 0.0);
+    let (k, f) = if state.nc.play.is_some() && f >= 1.0 && k < play.index().total() {
+        (k + 1, 0.0)
     } else {
-        play.request_at(k, f);
-    }
+        (k, f)
+    };
+    play.request_at(k, f);
+    state.inspect.clock.request(t, k, f);
     if let Some(frame) = play.take() {
-        state.field_view = Some(Ok(frame?.view));
+        let frame = frame?;
+        state.inspect.clock.published(frame.at, frame.frac);
+        state.field_view = Some(Ok(frame.view));
     }
     Ok(())
 }

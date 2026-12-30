@@ -4,6 +4,7 @@ use egui::{Context, Id, ScrollArea, Ui};
 use std::cell::Cell;
 
 use super::super::{gcode_highlight, layout, window_chrome};
+use crate::play_inspect::{Paths, Tool};
 use crate::{
     nc::{self, Playback},
     state::State,
@@ -54,11 +55,30 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
                 }
                 layout::kit_checkbox(ui, &mut play.show_models, "Models")
                     .on_hover_text("Show project solids over the cut. They can cover a groove or gouge.");
-                layout::kit_checkbox(ui, &mut play.scene.visible, "Paths")
-                    .on_hover_text("Show all paths. Hide them to inspect the active move and cutting edge.");
+                if layout::kit_checkbox(ui, &mut play.scene.visible, "Paths")
+                    .on_hover_text("Show toolpaths. Choose the current operation or all paths in Display > Playback options.")
+                    .changed() && state.inspect.paths == Paths::Hidden {
+                    state.inspect.paths = Paths::Normal;
+                }
+                if play.turning && play.scene.visible {
+                    let mut current_only = state.inspect.paths == Paths::Current;
+                    if layout::kit_checkbox(ui, &mut current_only, "Current only")
+                        .on_hover_text("Limit the lines to the active tool section. Other sections are still simulated and checked.")
+                        .changed()
+                    {
+                        state.inspect.paths = if current_only { Paths::Current } else { Paths::Normal };
+                    }
+                }
                 if let Some(visible) = &mut play.scene.insert_bodies {
-                    layout::kit_checkbox(ui, visible, "Tool body")
-                        .on_hover_text("Hide the turning holder or boring bar to see the active cutting edge inside the bore.");
+                    let mut on = *visible && state.inspect.tool != Tool::Hidden;
+                    if layout::kit_checkbox(ui, &mut on, "Tool body")
+                        .on_hover_text("Include the turning insert and its holder in the playback view. The cutting-only view shows just the insert.")
+                        .changed() {
+                        *visible = on;
+                        if on && state.inspect.tool == Tool::Hidden {
+                            state.inspect.tool = Tool::Complete;
+                        }
+                    }
                 }
                 if let Some(dev) = &play.report.deviation {
                     let mut checked = play.judged;

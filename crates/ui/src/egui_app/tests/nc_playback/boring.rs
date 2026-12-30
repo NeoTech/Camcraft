@@ -44,6 +44,34 @@ fn a_q3_edge_is_available_only_with_a_turning_reader_and_cuts_up_to_the_live_ins
         h.get_by_role_and_label(Role::CheckBox, "Paths").click();
         h.run_steps(3);
     }
+    {
+        use crate::egui_app::display_menu::playback as menu;
+        use crate::play_inspect::{Paths, Tool};
+        let st = &mut h.state_mut().state;
+        menu::pick(st, menu::HIDE_PATH);
+        menu::pick(st, menu::HIDDEN);
+        assert!(!st.nc.play.as_ref().unwrap().scene.visible);
+        h.run_steps(3);
+        h.get_by_role_and_label(Role::CheckBox, "Paths").click();
+        h.run_steps(3);
+        assert_eq!(h.state().state.inspect.paths, Paths::Normal);
+        h.get_by_role_and_label(Role::CheckBox, "Tool body").click();
+        h.run_steps(3);
+        assert_eq!(h.state().state.inspect.tool, Tool::Complete);
+        let st = &mut h.state_mut().state;
+        menu::pick(st, menu::RESET);
+        assert!(!st.nc.play.as_ref().unwrap().scene.visible);
+        menu::pick(st, menu::CURRENT_PATH);
+        assert!(st.nc.play.as_ref().unwrap().scene.visible);
+        assert_eq!(st.inspect.paths, Paths::Current);
+        h.run_steps(3);
+        for expected in [Paths::Normal, Paths::Current] {
+            h.get_by_role_and_label(Role::CheckBox, "Current only").click();
+            h.run_steps(3);
+            assert_eq!(h.state().state.inspect.paths, expected);
+            assert!(h.state().state.nc.play.as_ref().unwrap().scene.visible);
+        }
+    }
     let play = h.state().state.nc.play.as_ref().expect("playback");
     assert!(play.report.notes.iter().any(|s| s.contains("3 mm boring edge at 15°")));
     assert!(play.report.findings.iter().any(|f| f.line == 9 && f.kind == NcFindingKind::RapidInStock));

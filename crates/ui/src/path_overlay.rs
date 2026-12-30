@@ -33,6 +33,8 @@ pub(crate) const OTHERS_DIM: f32 = 0.45;
 #[path = "shown_paths.rs"]
 mod shown_paths;
 pub(crate) use shown_paths::{has_paths, shown_paths};
+#[cfg(test)]
+pub(crate) use shown_paths::path_shown;
 
 /// The display inputs of one path's lines, apart from the path itself.
 #[derive(Clone, Copy, PartialEq)]
@@ -215,28 +217,23 @@ impl PathLineCache {
     }
 }
 
-/// Does the viewport draw this operation's path now? Not while the operation
-/// is suppressed: the path is out of the program, and a drawn one looks like a
-/// cut that will be made. Not when its browser eye hides it; the selected path always, the others under "Show all
-/// toolpaths". One predicate for the lines and for the move-type key
-/// (#5505), so the key never lists a kind that is not drawn.
-pub(crate) fn path_shown(state: &State, name: &str, entity: &Entity) -> bool {
-    !camcraft_app::active_program::is_suppressed(&state.world, entity)
-        && !(state.hidden_paths.iter().any(|h| h == name) || state.op_hidden_by_setup(name))
-        && (state.show_all_paths || state.selection().is_selected(&state.world, entity))
-}
-
 /// The move kinds of the paths the viewport draws now, in the key's order
 /// (Feed, Plunge, Rapid); a kind with no move in a shown path is not in
 /// the list (#5505).
 #[must_use]
 pub(crate) fn shown_move_kinds(state: &State) -> Vec<MoveKind> {
     let _span = crate::frame_cost::span("view/move_kinds");
-    if let Some(play) = &state.nc.play { return play.scene.kinds(); }
+    if let Some(play) = &state.nc.play { return play.scene.kinds(state); }
+    let paths = shown_paths(state);
+    let cache = &state.frame_cache.paths;
+    let ordered = |seen: [bool; 3]| KEY_ORDER.into_iter().filter(|k| seen[kind_slot(*k)]).collect();
+    if let Some(kinds) = lock(cache).shown.as_ref().and_then(|shown| shown.kinds) {
+        return ordered(kinds);
+    }
     let mut seen = [false; 3];
-    for &entity in shown_paths(state).iter() {
+    for &entity in paths.iter() {
         model::with_toolpath(&state.world, &entity, |tp: &Toolpath| {
-            let inner = lock(&state.frame_cache.paths);
+            let inner = lock(cache);
             let kinds = inner.lines.iter()
                 .find(|e| e.entity == entity && e.sig == tp.path_sig() && e.moves == tp.path.moves.len())
                 .map_or_else(|| move_kinds(tp), |e| e.kinds);
@@ -245,14 +242,15 @@ pub(crate) fn shown_move_kinds(state: &State) -> Vec<MoveKind> {
             }
         });
     }
-    KEY_ORDER.into_iter().filter(|k| seen[kind_slot(*k)]).collect()
+    if let Some(shown) = &mut lock(cache).shown { shown.kinds = Some(seen); }
+    ordered(seen)
 }
 
 /// The move kinds in the key's order: the cutting kinds first, then the
 /// rapid, as revD.
 pub(crate) const KEY_ORDER: [MoveKind; 3] = [MoveKind::Feed, MoveKind::Plunge, MoveKind::Rapid];
 
-fn move_kinds(tp: &Toolpath) -> [bool; 3] {
+pub(crate) fn move_kinds(tp: &Toolpath) -> [bool; 3] {
     let _span = crate::frame_cost::span("view/move_kinds.build");
     let mut seen = [false; 3];
     for m in &tp.path.moves {
@@ -303,7 +301,8 @@ pub fn toolpath_overlay(state: &State) -> PathOverlay {
     let view = crate::work_turn::play_view(state);
     let mut drawn = Vec::new();
     for &entity in shown_paths(state).iter() {
-        let selected = state.selection().is_selected(&state.world, &entity);
+        let selected = (state.sim.is_some() && state.inspect.paths == crate::play_inspect::Paths::Current)
+            || state.selection().is_selected(&state.world, &entity);
         let dim: f32 = if selected { 1.0 } else { OTHERS_DIM };
         let look = Look { pal: *pal, ground, dim: dim.to_bits(), arm: arm.to_bits() };
         let Some(built) = cache.lines_of(&state.world, entity, look, state.history.revision().get()) else {

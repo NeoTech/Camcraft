@@ -22,7 +22,10 @@ const DIM: f32 = 0.45;
 pub(crate) enum Glyph {
     Back,
     Forward,
+    PreviousMove,
+    NextMove,
     Play,
+    PlayReverse,
     Pause,
     Stop,
 }
@@ -72,10 +75,11 @@ pub(crate) fn marks(glyph: Glyph, m: Rect, ink: Color32) -> Vec<Shape> {
     let tri = |pts: Vec<Pos2>| Shape::convex_polygon(pts, ink, Stroke::NONE);
     let bar = m.width() / 4.0;
     match glyph {
-        // The triangle's centre of area sits a little right of its box's.
-        Glyph::Play => {
+        // Offset the play triangle slightly toward its tip in either direction.
+        Glyph::Play | Glyph::PlayReverse => {
             let s = m.width() / 8.0;
-            vec![tri(vec![pos2(m.left() + s, m.top()), pos2(m.right() + s, m.center().y), pos2(m.left() + s, m.bottom())])]
+            let (base, tip) = if glyph == Glyph::PlayReverse { (m.right() - s, m.left() - s) } else { (m.left() + s, m.right() + s) };
+            vec![tri(vec![pos2(base, m.top()), pos2(tip, m.center().y), pos2(base, m.bottom())])]
         }
         Glyph::Pause => vec![
             Shape::rect_filled(Rect::from_min_size(m.min, Vec2::new(bar * 1.2, m.height())), 0.0, ink),
@@ -89,6 +93,8 @@ pub(crate) fn marks(glyph: Glyph, m: Rect, ink: Color32) -> Vec<Shape> {
             tri(vec![pos2(m.left(), m.top()), pos2(m.right() - bar, m.center().y), pos2(m.left(), m.bottom())]),
             Shape::rect_filled(Rect::from_min_size(pos2(m.right() - bar, m.top()), Vec2::new(bar, m.height())), 0.0, ink),
         ],
+        Glyph::PreviousMove => vec![Shape::line(vec![m.right_top(), m.left_center(), m.right_bottom()], Stroke::new(bar * 0.7, ink))],
+        Glyph::NextMove => vec![Shape::line(vec![m.left_top(), m.right_center(), m.left_bottom()], Stroke::new(bar * 0.7, ink))],
         Glyph::Stop => vec![Shape::rect_filled(m.shrink(m.width() / 8.0), 0.0, ink)],
     }
 }

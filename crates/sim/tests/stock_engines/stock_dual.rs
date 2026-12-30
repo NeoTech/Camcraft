@@ -43,6 +43,26 @@ fn slotted() -> SdfField {
     f
 }
 
+#[test]
+fn a_section_column_is_the_same_cut_field_at_every_height() {
+    let f = slotted();
+    for x in [-1., 0., 0.5, 2., 5.5, 9.5, 10., 12.] {
+        for y in [0., 2., AXIS_Y - R, AXIS_Y, AXIS_Y + R, 9.99, 11.] {
+            let sample = f.column_sampler(x, y);
+            for z in [-2., 0., 0.5, 3.1, FLOOR, 7.5, 9.999, 10., 11.5] {
+                assert_eq!(sample(z), f.distance(Point3::new(x, y, z)), "column {x}, {y}, {z}");
+            }
+        }
+    }
+    assert!(f.column_sampler(4., AXIS_Y)(7.5) > 0.);
+    assert!(f.column_sampler(4., AXIS_Y)(3.5) < 0.);
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(f.column_sampler(bad, 0.)(0.).is_nan());
+        assert!(f.column_sampler(0., bad)(0.).is_nan());
+        assert!(f.column_sampler(0., 0.)(bad).is_nan());
+    }
+}
+
 /// The farthest the mesh stands from the slot's straight floor/wall
 /// edges, sampled along their middle (clear of the round ends).
 fn edge_gap(tris: &[Triangle]) -> f64 {

@@ -7,6 +7,7 @@ use camcraft_app::sim_machine_view::{PlayTurn, play_turn, turned_tool};
 use camcraft_app::tool_body::BodyFrame;
 
 use crate::interact::ftoz;
+use crate::play_inspect::Tool;
 use crate::state::State;
 use crate::tool_display::{flutes::Cutter, lathe_classes, spindle_at};
 use crate::viewport::{GpuPart, TOOL_HOLDER_CLASS};
@@ -21,8 +22,42 @@ type ToolPose<'a> = Option<(&'a str, [f64; 3], [f64; 3], Option<PlayTurn>)>;
 /// An insert without a model has only the tip marker. External NC programs
 /// own their mapped tools, including those never added to the document.
 pub(super) fn build(state: &State) -> Option<GpuPart> {
+    if state.inspect.tool == Tool::Hidden {
+        return None;
+    }
     let (tris, classes) = posed(state)?;
-    Some(to_part(&tris, classes))
+    match state.inspect.tool {
+        Tool::Complete => Some(to_part(&tris, classes)),
+        Tool::Cutting => cutting_part(&tris, &classes),
+        Tool::Hidden => None,
+    }
+}
+
+/// Only render complete facets classified as cutting. The pose, displayed
+/// edge coordinates and simulation body are unchanged. An unclassified
+/// holder cannot stand in for a missing insert.
+fn cutting_part(tris: &[Triangle], classes: &[f32]) -> Option<GpuPart> {
+    use crate::viewport::TOOL_INSERT_CLASS;
+    if classes.len() != tris.len() * 3 {
+        return None;
+    }
+    let cutting: Vec<_> =
+        tris.iter().zip(classes.chunks_exact(3)).filter_map(|(t, c)| (c == [TOOL_INSERT_CLASS; 3]).then_some(*t)).collect();
+    (!cutting.is_empty()).then(|| to_part(&cutting, vec![TOOL_INSERT_CLASS; cutting.len() * 3]))
+}
+
+#[test]
+fn cutting_display_preserves_the_classified_facet_and_rejects_unknowns() {
+    use crate::viewport::TOOL_INSERT_CLASS as I;
+    let h = TOOL_HOLDER_CLASS;
+    let p = |x| Point3::new(x, 1., 2.);
+    let t = |x| Triangle { a: p(x), b: p(x + 1.), c: p(x + 2.) };
+    let tris = [t(10.), t(20.), t(30.)];
+    let out = cutting_part(&tris, &[h, h, h, I, I, I, I, h, I]).unwrap();
+    assert_eq!(out.verts, to_part(&tris[1..2], vec![I; 3]).verts);
+    assert_eq!(out.classes, [I; 3]);
+    assert!(cutting_part(&tris, &[h; 9]).is_none());
+    assert!(cutting_part(&tris, &[I; 3]).is_none());
 }
 
 #[cfg(test)]

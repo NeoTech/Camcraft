@@ -25,6 +25,9 @@ pub struct Playback {
     pub tools: NcToolMap,
     /// World paths before the pilot split, for the native path overlay.
     pub paths: Vec<crate::cl::Toolpath>,
+    /// Source path of each script operation. A stepped counterbore's
+    /// face and pilot share a path without shifting later sections.
+    pub path_indices: Vec<usize>,
     /// One entry per script operation, including a second display pass
     /// for the pilot of a stepped counterbore.
     pub stations: Vec<u32>,
@@ -146,5 +149,5 @@ pub fn run(world: &World, program: &ParsedProgram, opts: &NcSimOptions, texels: 
     if source.len() != prep.sections.len() {
         report.notes.push("The display plays a counterbore in two passes, face and pilot. Its time includes both.".into());
     }
-    Ok(Playback { script, lines, pauses, report, seed, tools, paths, stations, frames, cutter_shifts })
+    Ok(Playback { script, lines, pauses, report, seed, tools, paths, path_indices: source, stations, frames, cutter_shifts })
 }

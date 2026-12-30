@@ -2,6 +2,7 @@
 //! Provenance: CamCraft's NC frames, CL renderer, installed holder stacks and lathe body axes.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 use camcraft_app::cl::MoveKind;
@@ -18,7 +19,8 @@ use super::Setup;
 use crate::egui_app::{colorvision, theme};
 use crate::overlay_parts::Overlay;
 use crate::path_lines::{PathDraw, cache_lines};
-use crate::path_overlay::{KEY_ORDER, PathOverlay};
+use crate::path_overlay::{KEY_ORDER, PathOverlay, move_kinds};
+use crate::play_inspect::Paths;
 use crate::state::State;
 use crate::tool_display::{flutes, lathe_classes, spindle_classes};
 
@@ -26,6 +28,7 @@ type Vertices = Arc<Vec<[f32; 6]>>;
 type PosedMesh = (Vec<Triangle>, Arc<[f32]>);
 
 struct Drawing {
+    shown: Range<usize>,
     palette: colorvision::Semantic,
     ground: egui::Color32,
     arm: f64,
@@ -47,6 +50,7 @@ struct Pose {
 
 struct Mount {
     station: u32,
+    path: usize,
     sign: [f64; 3],
     shift: [f64; 3],
 }
@@ -63,8 +67,8 @@ pub(crate) struct Scene {
     pub visible: bool,
     /// Offered only when an insert outline remains after hiding a body.
     pub insert_bodies: Option<bool>,
-    paths: Vec<Toolpath>,
-    kinds: Vec<MoveKind>,
+    paths: Vec<(Toolpath, [bool; 3])>,
+    kinds: [bool; 3],
     drawing: Mutex<Option<Drawing>>,
     tools: BTreeMap<u32, Mesh>,
     operations: Vec<Mount>,
@@ -77,10 +81,16 @@ impl Scene {
         let _span = crate::frame_cost::span("nc/scene");
         // External findings name NC lines, sometimes with many generated
         // moves. Keep those in Issues rather than inventing a CL move index.
-        let paths: Vec<_> = run.paths.iter().map(|p| Toolpath::new(p.clone(), Vec::new())).collect();
-        let kinds = KEY_ORDER
-            .into_iter()
-            .filter(|kind| paths.iter().any(|path| path.path.moves.iter().any(|m| m.kind == *kind)))
+        let mut kinds = [false; 3];
+        let paths = run.paths.iter()
+            .map(|p| {
+                let path = Toolpath::new(p.clone(), Vec::new());
+                let seen = move_kinds(&path);
+                for (any, present) in kinds.iter_mut().zip(seen) {
+                    *any |= present;
+                }
+                (path, seen)
+            })
             .collect();
         let mut tools = BTreeMap::new();
         for tool in &run.tools.tools {
@@ -97,7 +107,8 @@ impl Scene {
             .iter()
             .zip(&run.frames)
             .zip(&run.cutter_shifts)
-            .map(|((&station, frame), &shift)| Mount { station, sign: frame.sign, shift })
+            .zip(&run.path_indices)
+            .map(|(((&station, frame), &shift), &path)| Mount { station, path, sign: frame.sign, shift })
             .collect();
         let mut noses = BTreeMap::new();
         if setup.inputs.dialect.ends_with("-lathe") {
@@ -143,29 +154,46 @@ impl Scene {
         }
     }
 
-    pub(crate) fn kinds(&self) -> Vec<MoveKind> {
-        if self.visible { self.kinds.clone() } else { Vec::new() }
+    /// The operation and its pilot share one source path. Tool numbers
+    /// may repeat, so neither the station nor the op index identifies it.
+    fn shown(&self, state: &State) -> Option<Range<usize>> {
+        if !self.visible {
+            return None;
+        }
+        match state.inspect.paths {
+            Paths::Normal => Some(0..self.paths.len()),
+            Paths::Hidden => None,
+            Paths::Current => {
+                let op = state.nc.play.as_ref()?.script.at(state.sim.as_ref()?.t).op?;
+                let path = self.operations.get(op)?.path;
+                (path < self.paths.len()).then(|| path..path + 1)
+            }
+        }
+    }
+
+    pub(crate) fn kinds(&self, state: &State) -> Vec<MoveKind> {
+        let Some(shown) = self.shown(state) else { return Vec::new() };
+        let kinds = if shown.len() == 1 { self.paths[shown.start].1 } else { self.kinds };
+        KEY_ORDER.into_iter().zip(kinds).filter_map(|(kind, has)| has.then_some(kind)).collect()
     }
 
     /// Keep CamCraft's normal arc chords, dashed rapids, direction arrows,
     /// ceilings and palette. Only the source of the CL paths changes.
     pub(crate) fn overlay(&self, state: &State) -> PathOverlay {
-        if !self.visible {
-            return PathOverlay::default();
-        }
+        let Some(shown) = self.shown(state) else { return PathOverlay::default() };
         let palette = *colorvision::palette_of(&state.session_prefs);
         let ground = theme::current().viewport;
         let arm = state.frame_cache.paths.arm(&state.world);
         let mut cached = self.drawing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if cached.as_ref().is_none_or(|d| d.palette != palette || d.ground != ground || d.arm != arm) {
+        if cached.as_ref().is_none_or(|d| d.shown != shown || d.palette != palette || d.ground != ground || d.arm != arm) {
             let _span = crate::frame_cost::span("nc/scene.paths");
             let mut draw = PathDraw::default();
-            for path in &self.paths {
+            for (path, _) in &self.paths[shown.clone()] {
                 if !cache_lines(&mut draw, path, &palette, 1.0, arm) {
                     break;
                 }
             }
-            *cached = Some(Drawing { palette, ground, arm, lines: Arc::new(draw.lines), arrows: Arc::new(draw.arrows) });
+            *cached = Some(Drawing { shown, palette, ground, arm, lines: Arc::new(draw.lines), arrows: Arc::new(draw.arrows) });
         }
         let mut out = PathOverlay::default();
         if let Some(d) = cached.as_ref() {

@@ -1,0 +1,93 @@
+//! Playback view controls exercised through their accessible menu entries.
+//! Provenance: our egui display tests and CamCraft's native machine fixture.
+//! Gate map: covers ui::egui_app::display_menu, ui::play_inspect.
+
+use super::*;
+use crate::play_inspect::Tool;
+use crate::state::Sim;
+use menu::playback as choices;
+
+fn live_menu() -> Harness<'static, ShellUi> {
+    use camcraft_app::machine::Machine;
+    let mut h = open_menu();
+    let machine = Machine { model: "Mill-turn".into(), kind: Some("mill-turn".into()), ..Machine::default() };
+    camcraft_app::testkit::machine(&h.state().state.world, "test-mixed.mch", Some(&machine));
+    h.state_mut().state.sim = Some(Sim { t: 0., playing: false, speed: 1. });
+    h.run_steps(3);
+    h
+}
+
+fn pick(h: &mut Harness<'static, ShellUi>, label: &str) {
+    let group = match label {
+        choices::CURRENT_PATH | choices::NORMAL_PATH | choices::HIDE_PATH | choices::REPEAT | choices::REVERSE => {
+            choices::OPTIONS
+        }
+        _ => choices::MENU,
+    };
+    if !h.query_all_by_label(label).any(|n| n.accesskit_node().toggled().is_some()) {
+        h.get_by_label(group).scroll_to_me();
+        h.run_steps(10);
+        h.get_by_label(group).click();
+        h.run_steps(3);
+    }
+    h.query_all_by_label(label).find(|n| n.accesskit_node().toggled().is_some()).expect("playback display row").scroll_to_me();
+    h.run_steps(10);
+    let row =
+        h.query_all_by_label(label).find(|n| n.accesskit_node().toggled().is_some()).expect("scrolled playback display row");
+    row.click();
+    h.run_steps(3);
+}
+
+#[test]
+fn playback_display_is_simulation_only_and_never_edits_the_document() {
+    let idle = open_menu();
+    assert!(idle.query_by_label(choices::MENU).is_none());
+    let mut h = live_menu();
+    let undo = h.state().state.history.can_undo();
+    let version = h.state().state.doc_version;
+    let sim = h.state().state.sim;
+    pick(&mut h, choices::CUTTING);
+    assert_eq!(h.state().state.inspect.tool, Tool::Cutting);
+    pick(&mut h, choices::HIDDEN);
+    assert_eq!(h.state().state.inspect.tool, Tool::Hidden);
+    pick(&mut h, choices::POINT);
+    pick(&mut h, choices::FIXTURES);
+    pick(&mut h, choices::MODEL);
+    pick(&mut h, choices::CURRENT_PATH);
+    assert_eq!(h.state().state.inspect.paths, crate::play_inspect::Paths::Current);
+    pick(&mut h, choices::HIDE_PATH);
+    assert_eq!(h.state().state.inspect.paths, crate::play_inspect::Paths::Hidden);
+    pick(&mut h, choices::REVERSE);
+    pick(&mut h, choices::REPEAT);
+    let view = &h.state().state.inspect;
+    assert!(view.hide_fixtures && view.hide_point && view.hide_model && view.reverse && view.repeat);
+    pick(&mut h, choices::COMPLETE);
+    let state = &h.state().state;
+    assert_eq!(state.inspect.tool, Tool::Complete);
+    assert_eq!(state.sim, sim);
+    assert_eq!(state.history.can_undo(), undo);
+    assert_eq!(state.doc_version, version);
+    assert!(state.pending.is_empty());
+    crate::nc::stop(&mut h.state_mut().state);
+    h.run_steps(2);
+    let after = &h.state().state.inspect;
+    assert_eq!(after.paths, crate::play_inspect::Paths::Normal);
+    assert!(!after.hide_fixtures && !after.hide_model && !after.hide_point && !after.reverse && !after.repeat);
+}
+
+#[test]
+fn spindle_section_can_change_plane_and_close_before_a_worker_publishes() {
+    use crate::turn_section::Meridian;
+    let mut h = live_menu();
+    pick(&mut h, choices::SECTION);
+    assert!(!h.state().state.display_menu_open);
+    assert!(h.state().state.inspect.section);
+    assert_eq!(h.state().state.inspect.plane, Some(Meridian::Y));
+    h.get_by_label("XZ").click();
+    h.run_steps(3);
+    assert_eq!(h.state().state.inspect.plane, Some(Meridian::X));
+    h.get_by_label("Close section").click();
+    h.run_steps(3);
+    assert!(!h.state().state.inspect.section);
+    assert!(h.state().state.pending.is_empty());
+}

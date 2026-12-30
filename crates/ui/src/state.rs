@@ -1308,6 +1308,7 @@ pub struct State {
     pub(crate) nc: Box<crate::nc::Session>,
     /// Transport playhead for document operations or the open NC file.
     pub sim: Option<Sim>,
+    pub(crate) inspect: crate::play_inspect::View,
     /// M1.7d G-code viewer: None after any document switch or refused
     /// post, `Some` while a posted program is being reviewed.
     pub post_view: Option<PostView>,

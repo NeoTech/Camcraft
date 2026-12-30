@@ -16,6 +16,7 @@
 //! published CAD viewport practice; our own wording. No vendor material.
 
 use crate::state::{DisplayMode, State};
+use crate::view_frame::ViewFrame;
 use crate::viewport::ProjectionMode;
 use solidcraft_ui_kit::Item;
 
@@ -32,6 +33,7 @@ pub(crate) const SHOW_GRID: &str = "Grid";
 pub(crate) const SHOW_AXES: &str = "Origin axes";
 pub(crate) const PERSPECTIVE: &str = "Perspective view";
 pub(crate) const ORTHOGRAPHIC: &str = "Orthographic view";
+pub(crate) const HORIZONTAL_SPINDLE: &str = "Horizontal spindle";
 pub(crate) const LOOK_AT_PLANE: &str = "Look at a work plane";
 /// #6941: the flyout row that holds the two projection choices.
 pub(crate) const GROUP_PROJECTION: &str = "Projection";
@@ -40,6 +42,8 @@ pub(crate) const MEASURE: &str = "Measure features";
 
 #[path = "measure_panel.rs"]
 pub(crate) mod measure_panel;
+#[path = "play_display.rs"]
+pub(crate) mod playback;
 
 /// The popup's id, and the flag that tells the kit when it was just opened.
 const POPUP_ID: &str = "viewport-display-menu";
@@ -52,6 +56,7 @@ const POPUP_ID: &str = "viewport-display-menu";
 pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: egui::Rect) {
     // #5176: the Measure readout floats over the view while the tool is armed.
     measure_panel::draw(ui, state, pane);
+    playback::draw(ui, state, pane);
     use solidcraft_ui_kit::{Menu, MenuAnchor};
     let ctx = ui.ctx();
     let id = egui::Id::unique(POPUP_ID);
@@ -94,6 +99,10 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
         .map(|&mode| choice(&format!("{MODE_PREFIX}{}", mode.key()), mode.label(), mode == state.display, mode.tooltip()))
         .collect();
     rows.push(Item::submenu(MODE_ID, GROUP_MODE, "", modes).key(state.display.label()));
+    if state.sim.is_some() {
+        rows.push(playback::items(state));
+        rows.push(playback::options(state));
+    }
     rows.push(Item::sep());
     rows.push(Item::heading(GROUP_LOOK_AT));
     rows.push(armed(LOOK_AT_FACE, LOOK_AT_FACE, state.look_at_armed, "Click a face in the view. The view turns to face it."));
@@ -123,10 +132,19 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
     // the Measure row costs the menu no height: every row still shows at
     // 1366 x 768. The current projection reads on the row.
     let persp = state.cam.projection == ProjectionMode::Perspective;
-    let projections = vec![
+    let mut projections = vec![
         choice(PERSPECTIVE, PERSPECTIVE, persp, "Far objects look smaller, as the eye sees them."),
         choice(ORTHOGRAPHIC, ORTHOGRAPHIC, !persp, "Parallel edges stay parallel. Sizes do not change with distance."),
     ];
+    if ViewFrame::spindle_choice(state) {
+        projections.push(Item::sep());
+        projections.push(switch(
+            HORIZONTAL_SPINDLE,
+            HORIZONTAL_SPINDLE,
+            state.cam.frame == ViewFrame::HorizontalMillTurn,
+            "Show Z to the right and the generated turning tool above the spindle. Only the camera moves.",
+        ));
+    }
     let now = if persp { "Perspective" } else { "Orthographic" };
     rows.push(Item::submenu(PROJECTION_ID, GROUP_PROJECTION, "", projections).key(now));
     rows
@@ -181,6 +199,9 @@ fn nav_items(state: &State, group: &str, kinds: &[super::viewport_bar::Nav]) -> 
 /// view (an armed Look at), or the Move / Rotate controls stand above the
 /// pill, where the open menu would cover them.
 fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
+    if state.sim.is_some() && let Some(close) = playback::pick(state, id) {
+        return close;
+    }
     if let Some(key) = id.strip_prefix(MODE_PREFIX) {
         if let Some(&mode) = DisplayMode::ALL.iter().find(|m| m.key() == key)
             && state.display != mode
@@ -216,6 +237,13 @@ fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
         SHOW_AXES => state.show_world_axes = !state.show_world_axes,
         PERSPECTIVE => state.cam.projection = ProjectionMode::Perspective,
         ORTHOGRAPHIC => state.cam.projection = ProjectionMode::Orthographic,
+        HORIZONTAL_SPINDLE if ViewFrame::spindle_choice(state) => {
+            let next = match state.cam.frame {
+                ViewFrame::HorizontalMillTurn => ViewFrame::Mill,
+                _ => ViewFrame::HorizontalMillTurn,
+            };
+            state.cam = state.cam.with_frame(next);
+        }
         _ => {}
     }
     false

@@ -58,14 +58,14 @@ pub fn holds_playhead(state: &State) -> bool {
     state.field_play.as_ref().is_some_and(|p| matches!(p.precalc(), Precalc::Running { .. }))
 }
 
-/// One frame of the transport clock: `Sim::advance`, held while the
+/// One frame of the transport clock: `Sim::advance_with`, held while the
 /// calculation runs (`holds_playhead`).
 pub(crate) fn advance_playhead(state: &mut State, dt: f64, total: f64) {
     if holds_playhead(state) {
         return;
     }
     if let Some(sim) = state.sim.as_mut() {
-        sim.advance(dt, total);
+        sim.advance_with(dt, total, state.inspect.reverse, state.inspect.repeat);
     }
 }
 

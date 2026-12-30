@@ -15,6 +15,8 @@ use crate::viewport::ProjectionMode;
 
 type Toggled = egui::accesskit::Toggled;
 
+mod playback;
+
 /// A shell with the Display menu open, through a real press on the button.
 fn open_menu() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
@@ -151,6 +153,38 @@ fn the_graphics_entries_set_their_fields() {
     pick_projection(&mut h, menu::PERSPECTIVE);
     assert_eq!(h.state().state.cam.projection, ProjectionMode::Perspective);
     assert!(h.state().state.pending.is_empty(), "graphics switches are view state");
+}
+
+#[test]
+fn horizontal_spindle_is_an_optional_mill_turn_view() {
+    use crate::view_frame::ViewFrame;
+    use camcraft_app::machine::Machine;
+
+    let mut h = open_menu();
+    h.get_by_label(menu::GROUP_PROJECTION).scroll_to_me();
+    h.run();
+    assert_eq!(projection_checked(&mut h, menu::HORIZONTAL_SPINDLE), None);
+    let machine = Machine { model: "Mill-turn".into(), kind: Some("mill-turn".into()), ..Machine::default() };
+    camcraft_app::testkit::machine(&h.state().state.world, "test-mixed.mch", Some(&machine));
+    h.run_steps(3);
+    assert_eq!(h.state().state.cam.frame, ViewFrame::Mill);
+    assert_eq!(projection_checked(&mut h, menu::HORIZONTAL_SPINDLE), Some(Toggled::False));
+    pick_projection(&mut h, menu::ORTHOGRAPHIC);
+    let before = h.state().state.cam;
+    let undo = h.state().state.history.can_undo();
+    pick_projection(&mut h, menu::HORIZONTAL_SPINDLE);
+    assert_eq!(projection_checked(&mut h, menu::HORIZONTAL_SPINDLE), Some(Toggled::True));
+    let cam = h.state().state.cam;
+    assert_eq!(cam.frame, ViewFrame::HorizontalMillTurn);
+    assert_eq!((cam.target, cam.dist, cam.projection), (before.target, before.dist, before.projection));
+    h.state_mut().state.cam.orbit(16.0, 13.0);
+    let yaw = h.state().state.cam.yaw;
+    h.run_steps(3);
+    assert_eq!(h.state().state.cam.yaw, yaw, "synchronizing the frame preserves a user's orbit");
+    pick_projection(&mut h, menu::HORIZONTAL_SPINDLE);
+    assert_eq!(h.state().state.cam.frame, ViewFrame::Mill);
+    assert_eq!(h.state().state.history.can_undo(), undo);
+    assert!(h.state().state.pending.is_empty());
 }
 
 /// #3377: dispatch a pointer click through the actual viewport axes button.

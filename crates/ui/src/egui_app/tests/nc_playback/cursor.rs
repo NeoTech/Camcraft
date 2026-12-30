@@ -139,8 +139,7 @@ fn the_mounted_machine_sits_on_the_nc_tool_even_with_no_document_operation() {
     assert!((spindle.min[2] - top).abs() < 1e-6, "nose {} vs tool top {top}", spindle.min[2]);
 }
 
-#[test]
-fn adjacent_pauses_have_their_own_lines_and_time_without_advancing_the_cut() {
+fn with_adjacent_pauses() -> H {
     let mut h = fixture(true, false);
     // This setup uses the built-in Fanuc post. P is in milliseconds.
     let text = PASS.replace("G1 X10", "G4 P2000\nG4 P1000\nG1 X10");
@@ -150,6 +149,39 @@ fn adjacent_pauses_have_their_own_lines_and_time_without_advancing_the_cut() {
     choose(&mut h, "Document · Shop mill");
     confirm(&mut h);
     start(&mut h);
+    h
+}
+
+#[test]
+fn a_stock_hold_blocks_timed_nc_jumps_including_dwells_but_leaves_notes_readable() {
+    let mut h = with_adjacent_pauses();
+    let st = &mut h.state_mut().state;
+    let after = shell::cached_script(st).cum[1];
+    crate::nc::jump_while_held(st, 1);
+    let pinned = |st: &State| st.nc.play.as_ref().expect("NC viewer").pin;
+    let at = st.sim.expect("transport").t;
+    assert_eq!(pinned(st), Some((1, at)));
+    st.sim.as_mut().expect("transport").playing = true;
+    for line in [7, 8] {
+        crate::nc::jump_while_held(st, line);
+        let sim = st.sim.expect("transport");
+        assert_eq!(sim.t, at);
+        assert!(sim.playing);
+        assert_eq!(pinned(st), Some((1, at)));
+        assert!(st.status.contains(&format!("blocked the jump to line {line}")));
+    }
+    for (line, dest) in [(7, after - 1.0), (8, after)] {
+        crate::nc::jump(st, line);
+        let sim = st.sim.expect("transport");
+        assert!(!sim.playing);
+        assert!((sim.t - dest).abs() < 1e-10);
+        assert_eq!(pinned(st), Some((line, sim.t)));
+    }
+}
+
+#[test]
+fn adjacent_pauses_have_their_own_lines_and_time_without_advancing_the_cut() {
+    let mut h = with_adjacent_pauses();
     let sc = shell::cached_script(&mut h.state_mut().state);
     assert_eq!(sc.segs.len(), 4);
     assert_eq!(sc.segs[1].dwell, 3.0);

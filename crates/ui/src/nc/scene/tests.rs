@@ -44,8 +44,8 @@ fn a_catalog_station_draws_once_then_only_the_changed_input_rebuilds() {
     });
     assert_eq!(builds, [1, 1, 1]);
     assert_eq!(scene.tools.len(), 1);
-    assert!(scene.kinds().contains(&MoveKind::Feed));
-    assert!(scene.kinds().contains(&MoveKind::Rapid));
+    assert!(scene.kinds(&state).contains(&MoveKind::Feed));
+    assert!(scene.kinds(&state).contains(&MoveKind::Rapid));
     assert!(!tris.is_empty());
     let (_, materials) = scene.posed_part(start).expect("painted tool");
     assert_eq!(materials.len(), tris.len() * 3);
@@ -68,19 +68,79 @@ fn a_catalog_station_draws_once_then_only_the_changed_input_rebuilds() {
 }
 
 #[test]
+fn current_paths_follow_the_counterbore_pilot_then_the_mill_and_keep_the_live_block() {
+    use crate::path_overlay::{shown_move_kinds, toolpath_overlay};
+    let mut state = State::new();
+    let shape = StockShape::Box { dx: 32.0, dy: 24.0, dz: 12.0 };
+    let bottom = Location { pos: Point3::new(0.0, 0.0, -12.0), rot: IDENTITY_Q };
+    state.history.execute(&state.world, SetStock::new(&state.world, shape, bottom).expect("stock"));
+    state.history.execute(&state.world, SetWcsOrigin::new(&state.world, Location::default()).expect("G54"));
+    let code = "G21 G17 G90 G94 G54\nT97 M6\nS2000 M3\nG0 X0 Y0 Z5\nG81 X0 Y0 Z-4 R2 F200\nG80\nM5\n\
+                T98 M6\nS8000 M3\nG0 X-8 Y8 Z3\nG1 Z-1 F600\nG1 X8\nG0 Z5\nM5\nM30\n";
+    let mut setup = Setup::new(&state, "two.nc".into(), code.into());
+    setup.inputs.dialect = "rs274".into();
+    setup.refresh(&state);
+    for (number, name) in [(97, "Catalog · EM-1000-4FL"), (98, "Catalog · EM-0400-2FL")] {
+        let index = setup.choices.iter().position(|row| row.label == name).expect("catalog");
+        setup.selected.insert(number, index);
+    }
+    setup.remap(&state);
+    let tool = &mut setup.opts.library[0].tool;
+    tool.kind = ToolKind::Counterbore;
+    tool.tip_diameter = 6.0;
+    tool.width = 3.0;
+    setup.opts.initial_position_known = true;
+    let program = setup.program.as_ref().expect("program");
+    let run = playback::run(&state.world, program, &setup.opts, 4096.0).expect("playback");
+    assert_eq!(run.path_indices, [0, 0, 1]);
+    let starts = camcraft_app::sim::OpStarts::of(&run.script);
+    let middle = (starts.as_slice()[1].1 + starts.as_slice()[2].1) * 0.5;
+    let total = run.script.total;
+    crate::nc::publish(&mut state, setup, Ok(run));
+    let draw = |state: &State| counts(|| (toolpath_overlay(state).lines.flat(), shown_move_kinds(state)));
+    let ((all, kinds), builds) = draw(&state);
+    assert_eq!(builds, [0, 1, 0]);
+    assert_eq!(kinds, KEY_ORDER);
+    state.inspect.paths = Paths::Current;
+    let ((first, kinds), builds) = draw(&state);
+    assert_eq!(kinds, [MoveKind::Plunge, MoveKind::Rapid]);
+    assert!(!first.is_empty() && first.len() < all.len());
+    assert_eq!(builds, [0, 1, 0]);
+    state.sim.as_mut().expect("play").t = middle;
+    assert_eq!(draw(&state), ((first, kinds), [0, 0, 0]));
+    state.sim.as_mut().expect("play").t = total;
+    let ((last, kinds), builds) = draw(&state);
+    assert_eq!(kinds, [MoveKind::Feed, MoveKind::Rapid]);
+    assert!(last.iter().any(|v| v[..3] == [8.0, 8.0, -1.0]));
+    assert_eq!(builds, [0, 1, 0]);
+    assert_eq!(draw(&state).1, [0, 0, 0]);
+    let segment = state.nc.play.as_ref().expect("NC").segment(total).expect("live block");
+    state.inspect.paths = Paths::Hidden;
+    assert_eq!(draw(&state), ((Vec::new(), Vec::new()), [0, 0, 0]));
+    assert_eq!(state.nc.play.as_ref().expect("NC").segment(total), Some(segment));
+    state.inspect.paths = Paths::Current;
+    state.nc.play.as_mut().expect("NC").scene.visible = false;
+    assert_eq!(draw(&state), ((Vec::new(), Vec::new()), [0, 0, 0]));
+    state.nc.play.as_mut().expect("NC").scene.visible = true;
+    assert_eq!(draw(&state), ((last, kinds), [0, 0, 0]));
+    state.inspect.paths = Paths::Normal;
+    assert_eq!(draw(&state).0.0, all);
+}
+
+#[test]
 fn the_same_station_and_tip_in_a_reversed_section_repose_the_turning_body() {
     let face = Triangle::new(Point3::ZERO, Point3::new(2.0, 0.0, 0.0), Point3::new(0.0, 0.0, 3.0));
     let mut scene = Scene {
         visible: true,
         insert_bodies: Some(true),
         paths: Vec::new(),
-        kinds: Vec::new(),
+        kinds: [false; 3],
         drawing: Mutex::default(),
         tools: BTreeMap::from([(97, Mesh::Lathe { tris: Arc::from([face]), classes: Arc::from([TOOL_INSERT_CLASS; 3]) })]),
         operations: vec![
-            Mount { station: 97, sign: [1.0; 3], shift: [0.0; 3] },
-            Mount { station: 97, sign: [-1.0, 1.0, -1.0], shift: [-0.8, 0.0, -0.8] },
-            Mount { station: 98, sign: [1.0; 3], shift: [0.0; 3] },
+            Mount { station: 97, path: 0, sign: [1.0; 3], shift: [0.0; 3] },
+            Mount { station: 97, path: 1, sign: [-1.0, 1.0, -1.0], shift: [-0.8, 0.0, -0.8] },
+            Mount { station: 98, path: 2, sign: [1.0; 3], shift: [0.0; 3] },
         ],
         noses: BTreeMap::from([(97, nose_circle(0.8))]),
         last: Mutex::default(),

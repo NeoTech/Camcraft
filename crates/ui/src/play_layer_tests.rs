@@ -94,6 +94,26 @@ fn settle(state: &mut State) {
 }
 
 #[test]
+fn opening_a_section_restarts_layer_cut_on_cpu_without_disabling_the_gpu() {
+    let (mut state, _) = playing(true);
+    play_to_a_cut(&mut state);
+    assert!(state.layer_play.on);
+    state.sim.as_mut().unwrap().playing = false;
+    let t = state.sim.unwrap().t;
+    state.inspect.section = true;
+    ensure_field_view(&mut state);
+    assert!(!state.layer_play.on && !state.layer_play.refused);
+    settle(&mut state);
+    assert_eq!(state.sim.unwrap().t, t);
+    assert!(state.inspect.clock.current(t));
+    let field = state.field_view.as_ref().unwrap().as_ref().unwrap();
+    let (uncut, packed, from_stock) = drawn(field).unwrap();
+    assert!(from_stock < uncut);
+    assert_eq!(packed, from_stock);
+    assert!(state.layer_play.start_cutter().is_some());
+}
+
+#[test]
 fn the_transport_starts_the_layer_playback_when_the_eye_traces_on_the_gpu() {
     let (mut state, calls) = playing(true);
     let (uncut, packed, from_stock) = play_to_a_cut(&mut state);

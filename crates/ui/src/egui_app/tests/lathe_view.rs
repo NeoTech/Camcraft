@@ -100,6 +100,52 @@ fn a_lathe_lays_the_envelope_along_the_spindle_axis_left_to_right() {
 }
 
 #[test]
+fn horizontal_mill_turn_keeps_the_generated_radius_above_the_spindle() {
+    let frame = ViewFrame::HorizontalMillTurn;
+    let mut cam = Camera::frame([0., 0., 12.], 30.).with_frame(frame);
+    assert_proper(&cam);
+    for delta in [(1., 0., 0.), (0., 1., 0.), (0., 0., 1.)] {
+        assert!(near(frame.to_world(frame.to_local(delta)), delta));
+    }
+    let back = ndc(&cam, [0., 0., -12.]);
+    let front = ndc(&cam, [0., 0., 30.]);
+    let edge = ndc(&cam, [0., 20., 30.]);
+    assert!((back[1] - front[1]).abs() < 1e-6 && front[0] > back[0]);
+    assert!(edge[1] > front[1], "the generated +Y approach is above the stock");
+    cam.orbit(-12., 30.);
+    assert_proper(&cam);
+    let (o, d) = cam.ray_through([0., 0.], 1.5).expect("finite picking ray");
+    let along = (0..3).map(|i| (cam.target[i] - o[i]) * d[i]).sum::<f64>();
+    let miss = (0..3).map(|i| (cam.target[i] - o[i] - along * d[i]).powi(2)).sum::<f64>().sqrt();
+    assert!(miss < 1e-6, "pick at the view center misses by {miss}");
+}
+
+#[test]
+fn framing_generated_stock_on_a_pure_lathe_keeps_the_cut_above_until_stop() {
+    use camcraft_app::commands::{History, SetStock};
+    use camcraft_app::schema::Location;
+    use camcraft_app::stock::StockShape;
+    let mut st = crate::state::State::new();
+    testkit::machine(&st.world, "test-lathe.mch", Some(&lathe()));
+    let bar = StockShape::Cylinder { diameter: 40., height: 58. };
+    let cmd = SetStock::new(&st.world, bar, Location::default()).expect("stock");
+    History::default().execute(&st.world, cmd);
+    st.sim = Some(crate::state::Sim::new());
+    crate::view_frame::sync(&mut st);
+    assert_eq!(st.cam.frame, ViewFrame::Lathe);
+    assert!(crate::view_frame::frame_stock(&mut st));
+    crate::view_frame::sync(&mut st);
+    assert_eq!(st.cam.frame, ViewFrame::HorizontalMillTurn);
+    assert_proper(&st.cam);
+    let front = ndc(&st.cam, [0., 0., 58.]);
+    assert!(front[0] > ndc(&st.cam, [0., 0., 0.])[0]);
+    assert!(ndc(&st.cam, [0., 20., 58.])[1] > front[1], "generated +Y is above the axis");
+    st.sim = None;
+    crate::view_frame::sync(&mut st);
+    assert_eq!(st.cam.frame, ViewFrame::Lathe);
+}
+
+#[test]
 fn a_mill_again_takes_the_milling_view_back() {
     let mut h = shell_harness();
     testkit::machine(&h.state().state.world, "test-lathe.mch", Some(&lathe()));

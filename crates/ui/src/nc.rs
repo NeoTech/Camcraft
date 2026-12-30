@@ -201,6 +201,7 @@ pub(crate) fn validate(state: &mut State) {
 }
 
 fn clear_stock(state: &mut State) {
+    state.inspect.clock = Default::default();
     state.field_play = None;
     state.field_view = None;
     state.field_mode = None;
@@ -219,6 +220,7 @@ pub(crate) fn cancel_preparation(state: &mut State) {
 pub(crate) fn stop(state: &mut State) {
     cancel_preparation(state);
     state.sim = None;
+    state.inspect = Default::default();
     if state.nc.play.take().is_some() {
         clear_stock(state);
         state.sim_script_cache = None;
@@ -324,14 +326,32 @@ impl Playback {
 /// Pause on the first recorded move of this block. Skip untimed connectors.
 /// Non-motion findings show their source line without inventing a move.
 pub(crate) fn jump(state: &mut State, line: usize) {
+    let held = crate::play_precalc::holds_playhead(state);
+    jump_with_hold(state, line, held);
+}
+
+// Exercise the held path without racing a background calculation.
+#[cfg(test)]
+pub(crate) fn jump_while_held(state: &mut State, line: usize) {
+    jump_with_hold(state, line, true);
+}
+
+fn jump_with_hold(state: &mut State, line: usize, held: bool) {
     let (Some(play), Some(sim)) = (&mut state.nc.play, &mut state.sim) else { return };
     let Some(row) = line.checked_sub(1).filter(|i| *i < play.view.line_pos.len()) else { return };
-    sim.playing = false;
-    if let Some(i) = play.lines.iter().position(|l| *l == Some(line)) {
-        sim.t = i.checked_sub(1).and_then(|n| play.script.cum.get(n)).copied().unwrap_or(0.0);
-    } else if let Some(dwell) = play.pauses.iter().find(|d| d.line == line) {
-        sim.t = dwell.start;
+    let at = if let Some(i) = play.lines.iter().position(|l| *l == Some(line)) {
+        Some(i.checked_sub(1).and_then(|n| play.script.cum.get(n)).copied().unwrap_or(0.0))
+    } else {
+        play.pauses.iter().find(|d| d.line == line).map(|d| d.start)
+    };
+    // The listing and Issues share this seek. Leave even the pin and
+    // play state intact on refusal. Untimed notes can still be read.
+    if held && at.is_some() {
+        *state.status = format!("Stock calculation blocked the jump to line {line}. Try again when ready.");
+        return;
     }
+    sim.playing = false;
+    sim.t = at.unwrap_or(sim.t);
     play.pin = Some((line, sim.t));
     play.follow = true;
     play.last_line = None;

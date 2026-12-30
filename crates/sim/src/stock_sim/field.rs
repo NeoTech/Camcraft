@@ -184,6 +184,23 @@ impl SdfField {
         self.mesh_distance(p).max(self.cut_at(key))
     }
 
+    /// Sample the cut field repeatedly along one world Z line. Bind the
+    /// shell crossings to their XY and to this immutable stock revision so
+    /// a section cannot accidentally use a different ray's inside test.
+    pub fn column_sampler(&self, x: f64, y: f64) -> impl Fn(f64) -> f64 + '_ {
+        let valid = x.is_finite() && y.is_finite();
+        let crossings = if valid { self.shell_crossings(x, y) } else { None };
+        let i = cell_of(x, self.cell);
+        let j = cell_of(y, self.cell);
+        move |z| {
+            if !valid || !z.is_finite() {
+                return f64::NAN;
+            }
+            let key = [i, j, cell_of(z, self.cell)];
+            signed(self.mag_at(key), Self::parity_of(&crossings, z)).max(self.cut_at(key))
+        }
+    }
+
     /// The mesh term alone - the stock BEFORE any cut. Negative in
     /// material, positive in air, same sign law as `distance`; the
     /// cut layer never lifts it here. The verdict march (`march`)
