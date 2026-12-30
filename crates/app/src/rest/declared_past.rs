@@ -183,7 +183,7 @@ fn is_square_box(world: &World, setup: Option<&str>) -> bool {
 }
 
 /// Does the declared block of `setup` stand past a side of the uncut carried block? The grid ends there, and a copy can stand on it.
-fn is_wider(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
+pub(super) fn is_wider(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
     if !chain.crosses() || !crate::setup_stock::has_declared_stock(world, setup) {
         return false;
     }

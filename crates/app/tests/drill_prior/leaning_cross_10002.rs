@@ -23,8 +23,13 @@ use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::verify::Warning;
+use flecs_ecs::prelude::World;
 
 use super::low_hop_beside_9001::{long_mill, slot};
+
+/// #10114: the same contour over what the setups before cut.
+#[path = "leaning_carried_10114.rs"]
+mod carried;
 
 /// The top of the plates; the stock stands to Z 44.
 const TOP: f64 = 40.0;
@@ -95,6 +100,52 @@ fn channelled() -> Mesh {
     Mesh::from_facets(t)
 }
 
+/// The two halves of the plate, and its four top edges as picks.
+fn plates(world: &World, h: &mut History) -> Vec<GeoSel> {
+    let half = |x0: f64, x1: f64| cube(Point3::new(x0, -HALF, 0.0), Point3::new(x1, HALF, TOP)).facets;
+    let plates = Mesh::from_facets([half(-30.0, -0.1), half(0.1, 30.0)].concat());
+    h.execute(world, ImportModel::from_mesh("part", plates));
+    let part = model::find_by_name(world, "part").expect("part");
+    let f = model::features_of(world, &part).expect("features");
+    let edge = |(x, y): (f64, f64)| {
+        let on = |p: &[f64; 3]| (p[2] - TOP).abs() < 1e-6 && (p[1] - y).abs() < 1e-6 && p[0] * x > 0.0;
+        let c = feature::chains(&f).into_iter().find(|c| {
+            let pts = feature::chain_points(&f, c);
+            pts.len() >= 2 && pts.iter().all(on)
+        });
+        GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.expect("a top edge").id) }
+    };
+    [(1.0, HALF), (-1.0, HALF), (1.0, -HALF), (-1.0, -HALF)].map(edge).to_vec()
+}
+
+/// The contour on the edges with its links at `retract`.
+fn contour(retract: f64) -> OpParams {
+    OpParams::MultiAxisContour {
+        tolerance: 0.05,
+        clearance_z: Height::fixed(60.0),
+        retract_z: Some(Height::fixed(retract)),
+        top_z: Height::fixed(TOP + 1.0),
+        bottom_z: Height::fixed(TOP - 1.0),
+        feed: 500.0,
+        plunge_feed: 120.0,
+        climb: true,
+        lead_deg: 0.0,
+        lag_deg: 0.0,
+        max_tilt_deg: 75.0,
+        shank_avoid: false,
+        picks: Default::default(),
+    }
+}
+
+/// A slot of `width` along X from `x.0` to `x.1` at `y`, with its floor at `floor`.
+fn channel(width: f64, x: (f64, f64), y: f64, floor: f64) -> OpParams {
+    let mut params = slot(0.0, width);
+    let OpParams::Slot { a, b, top_z, bottom_z, clearance_z, .. } = &mut params else { panic!("a slot") };
+    (*a, *b) = (Point2::new(x.0, y), Point2::new(x.1, y));
+    (*top_z, *bottom_z, *clearance_z) = (Height::fixed(STOCK_TOP), Height::fixed(floor), Height::fixed(60.0));
+    params
+}
+
 /// The job with its links at `retract`: the moves, the rapids that verify names for the
 /// stock, and what the post says.
 fn job(retract: f64) -> (Vec<Move>, Vec<usize>, Result<(), String>) {
@@ -118,27 +169,11 @@ fn job_in(retract: f64, air: Air) -> (Vec<Move>, Vec<usize>, Result<(), String>)
     h.execute(&world, LoadMachine::builtin(&world, "Tilt-head 5-axis").expect("machine"));
     let ball = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, "Ball", ball).expect("tool"));
-    let half = |x0: f64, x1: f64| cube(Point3::new(x0, -HALF, 0.0), Point3::new(x1, HALF, TOP)).facets;
-    let plates = Mesh::from_facets([half(-30.0, -0.1), half(0.1, 30.0)].concat());
-    h.execute(&world, ImportModel::from_mesh("part", plates));
-    let part = model::find_by_name(&world, "part").expect("part");
-    let f = model::features_of(&world, &part).expect("features");
-    let edge = |(x, y): (f64, f64)| {
-        let on = |p: &[f64; 3]| (p[2] - TOP).abs() < 1e-6 && (p[1] - y).abs() < 1e-6 && p[0] * x > 0.0;
-        let c = feature::chains(&f).into_iter().find(|c| {
-            let pts = feature::chain_points(&f, c);
-            pts.len() >= 2 && pts.iter().all(on)
-        });
-        GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.expect("a top edge").id) }
-    };
-    let edges = [(1.0, HALF), (-1.0, HALF), (1.0, -HALF), (-1.0, -HALF)].map(edge).to_vec();
+    let edges = plates(&world, &mut h);
     if air.slot {
         let mill = Tool { diameter: 24.0, shank_d: 24.0, ..long_mill() };
         h.execute(&world, AddTool::new(&world, "Mill", mill).expect("tool"));
-        let mut params = slot(0.0, 24.0);
-        let OpParams::Slot { a, b, top_z, bottom_z, clearance_z, .. } = &mut params else { panic!("a slot") };
-        (*a, *b) = (Point2::new(-40.0, 0.0), Point2::new(40.0, 0.0));
-        (*top_z, *bottom_z, *clearance_z) = (Height::fixed(STOCK_TOP), Height::fixed(40.5), Height::fixed(60.0));
+        let params = channel(24.0, (-40.0, 40.0), 0.0, 40.5);
         h.execute(&world, CreateOperation::new(&world, "Slot", "Mill", SrcRef::Stock, params).expect("slot"));
         h.execute(&world, GenerateOperation::new(&world, "Slot").expect("slot path"));
     }
@@ -147,33 +182,23 @@ fn job_in(retract: f64, air: Air) -> (Vec<Move>, Vec<usize>, Result<(), String>)
         h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
         h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
     }
-    let contour = |retract: f64| OpParams::MultiAxisContour {
-        tolerance: 0.05,
-        clearance_z: Height::fixed(60.0),
-        retract_z: Some(Height::fixed(retract)),
-        top_z: Height::fixed(TOP + 1.0),
-        bottom_z: Height::fixed(TOP - 1.0),
-        feed: 500.0,
-        plunge_feed: 120.0,
-        climb: true,
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: 75.0,
-        shank_avoid: false,
-        picks: Default::default(),
-    };
     if air.lean_ahead {
         h.execute(&world, CreateOperation::new(&world, "Ahead", "Ball", SrcRef::Selection(edges.clone()), contour(47.0)).expect("create"));
         h.execute(&world, GenerateOperation::new(&world, "Ahead").expect("generate"));
     }
     h.execute(&world, CreateOperation::new(&world, "Edges", "Ball", SrcRef::Selection(edges), contour(retract)).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "Edges").expect("generate"));
-    let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Edges").expect("op")).expect("path");
+    result(&world)
+}
+
+/// The moves of `Edges`, the rapids that verify names for the stock, and what the post says.
+fn result(world: &World) -> (Vec<Move>, Vec<usize>, Result<(), String>) {
+    let tp = model::toolpath_of(world, &model::find_by_name(world, "Edges").expect("op")).expect("path");
     let named = tp.warnings.iter().filter_map(|w| match *w {
-        Warning::RapidInStock { at } => Some(at),
+        Warning::RapidInStock { at } | Warning::ShankHit { at, .. } => Some(at),
         _ => None,
     });
-    let posted = posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}"));
+    let posted = posting::post_setup_unwritten(world).map(|_| ()).map_err(|e| format!("{e:?}"));
     (tp.path.moves.clone(), named.collect(), posted)
 }
 
@@ -231,14 +256,12 @@ fn a_low_link_in_the_channel_of_a_carried_stock_posts() {
     }
 }
 
-/// The limit of that: the slot alone made the air, in the first setup. No grid proves it in the
-/// second one, so the raw block stands and the post refuses. A Retract over the stock is the
-/// way round.
+/// #10114: the slot alone made the air, in the first setup. Its cut is turned into the second one and proves the links.
 #[test]
-fn a_low_link_in_a_slot_of_an_earlier_setup_is_held_and_one_over_the_stock_posts() {
+fn a_low_link_in_a_slot_of_an_earlier_setup_posts() {
     let air = Air { slot: true, carried: true, ..Air::default() };
-    let (_, named, posted) = job_in(42.0, air);
-    assert!(!named.is_empty() && posted.is_err(), "held: {named:?}");
-    let (_, named, posted) = job_in(47.0, air);
-    assert_eq!((named, posted), (vec![], Ok(())));
+    for air in [air, Air { lean_ahead: true, ..air }] {
+        let (_, named, posted) = job_in(42.0, air);
+        assert_eq!((named, posted), (vec![], Ok(())), "{air:?}");
+    }
 }

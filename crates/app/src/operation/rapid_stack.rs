@@ -12,6 +12,8 @@ use super::rapid_clip::ClippedBlocks;
 #[path = "rapid_stack_carried.rs"]
 mod carried;
 pub(super) use carried::Carried;
+#[path = "rapid_stack_again.rs"]
+mod again;
 
 /// The raw stock that [`judge`] reads, in the frame of the path.
 pub(super) struct RawStock<'a> {
@@ -275,11 +277,11 @@ fn widest(cx: &VerifyContext) -> f64 {
 /// none, on the grid of this setup's own cuts over the stock that entered
 /// it uncut (#7236). With neither, and in a 3+2 plane's frame (`prior` is
 /// `None`), the raw stock stands, as for the cutter's own rapid law. The law
-/// of the leaning rapids then reads the upright operations ahead alone. For a
-/// carried stock it has no grid at all (#10002): the one true solid stands, or the
-/// box, also where an earlier setup cut it. And a raw stock of unknown chord
-/// stands whole. So that law can name a rapid in such air. The way round is a
-/// Retract over the stock, or the operation in the setup of that cut.
+/// of the leaning rapids reads the raw stock there too: for a carried one the one
+/// true solid (#10002), or the box. What it names is read again on the grid of the
+/// upright operations ahead, those of the setups before with them ([`again`],
+/// #10114). A rapid that is clear only by the two together stays named. The way
+/// round is a Retract over the stock.
 ///
 /// `excess` is `material::judged_excess`, the number that `stamp_9001` reads:
 /// the mark of an unknown chord is not in it. As a number the mark would put
@@ -366,26 +368,23 @@ pub(super) fn judge(
     };
     let standing = StandingStock { solid, outline: outline.as_ref(), facets: stock, prior: columns.as_ref() };
     verify::rapid_stack_hits(path, cx, bodies, &suspects, &standing, warns);
-    if standing.prior.is_some() || leaning.is_empty() {
-        let mut read = |cut: Option<&verify::CutAhead<'_>>| verify::leaning_stack_hits_under(path, cx, bodies, &leaning, (&standing, cut), warns);
-        match columns.as_ref().zip(ahead.flatten()).filter(|_| !leaning.is_empty()) {
-            Some(ahead) => super::prior_reread::with_cut_ahead(ahead, cx, cover, |cut| read(Some(cut))),
-            None => read(None),
-        }
+    if leaning.is_empty() {
         return;
     }
-    // #9395: a leaning operation ahead leaves no such grid. The upright ones
-    // ahead still cut what they cut. Only the leaning law reads that.
-    let upright = prior.and_then(PriorCell::upright_sure).map(Columns::of_grid);
+    let before = warns.len();
     // #10002: with no grid, the one true solid of a carried stock stands and not the box round it.
-    let own = carried.as_ref().filter(|_| upright.is_none() && places.is_empty() && !too_many).and_then(Carried::one_solid);
-    if let Some((s, outline, error)) = &own {
-        let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
-        let standing = StandingStock { solid: Some(s), outline: Some(outline), facets: Some(s), prior: None };
-        return verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
+    let own = carried.as_ref().filter(|_| standing.prior.is_none() && places.is_empty() && !too_many).and_then(Carried::one_solid);
+    let mut read = |cut: Option<&verify::CutAhead<'_>>| verify::leaning_stack_hits_under(path, cx, bodies, &leaning, (&standing, cut), warns);
+    match (columns.as_ref().zip(ahead.flatten()), &own) {
+        (Some(ahead), _) => super::prior_reread::with_cut_ahead(ahead, cx, cover, |cut| read(Some(cut))),
+        (None, None) => read(None),
+        (None, Some((s, outline, error))) => {
+            let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
+            let standing = StandingStock { solid: Some(s), outline: Some(outline), facets: Some(s), prior: None };
+            verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
+        }
     }
-    let standing = StandingStock { solid, outline: outline.as_ref(), facets: stock, prior: upright.as_ref() };
-    verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
+    again::leaning(path, cx, bodies, raw, prior, before, warns);
 }
 
 #[cfg(test)]
