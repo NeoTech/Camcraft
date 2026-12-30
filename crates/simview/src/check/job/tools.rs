@@ -40,7 +40,7 @@ pub(super) fn collect(listed: &[BundleTool], shapes: &mut Shapes, notes: &mut Ve
         // end mill can have no centre edge), so the entry check names their plunge as not judged.
         let center_cut = matches!(t.kind, Some(BundleToolKind::Drill)).then_some(true);
         let bull = (!ball && corner > 0.0).then_some(corner);
-        let mut spec = ToolSpec { diameter, ball, probe: false, flute: None, shank: None, holder: None, center_cut, flat: false, corner: bull, point: None, form: false };
+        let mut spec = ToolSpec { diameter, ball, probe: false, flute: None, shank: None, holder: None, center_cut, flat: false, corner: bull, point: None, form: false, length_offset: None };
         match (t.kind, t.tip_angle_deg) {
             (None, _) => shapes.untyped.push(n),
             (Some(BundleToolKind::Drill), Some(angle)) => {

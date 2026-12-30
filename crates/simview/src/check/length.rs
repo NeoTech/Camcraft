@@ -12,6 +12,9 @@
 //! not have to be the number of the tool, and H0 is the register with no length. Which
 //! posts write no `G43 H` is from our own `assets/posts`.
 
+use std::collections::BTreeMap;
+
+use super::args::ToolSpec;
 use super::frames::unturned;
 use super::program::{Program, Section};
 use super::report::Report;
@@ -65,15 +68,16 @@ enum Comp {
 }
 
 /// The called tool of `s` and its compensation. `None`: no tool is called.
-fn comp_of(s: &Section) -> Option<(u32, Comp)> {
+fn comp_of(s: &Section, tools: &BTreeMap<u32, ToolSpec>) -> Option<(u32, u32, Comp)> {
     let tool = s.tool?;
+    let want = tools.get(&tool).and_then(|t| t.length_offset).unwrap_or(tool);
     let comp = match s.length_offset {
         // H0 holds no length: `G43 H0` adds nothing.
         None | Some(0) => Comp::Off,
-        Some(h) if h == tool => Comp::Own,
+        Some(h) if h == want => Comp::Own,
         Some(h) => Comp::Other(h),
     };
-    Some((tool, comp))
+    Some((tool, want, comp))
 }
 
 /// The NC lines of `s` that send the tool to a Z of the program: the line has a Z word or the Z
@@ -92,6 +96,7 @@ fn z_lines(s: &Section) -> impl Iterator<Item = usize> + '_ {
 /// One tool with one compensation that is not its own, and the lines that send it to a Z.
 struct Run {
     tool: u32,
+    want: u32,
     comp: Comp,
     first: usize,
     last: usize,
@@ -104,14 +109,14 @@ fn span(first: usize, last: usize) -> String {
 
 impl Run {
     fn finding(&self) -> String {
-        let (lines, t) = (span(self.first, self.last), self.tool);
+        let (lines, t, w) = (span(self.first, self.last), self.tool, self.want);
         match self.comp {
             Comp::Other(h) => format!(
                 "{lines}: T{t} goes to a Z of the program with G43 H{h} active: the run does not know the length that the register H{h} holds, \
                  and it reads the Z as the place of the tip of T{t}"
             ),
             _ => format!(
-                "{lines}: T{t} goes to a Z of the program with the tool length compensation off (no G43 H{t} is active): the control does not add \
+                "{lines}: T{t} goes to a Z of the program with the tool length compensation off (no G43 H{w} is active): the control does not add \
                  the length of the tool there, and the run reads the Z as the place of the tip (--length-comp machine states a machine that sets the length with no G43 H)"
             ),
         }
@@ -120,22 +125,22 @@ impl Run {
 
 /// The runs of `program`, in order. The sections of one tool with one compensation that follow
 /// each other are one run: a spindle word or a work offset between them does not start a new one.
-fn runs(program: &Program) -> Vec<Run> {
+fn runs(program: &Program, tools: &BTreeMap<u32, ToolSpec>) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::new();
     // The tool and the compensation of the section before, and whether a run is open for them.
     let (mut before, mut open) = (None, false);
     for s in &program.sections {
-        let now = comp_of(s);
+        let now = comp_of(s, tools);
         if now != before {
             (before, open) = (now, false);
         }
-        let Some((tool, comp)) = now.filter(|(_, c)| *c != Comp::Own) else { continue };
+        let Some((tool, want, comp)) = now.filter(|(_, _, c)| *c != Comp::Own) else { continue };
         for line in z_lines(s) {
             match out.last_mut().filter(|_| open) {
                 // A subprogram can put a later move on an earlier line.
                 Some(run) => (run.first, run.last) = (run.first.min(line), run.last.max(line)),
                 None => {
-                    out.push(Run { tool, comp, first: line, last: line });
+                    out.push(Run { tool, want, comp, first: line, last: line });
                     open = true;
                 }
             }
@@ -146,8 +151,8 @@ fn runs(program: &Program) -> Vec<Run> {
 
 /// Name each run of lines where the Z of a called tool is not known to be the place of its tip.
 /// `stated` is `--length-comp`. With none, `dialect` gives the reading.
-pub fn check(program: &Program, stated: Option<LengthComp>, dialect: &str, report: &mut Report) {
-    let mut runs = runs(program);
+pub fn check(program: &Program, tools: &BTreeMap<u32, ToolSpec>, stated: Option<LengthComp>, dialect: &str, report: &mut Report) {
+    let mut runs = runs(program, tools);
     if stated.unwrap_or_else(|| LengthComp::of_dialect(dialect)) == LengthComp::Machine {
         if let Some(run) = runs.iter().find(|run| run.comp == Comp::Off) {
             let source = match stated {
