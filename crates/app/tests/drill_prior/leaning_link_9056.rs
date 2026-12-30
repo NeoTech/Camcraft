@@ -120,7 +120,8 @@ struct Done {
 /// Mill the `sides` of `mesh` with a holder of `holder_d` from 12 mm over the tip,
 /// hopping at `retract`, with or without a Face down to the part ahead: the moves,
 /// what verify names, and what the post says.
-fn job(mesh: Mesh, sides: [(usize, f64); 2], holder_d: f64, retract: f64, faced: bool) -> (Vec<Move>, Vec<Warning>, Result<(), String>) {
+/// The same contour runs one time for each of `ops`, and the last one is read.
+fn job(mesh: Mesh, sides: [(usize, f64); 2], holder_d: f64, retract: f64, faced: bool, ops: &[&str]) -> (Vec<Move>, Vec<Warning>, Result<(), String>) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 30.0 }, Default::default()).expect("stock"));
@@ -139,15 +140,22 @@ fn job(mesh: Mesh, sides: [(usize, f64); 2], holder_d: f64, retract: f64, faced:
     if faced {
         add("Face", "Mill", SrcRef::Entity("part".into()), super::face(PART_TOP));
     }
-    add("Edges", "Ball", two_edges(&world, sides), contour(retract));
-    let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Edges").expect("op")).expect("path");
+    for name in ops {
+        add(name, "Ball", two_edges(&world, sides), contour(retract));
+    }
+    let tp = model::toolpath_of(&world, &model::find_by_name(&world, ops[ops.len() - 1]).expect("op")).expect("path");
     let posted = posting::post_setup_unwritten(&world).map(|_| ()).map_err(|e| format!("{e:?}"));
     (tp.path.moves.clone(), tp.warnings.clone(), posted)
 }
 
 /// [`job`] on the two opposite edges, at X -20 and X 20.
 fn run(holder_d: f64, retract: f64, faced: bool) -> Done {
-    let (moves, warnings, posted) = job(part(), [(0, -20.0), (0, 20.0)], holder_d, retract, faced);
+    run_last(holder_d, retract, faced, &["Edges"])
+}
+
+/// [`run`] for the last of `ops`.
+fn run_last(holder_d: f64, retract: f64, faced: bool, ops: &[&str]) -> Done {
+    let (moves, warnings, posted) = job(part(), [(0, -20.0), (0, 20.0)], holder_d, retract, faced, ops);
     let link = moves.iter().position(|m| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 30.0).expect("a link");
     let m = &moves[link];
     assert!((m.from.z - retract).abs() < 1e-9 && (m.to.z - retract).abs() < 1e-9, "the link rides at Retract: {m:?}");
@@ -187,7 +195,7 @@ fn a_leaning_link_that_clears_the_stock_is_not_named() {
 #[test]
 fn a_turn_round_a_corner_over_air_posts() {
     for (holder_d, faced) in [(30.0, true), (20.0, false)] {
-        let (moves, warnings, posted) = job(frustum(), [(1, -20.0), (0, -20.0)], holder_d, 33.0, faced);
+        let (moves, warnings, posted) = job(frustum(), [(1, -20.0), (0, -20.0)], holder_d, 33.0, faced, &["Edges"]);
         let turns = |w: &[Move]| w[1].kind == MoveKind::Rapid && w[0].axis != w[1].axis && w.iter().all(|m| m.axis.is_some_and(|a| a[2] < 0.51));
         assert!(moves.windows(2).any(turns), "a rapid turns from lean to lean");
         assert_eq!(warnings, vec![], "holder {holder_d}, faced {faced}");
@@ -198,12 +206,32 @@ fn a_turn_round_a_corner_over_air_posts() {
 /// What the post gate said of this job before #9056: law (c3) reads the whole
 /// turn from edge to edge on the second plunge, whatever the link does, and
 /// refuses it. So the link was held by a finding on a different move.
+///
+/// #9395 reads the lift up Z out of each edge too. The ball lies 60 degrees over
+/// and cut the block up to Z 23.2 beside its wall, and 0.4 mm of raw block stands
+/// over it to Z 30. Since #9418 the ball first goes back along its axis at feed, so
+/// each lift starts beside the block and is clear.
 #[test]
 fn the_turn_to_the_second_edge_holds_this_job_with_a_clear_link_too() {
     let done = run(12.0, 45.0, false);
     let plunge = done.link + 2;
     assert_eq!((done.rapids, done.cuts), (vec![], vec![Warning::SweepHit { at: plunge, part: true }]));
     assert!(done.posted.is_err());
+}
+
+/// #9395: the ball rides at Z29.5 on the link, over a block that a Face took
+/// from Z30 to Z25. A leaning operation ahead hides no cut of that Face.
+#[test]
+fn a_second_leaning_operation_still_reads_the_face_ahead_of_both() {
+    let link = |faced: bool, ops: &[&str]| {
+        let done = run_last(12.0, 31.0, faced, ops);
+        let named = |w: &&Warning| matches!(**w, Warning::RapidInStock { at } if at == done.link || at == done.link + 1);
+        done.cuts.iter().filter(named).count() + done.rapids.len()
+    };
+    assert_eq!(link(false, &["Edges"]), 2, "the raw block");
+    assert_eq!(link(false, &["Edges", "Edges2"]), 2, "the raw block, and no upright cut ahead");
+    assert_eq!(link(true, &["Edges"]), 0, "the Face ahead");
+    assert_eq!(link(true, &["Edges", "Edges2"]), 0, "the Face ahead of the two");
 }
 
 /// #9769: a 30 x 30 x 25 mm chamfered block (lower edge at Z 20.381, flat top

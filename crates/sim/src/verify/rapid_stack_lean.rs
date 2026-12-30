@@ -1,10 +1,12 @@
-//! Law (d7), the shank and the holder on a leaning rapid (#9056) - our own reading of the shop rule "the whole tool, not the tip, must clear the work on a rapid" (machine-tool handbooks) on the verifier's rest model and the tilted band of [`super::tilt_band`]; no vendor material consulted.
+//! Law (d7), the whole tool on a leaning rapid (#9056, #9395) - our own reading of the shop rule "the whole tool, not the tip, must clear the work on a rapid" (machine-tool handbooks) on the verifier's rest model and the tilted band of [`super::tilt_band`]; no vendor material consulted.
 //!
 //! Law (d) stands down where the tip is at or over the stock top. That is
 //! exact for an upright tool. A leaning tool carries its holder beside the
-//! tip, and the rim of the holder stands under the tip's own height. This law
-//! reads each shank and holder band of a leaning rapid, at each pose that the
-//! rapid holds ([`super::midpose`]), whatever the height of the tip.
+//! tip, and the rim of the holder stands under the tip's own height. Its flutes
+//! do the same: law (d) reads them as an upright disc about the tip. This law
+//! reads the flutes ([`flutes`]) and each shank and holder band of a leaning
+//! rapid, at each pose that the rapid holds ([`super::midpose`]), whatever the
+//! height of the tip.
 //!
 //! The rapid is read at poses no more than [`STEP`] of travel apart at the far
 //! end of the stack, both ends included. At each point of a lattice the law
@@ -26,18 +28,26 @@
 //! as the bands' far ends drawn out by the length of the run ([`far_ends`]):
 //! the exact new space, at one pose.
 //!
-//! The finding is [`Warning::ShankHit`]. What can not be read (a number that is
-//! not finite, a lattice of too many points, a rapid too long
-//! for the pose count) proves nothing: the rapid is named.
+//! The finding is [`Warning::ShankHit`] for the stack behind the flutes and for
+//! each run up the own axis, and [`Warning::RapidInStock`] where the flutes
+//! alone meet stock. A rapid gets one of them. What can not be read (a number
+//! that is not finite, a lattice of too many points, a rapid too long for the
+//! pose count) proves nothing: the rapid is named.
+//!
+//! A straight rapid out of a cut, under its pose, may scrape the wall of that
+//! cut by [`SCRAPE`]: over its widest line a leaning cutter leaves the wall
+//! standing, and a lift up Z goes through it. Stock that this cut did not come
+//! so near to is read in full ([`meets`]).
 //!
 //! Limits. A sliver of stock that is thinner than half a cell can pass between
 //! the points of the lattice. An upright cut of this path is a vertical disc of
 //! the cutter's radius about its tip, as law (c) reads it. A cut that leaned
 //! clears the place of its flutes alone ([`super::rapid_stack_lean_cuts`],
 //! #9769), and never more than that. A thin wall that they left can pass between the
-//! points too. So they take a finding away only where the half cell round each
-//! point is cut as well; else a rapid that the upright disc of each cut names stays
-//! named ([`sure`]). The flutes are not read: they are the cutter, law (d)'s. Raw stock under
+//! points too. So for the shank and the holder they take a finding away only where the
+//! half cell round each point is cut as well; else a rapid that the upright disc of
+//! each cut names stays named ([`sure`]). The flutes are as wide as their own slot and
+//! have no half cell to spare, so they are read at the points alone. Raw stock under
 //! an overhang of the part is read as air also where nothing cut it: a column
 //! can not tell the two apart. Law (d) has the same limit.
 
@@ -45,9 +55,9 @@ use super::midpose::{self, Pose};
 use super::probe::Cutter;
 use super::rapid_stack_lean_cuts::{upright_only_path, LeaningCuts};
 use super::rapid_stack_lean_turn::{half_turn_about_x, half_turn_in_b, unit};
+use super::dive_proof::CutAhead;
 use super::rapid_stack::StandingStock;
 use super::rest::Rest;
-use super::sliced_stock::SlicedStock;
 use super::stock_top_shell::closed_shell;
 use super::tilt_band;
 use super::types::{Mode, VerifyContext, Warning};
@@ -59,7 +69,13 @@ use crate::geometry::Point3;
 
 #[path = "rapid_stack_lattice.rs"]
 mod lattice;
-use lattice::{cell_of, Lattice, Points, Tops};
+use lattice::Placed;
+#[path = "rapid_stack_flutes.rs"]
+pub(super) mod flutes;
+use flutes::Flutes;
+#[path = "rapid_stack_meets.rs"]
+mod meets;
+use meets::{meets, Rapid};
 #[path = "rapid_stack_lean_sure.rs"]
 mod sure;
 
@@ -69,6 +85,9 @@ const STEP: f64 = 0.5;
 /// The ladder that the overhang planes are rounded up to, mm
 /// ([`super::rapids_posed`]'s).
 const PLANE: f64 = 0.5;
+/// How far the flutes may scrape the wall of the cut that a straight rapid comes
+/// out of, mm: the finest cell of the lattice, which is what this law resolves.
+const SCRAPE: f64 = 0.2;
 /// Off-axis travel that a withdrawal along the axis may carry, mm: rounding.
 const LIFT_TOL: f64 = 1e-6;
 /// A band `(bottom over the tip, radius, length)`.
@@ -76,13 +95,53 @@ type Band = (f64, f64, f64);
 /// The tip and the unit axis at one place of the rapid.
 type At = (Point3, [f64; 3]);
 
+/// The tool as this law reads it.
+struct Tool {
+    flutes: Option<Flutes>,
+    /// The flutes less [`SCRAPE`], for a rapid out of a cut.
+    scraped: Option<Flutes>,
+    stack: Vec<Band>,
+}
+
+/// The part of the tool that one reading is of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Flutes,
+    /// The flutes of a rapid straight out of a cut ([`leaves_cut`]).
+    Scraped,
+    Stack,
+}
+
+impl Tool {
+    /// `None` in the modes whose tools other laws read. The tolerance never
+    /// takes all of a thin cutter.
+    fn of(cx: &VerifyContext) -> Option<Self> {
+        if matches!(cx.mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve) {
+            return None;
+        }
+        let flutes = |less: f64| Flutes::of(&Cutter::judged(cx.tool, cx.cutter), cx.model_excess.max(0.0) - less.min(0.5 * cx.tool.radius));
+        Some(Self { flutes: flutes(cx.gouge_tol), scraped: flutes(cx.gouge_tol + SCRAPE), stack: bands(cx) })
+    }
+}
+
+/// The flutes as a band: their cylinder.
+fn cylinder(flutes: Option<&Flutes>) -> Option<Band> {
+    flutes.map(|f| (0.0, f.r, f.len))
+}
+
+/// Whether rapid `i` is a straight one that starts where a cut under the same
+/// pose ended (as #4855 lets an edge keep the engagement of its cut). The wall
+/// of that cut is read less [`SCRAPE`], and each other stock in full.
+fn leaves_cut(path: &Toolpath, i: usize, pose: (Pose, Pose)) -> bool {
+    let cut = i.checked_sub(1).and_then(|j| path.moves.get(j));
+    let out = path.moves.get(i).zip(cut).is_some_and(|(m, c)| m.arc.is_none() && c.kind != MoveKind::Rapid && c.to == m.from);
+    out && midpose::change(pose.0, pose.1).is_none()
+}
+
 /// The shank and holder bands, each radius grown by the model excess and less
 /// the gouge tolerance, as law (d6) reads them. A leaning band stands beside
 /// the cutter, so a band no wider than it is read too, as law (c) does.
 fn bands(cx: &VerifyContext) -> Vec<Band> {
-    if matches!(cx.mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve) {
-        return Vec::new();
-    }
     let judged = Cutter::judged(cx.tool, cx.cutter);
     let grow = cx.model_excess.max(0.0) - cx.gouge_tol;
     let real = |&(_, r, len): &Band| !(len <= 0.0 || r <= 0.0);
@@ -167,8 +226,9 @@ fn places(m: &Move, pose: (Pose, Pose), reach: f64, chord_tol: f64) -> Option<(V
 }
 
 /// The plan boxes and the bottoms of the bands along `at`, those alone that
-/// come under `top`. `None` when one of them is no number.
-fn low_bands(bands: &[Band], at: &[At], excess: f64, top: f64) -> Option<Vec<Placed>> {
+/// come under `top`. `flutes` are the shape inside the one band that is their
+/// cylinder. `None` when one of them is no number.
+fn low_bands<'f>(bands: &[Band], flutes: Option<&'f Flutes>, at: &[At], excess: f64, top: f64) -> Option<Vec<Placed<'f>>> {
     let mut out = Vec::new();
     for &(tip, a) in at {
         for &(above, r, len) in bands {
@@ -179,48 +239,33 @@ fn low_bands(bands: &[Band], at: &[At], excess: f64, top: f64) -> Option<Vec<Pla
                 return None;
             }
             if low < top {
-                out.push(Placed { tip, a, band: (above, r, len), c, r: col.r });
+                out.push(Placed { tip, a, band: (above, r, len), flutes, c, r: col.r });
             }
         }
     }
     Some(out)
 }
 
-/// One band at one place: the plan circle `c`, `r` holds all of it.
-struct Placed {
-    tip: Point3,
-    a: [f64; 3],
-    band: Band,
-    c: Point2,
-    r: f64,
-}
-
-impl Placed {
-    /// The lowest point of the band's rim ([`tilt_band`]'s `w = -h`), which is
-    /// a corner that falls between the points of a lattice. `None` upright,
-    /// where the whole disc is that low.
-    fn lowest(&self) -> Option<Point3> {
-        let ([ax, ay, az], (above, r, len)) = (self.a, self.band);
-        let h = ax.hypot(ay);
-        let s = if az >= 0.0 { above } else { above + len };
-        // h = (Z - az a) / sin: its plan part is -az (ax, ay) / sin.
-        let out = s + r * az / h;
-        let p = Point3::new(self.tip.x + ax * out, self.tip.y + ay * out, self.tip.z + s * az - r * h);
-        (h > 0.0 && p.is_finite()).then_some(p)
-    }
-}
-
 /// What the raw geometry says of rapid `m`.
-enum Reading {
+enum Reading<'f> {
     /// Each band stays at or over the stock top.
     Clear,
     /// The bands that come under it.
-    Low(Vec<Placed>),
+    Low(Vec<Placed<'f>>),
     /// It proves nothing.
     Unread,
 }
 
-fn read(m: &Move, pose: (Pose, Pose), bands: &[Band], cx: &VerifyContext) -> Reading {
+fn read<'f>(m: &Move, pose: (Pose, Pose), tool: &'f Tool, part: Part, cx: &VerifyContext) -> Reading<'f> {
+    let flutes = match part {
+        Part::Flutes => tool.flutes.as_ref(),
+        Part::Scraped => tool.scraped.as_ref(),
+        Part::Stack => None,
+    };
+    let bands = if part == Part::Stack { tool.stack.clone() } else { cylinder(flutes).into_iter().collect() };
+    if bands.is_empty() && part != Part::Stack {
+        return Reading::Clear;
+    }
     let reach = bands.iter().map(|&(above, _, len)| above + len).fold(0.0, f64::max);
     let top = cx.stock_top_z - cx.z_tol;
     if !top.is_finite() {
@@ -228,7 +273,12 @@ fn read(m: &Move, pose: (Pose, Pose), bands: &[Band], cx: &VerifyContext) -> Rea
     }
     let excess = cx.model_excess.max(0.0);
     if let Some((a, run)) = withdraws(m, pose) {
-        return match low_bands(&far_ends(bands, run), &[(m.from, a)], excess, top) {
+        // One reading for the whole tool: the flutes are the lowest band.
+        if part != Part::Stack {
+            return Reading::Clear;
+        }
+        let whole: Vec<Band> = cylinder(tool.flutes.as_ref()).into_iter().chain(bands).collect();
+        return match low_bands(&far_ends(&whole, run), None, &[(m.from, a)], excess, top) {
             None => Reading::Unread,
             Some(p) if p.is_empty() => Reading::Clear,
             Some(p) => Reading::Low(p),
@@ -239,7 +289,7 @@ fn read(m: &Move, pose: (Pose, Pose), bands: &[Band], cx: &VerifyContext) -> Rea
     // lower by that much, so only a rapid that is clear by more is clear.
     let coarse = widest > STEP + 1e-6;
     let top = if coarse { top + widest } else { top };
-    match low_bands(bands, &at, excess, top) {
+    match low_bands(&bands, flutes, &at, excess, top) {
         None => Reading::Unread,
         Some(p) if p.is_empty() => Reading::Clear,
         Some(_) if coarse => Reading::Unread,
@@ -247,22 +297,20 @@ fn read(m: &Move, pose: (Pose, Pose), bands: &[Band], cx: &VerifyContext) -> Rea
     }
 }
 
-/// The leaning rapids of `path` with a shank or holder band under the stock
-/// top. Cheap: it reads no grid and no cut, so the caller cuts the program
+/// The leaning rapids of `path` with flutes, or a shank or holder band, under
+/// the stock top. Cheap: it reads no grid and no cut, so the caller cuts the program
 /// ahead only when a rapid is left.
 #[must_use]
 pub fn leaning_stack_suspects(path: &Toolpath, cx: &VerifyContext) -> Vec<usize> {
-    let bands = bands(cx);
-    if bands.is_empty() {
-        return Vec::new();
-    }
+    let Some(tool) = Tool::of(cx) else { return Vec::new() };
     let poses = midpose::poses(path);
     let rapids = path.moves.iter().zip(poses).enumerate().filter(|(_, (m, pose))| reads(m, *pose));
-    rapids.filter(|(_, (m, pose))| !matches!(read(m, *pose, &bands, cx), Reading::Clear)).map(|(i, _)| i).collect()
+    let low = |m: &Move, pose, part| !matches!(read(m, pose, &tool, part, cx), Reading::Clear);
+    rapids.filter(|&(_, (m, ref pose))| low(m, *pose, Part::Flutes) || low(m, *pose, Part::Stack)).map(|(i, _)| i).collect()
 }
 
-/// Name each of the `suspects` ([`leaning_stack_suspects`]) whose shank or
-/// holder meets stock that stands at the rapid. `warns` are the findings so
+/// Name each of the `suspects` ([`leaning_stack_suspects`]) whose flutes, shank
+/// or holder meet stock that stands at the rapid. `warns` are the findings so
 /// far: a rapid that they name as a rapid in stock or a shank hit is not named
 /// again. `bodies` as [`super::verify_bodies`] reads them.
 pub fn leaning_stack_hits(
@@ -271,6 +319,19 @@ pub fn leaning_stack_hits(
     bodies: &[std::ops::Range<usize>],
     suspects: &[usize],
     stock: &StandingStock<'_>,
+    warns: &mut Vec<Warning>,
+) {
+    leaning_stack_hits_under(path, cx, bodies, suspects, (stock, None), warns);
+}
+
+/// [`leaning_stack_hits`] with a proof of what the program ahead cut
+/// ([`super::DiveProof::cut_ahead`]), read beside the grid of `stock`.
+pub fn leaning_stack_hits_under(
+    path: &Toolpath,
+    cx: &VerifyContext,
+    bodies: &[std::ops::Range<usize>],
+    suspects: &[usize],
+    (stock, ahead): (&StandingStock<'_>, Option<&CutAhead<'_>>),
     warns: &mut Vec<Warning>,
 ) {
     let named: std::collections::HashSet<usize> = warns
@@ -284,7 +345,9 @@ pub fn leaning_stack_hits(
     if open.is_empty() {
         return;
     }
-    let (bands, poses) = (bands(cx), midpose::poses(path));
+    let Some(tool) = Tool::of(cx) else { return };
+    let poses = midpose::poses(path);
+    // #9769: the rest model reads the upright cuts alone, and `lean_cuts` the others.
     let upright_path = upright_only_path(path, &poses, cx.mode);
     let rest = Rest::new(upright_path.as_ref().unwrap_or(path), cx, cx.gouge_tol, bodies);
     let lean_cuts = if upright_path.is_some() { LeaningCuts::new(path, &poses, cx, 0.0) } else { LeaningCuts::empty() };
@@ -292,95 +355,28 @@ pub fn leaning_stack_hits(
     let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), ..*stock };
     // What the law names with each cut as an upright disc stays named, but where the
     // leaning cuts are sure to have the metal.
-    let before = sure::Upright::new(path, &poses, cx, bodies, &bands, stock);
+    let before = sure::Upright::new(path, &poses, cx, bodies, &tool.stack, stock);
+    let stack = Tool { flutes: None, scraped: None, stack: tool.stack.clone() };
     let cut_by = |i: usize| lean_cuts.first().is_some_and(|k| k < i);
     for i in open {
         let (Some(m), Some(&pose)) = (path.moves.get(i), poses.get(i)) else { continue };
-        let hit = match read(m, pose, &bands, cx) {
+        let rapid = Rapid { path, poses: &poses, at: i };
+        let hit = |part: Part, scrape: bool| match read(m, pose, &tool, part, cx) {
             Reading::Clear => false,
             Reading::Unread => true,
-            Reading::Low(placed) => {
-                meets(&rest, &lean_cuts, stock, i, &placed) || cut_by(i) && before.names(stock, i, &placed) && !before.sure(&rest, stock, i)
-            }
+            Reading::Low(placed) => meets(&rest, &lean_cuts, (stock, ahead), &rapid, &placed, scrape),
         };
-        if hit {
+        let doubt = || match read(m, pose, &stack, Part::Stack, cx) {
+            Reading::Low(placed) => before.names((stock, ahead), &rapid, &placed) && !before.sure(&rest, stock, i),
+            _ => false,
+        };
+        let out = leaves_cut(path, i, pose);
+        if hit(Part::Stack, false) || cut_by(i) && doubt() {
             warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
+        } else if (out && hit(Part::Scraped, false)) || hit(Part::Flutes, out) {
+            warns.push(Warning::RapidInStock { at: i });
         }
     }
-}
-
-/// Whether one of the `placed` bands meets stock that stands before move `at`.
-fn meets(rest: &Rest, lean_cuts: &LeaningCuts, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -> bool {
-    let cx = rest.cx();
-    let narrowest = placed.iter().map(|p| p.band.1).fold(f64::INFINITY, f64::min);
-    let l = match Lattice::under(placed.iter(), stock, cell_of(stock, narrowest)) {
-        Err(()) => return true,
-        Ok(None) => return false, // beside the grid of the program ahead
-        Ok(Some(l)) => l,
-    };
-    let (mut corners, mut centres) = (Points::new(&l, 0.0, 1), Points::new(&l, 0.5, 0));
-    for p in placed {
-        corners.lay(p, cx.model.is_some());
-        centres.lay(p, cx.model.is_some());
-    }
-    let tops = Tops::new(stock, &l, cx.stock_top_z);
-    let excess = cx.model_excess.max(0.0);
-    // An outline from slices can end inside the metal: the facets are read there, as law (d) does (#9360).
-    let sliced = stock.facets.filter(|_| stock.prior.is_none()).and_then(|f| SlicedStock::of(&VerifyContext { stock_facets: Some(f), ..cx.clone() }));
-    // Raw metal at `q` between the band's low side and what still stands there.
-    let in_stock = |q: Point2, low: f64, left: f64| {
-        stock.outline.map_or_else(|| rest.in_stock(q), |o| o.contains(q)) || sliced.as_ref().is_some_and(|s| s.metal(q, low, left))
-    };
-    // Whether `top`, the stock ahead of this path in the cell, and its cuts leave stock
-    // over the band at a point. A height that is no number is stock. `under` is the height
-    // that part material must stand over for the point to be air under an overhang. A height
-    // under the band's top lets a flange hide the strike, so the rim gives its whole band's.
-    let struck = |q: Point2, (low, high): (f64, f64), under: f64, top: f64| {
-        if low == f64::INFINITY {
-            return false; // no band stands on this point
-        }
-        let low_eff = low - excess + cx.z_tol;
-        let over = |z: f64| z.partial_cmp(&low_eff).is_none_or(|o| o.is_gt());
-        let (top, left) = (top.min(cx.stock_top_z), rest.surface_before(q, at));
-        if !over(top) || !over(left) || (stock.prior.is_none() && !in_stock(q, low_eff, top.min(left))) {
-            return false;
-        }
-        let plane = (under.min(cx.stock_top_z) / PLANE).ceil() * PLANE;
-        if cx.model.is_some() && rest.part_over(q, plane, at) == Some(true) {
-            return false;
-        }
-        if lean_cuts.is_empty() {
-            return true;
-        }
-        let standing_top = top.min(left);
-        if !standing_top.is_finite() {
-            return true;
-        }
-        let spans = placed
-            .iter()
-            .filter_map(|p| tilt_band::line_span(&p.a, p.band.0, p.band.1, p.band.2, q.x - p.tip.x, q.y - p.tip.y).map(|(lo, hi)| (p.tip.z + lo, p.tip.z + hi)));
-        !lean_cuts.covers_bands(q, at, spans, Some((low, high)), excess, cx.z_tol, standing_top)
-    };
-    // The lowest point of each band, exactly.
-    let rim = placed.iter().filter_map(|p| p.lowest().map(|low| (p, low))).any(|(p, low)| {
-        let (ix, iy) = (((low.x - l.x0) / l.cell).floor(), ((low.y - l.y0) / l.cell).floor());
-        if !(ix >= 0.0 && iy >= 0.0 && ix < l.nx as f64 && iy < l.ny as f64) {
-            return false; // beside the grid of the program ahead
-        }
-        let span = tilt_band::line_span(&p.a, p.band.0, p.band.1, p.band.2, low.x - p.tip.x, low.y - p.tip.y)
-            .map_or((low.z, low.z), |(u_lo, u_hi)| (low.z.min(p.tip.z + u_lo), (p.tip.z + u_hi).max(low.z)));
-        // The line through this corner leaves the band long before the band's top. The
-        // overhang is read over the whole band.
-        let col = tilt_band::lean(&p.a, p.band.0, p.band.1, p.band.2);
-        struck(Point2::new(low.x, low.y), span, p.tip.z + col.hi + col.dip, tops.cell(ix as usize, iy as usize))
-    });
-    // Each centre under its own cell, and each corner one time under the cells round it.
-    let point = |p: &Points, ix: usize, iy: usize, top: f64| {
-        // Without stock in its cells a point is air.
-        let span = p.span.get(iy * p.nx + ix).copied().unwrap_or((f64::NAN, f64::NAN));
-        top != f64::NEG_INFINITY && struck(p.at(ix, iy), span, span.1, top)
-    };
-    rim || (0..=l.ny).any(|iy| (0..=l.nx).any(|ix| point(&centres, ix, iy, tops.cell(ix, iy)) || point(&corners, ix, iy, tops.round(ix, iy))))
 }
 
 #[cfg(test)]

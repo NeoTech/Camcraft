@@ -74,7 +74,8 @@ impl Shim<'_> {
 /// The parallels between the jaws of the vise `v` that stands on `plan`, and
 /// the blocks there. `heights` is the range, over the frame of the vise, in
 /// which a block between the jaws is read: that of the vise's own jaw, and of
-/// the soft jaws where the caller has them (#9733).
+/// the soft jaws where the caller has them (#9733). `stock`: none for a vise
+/// that is asked for its own steel only (#10009): nothing is carried then.
 ///
 /// A pair counts while any of its span stands between the jaws (#9447): its
 /// middle can be on a jaw face or past it, and a bar still stands in the vise
@@ -90,9 +91,10 @@ impl Shim<'_> {
 /// in a jaw says nothing of the height of the part (#9674), and the stock over
 /// its footprint decides only what it carries, never what is read of its place
 /// (#9669 review).
-pub(super) fn between<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan, heights: Range) -> Vec<Shim<'a>> {
+pub(super) fn between<'a>(tagged: &'a [Steel], stock: Option<&Scene>, v: &Steel, p: &ViseParams, plan: &Plan, heights: Range) -> Vec<Shim<'a>> {
     let (jaws, steel) = (vise_grip::jaws(p), jaw::steel(p));
-    s.tagged
+    let tall = stock.map_or(0.0, |s| s.all.max.z - s.all.min.z);
+    tagged
         .iter()
         .filter_map(|o| {
             let own = Plan::of(&o.at);
@@ -114,7 +116,7 @@ pub(super) fn between<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan, 
                     let stands = lo < jaws.1 && hi > jaws.0;
                     let inside = along.abs() < 0.5 * (p.width + length) && stands;
                     // Under the vise, or over the part, they are not in it.
-                    let level = over > -p.base_height && over < p.jaw_height + (s.all.max.z - s.all.min.z);
+                    let level = over > -p.base_height && over < p.jaw_height + tall;
                     (height, Kind::Bars { rails, spacing, along: own.is_some_and(|q| q.parallel_to(plan)) }, jaw, inside && level, over, true)
                 }
                 Accessory::Block { length, width, height } => {
@@ -151,7 +153,7 @@ pub(super) fn between<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan, 
                     // the seat then refuses the job by number instead of
                     // dropping the block (its floor text names how far the
                     // stock stands over the floor).
-                    let carries = stands && own.is_some_and(|q| s.held.heights(&q, foot).is_some());
+                    let carries = stands && own.zip(stock).is_some_and(|(q, s)| s.held.heights(&q, foot).is_some());
                     // #9733: the selection asks whether the height range of the
                     // block meets the vise, not where the range starts: a block
                     // that stands on the table and reaches up into the vise is
@@ -160,7 +162,7 @@ pub(super) fn between<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan, 
                     // stock stays in the reading while it stands within the
                     // reach of the vise in height, as the bars of a pair do.
                     let meets = (zbot < heights.1 && ztop > heights.0 + TOL)
-                        || (carries && zbot > -p.base_height && zbot < p.jaw_height + (s.all.max.z - s.all.min.z));
+                        || (carries && zbot > -p.base_height && zbot < p.jaw_height + tall);
                     // The steel of the vise's own jaws is where a block cannot
                     // stand (`seat_check_jaw`): under a grip step, over it, and up
                     // to the real top of the jaw. The reading is the overlap with

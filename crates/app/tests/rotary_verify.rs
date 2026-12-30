@@ -16,6 +16,10 @@
 //!
 //! Gate map (M4.4): covers app::operation, app::posting, sim::verify, motion::multiaxis.
 
+#[path = "rotary_verify/first_turn.rs"]
+mod first_turn;
+#[path = "rotary_verify/first_turn_rates.rs"]
+mod first_turn_rates;
 #[path = "rotary_verify/ladder.rs"]
 mod ladder;
 #[path = "rotary_verify/long_turn.rs"]

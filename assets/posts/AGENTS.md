@@ -276,6 +276,16 @@ write (the gate), so the released program never carries one.
   so the setup must clear each tool there already, and a Z drop at that
   unknown X/Y lands on any steel the job does not model. A machine that
   states no safe Z keeps the order above.
+  At a change of the work offset this order is not safe: the tool still
+  stands over the old part, and the plane is a height of the new datum.
+  A post that lifts to a machine height (`G53`, `G28`) then writes the
+  lift, X/Y at that height, then Z; a `G43` block that moves Z comes
+  after that X/Y, with AI contour control off. The lift is written again
+  after an operator stop or `T M6` (not after `T M6` in the 810M and the
+  Centroid). Fanuc and Doosan DNM refuse by name a
+  feed, an arc or a probe move that is first there and has no stated
+  `StartX`, `StartY` and `StartZ` (#9963,
+  `crates/post/tests/script_wcs/across_before_down.rs`).
 - **A cycle states its feed; a cut needs a turning spindle (#1357).**
   A canned cycle whose `FeedRate` is missing or not positive is a
   `message()` refusal by name ("canned cycle G73 has no feed rate"),

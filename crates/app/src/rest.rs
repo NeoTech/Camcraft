@@ -86,6 +86,7 @@ pub use plan::prior_plan;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod setup_sure;
+mod upright_sure;
 mod staged;
 mod stale;
 pub use stale::prior_stale;
@@ -217,6 +218,8 @@ pub fn prior_state(
 /// until a generator or the verify traverse law reads it.
 pub struct PriorPlan {
     source: stock_state::Source,
+    /// #9395: the upright operations alone, when one ahead leans.
+    upright: Option<Box<stock_state::Plan>>,
     ahead: Vec<Ahead>,
     /// #318: each setup turn and the operations following that turn.
     carried: Vec<(crate::stock_sim::CarryTurn, Vec<Ahead>)>,

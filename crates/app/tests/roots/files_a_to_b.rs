@@ -67,6 +67,8 @@ mod f0_between_setups;
 mod f0_blind_floor;
 #[path = "../blind_slot.rs"]
 mod f0_blind_slot;
+#[path = "../block_in_an_empty_vise.rs"]
+mod f0_block_in_an_empty_vise;
 #[path = "../block_in_plain_vise.rs"]
 mod f0_block_in_plain_vise;
 #[path = "../block_in_soft_jaw.rs"]

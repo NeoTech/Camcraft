@@ -6,15 +6,16 @@ use super::types::{Mode, VerifyContext, Warning};
 use crate::cl::{CycleKind, Toolpath};
 
 /// What one law (c) run cost (#3588): the island slices it asked
-/// for the sample set, and the (band, point, sample) pairs it tested.
+/// for the sample set, and the (band, point, sample) pairs it tested: each
+/// disc that a bucket read tests against the sample counts (#9327).
 /// Counted always - two integer adds - and read only by the tests.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) struct ReachStats {
     pub(super) slices: usize,
     pub(super) sample_tests: usize,
-    /// Samples whose disc cover read the index buckets, and those of them
+    /// Samples in the stock that read the index buckets, and those of them
     /// some disc box held (#7104): equal when no sample far from every
-    /// box pays a bucket read.
+    /// box pays a bucket read. The second is counted in the tests only.
     pub(super) bucket_reads: usize,
     pub(super) boxed_samples: usize,
     /// Discs dropped once their band read the part (#7104).

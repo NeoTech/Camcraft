@@ -177,8 +177,8 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         Err(why) => return seen(Some(unread(f, why)), false),
     }
 
-    let soft = super::soft::in_the_jaws(s, v, p, &plan);
-    let shims = super::soft::shims_between(s, v, p, &plan, &soft);
+    let soft = super::soft::in_the_jaws(&s.tagged, v, p, &plan);
+    let shims = super::soft::shims_between(&s.tagged, Some(s), v, p, &plan, &soft);
     if !soft.is_empty() {
         return seen(super::soft::judge(s, v, p, &plan, shims, &soft), false);
     }
@@ -259,6 +259,7 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         what.push(format!("a jaw stands {into:.3} mm in the stock"));
     }
     f.what = what.join(", ");
+    f.in_jaw = in_jaw.iter().map(|(t, _)| t.steel.name.clone()).collect();
     f.up = if up.abs() > tol { up } else { 0.0 };
 
     // The word that the part hangs: a gap under it, and jaws that touch it

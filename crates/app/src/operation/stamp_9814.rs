@@ -16,14 +16,14 @@ use super::{OpParams, SrcRef};
 
 /// Whether the reach laws read the stock under this op, as `generate` selects the mode: no drawn profile, and a stock in the setup.
 /// A stock source without a stock is refused at generation; it is salted all the same.
-fn judged_on_stock(world: &World, setup: Option<&str>, src: &SrcRef) -> bool {
+pub(in crate::operation) fn judged_on_stock(world: &World, setup: Option<&str>, src: &SrcRef) -> bool {
     let stock = matches!(src, SrcRef::Stock) || crate::setup_stock::uses_carried_stock(world, setup) || crate::setup::stock_entity(world, setup).is_some();
     stock && crate::sketch_model::source_profiles(world, src).is_empty()
 }
 
 /// Whether the setup takes a declared round from the setup before. The height test reads the top of its mesh, and the laws the true top,
 /// which is higher where a side of the mesh is on top (#9412). So no height is asked there.
-fn on_a_carried_round(world: &World, setup: Option<&str>) -> bool {
+pub(in crate::operation) fn on_a_carried_round(world: &World, setup: Option<&str>) -> bool {
     let shape = || crate::setup_stock::effective_stock_entity(world, setup).and_then(|e| crate::model::stock_def_of(world, &e));
     crate::setup_stock::uses_carried_stock(world, setup) && matches!(shape(), Some(crate::stock::StockShape::Cylinder { .. }))
 }

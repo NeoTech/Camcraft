@@ -16,6 +16,7 @@ mod midmove_pose;
 mod midturn_hidden_backstop;
 mod midturn_swept_band;
 mod open_ground;
+mod open_mesh;
 mod overhang_laws;
 mod plunge_depth;
 mod posed_rapids;

@@ -32,6 +32,8 @@ mod f0_opframe_seam;
 mod f0_orient_dropdowns;
 #[path = "../packing_beside_the_opening.rs"]
 mod f0_packing_beside_the_opening;
+#[path = "../parallels_in_an_empty_vise.rs"]
+mod f0_parallels_in_an_empty_vise;
 #[path = "../parallels_in_soft_jaw.rs"]
 mod f0_parallels_in_soft_jaw;
 #[path = "../parallels_in_vise.rs"]

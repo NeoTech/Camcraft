@@ -198,7 +198,7 @@ fn read(s: &Scene, f: &mut ViseFact) {
     // not in it: `vise_print::between` has what really reaches between the jaws.
     // The heights are those of the plain seat (#9733 gave the soft path its own range
     // inside `soft::shims_between`).
-    let shims = shims::in_the_seat(s, shims::between(s, v, p, &plan, (0.0, p.jaw_height)), &plan, jaws);
+    let shims = shims::in_the_seat(s, shims::between(&s.tagged, Some(s), v, p, &plan, (0.0, p.jaw_height)), &plan, jaws);
     for t in &shims {
         if !f.steel.contains(&t.steel.name) {
             f.steel.push(t.steel.name.clone());
@@ -207,7 +207,7 @@ fn read(s: &Scene, f: &mut ViseFact) {
     let Some(on) = s.held.faces(&plan, (floor, floor + reach), wide).ok().flatten() else { return };
     f.wide = Some(on.1 - on.0);
     // Parallels off the floor of the vise, or across its jaws, have a finding of the check.
-    if !touches(gaps(jaws, on), s.held.tol) || !soft::in_the_jaws(s, v, p, &plan).is_empty() {
+    if !touches(gaps(jaws, on), s.held.tol) || !soft::in_the_jaws(&s.tagged, v, p, &plan).is_empty() {
         return;
     }
     let on_top = shims::highest(&shims);

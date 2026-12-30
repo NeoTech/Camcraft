@@ -97,6 +97,8 @@ pub(super) mod stamp_9056;
 pub(super) mod stamp_9769;
 #[path = "stamp_9729.rs"]
 pub(super) mod stamp_9729;
+#[path = "stamp_9395.rs"]
+pub(super) mod stamp_9395;
 #[path = "stamp_9059.rs"]
 pub(super) mod stamp_9059;
 #[path = "stamp_9289.rs"]
@@ -115,6 +117,8 @@ pub(super) mod stamp_9000;
 pub(super) mod stamp_9716;
 #[path = "stamp_9814.rs"]
 pub(super) mod stamp_9814;
+#[path = "stamp_9921.rs"]
+pub(super) mod stamp_9921;
 #[path = "stamp_9073.rs"]
 pub(super) mod stamp_9073;
 #[path = "stamp_8825.rs"]
@@ -141,6 +145,8 @@ pub(super) mod stamp_8692;
 pub(super) mod stamp_8925;
 #[path = "stamp_8995.rs"]
 pub(super) mod stamp_8995;
+#[path = "stamp_9257.rs"]
+pub(super) mod stamp_9257;
 #[path = "stamp_8870.rs"]
 pub(super) mod stamp_8870;
 #[path = "stamp_9163.rs"]

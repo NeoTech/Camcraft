@@ -296,7 +296,8 @@ impl Carried {
 /// rapid. It is read on the sure grid (#6224); where a carried stock has
 /// none, on the grid of this setup's own cuts over the stock that entered
 /// it uncut (#7236). With neither, and in a 3+2 plane's frame (`prior` is
-/// `None`), the raw stock stands, as for the cutter's own rapid law.
+/// `None`), the raw stock stands, as for the cutter's own rapid law. The law
+/// of the leaning rapids then reads the upright operations ahead alone.
 ///
 /// `excess` is `material::judged_excess`, the number that `stamp_9001` reads:
 /// the mark of an unknown chord is not in it. As a number the mark would put
@@ -317,7 +318,7 @@ pub(super) fn judge(
     let cx = &VerifyContext { model_excess: raw.excess, stock_top_z, ..cx.clone() };
     let solid = stock.filter(|_| raw.known);
     let mut suspects = verify::rapid_stack_suspects(path, cx, solid);
-    // #9056: the leaning rapids, on the same reading of the stock at the first place.
+    // #9056, #9395: the leaning rapids with the whole tool, on the same reading of the stock at the first place.
     let leaning = verify::leaning_stack_suspects(path, cx);
     let TrueStock { carried, boxed, places, too_many, .. } = raw.carried;
     if places.is_empty() && !too_many {
@@ -366,7 +367,13 @@ pub(super) fn judge(
     // the setup declares higher is not in it, so it proves no air there (#9049).
     let raw_top = raw.solid.map_or(cx.stock_top_z, |s| s.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max));
     let holds_the_top = |d: &&crate::stock_sim::Dexel| d.stock_z >= raw_top - cx.z_tol;
-    let dex = prior.and_then(|p| if p.sure().is_some() { p.sure() } else { p.setup_sure().filter(holds_the_top) });
+    let mut prior = prior;
+    let sure = prior.as_mut().is_some_and(|p| p.sure().is_some());
+    let (dex, ahead) = match prior.as_mut() {
+        Some(p) if sure => p.sure_and_ahead().unzip(),
+        Some(p) => (p.setup_sure().filter(holds_the_top), None),
+        None => (None, None),
+    };
     let columns = dex.map(Columns::of_grid);
     // The projected outline: a Stock source has none in its context, and
     // its region is the operation's own, not the block's. It is joined from
@@ -377,5 +384,17 @@ pub(super) fn judge(
     };
     let standing = StandingStock { solid, outline: outline.as_ref(), facets: stock, prior: columns.as_ref() };
     verify::rapid_stack_hits(path, cx, bodies, &suspects, &standing, warns);
+    if standing.prior.is_some() || leaning.is_empty() {
+        let mut read = |cut: Option<&verify::CutAhead<'_>>| verify::leaning_stack_hits_under(path, cx, bodies, &leaning, (&standing, cut), warns);
+        match columns.as_ref().zip(ahead.flatten()).filter(|_| !leaning.is_empty()) {
+            Some(ahead) => super::prior_reread::with_cut_ahead(ahead, cx, cover, |cut| read(Some(cut))),
+            None => read(None),
+        }
+        return;
+    }
+    // #9395: a leaning operation ahead leaves no such grid. The upright ones
+    // ahead still cut what they cut. Only the leaning law reads that.
+    let upright = prior.and_then(PriorCell::upright_sure).map(Columns::of_grid);
+    let standing = StandingStock { solid, outline: outline.as_ref(), facets: stock, prior: upright.as_ref() };
     verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
 }

@@ -18,6 +18,7 @@
 //!   also grow by half the travel between two of the poses;
 //! - raw stock under an overhang of the part is stock here.
 
+use super::super::dive_proof::CutAhead;
 use super::super::laws::dist2_seg;
 use super::super::midpose::{self, Pose};
 use super::super::rapid_stack::StandingStock;
@@ -28,7 +29,8 @@ use super::super::rest::{Cut, Rest};
 use super::super::tilt_band;
 use super::super::types::VerifyContext;
 use super::lattice::{Lattice, Tops, cell_of};
-use super::{Band, Placed, far_ends, meets, places, withdraws};
+use super::meets::{Rapid, meets};
+use super::{Band, Placed, far_ends, places, withdraws};
 
 use crate::cl::{Move, Toolpath};
 use crate::geo2d::Point2;
@@ -47,7 +49,7 @@ fn surface_round(rest: &Rest, q: Point2, upto: usize, round: f64) -> f64 {
 
 /// One grown band on a straight run at one pose.
 struct Swept {
-    ends: [Placed; 2],
+    ends: [Placed<'static>; 2],
     /// No height of it is lower.
     low: f64,
 }
@@ -56,7 +58,7 @@ impl Swept {
     fn new((p0, p1): (Point3, Point3), a: [f64; 3], (above, r, len): Band, grow: f64) -> Option<Self> {
         let band = (above - grow, r + grow, len + 2.0 * grow);
         let col = tilt_band::lean(&a, band.0, band.1, band.2);
-        let end = |tip: Point3| Placed { tip, a, band, c: Point2::new(tip.x + col.off.0, tip.y + col.off.1), r: col.r };
+        let end = |tip: Point3| Placed { tip, a, band, flutes: None, c: Point2::new(tip.x + col.off.0, tip.y + col.off.1), r: col.r };
         let ends = [end(p0), end(p1)];
         let low = p0.z.min(p1.z) + col.lo - col.dip;
         let read = low.is_finite() && col.r.is_finite() && ends.iter().all(|e| e.c.x.is_finite() && e.c.y.is_finite());
@@ -96,10 +98,10 @@ impl<'c, 'a> Upright<'c, 'a> {
     }
 
     /// Whether the law names rapid `at` when each cut, a leaning one too, is an
-    /// upright disc.
-    pub(super) fn names(&self, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -> bool {
+    /// upright disc. The proof `ahead` holds round each line, not on it alone.
+    pub(super) fn names(&self, (stock, ahead): (&StandingStock<'_>, Option<&CutAhead<'_>>), rapid: &Rapid<'_>, placed: &[Placed<'_>]) -> bool {
         let rest = self.rest.get_or_init(|| Rest::new(self.path, self.cx, self.cx.gouge_tol, self.bodies));
-        meets(rest, &LeaningCuts::empty(), stock, at, placed)
+        meets(rest, &LeaningCuts::empty(), (stock, ahead), rapid, placed, false)
     }
 
     /// Whether rapid `at` is proved clear between the lines of the lattice too.
@@ -122,8 +124,9 @@ impl<'c, 'a> Upright<'c, 'a> {
             }
             let q = Point2::new(l.x0 + (ix as f64 + shift) * l.cell, l.y0 + (iy as f64 + shift) * l.cell);
             let stand = top.min(cx.stock_top_z).min(surface_round(upright, q, at, half));
-            let spans = swept.iter().filter(|s| s.low - excess < stand).filter_map(|s| s.span(q));
-            stand.is_finite() && cuts.covers_bands(q, at, spans, None, excess, cx.z_tol, stand)
+            // The real cuts must hold the excess too, so it is on the bands alone.
+            let spans = swept.iter().filter(|s| s.low - excess < stand).filter_map(|s| s.span(q)).map(|(lo, hi)| (lo - excess, hi + excess + cx.z_tol));
+            stand.is_finite() && cuts.covers_bands(q, at, spans, None, 0.0, cx.z_tol, stand)
         };
         (0..=l.ny).all(|iy| (0..=l.nx).all(|ix| clear(0.5, ix, iy, tops.cell(ix, iy)) && clear(0.0, ix, iy, tops.round(ix, iy))))
     }

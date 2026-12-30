@@ -45,6 +45,8 @@ fn context<'a>(outline: &'a Region, tool: &'a ToolGeom, ball: bool) -> VerifyCon
     VerifyContext { stock: Some(outline), region: outline, tool, cutter, mode: Mode::Boundary, stock_top_z: 30.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() }
 }
 
+/// What the law says of the holder. The flutes of the rapids here stand in raw metal
+/// under the swath, and #9395 names that with a word of its own: `RapidInStock`.
 fn verify_one(moves: Vec<Move>, tool: &ToolGeom, ball: bool) -> Vec<Warning> {
     verify_ahead(moves, tool, ball, None)
 }
@@ -59,6 +61,7 @@ fn verify_ahead(moves: Vec<Move>, tool: &ToolGeom, ball: bool, cell: Option<f64>
     let stock = StandingStock { solid: Some(&solid.facets), outline: Some(&outline), facets: Some(&solid.facets), prior: prior.as_ref() };
     let mut w = Vec::new();
     leaning_stack_hits(&path, &cx, &[], &leaning_stack_suspects(&path, &cx), &stock, &mut w);
+    w.retain(|w| !matches!(w, Warning::RapidInStock { .. }));
     w
 }
 
@@ -157,9 +160,10 @@ fn a_clear_rapid_reads_each_corner_of_its_lattice_one_time() {
     let poses = midpose::poses(&path);
     let upright = upright_only_path(&path, &poses, cx.mode).expect("leaning cuts");
     let (rest, cuts) = (Rest::new(&upright, &cx, cx.gouge_tol, &[]), LeaningCuts::new(&path, &poses, &cx, 0.0));
-    let Reading::Low(placed) = read(&path.moves[3], poses[3], &bands(&cx), &cx) else { panic!("the rapid is under the top") };
+    let tool = Tool::of(&cx).expect("a tool");
+    let Reading::Low(placed) = read(&path.moves[3], poses[3], &tool, Part::Stack, &cx) else { panic!("the rapid is under the top") };
     READS.with(|r| r.set(0));
-    assert!(!meets(&rest, &cuts, &stock, 3, &placed));
+    assert!(!meets(&rest, &cuts, (&stock, None), &Rapid { path: &path, poses: &poses, at: 3 }, &placed, false));
     let reads = READS.with(std::cell::Cell::get);
     assert!(reads > 0 && reads <= 20_000, "{reads} readings");
 }

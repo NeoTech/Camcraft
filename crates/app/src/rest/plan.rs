@@ -10,7 +10,7 @@ use super::declared_over::DeclaredOver;
 use super::declared_past::DeclaredPast;
 use super::plate::Plate;
 use super::stock_state::{self, Source};
-use super::{PriorPlan, atoms, carried_cache, highest, nose_tips, setup_sure, sources, staged};
+use super::{PriorPlan, atoms, carried_cache, highest, nose_tips, setup_sure, sources, staged, upright_sure};
 use crate::stock_sim::{self, CarryTurn, Dexel, SimOp, carry::Held};
 
 /// The program ahead of `name` in its setup, collected for verify's
@@ -108,7 +108,7 @@ fn seen_plan(world: &World, setup: Option<&str>, min_r: f64, chain: Chain, at: &
     let held = if crosses { Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?) } else { staged::same_setup_held(world, setup, min_r)? };
     let entry_top = entry_top(world, origin.as_deref(), &carried, over.as_ref());
     let box_xy = (!crosses).then(|| stock_sim::stock_box_xy(world, setup)).flatten();
-    Ok(PriorPlan { source: Source::Batch(Box::new(held)), ahead, carried, box_xy, entry_top, carried_grid: None, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false })
+    Ok(PriorPlan { source: Source::Batch(Box::new(held)), upright: None, ahead, carried, box_xy, entry_top, carried_grid: None, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false })
 }
 
 /// The plan of one chain, and the same chain with its paths when it crosses a setup.
@@ -136,9 +136,11 @@ fn plan_of(world: &World, setup: Option<&str>, tool_r: f64, (chain, full): (Chai
     }
     let min_r = ahead.iter().map(|a| a.nose.unwrap_or(a.radius)).filter(|r| *r > 0.0).fold(tool_r, f64::min);
     let box_xy = (!crosses).then(|| stock_sim::stock_box_xy(world, setup)).flatten();
+    let mut upright = None;
     let source = if let Some(plan) = (!crosses && !nose_ahead)
-        .then(|| stock_state::stage(world, setup, min_r, &first)).transpose()?.flatten()
+        .then(|| stock_state::stage(world, setup, min_r, &ahead)).transpose()?.flatten()
     {
+        upright = upright_sure::stage(world, setup, min_r, &ahead)?;
         Source::Chain(Box::new(plan))
     } else {
         stock_state::load_moves(world, &mut first);
@@ -151,5 +153,5 @@ fn plan_of(world: &World, setup: Option<&str>, tool_r: f64, (chain, full): (Chai
     // #7577: the crossing plan's key, over the chain with its paths (the
     // key digests every cutting atom's moves).
     let carried_grid = full.filter(|_| over.is_none()).and_then(|full| carried_cache::prior_key(world, &full, min_r)).map(|k| stock_state::keyed(world, k));
-    Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false }))
+    Ok(Some(PriorPlan { source, upright, ahead: first, carried, box_xy, entry_top, carried_grid, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false }))
 }
