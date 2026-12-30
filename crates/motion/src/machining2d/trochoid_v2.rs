@@ -20,7 +20,7 @@ use super::face::GenError;
 use super::levels::cut_levels_under;
 use super::trochoid_slot::{TrochoidParams, TrochoidReturn};
 use super::trochoid_v2_check::{self as check, Slot};
-use super::v2_shared::{exit_at, flat, named, refused};
+use super::v2_shared::{exit_at, flat, helix_start, named, refused};
 use crate::cl::{MoveKind, PathBuilder, Toolpath, lattice};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
@@ -121,6 +121,19 @@ fn in_words(text: &str) -> String {
         .fold(text.to_string(), |t, hint| t.replace(hint, "use the old planner"))
 }
 
+/// The angle (degrees) that the helix of each level is asked for.
+const RAMP_ANGLE: f64 = crate::links::Links::PLANAR.ramp_angle;
+
+/// The heights and the helix of the level at `z`: at [`RAMP_ANGLE`], or
+/// flatter where it would start above the clearance plane (#9561).
+fn entry_of(slot: &Slot, p: &TrochoidParams, z: f64, top: f64) -> Result<(Heights, EntryChoice), GenError> {
+    let helix = (HELIX_PER_BAND * slot.h).min(HELIX_PER_R * slot.r);
+    let material = geometry(MaterialChoice::new(RAMP_ANGLE, Some(helix)))?;
+    let choice = geometry(geometry(EntryChoice::new(EntryKind::Helix, 0.0, vec![]))?.with_material(material).with_pick(slot.a))?;
+    let heights = geometry(Heights::new(top - z, HELIX_AIR.min(p.clearance_z - top), p.clearance_z - z))?;
+    Ok((heights, geometry(helix_start::under_clearance(&choice, heights))?))
+}
+
 /// The kernel's plan of one level. The kernel calls it incomplete, because
 /// it links no strokes and proves no floor: this module does the two.
 fn strokes_of(slot: &Slot, p: &TrochoidParams, z: f64, top: f64, step: f64) -> Result<(TrochoidalPlan, Plan, WorkPlane), GenError> {
@@ -132,10 +145,7 @@ fn strokes_of(slot: &Slot, p: &TrochoidParams, z: f64, top: f64, step: f64) -> R
     let selection = geometry(Selection::face(outline, vec![]))?;
     let bounds = geometry(Bounds::new(None, Region::empty(), top, p.bottom_z))?;
     let tool = geometry(ToolShape::disc(r, 0.0, false, top - p.bottom_z + r))?;
-    let helix = (HELIX_PER_BAND * slot.h).min(HELIX_PER_R * r);
-    let material = geometry(MaterialChoice::new(crate::links::Links::PLANAR.ramp_angle, Some(helix)))?;
-    let choice = geometry(geometry(EntryChoice::new(EntryKind::Helix, 0.0, vec![]))?.with_material(material).with_pick(slot.a))?;
-    let heights = geometry(Heights::new(top - z, HELIX_AIR.min(p.clearance_z - top), p.clearance_z - z))?;
+    let (heights, choice) = entry_of(slot, p, z, top)?;
     let plane = geometry(WorkPlane::setup_xy(z))?;
     let recipe = TrochoidalRecipe {
         engine: PlannerEngine::New,
@@ -341,8 +351,10 @@ fn judged(a: Point2, b: Point2, p: &TrochoidParams, made: &dyn Fn(Toolpath) -> T
     let found = steps::search(&slot, &wall, p, first, top)?;
     let step = found.step;
     let mut path = Toolpath::new(Vec::new());
+    let mut flattest = RAMP_ANGLE;
     for &z in &zs {
         crate::cancel::check_inner()?;
+        flattest = flattest.min(entry_of(&slot, p, z, top)?.1.material().angle());
         let (one, _) = level(&slot, p, z, top, step)?;
         // Each level starts and ends at the clearance plane.
         if let (Some(end), Some(start)) = (path.end(), one.start()) {
@@ -358,6 +370,9 @@ fn judged(a: Point2, b: Point2, p: &TrochoidParams, made: &dyn Fn(Toolpath) -> T
         "{V2_TROCHOIDAL_SLOT}: {} strokes a level at a {step:.3} mm step, measured {deg:.1} deg engagement after the helix entry (limit {:.1} deg)",
         found.strokes, p.max_engagement
     ));
+    if flattest < RAMP_ANGLE {
+        path.notes.push(helix_start::lowered(V2_TROCHOIDAL_SLOT, RAMP_ANGLE, flattest));
+    }
     if step < p.step {
         path.notes.push(format!(
             "{V2_TROCHOIDAL_SLOT}: the forward step was cut from {:.3} to {step:.3} mm {}",

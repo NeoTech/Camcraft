@@ -266,3 +266,6 @@ fn a_fitted_helix_keeps_its_count_of_half_turns_and_starts_on_the_height_asked()
     }
     assert!(fits > 200, "{fits} of 216 rows start above the plane at the typed angle");
 }
+
+#[path = "v2_helix_start_others_tests.rs"]
+mod others;
