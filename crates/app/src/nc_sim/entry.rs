@@ -65,7 +65,7 @@ pub(super) fn notes(sections: &[Section<'_>]) -> Vec<String> {
 pub(super) fn text(w: &Warning) -> Option<String> {
     match w {
         Warning::CenterCutPlunge { .. } => Some(
-            "a tool that is not centre-cutting plunges straight into standing stock - use a ramp or helix entry, or a centre-cutting tool".into(),
+            "a tool that is not centre-cutting plunges straight into standing material - use a centre-cutting tool, or an entry that clears the material above before feeding down".into(),
         ),
         Warning::PlungeTooDeep { mm, limit_mm, .. } => Some(format!(
             "the straight plunge goes {mm:.3} mm into standing stock, deeper than the {limit_mm:.3} mm flute length of the tool - \
