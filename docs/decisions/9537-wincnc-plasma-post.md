@@ -90,7 +90,10 @@ the repository.
   still be active, and the program does not write `G54` (above).
 - **An option holds one command.** `L38` / `L39`, or `M` and a number. The M
   codes that WinCNC itself uses (M11 to M14, M17, M18, M28, M29, M37, M98,
-  M99; 3.1 p165-168) are refused.
+  M99; 3.1 p165-168) are refused. `M0`, `M1`, `M2` and `M30` are refused too:
+  they are the stops and the program ends of RS-274. A table that has one of
+  them has it as a macro with that meaning, and a program that stops at a
+  torch command can leave the torch in a wrong state.
 - **A millimetre program needs one more confirmation** (`metricHeights`).
   The control keeps the pierce height "in units of measure" (3.1 p56), its
   default unit is inch (3.1 p59), and no manual says if `G22` converts the
@@ -106,7 +109,18 @@ the repository.
   whole program with the one material that the operator selected, and the
   program has no stop. A later operation that states a different pierce
   height, cutting height or (when the control does it) pierce delay is
-  refused: post one file for each operation.
+  refused: post one file for each operation. A value that only a later
+  operation states is refused in the same way, because the operator would
+  read its note after the first cut. A value that only the first operation
+  states is permitted. Dropped: one header note "read all SET AT THE CONTROL
+  lines before the start", because nothing makes the operator do it.
+- **The notes for the control stand at the first cut that runs.** In a
+  partial program an operation with only skipped cuts writes no `SET AT THE
+  CONTROL` line. Before, its heights stood in the file ahead of the heights
+  of the cut that runs, and an operator could set the wrong ones.
+- **A feed is never written as zero.** A millimetre feed has three decimals,
+  as in the other posts (#9426), and an inch feed has two. A feed that would
+  be written as `F0.0` is refused by name.
 - **Each cut states its `F`.** WinCNC stores the feed of an arc apart from
   the feed of a line (3.1 p131), so a feed that changed only on a line could
   leave an old feed on the next arc.
@@ -197,8 +211,11 @@ torch options keep no default.
 **The file extension (part of #1918).** The Post dialog already proposed the
 extension that the post declares (#258). The browser download did not: it
 wrote `.nc` for each post. It now uses the declared one
-(`post_file::download_name`). A name that the user or an earlier post gave
-stays as it is, also after a change of the post.
+(`post_file::download_name`). After a change of the post, the Post dialog
+keeps the name that the user or an earlier post gave, with its old
+extension: that part of #1918 stays open. The download always takes the
+extension of the active post, also for the name of an earlier post, because
+a page has no dialog in which the user can correct it.
 
 **Where a manual and the notes of #1918 disagree**, the manual wins: the
 notes ask for `G91.1`, and no manual has it.

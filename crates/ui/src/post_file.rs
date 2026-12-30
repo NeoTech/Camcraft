@@ -126,6 +126,18 @@ mod tests {
         assert_eq!(download_name(&state), "plate.v2.tap");
         state.project_path = None;
         assert_eq!((dialog_target(&state).file_name.as_str(), download_name(&state).as_str()), ("program.tap", "program.tap"));
+        // The name of an earlier post: the dialog keeps it, and the download takes the extension of the active post.
+        state.post_view = Some(crate::state::PostView {
+            path: p("shop/out/op10.nc"),
+            program: String::new(),
+            line_pos: Vec::new(),
+            open: false,
+            line: 0,
+            blocks: Vec::new(),
+            trace: false,
+            not_judged: None,
+        });
+        assert_eq!((dialog_target(&state).file_name.as_str(), download_name(&state).as_str()), ("op10.nc", "op10.tap"));
     }
 
     #[test]

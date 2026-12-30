@@ -20,6 +20,8 @@ use camcraft_post::post::{engine, ProgramId};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
+mod saved_entry; // the heights, the delay and the feed beside the saved THC configuration
+
 const CPS: &str = include_str!("../../../../assets/posts/wincnc-plasma.cps");
 const MCH: &str = include_str!("../../../../assets/machines/shopsabre-sidekick-10.mch");
 const PLATE: &str = include_str!("../../../app/tests/golden/plasma_plate_with_holes.cl");
@@ -181,27 +183,6 @@ fn each_torch_setting_that_is_not_confirmed_refuses_the_program() {
     }
 }
 
-/// The control keeps its heights in units of measure (3.1r5 p. 56) and no
-/// manual says what G22 does to them: only the user can confirm it.
-#[test]
-fn a_millimetre_program_needs_the_heights_confirmed_and_an_inch_program_does_not() {
-    let one = section("", " PIERCE3800", CUT);
-    let unset = |unit: &str| {
-        let mut o = with("Units", json!(unit));
-        o["metricHeights"] = json!("unset");
-        o
-    };
-    let out = post(&one, &unset("mm"));
-    assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
-    assert!(out.warnings[0].contains("(metricHeights)") && out.warnings[0].contains("post in inch"), "{:?}", out.warnings);
-    assert_eq!(code(&out.program.replace("\r\n", "\n")), ["G22", "G90", "G40"], "no cut and no torch word");
-    let mut absent = table();
-    absent.as_object_mut().expect("a map").remove("metricHeights");
-    refused(&one, &absent, "(metricHeights)");
-    let nc = clean(&one, &unset("inch")).replace("\r\n", "\n");
-    assert!(nc.contains("\nG20\n") && nc.contains("\nM71\n"), "{nc}");
-}
-
 /// An arc whose two radii differ by more than `arc_err` stops the control
 /// with "Arc Radius"; 0.01 is the default (3.1r5 p. 64, p. 114).
 #[test]
@@ -235,6 +216,12 @@ fn a_torch_command_is_one_plain_command_of_the_table() {
     refused(&one, &with("touchOffCommand", json!("L38")), "write one command, M and a number");
     for n in [11, 12, 13, 14, 17, 18, 28, 29, 37, 98, 99] {
         refused(&one, &with("torchOffCommand", json!(format!("M{n}"))), "which WinCNC itself uses");
+    }
+    // A stop or a program end is no torch command.
+    for end in ["M0", "M00", "M1", "M2", "M02", "M30"] {
+        for key in ["torchOnCommand", "torchOffCommand", "touchOffCommand"] {
+            refused(&one, &with(key, json!(end)), "a program stop or a program end");
+        }
     }
     refused(&one, &with("torchOffCommand", json!("m071")), "name the same command");
     refused(&one, &with("touchOffCommand", json!("M72")), "name the same command");
@@ -279,111 +266,6 @@ fn the_plate_is_touched_one_time_at_each_pierce() {
     let nc = clean(PLATE, &self_touching()).replace("\r\n", "\n");
     laws(&nc);
     assert_eq!((nc.matches("\nM71\n").count(), nc.matches("\nM72\n").count(), nc.matches("M73").count()), (5, 5, 0));
-}
-
-/// In a dry run the torch on macro can still touch the plate, and the
-/// built-in `L38` can fire: the program says so ahead of its first command.
-#[test]
-fn the_header_says_what_a_dry_run_can_still_do() {
-    let one = section("", "", CUT);
-    let plate = "[A DRY RUN CAN STILL MOVE THE TORCH DOWN TO THE PLATE: PUT PLATE UNDER EACH PIERCE POINT]";
-    let head = "[IF THE TABLE HAS A PEN OR A DRILL: SELECT THE TORCH BEFORE THE START]";
-    let fires = "[L38 CAN FIRE THE TORCH IN A DRY RUN: SET THE PLASMA POWER SUPPLY TO OFF FOR IT]";
-    let mut l38 = with("torchOnCommand", json!("L38"));
-    l38["torchOffCommand"] = json!("L39");
-    for (options, is_l38) in [(table(), false), (self_touching(), false), (l38, true)] {
-        let nc = clean(&one, &options).replace("\r\n", "\n");
-        laws(&nc);
-        for (note, count) in [(plate, 1), (head, 1), (fires, usize::from(is_l38))] {
-            assert_eq!(nc.matches(note).count(), count, "{note}:\n{nc}");
-            assert!(count == 0 || nc.find(note) < nc.find("\nG22\n"), "ahead of the first command:\n{nc}");
-        }
-    }
-}
-
-#[test]
-fn the_program_does_the_pierce_delay_only_if_the_user_says_so() {
-    let delay = section("", " DELAY500", CUT);
-    let nc = clean(&delay, &with("pierceDelay", json!("program"))).replace("\r\n", "\n");
-    laws(&nc);
-    assert!(nc.contains("\nM71\nG4 X0.5\nG1 "), "{nc}");
-    assert!(nc.contains("[THE PROGRAM DOES THE PIERCE DELAY: SET 0 AT THE CONTROL]"), "{nc}");
-    let nc = clean(&delay, &table());
-    assert!(!nc.contains("G4 ") && nc.contains("[SET AT THE CONTROL: PIERCE DELAY 0.5 S]"), "{nc}");
-    refused(&section("", "", CUT), &with("pierceDelay", json!("program")), "the operation states none");
-}
-
-#[test]
-fn heights_are_notes_for_the_operator_and_never_commands() {
-    let nc = clean(&section("", " PIERCE3800 CUTH1500", CUT), &with("Units", json!("inch"))).replace("\r\n", "\n");
-    laws(&nc);
-    assert!(nc.contains("[SET AT THE CONTROL: PIERCING HEIGHT 0.1496 IN]") && nc.contains("[SET AT THE CONTROL: CUTTING HEIGHT 0.0591 IN]"), "{nc}");
-    let nc = clean(&section("", " PIERCE3800 CUTH1500", CUT), &table());
-    assert!(nc.contains("PIERCING HEIGHT 3.8 MM]") && nc.contains("CUTTING HEIGHT 1.5 MM]") && nc.contains("KERF 1.5 MM]"), "{nc}");
-}
-
-/// The saved THC configuration also has settings that act on this program:
-/// with the piercing height disabled the control ignores the touch-off
-/// (3.1r5 p. 56), and it has a feed rate (p. 55) beside the F of each cut.
-/// The program asks for a comparison of the two.
-#[test]
-fn the_header_names_the_saved_settings_that_act_on_the_program() {
-    let enable = "[SET PIERCING HEIGHT TO ENABLE: IF IT IS DISABLED THE CONTROL IGNORES THE TOUCH-OFF]";
-    let feed = "[EACH CUT STATES ITS FEED (F): COMPARE IT WITH THE FEED RATE OF THE MATERIAL]";
-    // Also when the operation states no height, and when the torch on macro touches off.
-    for options in [table(), with("Units", json!("inch")), self_touching()] {
-        let nc = clean(&section("", "", CUT), &options).replace("\r\n", "\n");
-        laws(&nc);
-        for note in [enable, feed] {
-            assert_eq!(nc.matches(note).count(), 1, "{note}:\n{nc}");
-            assert!(nc.find(note) < nc.find("G90"), "ahead of the first command:\n{nc}");
-        }
-    }
-}
-
-/// A line of CNC.MAC replaces a built-in command (3.1r5 p. 112), and the
-/// post writes no command that starts or ends the height control: the two
-/// options say it where the user answers.
-#[test]
-fn the_options_name_what_the_macro_list_of_the_table_can_change() {
-    let declared = camcraft_post::post::options::declared_options(CPS).expect("the options");
-    let text = |key: &str| declared.iter().find(|o| o.key == key).unwrap_or_else(|| panic!("{key}")).description.clone();
-    assert!(text("torchOnCommand").contains("a line that starts with L38="), "{}", text("torchOnCommand"));
-    assert!(text("torchOffCommand").contains("a line that starts with L39="), "{}", text("torchOffCommand"));
-    assert!(text("heightControl").contains("leave this not confirmed"), "{}", text("heightControl"));
-    assert!(text("touchOffBy").contains("Open the file that the torch on macro runs"), "{}", text("touchOffBy"));
-    assert!(text("torchOnCommand").contains("keep the torch off in a dry run, and L38 does not"), "{}", text("torchOnCommand"));
-}
-
-/// The control has one THC configuration for the whole program, and the
-/// program has no stop: a later operation cannot ask a different one.
-#[test]
-fn two_operations_ask_the_same_heights_and_delay_of_the_control() {
-    let two = |a: &str, b: &str| {
-        let second = section("", b, CUT).replace("; HSMW-CNC v1\n", "").replace("Plasma1", "Plasma2");
-        format!("{}{second}", section("", a, CUT))
-    };
-    let t = table();
-    for (a, b, what) in [
-        (" PIERCE3800", " PIERCE5000", "operation Plasma2: states a pierce height of 5.0 MM, but an earlier cut of the program states 3.8 MM"),
-        (" CUTH1500", " CUTH2000", "a cutting height of 2.0 MM"),
-        (" PIERCE3800 DELAY500", " PIERCE3800 DELAY1500", "a pierce delay of 1.5 s, but an earlier cut of the program states 0.5 s"),
-    ] {
-        let out = post(&two(a, b), &t);
-        assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
-        assert!(out.warnings[0].contains(what), "{:?}", out.warnings);
-        assert_eq!(out.program.matches("M71").count(), 1, "the second operation fires no torch:\n{}", out.program);
-    }
-    // Equal values, and a value that only one operation states, post.
-    for (a, b) in [(" PIERCE3800 DELAY500", " PIERCE3800 DELAY500"), (" PIERCE3800", ""), ("", " PIERCE3800")] {
-        assert_eq!(clean(&two(a, b), &t).matches("M71").count(), 2);
-    }
-    // The program does the delay itself: each operation has its own.
-    let nc = clean(&two(" DELAY500", " DELAY1500"), &with("pierceDelay", json!("program")));
-    assert!(nc.contains("G4 X0.5") && nc.contains("G4 X1.5"), "{nc}");
-    // A skipped cut asks nothing.
-    let nc = clean(&two(" PIERCE3800", " PIERCE5000"), &with("resumeFrom", json!(2)));
-    assert_eq!(nc.matches("M71").count(), 1, "{nc}");
 }
 
 #[test]

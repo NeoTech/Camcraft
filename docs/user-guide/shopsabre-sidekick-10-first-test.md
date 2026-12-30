@@ -92,7 +92,9 @@ before `M71`.
   end of the file. The torch stays at the end of the last cut.
 - The pierce height, the cutting height and the pierce delay are notes in
   `[ ]`. Compare them with the THC configuration of the control. Two
-  operations with different values are refused: post one file for each.
+  operations with different values are refused: post one file for each. A
+  value that only a later operation states is refused too: state it in each
+  operation.
 
 ## The saved entry of the material and the program
 
@@ -117,7 +119,12 @@ Two settings of the saved entry change the touch-off:
 ## Step 1 - check the file
 
 1. Open the `.tap` file in a text editor. Find your torch commands.
-2. Load it in WinCNC. Write down the text of each error.
+2. Raise the torch well clear of the plate and of each clamp. Then load the
+   file in WinCNC. Write down the text of each error. When a file is loaded,
+   ENTER or the start button starts the machine (3.1 pages 13, 19 and 25).
+   Do not push them in this step. The first move of the program is a rapid
+   at the height that the torch is at: the program does not raise the torch
+   first.
 3. Use Simulate in the File menu. Compare its smallest and largest X and Y
    with the part.
 
@@ -134,29 +141,39 @@ different. For that user:
 | **Still moves** | **the torch goes down and touches the plate at each pierce point** if Piercing Height is on Enable, then it goes to the pierce height |
 | Left out | the arc, the pierce delay of the saved entry, the move to the cutting height, the height control. The torch follows the cut at the pierce height |
 
-1. Put a flat plate on the table. There must be plate under each pierce
+1. Home the machine. The position and the soft limits are correct only after
+   that (3.1 pages 27 and 32). Do it again after an emergency stop.
+2. Put a flat plate on the table. There must be plate under each pierce
    point, also under those inside the holes. Without plate the torch
    continues down.
-2. Raise the torch well clear of the plate and of each clamp. Set the X Y
-   zero.
-3. If the table has a pen or a drill, select the torch. The screen shows the
+3. Raise the torch well clear of the plate and of each clamp. The first
+   rapid runs at this height. Set the X Y zero.
+4. If the table has a pen or a drill, select the torch. The screen shows the
    active head (`G54` to `G57`). It must be the one of the torch, or the
    program runs at a different place.
-4. Select the material. Check that Piercing Height is on Enable.
-5. Set Dry Run to on. Look at the button before **each** run, also before a
+5. Select the material.
+6. Set Dry Run to on. Look at the button before **each** run, also before a
    real cut: WinCNC can keep such a switch as it was when it was closed (3.1
    page 102).
-6. Shut off the plasma air. Set the plasma power supply to off only if the
+7. Shut off the plasma air. Set the plasma power supply to off only if the
    touch-off works without it. Ask the maker of the table if you do not know:
    if the touch signal needs the supply, the torch does not stop at the
    plate. If your torch on macro does not leave out the arc, the supply must
    be off. If the two are true, do not do a dry run.
-7. Run the program. Keep one hand on the emergency stop.
-8. Check that the torch touches the plate **one** time at each pierce, that
-   the size is correct, that each arc turns the correct way, and that the
-   torch goes up before each rapid.
-9. Read the feed on the screen during a long cut. Compare it with the `F` of
-   the program.
+8. First run in the air: set Piercing Height to Disable. The control then
+   ignores the touch-off (3.1 page 56), if the macros of your table obey that
+   setting. Run the program with one hand on the emergency stop. If the
+   machine stands still at the first pierce point, stop it: a torch on macro
+   can wait there for the arc signal, and that shows that Dry Run was not on.
+9. Set Piercing Height back to Enable. Do this also if you stopped the first
+   run early.
+10. Second run, with the touch on the plate: run the program again. Keep one
+    hand on the emergency stop.
+11. Check that the torch touches the plate **one** time at each pierce, that
+    the size is correct, that each arc turns the correct way, and that the
+    torch goes up before each rapid.
+12. Read the feed on the screen during a long cut. Compare it with the `F` of
+    the program.
 
 ## Step 3 - cut on scrap
 

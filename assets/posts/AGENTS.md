@@ -361,6 +361,10 @@ on, torch off and touch-off commands are macros of the table's maker, so
 they are options with no default, and an unset one refuses the program.
 `touchOffBy` states who touches the plate, because a torch on macro can do
 it: a program that would touch two times, or not at all, is refused.
+The heights and the pierce delay are `SET AT THE CONTROL` notes at the first
+cut of the section that is not skipped. The control runs the program with
+one saved entry, so a later operation that states a different value, or
+states one first, is refused.
 A millimetre program also needs `metricHeights`: no manual says what `G22`
 does to the heights that the control keeps.
 `G21` is centimetre in WinCNC: the post writes `G20` or `G22`. It writes no
@@ -390,7 +394,8 @@ goldens ride under `crates/post/tests/golden/waterjet/`
 
 ## Cut numbers and partial programs (sheet posts)
 
-`tormach-plasma.cps` and `waterjet-iso.cps` number each cut (#4589).
+`tormach-plasma.cps`, `wincnc-plasma.cps` (its notes are in `[ ]`) and
+`waterjet-iso.cps` number each cut (#4589).
 A cut is one torch or jet span. Its contour note is `(CUT <n> - C<id>
 <ROLE> ...)`: `<n>` counts from 1 through the whole program, so it
 stays unique when a program has more than one operation. The same

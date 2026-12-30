@@ -106,6 +106,8 @@ var skipping = false;      // #4589: inside a torch span that the partial progra
 var pending = null;        // the rapid target the next pierce stands at
 var torch = null;          // the confirmed commands (readTorch), or null
 var asked = {};            // the heights and the delay that the first cut asks of the control
+var fired = false;         // the program has a cut that is not skipped
+var asksSaid = false;      // the section's notes for the control are written
 
 // ------------------------------------------------------------ helpers
 // The stream speaks mm and mm/min. WinCNC reads a value with no decimal
@@ -117,7 +119,7 @@ function num(v, places) {
 }
 function fu(v) { return num(inch ? v / 25.4 : v, inch ? 4 : 3); }
 function fh(v) { return fu(v) + (inch ? " IN" : " MM"); }  // a value that the operator copies: with its unit
-function ff(v) { return num(inch ? v / 25.4 : v, inch ? 2 : 1); }
+function ff(v) { return num(inch ? v / 25.4 : v, inch ? 2 : 3); }  // #9426: three decimals in mm, so a low feed is its own value
 function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }
 function arcWord(k, v) { return k === "Z" ? "" : wo(k, v, k === "X" ? orgX : orgY); }  // #3442: a position word as written (no Z), for arcFate
 function block(words) {
@@ -152,6 +154,9 @@ function onComment(s) { note(inert(s)); }
 // codes that WinCNC itself uses (outputs, waits, subprograms: 3.1
 // p165-168) cannot be a torch command.
 var BUILT_IN_M = [11, 12, 13, 14, 17, 18, 28, 29, 37, 98, 99];
+// The stops and the program ends of RS-274. WinCNC has M2 and M30 only as
+// macros (3.1 p112). None of them is a torch command.
+var STOP_M = [0, 1, 2, 30];
 function option(key) {
   var o = typeof postOptions !== "undefined" && postOptions ? postOptions[key] : undefined;
   return o === undefined || o === null ? "" : String(o).trim();
@@ -169,6 +174,10 @@ function command(key, title, builtin) {
   var n = parseInt(m[1], 10);
   if (BUILT_IN_M.indexOf(n) >= 0) {
     refuse("cmd" + key, "the " + key + " option (" + title + ") is " + v + ", which WinCNC itself uses for its outputs, waits or subprograms - write the table's own command, " + ways);
+    return "";
+  }
+  if (STOP_M.indexOf(n) >= 0) {
+    refuse("cmd" + key, "the " + key + " option (" + title + ") is " + v + ", a program stop or a program end - the program could stop there with the torch in a wrong state; write the table's own command, " + ways);
     return "";
   }
   return "M" + n;
@@ -335,9 +344,16 @@ function startPreamble() {
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
   if (opName) note("OPERATION: " + opName + (opKind ? " - " + opKind.toUpperCase() : ""));
   note((toolName ? toolName + " - " : "") + "PLASMA TORCH - KERF " + fh(p.PlasmaKerf));
-  // The THC configuration holds the pierce height, the cutting height and
-  // the pierce delay (3.1 p56): the program states them for the operator
-  // to compare and commands none of them.
+}
+// The THC configuration holds the pierce height, the cutting height and
+// the pierce delay (3.1 p56): the program states them for the operator to
+// compare and commands none of them. They stand at the first cut of the
+// section that is not skipped: an operation that a partial program does not
+// cut asks nothing of the operator.
+function askNotes() {
+  if (asksSaid) return;
+  asksSaid = true;
+  var p = properties;
   if (has(p.PierceHeight)) note("SET AT THE CONTROL: PIERCING HEIGHT " + fh(p.PierceHeight));
   if (has(p.CutHeight)) note("SET AT THE CONTROL: CUTTING HEIGHT " + fh(p.CutHeight));
   if (has(p.PierceDelay)) {
@@ -348,7 +364,7 @@ function startPreamble() {
 }
 function onSection() { startPreamble(); }
 function onSectionEnd() {
-  sectionOpen = false; sectionOk = false;
+  sectionOpen = false; sectionOk = false; asksSaid = false;
   opName = ""; opKind = ""; pending = null;
   cutResumeSection(resume);
 }
@@ -364,7 +380,9 @@ function dwell(seconds, what) {
 
 // The program runs with the one material that the operator selected (3.1
 // p54-56) and has no stop, so it can ask one height and one delay only: a
-// later cut that states a different value would run with the first one.
+// later cut that states a different value would run with the first one. A
+// value that no cut before it stated comes too late: the operator would
+// read it after the torch has cut.
 function sameAsked() {
   var p = properties;
   var now = [["pierce height", p.PierceHeight, fh], ["cutting height", p.CutHeight, fh]];
@@ -372,6 +390,10 @@ function sameAsked() {
   for (var i = 0; i < now.length; i++) {
     if (!has(now[i][1])) continue;
     var v = now[i][2](now[i][1]), first = asked[now[i][0]];
+    if (first === undefined && fired) {
+      refuse("asked" + opName, who() + "states a " + now[i][0] + " of " + v + ", but an earlier cut of the program states none - the program has no stop, so the operator cannot set it between the two; state it in each operation, or post one file for each operation");
+      return false;
+    }
     if (first === undefined) asked[now[i][0]] = v;
     else if (first !== v) {
       refuse("asked" + opName, who() + "states a " + now[i][0] + " of " + v + ", but an earlier cut of the program states " + first + " - the control runs the whole program with one THC configuration; post one file for each operation");
@@ -396,6 +418,7 @@ function onTorchOn() {
   if (has(p.ParentContour)) c += " IN C" + p.ParentContour;
   if (cut.skip) { note(c + " - SKIPPED AS ALREADY CUT"); skipping = true; pending = null; return; }
   if (!sameAsked()) { sectionOk = false; return; }
+  askNotes();
   if (has(p.SmallHole)) c += " - SMALL HOLE " + Math.round(p.SmallHole * 100) + " PERCENT FEED";
   note(c);
   var x = has(p.StartX) ? p.StartX : (pending ? pending[0] : null);
@@ -406,6 +429,7 @@ function onTorchOn() {
   if (torch.touch !== "none") block([torch.touch]);
   block([torch.on]);
   lit = true;
+  fired = true;
   // A stated delay of 0 is no dwell.
   if (torch.delay === "program" && Number(p.PierceDelay) !== 0) dwell(p.PierceDelay, "a pierce delay");
 }
@@ -442,7 +466,12 @@ function onRapid() {
 // stores the feed of an arc apart from the feed of a line (3.1 p131), so
 // each cutting move states its own F.
 function feedWord(p) {
-  if (has(p.FeedRate) && p.FeedRate > 0) return "F" + ff(p.FeedRate);
+  if (has(p.FeedRate) && p.FeedRate > 0) {
+    var f = ff(p.FeedRate);
+    if (Number(f) > 0) return "F" + f;
+    refuse("zerofeed" + opName, who() + "a feed of " + p.FeedRate + " mm/min would be written as F" + f + ", which is no feed - state a higher cutting feed");
+    return "";
+  }
   refuse("nofeed" + opName, who() + "a lit move states no feed while the op states one - refused");
   return "";
 }
