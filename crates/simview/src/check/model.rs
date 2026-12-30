@@ -180,7 +180,7 @@ pub fn posable(m: &MachineFile) -> Result<Posable<'_>, String> {
 }
 
 /// Judge each section whose origin is given on the model of `m` ([`posable`]).
-pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
+pub fn check(program: &Program, m: Option<&MachineFile>, tools: &std::collections::BTreeMap<u32, super::args::ToolSpec>, from_job: bool, report: &mut Report) {
     let Some(m) = m else {
         return report.not_judged(CHECK, "no machine file is given (--machine)");
     };
@@ -194,7 +194,7 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
             report.note(n);
         }
     }
-    sweep(program, m, &p, report);
+    sweep(program, m, &p, tools, from_job, report);
 }
 
 /// What a move does to the two sides of the model.
@@ -303,7 +303,7 @@ fn judge_move(p: &Posable, convex: &[bool], mv: &Move, o: [f64; 3]) -> Result<Op
 }
 
 /// Pose `model` along each judged move and report each first hit.
-fn sweep(program: &Program, m: &MachineFile, p: &Posable, report: &mut Report) {
+fn sweep(program: &Program, m: &MachineFile, p: &Posable, tools: &std::collections::BTreeMap<u32, super::args::ToolSpec>, from_job: bool, report: &mut Report) {
     let (model, head, source) = (&*p.model, &p.head, p.source);
     let steel = |b: &Body, side: bool| head.get(b.part).copied() == Some(side) && b.kind != BodyKind::ToolEnvelope;
     // #9517: the moves are judged on the bodies that the model has; a part with none is named.
@@ -326,7 +326,7 @@ fn sweep(program: &Program, m: &MachineFile, p: &Posable, report: &mut Report) {
             continue;
         };
         let Some(length) = s.lift() else {
-            report.not_judged(CHECK, &format!("lines {first}-{last}: {}", gauge::unknown(s.tool)));
+            report.not_judged(CHECK, &format!("lines {first}-{last}: {}", gauge::unknown_in(s.tool, tools, from_job)));
             continue;
         };
         let o = [o[0], o[1], o[2] + length];

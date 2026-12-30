@@ -394,3 +394,16 @@ fn an_a_word_with_a_job_is_refused_with_no_hint_of_a_flag_that_a_job_refuses() {
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("rotary axis word 'A'") && !out.contains("--indexed-a"), "{out}");
 }
+
+#[test]
+fn a_job_tool_with_no_holder_names_the_job_not_the_t_map() {
+    let dir = Job { tools: vec![tool("1", 10.0, 0.0, r#","kind":"drill","tip_angle_deg":118,"stickout_mm":20"#)], ..job() }.write();
+    let (post, mch) = (at("assets/posts/fanuc.cps"), tree_mch());
+    let (code, out) = run(&dir, &program(""), &["--post", &post, "--machine", &mch, "--wcs", "G54=0,0,50", "--start", "-30,0,100"]);
+    assert_eq!(code, Some(3), "{out}");
+    assert!(
+        out.contains("NOT JUDGED  machine model: lines 8-12: T1: the job states no holder: the height of the spindle over the tip is not known"),
+        "{out}"
+    );
+    assert!(!out.contains("T map"), "a --job report must not tell the user to edit a T map:\n{out}");
+}

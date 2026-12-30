@@ -35,6 +35,24 @@ pub fn unknown(tool: Option<u32>) -> String {
     }
 }
 
+/// #9644: [`unknown`], naming the job and what it omits when the run reads `--job`.
+#[must_use]
+pub fn unknown_in(tool: Option<u32>, tools: &BTreeMap<u32, ToolSpec>, from_job: bool) -> String {
+    if !from_job {
+        return unknown(tool);
+    }
+    let Some(n) = tool else {
+        return unknown(None);
+    };
+    let why = match tools.get(&n) {
+        Some(t) if t.flute.is_none() && t.holder.is_none() => "the job states no flute length and no holder",
+        Some(t) if t.holder.is_none() => "the job states no holder",
+        Some(t) if t.flute.is_none() => "the job states no flute length",
+        _ => "the job states no whole length",
+    };
+    format!("T{n}: {why}: the height of the spindle over the tip is not known")
+}
+
 /// The name of the tool of a section.
 #[must_use]
 pub fn name(tool: Option<u32>) -> String {

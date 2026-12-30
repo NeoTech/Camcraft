@@ -180,8 +180,8 @@ pub fn judge(a: &Args) -> Result<Report, String> {
         }
     }
     limits::check(&program, machine.as_ref(), tools, &mut r);
-    mechanical::check(&program, machine.as_ref(), &mut r);
-    model::check(&program, machine.as_ref(), &mut r);
+    mechanical::check(&program, machine.as_ref(), tools, job.is_some(), &mut r);
+    model::check(&program, machine.as_ref(), tools, job.is_some(), &mut r);
     Ok(r)
 }
 
