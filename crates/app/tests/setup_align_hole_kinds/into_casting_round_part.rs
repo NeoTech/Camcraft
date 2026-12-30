@@ -30,7 +30,7 @@ fn wrong_to_the_end(world: &World, h: &mut History, step: Step, by: &[&str]) -> 
 }
 
 /// A contour of the part starts in the part, whose top is at Z5.
-fn in_the_part(world: &World) {
+pub(super) fn in_the_part(world: &World) {
     let e = model::find_by_name(world, "Slot").expect("the operation");
     let mut op = model::operation_of(world, &e).expect("params");
     let OpParams::Contour { top_z, bottom_z, .. } = &mut op.params else { panic!("expected Contour") };

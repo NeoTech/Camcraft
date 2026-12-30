@@ -20,6 +20,8 @@ mod joint;
 pub(super) use joint::join;
 mod ride;
 pub(super) use ride::{Ride, ride};
+mod round;
+pub(super) use round::Left;
 use ride::{NO_FACE, ridden};
 pub use bodies::LOOSE;
 use bodies::Part;
@@ -136,8 +138,8 @@ pub(super) struct Changes(Vec<(String, State, State)>, Folders);
 struct State(Operation, OperationMeta);
 
 impl Changes {
-    /// `name` is one of the setups that the command turns.
-    pub(super) fn setup(world: &World, name: &str, next: &Next, profile: Option<Ride>) -> Result<Self, CommandError> {
+    /// `name` is one of the setups that the command turns, and `left` has their stocks after that.
+    pub(super) fn setup(world: &World, name: &str, next: &Next, profile: Option<Ride>, left: &[Left]) -> Result<Self, CommandError> {
         let new = next.turned.iter().find(|(n, _)| n == name).and_then(|(_, a)| *a);
         let delta = compose(new.unwrap_or_default(), inverse(crate::setup_align::stored(world, name).unwrap_or_default()));
         let folders = pattern::folders(world, Some(name), delta);
@@ -153,10 +155,11 @@ impl Changes {
                 // A turn can put the stock at another place.
                 Frame::Stock => ridden(op, profile),
             }
-        }, |op| here(op) && tag::leaves_a_fixture(world, op, new.unwrap_or_default(), profile) || block::asks(world, op, name, next), false)
+        }, |op| here(op) && tag::leaves_a_fixture(world, op, new.unwrap_or_default(), profile) || block::asks(world, op, name, next) || round::turns_round(world, op, name, next, left), false)
     }
 
-    pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
+    /// `left`: the stocks that go along, after the move.
+    pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>, left: &[Left]) -> Result<Self, CommandError> {
         if new == old {
             return Ok(Self(Vec::new(), Vec::new()));
         }
@@ -193,7 +196,7 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| if fixture { bodies::cuts(world, op, name, &loose) || castings::in_carried_stock(world, op, name, to) || moves_in(op) } else { disputed(op) || castings::leaves_one_behind(world, op, name, delta) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
+        }, |op| if fixture { bodies::cuts(world, op, name, &loose) || castings::in_carried_stock(world, op, name, to) || moves_in(op) } else { disputed(op) || castings::leaves_one_behind(world, op, name, delta) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) || round::comes_round(world, op, left) }, true)
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {

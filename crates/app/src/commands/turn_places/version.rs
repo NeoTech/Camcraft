@@ -9,7 +9,7 @@
 use flecs_ecs::prelude::{Entity, World};
 
 use super::in_block::Moved;
-use super::{LOOSE, bodies, castings, finds_its_target, holds_place};
+use super::{LOOSE, bodies, castings, finds_its_target, holds_place, round};
 use crate::fixture_clash::place;
 use crate::geometry::{Triangle, revision};
 use crate::schema::{Location, Operation};
@@ -113,19 +113,21 @@ fn tagged_as(world: &World, name: &str, setup: Option<&str>, step: Moved) -> Pla
 /// a typed height stays. So it asks each operation that cuts a stock with its solid in it,
 /// as its move does (#10018). An operation on the fixture itself reads its new shape. One with
 /// its places on the part cuts the stock too, and no check of another setup reads the fixture:
-/// it asks when the new solid is in the stock ([`castings::cuts_unread`], #10111).
+/// it asks when the new solid is in the stock ([`castings::cuts_unread`], #10111). A stock that
+/// is made from the body gets the shape too, and can come round a fixture ([`round`], #10144).
 fn asked_by(world: &World, name: &str, e: &Entity, new: Moved) -> Placed {
+    let left = round::reshaped(world, name, new);
     if !model::is_fixture(world, e) {
-        return rows(world, |op| holds_place(&op.params) && bodies::places_from(world, op, name, new));
+        return rows(world, |op| (holds_place(&op.params) && bodies::places_from(world, op, name, new)) || round::comes_round(world, op, &left));
     }
     let (stocks, solids) = (castings::stocks_of(world, name, new), solids_of(world, name, e, new));
     let places = |op: &Operation| bodies::cuts(world, op, name, &stocks) || castings::in_carried_stock(world, op, name, new);
     let (tag, comes) = (tag_of(world, e), comes_to(world, name, e, new));
-    rows(world, |op| (holds_place(&op.params) && places(op)) || castings::cuts_solid(world, op, name, &solids) || castings::cuts_unread(world, op, name, tag.as_deref(), &comes))
+    rows(world, |op| (holds_place(&op.params) && places(op)) || castings::cuts_solid(world, op, name, &solids) || castings::cuts_unread(world, op, name, tag.as_deref(), &comes) || round::comes_round(world, op, &left))
 }
 
 /// The setup that the fixture is tagged for, as it is declared.
-fn tag_of(world: &World, e: &Entity) -> Option<String> {
+pub(super) fn tag_of(world: &World, e: &Entity) -> Option<String> {
     crate::fixture::def_of(world, e).and_then(|def| def.setup)
 }
 
