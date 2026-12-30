@@ -3,10 +3,11 @@
 //! bar over the line of the table, and the other way takes it under the line.
 //! Provenance: our own bar and clamps; the shipped tilt-head file with its B put under the part.
 //!
-//! Gate map: covers app::fixture_table_head, app::fixture_struck, app::fixture_struck_text.
+//! Gate map: covers app::fixture_table_head, app::fixture_struck, app::fixture_struck_text,
+//! app::operation (tilted_retract).
 
 use super::super::tmp_dir;
-use super::fixture_fixed::table_head_job_on;
+use super::fixture_fixed::{table_head_job_on, write_box};
 use serde_json::json;
 
 /// The work zero stands 60 mm in +X from the line of the table.
@@ -29,6 +30,49 @@ const ROWS: [(Option<bool>, [f64; 2], bool); 8] = [
     (None, [0.0, 200.0], false),
     (Some(true), [0.0, 200.0], true),
 ];
+
+/// The job ends at B180 with the head at 81 degrees, the tip at X-150 on the machine and the tool
+/// along +Y. This bar is over the tool there, past the reach of each move of the job. Only the
+/// way up that the post writes (#9847) goes to it.
+const OVER: ([f64; 3], [f64; 3]) = ([-155.0, 60.0, 400.0], [-145.0, 80.0, 420.0]);
+
+/// The other way round of the table (#9841) and the way up of the tilted head (#9847) are two
+/// laws. Each one speaks alone, and in one job the two of them do.
+#[test]
+fn the_other_way_round_and_the_way_up_are_each_judged() {
+    for (rollover, bar_over) in [(None, true), (None, false), (Some(false), true), (Some(false), false)] {
+        let row = format!("rollover {rollover:?}, bar over the tool {bar_over}");
+        let dir = tmp_dir(&format!("fixture_table_way_up_{}_{bar_over}", rollover.is_none()));
+        let mut c = table_head_job_on(&dir, None, LOW, FROM_PIVOT, (rollover, [-360.0, 360.0]));
+        if bar_over {
+            let stl = dir.join("over.stl");
+            write_box(&stl, OVER.0, OVER.1);
+            c.ok("import_model", json!({ "path": stl.display().to_string() }));
+            c.ok("add_fixture", json!({ "model": "over" }));
+            c.ok("set_fixture_fixed", json!({ "name": "over", "fixed": true }));
+            c.ok("generate", json!({ "name": "R1" }));
+        }
+        let other_way = rollover.is_none();
+        let struck = c.ok("get_fixture_findings", json!({}));
+        assert_eq!(struck["findings"] != json!([]), other_way, "{row}: the moves of the path: {struck}");
+        let verify = c.ok("verify", json!({}));
+        let rows = verify["findings"].as_array().expect("findings");
+        let up: Vec<_> = rows.iter().filter(|f| f["kind"] == json!("tilted_retract")).collect();
+        assert_eq!(up.len(), usize::from(bar_over), "{row}: {up:?}");
+        for f in up {
+            let text = f["message"].as_str().unwrap_or_default();
+            assert!(f["blocks_post"] == json!(true) && text.contains("at 81.") && text.contains("strikes a fixture"), "{row}: {f}");
+        }
+        let nc = dir.join("out.nc");
+        let (err, why) = c.call("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+        assert_eq!((err, nc.exists()), (other_way || bar_over, !(other_way || bar_over)), "{row}: {why}");
+        let why = why.to_string();
+        // The post names the first law that holds it; `verify` above has the two.
+        assert_eq!(why.contains("on the other way round of table B"), other_way, "{row}: {why}");
+        assert_eq!(why.contains("goes straight up"), bar_over && !other_way, "{row}: {why}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
 
 #[test]
 fn a_clamp_on_the_other_way_of_the_table_is_struck_unless_rollover_is_false() {

@@ -97,7 +97,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         spindle,
         fixtures,
         fixture_names,
-        unread_steel,
+        unread_steel, lifts,
         z_ceiling,
         z_stroke,
         workholding,
@@ -3958,8 +3958,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     if let Some(note) = drilling::r_plane_on_top_note(&t.cycles, &note_tops, unit) {
                         t.notes.push(note);
                     }
-                    // #7189: the spot law shortened a hole - say so.
-                    if let Some(note) = hl.bottom.is_none().then(|| drilling::spot_depth_note(&t.cycles, holes, unit)).flatten() {
+                    // #7189, #9467: the spot law shortened a hole - say so.
+                    if let Some(note) = hl.bottom.is_none().then(|| drilling::spot_depth_note(&t.cycles, holes, *cycle, unit)).flatten() {
                         t.notes.push(note);
                     }
                     // #5180, #4990: a tap cuts only the thread form, a pilot nothing - each hole must be drilled ahead, or refused by name.
@@ -4882,8 +4882,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         }
         _ => None,
     };
+    let lifts = (lifts && is_mill).then(|| super::lifted_links::Lifts::of(&tool, hl.clearance, stock_top_z));
     match &frame {
-        None => {
+        // #8946: all the laws of a finished path. A tilted path (below) keeps its links.
+        #[allow(clippy::needless_borrow)] // the cell is a borrow here only
+        None => super::lifted_links::judged(path, lifts.as_ref(), &mut verify_prior, |mut path, mut verify_prior| {
             // #9000: the stock beside a region that is less than it (a Slot off the stock).
             let outline = super::stock_top_law::outline(stock_region.as_ref(), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets));
             let ctx = VerifyContext {
@@ -5430,7 +5433,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 return Err(GenError::Invalid(why));
             }
             Ok((path, warns))
-        }
+        }),
         Some(f) => {
             // The split verdict (M5.1 B): the planar laws walk the
             // LOCAL path, because they are rigid-invariant - XY
@@ -5605,6 +5608,22 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             {
                 path_world.notes.push(String::from(
                     "the thin-stock plunge check did not run on this tilted plane: a cutting program stands ahead that cannot be staged, or a proved hole stands ahead, and the plane reads no prior grid, so the part metal above Top of Part is not judged",
+                ));
+            }
+            // #10008: a stock-outline Trace or Engrave on a tilted plane is judged
+            // on the declared stock, because the plane's verify reads no prior grid.
+            // A cutting program ahead - a Face that faced the side away, for one -
+            // therefore does not clear the neck, and the job is held even so. The
+            // hold stays (taking a refusal away needs a council vote); the note names
+            // the limit and the way through, as the #9441 note names the thin-stock
+            // limit.
+            if matches!(src, SrcRef::Stock)
+                && matches!(params.kind(), OpType::Trace | OpType::Engrave)
+                && doubted
+                && warns.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. }))
+            {
+                path_world.notes.push(String::from(
+                    "this tilted stock-outline operation is judged on the declared stock, not on what the operation ahead left: the plane reads no prior grid, so a cutting program ahead does not clear the neck, and such a job is lost on a tilted plane; a longer flute clears it, or run the outline upright",
                 ));
             }
             let mark_part = (depth_law == DepthLaw::Mark).then_some(&m_gen.facets).or(keep_local.as_ref().filter(|_| parts_marked));

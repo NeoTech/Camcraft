@@ -70,7 +70,8 @@ fn live_over(
         .then(|| crate::setup_stock::effective_stock_facets(world, setup))
         .flatten();
     let mut stock_aabb = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| (b.min, b.max));
-    let beside = super::blocks_beside::points(world, op_name, setup, carried.stock.as_ref()).ok()?; // #9377
+    let blocks = super::blocks_beside::by_place(world, op_name, setup, carried.stock.as_ref()).ok()?; // #9377
+    let beside = blocks.concat();
     if let Some((facets, aabb)) = carried.stock {
         stock_facets = Some(facets);
         stock_aabb = Some(aabb);
@@ -179,8 +180,12 @@ fn live_over(
         rotaries: rots,
     };
     super::first_traverse_posed::judge(judged_path, &op.params, frame.as_ref(), &posed, &mut warns);
+    let metal = super::first_traverse_head::Metal { stock: stock_facets.as_deref(), stock_box: stock_aabb, part: &material.facets, round, standing: &standing, blocks: &blocks };
     let standing = super::blocks_beside::with_hidden(&standing, &beside, (beside_top, own_top), over.turned.is_some() || posed.turn.is_some()); // #9377
     super::on_standing_top::judge(judged_path, &op.params, mill, frame.as_ref(), (&over, &posed), (&standing, &super::carried_top::Carried { world, op_name, setup, tool_r: tool.diameter * 0.5 }), &mut warns); // #9272, #9330
+    if let Some(f) = frame.as_ref().filter(|_| !post_order.first && super::first_traverse_head::rides(rots)) {
+        super::first_traverse_head::judge((world, op), path, f, super::first_traverse_head::posted_clearance((world, op), hs.clearance), &metal, &fixtures, &mut warns); // #9727
+    }
     Some(Live { warns, table_unjudged })
 }
 

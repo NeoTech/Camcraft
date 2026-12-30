@@ -20,11 +20,12 @@ use crate::geometry::Point3;
 use crate::machine::tilt_chain::JointTrack;
 use crate::machine::{AxisLimits, Machine};
 use crate::model;
+use crate::post::dialect::solves_joints;
 use crate::schema::{Operation, PostRef};
 use crate::verify::{self, FirstTurn, FirstTurnLaw, TurnWay};
 
 use super::avoid::ScriptOf;
-use super::rotary_turn_law::{solves_joints, Named};
+use super::rotary_turn_law::Named;
 use super::{first_traverse_posed, rotary_law, stock_top_law, OpParams};
 
 /// The most that the search for a clear height goes up, mm.

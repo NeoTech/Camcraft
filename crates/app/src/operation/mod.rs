@@ -102,6 +102,10 @@ mod stamp;
 mod stamp_modules;
 use stamp_modules::*;
 mod stamp_air_stock;
+// #9651: the scoped salt for a Drill whose clearance stands at or below the
+// R plane - the opening rapid moved inside the cycle group, so those cached
+// chains changed.
+mod stamp_9651;
 mod finish_links;
 mod waterline_reach;
 mod stamp_deburr;
@@ -306,7 +310,7 @@ pub(crate) use dxf_outline::unsure_role;
 mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
-pub(crate) mod copy_parts;
+pub(crate) mod copy_parts; pub(crate) mod part_pole_b; // #9846: the part laws on a swing at the posted joints
 pub(crate) mod finish_scope;
 mod finish_picks;
 mod finish_entry;
@@ -334,6 +338,9 @@ mod generate;
 pub mod body_judged;
 /// #339 slice 5: links routed over the setup's fixtures.
 pub mod fixture_route;
+mod lifted_links;
+mod way_down;
+pub use lifted_links::LIFTED_NOTE;
 mod cross_entry;
 mod cross_sag;
 mod cross_part;
@@ -416,7 +423,8 @@ pub use first_traverse_live::{cache_revision as display_revision, effective_warn
 pub use first_traverse_script_cache::script_digest_computes;
 mod first_traverse_posed;
 pub(crate) use first_traverse_posed::turns_work;
-mod first_traverse_table;
+mod first_traverse_table; mod tilted_retract; // #9847
+mod first_traverse_head;
 // #5798: the stock and part top in a tilted frame.
 mod tilted_top;
 mod top_stock; mod contour_exit; mod contour_first_plan; mod contour_travel;

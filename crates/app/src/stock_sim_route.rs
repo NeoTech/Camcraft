@@ -13,7 +13,8 @@
 //!
 //! How a stock enters a setup depends on the setup directly before it. So the
 //! way is each setup, one after the other, or the one step when that step gives
-//! the same stock. It never jumps over some of them.
+//! the same stock. It jumps over one kind only: a setup on another machine that
+//! cuts nothing (#9181, `setup_stock::way`). The program never goes there.
 //!
 //! In each other case the way is the one step that it was, so the paths, the
 //! stamps and the verdicts of such a document stay.
@@ -35,7 +36,7 @@ enum Kind {
 }
 
 fn kind(world: &World, from: &str, to: &str) -> Kind {
-    match setup_stock::between(world, from, to) {
+    match setup_stock::entering(world, from, to) {
         StockSource::FromPrevious => Kind::Carry,
         StockSource::Own if setup_stock::same_hold(world, from, to) => Kind::Clip,
         StockSource::Own => Kind::NewBlock,
@@ -47,7 +48,7 @@ fn kind(world: &World, from: &str, to: &str) -> Kind {
 /// then that body comes in, also past a setup with an own stock that somebody picked.
 pub(crate) fn new_block_on_the_way(world: &World, names: &[String], from: usize, to: usize) -> Option<usize> {
     let mut frame = from;
-    way(world, names, from, to).unwrap_or(to..=to).fold(None, |new, i| {
+    way(world, names, from, to).unwrap_or_else(|| vec![to]).into_iter().fold(None, |new, i| {
         let is_new = kind(world, &names[frame], &names[i]) == Kind::NewBlock;
         frame = i;
         if is_new { Some(i) } else { new }
@@ -101,7 +102,7 @@ fn from_the_start(world: &World, name: &str) -> Option<Vec<String>> {
     }
     let mut way = vec![name.to_owned()];
     while setup_stock::uses_carried_stock(world, Some(&way[0])) {
-        let Some(before) = setup_stock::previous(world, &way[0]) else { break };
+        let Some(before) = setup_stock::stop_before(world, &way[0]) else { break };
         way.insert(0, before);
     }
     Some(way)
@@ -124,28 +125,33 @@ pub(crate) fn carried_copy_is_old(
 fn between(world: &World, from: &str, name: &str) -> Option<Vec<String>> {
     let names = crate::setup::names(world);
     let at = |name: &str| names.iter().position(|n| n == name);
-    way(world, &names, at(from)?, at(name)?).map(|way| names[way].to_vec())
+    let way = way(world, &names, at(from)?, at(name)?)?;
+    Some(way.into_iter().map(|i| names[i].clone()).collect())
 }
 
-/// [`between`] by the places in `names`, the setups in their order.
-fn way(world: &World, names: &[String], a: usize, b: usize) -> Option<std::ops::RangeInclusive<usize>> {
-    if a + 1 >= b {
+/// [`between`] by the places in `names`, the setups in their order. The way can
+/// have gaps: a setup on another machine that cuts nothing is not on it (#9181,
+/// `setup_stock::way`). The tests run on the way itself, `1..last`.
+fn way(world: &World, names: &[String], a: usize, b: usize) -> Option<Vec<usize>> {
+    let full = setup_stock::way(world, &names[a], &names[b])?;
+    let last = full.len().saturating_sub(1);
+    if last < 2 {
         return None;
     }
     let (from, name) = (names[a].as_str(), names[b].as_str());
-    let other = |i: usize| old_copy::own_other_block(world, &names[i - 1], &names[i]);
-    let own_stock_between = (a + 1..b).any(|i| match kind(world, &names[i - 1], &names[i]) {
+    let other = |i: usize| old_copy::own_other_block(world, &full[i - 1], &full[i]);
+    let own_stock_between = (1..last).any(|i| match kind(world, &full[i - 1], &full[i]) {
         Kind::NewBlock => true,
         Kind::Clip => other(i),
         Kind::Carry => false,
     });
-    let last_differs = || match (kind(world, &names[b - 1], name), kind(world, from, name)) {
+    let last_differs = || match (kind(world, &full[last - 1], name), kind(world, from, name)) {
         (Kind::NewBlock, Kind::NewBlock) | (Kind::Clip, Kind::Clip) | (Kind::Carry, Kind::Carry) => false,
-        (Kind::Clip, Kind::Carry) => other(b),
+        (Kind::Clip, Kind::Carry) => other(last),
         // The own block of `name` is not read by a carry. While it is a right
         // copy, the clip to it gives the same stock.
         (Kind::Carry, Kind::Clip) => old_copy::is_old(world, Some(name)),
         _ => true,
     };
-    (own_stock_between || last_differs()).then_some(a + 1..=b)
+    (own_stock_between || last_differs()).then(|| full[1..].iter().filter_map(|n| names.iter().position(|m| m == n)).collect())
 }

@@ -127,6 +127,7 @@ pub mod pick;
 pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
+mod pole_swing;
 mod swing_pieces;
 pub mod posting;
 // #8467: the mesh-judged warnings of the carried clause, one scan with its refusals.

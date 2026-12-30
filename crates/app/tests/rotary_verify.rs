@@ -299,7 +299,10 @@ fn refuses_the_flip(kind: Kind, tag: &str) {
     let report = posting::verification_report(&world);
     assert!(!report.problems.is_empty(), "{tag}: the flip is judged");
     let flip = "tilted cut has no continuous A/B joint branch inside the rotary travel from A";
-    assert!(report.problems.iter().all(|p| p.contains(flip)), "{tag}: {:?}", report.problems);
+    // #9846: the part law says also what the tool meets on the way of the flip.
+    let on_its_way = "on a different way than the path states";
+    assert!(report.problems.iter().any(|p| p.contains(flip)), "{tag}: {:?}", report.problems);
+    assert!(report.problems.iter().all(|p| p.contains(flip) || p.contains(on_its_way)), "{tag}: {:?}", report.problems);
     blocks(&world, tag);
 }
 

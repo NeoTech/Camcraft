@@ -217,6 +217,7 @@ mod setup_row_names;
 mod page_layout_tool_library;
 // #3893: the tool editor in the tool library window.
 mod tool_library_editor;
+mod tool_row_feed;
 // #7697: the tool editor's Delete of a document tool, after a named confirm.
 mod tool_library_delete_tool;
 // #4334: the frame (header and footer) of the tool library window.
@@ -467,7 +468,7 @@ mod menu_set;
 mod menu_shots;
 // #5959: each kind of app bar menu row, and the title hover switch.
 mod menu_acts;
-mod menu_ways; // the bar without the five menus: each command keeps another way in
+mod card_drag; mod view_menu; mod menu_ways; // #9758: the drag of a card, the View menu in the bar; the bar without the five menus: each command keeps another way in
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
 mod app_bar_caption;

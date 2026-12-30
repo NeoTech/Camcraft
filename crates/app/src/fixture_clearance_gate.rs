@@ -49,6 +49,16 @@ pub(super) fn chain_not_checked(world: &World, e: &Entity, op: &Operation, path:
     }
 }
 
+/// Why the distances of a path are not the whole answer, or None: the machine
+/// makes a turn on a different way than the path states (#9846). The distances
+/// here are those of the stated way. A strike on it is still a strike, so this
+/// adds to them and does not replace them.
+pub(crate) fn own_way_not_checked(world: &World, op: &Operation, path: &ClPath, label: &str) -> Option<String> {
+    let m = crate::machine::of_setup(world, op.setup.as_deref()).1?;
+    crate::pole_swing::of(&m, path, crate::pole_swing::mounted(world, op.setup.as_deref()))?;
+    Some(format!("{label}: clearance on a turn that this machine makes on its own way is not computed (the post gate judges that way)"))
+}
+
 /// Run the non-mill workholding laws (`picked_tool_steel_hits` and
 /// `lathe_steel_hits`) on a single fixture box, matching `fixture_struck::op_hits`.
 pub(super) fn extra_fixture_hits(
@@ -171,6 +181,15 @@ pub(super) fn eval_path(
     let mut entries = Vec::with_capacity(fix.named_boxes.len());
     let mut op_incomplete: Option<String> = None;
     let mut op_collision = false;
+    // First, so that the row of the operation gives this reason.
+    if let Some(reason) = own_way_not_checked(world, ev.op, ev.path, ev.label) {
+        acc.not_checked.push(ClearanceNotChecked {
+            setup: fix.target.clone(),
+            op_key: Some(ev.key.to_owned()),
+            reason: reason.clone(),
+        });
+        op_incomplete.get_or_insert(reason);
+    }
 
     // #5773: when post smoothing is on, mirror `fixture_struck::op_hits` by
     // growing steel bands on meshed fixtures and growing boxes on unmeshed

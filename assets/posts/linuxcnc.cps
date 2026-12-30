@@ -934,7 +934,7 @@ function upright(p) {
   if (!has(p.A) && !has(p.B) && !has(p.C)) return true;
   if (!tiltRefused) {
     tiltRefused = true;
-    msg("tilted move" + inOp() + " - the LinuxCNC post is 3-axis and writes no rotary words");
+    msg(headTilt(p, "LinuxCNC", inOp()) || "tilted move" + inOp() + " - the LinuxCNC post is 3-axis and writes no rotary words");
   }
   return false;
 }
@@ -961,6 +961,8 @@ var aNext = null;
 function indexFor(p, what) {
   aNext = null;
   if (missingEntryA) return false;
+  var head = headTilt(p, "LinuxCNC", inOp());  // #9864: tip() turns the positions with the part
+  if (head) return aRefuse(head);
   var ax = aRotary();
   var tilted = has(p.A) || has(p.B) || has(p.C);
   if (ax.wrapped) {

@@ -83,6 +83,25 @@ fn the_head_leans_with_the_table_inside_a_move() {
     }
 }
 
+/// A 90 is one axis for each B. With the table at zero the head goes there with no B, whatever B the path
+/// says, and the laws read that B from the letters of the axis. The move stays one move.
+#[test]
+fn a_move_with_the_table_at_zero_has_the_axis_of_the_head() {
+    let at = [40.0, 0.0, 20.0];
+    let zero = |head| TablePose { table: 0.0, head };
+    for a in [90.0, -90.0] {
+        let path = Toolpath::new(vec![posed(at, at, [0.0; 3]), posed(at, at, [a, 70.0, 0.0])]);
+        let m = machine_path(&path, &[zero(0.0), zero(a)], HeadTilt::A, PIVOT).expect("read");
+        assert_eq!((m.source.as_slice(), m.pad), (&[0, 1][..], 0.0));
+        let letters = crate::cl::axis_to_angles(m.path.moves[1].axis.expect("posed"));
+        assert!((letters[0] - a).abs() < 1e-6 && letters[1].abs() < 1e-6, "A{a}: {letters:?}");
+    }
+    // A move that states no axis still states none.
+    let plain = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Some(100.0));
+    let m = machine_path(&Toolpath::new(vec![plain]), &[zero(0.0)], HeadTilt::A, PIVOT).expect("read");
+    assert_eq!(m.path.moves[0].axis, None);
+}
+
 #[test]
 fn what_cannot_be_read_is_refused_by_name() {
     let good = posed([0.0; 3], [1.0, 0.0, 0.0], [-60.0, 180.0, 0.0]);

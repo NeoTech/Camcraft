@@ -14,6 +14,7 @@
 use super::Machine;
 use crate::cl::{Move, MoveKind, Toolpath};
 
+use crate::cl::tilt_chain::{chain_axis, letters_axis};
 pub use crate::cl::tilt_chain::{CUT_TURN_MAX, Chain, Rotary, Step, TiltNest, tilt_nest};
 
 /// The tilt pair of `m`, read from the rotaries that a post script
@@ -62,6 +63,15 @@ impl JointTrack {
     #[must_use]
     pub fn has_pair(&self) -> bool {
         self.chain.has_pair()
+    }
+
+    /// The tool axis that the machine holds at the joints [A, B] (deg): by the
+    /// product of the chain where A is the outer rotary, by the pose letters on
+    /// each other nest. Between two solved poses the joints turn, so this gives
+    /// the axis on the way (#9846).
+    #[must_use]
+    pub fn axis_at(&self, joints: [f64; 2]) -> [f64; 3] {
+        if self.a_outer() { chain_axis(joints) } else { letters_axis(joints) }
     }
 
     /// The pair has A as its outer factor ([`Chain::a_outer`]): the post

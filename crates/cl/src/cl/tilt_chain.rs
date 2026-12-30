@@ -69,7 +69,7 @@ pub struct Rotary {
 /// Y. None when the machine does not state both.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Chain {
-    pair: Option<(Rotary, Rotary)>,
+    pub pair: Option<(Rotary, Rotary)>,
 }
 
 /// A finite number out of a JSON value, or nothing.
@@ -235,7 +235,7 @@ pub fn posts_a_turn_short(rotaries: &Value) -> bool {
 }
 
 /// The tool axis of the pose-law letters [A, B]: Ry(B)·Rx(A)·Z.
-fn letters_axis(j: [f64; 2]) -> [f64; 3] {
+pub fn letters_axis(j: [f64; 2]) -> [f64; 3] {
     let (sa, ca) = j[0].to_radians().sin_cos();
     let (sb, cb) = j[1].to_radians().sin_cos();
     [sb * ca, -sa, cb * ca]
@@ -290,6 +290,17 @@ impl Chain {
     #[must_use]
     pub fn has_pair(&self) -> bool {
         self.pair.is_some()
+    }
+
+    /// The tool axis that the joints [A, B] hold on this chain: the inverse of
+    /// [`Chain::solve`] (#9727). A machine without the pair, and a pair that
+    /// does not say which rotary carries the other, read the pose law.
+    #[must_use]
+    pub fn axis_of(&self, joints: [f64; 2]) -> [f64; 3] {
+        match &self.pair {
+            Some((a, b)) if tilt_nest(a, b) == TiltNest::AOuter => chain_axis(joints),
+            _ => letters_axis(joints),
+        }
     }
 
     /// A is the outer factor of the pair (#9876): its joints turn on [`chain_axis`].

@@ -9,6 +9,10 @@ use super::drill_prior::PriorCell;
 use super::material::FOOTPRINT_SAMPLES;
 use super::rapid_clip::ClippedBlocks;
 
+#[path = "rapid_stack_carried.rs"]
+mod carried;
+pub(super) use carried::Carried;
+
 /// The raw stock that [`judge`] reads, in the frame of the path.
 pub(super) struct RawStock<'a> {
     /// The solid of the raw stock (`stock_top_law::kerf_stock`). In a setup that
@@ -250,32 +254,6 @@ fn widest(cx: &VerifyContext) -> f64 {
     verify::wide_bands(cx.tool, cx.cutter, cx.model_excess).iter().map(|(_, r)| *r).fold(0.0, f64::max)
 }
 
-/// The solids that a carried stock is inside of, and the largest distance that
-/// a true stock stands past its mesh.
-pub(super) struct Carried {
-    pub(super) solids: Vec<Vec<Triangle>>,
-    pub(super) error: f64,
-}
-
-impl Carried {
-    /// For the setup of `op_name`; `None` when no stock is carried, or when the
-    /// shape or the mesh error of one of its stocks is not known. Then the box
-    /// round the stock stands.
-    pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>) -> Option<Self> {
-        let stocks = crate::rest::carried_solids(world, op_name, setup).ok().flatten()?;
-        let mut error = 0.0_f64;
-        for (setup, _) in &stocks {
-            error = error.max(super::contour_stock::allowance(world, setup.as_deref())?);
-        }
-        Some(Self { solids: stocks.into_iter().map(|(_, facets)| facets).collect(), error })
-    }
-
-    /// The same in the frame of a 3+2 plane.
-    pub(super) fn in_plane(&self, frame: &crate::cl::TiltedFrame) -> Self {
-        Self { solids: self.solids.iter().map(|s| frame.local_facets(s)).collect(), error: self.error }
-    }
-}
-
 /// Name each lateral rapid whose shank or holder meets standing stock, in
 /// the frame that `cx` was judged in. An unknown chord of the raw stock gives
 /// an outline, never a proof of air.
@@ -297,7 +275,11 @@ impl Carried {
 /// none, on the grid of this setup's own cuts over the stock that entered
 /// it uncut (#7236). With neither, and in a 3+2 plane's frame (`prior` is
 /// `None`), the raw stock stands, as for the cutter's own rapid law. The law
-/// of the leaning rapids then reads the upright operations ahead alone.
+/// of the leaning rapids then reads the upright operations ahead alone. For a
+/// carried stock it has no grid at all (#10002): the one true solid stands, or the
+/// box, also where an earlier setup cut it. And a raw stock of unknown chord
+/// stands whole. So that law can name a rapid in such air. The way round is a
+/// Retract over the stock, or the operation in the setup of that cut.
 ///
 /// `excess` is `material::judged_excess`, the number that `stamp_9001` reads:
 /// the mark of an unknown chord is not in it. As a number the mark would put
@@ -395,6 +377,31 @@ pub(super) fn judge(
     // #9395: a leaning operation ahead leaves no such grid. The upright ones
     // ahead still cut what they cut. Only the leaning law reads that.
     let upright = prior.and_then(PriorCell::upright_sure).map(Columns::of_grid);
+    // #10002: with no grid, the one true solid of a carried stock stands and not the box round it.
+    let own = carried.as_ref().filter(|_| upright.is_none() && places.is_empty() && !too_many).and_then(Carried::one_solid);
+    if let Some((s, outline, error)) = &own {
+        let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
+        let standing = StandingStock { solid: Some(s), outline: Some(outline), facets: Some(s), prior: None };
+        return verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
+    }
     let standing = StandingStock { solid, outline: outline.as_ref(), facets: stock, prior: upright.as_ref() };
     verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #9402: the longer shift decides by itself here. No law shows it today, for `rapid_copies` reads each copy after this one.
+    #[test]
+    fn two_blocks_at_a_rounded_pitch_share_no_point() {
+        let block = crate::geometry::cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 30.0)).facets.to_vec();
+        let share = |pitch: f64, stretch| share_a_point(&block, &block, [0.0, -pitch, 0.0], stretch);
+        let longer = |pitch: f64| 1.0 + 0.0128 / pitch;
+        let inches = 1.5748 * 25.4;
+        assert!(share(inches, 1.0), "as it is");
+        assert!(!share(inches, longer(inches)), "with the rounding of the pitch");
+        assert!(share(39.9, longer(39.9)), "one plate");
+        assert!(!share(40.0, 1.0), "two blocks that touch");
+    }
 }

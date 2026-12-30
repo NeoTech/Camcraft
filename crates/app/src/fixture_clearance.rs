@@ -44,6 +44,8 @@ pub use threshold::{
     FixtureClearanceThreshold, SetFixtureClearanceThreshold, DEFAULT_THRESHOLD_MM, MAX_THRESHOLD_MM,
 };
 pub use view::part_word;
+#[cfg(test)]
+pub(crate) use gate::own_way_not_checked;
 
 /// Overall verdict for a setup or program clearance report.
 /// `Pass` is returned ONLY when every operation and fixture was checked

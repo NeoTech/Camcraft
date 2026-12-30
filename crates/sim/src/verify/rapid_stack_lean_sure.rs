@@ -97,11 +97,19 @@ impl<'c, 'a> Upright<'c, 'a> {
         Self { path, poses, cx, bodies, bands, cell, rest: OnceCell::new(), less: OnceCell::new() }
     }
 
+    fn rest(&self) -> &Rest<'c, 'a> {
+        self.rest.get_or_init(|| Rest::new(self.path, self.cx, self.cx.gouge_tol, self.bodies))
+    }
+
+    /// The height that the discs before rapid `at` leave at `q`.
+    pub(super) fn leaves(&self, q: Point2, at: usize) -> f64 {
+        self.rest().surface_before(q, at)
+    }
+
     /// Whether the law names rapid `at` when each cut, a leaning one too, is an
     /// upright disc. The proof `ahead` holds round each line, not on it alone.
     pub(super) fn names(&self, (stock, ahead): (&StandingStock<'_>, Option<&CutAhead<'_>>), rapid: &Rapid<'_>, placed: &[Placed<'_>]) -> bool {
-        let rest = self.rest.get_or_init(|| Rest::new(self.path, self.cx, self.cx.gouge_tol, self.bodies));
-        meets(rest, &LeaningCuts::empty(), (stock, ahead), rapid, placed, false)
+        meets(self.rest(), &LeaningCuts::empty(), (stock, ahead), rapid, placed, false)
     }
 
     /// Whether rapid `at` is proved clear between the lines of the lattice too.

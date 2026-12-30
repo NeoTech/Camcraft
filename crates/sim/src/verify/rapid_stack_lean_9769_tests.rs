@@ -163,7 +163,7 @@ fn a_clear_rapid_reads_each_corner_of_its_lattice_one_time() {
     let tool = Tool::of(&cx).expect("a tool");
     let Reading::Low(placed) = read(&path.moves[3], poses[3], &tool, Part::Stack, &cx) else { panic!("the rapid is under the top") };
     READS.with(|r| r.set(0));
-    assert!(!meets(&rest, &cuts, (&stock, None), &Rapid { path: &path, poses: &poses, at: 3 }, &placed, false));
+    assert!(!meets(&rest, &cuts, (&stock, None), &Rapid { path: &path, poses: &poses, at: 3, discs: None }, &placed, false));
     let reads = READS.with(std::cell::Cell::get);
     assert!(reads > 0 && reads <= 20_000, "{reads} readings");
 }

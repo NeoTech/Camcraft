@@ -893,6 +893,7 @@ pub fn verification_report(world: &World) -> GateReport {
 pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> post::dialect::ScriptVoice) -> GateReport {
     use GateProblemKind as K;
     let mut gate = GateReport::default();
+    let joints = |declared: Option<&str>| voice(declared).joints; // #9846: whether that script writes the joints of the solver
 
     // The fidelity clause (#864), first: an operation judged against a
     // model imported too coarsely to verify is refused by name - the sim
@@ -978,7 +979,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // the post without staling a single stamp (the M2.3 machine-limits
     // precedent: what the room is made of is verified now, never baked
     // into a digest).
-    gate.add(K::Fixture, fixture_problems(world));
+    gate.add(K::Fixture, fixture_problems(world, &joints));
     let in_work = crate::fixture_in_work::judge(world); // #9034: steel drawn inside the part or the whole block
     gate.add(K::FixtureInWork, in_work.problems);
     // #321: a carried setup's fixtures against the body it is entered
@@ -993,10 +994,11 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // what came after it). The law and lines live in
     // `operation::probe_problems`.
     gate.add(K::Probe, crate::operation::probe_problems(world));
-    gate.add(K::DoNotTouch, crate::operation::avoid::live_avoid_problems(world));
+    gate.add(K::StockSim, crate::operation::part_pole_b::problems(world, &joints)); // #9846: a turn as the posting script writes it
+    gate.add(K::DoNotTouch, crate::operation::avoid::live_avoid_problems_by(world, &joints));
     // #3012: each shifted copy of a pattern folder, against the machine
     // travel and the fixtures - the copy-1 clauses above do not see it.
-    gate.add(K::PatternCopy, pattern::pattern_problems(world));
+    gate.add(K::PatternCopy, pattern::pattern_problems(world, &joints));
     let plasma_line = match (plasma.line, wire.line) {
         (Some(p), Some(w)) => Some(format!("{p}; {w}")),
         (p, w) => p.or(w),
@@ -1037,10 +1039,11 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
 /// Ops that lost their tool or path mid-session are skipped here -
 /// `stream_records` refuses those by name before this ever releases
 /// metal; the gate's job is the steel, not the bookkeeping.
-fn fixture_problems(world: &World) -> Vec<String> {
+fn fixture_problems(world: &World, joints: &crate::pole_swing::JointsOf<'_>) -> Vec<String> {
     let mut collisions = Vec::new();
-    let Ok(mut problems) = walk_fixtures(world, |name, e, op, path, boxes, meshes, hits| {
-        let messages = crate::fixture_struck::live_messages(world, (Some(e), op), path, op.setup.as_deref(), boxes, meshes, &hits);
+    let Ok(mut problems) = walk_fixtures(world, joints, |name, e, op, path, boxes, meshes, hits| {
+        let setup = op.setup.as_deref();
+        let messages = crate::fixture_struck::live_messages(world, (Some(e), op), path, (setup, joints(setup)), boxes, meshes, &hits);
         collisions.extend(messages.into_iter().map(|message| format!("{name}: {message}")));
     }) else {
         return Vec::new();
@@ -1065,7 +1068,7 @@ pub struct FixtureFindings {
 /// op): no verdict, never "clear".
 pub fn fixture_findings(world: &World) -> Result<FixtureFindings, String> {
     let mut hits = Vec::new();
-    let unjudged = walk_fixtures(world, |name, _, _, _, _, _, warnings| {
+    let unjudged = walk_fixtures(world, &|declared| crate::pole_swing::mounted(world, declared), |name, _, _, _, _, _, warnings| {
         hits.extend(warnings.into_iter().map(|hit| (name.to_owned(), hit)));
     })?;
     Ok(FixtureFindings { hits, unjudged })
@@ -1073,6 +1076,7 @@ pub fn fixture_findings(world: &World) -> Result<FixtureFindings, String> {
 
 fn walk_fixtures(
     world: &World,
+    joints: &crate::pole_swing::JointsOf<'_>,
     mut record_hits: impl FnMut(&str, &Entity, &Operation, &ClPath, (&[FixtureBox], &[FixtureBox]), &[MeshedFixture], Vec<Warning>),
 ) -> Result<Vec<String>, String> {
     let mut unjudged = Vec::new();
@@ -1098,7 +1102,7 @@ fn walk_fixtures(
         // view (#339 slice 4) so the two can never disagree. Its `Err`
         // is #368's tool body that no longer fits its tool: unjudged,
         // by name, never read as clear.
-        match crate::fixture_struck::op_hits_at(world, Some(&e), &op, &cache.path, &turning, &fixed, meshes) {
+        match crate::fixture_struck::op_hits_by(world, Some(&e), &op, &cache.path, (&turning, &fixed), meshes, joints(op.setup.as_deref())) {
             Ok(hits) if !hits.is_empty() => record_hits(&name, &e, &op, &cache.path, (&turning, &fixed), meshes, hits),
             Ok(_) => {}
             Err(why) => unjudged.push(format!("{name}: {why}")),

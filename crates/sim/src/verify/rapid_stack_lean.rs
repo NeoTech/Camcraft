@@ -39,6 +39,10 @@
 //! standing, and a lift up Z goes through it. Stock that this cut did not come
 //! so near to is read in full ([`meets`]).
 //!
+//! An upright rapid after a leaning cut (#10002): laws (d) and (d6) read that cut as an
+//! upright disc, so the metal over its tip is gone for them, and a leaning tool left some
+//! of it. This law reads the whole upright tool for that metal alone ([`Rapid::discs`]).
+//!
 //! Limits. A sliver of stock that is thinner than half a cell can pass between
 //! the points of the lattice. An upright cut of this path is a vertical disc of
 //! the cutter's radius about its tip, as law (c) reads it. A cut that leaned
@@ -53,8 +57,7 @@
 
 use super::midpose::{self, Pose};
 use super::probe::Cutter;
-use super::rapid_stack_lean_cuts::{upright_only_path, LeaningCuts};
-use super::rapid_stack_lean_turn::{half_turn_about_x, half_turn_in_b, unit};
+use super::rapid_stack_lean_cuts::{first_leaning_cut, upright_only_path, LeaningCuts};
 use super::dive_proof::CutAhead;
 use super::rapid_stack::StandingStock;
 use super::rest::Rest;
@@ -76,6 +79,9 @@ use flutes::Flutes;
 #[path = "rapid_stack_meets.rs"]
 mod meets;
 use meets::{meets, Rapid};
+#[path = "rapid_stack_places.rs"]
+mod places;
+use places::places;
 #[path = "rapid_stack_lean_sure.rs"]
 mod sure;
 
@@ -88,6 +94,8 @@ const PLANE: f64 = 0.5;
 /// How far the flutes may scrape the wall of the cut that a straight rapid comes
 /// out of, mm: the finest cell of the lattice, which is what this law resolves.
 const SCRAPE: f64 = 0.2;
+/// How many bands of an upright rapid are read on one lattice.
+const PART: usize = 128;
 /// Off-axis travel that a withdrawal along the axis may carry, mm: rounding.
 const LIFT_TOL: f64 = 1e-6;
 /// A band `(bottom over the tip, radius, length)`.
@@ -182,49 +190,6 @@ fn far_ends(bands: &[Band], run: f64) -> Vec<Band> {
     bands.iter().filter_map(far).collect()
 }
 
-/// The tip and the axis along `m`, both ends included, and the most travel of
-/// the stack's far end between two of them. `None` where a place or a pose is
-/// no number.
-fn places(m: &Move, pose: (Pose, Pose), reach: f64, chord_tol: f64) -> Option<(Vec<At>, f64)> {
-    let (a, b) = (unit(pose.0)?, unit(pose.1)?);
-    if !reach.is_finite() {
-        return None;
-    }
-    // From a half turn in B on, the letters do not say which way round the machine
-    // goes (#8085, #9729): read the canonical way and the other way.
-    let two_ways = half_turn_in_b(a, b);
-    let mut out = Vec::new();
-    let mut widest = 0.0f64;
-    let mut push_walk = |ivs: Vec<midpose::Interval>| -> Option<()> {
-        let last = *ivs.last()?;
-        out.reserve(ivs.len() + 1);
-        for iv in ivs {
-            let run = (iv.p1.x - iv.p0.x).hypot(iv.p1.y - iv.p0.y).hypot(iv.p1.z - iv.p0.z);
-            let turn = (iv.a1[0] - iv.a0[0]).hypot(iv.a1[1] - iv.a0[1]).hypot(iv.a1[2] - iv.a0[2]);
-            let step = run + reach * turn;
-            if !step.is_finite() {
-                return None;
-            }
-            widest = widest.max(step);
-            out.push((iv.p0, iv.a0));
-        }
-        out.push((last.p1, last.a1));
-        Some(())
-    };
-    push_walk(midpose::even_intervals(m, a, b, reach, chord_tol))?;
-    if two_ways {
-        push_walk(midpose::even_intervals_other_way(m, a, b, reach, chord_tol))?;
-    }
-    // The same turn between two Y walls is about X, and B does not show it.
-    if let Some((from, to)) = half_turn_about_x(a, b) {
-        let round = if to >= from { to - 360.0 } else { to + 360.0 };
-        for end in [to, round] {
-            push_walk(midpose::even_intervals_about_x(m, (from, end), reach, chord_tol))?;
-        }
-    }
-    Some((out, widest))
-}
-
 /// The plan boxes and the bottoms of the bands along `at`, those alone that
 /// come under `top`. `flutes` are the shape inside the one band that is their
 /// cylinder. `None` when one of them is no number.
@@ -297,14 +262,16 @@ fn read<'f>(m: &Move, pose: (Pose, Pose), tool: &'f Tool, part: Part, cx: &Verif
     }
 }
 
-/// The leaning rapids of `path` with flutes, or a shank or holder band, under
-/// the stock top. Cheap: it reads no grid and no cut, so the caller cuts the program
+/// The leaning rapids of `path`, and each rapid after a leaning cut, with flutes, or a
+/// shank or holder band, under the stock top. Cheap: it reads no grid and no cut, so the caller cuts the program
 /// ahead only when a rapid is left.
 #[must_use]
 pub fn leaning_stack_suspects(path: &Toolpath, cx: &VerifyContext) -> Vec<usize> {
     let Some(tool) = Tool::of(cx) else { return Vec::new() };
     let poses = midpose::poses(path);
-    let rapids = path.moves.iter().zip(poses).enumerate().filter(|(_, (m, pose))| reads(m, *pose));
+    let first = first_leaning_cut(path, &poses);
+    let after = |i: usize, m: &Move| m.kind == MoveKind::Rapid && first.is_some_and(|k| k < i);
+    let rapids = path.moves.iter().zip(poses).enumerate().filter(|(i, (m, pose))| reads(m, *pose) || after(*i, m));
     let low = |m: &Move, pose, part| !matches!(read(m, pose, &tool, part, cx), Reading::Clear);
     rapids.filter(|&(_, (m, ref pose))| low(m, *pose, Part::Flutes) || low(m, *pose, Part::Stack)).map(|(i, _)| i).collect()
 }
@@ -360,18 +327,21 @@ pub fn leaning_stack_hits_under(
     let cut_by = |i: usize| lean_cuts.first().is_some_and(|k| k < i);
     for i in open {
         let (Some(m), Some(&pose)) = (path.moves.get(i), poses.get(i)) else { continue };
-        let rapid = Rapid { path, poses: &poses, at: i };
+        let (leans, discs) = (reads(m, pose), |q| before.leaves(q, i));
+        let rapid = Rapid { path, poses: &poses, at: i, discs: if leans { None } else { Some(&discs) } };
         let hit = |part: Part, scrape: bool| match read(m, pose, &tool, part, cx) {
             Reading::Clear => false,
             Reading::Unread => true,
-            Reading::Low(placed) => meets(&rest, &lean_cuts, (stock, ahead), &rapid, &placed, scrape),
+            // An upright rapid is read in parts: its length alone is no reason to name it.
+            Reading::Low(placed) => placed.chunks(if leans { placed.len() } else { PART }.max(1)).any(|p| meets(&rest, &lean_cuts, (stock, ahead), &rapid, p, scrape)),
         };
         let doubt = || match read(m, pose, &stack, Part::Stack, cx) {
             Reading::Low(placed) => before.names((stock, ahead), &rapid, &placed) && !before.sure(&rest, stock, i),
             _ => false,
         };
         let out = leaves_cut(path, i, pose);
-        if hit(Part::Stack, false) || cut_by(i) && doubt() {
+        // Law (d6) reads an upright rapid with each cut as an upright disc.
+        if hit(Part::Stack, false) || leans && cut_by(i) && doubt() {
             warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
         } else if (out && hit(Part::Scraped, false)) || hit(Part::Flutes, out) {
             warns.push(Warning::RapidInStock { at: i });
@@ -386,3 +356,7 @@ mod tests;
 #[cfg(test)]
 #[path = "rapid_stack_lean_9769_tests.rs"]
 mod tests_9769;
+
+#[cfg(test)]
+#[path = "rapid_stack_lean_10002_tests.rs"]
+mod tests_10002;

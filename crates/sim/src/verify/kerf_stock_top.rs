@@ -118,7 +118,8 @@ pub fn acquit_kerf_by_stock_top(
         !stands_down(cx)
             && m.rotary.is_none()
             && turning.get(at).is_some_and(|&t| !t)
-            && !path.cycles.iter().any(|c| c.first_move == at)
+            // #9651: the exemption names the cycle's cut, past an opening rapid of no length.
+            && !path.cycles.iter().any(|c| c.cut(&path.moves).is_some_and(|cut| cut == at))
     };
     warns.retain(|w| {
         let Warning::ShankHit { at, part: false, .. } = *w else { return true };

@@ -2400,6 +2400,7 @@
 "fixture library version {v} is not supported (this build reads {VERSION})" = "不支持夹具库版本{v}（此版本读取{VERSION}）"
 "fixture: the link from ({:.3}, {:.3}, {:.3}) strikes steel standing over its own end - no height clears it, so it was left as laid and its fixture hit stands" = "夹具：从 ({:.3}, {:.3}, {:.3}) 出发的连线撞到了其末端上方的钢材 —— 没有高度能避开，因此保持原样，其与夹具的碰撞仍然存在"
 "fixture: {raised} link(s) raised over the workholding instead of striking it (first: from ({:.3}, {:.3}) over '{name}' at Z {h:.3})" = "夹具：{raised}条连线已抬高以避开工件夹持装置，而非撞上它（第一条：从 ({:.3}, {:.3}) 越过'{name}'，位于 Z {h:.3}）"
+"Links: one or more rapids between two cuts go over the clearance plane, because stock stands in their way; the cuts are not changed" = "连线：两次切削之间的一条或多条快速移动改为从安全平面上方越过，因为途中有毛坯；切削走刀不变"
 "from setup '{from}' into setup '{to}': up to {side:.2} mm beside it, {above:.2} mm above its top" = "从装夹'{from}'进入装夹'{to}'：其侧面最多{side:.2} mm，顶部上方{above:.2} mm"
 "get_operation_do_not_touch: unknown field '{k}'" = "get_operation_do_not_touch：未知字段'{k}'"
 "give exactly one of \"library\", \"points\" or \"clear\": true (got {given})" = "请仅指定\"library\"、\"points\"或\"clear\": true 中的一项（得到{given}）"

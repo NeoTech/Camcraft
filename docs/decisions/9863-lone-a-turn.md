@@ -64,8 +64,8 @@ does not take these holds away.
 
 **Limits that stay.**
 
-- The warnings at generation, the link planner and the laws of the part
-  (gouge, contact) still sweep the letters (#9846).
+- The warnings at generation and the link planner still sweep the letters. The
+  post gate reads the part on the way of the table too (#9846).
 - A lone A that turns the tool (a head) is read by the letters only.
 - `judged` reads the letters. Where they leave the plane of the table on the
   way (A 90 with a stated B of 90), a 3+2 job with steel that stands still is
