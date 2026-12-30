@@ -31,7 +31,7 @@ use super::stock_state::load_moves;
 use super::across::{Chain, Segment, carried_block, chain_of};
 use super::one_part::{OnePart, write_step};
 use super::{BehindClip, others::{cut_ahead, shown_outside, shows}};
-use super::plate::{Plate, in_one_block, stretch_of};
+use super::plate::{Plate, Rounding, in_one_block};
 use crate::cl::{Toolpath, transform::translate};
 use crate::geometry::Point3;
 use crate::pattern_folder::{enabled_offsets, folders, offsets};
@@ -67,8 +67,8 @@ pub(super) struct Placing {
     same: HashSet<String>,
     /// The members of the other folders with the shifts of their copies.
     others: HashMap<String, Vec<V>>,
-    /// [`stretch_of`] all the folders.
-    pub(super) stretch: f64,
+    /// What the pitches of all the folders can lose.
+    pub(super) rounding: Rounding,
 }
 
 impl Placing {
@@ -81,7 +81,7 @@ impl Placing {
     pub(super) fn of_each(world: &World, name: &str) -> Self {
         let mut active = if super::alone::closed() { Vec::new() } else { folders(world) };
         active.retain(|(_, def)| !def.suppressed);
-        let stretch = stretch_of(active.iter().filter(|(_, def)| !def.members.is_empty()).map(|(_, def)| &def.kind));
+        let rounding = Rounding::of(active.iter().filter(|(_, def)| !def.members.is_empty()).map(|(_, def)| &def.kind));
         let at = active.iter().position(|(_, def)| def.members.iter().any(|m| m == name));
         let (folder, mut own, same) = at.map(|at| active.swap_remove(at)).map_or_else(
             || (String::new(), vec![(1, [0.0; 3])], Vec::new()),
@@ -91,7 +91,7 @@ impl Placing {
         if first_off { own.insert(0, (1, [0.0; 3])) }
         let shifts = |def| enabled_offsets(def).into_iter().map(|(_, o)| o).collect::<Vec<_>>();
         let others = active.iter().flat_map(|(_, def)| def.members.iter().map(|m| (m.clone(), shifts(def)))).collect();
-        Self { folder, own, first_off, same: same.into_iter().collect(), others, stretch }
+        Self { folder, own, first_off, same: same.into_iter().collect(), others, rounding }
     }
 
     /// No other folder has a member.
@@ -298,7 +298,7 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain, (outside, behind): (&
     }
     let part = OnePart::of_chain(world, chain);
     // The own block can be larger than the one that stands (#9445).
-    let one_block = |v: V| in_one_block(v, block, p.stretch) && behind.one_block(v);
+    let one_block = |v: V| p.rounding.in_one_block(v, block) && behind.one_block(v);
     let others = blocks_of_others(world, p, (chain, outside), &turns, one_block, &part);
     // One of them can stand where an earlier setup cut the first part. So no copy surely has that cut from the first part only.
     // It can be so where the shift is taken as it is (#9402), for each of the blocks.
@@ -308,7 +308,7 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain, (outside, behind): (&
     for (_, c) in &p.own {
         let first = near(*c, [0.0; 3]);
         let one = first || !in_the_first && behind.one_block(*c) && part.holds(*c, || true);
-        let plate = (square && one).then(|| Plate::of(*c, &others, (block, p.stretch), lo.z)).flatten();
+        let plate = (square && one).then(|| Plate::of(*c, &others, (block, &p.rounding), lo.z)).flatten();
         // In an earlier setup two uncut blocks could not stand as near as this: what it cut beside this copy was the first part (#9319).
         let first_part_only = !one && in_one_block(*c, block, 1.0);
         if first {

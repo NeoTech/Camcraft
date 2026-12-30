@@ -280,6 +280,25 @@ when the stock is upright.
 **Fix.** Raise the clearance height on the operation's Heights tab by at
 least `<d>` mm, and regenerate.
 
+### `the first rapid (move <n>) goes from the upright tool at Z<h> to the tilted start and turns the head on the way, and the tool or its holder can go through the <stock|fixture> - raise the clearance height to <c> mm, at which this turn is clear`
+
+**Means.** The machine tilts its head, and the operation is on a tilted (3+2)
+plane. The program first brings the upright tool over the start at `Z<h>`. Then
+one rapid goes to the start and turns the head at the same time. On that way, the
+tool or its holder can go through the stock or a fixture. The check reads two
+ways that a control can go: all axes in proportion, and each axis at its own
+rapid rate. It is careful: a turn that has only a little air can be held too.
+
+If the start is at or over the clearance height, the same rapid also moves in X
+and Y, from a position that the program does not know. The low side of the leaning
+tool must then stay over all of the stock and the fixtures.
+
+**Fix.** Raise the clearance height on the operation's Heights tab to `<c>` mm, and
+regenerate. The check read this turn again at that height, and it is clear. A
+different check can still ask for a higher one. If the message says that `no higher
+clearance that the machine can reach is clear`, use a different setup or a
+different tool.
+
 ### `<shank|holder|spindle housing|rapid|flute> at move <n> strikes a fixture`
 
 **Means.** The tool, holder or a rapid hits a vise, clamp or other fixture
@@ -369,12 +388,12 @@ machine file's number is wrong.
 
 ## Stock, setups and fixtures
 
-### `(unresolved: no stock yet - set it up in Setup > Stock)`
+### `(unresolved: no stock yet - set it up in the Stock row of the setup (Browser))`
 
 **Means.** The operation needs stock to compute against and the setup has
 none.
 
-**Fix.** Go to Setup > Stock and define the stock (see
+**Fix.** Open the **Stock** row of the setup in the Browser and define the stock (see
 [Setups](@/guide/set-up/setups.md)), then generate again. The vise dialog says
 the same in other words: a vise grips the stock, not the imported model.
 
@@ -393,7 +412,7 @@ controls and stock to leave. On a rectangular stock-and-part band, the
 message includes `(minimum side width <w>)`; curved, concave or multi-island
 bands omit that width. All lengths are in document units.
 
-**Fix.** Use a smaller tool, increase the stock margin on Setup > Stock,
+**Fix.** Use a smaller tool, increase the stock margin in the Stock row of the setup (Browser),
 reduce stock to leave, or cut the outside of the part with a **2D Contour**
 instead.
 
@@ -705,7 +724,7 @@ and does not stay at copying. The complete text report is kept.
 
 ## AI Chat connection settings
 
-Open **AI Chat** from **View > Panels**. Choose a **Provider** and a
+Open **AI Chat** from **View**. Choose a **Provider** and a
 **Model**. Desktop builds support Anthropic, OpenAI (ChatGPT models),
 Gemini, and Ollama. All local panel presets use Ollama. The panel has
 no endpoint field. For other runtimes and external agents, see the

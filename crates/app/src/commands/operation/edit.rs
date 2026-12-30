@@ -323,7 +323,7 @@ pub struct ChangeOperationKind {
     name: String,
     prev: Operation,
     next: Operation,
-    open: open_feeds::OpenFeeds, // of the old kind (#9636); the new one has none
+    open: open_feeds::OpenFeeds, // they go along where the new kind can have them (#9884)
 }
 
 impl ChangeOperationKind {
@@ -401,7 +401,7 @@ impl Command for ChangeOperationKind {
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
-            open_feeds::set(world, &entity, open_feeds::OpenFeeds::default());
+            open_feeds::set(world, &entity, self.open);
         }
     }
 

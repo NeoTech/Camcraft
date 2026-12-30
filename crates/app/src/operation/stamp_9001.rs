@@ -141,6 +141,9 @@ pub(in crate::operation) fn write(
 ) {
     let places = crate::rest::places(world, op_name);
     let copies = write_copies(world, op_name, setup, &places, h);
+    if copies {
+        super::stamp_9871::write(world, op_name, setup, src, h); // #9871: a rounded pitch between two finished parts
+    }
     let others = shown(world, op_name, setup);
     write_shown(world, op_name, setup, (params, &others), copies, h);
     // #9347: a feed straight down of a tool that does not cut at its centre. It is read at each copy, and beside a block of another folder.
@@ -149,6 +152,7 @@ pub(in crate::operation) fn write(
     let round = super::round_cover::of(world, setup, src);
     let judged = applies(world, tool_name, setup, src, params, round.as_deref());
     super::stamp_9059::write(world, tool_name, params, judged || beside, h); // #9059: the first reading of a boring bar with a nose radius
+    super::stamp_9814::write(world, tool_name, setup, src, params, beside, h); // #9814, #9822: the neck, the shank and the holder in stock on a Trace or an Engrave
     if !skip_salt() && judged {
         // #9049 changed the text: a verdict of the law before it can miss a
         // contact at the corner of a cell.

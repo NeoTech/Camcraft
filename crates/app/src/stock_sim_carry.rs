@@ -158,7 +158,7 @@ pub(crate) fn carry_turn(world: &flecs_ecs::prelude::World, from: &str, to: &str
 }
 
 /// Decide how the program enters setup `to` from setup `from`, by the
-/// setup's stock source (#320; `setup_stock::between` - unpicked, the
+/// setup's stock source (#320; `setup_stock::entering` - unpicked, the
 /// #317 rule).
 ///
 /// # Errors
@@ -166,7 +166,7 @@ pub(crate) fn carry_turn(world: &flecs_ecs::prelude::World, from: &str, to: &str
 pub(crate) fn entry(world: &flecs_ecs::prelude::World, from: Option<&str>, to: Option<&str>) -> Result<Entry, String> {
     use crate::setup_stock::{self, StockSource};
     let (Some(from), Some(to)) = (from, to) else { return Ok(Entry::Clip) };
-    match setup_stock::between(world, from, to) {
+    match setup_stock::entering(world, from, to) {
         StockSource::FromPrevious => carry_turn(world, from, to).map(Entry::Carry),
         StockSource::Own if setup_stock::same_hold(world, from, to) => Ok(Entry::Clip),
         StockSource::Own => Ok(Entry::NewBlock),
@@ -295,16 +295,16 @@ pub(crate) fn walk(
                     // or tilted) can hide a gouge cut so far.
                     if turn.re_read() {
                         let verdict = judge(world, &held, &frame, cut, &mut bore_credits, measure)?;
-                        super::gouge_cell::keep(&mut left, verdict, &frame, block_start..planned.len());
+                        // #6545: the cell keeps the judged range only - a
+                        // wider one names an op that cut after the turn.
+                        super::gouge_cell::keep(&mut left, verdict, &frame, block_start..end);
                     }
                     held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_read(&turn, read)?);
                 }
                 Entry::NewBlock => {
                     let verdict = judge(world, &held, &frame, cut, &mut bore_credits, measure)?;
+                    // #6545: keep stamps the judged range only; a guard once widened a left-behind cell.
                     super::gouge_cell::keep(&mut left, verdict, &frame, block_start..end);
-                    if let Some(left) = &mut left && left.cell.ops.start == block_start {
-                        left.cell.ops.end = end;
-                    }
                     held = first_held_for_carry(world, eff.as_deref(), min_r)?;
                     origin = eff.clone();
                     block_start = end;

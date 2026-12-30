@@ -104,7 +104,17 @@ fn own_box(world: &World, own: Option<&str>, chain: &Chain) -> Option<(Rect, Rec
 pub(super) fn a_step_under_the_width(world: &World, p: &Placing, name: &str, setup: Option<&str>, chain: &Chain) -> bool {
     let Some((block, _)) = own_box(world, crate::setup::effective(world, setup).as_deref(), chain) else { return true };
     let behind = super::BehindClip::of(world, name, setup);
-    let short = |v: V| a_step_short(v, block, p.stretch) || behind.a_step_short(v);
+    a_shift_is(world, p, name, chain, |v| a_step_short(v, block, p.rounding.stretch) || behind.a_step_short(v))
+}
+
+/// The same for the steps of a grid with two directions along one axis, where the factor of #9402 can be too short (#9871).
+pub(super) fn a_grid_step_under_the_width(world: &World, p: &Placing, name: &str, setup: Option<&str>, chain: &Chain) -> bool {
+    p.rounding.has_grids()
+        && own_box(world, crate::setup::effective(world, setup).as_deref(), chain).is_none_or(|(block, _)| a_shift_is(world, p, name, chain, |v| p.rounding.a_grid_decides(v, block)))
+}
+
+/// Is one of the shifts `short` that the readers of `name` ask for: between two of its copies, or to a block of another folder?
+fn a_shift_is(world: &World, p: &Placing, name: &str, chain: &Chain, short: impl Fn(V) -> bool) -> bool {
     let own: Vec<V> = std::iter::once([0.0; 3]).chain(p.own.iter().map(|(_, c)| *c)).collect();
     // More copies than that are not read one by one, and what is not read is held. Copy 1 does not count when it is off.
     let read = if p.own.len() - usize::from(p.first_off) > MOST_COPIES { &[] } else { own.as_slice() };
@@ -168,7 +178,7 @@ fn outside(world: &World, p: &Placing, name: &str, chain: &Chain, with_own: bool
     // Two boxes that are not one stand at least one box apart along an axis. A turned setup can have its copies along Z of this one, and a
     // pitch can be the height of the block, rounded (#9402).
     let behind = super::BehindClip::of(world, name, own.as_deref());
-    let on_the_first = |v: &V| behind.one_block(*v) && plate.is_some_and(|(xy, z)| in_one_block(*v, xy, p.stretch) && in_one_block([v[2], 0.0, 0.0], z, p.stretch));
+    let on_the_first = |v: &V| behind.one_block(*v) && plate.is_some_and(|(xy, z)| p.rounding.in_one_block(*v, xy) && in_one_block([v[2], 0.0, 0.0], z, p.rounding.stretch));
     let (on_own_box, places) = places.into_iter().partition(on_the_first);
     (places, on_own_box)
 }

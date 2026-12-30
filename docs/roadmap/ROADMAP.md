@@ -6,23 +6,23 @@ Each cut has a label, such as `v0.35.0`, on its issues and pull requests, and th
 
 | Cut | Status | Entries | What it brings |
 |---|---|---|---|
-| [Cut 0.35.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.35.0) | active | 280 | The open P1 and P2 defects, the pull requests that are already written, the P3 defects of wrong paths and missed checks, and 2D Contour complete on Pathplanner V2. |
-| [Cut 0.36.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.36.0) | next | 188 | Pathplanner V2 for all 2D operations (2D Pocket, 2D Adaptive, 2D Offset and the other kinds), the P2 and P3 defects that are left, and safe G-code for the common controls. The defects of the old path planner are one group: what V2 replaces can be closed. |
-| [Cut 0.37.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.37.0) | later | 182 | Simulation and verify, import, setup and workspace, 3D quality, one command path for the app (Session API), and Pathplanner V2 for drilling, probing and sheet profiles. |
-| [Cut 0.38.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.38.0) | later | 170 | Pathplanner V2 for turning, 3D Finish, EDM and multi-axis, then turning and mill-turn, sheet cutting and nesting, multi-axis, MCP, build and process. |
+| [Cut 0.35.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.35.0) | active | 356 | The open P1 and P2 defects, the pull requests that are already written, the P3 defects of wrong paths and missed checks, and 2D Contour complete on Pathplanner V2. |
+| [Cut 0.36.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.36.0) | next | 219 | Pathplanner V2 for all 2D operations (2D Pocket, 2D Adaptive, 2D Offset and the other kinds), the P2 and P3 defects that are left, and safe G-code for the common controls. The defects of the old path planner are one group: what V2 replaces can be closed. |
+| [Cut 0.37.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.37.0) | later | 214 | Simulation and verify, import, setup and workspace, 3D quality, one command path for the app (Session API), and Pathplanner V2 for drilling, probing and sheet profiles. |
+| [Cut 0.38.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.38.0) | later | 203 | Pathplanner V2 for turning, 3D Finish, EDM and multi-axis, then turning and mill-turn, sheet cutting and nesting, multi-axis, MCP, build and process. |
 
 ## Cut 0.35.0
 
 Safety first, then the work that is already written, so that the number of open pull requests goes down.
 
-- Train 35-01 (safety): P1: unsafe or wrong output [simulation, other, turning, 2D] (17)
-- Train 35-02 (safety): P1: unsafe or wrong output [simulation, 2D, G-code] (21)
-- Train 35-03 (safety): P1: unsafe or wrong output [simulation, 2D, G-code, multi-axis, other] (18)
-- Train 35-04 (safety): P1: unsafe or wrong output [simulation, G-code, 3D, 2D, other, multi-axis] (15)
-- Train 35-05 (safety): P1: unsafe or wrong output [2D, other, simulation] (9)
-- Train 35-06 (safety): P2: main broken, or a regression with no workaround [simulation, G-code, multi-axis, 2D, other] (10)
+- Train 35-01 (safety): P1: unsafe or wrong output [simulation, other, turning, 2D, G-code, MCP] (33)
+- Train 35-02 (safety): P1: unsafe or wrong output [simulation, 2D, G-code] (28)
+- Train 35-03 (safety): P1: unsafe or wrong output [simulation, 2D, G-code, multi-axis] (24)
+- Train 35-04 (safety): P1: unsafe or wrong output [simulation, G-code, 3D, 2D, other, multi-axis] (22)
+- Train 35-05 (safety): P1: unsafe or wrong output [2D, other, simulation, multi-axis] (17)
+- Train 35-06 (safety): P2: main broken, or a regression with no workaround [simulation, G-code, multi-axis, 2D, MCP, app] (24)
 - Train 35-07 (safety): P2: main broken, or a regression with no workaround [2D, simulation] (4)
-- Train 35-08: P2: main broken, or a regression with no workaround [build] (3)
+- Train 35-08: P2: main broken, or a regression with no workaround [build, app, other] (8)
 - Train 35-09 (safety): Open pull requests [simulation] (8)
 - Train 35-10 (safety): Open pull requests [simulation, G-code, multi-axis] (8)
 - Train 35-11 (safety): Open pull requests [multi-axis, 3D, G-code] (8)
@@ -33,20 +33,22 @@ Safety first, then the work that is already written, so that the number of open 
 - Train 35-16: The next UI pages, in this order: setup, vise, speeds and feeds, card groups [app] (7)
 - Train 35-17: Open pull requests [app, MCP, build] (13)
 - Train 35-18: Open pull requests [other, app] (11)
-- Train 35-19: Open pull requests [other] (10)
+- Train 35-19: Open pull requests [other] (9)
 - Train 35-20 (safety): Bugs without a pull request: wrong path, missed check, stale result [simulation] (8)
 - Train 35-21 (safety): Bugs without a pull request: wrong path, missed check, stale result [simulation, G-code] (7)
 - Train 35-22 (safety): Bugs without a pull request: wrong path, missed check, stale result [2D] (8)
 - Train 35-23 (safety): Bugs without a pull request: wrong path, missed check, stale result [2D] (4)
-- Train 35-24 (safety): Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [simulation] (7)
+- Train 35-24 (safety): Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [simulation] (8)
 - Train 35-25 (safety): Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [G-code, multi-axis, 3D, 2D] (7)
 - Train 35-26 (safety): Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [2D] (3)
 - Train 35-27: Bugs without a pull request: a correct job is refused, does not end, or cannot be set up [app, MCP] (7)
 - Train 35-28 (safety): V2 path planner: complete 2D Contour [2D] (4)
-- Train 35-29 (safety): Added after the plan [simulation, other] (13)
-- Train 35-30: Added after the plan [other, simulation] (12)
-- Train 35-31 (safety): Added after the plan [G-code] (6)
-- Train 35-32: Added after the plan [other] (1)
+- Train 35-29 (safety): Added after the plan [simulation, other] (11)
+- Train 35-30: Added after the plan [other, simulation, app] (12)
+- Train 35-31 (safety): Added after the plan [G-code, simulation, build, 2D, app, other] (8)
+- Train 35-32: Added after the plan [other] (3)
+- Train 35-33 (safety): Added after the plan [G-code] (8)
+- Train 35-34 (safety): Added after the plan [multi-axis] (3)
 
 ## Cut 0.36.0
 
@@ -78,7 +80,10 @@ The 2D operations are the most used ones, and V2 (#4023) blocks the 3D, turning 
 - Train 36-24 (safety): Old path planner: drop what V2 replaces [2D] (2)
 - Train 36-26: More of the UI of #8719, one by one in this order [app] (9)
 - Train 36-27 (safety): Added after the plan [simulation] (12)
-- Train 36-28 (safety): Added after the plan [simulation] (1)
+- Train 36-28 (safety): Added after the plan [simulation, G-code, 2D, app, MCP, build] (9)
+- Train 36-29 (safety): Added after the plan [simulation] (8)
+- Train 36-30 (safety): Added after the plan [G-code, multi-axis, 2D] (7)
+- Train 36-31: Added after the plan [other] (8)
 
 ## Cut 0.37.0
 
@@ -109,9 +114,11 @@ With correct 2D paths and safe G-code, a user must next be able to trust the sim
 - Train 37-23: The rest of the UI of #8719, one by one in this order [app] (8)
 - Train 37-24: The later UI drafts of #8719, one by one in this order [app] (10)
 - Train 37-25: The last UI drafts of #8719, one by one in this order [app] (3)
-- Train 37-26 (safety): Added after the plan [G-code] (1)
-- Train 37-27: Added after the plan [other, G-code] (1)
-- Train 37-28: Added after the plan [other] (1)
+- Train 37-26 (safety): Added after the plan [G-code] (7)
+- Train 37-27: Added after the plan [other, G-code] (12)
+- Train 37-28: Added after the plan [other] (5)
+- Train 37-29 (safety): Added after the plan [simulation, G-code] (8)
+- Train 37-30 (safety): Added after the plan [G-code, 2D] (3)
 
 ## Cut 0.38.0
 
@@ -139,24 +146,28 @@ These need the kernel stages of the cuts before.
 - Train 38-20: MCP, build and process [build] (11)
 - Train 38-21: MCP, build and process [build] (12)
 - Train 38-22: MCP, build and process [build] (1)
-- Train 38-23 (safety): Added after the plan [multi-axis, 2D] (2)
+- Train 38-23 (safety): Added after the plan [multi-axis, 2D, simulation, app, build] (8)
+- Train 38-24 (safety): Added after the plan [simulation, G-code] (8)
+- Train 38-25 (safety): Added after the plan [3D, 2D, G-code] (8)
+- Train 38-26 (safety): Added after the plan [2D] (4)
+- Train 38-27: Added after the plan [other] (7)
 
 ## Later: in no cut yet
 
 Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked. An issue gets a cut when the plan of the next cut is written.
 
-- Path kernel and 2D milling (44, and 33 parked)
-- Safe G-code for the common controls (87, and 25 parked)
-- Simulation and verify that tell the truth (53, and 18 parked)
-- Finish a job in the app: import, setup, workspace (62, and 33 parked)
-- 3D pocket and finish (14, and 7 parked)
+- Path kernel and 2D milling (35, and 32 parked)
+- Safe G-code for the common controls (79, and 27 parked)
+- Simulation and verify that tell the truth (38, and 17 parked)
+- Finish a job in the app: import, setup, workspace (54, and 34 parked)
+- 3D pocket and finish (11, and 7 parked)
 - Turning and mill-turn (4, and 6 parked)
 - Sheet cutting, nesting and EDM (12)
 - Multi-axis and rotary (17, and 10 parked)
-- More machines and posts (26)
+- More machines and posts (25)
 - MCP, scripting and AI (4, and 4 parked)
-- Release, CI and process (20, and 11 parked)
-- No subject yet (21, and 2 parked)
+- Release, CI and process (18, and 11 parked)
+- No subject yet (12, and 4 parked)
 
 ## When a cut is done
 

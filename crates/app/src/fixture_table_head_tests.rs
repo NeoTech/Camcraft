@@ -10,14 +10,26 @@ use crate::machine::parse_mch;
 use crate::tools::ToolGeom;
 
 /// The built-in tilt head with its B under the part. The B has no travel and unwinds.
-fn endless_b_table() -> Machine {
+pub(crate) fn endless_b_table() -> Machine {
+    b_table(Some(false), None)
+}
+
+/// [`endless_b_table`] with the `rollover` and the travel of its B as given.
+fn b_table(rollover: Option<bool>, travel: Option<(f64, f64)>) -> Machine {
     let mut m: Value = serde_json::from_str(include_str!("../../../assets/machines/tilthead.mch")).expect("mch");
     let parts = &mut m["kinematics"]["default"]["parts"][0]["parts"];
     let head = parts[1]["parts"][0]["parts"][0]["parts"][0].take();
     parts[1]["parts"][0]["parts"] = json!([head]);
     parts[0]["parts"][0]["parts"] = json!([{
-        "id": "tlb", "name": "B", "type": "rotary", "axis": [0.0, 1.0, 0.0], "rollover": false, "resolution": 0.001
+        "id": "tlb", "name": "B", "type": "rotary", "axis": [0.0, 1.0, 0.0], "resolution": 0.001
     }]);
+    let b = &mut parts[0]["parts"][0]["parts"][0];
+    if let Some(r) = rollover {
+        b["rollover"] = json!(r);
+    }
+    if let Some((min, max)) = travel {
+        b["travel"] = json!({ "min": min, "max": max });
+    }
     parse_mch(&m.to_string()).expect("parses")
 }
 
@@ -30,7 +42,9 @@ fn at_x10(poses: &[[f64; 2]]) -> Toolpath {
 fn run(poses: &[[f64; 2]]) -> MachinePath {
     let m = endless_b_table();
     let (tilt, table) = table_and_head(&m).expect("a B table under an A head");
-    read(&m, tilt, table, &at_x10(poses), Point3::new(0.0, 0.0, 0.0)).expect("read").expect("the table turns")
+    let mut runs = read(&m, tilt, table, &at_x10(poses), Point3::new(0.0, 0.0, 0.0)).expect("read").expect("the table turns");
+    assert_eq!(runs.len(), 1, "`rollover: false` has one way");
+    runs.remove(0)
 }
 
 /// The tips of the pieces of source move `at`.
@@ -77,10 +91,131 @@ fn the_steel_grows_by_the_pad() {
     for (kind, meshes) in [("box", &[][..]), ("mesh", std::slice::from_ref(&mesh))] {
         let hits = |pad: f64| {
             let run = MachinePath { path: at_x0(), source: vec![7], pad };
-            standing_hits(&run, (&tool, &stack), &[steel], None, meshes, 0.0)
+            standing_hits(&[run], (&tool, &stack), &[steel], None, meshes, 0.0)
         };
         assert_eq!(hits(0.0), vec![], "{kind}: clear of the holder");
-        assert!(matches!(hits(1.0)[..], [Warning::FixtureHit { at: 7, .. }]), "{kind}: {:?}", hits(1.0));
+        assert!(matches!(hits(1.0)[..], [(Warning::FixtureHit { at: 7, .. }, false)]), "{kind}: {:?}", hits(1.0));
+    }
+}
+
+/// The moves that strike a box round `at` when the tip stands 100 mm from the line of the
+/// table and the table goes through `angles` with the head at A30.
+fn struck(m: &Machine, angles: &[f64], at: [f64; 3]) -> Vec<usize> {
+    struck_by_way(m, angles, at).into_iter().map(|(at, _)| at).collect()
+}
+
+/// [`struck`], and for each move if the posted way is clear.
+fn struck_by_way(m: &Machine, angles: &[f64], at: [f64; 3]) -> Vec<(usize, bool)> {
+    let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 10.0, shank_radius: 3.0, shank_len: 10.0, holder_radius: 10.0, holder_len: 20.0 };
+    let stack = camcraft_tools::holder_profile::HolderStack::cylinder(&tool);
+    let tip = Point3::new(100.0, 0.0, 0.0);
+    let path = Toolpath::new(angles.iter().map(|b| Move { axis: angles_to_axis([30.0, *b, 0.0]), ..Move::new(MoveKind::Rapid, tip, tip, None) }).collect());
+    let runs = on_machine(m, &path, || [0.0; 3]).expect("read").expect("the table turns");
+    let steel = FixtureBox { min: Point3::new(at[0] - 5.0, at[1] - 5.0, at[2] - 5.0), max: Point3::new(at[0] + 5.0, at[1] + 5.0, at[2] + 5.0) };
+    standing_hits(&runs, (&tool, &stack), &[steel], None, &[], 0.0)
+        .into_iter()
+        .map(|w| match w {
+            (Warning::FixtureHit { at, .. }, other) => (at, other),
+            w => panic!("{w:?}"),
+        })
+        .collect()
+}
+
+/// Where the tip stands at B180 and at B0.
+const AT_B180: [f64; 3] = [-100.0, 0.0, 0.0];
+const AT_B0: [f64; 3] = [100.0, 0.0, 0.0];
+
+/// #9841: from B120 to B-120 a control that wraps goes 120 deg through B180, and one that
+/// does not wrap goes 240 deg through B0. Nothing says which one a table does that states
+/// `rollover: true` or nothing: the steel on each way is found.
+#[test]
+fn a_table_that_can_wrap_is_judged_on_both_ways() {
+    for rollover in [Some(true), None] {
+        for travel in [None, Some((-360.0, 360.0))] {
+            let m = b_table(rollover, travel);
+            // The posted way is the one through B0.
+            assert_eq!(struck_by_way(&m, &[120.0, -120.0], AT_B180), [(1, true)], "{rollover:?} {travel:?}");
+            assert_eq!(struck_by_way(&m, &[120.0, -120.0], AT_B0), [(1, false)], "{rollover:?} {travel:?}");
+            assert_eq!(struck(&m, &[120.0, -120.0], [0.0, 100.0, 0.0]), Vec::<usize>::new(), "clear of both ways");
+        }
+    }
+}
+
+/// `rollover: false` keeps the one way of the posted angles.
+#[test]
+fn a_table_that_states_no_rollover_keeps_its_way() {
+    let endless = b_table(Some(false), None);
+    assert_eq!(struck(&endless, &[120.0, -120.0], AT_B180), [1], "it goes on to B240");
+    assert_eq!(struck(&endless, &[120.0, -120.0], AT_B0), Vec::<usize>::new());
+    let limited = b_table(Some(false), Some((-360.0, 360.0)));
+    assert_eq!(struck(&limited, &[120.0, -120.0], AT_B180), Vec::<usize>::new());
+    assert_eq!(struck(&limited, &[120.0, -120.0], AT_B0), [1], "it goes back through B0");
+}
+
+/// A stated `rollover` decides, whatever the travel says. When it is not stated, a travel
+/// shorter than a whole turn by more than one step of the control has no room for the other way.
+#[test]
+fn a_stated_rollover_decides_and_a_short_travel_only_without_it() {
+    let short = [(-150.0, 150.0), (-179.0, 180.0), (-179.98, 180.0)];
+    let whole = [(-179.99, 180.0), (-179.999, 180.0), (-180.0, 180.0)];
+    let rows = short.map(|t| (t, false)).into_iter().chain(whole.map(|t| (t, true)));
+    for (travel, wraps) in rows {
+        for (rollover, both) in [(Some(true), true), (None, wraps), (Some(false), false)] {
+            let m = b_table(rollover, Some(travel));
+            let at_b180 = if both { vec![1] } else { vec![] };
+            assert_eq!(struck(&m, &[120.0, -120.0], AT_B180), at_b180, "{rollover:?} {travel:?}");
+            assert_eq!(struck(&m, &[120.0, -120.0], AT_B0), [1], "{rollover:?} {travel:?}: the posted way");
+        }
+    }
+}
+
+/// The note names the keys that end the hold. For a table with no travel, `rollover: false` alone
+/// makes the posted way go on through B180: the travel is necessary too.
+#[test]
+fn the_note_names_the_keys_that_end_the_hold() {
+    let bare = b_table(None, None);
+    assert_eq!(struck_by_way(&bare, &[120.0, -120.0], AT_B180), [(1, true)]);
+    let note = |m: &Machine| other_way(table_and_head(m).expect("a B table under an A head").1);
+    assert!(note(&bare).contains("state rollover false and the travel for B"), "{}", note(&bare));
+    assert_eq!(struck_by_way(&b_table(Some(false), None), &[120.0, -120.0], AT_B180), [(1, false)], "rollover alone");
+    let stated = Some((-360.0, 360.0));
+    assert_eq!(struck_by_way(&b_table(Some(false), stated), &[120.0, -120.0], AT_B180), [], "the two keys");
+    assert!(note(&b_table(None, stated)).contains("state rollover false for B"));
+}
+
+/// A turn under a half turn has one way on each machine, and is not refused.
+#[test]
+fn a_turn_under_a_half_turn_is_judged_one_way() {
+    for rollover in [Some(true), None, Some(false)] {
+        let m = b_table(rollover, None);
+        assert_eq!(struck(&m, &[60.0, -60.0], AT_B0), [1], "{rollover:?}");
+        assert_eq!(struck(&m, &[60.0, -60.0], AT_B180), Vec::<usize>::new(), "{rollover:?}");
+    }
+}
+
+/// #9841 with #9847: a table that can wrap comes to the last pose on two ways, and the pose is
+/// the same. So one [`up_at_end`] is straight up on the machine at the end of each way.
+#[test]
+fn up_at_the_end_is_straight_up_on_each_way_round() {
+    let b_under_a = b_table(None, None);
+    let mut a_under_b = b_under_a.clone();
+    for a in a_under_b.axes.iter_mut().filter(|a| a.turns_part.is_some()) {
+        (a.turns_part, a.travel) = (a.turns_part.map(|t| !t), None);
+    }
+    for (m, poses) in [(&b_under_a, [[30.0, 120.0], [30.0, -120.0]]), (&a_under_b, [[90.0, 30.0], [-90.0, 30.0]])] {
+        let mut path = at_x10(&poses);
+        let up = up_at_end(m, &path).expect("read");
+        let last = *path.moves.last().expect("a move");
+        let to = Point3::new(last.to.x + 50.0 * up[0], last.to.y + 50.0 * up[1], last.to.z + 50.0 * up[2]);
+        path.moves.push(Move { axis: last.axis, ..Move::new(MoveKind::Rapid, last.to, to, None) });
+        assert_eq!(up_at_end(m, &path), Ok(up), "the way up keeps the pose");
+        let runs = on_machine(m, &path, || [0.0; 3]).expect("read").expect("the table turns");
+        assert_eq!(runs.len(), 2, "the posted way and the other one");
+        for run in &runs {
+            let rise = run.path.moves.last().expect("the way up");
+            let went = [rise.to.x - rise.from.x, rise.to.y - rise.from.y, rise.to.z - rise.from.z];
+            assert!(went.iter().zip([0.0, 0.0, 50.0]).all(|(a, b)| (a - b).abs() < 1e-6), "{went:?}");
+        }
     }
 }
 
@@ -136,4 +271,62 @@ fn a_table_line_that_cannot_be_read_is_refused_by_name() {
         let why = got.expect_err(want);
         assert!(why.starts_with("a fixture that stands still is not judged") && why.contains(want), "{want}: {why}");
     }
+}
+
+/// #9847: up on the machine, as a direction on the part. Where the table does the whole
+/// tilt it is the tool itself, and past that the tool leans by the angle of the head alone.
+#[test]
+fn up_goes_round_with_the_table_and_not_with_the_head() {
+    // The cosine of the lean of the tool on the machine, at the angles that its rotaries have.
+    // The table is the outer turn: Rx(A) Ry(B) Z on an A table, Ry(B) Rx(A) Z on a B table.
+    let lean = |m: &Machine, a: f64, b: f64| {
+        let ((sa, ca), (sb, cb)) = (a.to_radians().sin_cos(), b.to_radians().sin_cos());
+        let (tilt, _) = table_and_head(m).expect("a table under a head");
+        let axis = match tilt {
+            HeadTilt::A => [ca * sb, -sa, ca * cb],
+            HeadTilt::B => [sb, -sa * cb, ca * cb],
+        };
+        let p = Point3::new(10.0, 0.0, 0.0);
+        let path = Toolpath::new(vec![Move { axis: Some(axis), ..Move::new(MoveKind::Rapid, p, p, None) }]);
+        up_at_end(m, &path).expect("read").iter().zip(axis).map(|(u, v)| u * v).sum::<f64>()
+    };
+    let b_table = endless_b_table();
+    let mut a_table = b_table.clone();
+    for a in &mut a_table.axes {
+        a.turns_part = a.turns_part.map(|t| !t);
+    }
+    // (machine, A, B, angle that the head has in the posted pose)
+    for (m, a, b, head) in [
+        (&b_table, 0.0, 120.0, 0.0),
+        // The letters keep A in -90..90: this tool posts as A70 with the table at B180.
+        (&b_table, 110.0, 0.0, 70.0),
+        (&b_table, 110.0, 40.0, 70.0),
+        (&b_table, 30.0, 170.0, 30.0),
+        (&a_table, 50.0, 0.0, 0.0),
+        (&a_table, 0.0, 110.0, 110.0),
+        // A-140 B70 is the same tool, and past the travel of A.
+        (&a_table, 40.0, 110.0, 110.0),
+        (&a_table, 112.0, 46.0, 46.0),
+    ] {
+        let read = lean(m, a, b).clamp(-1.0, 1.0).acos().to_degrees();
+        assert!((read - head).abs() < 0.01, "A{a} B{b}: the head leans {head} degrees, read {read}");
+    }
+    let mut half = b_table.clone();
+    half.axes.iter_mut().filter(|a| a.name == "A").for_each(|a| a.turns_part = None);
+    let why = |m: &Machine, pose: [f64; 2]| up_at_end(m, &at_x10(&[pose])).map_err(|(what, _)| what);
+    assert_eq!(why(&half, [0.0, 120.0]), Err(InTheWay::PoseNotRead), "a pair that is half stated is not read");
+    // A line along -Y is stated in full: the machine file is not what is wrong.
+    let mut minus = b_table.clone();
+    minus.axes.iter_mut().filter(|a| a.name == "B").for_each(|a| a.axis = Some([0.0, -1.0, 0.0]));
+    assert_eq!(why(&minus, [0.0, 120.0]), Err(InTheWay::LineNotRead));
+    assert_eq!(why(&minus, [30.0, 0.0]), Ok([0.0, 0.0, 1.0]), "the head reaches it with the table at 0");
+}
+
+/// #9847: only a tilting rotary that states nothing asks for the machine file.
+#[test]
+fn a_rotary_that_states_nothing_is_known() {
+    let mut m = endless_b_table();
+    assert!(!unstated(&m));
+    m.axes.iter_mut().filter(|a| a.name == "A").for_each(|a| a.turns_part = None);
+    assert!(unstated(&m));
 }

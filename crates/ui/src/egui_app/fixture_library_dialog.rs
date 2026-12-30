@@ -117,7 +117,7 @@ pub(crate) fn window_with_kinds(ctx: &egui::Context, state: &mut State, kinds: &
     let (ok, cancel, third, valid) = footer(dialog);
     let mut refused: Option<String> = None;
     let (closed, answer) =
-        super::kit_window::dialog(ctx, Id::unique("fixture-library"), ("folder", title), 420.0, (ok, cancel, third), valid, |ui| {
+        super::kit_window::dialog(ctx, super::panes::library_menu::window_id(super::panes::library_menu::Library::Fixtures), ("folder", title), 420.0, (ok, cancel, third), valid, |ui| {
         ui.set_max_width(420.0);
         match dialog {
             FixtureLibDialog::Save(d) => {

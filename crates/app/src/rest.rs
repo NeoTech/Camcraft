@@ -79,13 +79,14 @@ mod on_the_table;
 pub(crate) use on_the_table::OnTheTable;
 mod one_part; mod plan; mod plate; mod reach_box; mod cut_reading;
 pub(crate) use plan::{SharedCuts, cut_before};
-pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::pitch_stretch;
+pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::{pitch_stretch, rounding_of};
 mod cuts_there;
 pub(crate) use cuts_there::CutsThere;
-pub use plan::prior_plan;
+pub use plan::{posted_plan, prior_plan};
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod setup_sure;
+mod upright_sure;
 mod staged;
 mod stale;
 pub use stale::prior_stale;
@@ -97,7 +98,7 @@ pub(crate) use stock_state::reset as reset_stock_chain;
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
 pub use pilots::{drills_ahead, turned_ahead, turned_ahead_named, DrillAhead, DrillsAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
-pub(crate) use across::standing_start;
+pub(crate) use across::{standing_from, standing_start};
 pub use across::{REST_CARRY_REFUSAL, bounds_in, carried_digest, carried_placed_body, carried_placed_digest, carried_stock_block, carried_stock_body, carried_turns, clipped_digest, crosses_setup, cuts_ahead, entered_body, entered_upright_body, standing_stock, suppressed_cuts_ahead, suppressed_cuts_carried_in};
 pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
 use across::{carried_grid, chain_of};
@@ -217,6 +218,8 @@ pub fn prior_state(
 /// until a generator or the verify traverse law reads it.
 pub struct PriorPlan {
     source: stock_state::Source,
+    /// #9395: the upright operations alone, when one ahead leans.
+    upright: Option<Box<stock_state::Plan>>,
     ahead: Vec<Ahead>,
     /// #318: each setup turn and the operations following that turn.
     carried: Vec<(crate::stock_sim::CarryTurn, Vec<Ahead>)>,

@@ -15,7 +15,7 @@ use std::hash::Hasher;
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
-use super::{Finding, of_setup, own};
+use super::{Finding, bed, in_a_jaw, of_setup, own};
 use crate::held_stock::{self, Meshes};
 use crate::{active_program, fixture, model, operation, part_in_spindle, setup};
 
@@ -97,12 +97,23 @@ fn all(world: &World) -> Vec<Finding> {
     if names.is_empty() {
         // A document that declares no setup still has a stock and fixtures (#8378).
         own::of_setup(world, None, &mut out);
+        in_steel(world, None, "", &mut out);
     }
     for name in names {
-        match held_stock::taken(world, Some(&name)) {
-            Some((_, from)) => of_setup(world, name, from, &mut out),
+        let from = held_stock::taken(world, Some(&name)).map(|t| t.1);
+        match from.clone() {
+            Some(from) => of_setup(world, name.clone(), from, &mut out),
             None => own::of_setup(world, Some(&name), &mut out),
         }
+        // Whatever the stock is, also one that cannot be read.
+        in_steel(world, Some(&name), from.as_deref().unwrap_or(&name), &mut out);
     }
     out
+}
+
+/// The blocks in the steel of each vise of a setup. The jaws are first: the seat has named
+/// steel in a jaw only, and `in_a_jaw` reads which (`Finding::in_jaw`).
+fn in_steel(world: &World, declared: Option<&str>, from: &str, out: &mut Vec<Finding>) {
+    in_a_jaw::judge(world, declared, from, out);
+    bed::judge(world, declared, from, out);
 }

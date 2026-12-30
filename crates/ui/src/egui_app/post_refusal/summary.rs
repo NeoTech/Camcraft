@@ -154,10 +154,12 @@ fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
         | Warning::RapidInPart { at }
         | Warning::FirstTraverseLow { at, .. }
         | Warning::FirstTraverseUnderTable { at, .. }
+        | Warning::HeadTurnHit { at, .. }
         | Warning::FixtureHit { at, .. }
         | Warning::NonFinite { at }
         | Warning::Envelope { at, .. }
         | Warning::AvoidHit { at, .. }
+        | Warning::TiltedRetract { at, .. }
         | Warning::UndercutLift { at } => std::mem::take(at),
         Warning::ShankHit { at, point, short_mm, .. } => {
             *point = None;

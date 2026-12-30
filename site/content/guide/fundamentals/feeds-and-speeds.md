@@ -56,6 +56,15 @@ On an operation's **Feeds** tab:
   through the tool's diameter: m/min in a millimetre document, surface
   feet per minute (SFM) in an inch one. The speed lives on the tool.
 - **Feed** and **Plunge feed** are separate numbers on the operation.
+- A new milling operation takes its feed from its tool: the cutting-data row for
+  the material of the stock, else the feed that the tool states, 1200 mm/min at
+  most. The plunge feed is a quarter of the feed, 300 mm/min at most. When the
+  tool or the material changes, the two change too. A feed that you type stays,
+  unless the new tool has a row for the material: then the feed is that of the
+  row. When the tool states no feed, or less than 10 mm/min, the operation runs
+  1200 and 300 and a warning says it. A Face runs a feed of less than 10 too. A
+  Slot Undercut runs 1200 at most, also with a row. A Drill and a Thread take
+  the full feed of the tool.
 - **Climb milling** is a check box (see
   [Toolpath strategy](@/guide/fundamentals/toolpath-strategy.md)).
 - The **Cutting data** group holds the document's workpiece material, the

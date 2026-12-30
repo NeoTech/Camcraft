@@ -73,6 +73,7 @@ mod mcp_open;
 // #3449: every accepted field of a kind, optional ones and enum words.
 #[path = "mcp/hole_pattern.rs"]
 mod hole_pattern;
+#[path = "mcp/bore_listed_defaults.rs"] mod bore_listed_defaults; // #9466: a Bore patch may state its listed defaults
 // #6098: one picked hole in or out of a hole list.
 #[path = "mcp/hole_pick.rs"]
 mod hole_pick;
@@ -100,6 +101,7 @@ mod laser_profile;
 #[path = "mcp/rotary_guided.rs"]
 mod rotary_guided;
 #[path = "mcp/pivot_off_line.rs"] mod pivot_off_line; // #9837: a tilt about a line that the WCS origin is not on
+#[path = "mcp/tilt_without_rtcp.rs"] mod tilt_without_rtcp; // #9870: a tilt on a control without tool tip control
 // #7479: Rotary Offset's level end over MCP and in the file.
 #[path = "mcp/rotary_offset_level_exit.rs"]
 mod rotary_offset_level_exit;

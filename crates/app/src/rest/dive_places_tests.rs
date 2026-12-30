@@ -27,7 +27,7 @@ fn cut(radius: f64, ball: bool, moves: Vec<Move>) -> Ahead {
 fn plan(first: Vec<Ahead>, carried: Vec<(CarryTurn, Vec<Ahead>)>) -> PriorPlan {
     let grid = Dexel::block(-50.0, -20.0, 50.0, 20.0, 30.0, 5.0).expect("block");
     PriorPlan {
-        source: Source::Batch(Box::new(Held::Carried(CarriedStock::Column(Body::on_floor(grid, 0.0))))), ahead: first, carried, box_xy: None,
+        source: Source::Batch(Box::new(Held::Carried(CarriedStock::Column(Body::on_floor(grid, 0.0))))), upright: None, ahead: first, carried, box_xy: None,
         entry_top: Some(30.0), carried_grid: None, over: None, past: None, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false,
     }
 }

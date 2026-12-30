@@ -41,12 +41,22 @@ pub(super) fn chain_not_checked(world: &World, e: &Entity, op: &Operation, path:
         Ok(None) if crate::fixture::workholding_for(world, op.setup.as_deref()).1.is_empty() => None,
         Ok(None) => match crate::fixture_table_head::machine_path_of(world, op, path) {
             Ok(None) => crate::fixture_lone_table::not_measured(world, op, path).map(|why| format!("{label}: {why}")), // #9833
-            Ok(Some(_)) => Some(format!("{label}: clearance under a turning table and a tilting head is not computed (the post gate judges the fixtures that stand still at the posted table angle)")),
+            Ok(Some(_)) => Some(format!("{label}: clearance under a turning table and a tilting head is not computed (the post gate judges the fixtures that stand still on each way that the table can turn)")),
             Err(why) => Some(format!("{label}: {why}")),
         },
         Ok(Some(_)) => Some(format!("{label}: clearance on nested rotaries is not computed (the post gate judges the turning chain)")),
         Err(why) => Some(format!("{label}: {why}")),
     }
+}
+
+/// Why the distances of a path are not the whole answer, or None: the machine
+/// makes a turn on a different way than the path states (#9846). The distances
+/// here are those of the stated way. A strike on it is still a strike, so this
+/// adds to them and does not replace them.
+pub(crate) fn own_way_not_checked(world: &World, op: &Operation, path: &ClPath, label: &str) -> Option<String> {
+    let m = crate::machine::of_setup(world, op.setup.as_deref()).1?;
+    crate::pole_swing::of(&m, path, crate::pole_swing::mounted(world, op.setup.as_deref()))?;
+    Some(format!("{label}: clearance on a turn that this machine makes on its own way is not computed (the post gate judges that way)"))
 }
 
 /// Run the non-mill workholding laws (`picked_tool_steel_hits` and
@@ -171,6 +181,15 @@ pub(super) fn eval_path(
     let mut entries = Vec::with_capacity(fix.named_boxes.len());
     let mut op_incomplete: Option<String> = None;
     let mut op_collision = false;
+    // First, so that the row of the operation gives this reason.
+    if let Some(reason) = own_way_not_checked(world, ev.op, ev.path, ev.label) {
+        acc.not_checked.push(ClearanceNotChecked {
+            setup: fix.target.clone(),
+            op_key: Some(ev.key.to_owned()),
+            reason: reason.clone(),
+        });
+        op_incomplete.get_or_insert(reason);
+    }
 
     // #5773: when post smoothing is on, mirror `fixture_struck::op_hits` by
     // growing steel bands on meshed fixtures and growing boxes on unmeshed
