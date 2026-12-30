@@ -14,7 +14,7 @@ use camcraft_app::commands::{ActivateSetup, AddTool, CreateOperation, CreateSetu
 use camcraft_app::finishing3d::FinishPattern;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube, quat_from_axis_angle, quat_mul};
-use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef, seed_params};
+use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef, Tilt, seed_params};
 use camcraft_app::schema::Location;
 use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
@@ -201,6 +201,14 @@ fn a_band_over_the_true_top_posts() {
 
 /// The grid of a cut ahead that is far from the crest does not clear the metal
 /// over the mesh.
+///
+/// Note (#10078): `camcraft-app` builds a lying bar's prior grid through
+/// `stock_grid.rs` -> `Dexel::laid_cylinder`, which already uses the exact
+/// analytic circular section rather than the 32-gon mesh, so every uncut
+/// column already stands at `bar.top_at(q)` and the raise in
+/// `true_top.rs:53` (`left.max(top)`) is covered by the unit test
+/// `true_top_tests::a_column_is_raised_only_where_nothing_cut_it` rather
+/// than reachable here.
 #[test]
 fn a_cut_ahead_does_not_clear_the_metal_over_the_mesh() {
     for (dia, under) in BETWEEN {
@@ -210,4 +218,81 @@ fn a_cut_ahead_does_not_clear_the_metal_over_the_mesh() {
             assert!(!held(row(-0.5)).0, "{:?}", row(-0.5));
         }
     }
+}
+
+/// Shank findings of a slot on a tilted plane at `a_deg`, on an upright bar
+/// of diameter `dia` and height 120 mm (`#10078`, `#9921` probe).
+fn tilted_hits(dia: f64, turn: f64, shank: f64, of_stock: bool, a_deg: f64, band: f64, (from, to): (f64, f64)) -> usize {
+    let (w, mut h) = (camcraft_app::world::new_world(), History::default());
+    let at = Location { pos: Point3::ZERO, rot: quat_from_axis_angle(2, turn.to_radians()) };
+    h.execute(&w, SetStock::new(&w, StockShape::Cylinder { diameter: dia, height: 120.0 }, at).expect("stock"));
+    let tip = band - FLUTE;
+    h.execute(&w, ImportModel::from_mesh("part", cube(Point3::new(-4.0, -tip, 40.0), Point3::new(4.0, 20.0 - tip, 80.0))));
+    let tool = Tool { flute_len: FLUTE, shank_d: shank, shank_len: 40.0, holder_d: 20.0, holder_len: 25.0, ..catalog_tool("EM-0600-4FL") };
+    h.execute(&w, AddTool::new(&w, "T", tool).expect("tool"));
+    let mut p = slot(0.0, 6.0);
+    if let OpParams::Slot { a, b, clearance_z, top_z, bottom_z, stepdown, tilt, .. } = &mut p {
+        (*a, *b, *stepdown) = (Point2::new(0.0, from), Point2::new(0.0, to), 40.0);
+        (*clearance_z, *top_z, *bottom_z) = (Height::fixed(dia + 40.0), Height::fixed(band.max(dia / 2.0)), Height::fixed(tip));
+        *tilt = Some(Tilt { basis_version: 1, a_deg, b_deg: 0.0, origin: [0.0; 3] });
+    }
+    let src = if of_stock { SrcRef::Stock } else { SrcRef::Entity("part".into()) };
+    h.execute(&w, CreateOperation::new(&w, "Cut", "T", src, p).expect("create"));
+    h.execute(&w, GenerateOperation::new(&w, "Cut").expect("generate"));
+    let tp = model::toolpath_of(&w, &model::find_by_name(&w, "Cut").expect("op")).expect("path");
+    tp.warnings.iter().filter(|x| matches!(x, Warning::ShankHit { .. })).count()
+}
+
+/// #10078 point 1: pins the lying round bar passed through `cap_solids` at
+/// `generate.rs:5547` on a tilted plane (side plane A90, 10 mm shank in the
+/// metal between the 32-gon mesh and the true circle).
+#[test]
+fn a_tilted_plane_on_a_lying_round_bar_holds_the_band_over_the_mesh() {
+    for (dia, under) in BETWEEN {
+        for of_stock in [false, true] {
+            for turn in [CORNER, SIDE] {
+                assert!(tilted_hits(dia, turn, 10.0, of_stock, 90.0, dia / 2.0 - under, (50.0, 70.0)) > 0, "dia={dia} under={under} of_stock={of_stock} turn={turn}");
+                assert_eq!(tilted_hits(dia, turn, 10.0, of_stock, 90.0, dia / 2.0 + 0.5, (50.0, 70.0)), 0, "clear dia={dia} of_stock={of_stock} turn={turn}");
+            }
+        }
+    }
+}
+
+/// #10078 point 3: compare side vs corner on top for the 400 mm bar, 5 mm neck,
+/// 11.09 mm flute, and 4.896 mm deep cut ahead along the Slot line.
+/// Observed current behavior (recorded in `docs/decisions/10078-lying-round-bar.md`):
+/// corner on top (`0.0` deg) is clear while side on top (`5.62` deg) emits one
+/// safe-side `ShankHit` at move 3.
+#[test]
+fn point_3_400mm_bar_side_vs_corner_after_deeper_cut_ahead() {
+    let run = |turn: f64| {
+        let dia = 400.0;
+        let flute = 11.09;
+        let (w, mut h) = (camcraft_app::world::new_world(), History::default());
+        let lay = quat_from_axis_angle(0, -std::f64::consts::FRAC_PI_2);
+        let at = Location { pos: Point3::new(0.0, -60.0, dia / 2.0), rot: quat_mul(lay, quat_from_axis_angle(2, turn.to_radians())) };
+        h.execute(&w, SetStock::new(&w, StockShape::Cylinder { diameter: dia, height: 120.0 }, at).expect("stock"));
+        let along = |from: Point2, to: Point2, bottom: f64| {
+            let mut p = slot(0.0, 6.0);
+            if let OpParams::Slot { a, b, clearance_z, top_z, bottom_z, stepdown, .. } = &mut p {
+                (*a, *b, *stepdown) = (from, to, 20.0);
+                (*clearance_z, *top_z, *bottom_z) = (Height::fixed(dia + 25.0), Height::fixed(dia), Height::fixed(bottom));
+            }
+            p
+        };
+        h.execute(&w, AddTool::new(&w, "TAhead", long_mill()).expect("tool"));
+        h.execute(&w, CreateOperation::new(&w, "Ahead", "TAhead", SrcRef::Stock, along(Point2::new(0.0, -25.0), Point2::new(0.0, 25.0), dia - 4.896)).expect("create"));
+        h.execute(&w, GenerateOperation::new(&w, "Ahead").expect("gen ahead"));
+        let neck = Tool { flute_len: flute, shank_d: 5.0, shank_len: 40.0, holder_d: 20.0, holder_len: 25.0, ..catalog_tool("EM-0600-4FL") };
+        h.execute(&w, AddTool::new(&w, "TCut", neck).expect("tool"));
+        let tip = dia - 0.5 - flute;
+        h.execute(&w, CreateOperation::new(&w, "Cut", "TCut", SrcRef::Stock, along(Point2::new(0.0, -20.0), Point2::new(0.0, 20.0), tip)).expect("create"));
+        h.execute(&w, GenerateOperation::new(&w, "Cut").expect("gen cut"));
+        let tp = model::toolpath_of(&w, &model::find_by_name(&w, "Cut").expect("op")).expect("path");
+        tp.warnings.iter().any(|x| matches!(x, Warning::ShankHit { .. }))
+    };
+    let corner = run(CORNER);
+    let side = run(5.62);
+    assert!(!corner, "corner on top should stay clear");
+    assert!(side, "known safe-side over-hold recorded in docs/decisions/10078-lying-round-bar.md");
 }
