@@ -84,13 +84,20 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
             *facets = f.local_facets(facets);
         }
     }
-    let material_facets = if job.tap_pair.is_some() {
+    let material_facets = if job.tap_pair.is_some() && job.part_solid {
         job.frame.as_ref().map_or_else(|| job.material.facets.clone(), |f| f.local_facets(&job.material.facets))
     } else {
         Vec::new()
     };
     let all_parts: Vec<&[crate::geometry::Triangle]> = if job.tap_pair.is_some() {
-        std::iter::once(material_facets.as_slice()).chain(parts.iter().map(|(_, f)| f.as_slice())).collect()
+        let own_bodies: Vec<&[crate::geometry::Triangle]> = if !job.part_solid {
+            Vec::new()
+        } else if job.material.bodies.is_empty() {
+            vec![material_facets.as_slice()]
+        } else {
+            job.material.bodies.iter().filter_map(|r| material_facets.get(r.clone())).collect()
+        };
+        own_bodies.into_iter().chain(parts.iter().map(|(_, f)| f.as_slice())).collect()
     } else {
         Vec::new()
     };

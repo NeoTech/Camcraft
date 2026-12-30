@@ -5326,7 +5326,20 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
             }
             // #266: a tap's cutting moves re-read at its thread's core.
-            let own = super::tap_pair::on_path(tap_pair.as_ref(), &path, (&tool, &params), &[&material.facets, &keep_parts, &neighbour_parts]);
+            // #10093: only pass finished parts, never raw/cored stock (`!part_solid`).
+            let tap_parts: Vec<&[crate::geometry::Triangle]> = if part_solid {
+                let bodies = if material.bodies.is_empty() {
+                    vec![&material.facets[..]]
+                } else {
+                    material.bodies.iter().filter_map(|r| material.facets.get(r.clone())).collect()
+                };
+                bodies.into_iter().chain(std::iter::once(&neighbour_parts[..])).collect()
+            } else if keep_bodies.is_empty() {
+                vec![&keep_parts[..]]
+            } else {
+                keep_bodies.iter().filter_map(|r| keep_parts.get(r.clone())).collect()
+            };
+            let own = super::tap_pair::on_path(tap_pair.as_ref(), &path, (&tool, &params), &tap_parts);
             super::tap_core::acquit(&mut warns, &tool, &params, own, |core| {
                 let g = core.geom();
                 let c = verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, body.as_ref()).with_neck(holder.neck.clone()));

@@ -253,12 +253,75 @@ fn other_against(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring: 
     }
     let top = |t: &Triangle| t.a.z.max(t.b.z).max(t.c.z);
     let own = |r: &f64| walls.iter().any(|w| w.has(*r));
-    let steep = || facets.iter().filter(|t| top(t) > tip).filter_map(|t| steep_radii(t, at[0], at[1], OTHER_LEAN).map(|r| (t, r)));
+    let slope = mouth.map(|m| mouth_slope(facets, at, walls, tip, m)).unwrap_or_default();
+    let steep = || {
+        facets
+            .iter()
+            .enumerate()
+            .filter(|(idx, t)| !slope.get(*idx).copied().unwrap_or(false) && top(t) > tip)
+            .filter_map(|(_, t)| steep_radii(t, at[0], at[1], OTHER_LEAN).map(|r| (t, r)))
+    };
     if steep().any(|(_, r)| r.iter().all(|r| *r > ring[0] && *r < ring[1] && !own(r))) {
         return true;
     }
     let Some(mouth) = mouth else { return false };
     steep().any(|(t, r)| !r.iter().all(own) && top(t) > mouth + SAME_Z && nearest(t, at[0], at[1]) < ring[1])
+}
+
+/// Facets that form a shallow outward slope (lead-in or first fillet chord)
+/// starting at the thread's D1 wall at `mouth`: part of the mouth, not a
+/// shoulder (#10093).
+fn mouth_slope(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], tip: f64, mouth: f64) -> Vec<bool> {
+    let mut in_slope = vec![false; facets.len()];
+    let top = |t: &Triangle| t.a.z.max(t.b.z).max(t.c.z);
+    let own = |r: &f64| walls.iter().any(|w| w.has(*r));
+    let cands: Vec<_> = facets
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| top(t) > tip.max(mouth + SAME_Z))
+        .filter_map(|(i, t)| steep_radii(t, at[0], at[1], OTHER_LEAN).and_then(|r| is_flaring_radial(t, r, at).map(|z| (i, t, r, z))))
+        .collect();
+    let mut upper = Vec::new();
+    for &(i, t, r, z_lo) in &cands {
+        if (z_lo - mouth).abs() <= SAME_Z && [t.a, t.b, t.c].into_iter().zip(r).all(|(p, r_p)| p.z > z_lo + SAME_Z || own(&r_p)) {
+            in_slope[i] = true;
+            upper.extend([t.a, t.b, t.c].into_iter().filter(|p| p.z > z_lo + SAME_Z));
+        }
+    }
+    while cands.iter().fold(false, |mut added, &(i, t, _, z_lo)| {
+        if !in_slope[i]
+            && z_lo > mouth + SAME_Z
+            && [t.a, t.b, t.c]
+                .into_iter()
+                .all(|p| p.z > z_lo + SAME_Z || upper.iter().any(|q| (p.x - q.x).abs() <= 1e-6 && (p.y - q.y).abs() <= 1e-6 && (p.z - q.z).abs() <= 1e-6))
+        {
+            in_slope[i] = true;
+            upper.extend([t.a, t.b, t.c].into_iter().filter(|p| p.z > z_lo + SAME_Z));
+            added = true;
+        }
+        added
+    }) {}
+    in_slope
+}
+
+/// Minimum Z of `t` when `t` is non-vertical, faces radially about `at`, and
+/// flares outward as Z increases.
+fn is_flaring_radial(t: &Triangle, r: [f64; 3], at: [f64; 2]) -> Option<f64> {
+    let (u, v) = ([t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z], [t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z]);
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    let (mx, my) = ((t.a.x + t.b.x + t.c.x) / 3.0 - at[0], (t.a.y + t.b.y + t.c.y) / 3.0 - at[1]);
+    let (rm, nm) = (mx.hypot(my), n[0].hypot(n[1]));
+    if !(len > 1e-12 && n[2].abs() > 1e-4 * len && rm > 1e-12 && nm > 1e-12 && (mx * n[0] + my * n[1]).abs() >= 0.7 * rm * nm) {
+        return None;
+    }
+    let (z_lo, z_hi) = (t.a.z.min(t.b.z).min(t.c.z), t.a.z.max(t.b.z).max(t.c.z));
+    if z_hi <= z_lo + SAME_Z {
+        return None;
+    }
+    let lo_max = [t.a, t.b, t.c].into_iter().zip(r).filter(|(p, _)| p.z <= z_lo + SAME_Z).map(|(_, rp)| rp).fold(f64::NEG_INFINITY, f64::max);
+    let outward = [t.a, t.b, t.c].into_iter().zip(r).all(|(p, rp)| p.z <= z_lo + SAME_Z || if p.z >= z_hi - SAME_Z { rp > lo_max + SAME_Z } else { rp >= lo_max - SAME_Z });
+    outward.then_some(z_lo)
 }
 
 /// The least distance in plan from the axis at `(x, y)` to the edges of `t`.

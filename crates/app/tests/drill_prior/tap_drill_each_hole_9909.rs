@@ -22,7 +22,7 @@ use crate::thread_support::*;
 
 /// A round block about `at` with a blind hole that follows `profile`, (r, z)
 /// pairs from the mouth down, drawn with `sides` flats.
-fn block(at: [f64; 2], outer: f64, profile: &[(f64, f64)], sides: usize) -> Vec<Triangle> {
+pub(super) fn block(at: [f64; 2], outer: f64, profile: &[(f64, f64)], sides: usize) -> Vec<Triangle> {
     let p = |r: f64, k: usize, z: f64| {
         let a = std::f64::consts::TAU * (k % sides) as f64 / sides as f64;
         Point3::new(at[0] + r * a.cos(), at[1] + r * a.sin(), z)
@@ -48,13 +48,13 @@ fn block(at: [f64; 2], outer: f64, profile: &[(f64, f64)], sides: usize) -> Vec<
 
 /// One hole of a job: its axis, and the thread on it.
 #[derive(Clone, Copy, Debug)]
-struct Threaded {
-    at: [f64; 2],
-    by: By,
+pub(super) struct Threaded {
+    pub(super) at: [f64; 2],
+    pub(super) by: By,
 }
 
 #[derive(Clone, Copy, Debug)]
-enum By {
+pub(super) enum By {
     /// A tap of this size and pitch.
     Tap(f64, f64),
     /// The catalog M8 mill (pitch 1.25) on a hole of this radius.
@@ -70,22 +70,22 @@ const STI: f64 = 1.5648;
 /// 5/16-24 UNF; its D1 is at 6.792.
 const UNF: By = By::Tap(7.9375, 25.4 / 24.0);
 
-fn add(world: &World, h: &mut History, name: &str, tool: &str, params: OpParams) {
+pub(super) fn add(world: &World, h: &mut History, name: &str, tool: &str, params: OpParams) {
     let op = CreateOperation::new(world, name, tool, SrcRef::Entity("disc".into()), params);
     h.execute(world, op.unwrap_or_else(|e| panic!("{name}: {e}")));
 }
 
-fn generate(world: &World, h: &mut History, name: &str) {
+pub(super) fn generate(world: &World, h: &mut History, name: &str) {
     h.execute(world, GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")));
 }
 
-fn tap(major: f64, pitch: f64) -> Tool {
+pub(super) fn tap(major: f64, pitch: f64) -> Tool {
     Tool { kind: ToolKind::Tap, diameter: major, shank_d: major.min(6.0), pitch, flute_len: 20.0, ..catalog_tool("DR-0600") }
 }
 
 /// `facets` as the part, one drill of `diameter` down to `floor` in all the
 /// `holes`, and the thread of each.
-fn job(facets: Vec<Triangle>, holes: &[Threaded], diameter: f64, floor: f64) -> (World, History) {
+pub(super) fn job(facets: Vec<Triangle>, holes: &[Threaded], diameter: f64, floor: f64) -> (World, History) {
     let (world, mut h) = bare_world_of(Mesh::from_facets(facets), &[(MULTI, catalog_tool(MULTI))]);
     h.execute(&world, AddTool::new(&world, DRILL, tap_drill(diameter)).expect("drill"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
@@ -131,19 +131,19 @@ fn job(facets: Vec<Triangle>, holes: &[Threaded], diameter: f64, floor: f64) -> 
 }
 
 /// One hole of `profile` in a block of radius 18 with 96 flats.
-fn one(profile: &[(f64, f64)], by: By, diameter: f64, floor: f64) -> World {
+pub(super) fn one(profile: &[(f64, f64)], by: By, diameter: f64, floor: f64) -> World {
     job(block([0.0, 0.0], 18.0, profile, 96), &[Threaded { at: [0.0, 0.0], by }], diameter, floor).0
 }
 
 /// How many warnings of the saved path of `op` block the post.
-fn blocking(world: &World, op: &str) -> usize {
+pub(super) fn blocking(world: &World, op: &str) -> usize {
     let e = model::find_by_name(world, op).unwrap_or_else(|| panic!("{op}"));
     model::toolpath_of(world, &e).expect("path").warnings.iter().filter(|w| w.blocks_post()).count()
 }
 
 /// What refuses the post (not the feed limits of the default machine), the
 /// drill's own blocking warnings among it, and the gouge cells of the program.
-fn verdict(world: &World) -> (Vec<String>, usize) {
+pub(super) fn verdict(world: &World) -> (Vec<String>, usize) {
     let mut lines: Vec<String> = verification_gate(world).into_iter().filter(|l| !l.starts_with("default machine")).collect();
     let own = blocking(world, "Drill1");
     if own > 0 {
@@ -156,17 +156,17 @@ fn drill_status(world: &World) -> OpStatus {
     camcraft_app::operation::status_of(world, &model::find_by_name(world, "Drill1").expect("Drill1"))
 }
 
-fn assert_posts(world: &World, what: &str) {
+pub(super) fn assert_posts(world: &World, what: &str) {
     assert_eq!(verdict(world), (Vec::new(), 0), "{what}: a right job posts");
 }
 
-fn assert_refused(world: &World, what: &str) {
+pub(super) fn assert_refused(world: &World, what: &str) {
     let (lines, cells) = verdict(world);
     assert!(!lines.is_empty() && cells > 0, "{what}: refused, and by the simulation: {lines:?}, {cells} cells");
 }
 
 /// The wall of a straight hole of radius `r`.
-fn straight(r: f64) -> [(f64, f64); 2] {
+pub(super) fn straight(r: f64) -> [(f64, f64); 2] {
     [(r, TOP), (r, DRILL_FLOOR)]
 }
 

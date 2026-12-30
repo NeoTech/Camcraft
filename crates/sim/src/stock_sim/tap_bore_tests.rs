@@ -250,3 +250,33 @@ fn a_steep_lead_in_and_a_fillet_at_the_mouth_are_part_of_the_hole() {
         assert_eq!(dev.gouge_cells, 0, "{:?}", dev.max_gouge_at);
     }
 }
+
+#[test]
+fn a_shallow_lead_in_and_a_large_fillet_at_the_mouth_are_part_of_the_hole() {
+    let fillet = |radius: f64, chords: u16| {
+        let mut pts: Vec<(f64, f64)> = (0..=chords)
+            .map(|k| (90.0 * (1.0 - f64::from(k) / f64::from(chords))).to_radians())
+            .map(|a| (D1 + radius * (1.0 - a.cos()), TOP - radius + radius * a.sin()))
+            .collect();
+        pts.push((D1, FOOT));
+        pts
+    };
+    let lead = |deg: f64, len: f64| vec![(D1 + len * deg.to_radians().tan(), TOP), (D1, TOP - len), (D1, FOOT)];
+    let multi_lead = vec![
+        (D1 + 1.2 * 2.0_f64.to_radians().tan(), TOP),
+        (D1 + 0.6 * 2.0_f64.to_radians().tan(), TOP - 0.6),
+        (D1, TOP - 1.2),
+        (D1, FOOT),
+    ];
+    for (idx, profile) in [lead(1.5, 1.0), lead(2.0, 1.0), lead(2.5, 1.0), multi_lead, fillet(6.0, 18), fillet(8.0, 18)].into_iter().enumerate() {
+        let facets = part(&profile, false);
+        let (before, dev) = judged(&facets, DRILL, FOOT, &[bore(DRILL, FOOT)]);
+        assert!(before > 0, "case {idx}");
+        assert_eq!(dev.gouge_cells, 0, "case {idx}: {:?}", dev.max_gouge_at);
+    }
+    // A shoulder at 3.31 beside the same 8 mm fillet stays refused.
+    let mut with_shoulder = part(&fillet(8.0, 18), false);
+    with_shoulder.extend(cuboid([3.31, -3.0, TOP - 9.0], [5.5, 3.0, TOP]));
+    assert!(other_wall(&with_shoulder, [0.0, 0.0], &[WALL], [DRILL - HALF_BAND, DRILL - TOL], FOOT));
+    assert!(other_wall(&with_shoulder, [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT));
+}
