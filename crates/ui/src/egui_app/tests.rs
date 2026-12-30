@@ -1073,17 +1073,15 @@ fn status_bar_offers_regenerate_all_when_something_is_stale() {
         assert_eq!(camcraft_app::operation::status_of(&st.world, &e), camcraft_app::operation::OpStatus::Stale);
     }
 
-    harness.get_by_label("Regenerate all stale (1)").click();
+    // Flow slice 22: the strip has no button; the ribbon's command stays.
+    assert!(harness.query_by_label("Regenerate all stale (1)").is_none(), "no strip button");
+    crate::regenerate_actions::regenerate_stale(&mut harness.state_mut().state);
     harness.run();
     assert_eq!(harness.state().state.status, "regenerated 1 operation(s)");
     let st = &harness.state().state;
     let e = model::find_by_name(&st.world, "Contour1").expect("op");
     assert_eq!(camcraft_app::operation::status_of(&st.world, &e), camcraft_app::operation::OpStatus::Ok);
-    // The affordance follows the state: no stale rows, no button.
-    assert!(
-        harness.query_by_label("Regenerate all stale (1)").is_none(),
-        "the button outlived its staleness"
-    );
+    assert_eq!(harness.state().state.gen_jobs.counts.stale, 0, "nothing stale is left");
 }
 
 // The Stock to leave field finders live in their own file (the 400-line law).
@@ -2830,7 +2828,7 @@ fn the_workspace_tabs_switch_workspaces_and_ride_undo() {
     harness.get_by_role_and_label(Role::MenuItem, "Turning").click();
     harness.run_steps(2);
     // #5489: the seed has Contour1, so the row asks before it mounts.
-    harness.get_by_label("Switch").click();
+    harness.get_by_label("Change").click();
     harness.run_steps(2);
     assert_eq!(
         camcraft_app::machine::kind_of(&harness.state().state.world),

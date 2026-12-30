@@ -8,6 +8,7 @@ use crate::egui_app::issues_card::{jobs, rows};
 
 const STALE: &str = "Regenerate stale";
 const ALL: &str = "Regenerate all";
+/// The strip's old button: gone since flow slice 22 (it is in the ribbon).
 const BAR: &str = "Regenerate all stale (1)";
 
 /// Open the Run group's menu.
@@ -100,8 +101,9 @@ fn add_second_contour(st: &mut State) {
 }
 
 #[test]
-fn ribbon_and_status_bar_queue_the_same_stale_only_command() {
-    for (role, label) in [(Role::MenuItem, STALE), (Role::Button, BAR)] {
+fn the_ribbon_queues_the_stale_only_command_and_the_strip_has_no_button() {
+    {
+        let label = STALE;
         let mut shell = ShellUi::seeded();
         let st = &mut shell.state;
         add_second_contour(st);
@@ -116,10 +118,7 @@ fn ribbon_and_status_bar_queue_the_same_stale_only_command() {
         h.run_steps(3);
         open_run(&mut h);
         assert!(!h.get_by_role_and_label(Role::MenuItem, STALE).accesskit_node().is_disabled());
-        if role == Role::Button {
-            open_run(&mut h); // the button of the status bar: the menu is closed first
-        }
-        h.get_by_role_and_label(role, label).click();
+        h.get_by_role_and_label(Role::MenuItem, label).click();
         h.run_steps(2);
         let st = &mut h.state_mut().state;
         assert_eq!(st.pending.iter().filter(|c| matches!(c, CommandKind::RegenerateAll)).count(), 1);

@@ -46,8 +46,8 @@ fn activate(h: &mut H, name: &str) {
     assert_eq!(camcraft_app::setup::active(&h.state().state.world).as_deref(), Some(name));
 }
 
-/// The row and the search offer the kinds of `yes`, and
-/// none of `no`.
+/// The row offers the kinds of `yes` and none of `no`. The search lists every
+/// kind on purpose: a kind of `no` opens the question where it goes.
 fn offers(h: &mut H, yes: Section, no: Section) {
     let shown = |h: &H, s| {
         let title = match s { Section::Mill2D => "2D", Section::Turning => "Turning", Section::WireEdm => "Wire EDM", _ => unreachable!() };
@@ -59,7 +59,7 @@ fn offers(h: &mut H, yes: Section, no: Section) {
     }
     let to_machine = |s: Section| s.kinds().into_iter().filter(|i| panes::gate_route(Cmd::Create(*i), &h.state().state) == Some(panes::GateRoute::Machine)).count();
     assert!(to_machine(yes) == 0 && to_machine(no) > 0, "a dark {no:?} button leads to the machine list, a {yes:?} one does not");
-    for (s, listed) in [(yes, true), (no, false)] {
+    for (s, listed) in [(yes, true), (no, true)] {
         let all = s.kinds();
         let hits = panes::search_hits(&h.state().state, s.label());
         assert_eq!(hits.iter().any(|x| x.field.is_none() && matches!(x.cmd, Cmd::Create(i) if all.contains(&i))), listed, "search {s:?}");
