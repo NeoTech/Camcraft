@@ -314,3 +314,49 @@ fn a_closed_edge_loop_below_top_z_is_refused_by_name() {
         "expected mixed-height loop refusal naming Z0.000 and Z10.000, got: {err}"
     );
 }
+
+/// [`chamfer`] with Top of Part Z at `top`.
+fn chamfer_top(offset: f64, top: Height) -> OpParams {
+    let mut p = chamfer(offset, true);
+    if let OpParams::Chamfer2D { top_z, .. } = &mut p {
+        *top_z = top;
+    }
+    p
+}
+
+/// The bore rim of [`island_and_bore`], at Z 0 under the part's top.
+fn lower_rim(world: &World) -> Vec<GeoSel> {
+    ring_at(world, 0.0, |p: &[f64; 3]| (p[0] - 20.0).hypot(p[1]) < 9.5).0
+}
+
+/// #10080: the lower loop picked alone, Top of Part Z left on the part's
+/// top: the whole cone rides in air, so the pick is refused by name.
+#[test]
+fn a_lone_closed_edge_under_the_whole_cone_is_refused() {
+    let (world, mut h) = chamfer_world(island_and_bore(), false);
+    let items = lower_rim(&world);
+    let err = refused(&world, &mut h, items);
+    assert!(err.contains("Z0.000") && err.contains("Z9.000") && err.contains("selection top"), "{err}");
+}
+
+/// #10080: the remedy the refusal names cuts the lower edge at its own Z.
+#[test]
+fn selection_top_cuts_a_lone_lower_edge_at_its_own_height() {
+    let (world, mut h) = chamfer_world(island_and_bore(), false);
+    let items = lower_rim(&world);
+    let top = Height::of(camcraft_app::operation::HeightReference::TopOfSelection, 0.0);
+    let (t, w) = run(&world, &mut h, items, chamfer_top(0.0, top)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(gouges(&w), 0, "{w:?}");
+    assert!(t.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z + WIDTH).abs() < EPS), "{:?}", t.moves);
+    assert!(!t.notes.iter().any(|n| n.contains("above the picked edge")), "{:?}", t.notes);
+}
+
+/// #5621, #10080: a Top of Part Z lifted for a flat tip, the cone still
+/// spanning the edge, is kept and says how far it stands above the edge.
+#[test]
+fn a_top_z_lifted_within_the_cone_is_kept_with_a_note() {
+    let (world, mut h) = chamfer_world(island_and_bore(), false);
+    let items = lower_rim(&world);
+    let (t, _) = run(&world, &mut h, items, chamfer_top(0.5, Height::fixed(0.4))).unwrap_or_else(|e| panic!("{e}"));
+    assert!(t.notes.iter().any(|n| n.contains("0.400 mm above the picked edge (Z0.000)")), "{:?}", t.notes);
+}

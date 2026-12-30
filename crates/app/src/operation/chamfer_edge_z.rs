@@ -133,3 +133,42 @@ pub(super) fn of_loops(world: &World, setup: Option<&str>, items: &[GeoSel], loo
         })
         .collect()
 }
+
+/// #10080: Top of Part Z against the picked edges under it. A closed edge
+/// at or below the virtual cone tip is refused: no part of the cone can
+/// reach it. An edge the cone still spans is kept with a note, for Top of
+/// Part Z is lifted on purpose for a flat tip (#5621); so is an open run.
+/// `pick_top` (None on a tilted operation) stands in where a closed loop
+/// has no chain level of its own, as on a picked face.
+pub(super) fn over_edge(
+    cp: &crate::machining2d::ChamferParams,
+    closed: bool,
+    loop_z: &[Option<f64>],
+    run_z: &[Option<f64>],
+    pick_top: Option<f64>,
+) -> Result<Option<String>, GenError> {
+    const SLACK: f64 = 1e-4;
+    let Some(pick_top) = pick_top else {
+        return Ok(None);
+    };
+    let ring = closed.then(|| loop_z.iter().copied().flatten().reduce(f64::max).unwrap_or(pick_top));
+    if let Some(z) = ring
+        && z <= cp.tip_z() + SLACK
+    {
+        return Err(GenError::Invalid(format!(
+            "2D Chamfer: the picked edge is at Z{z:.3} and the whole cone stays above it (tip at Z{:.3}), \
+             so nothing would be cut - set Top of Part Z ({:.3}) to selection top",
+            cp.tip_z(),
+            cp.top_z
+        )));
+    }
+    let low = ring.into_iter().chain(run_z.iter().copied().flatten()).reduce(f64::min);
+    Ok(low.filter(|z| *z < cp.top_z - SLACK).map(|z| {
+        format!(
+            "Top of Part Z ({:.3}) is {:.3} mm above the picked edge (Z{z:.3}): the chamfer comes out smaller than its \
+             width, or is not cut at all; set Top of Part Z to selection top unless it is lifted for a flat tip",
+            cp.top_z,
+            cp.top_z - z
+        )
+    }))
+}

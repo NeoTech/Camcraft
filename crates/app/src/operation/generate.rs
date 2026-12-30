@@ -80,6 +80,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut contour_sel,
         chamfer_edge_z,
         chamfer_loop_z,
+        chamfer_pick_top,
         mut sketch_contour,
         mut sketch_plasma,
         mut sketch_mark,
@@ -3579,8 +3580,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     }
                     // #10080: closed edge loops are cut at Top of Part Z only;
                     // refuse a selection with closed loops at different heights
-                    // instead of silently cutting the lower loop in air. A single
-                    // height with a lifted Top of Part Z is kept (#5621).
+                    // instead of silently cutting the lower loop in air. One
+                    // height under a lifted Top of Part Z is read below.
                     let mut z_levels = chamfer_loop_z.iter().copied().flatten();
                     if let Some(first) = z_levels.next() {
                         let (lo, hi) = z_levels.fold((first, first), |(lo, hi), z| (lo.min(z), hi.max(z)));
@@ -3593,6 +3594,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             )));
                         }
                     }
+                    let over_edge = super::chamfer_edge_z::over_edge(
+                        &cp, !loops.is_empty(), &chamfer_loop_z, &chamfer_edge_z, chamfer_pick_top,
+                    )?;
                     let base = if loops.is_empty() {
                         Region::empty()
                     } else {
@@ -3638,6 +3642,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     {
                         path.notes.push(note);
                     }
+                    path.notes.extend(over_edge);
                     (region, path)
                 }
                 _ => {
