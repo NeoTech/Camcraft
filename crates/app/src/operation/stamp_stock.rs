@@ -155,6 +155,27 @@ fn write_stock_entity(world: &World, e: &flecs_ecs::prelude::Entity, h: &mut imp
         Some(StockShape::FromModel { source }) => {
             h.write_u8(2);
             h.write(source.as_bytes());
+            // #9344 point 1: turning every facet of a FromModel stock inside out
+            // leaves the unsigned face signature unchanged; tag negative net
+            // signed volume so dependent stamps go stale without disturbing
+            // outward-wound stock stamps.
+            if let Some(facets) = model::facets_of(world, e)
+                && let Some(first) = facets.first()
+            {
+                let o = first.a;
+                let vol6: f64 = facets
+                    .iter()
+                    .map(|t| {
+                        let (a, b, c) = (t.a - o, t.b - o, t.c - o);
+                        a.x * (b.y * c.z - b.z * c.y)
+                            + a.y * (b.z * c.x - b.x * c.z)
+                            + a.z * (b.x * c.y - b.y * c.x)
+                    })
+                    .sum();
+                if vol6 < 0.0 {
+                    h.write_u8(b'-');
+                }
+            }
         }
     }
     Some(())
@@ -210,5 +231,32 @@ mod tests {
         assert!(!reads_setup_stock(&SrcRef::Stock));
         assert!(reads_setup_stock(&SrcRef::Entity("part".into())));
         assert!(reads_setup_stock(&SrcRef::Selection(Vec::new())));
+    }
+
+    /// #9344 point 1: turning every facet of a FromModel stock inside out
+    /// changes its `write_setup_stock` digest even though face ids match.
+    #[test]
+    fn turned_model_stock_moves_write_setup_stock_stamp() {
+        use std::hash::DefaultHasher;
+        use crate::commands::{History, ImportModel, SetStock};
+        use crate::geometry::{Mesh, Point3, Triangle, cube};
+        use crate::schema::Location;
+
+        let digest = |flip: bool| {
+            let world = crate::world::new_world();
+            let mut h = History::default();
+            let mut facets = cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec();
+            if flip {
+                for t in &mut facets {
+                    *t = Triangle::new(t.a, t.c, t.b);
+                }
+            }
+            h.execute(&world, ImportModel::from_mesh("blank", Mesh::from_facets(facets)));
+            h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, Location::default()).expect("stock"));
+            let mut hasher = DefaultHasher::new();
+            write_setup_stock(&world, None, &mut hasher).expect("stamp");
+            hasher.finish()
+        };
+        assert_ne!(digest(false), digest(true));
     }
 }
