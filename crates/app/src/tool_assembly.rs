@@ -190,6 +190,52 @@ pub fn lathe_resolved(
     lathe::resolved(name, kind, nodes, &rows).map(|(_, r)| Some(r))
 }
 
+/// #9796: when `ChangeTool` changes a tool's `shank_d`, check the coupling
+/// holding its solid cutting item in the component stack via
+/// `component_fit::check_fit` (covers shrink chucks, Weldon bores, drill
+/// chucks, and built-in ER collet collapse bands).
+#[must_use]
+pub(crate) fn shank_fit_refusal(world: &World, entity: &Entity, name: &str, new_shank_d: f64) -> Option<String> {
+    use camcraft_tools::component::{ADAPTIVE_PORT, ComponentKind, CuttingItem, ToolComponent};
+    use camcraft_tools::component_fit::check_fit;
+    use camcraft_tools::connection_code::ConnectionCode;
+
+    let stack = assembly_of(world, entity)?;
+    let table = components(world);
+    let (nodes, _) = nodes_of(name, &stack.0, &table).ok()?;
+    for node in &nodes {
+        let Some(mount) = &node.mount else { continue };
+        let Some(parent) = nodes.get(mount.parent) else { continue };
+        let ComponentKind::CuttingItem(CuttingItem::Solid { mcs, tool }) = node.component.kind() else {
+            continue;
+        };
+        let mut updated_tool = (**tool).clone();
+        updated_tool.shank_d = new_shank_d;
+        let updated_mcs = match mcs {
+            ConnectionCode::Weldon { .. } => ConnectionCode::Weldon { d: new_shank_d },
+            ConnectionCode::Cylindrical { .. } => ConnectionCode::Cylindrical { d: new_shank_d },
+            other => other.clone(),
+        };
+        let child = ToolComponent::new(
+            node.component.id(),
+            node.component.name(),
+            ComponentKind::CuttingItem(CuttingItem::Solid {
+                mcs: updated_mcs,
+                tool: Box::new(updated_tool),
+            }),
+        )
+        .ok()?;
+        let port = mount.port.as_deref().unwrap_or(ADAPTIVE_PORT);
+        if let Err(err) = check_fit(&parent.component, port, &child) {
+            return Some(format!(
+                "tool '{name}': shank Ø{new_shank_d} mm does not fit '{}' ({err})",
+                parent.component.name()
+            ));
+        }
+    }
+    None
+}
+
 /// #3643: whether the stack of the tool `entity` states the overhang of a
 /// bar or an adapter in a bore. Only the lathe resolver of a turning tool
 /// reads it, so a retype to any other kind is refused by name

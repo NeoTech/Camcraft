@@ -108,3 +108,85 @@ fn the_sk50_holders_and_the_er50_chucks_are_built_ins() {
     assert!(sk50.iter().any(|c| sides(c).1 == code("ER50")), "an SK50 ER50 chuck");
     assert!(sk50.iter().any(|c| matches!(sides(c).1, ConnectionCode::Weldon { .. })), "an SK50 Weldon holder");
 }
+
+/// #9796: `ChangeTool` refuses a shank edit when a shrink chuck or built-in
+/// ER collet in the tool's assembly cannot take the new size, while leaving
+/// other edits (e.g. flute length) and legacy mismatched projects editable.
+#[test]
+fn change_tool_refuses_shank_edit_that_does_not_fit_shrink_or_collet() {
+    use camcraft_app::commands::ChangeTool;
+    use camcraft_app::schema::ToolDef;
+    use camcraft_app::tools::Tool;
+    use camcraft_app::{project, world::new_world};
+
+    let w = new_world();
+    let mut h = History::default();
+    let chuck = builtin(&format!("builtin:holder:{CHUCK}"));
+    let em12 = solid(true);
+    for c in [&chuck, &em12] {
+        h.execute(&w, UpsertDocumentComponent::new(&w, c.component.clone(), c.geometry.clone()).expect("upsert"));
+    }
+    let ComponentKind::CuttingItem(CuttingItem::Solid { tool: raw, .. }) = em12.component.kind() else { panic!("solid") };
+    let base: Tool = (**raw).clone();
+    h.execute(&w, AddTool::new(&w, "EM12", base.clone()).expect("tool"));
+    let stickout = Some(Mount { parent: 0, port: None, z_rot_deg: 0.0, projection_mm: Some(40.0) });
+    let stack = vec![link(chuck.component.id(), None), link(em12.component.id(), stickout.clone())];
+    h.execute(&w, SetToolAssembly::new(&w, "EM12", stack).expect("mount"));
+
+    // 12 mm tool in BT40 Shrink 12 mm: shank edit to 14 mm refused, doc unchanged.
+    let err = ChangeTool::new(&w, "EM12", Tool { shank_d: 14.0, ..base.clone() })
+        .err()
+        .expect("shank 14 mm must be refused")
+        .to_string();
+    assert!(err.contains(CHUCK) && err.contains("12"), "expected holder and 12 mm: {err}");
+    let e = model::find_by_name(&w, "EM12").expect("EM12");
+    assert_eq!(model::tool_of(&w, &e).expect("tool").shank_d, 12.0, "tool unchanged after refusal");
+
+    // Non-shank edit (flute length) still succeeds.
+    let longer = Tool { flute_len: base.flute_len + 2.0, ..base.clone() };
+    h.execute(&w, ChangeTool::new(&w, "EM12", longer.clone()).expect("flute edit allowed"));
+    assert_eq!(model::tool_of(&w, &e).expect("tool").flute_len, longer.flute_len);
+
+    // Collet chuck with a stated built-in ER collet: out-of-range shank refused, in-range accepted.
+    let er_chuck = lib::builtins()
+        .into_iter()
+        .find(|c| c.component.id() == "builtin:holder:BT40 ER32")
+        .expect("BT40 ER32");
+    let er_collet = lib::builtins()
+        .into_iter()
+        .find(|c| {
+            c.component.id().starts_with("builtin:collet:")
+                && matches!(c.component.kind(), ComponentKind::AdaptiveItem { mcs: ConnectionCode::Er { size: 32 }, csw: ConnectionCode::Cylindrical { d } } if (*d - 12.0).abs() < 1e-9)
+        })
+        .expect("ER32 12 mm collet");
+    for c in [&er_chuck, &er_collet] {
+        h.execute(&w, UpsertDocumentComponent::new(&w, c.component.clone(), c.geometry.clone()).expect("upsert"));
+    }
+    h.execute(&w, AddTool::new(&w, "EMC", base.clone()).expect("EMC"));
+    let collet_stack = vec![
+        link(er_chuck.component.id(), None),
+        link(er_collet.component.id(), Some(Mount { parent: 0, port: None, z_rot_deg: 0.0, projection_mm: None })),
+        link(em12.component.id(), Some(Mount { parent: 1, port: None, z_rot_deg: 0.0, projection_mm: Some(40.0) })),
+    ];
+    h.execute(&w, SetToolAssembly::new(&w, "EMC", collet_stack).expect("mount in ER32 12 mm collet"));
+    let bad_collet = ChangeTool::new(&w, "EMC", Tool { shank_d: 14.0, ..base.clone() })
+        .err()
+        .expect("14 mm outside ER32 12 mm collet")
+        .to_string();
+    assert!(bad_collet.contains("12") && bad_collet.contains(er_collet.component.name()), "{bad_collet}");
+    let too_small = ChangeTool::new(&w, "EMC", Tool { shank_d: 10.0, ..base.clone() })
+        .err()
+        .expect("10 mm below ER32 12 mm collapse band")
+        .to_string();
+    assert!(too_small.contains("12") && too_small.contains(er_collet.component.name()), "{too_small}");
+    h.execute(&w, ChangeTool::new(&w, "EMC", Tool { shank_d: 11.5, ..base.clone() }).expect("11.5 mm inside band"));
+
+    // Legacy project with a mismatched shank still opens, and a non-shank edit is accepted.
+    e.entity_view(&w).set(ToolDef { tool: Tool { shank_d: 14.0, ..longer.clone() }, number: None });
+    let saved = project::save_text(&w).expect("save");
+    let reopened = new_world();
+    project::open(&reopened, &saved).expect("legacy project opens");
+    let e2 = model::find_by_name(&reopened, "EM12").expect("EM12");
+    let cur = model::tool_of(&reopened, &e2).expect("cur");
+    ChangeTool::new(&reopened, "EM12", Tool { flute_len: cur.flute_len + 1.0, ..cur }).expect("non-shank edit on legacy tool");
+}
