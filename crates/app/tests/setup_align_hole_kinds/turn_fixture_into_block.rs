@@ -94,3 +94,57 @@ fn a_tag_that_takes_the_body_into_the_carried_block_asks() {
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }
+
+/// #9182: the jaw is in the block before the tag (turned +90° in Setup1) and
+/// away from it after the tag (at its document pose X30..60, Y-10..10), while
+/// the part also has a share of the block. Only `unnamed_stocks` sees the jaw
+/// leave the block, so dropping it stops the question.
+#[test]
+fn a_tag_that_takes_the_body_out_of_the_block_asks() {
+    let (world, mut h) = slot_on_a_jaw(false, [0.0; 3], 0.0);
+    // Keep Setup2 from carrying Setup1's block so `carried_turns` does not answer for `unnamed_stocks`.
+    h.execute(&world, camcraft_app::commands::SetSetupStockSource::new(&world, "Setup2", camcraft_app::setup_stock::StockSource::Own).expect("own stock"));
+    // X-20..20, Y10..55 overlaps the part (Y-20..20) and the turned jaw (Y30..60),
+    // but misses the jaw at its document pose (X30..60, Y-10..10).
+    let at = Location { pos: Point3::new(0.0, 32.5, -6.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 45.0, dz: 12.0 }, at).expect("stock"));
+    let op = Operation { src: SrcRef::Stock, ..op_of(&world, "Cut") };
+    entity(&world, "Cut").entity_view(&world).set(op);
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", TURNS[0]).expect("turn Setup1"));
+    entity(&world, "Cut").entity_view(&world).set(OperationMeta::default());
+    assert!(after_a_clamp(&world, &mut h).is_empty(), "the clamp is away before and after");
+    if let Some(why) = tag_and_read(&world, &mut h, true) {
+        panic!("jaw leaves block on tag: {why}");
+    }
+}
+
+/// #9182: a carried block and a jaw under non-commuting setup turns (Setup1 Z 90°,
+/// Setup2 X 90° about the origin). The jaw misses the block in its document pose,
+/// in Setup1, in Setup2, and under the reversed composition; only the true order
+/// `compose(turn(origin), inverse(turn(setup)))` in `carried_turn` lands in it.
+#[test]
+fn a_tag_with_an_asymmetric_carried_block_checks_turn_order() {
+    use camcraft_app::setup_turn::TurnPivot;
+    let (world, mut h) = slot_on_a_jaw(false, [0.0; 3], 0.0);
+    // Keep `part` inside Setup1's stock so `parts_with_share` is non-empty and `unnamed_stocks` does not ask.
+    let part_at = Location { pos: Point3::new(0.0, 0.0, -40.0), ..Default::default() };
+    h.execute(&world, MoveModel::new(&world, "part", part_at).expect("move part"));
+    // Shift jaw from (45, 0, 0) to (0, 45, 0): X-15..15, Y35..55, Z-5..5.
+    let jaw_at = Location { pos: Point3::new(-45.0, 45.0, 0.0), ..Default::default() };
+    h.execute(&world, MoveModel::new(&world, "jaw", jaw_at).expect("move jaw"));
+    // Stock at (0, 0, -45): X-10..10, Y-10..10, Z-50..-40.
+    // Correct Rz(90)*Rx(-90) sends jaw center to (0, 0, -45); reversed Rx(-90)*Rz(90) sends it to (-45, 0, 0).
+    let at = Location { pos: Point3::new(0.0, 0.0, -45.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: 10.0 }, at).expect("stock"));
+    h.execute(&world, AlignPartToSetup::turn(&world, "Setup1", [0.0, 0.0, 90.0], TurnPivot::WcsOrigin).expect("turn Setup1"));
+    h.execute(&world, AlignPartToSetup::turn(&world, "Setup2", [90.0, 0.0, 0.0], TurnPivot::WcsOrigin).expect("turn Setup2"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    assert!(camcraft_app::setup_stock::uses_carried_stock(&world, Some("Setup2")));
+    let mut op = Operation { src: SrcRef::Stock, setup: Some("Setup2".into()), ..op_of(&world, "Cut") };
+    let OpParams::Slot { a, b, .. } = &mut op.params else { panic!("expected Slot") };
+    ((a.x, a.y), (b.x, b.y)) = ((0.0, 40.0), (0.0, 50.0));
+    entity(&world, "Cut").entity_view(&world).set(op);
+    entity(&world, "Cut").entity_view(&world).set(OperationMeta::default());
+    let asks = tag_and_read(&world, &mut h, true);
+    assert!(asks.is_none(), "asymmetric carried block: {}", asks.unwrap_or_default());
+}
