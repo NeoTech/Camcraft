@@ -1,0 +1,17 @@
+## #9227 - Keep `holds_the_top` in `rapid_stack.rs` as unreachable defense-in-depth
+
+**What was decided:** Keep the `holds_the_top` filter (`d.stock_z >= raw_top - cx.z_tol`) in `crates/app/src/operation/rapid_stack.rs:368` unchanged, and do not add a synthetic test that relies on a 1-ulp rounding edge.
+
+**Why:** Tracing every path into `PriorCell::setup_sure()` after #9109 (`rest::declared_over`) shows that no ordinary job — including stepped, turned, lying/standing round, `FromModel`, pattern-folder, or multi-setup carried chains — produces a grid whose `stock_z` starts below `raw_top - cx.z_tol`:
+
+- **Grid origin matches carry origin:** `setup_stock::walk_carried_origin` (used by `carried_origin_stock` / `resolved_stock`) and `rest::across::reached` (used by `PriorPlan`) both walk backward along `carry::entry == Ok(Entry::Carry(_))` to the same origin setup.
+- **`dex.stock_z` is always `entry_top`:** Both `rest::plan::plan_of` and `rest::plan::seen_plan` compute `entry_top = setup_sure::carried_top(stock_sim::stock_bounds(world, origin), carried.iter().map(|(t, _)| t)).map(|t| over.map_or(t, |o| t.max(o.top())))`. `setup_sure::box_on_lattice` writes `dex.stock_z = top`, `stock_sim::simulate_sure` never modifies `dex.stock_z`, and `Dexel::lay` (used by `rest::highest::at_each_copy(Reading::SetupSure)`) preserves `self.stock_z`.
+- **Origin bound encloses the stock:** `stock_sim::stock_bounds` returns the exact box for `Box`, the enclosing AABB for a standing `Cylinder`, the cube `p ± max(diameter, height)` for a lying `Cylinder`, and the placed-facet world AABB for `FromModel` (an oblique box in the origin setup fails `sim_frame` and returns `None`, so `setup_sure()` errors out before `holds_the_top` runs). Carrying those eight corners step-by-step through `CarryTurn` only preserves or inflates `hi.z`.
+- **Declared stock taller than carried stock (#9073 / #9109):** When `has_declared_stock` is true, `DeclaredOver::of` checks `declared.1.z > block.1.z + 1e-6`. If true, `over` is `Some` and `entry_top >= declared.1.z >= raw_top`. If false, `declared.1.z <= block.1.z + 1e-6`, and `across::carried_block` (using exact mesh points for `FromModel` and `round_rim::holding` for cylinders) is bounded by `carried_top(stock_bounds(origin))`; `material::Z_TOL` is also `1e-6`, so `d.stock_z >= raw_top - cx.z_tol` holds.
+- **What `raw.solid` reads:** `generate.rs:5112` passes `stock_top_law::kerf_stock(judged_stock, &src, &material.facets)`, which returns the setup's stock mesh when `judged_stock` is `Some` (or `material.facets` only for `SrcRef::Stock`).
+
+**Considered and dropped:**
+- Removing `holds_the_top`: rejected because it is a single float comparison with zero runtime cost that guards against a future change to `entry_top`, `stock_bounds`, or `DeclaredOver` reintroducing the #9049 failure (reading air above carried stock when a setup declares a taller block).
+- Adding a synthetic unit test or chasing a 1-ulp gap between `declared_over::TOL` (`1e-6`) and `material::Z_TOL` (`1e-6`): dropped because `holds_the_top` is a private closure inside `rapid_stack::judge` and a 1-ulp trigger would be fragile without representing a real machining case.
+
+**Cost to change later:** Low. If a future stock shape or carry path can make `entry_top < raw_top - cx.z_tol`, add a regression test in `crates/app/tests/drill_prior/low_hop_beside_9001.rs` exercising that job; or remove the filter in one line if the team decides the invariant is sufficient on its own.
