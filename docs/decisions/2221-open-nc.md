@@ -67,6 +67,21 @@ Law").
   spindle as the whole pass. This also works when a layer cannot draw
   the operation. Rotary slices still require their preceding pose.
 
+- **Keep playback inspection outside the document.** A horizontal spindle
+  view for mixed work keeps Z along the spindle while showing the
+  generated turning approach from above. Lathe input retains its own
+  radial axis. A single inspection panel shows either a slice of the
+  CPU stock field or a projection of the timed moves. A slice through the
+  axis preserves differences on opposite sides of the stock, such as an
+  offset pocket. Revolving one side would hide those differences.
+- **Use one clock for the map, stock and program.** Project the original
+  program points, including the legs between operations. Draw curves
+  with short chords, but seek to the original move times. In a dwell,
+  keep the cursor still. Wait for pending stock work before seeking.
+  Bound work per plot by the number of moves and line segments. State
+  when the window omits moves. The 3D path filter and map visibility
+  are independent so a user can see the insert without a stack of lines.
+
 Cost to change later is small for a new control preset. Saving assignments
 in a project would require tool references, undo, file support and an MCP
 command.

@@ -46,6 +46,41 @@ the tool clears the entry. The edge requires nonnegative work X at
 the nose centre throughout the move. To see inside a bore, clear
 **Tool body** in the G-code window. The edge stays visible.
 
+### Follow a turning path
+
+Start playback and turn on **Paths** in the program window. Select
+**Current only** to keep just the active tool section in the 3D view.
+**Path map** opens a separate plot. You can also open it with
+**Display > Playback options > Toolpath map** during simulation of
+a turning or mill-turn setup.
+
+Choose **XZ** for an axial view or **XY** to look down the spindle.
+If a turning operation approaches along Y, choose **YZ**. The letters
+refer to program axes before any view rotation. **Auto** picks a plane
+for the operation. **Full travel** fits approaches and retracts.
+Dashed lines show rapid travel. Clear **Rapids** to hide them.
+Select a dot under **Move starts** to pause at that move. Where starts
+overlap, the map favours the time closest to the playhead. Use the
+comma and period keys to go to the previous and next moves.
+On long paths the map can show a window around the active move.
+Curves are drawn in short segments. A crossing in the plot does
+not tell you whether two objects touch.
+
+For a mixed setup, try **Display > Projection > Horizontal spindle**.
+Use **Display > Playback view > Frame turning stock** to bring the
+workpiece into view. Select **Cutting edges only** to look past a
+holder. Only recognised insert or flute faces appear in this mode.
+**Programmed point** controls the cursor separately.
+
+**Spindle section** in the same menu replaces the map with a slice
+of the simulated stock through the spindle axis. Check the plane and
+grid spacing. An off-centre feature can miss this plane, and a thin
+feature can fall between grid samples. The design outline, when
+available, is a reference. The slice cannot establish chuck or
+holder clearance. All these displays leave the cut and checks alone.
+
+### Post a program
+
 [Posting](@/guide/check-and-post/posting.md) explains the post processors
 and the [verification checks](@/guide/check-and-post/posting.md#what-is-checked-before-anything-is-written)
 that must pass before CamCraft writes a program. Choose the appropriate
