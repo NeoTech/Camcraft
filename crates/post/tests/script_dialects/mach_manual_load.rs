@@ -98,3 +98,102 @@ fn mach3_and_mach4_manual_tool_gets_load_and_unload_stops_and_no_m6() {
         assert_eq!(count(&pair_prog, "T7 M6"), 0, "{name}:\n{pair_prog}");
     }
 }
+
+#[test]
+fn mach4_first_manual_tool_lifts_with_g28_g30_and_g53() {
+    let mch = parse_mch(MACHINE).expect("machine");
+    let mut m = machine::mirror(&mch);
+    m["safeRetractZ"] = serde_json::json!(150.0);
+    let stream = manual_drill();
+
+    for (method, lift_line) in [
+        ("G28", "G91 G28 Z0."),
+        ("G30", "G91 G30 Z0."),
+        ("G53", "G53 G00 Z150."),
+    ] {
+        let out = engine::run_with(
+            MACH4,
+            &m,
+            &stream,
+            &serde_json::json!({ "safeRetract": method }),
+        )
+        .unwrap_or_else(|e| panic!("{method}: {e}"));
+        assert!(out.warnings.is_empty(), "{method}: {:?}", out.warnings);
+        let prog = out.program;
+        let start = at(&prog, "G17 G90 G54 G40 G80");
+        let lift = at(&prog, lift_line);
+        let load = at(&prog, LOAD);
+        assert!(
+            start < lift && lift < load,
+            "{method}: expected {lift_line} between start ({start}) and LOAD ({load}):\n{prog}"
+        );
+    }
+}
+
+#[test]
+fn mach4_first_manual_tool_g53_without_safe_retract_z_warns() {
+    let mch = parse_mch(MACHINE).expect("machine");
+    let mut m = machine::mirror(&mch);
+    m.as_object_mut().expect("machine").remove("safeRetractZ");
+    m["name"] = serde_json::json!("NoRetractBench");
+    let stream = manual_drill();
+
+    let out = engine::run_with(
+        MACH4,
+        &m,
+        &stream,
+        &serde_json::json!({ "safeRetract": "G53" }),
+    )
+    .expect("run");
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.contains("NoRetractBench") && w.contains("safeRetractZ")),
+        "expected warning naming machine and safeRetractZ, got: {:?}",
+        out.warnings
+    );
+}
+
+#[test]
+fn mach4_first_manual_tool_repeated_lifts_once_and_loads_once() {
+    let mch = parse_mch(MACHINE).expect("machine");
+    let m = machine::mirror(&mch);
+    let stream = format!("{}{}", manual_drill(), manual_drill());
+
+    let out = engine::run(MACH4, &m, &stream).expect("run");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let prog = out.program;
+    assert_eq!(count(&prog, LOAD), 1, "\n{prog}");
+    let load = at(&prog, LOAD);
+    let lifts_before_load = prog
+        .lines()
+        .take(load)
+        .filter(|l| *l == "G91 G28 Z0.")
+        .count();
+    assert_eq!(lifts_before_load, 1, "\n{prog}");
+}
+
+#[test]
+fn mach4_changer_then_manual_tool_lifts_once_before_load() {
+    let mch = parse_mch(MACHINE).expect("machine");
+    let m = machine::mirror(&mch);
+    let changer_then_manual = format!(
+        "{}{}",
+        DRILL,
+        manual_drill().replace("TOOL 4 DRILL", "TOOL 7 ENDMILL")
+    );
+    let load_t7 = "(LOAD T7 ENDMILL BY HAND - NO TOOL CHANGE)";
+
+    let out = engine::run(MACH4, &m, &changer_then_manual).expect("run");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let prog = out.program;
+    assert_eq!(count(&prog, "T4 M6"), 1, "\n{prog}");
+    assert_eq!(count(&prog, load_t7), 1, "\n{prog}");
+    let load = at(&prog, load_t7);
+    let lifts_before_load = prog
+        .lines()
+        .take(load)
+        .filter(|l| *l == "G91 G28 Z0.")
+        .count();
+    assert_eq!(lifts_before_load, 1, "\n{prog}");
+}

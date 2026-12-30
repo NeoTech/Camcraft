@@ -597,7 +597,7 @@ function startPreamble() {
     if (!isFirstTool && !toolManual) safeRetractBlock();
     if (toolManual) {
       if (manualIn !== tNo) {
-        if (!isFirstTool) safeRetractBlock();
+        safeRetractBlock();
         block(["M5"]);
         block(["(LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
         block(["M0"]);
