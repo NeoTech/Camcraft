@@ -215,14 +215,19 @@ fn uncut_where_unread(world: &World, before: &[(String, Entity)], setup: Option<
 
 /// The stocks that a path of `setup` is judged against, each by itself: the
 /// blocks that the program enters before its first cut (#9220), then the stock of
-/// the program sim before `first`. None of them stands in for another one: a
-/// later block can be larger than the one before it.
+/// the program sim before `first`, plus an optional note when a pattern folder
+/// exceeded [`crate::stock_sim::MOST_PLACED_COPIES`] (#9623). None of them stands
+/// in for another one: a later block can be larger than the one before it.
 ///
 /// # Errors
 /// Stock that stands and cannot be read.
-pub(super) fn stocks(world: &World, first: &str, before: &[(String, Entity)], setup: Option<&str>) -> Result<Vec<Dexel>, String> {
+pub(super) fn stocks(world: &World, first: &str, before: &[(String, Entity)], setup: Option<&str>) -> Result<(Vec<Dexel>, Option<String>), String> {
     let mut out = Vec::new();
     let sim = crate::rest::standing_stock(world, first, setup, f64::INFINITY, crate::stock_sim::TiltRead::Covering);
+    let cap = crate::stock_sim::MOST_PLACED_COPIES;
+    let note = sim.as_ref().err().filter(|why| why.contains(&format!("exceeds {cap} copies"))).map(|_| {
+        format!("the pattern folder has more than {cap} copies, so its cuts are not counted")
+    });
     for start in entered_uncut(world, before, setup, sim.is_err()) {
         out.extend(walk(world, before, setup, start)?);
     }
@@ -232,7 +237,7 @@ pub(super) fn stocks(world: &World, first: &str, before: &[(String, Entity)], se
         // What it cannot cut stands: more stock, never less.
         Err(why) => uncut_where_unread(world, before, setup).map_err(|also| format!("{why}; {also}"))?,
     });
-    Ok(out)
+    Ok((out, note))
 }
 
 /// The places of the setups that the program enters, on the block that `setup`

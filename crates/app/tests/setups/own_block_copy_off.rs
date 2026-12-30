@@ -370,3 +370,19 @@ fn folder_over_cap_or_tilted_refuses_probe_and_keeps_standing_stock_uncut() {
         }
     }
 }
+
+/// #9623 (part 1): block 100 x 60 x 20, Setup1 Face to Z18 in a 2-copy folder
+/// with copy 1 off, Setup2 carries that stock with "Probe work offset".
+#[test]
+fn a_carried_setup_probe_after_a_folder_with_copy_1_off_posts() {
+    let block = StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 };
+    let world = job(vec![hold(block, false, vec![("Face1", face(25.0, 18.0, None))]), carried(Vec::new())]);
+    let mut h = History::default();
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("Setup2"));
+    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup2", Some(3)).expect("work offset"));
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup2"), true).expect("probe"));
+    copied(&world, "Face1", [1.0, 0.0, 0.0], (2, 1.0), false);
+    let z = probe_target_z(&world);
+    assert!((z - 18.0).abs() < 1e-4, "expected Z18.0, got {z}");
+    posts(&world);
+}

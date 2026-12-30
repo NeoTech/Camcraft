@@ -97,7 +97,12 @@ pub(super) fn aim(world: &World, op_name: &str, setup: Option<&str>, (incoming, 
         let carried = match &standing {
             Some(grid) => Some((Some(highest(grid)), crate::rest::bounds_in(grid, incoming.block).map(|b| (b, grid.clone())))),
             None if crate::rest::carried_placed_digest(world, op_name, setup).is_some() => {
-                crate::rest::carried_placed_body(world, op_name, setup, tool_r, incoming.block).map_err(refuse)?.map(|b| (None, Some(b)))
+                crate::rest::carried_placed_body(world, op_name, setup, tool_r, incoming.block)
+                    .map_err(refuse)?
+                    .map(|b| {
+                        let top = highest(&b.1);
+                        (top.is_finite().then_some(top), Some(b))
+                    })
             }
             // No copy of a folder is ahead: the reading, and so the stamp, of before #9266.
             None if crate::rest::cuts_ahead(world, op_name, setup) => {

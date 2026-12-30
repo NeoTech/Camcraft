@@ -51,3 +51,11 @@ fn under_the_cap_the_cut_of_the_folder_counts() {
         is_held(&larger_block(false, plain, 2, true), "Z58");
     }
 }
+
+/// #9623 (part 2): when a pattern folder exceeds 256 copies, the hold names the cap.
+#[test]
+fn a_folder_over_the_cap_names_the_copy_cap_in_the_hold() {
+    let world = larger_block(false, false, 258, true);
+    let why = post(&world).expect_err("over-cap folder must still hold");
+    assert!(why.contains("the pattern folder has more than 256 copies, so its cuts are not counted"), "{why}");
+}

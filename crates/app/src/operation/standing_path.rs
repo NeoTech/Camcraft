@@ -95,7 +95,7 @@ pub(super) fn by_setup(world: &World, mut read: impl FnMut(&[(String, Entity)], 
 pub(super) fn into_block(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)], setup: &str, stock: &Dexel) -> Vec<Met> {
     let mut out = Vec::new();
     if is_mill(world, Some(setup)) {
-        against(world, before, ops, Some(setup), std::slice::from_ref(stock), Voice::Note, &mut out);
+        against(world, before, ops, Some(setup), (std::slice::from_ref(stock), None), Voice::Note, &mut out);
     }
     out
 }
@@ -110,14 +110,14 @@ fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)]
         return;
     }
     let Some((first, _)) = ops.first() else { return };
-    let standing = match stocks(world, first, before, setup) {
+    let (standing, note) = match stocks(world, first, before, setup) {
         Ok(standing) => standing,
         Err(why) => {
             out.push(met(first, first.clone(), format!("the stock that the setup before leaves beside this setup's own stock cannot be read ({why})")));
             return;
         }
     };
-    against(world, before, ops, setup, &standing, Voice::Hold, out);
+    against(world, before, ops, setup, (&standing, note.as_deref()), Voice::Hold, out);
 }
 
 fn met(op: &str, label: String, why: String) -> Met {
@@ -125,7 +125,7 @@ fn met(op: &str, label: String, why: String) -> Met {
 }
 
 /// The paths of `ops` against each stock of `standing`.
-fn against(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)], setup: Option<&str>, standing: &[Dexel], voice: Voice, out: &mut Vec<Met>) {
+fn against(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)], setup: Option<&str>, (standing, note): (&[Dexel], Option<&str>), voice: Voice, out: &mut Vec<Met>) {
     let Some((first, _)) = ops.first() else { return };
     let radius = ops.iter().filter_map(|(_, e)| tool_radius(world, e)).fold(f64::INFINITY, f64::min);
     let rim = |stock| own_block(world, before, setup, stock, radius).and_then(|(own, top)| Rim::new(stock, own, top, radius).map_err(|e| e.to_string()));
@@ -141,8 +141,14 @@ fn against(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)],
     if rims.is_empty() {
         return;
     }
+    let start = out.len();
     for (name, e, shifts) in placed_sections(world, ops) {
         of_section(world, (&name, &e), &shifts, setup, &mut rims, voice, out);
+    }
+    if let Some(note) = note {
+        for met in &mut out[start..] {
+            met.why.push_str(&format!(" ({note})"));
+        }
     }
 }
 
