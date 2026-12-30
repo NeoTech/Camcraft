@@ -2,7 +2,8 @@
 //! Feeds tab's spindle speed override (#5172), one undo unit each.
 //! Provenance: our own UI adapter for CamCraft's EditOperationParams command.
 
-use camcraft_app::commands::EditOperationParams;
+use camcraft_app::commands::{ApplyCuttingData, EditOperationParams};
+use camcraft_app::{open_feeds::OpenFeeds, operation::OpParams, units};
 
 use super::{ErrorScope, State};
 
@@ -21,6 +22,30 @@ impl State {
                 };
             }
             Err(err) => self.refuse(ErrorScope::Operation, format!("suppression not changed: {err}")),
+        }
+    }
+
+    /// The op page's "Apply suggestion" (M13.2).
+    pub(super) fn apply_cutting_data(&mut self, name: &str) {
+        match ApplyCuttingData::new(&self.world, name) {
+            Ok(command) => {
+                let s = command.suggestion();
+                let u = self.units();
+                *self.status = format!("{name}: suggestion applied - {:.0} rpm, {} {}", s.rpm, units::feed(s.feed, u), u.feed_suffix());
+                self.execute_edit(command);
+            }
+            Err(err) => self.refuse(ErrorScope::Operation, format!("suggestion not applied: {err}")),
+        }
+    }
+
+    /// The edit of one port of the operation graph: only the feeds `given` were given with it.
+    pub(super) fn edit_operation_port(&mut self, name: &str, params: OpParams, given: OpenFeeds) {
+        match EditOperationParams::new(&self.world, name, params) {
+            Ok(command) => {
+                self.execute_edit(command.giving(given));
+                *self.status = format!("parameters updated for {name}");
+            }
+            Err(err) => self.refuse(ErrorScope::Operation, format!("parameters not updated: {err}")),
         }
     }
 

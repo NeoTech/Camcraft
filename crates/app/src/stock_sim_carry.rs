@@ -295,16 +295,16 @@ pub(crate) fn walk(
                     // or tilted) can hide a gouge cut so far.
                     if turn.re_read() {
                         let verdict = judge(world, &held, &frame, cut, &mut bore_credits, measure)?;
-                        super::gouge_cell::keep(&mut left, verdict, &frame, block_start..planned.len());
+                        // #6545: the cell keeps the judged range only - a
+                        // wider one names an op that cut after the turn.
+                        super::gouge_cell::keep(&mut left, verdict, &frame, block_start..end);
                     }
                     held = Held::Carried(held.into_carried(world, origin.as_deref())?.carry_read(&turn, read)?);
                 }
                 Entry::NewBlock => {
                     let verdict = judge(world, &held, &frame, cut, &mut bore_credits, measure)?;
+                    // #6545: keep stamps the judged range only; a guard once widened a left-behind cell.
                     super::gouge_cell::keep(&mut left, verdict, &frame, block_start..end);
-                    if let Some(left) = &mut left && left.cell.ops.start == block_start {
-                        left.cell.ops.end = end;
-                    }
                     held = first_held_for_carry(world, eff.as_deref(), min_r)?;
                     origin = eff.clone();
                     block_start = end;

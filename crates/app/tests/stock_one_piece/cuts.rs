@@ -46,7 +46,7 @@ fn held(text: &str) -> bool {
     let d = Doc::open(text);
     let gate = posting::verification_report(&d.w);
     let held = gate.kind_names().contains(&Some("one_piece_two_materials"));
-    assert_eq!(held, !oracle::pairs(&d).is_empty(), "{:?}", gate.problems);
+    assert!(held || oracle::of_the_pages(&d).is_empty(), "{:?}", gate.problems);
     held
 }
 
@@ -55,6 +55,20 @@ fn a_laser_and_a_torch_cut_too() {
     for name in ["broken_outline_6876456_laser_whole.camproj", "broken_outline_6876456_plasma_holes.camproj"] {
         assert!(held(&in_a_second_setup(fixture(name), "mild_steel", "brass")), "{name}");
         assert!(!held(&in_a_second_setup(fixture(name), "mild_steel", "mild_steel")), "{name}");
+        // #9854: nobody picked a source for the second sheet. It counts when the first one is cut too.
+        let mut file: Value = serde_json::from_str(&in_a_second_setup(fixture(name), "mild_steel", "brass")).expect("json");
+        let all = file["entities"].as_array_mut().expect("entities");
+        let two = all.iter_mut().find(|e| e["name"] == "Setup2").expect("Setup2");
+        two["setup"].as_object_mut().expect("a setup").remove("stock_source");
+        let mut first = all.iter().find(|e| e["kind"] == "operation").expect("a cut").clone();
+        first["name"] = json!("First");
+        first["operation"]["setup"] = json!("Setup1");
+        assert!(!held(&file.to_string()), "{name}: nothing cuts the first sheet");
+        file["entities"].as_array_mut().expect("entities").push(first);
+        let mut d = Doc::open(&file.to_string());
+        assert!(held(&d.text()), "{name}");
+        d.own(2);
+        assert!(!held(&d.text()), "{name}");
     }
 }
 

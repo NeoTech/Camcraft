@@ -10,6 +10,7 @@
 //! Provenance: our own geometry over `accessory::nest` and the vise frame;
 //! soft jaws bored to the part are plain shop practice.
 
+use super::jaw;
 use super::shims::{self, Kind, Shim};
 use super::{Finding, Scene, Steel, Step, carriers};
 use crate::accessory::Accessory;
@@ -174,7 +175,13 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: Ve
 pub(super) fn shims_between<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[Soft]) -> Vec<Shim<'a>> {
     let jaws: Vec<Range> = std::iter::once(around(0.0, p.width)).chain(soft.iter().map(|j| j.steel_box(plan)[0])).collect();
     let far = jaws.iter().fold(0.0_f64, |far, r| far.max(-r.0).max(r.1));
-    let mut all = shims::between(s, v, &ViseParams { width: 2.0 * far, ..p.clone() }, plan);
+    // #9733: the height range of a block is asked against the steel that can
+    // meet it: a soft jaw is taller than the vise's own jaw, and a block that
+    // reaches into a soft jaw above the top of the vise's jaw is still in the
+    // vise. The range goes over both, also down to a soft jaw that is drawn
+    // under the frame of the vise.
+    let heights = soft.iter().map(|j| j.steel_box(plan)[2]).fold((0.0, p.jaw_height), |r: Range, z| (r.0.min(z.0 - v.at.pos.z), r.1.max(z.1 - v.at.pos.z)));
+    let mut all = shims::between(s, v, &ViseParams { width: 2.0 * far, ..p.clone() }, plan, heights);
     all.retain(|t| {
         // #9669 review, BLOCKER 1: the along span of the real footprint, not
         // the centre and the nominal length, so the same steel is kept
@@ -276,42 +283,69 @@ fn out_of_place(t: &Shim, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[Soft])
         Kind::Block { foot, .. } => {
             // #9669: the one footprint rule, shared with the selection; the Z
             // span is the block's real height range through its rotation
-            // (review, BLOCKER 2).
+            // (review, BLOCKER 2). The across span here cuts the block to the
+            // range of the vise; each soft jaw reads its own cut below.
             let spans = shims::block_spans(t.steel, *foot, t.height, plan);
-            (spans[0], spans[1], spans[2], "stand the block between the jaws", None)
+            let across = shims::block_across_within(t.steel, *foot, t.height, plan, &[(-0.5 * p.width, 0.5 * p.width)]);
+            (spans[0], across, spans[2], "stand the block between the jaws", None)
         }
     };
     let own = vise_grip::jaws(p);
+    // #9721 review of the rework, SHOULD-FIX: a block reads each jaw with that
+    // one jaw's along range, and the reading keeps the largest true depth.
+    // One joined span read the steel beside the vise as steel beside a
+    // shorter soft jaw. A pair reads its one span against every face, as it
+    // did before.
+    let cut = |x: &[(f64, f64)]| match &t.kind {
+        Kind::Block { foot, .. } => shims::block_across_within(t.steel, *foot, t.height, plan, x),
+        _ => across,
+    };
+    let (mut deep, mut whose) = (f64::NEG_INFINITY, None::<&Soft>);
     // The faces that it must stand between, and the soft jaw that has them. The
-    // faces of the vise itself count only when it meets the vise's own jaw in
-    // height (#9669 review, SHOULD-FIX): a block that stands on top of a soft
+    // steel of the vise itself (`seat_check_jaw`) counts only where it meets it
+    // in height (#9669 review, SHOULD-FIX): a block that stands on top of a soft
     // jaw stands over the vise's jaw too, and names no depth in steel it does
     // not touch.
-    let vise_z = (v.at.pos.z, v.at.pos.z + p.jaw_height);
-    let (mut lo, mut hi) = if meet(z, vise_z) {
-        ((own.0, None::<&Soft>), (own.1, None::<&Soft>))
-    } else {
-        ((f64::NEG_INFINITY, None), (f64::INFINITY, None))
-    };
+    let (mut lo, mut hi) = ((f64::NEG_INFINITY, None::<&Soft>), (f64::INFINITY, None::<&Soft>));
+    for part in jaw::steel(p) {
+        let floor = v.at.pos.z;
+        let span = match &t.kind {
+            Kind::Block { foot, .. } => part.wide_span(t.steel, *foot, t.height, plan, floor, around(0.0, p.width)),
+            Kind::Bars { .. } => part.meets(z, floor).then_some(across),
+        };
+        let Some(past) = span.and_then(|on| part.past(on)) else { continue };
+        deep = past.max(deep);
+        if part.plus { hi.0 = part.face().min(hi.0) } else { lo.0 = part.face().max(lo.0) }
+    }
     for j in soft {
         let [jaw_along, jaw_across, jz] = j.steel_box(plan);
         if !meet(along, jaw_along) || !meet(z, jz) {
             continue;
         }
         let open = j.open(along, z, plan);
+        let span = cut(&[jaw_along]);
         if j.fixed_side {
             let face = jaw_across.0.min(own.1 - j.thickness) + open;
+            let d = span.1 - face;
+            if d > deep {
+                deep = d;
+                whose = Some(j);
+            }
             if face < hi.0 {
                 hi = (face, Some(j));
             }
         } else {
             let face = jaw_across.1.max(own.0 + j.thickness) - open;
+            let d = face - span.0;
+            if d > deep {
+                deep = d;
+                whose = Some(j);
+            }
             if face > lo.0 {
                 lo = (face, Some(j));
             }
         }
     }
-    let (deep, whose) = if across.1 - hi.0 > lo.0 - across.0 { (across.1 - hi.0, hi.1) } else { (lo.0 - across.0, lo.1) };
     let whose = whose.map_or("a jaw".to_owned(), |j| format!("the soft jaw '{}'", j.steel.name));
     let gap = (hi.0 - lo.0).max(0.0);
     let narrower = match wide {

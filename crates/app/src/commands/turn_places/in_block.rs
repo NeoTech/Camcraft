@@ -15,13 +15,16 @@ use crate::{model, setup};
 
 /// What a command moves. It is not in the world yet.
 #[derive(Clone, Copy)]
-pub(super) enum Moved {
+pub(super) enum Moved<'a> {
     Nothing,
     /// The body, to this place in the document.
     Body(Location),
     /// The block, by this step in the document. A setup that holds the part turned
     /// sees the step turned too (`MoveModel`, #326).
     Block(Location),
+    /// The body gets this shape, in its own frame (#9842). It stands at this place then,
+    /// or where it is now.
+    Shape(&'a [Triangle], Option<Location>),
 }
 
 /// Whether the body lies in the block, where a setup of the block holds it.
@@ -84,13 +87,13 @@ fn is_placed(world: &World, body: &Entity, name: &str, stock: &Entity, moved: Mo
         turns.push(None);
     }
     let (at, back) = after(world, body, name, moved);
-    posed(world, body, turns.into_iter().map(|turn| compose(back, turn.map_or(at, |a| compose(a, at)))), stock, test)
+    posed(world, body, moved, turns.into_iter().map(|turn| compose(back, turn.map_or(at, |a| compose(a, at)))), stock, test)
 }
 
 /// Where the body is after the move. The block stays in the test: a step back of the
 /// body gives the same result as the step of the block.
 fn after(world: &World, body: &Entity, name: &str, moved: Moved) -> (Location, Location) {
-    let at = if let Moved::Body(to) = moved { to } else { now(world, body) };
+    let at = if let Moved::Body(to) | Moved::Shape(_, Some(to)) = moved { to } else { now(world, body) };
     let back = if let Moved::Block(step) = moved {
         let a = aligned_owner(world, name).unwrap_or_default();
         compose(a, compose(inverse(step), inverse(a)))
@@ -106,19 +109,21 @@ fn after(world: &World, body: &Entity, name: &str, moved: Moved) -> (Location, L
 pub(super) fn sinks_as_carried(world: &World, setup: Option<&str>, body: &Entity, name: &str, stock: &Entity, moved: Moved) -> bool {
     carried_turn(world, setup, name).is_some_and(|turn| {
         let (at, back) = after(world, body, name, moved);
-        posed(world, body, std::iter::once(compose(back, compose(turn, at))), stock, sinks).contains(&true)
+        posed(world, body, moved, std::iter::once(compose(back, compose(turn, at))), stock, sinks).contains(&true)
     })
 }
 
 /// Whether the body passes the test against the block after one of `turns`.
 pub(super) fn is_at_one_of(world: &World, body: &Entity, turns: Vec<Location>, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
     let at = now(world, body);
-    posed(world, body, turns.into_iter().map(|turn| compose(turn, at)), stock, test).contains(&true)
+    posed(world, body, Moved::Nothing, turns.into_iter().map(|turn| compose(turn, at)), stock, test).contains(&true)
 }
 
-/// The test for the body at each of `poses`.
-fn posed(world: &World, body: &Entity, poses: impl Iterator<Item = Location>, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> Vec<bool> {
-    let (Some(raw), Some(block)) = (model::facets_of(world, body), model::world_facets(world, stock)) else { return Vec::new() };
+/// The test for the body at each of `poses`, with the shape that it has after the change.
+fn posed(world: &World, body: &Entity, moved: Moved, poses: impl Iterator<Item = Location>, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> Vec<bool> {
+    let stands = model::facets_of(world, body);
+    let shape = if let Moved::Shape(new, _) = moved { Some(new) } else { stands.as_deref() };
+    let (Some(raw), Some(block)) = (shape, model::world_facets(world, stock)) else { return Vec::new() };
     poses.map(|pose| test(&raw.iter().map(|t| place(*t, pose)).collect::<Vec<_>>(), &block)).collect()
 }
 

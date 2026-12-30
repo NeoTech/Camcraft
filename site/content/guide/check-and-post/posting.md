@@ -491,7 +491,8 @@ Heidenhain, Tormach, LinuxCNC, Mach3, Mach4, Grbl 1.1, grblHAL, FluidNC and
 TinyG lift Z and name the next setup before the M0 or M1. A post that knows
 no safe Z height writes no program and says why. For example, LinuxCNC with
 **Retract** set to None refuses a stop between two setups, because the
-control moves Z only at a tool change: choose G53, G28 or G30.
+control moves Z only at a tool change: choose G53, G28 or G30. For the same
+reason it refuses a tool that you load by hand: that tool gets no `M6`.
 Ordinary operation stops keep their existing behavior. Heidenhain uses the
 section's work clearance and refuses missing or unsafe clearance; it
 preserves a tip already above that height. Carvera refuses setup-change

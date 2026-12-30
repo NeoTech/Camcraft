@@ -1,6 +1,6 @@
 //! #9636: a face to size that the user changes to another kind, with its page, the operation graph
 //! and an agent. Each chain runs beside a twin whose feeds are given, 1200 and 300: that one is the
-//! operation of before, and the two are the same after each step. Structural only: no golden PNG.
+//! operation of before, and the two store the same after each step. Structural only: no golden PNG.
 //! Provenance: our own shell harness tests over the app's feed rule.
 
 use camcraft_app::commands::DeleteTool;
@@ -88,12 +88,18 @@ fn pages(given: Value) -> [Page; 2] {
 
 /// One step in the two documents: one operation then, without a mark, that runs `want`.
 fn both(pages: &mut [Page; 2], what: &str, want: Option<(f64, f64)>, step: impl Fn(&mut Page)) {
+    with_marks(pages, what, want, OpenFeeds::default(), step);
+    let w = &pages[0].state().world;
+    assert_eq!(model::operation_of(w, &model::find_by_name(w, "F").expect("F")), Some(stored(&pages[0])), "{what}");
+}
+
+/// [`both`] in a kind that keeps the marks (#9884): one operation is stored, and ours has `open`.
+fn with_marks(pages: &mut [Page; 2], what: &str, want: Option<(f64, f64)>, open: OpenFeeds, step: impl Fn(&mut Page)) {
     pages.iter_mut().for_each(&step);
     let [ours, twin] = &*pages;
     assert_eq!(stored(ours), stored(twin), "{what}");
     let w = &ours.state().world;
-    let e = model::find_by_name(w, "F").expect("F");
-    assert_eq!((open_feeds::of(w, &e), model::operation_of(w, &e)), (OpenFeeds::default(), Some(stored(ours))), "{what}");
+    assert_eq!(open_feeds::of(w, &model::find_by_name(w, "F").expect("F")), open, "{what}");
     if let Some(want) = want {
         assert_eq!(runs(ours), want, "{what}");
     }
@@ -123,7 +129,8 @@ fn same_program(pages: &mut [Page; 2], feeds: [&str; 2]) {
 #[test]
 fn a_feed_of_the_graph_stays_under_an_open_page() {
     let mut p = pages(json!({ "plunge_feed": 90.0 }));
-    both(&mut p, "pocket", Some((1200.0, 90.0)), |h| to_kind(h, |p| matches!(p, OpParams::Pocket { .. })));
+    let feed = OpenFeeds { feed: true, plunge_feed: false };
+    with_marks(&mut p, "pocket", Some((400.0, 90.0)), feed, |h| to_kind(h, |p| matches!(p, OpParams::Pocket { .. })));
     both(&mut p, "graph", Some((600.0, 90.0)), |h| {
         let OpParams::Pocket { stepdown, .. } = &mut h.state_mut().op_ui.params else { panic!("a pocket") };
         *stepdown = 0.4;
@@ -144,8 +151,8 @@ fn a_feed_of_the_graph_stays_under_an_open_page() {
 #[test]
 fn a_feed_of_the_drill_page_stays_in_the_next_kind() {
     let mut p = pages(json!({}));
-    both(&mut p, "engrave", None, |h| to_kind(h, |p| matches!(p, OpParams::Engrave { .. })));
-    both(&mut p, "tool", None, |h| agent(h, "set_tool", json!({ "operation": "F", "tool": "C" })));
+    with_marks(&mut p, "engrave", None, OpenFeeds::BOTH, |h| to_kind(h, |p| matches!(p, OpParams::Engrave { .. })));
+    with_marks(&mut p, "tool", None, OpenFeeds::BOTH, |h| agent(h, "set_tool", json!({ "operation": "F", "tool": "C" })));
     both(&mut p, "drill", None, |h| to_kind(h, |p| matches!(p, OpParams::Drill { .. })));
     both(&mut p, "typed", Some((80.0, 80.0)), |h| {
         type_in(h, "Feed", "80");

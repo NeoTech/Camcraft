@@ -203,7 +203,7 @@ pub fn decode_block(parsed: &ParsedLine, options: &crate::types::ParseOptions) -
             'H' => set_unique_int(line, 'H', &mut b.h, w)?,
             'L' => set_unique_int(line, 'L', &mut b.l, w)?,
             'A' if options.indexed_a.is_some() => set_unique(line, 'A', &mut b.a, w.value)?,
-            'A' | 'B' | 'C' => {
+            'A'..='C' => {
                 return Err(GcodeError::UnsupportedCode {
                     line,
                     code: w.raw.clone(),

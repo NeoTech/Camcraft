@@ -280,14 +280,13 @@ impl UpdateModel {
     /// its riders' mount markers alone. For `SetPlate`, which edits the
     /// grid and re-seats the riders itself (#826 review).
     #[must_use]
-    pub(crate) fn keeping_plate(mut self) -> Self {
-        self.plate = None;
-        self
+    pub(crate) fn keeping_plate(self) -> Self {
+        Self { plate: None, asked: self.asked.own_edit(), ..self }
     }
 
     /// For the commands that write what CamCraft placed themselves.
     pub(crate) fn keeping_marks(self) -> Self {
-        Self { ended: crate::vise_print::Marks::default(), ..self }
+        Self { ended: crate::vise_print::Marks::default(), asked: self.asked.own_edit(), ..self }
     }
 
     /// What moved between the two revisions this command trades. Computed

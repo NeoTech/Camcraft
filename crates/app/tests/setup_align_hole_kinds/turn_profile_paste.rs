@@ -6,7 +6,7 @@
 use super::turn_casting::{floor, reviewed};
 use super::turn_fixture_casting::program;
 use super::turn_profile_casting::on_the_line;
-use super::version_places::own_notes;
+use super::version_places::{own_notes, update};
 use super::version_places_stock::block;
 use super::*;
 use camcraft_app::commands::turn_places::{LOOSE, Places};
@@ -59,7 +59,14 @@ fn takes_over(world: &World, h: &mut History) {
 
 /// The notes of the paste, and the end of the post with the copy in the place of the Slot.
 fn pasted(profile: bool, change: Step) -> (Vec<String>, Result<String, String>) {
+    pasted_after(profile, |_, _| (), change)
+}
+
+/// [`pasted`], with a step before the copy.
+fn pasted_after(profile: bool, before: Step, change: Step) -> (Vec<String>, Result<String, String>) {
     let (world, mut h) = job(profile);
+    before(&world, &mut h);
+    reviewed(&world, &mut h);
     let slot = model::find_by_name(&world, "Slot").expect("the slot");
     let mut copy = model::operation_of(&world, &slot).expect("params");
     let (places, mut notes) = (Places::copy(&world, &copy), Vec::new());
@@ -104,4 +111,40 @@ fn a_paste_reads_a_jaw_in_the_box_also_when_the_setup_takes_a_second_stock() {
 fn a_paste_asks_when_the_part_left_the_box_and_is_in_the_second_stock() {
     let (notes, _) = pasted(true, |w, h| { takes_over(w, h); own_box(w, h, 100.0, 300.0); });
     assert!(notes.iter().any(|n| n == LOOSE), "{notes:?}");
+}
+
+/// A new version of the jaw, which stays at its place. A jaw at X200 that is 480 mm long
+/// goes from X-40 to X440, through the Slot.
+fn version(world: &World, h: &mut History, long: f64) {
+    update(world, h, "jaw", block(long, 8.0, 20.0));
+}
+
+/// #9842: only the place of a body was compared at the paste. So a jaw that got a new
+/// version since the copy asked nothing when it came into the box or went out of it, and
+/// the job posted.
+#[test]
+fn a_paste_reads_a_new_version_of_a_jaw_that_comes_into_the_box_or_leaves_it() {
+    let none: Step = |_, _| ();
+    let in_the_box: Step = |w, h| jaw_to(w, h, -30.0);
+    let away: Step = |w, h| update(w, h, "jaw", moved(block(8.0, 8.0, 20.0), Point3::new(300.0, 0.0, 0.0), [0.0, 0.0, 0.0, 1.0]));
+    let rows: [(&str, Step, Step, bool); 9] = [
+        ("grows into the box", none, |w, h| version(w, h, 480.0), true),
+        ("grows, then a second stock", none, |w, h| { version(w, h, 480.0); takes_over(w, h); }, true),
+        ("a second stock, then it grows", none, |w, h| { takes_over(w, h); version(w, h, 480.0); }, true),
+        ("a turn, then it grows", none, |w, h| { quarter(w, h); version(w, h, 480.0); }, true),
+        ("the setup takes the stock over before the copy", takes_over, |w, h| version(w, h, 480.0), true),
+        ("goes out of the box", in_the_box, away, true),
+        ("another shape in the box", in_the_box, |w, h| version(w, h, 12.0), true),
+        ("grows beside the box", none, |w, h| version(w, h, 100.0), false),
+        ("the same shape again", in_the_box, |w, h| version(w, h, 8.0), false),
+    ];
+    let mut bad = Vec::new();
+    for (profile, (what, before, change, asks)) in [true, false].into_iter().flat_map(|p| rows.map(|r| (p, r))) {
+        let (notes, end) = pasted_after(profile, before, change);
+        let held = end.as_ref().is_err_and(|why| why.contains("Slot") && why.contains(LOOSE));
+        if notes.iter().any(|n| n == LOOSE) != asks || held != asks || end.is_ok() == asks {
+            bad.push(format!("{what}, profile={profile}: {notes:?}, {}", end.err().unwrap_or_else(|| "it posts".into())));
+        }
+    }
+    assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }

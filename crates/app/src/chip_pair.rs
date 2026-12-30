@@ -62,7 +62,9 @@ pub fn of_entity(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<F
         Finding { factor, message, phrase: format!("chip load x{factor:.2} of the {material} table for {}", op.tool) }
     });
     // #9631: the feed per turn of an insert. A note, and never a refusal.
-    with_note(judged, crate::turn_feed::finding(world, &name, &op, &tool, rpm))
+    let judged = with_note(judged, crate::turn_feed::finding(world, &name, &op, &tool, rpm));
+    // #9884: a tool that states no feed for an operation to which nobody gave one. A note too.
+    with_note(judged, crate::open_feeds::finding(world, &name, &op, crate::open_feeds::of(world, entity), &tool))
 }
 
 /// What the table says of an operation, with the note on it. The higher factor counts,

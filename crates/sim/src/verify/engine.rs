@@ -108,7 +108,7 @@ pub fn verify_bodies_with_prior<'a>(
     let mut prior_fn = Some(prior);
     let mut prior_cached: Option<Option<Columns<'_>>> = None;
     let mut acquit_ceiling = None;
-    if !matches!(cx.mode, Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary)
+    if !matches!(cx.mode, Mode::Undercut | Mode::Mark | Mode::Carve | Mode::Radial | Mode::Rotary)
         && path.cycles.is_empty()
         && z_tol.is_finite()
         && z_tol >= 0.0

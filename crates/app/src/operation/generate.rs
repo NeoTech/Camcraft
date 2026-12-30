@@ -363,6 +363,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             crate::verify::Mode::Radial
         }
         OpParams::Drill { .. } if lathe_axial => crate::verify::Mode::Revolve,
+        // #9814: on a sketch the mark law judges the stack against the stock. #9822: on a part it reads the part alone, so the
+        // raw stock over the part answers to the reach laws, as the outline of the stock does. With no stock there is none to read.
+        OpParams::Trace { .. } | OpParams::Engrave { .. }
+            if sketch_mark.is_some()
+                || part_solid && super::material_source::judged_stock(stock_facets.as_deref(), &src, &params, &material).is_none_or(<[_]>::is_empty) =>
+        {
+            crate::verify::Mode::Mark
+        }
         _ => params.kind().info().mode,
     };
 

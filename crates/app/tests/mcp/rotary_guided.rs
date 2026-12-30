@@ -25,6 +25,9 @@ mod fixture_fixed_saved;
 #[path = "fixture_fixed_lone.rs"]
 mod fixture_fixed_lone;
 
+#[path = "fixture_table_way.rs"]
+mod fixture_table_way;
+
 /// The twisted bar (laid on X) as ASCII STL.
 fn write_bar_stl(path: &std::path::Path) {
     let mut s = String::from("solid bar\n");

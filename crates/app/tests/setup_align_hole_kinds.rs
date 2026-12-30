@@ -308,6 +308,8 @@ mod turn_version;
 mod version_places;
 #[path = "setup_align_hole_kinds/version_places_stock.rs"]
 mod version_places_stock;
+#[path = "setup_align_hole_kinds/version_into_casting.rs"]
+mod version_into_casting;
 #[path = "setup_align_hole_kinds/turn_fixture.rs"]
 mod turn_fixture;
 #[path = "setup_align_hole_kinds/turn_fixture_aligned.rs"]

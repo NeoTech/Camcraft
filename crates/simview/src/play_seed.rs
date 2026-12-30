@@ -132,6 +132,10 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         };
         // `read_inputs` refused each T that `--tools` or the job does not state.
         let Some(tool) = tools.get(&n) else { return Err(format!("{name}: line {first}: the size of T{n} is not stated")) };
+        // #9577: the playback cuts each op, and a cylinder would show material gone that stands.
+        if tool.form {
+            return Err(format!("{name}: lines {first}-{last}: T{n} is stated as a form tool (form), and the playback has no shape to cut with it"));
+        }
         ops.push(PlayOpPlan {
             name: format!("T{n} (line {first})"),
             moves: s.moves.iter().map(|mv| shifted(mv, d)).collect(),

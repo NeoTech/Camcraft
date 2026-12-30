@@ -144,7 +144,7 @@ fn simulate_program(
     let model_facets = if walked.spanned {
         crate::setup_align::parts_facets_in(world, walked.frame.as_deref())
     } else {
-        part_facets(world)?
+        part_facets(world, !planned.is_empty())?
     };
     let scope = carry_credits::CreditScope {
         world,
@@ -254,14 +254,23 @@ pub const ELECTRODE_FIELD_REFUSAL: &str = "the stock view has no sinker electrod
 /// field view draws one setup's frame. The program verdict
 /// (`simulate_document`) carries the body across such setups (#317) and
 /// reads the part in the frame the program ends in instead.
-pub(crate) fn part_facets(world: &flecs_ecs::prelude::World) -> Result<Vec<Triangle>, String> {
+///
+/// #9085: `plan_has_cuts` says if the plan of the CALLER holds a cut. Only
+/// then does a setup that holds nothing but `Cut::Nothing` operations (a
+/// touch probe) stay out of the count, so it never stops the verdict on the
+/// setups that cut. A cut the sim does not count (`Cut::NotCounted`, a
+/// plasma torch) keeps its setup in the count, and with it the "not judged"
+/// line. With no cut in its plan a caller draws the block of a setup that
+/// does not cut (the playback stops before an operation with no toolpath),
+/// so every setup counts, and a part turned against that block is refused.
+pub(crate) fn part_facets(world: &flecs_ecs::prelude::World, plan_has_cuts: bool) -> Result<Vec<Triangle>, String> {
     if !crate::setup_align::any_aligned(world) {
         return Ok(part_facets_as_modelled(world));
     }
     let mut setups: Vec<Option<String>> = Vec::new();
     for (_, e) in crate::setup::operation_order(world) {
         let Some(op) = crate::model::operation_of(world, &e) else { continue };
-        if op.suppressed {
+        if op.suppressed || (plan_has_cuts && cut_of(world, &op) == Cut::Nothing) {
             continue;
         }
         let eff = crate::setup::effective(world, op.setup.as_deref());

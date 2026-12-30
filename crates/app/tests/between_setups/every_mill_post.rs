@@ -111,14 +111,18 @@ fn gap(post: &str, program: &str) -> Vec<String> {
     upper[start..end].lines().map(str::to_owned).collect()
 }
 
-/// The height of a Z lift: a machine-coordinate or reference move, or a
-/// rapid in the work offset. The stock top of the job is Z20 or below.
+/// The stock top of the job in its work offsets.
+const STOCK_TOP: f64 = 20.0;
+
+/// A Z lift: a machine-coordinate or reference move, or a rapid in the work
+/// offset that ends above the stock top. The cut floor of the job is Z19.5,
+/// so a height above 0 is not proof of a lift.
 fn lifts(post: &str, line: &str) -> bool {
     let w = words(line);
     let z = w.iter().find_map(|w| w.strip_prefix('Z')).and_then(|z| z.parse::<f64>().ok());
     let Some(z) = z else { return false };
     let reference = w.iter().any(|w| ["G53", "G28", "G30"].contains(w));
-    reference || (LIFT_TO_CLEARANCE.contains(&post) && w.iter().any(|w| ["G0", "G00"].contains(w)) && z > 0.0)
+    reference || (LIFT_TO_CLEARANCE.contains(&post) && w.iter().any(|w| ["G0", "G00"].contains(w)) && z > STOCK_TOP)
 }
 
 /// Z up, then the next setup's name, then one stop of the asked kind.
@@ -170,7 +174,7 @@ fn a_setup_name_that_no_comment_can_hold_still_lifts_and_stops() {
     let (world, _h) = doc_named(Some("()"));
     for post in stopping_posts() {
         let nc = try_post(&world, post, &[]).unwrap_or_else(|why| panic!("{post}: {why}"));
-        assert_change_to(post, &nc, "M0", "");
+        assert_change_to(post, &nc, "M0", "UNNAMED SETUP");
     }
 }
 

@@ -57,9 +57,11 @@ pub(in crate::operation) fn enters(world: &World, tool_name: &str, setup: Option
         params.kind().info().mode,
         Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary | Mode::Revolve
     );
-    if !judged || matches!(params, OpParams::Drill { .. }) {
-        return false;
-    }
+    judged && !matches!(params, OpParams::Drill { .. }) && under_the_top(world, tool_name, setup, src, params, which)
+}
+
+/// [`enters`] for a kind that the caller knows the laws judge (#9814).
+pub(in crate::operation) fn under_the_top(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams, which: fn(f64, f64) -> bool) -> bool {
     let Some(above) = lowest_band(world, tool_name, params, which) else { return false };
     // A tilted op's heights are in a different frame, and a multi-axis op
     // leans: the rim of its band dips under the height it has upright.
@@ -71,6 +73,11 @@ pub(in crate::operation) fn enters(world: &World, tool_name: &str, setup: Option
         (Some((bottom, run)), Some(top)) => bottom - run + above < top,
         _ => true,
     }
+}
+
+/// Whether the tool has a shank, a neck or a holder that a law can read (#9822).
+pub(in crate::operation) fn has_band(world: &World, tool_name: &str, params: &OpParams) -> bool {
+    lowest_band(world, tool_name, params, |_, _| true).is_some()
 }
 
 /// Write the salt into `h` where a band wider than the cutter [`enters`] the stock.

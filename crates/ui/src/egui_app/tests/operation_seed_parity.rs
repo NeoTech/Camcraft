@@ -275,3 +275,30 @@ fn each_door_moves_a_turning_and_a_milling_feed_by_its_own_rule() {
     is(&h, (50.0, 25.0), (60.0, 15.0), "another tool");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #9884: the ribbon and MCP start a milling operation at the feed of its tool, and plunge at a
+/// quarter of it.
+#[test]
+fn each_door_starts_a_milling_operation_at_the_feed_of_its_tool() {
+    let feeds = |p: OpParams| camcraft_app::open_feeds::pair(&p);
+    for label in ["Face", "2D Pocket", "2D Contour", "Slot"] {
+        let _g = snapshot_guard();
+        let mut h = shell_harness();
+        h.run();
+        quick_add(&mut h, label);
+        let (first, tool, _) = selected_of(&h);
+        mcp_allowed(&mut h, "edit_tool", json!({ "name": tool, "patch": { "feed": 600.0 } }));
+        mcp_allowed(&mut h, "add_tool", json!({ "catalog": TOOL, "name": "SLOW" }));
+        mcp_allowed(&mut h, "edit_tool", json!({ "name": "SLOW", "patch": { "feed": 200.0 } }));
+        mcp_allowed(&mut h, "delete_operation", json!({ "name": first }));
+        h.run_steps(2);
+        let name = "ByMcp";
+        mcp_add(&mut h, json!({ "kind": label, "tool": tool, "name": name }));
+        assert_eq!(feeds(op_of(&h, name)), Some((600.0, 150.0)), "{label} by MCP");
+        // The ribbon takes the newest tool that fits.
+        quick_add(&mut h, label);
+        let (made, mounted, by_page) = selected_of(&h);
+        assert_eq!((mounted.as_str(), feeds(by_page)), ("SLOW", Some((200.0, 50.0))), "{label} by the ribbon");
+        assert_ne!(made, name);
+    }
+}

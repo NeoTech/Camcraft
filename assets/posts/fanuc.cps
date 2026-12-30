@@ -286,22 +286,23 @@ function writeHeaderExtras() {
   var kr = probeKeepRange();
   if (kr) note("KEPT PROBE RESULTS IN #" + kr.base + "-#" + (kr.base + 2 * kr.count - 1));
 }
-function retractHome(xyToo) {
+function retractHome(xyToo) {  // false: refused by name, Z did not move (#9867)
   if (optStr("safeRetract", "G28") === "G53") {
     if (typeof machine === "undefined" || !has(machine.safeRetractZ)) {
       if (!safeRetractRefused) {
         safeRetractRefused = true;
         msg("safeRetract G53 requires machine.safeRetractZ in the machine definition - refusing to guess Z0");
       }
-      return;
+      return false;
     }
     block(["G53", "G00", w("Z", machine.safeRetractZ)]);
     zUp = true;
-    return;
+    return true;
   }
   block(["G91", "G28", "Z0"]);
   if (xyToo) block(["G28", "X0", "Y0"]);
   zUp = true;
+  return true;
 }
 // #4341: Z stands at its safe retract height (a Go home or a setup-change
 // lift); the next preamble opens the section and clears it. tcpmLeft
@@ -1046,7 +1047,7 @@ function afterOp() {
       }
       block(["G49"]); tcpmOn = false;
     }
-    retractHome(false);
+    if (!retractHome(false)) return;  // #9867: refused by name - no name and no stop
     if (optStr("safeRetract", "G28") !== "G53") block(["G90"]);
     note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
   }

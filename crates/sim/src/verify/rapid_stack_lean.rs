@@ -31,14 +31,20 @@
 //! for the pose count) proves nothing: the rapid is named.
 //!
 //! Limits. A sliver of stock that is thinner than half a cell can pass between
-//! the points of the lattice. A cut of this path is a vertical disc of the
-//! cutter's radius about its tip, also where the feed leaned, as law (c) reads
-//! it. The flutes are not read: they are the cutter, law (d)'s. Raw stock under
+//! the points of the lattice. An upright cut of this path is a vertical disc of
+//! the cutter's radius about its tip, as law (c) reads it. A cut that leaned
+//! clears the place of its flutes alone ([`super::rapid_stack_lean_cuts`],
+//! #9769), and never more than that. A thin wall that they left can pass between the
+//! points too. So they take a finding away only where the half cell round each
+//! point is cut as well; else a rapid that the upright disc of each cut names stays
+//! named ([`sure`]). The flutes are not read: they are the cutter, law (d)'s. Raw stock under
 //! an overhang of the part is read as air also where nothing cut it: a column
 //! can not tell the two apart. Law (d) has the same limit.
 
 use super::midpose::{self, Pose};
 use super::probe::Cutter;
+use super::rapid_stack_lean_cuts::{upright_only_path, LeaningCuts};
+use super::rapid_stack_lean_turn::{half_turn_about_x, half_turn_in_b, unit};
 use super::rapid_stack::StandingStock;
 use super::rest::Rest;
 use super::sliced_stock::SlicedStock;
@@ -47,13 +53,15 @@ use super::tilt_band;
 use super::types::{Mode, VerifyContext, Warning};
 use super::upright::is_upright;
 
-use crate::cl::{axis_to_angles, normalize_axis, Move, MoveKind, Toolpath};
+use crate::cl::{normalize_axis, Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
 #[path = "rapid_stack_lattice.rs"]
 mod lattice;
-use lattice::{cell_tops, Lattice, Points};
+use lattice::{cell_of, Lattice, Points, Tops};
+#[path = "rapid_stack_lean_sure.rs"]
+mod sure;
 
 /// The most travel at the stack's far end between two poses, mm:
 /// [`midpose`]'s own interval. A wider one is a walk at its count cap.
@@ -63,12 +71,6 @@ const STEP: f64 = 0.5;
 const PLANE: f64 = 0.5;
 /// Off-axis travel that a withdrawal along the axis may carry, mm: rounding.
 const LIFT_TOL: f64 = 1e-6;
-/// The least turn in B, or about X, that a machine can make either way round, degrees: 180
-/// less the step of an angle in a program. The posts write three decimals, so each of the
-/// two letters is up to 0.0005 off. The walls of an STL (32-bit numbers) are some 1e-6
-/// degrees off the vertical, and the program then has the same half turn.
-const HALF_TURN: f64 = 180.0 - 1e-3;
-
 /// A band `(bottom over the tip, radius, length)`.
 type Band = (f64, f64, f64);
 /// The tip and the unit axis at one place of the rapid.
@@ -119,34 +121,6 @@ fn far_ends(bands: &[Band], run: f64) -> Vec<Band> {
         (to > end).then_some((end, r, to - end))
     };
     bands.iter().filter_map(far).collect()
-}
-
-/// The unit axis of a pose, `None` for one that is no direction.
-fn unit(a: Pose) -> Option<[f64; 3]> {
-    a.map_or(Some([0.0, 0.0, 1.0]), normalize_axis)
-}
-
-/// Whether the turn from `a` to `b` is a half turn in B or more.
-fn half_turn_in_b(a: [f64; 3], b: [f64; 3]) -> bool {
-    (axis_to_angles(b)[1] - axis_to_angles(a)[1]).abs() >= HALF_TURN
-}
-
-/// The angles about X of a turn between two poses in the YZ plane that is a half turn
-/// or more: B does not show it.
-fn half_turn_about_x(a: [f64; 3], b: [f64; 3]) -> Option<(f64, f64)> {
-    midpose::turn_about_x(a, b).filter(|(from, to)| (to - from).abs() >= HALF_TURN)
-}
-
-/// Whether move `at` is a rapid that turns the tool axis by a half turn or more, so that a
-/// machine can go either way round and this law reads the two ways (#9729). The words of a
-/// finding on it name the turn and the way out.
-#[must_use]
-pub fn turns_two_ways(path: &Toolpath, at: usize) -> bool {
-    let Some(m) = path.moves.get(at).filter(|m| m.kind == MoveKind::Rapid) else { return false };
-    // The modal pose, as `midpose::poses` reads it: the first move starts on its own.
-    let held = path.moves.iter().take(at).rev().find_map(|m| m.axis).or(if at == 0 { m.axis } else { None });
-    let (Some(a), Some(b)) = (unit(held), unit(m.axis.or(held))) else { return false };
-    half_turn_in_b(a, b) || half_turn_about_x(a, b).is_some()
 }
 
 /// The tip and the axis along `m`, both ends included, and the most travel of
@@ -311,15 +285,23 @@ pub fn leaning_stack_hits(
         return;
     }
     let (bands, poses) = (bands(cx), midpose::poses(path));
-    let rest = Rest::new(path, cx, cx.gouge_tol, bodies);
+    let upright_path = upright_only_path(path, &poses, cx.mode);
+    let rest = Rest::new(upright_path.as_ref().unwrap_or(path), cx, cx.gouge_tol, bodies);
+    let lean_cuts = if upright_path.is_some() { LeaningCuts::new(path, &poses, cx, 0.0) } else { LeaningCuts::empty() };
     // An open shell bounds nothing: the raw stock then stands to its cap.
     let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), ..*stock };
+    // What the law names with each cut as an upright disc stays named, but where the
+    // leaning cuts are sure to have the metal.
+    let before = sure::Upright::new(path, &poses, cx, bodies, &bands, stock);
+    let cut_by = |i: usize| lean_cuts.first().is_some_and(|k| k < i);
     for i in open {
         let (Some(m), Some(&pose)) = (path.moves.get(i), poses.get(i)) else { continue };
         let hit = match read(m, pose, &bands, cx) {
             Reading::Clear => false,
             Reading::Unread => true,
-            Reading::Low(placed) => meets(&rest, stock, i, &placed),
+            Reading::Low(placed) => {
+                meets(&rest, &lean_cuts, stock, i, &placed) || cut_by(i) && before.names(stock, i, &placed) && !before.sure(&rest, stock, i)
+            }
         };
         if hit {
             warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
@@ -328,9 +310,10 @@ pub fn leaning_stack_hits(
 }
 
 /// Whether one of the `placed` bands meets stock that stands before move `at`.
-fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -> bool {
+fn meets(rest: &Rest, lean_cuts: &LeaningCuts, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -> bool {
     let cx = rest.cx();
-    let l = match Lattice::under(placed, stock) {
+    let narrowest = placed.iter().map(|p| p.band.1).fold(f64::INFINITY, f64::min);
+    let l = match Lattice::under(placed.iter(), stock, cell_of(stock, narrowest)) {
         Err(()) => return true,
         Ok(None) => return false, // beside the grid of the program ahead
         Ok(Some(l)) => l,
@@ -340,7 +323,7 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -
         corners.lay(p, cx.model.is_some());
         centres.lay(p, cx.model.is_some());
     }
-    let raw = stock.solid.map(|s| cell_tops(s, &l));
+    let tops = Tops::new(stock, &l, cx.stock_top_z);
     let excess = cx.model_excess.max(0.0);
     // An outline from slices can end inside the metal: the facets are read there, as law (d) does (#9360).
     let sliced = stock.facets.filter(|_| stock.prior.is_none()).and_then(|f| SlicedStock::of(&VerifyContext { stock_facets: Some(f), ..cx.clone() }));
@@ -349,24 +332,34 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -
         stock.outline.map_or_else(|| rest.in_stock(q), |o| o.contains(q)) || sliced.as_ref().is_some_and(|s| s.metal(q, low, left))
     };
     // Whether `top`, the stock ahead of this path in the cell, and its cuts leave stock
-    // over the band at a point. A height that is no number is stock.
-    let struck = |q: Point2, (low, high): (f64, f64), top: f64| {
+    // over the band at a point. A height that is no number is stock. `under` is the height
+    // that part material must stand over for the point to be air under an overhang. A height
+    // under the band's top lets a flange hide the strike, so the rim gives its whole band's.
+    let struck = |q: Point2, (low, high): (f64, f64), under: f64, top: f64| {
         if low == f64::INFINITY {
             return false; // no band stands on this point
         }
-        let low = low - excess + cx.z_tol;
-        let over = |z: f64| z.partial_cmp(&low).is_none_or(|o| o.is_gt());
+        let low_eff = low - excess + cx.z_tol;
+        let over = |z: f64| z.partial_cmp(&low_eff).is_none_or(|o| o.is_gt());
         let (top, left) = (top.min(cx.stock_top_z), rest.surface_before(q, at));
-        if !over(top) || !over(left) || (stock.prior.is_none() && !in_stock(q, low, top.min(left))) {
+        if !over(top) || !over(left) || (stock.prior.is_none() && !in_stock(q, low_eff, top.min(left))) {
             return false;
         }
-        let plane = (high.min(cx.stock_top_z) / PLANE).ceil() * PLANE;
-        cx.model.is_none() || rest.part_over(q, plane, at) != Some(true)
-    };
-    let top_of = |ix: usize, iy: usize| match (stock.prior, &raw) {
-        (Some(p), _) => p.top_at(l.ix + ix, l.iy + iy),
-        (None, Some(tops)) => tops.get(iy * l.nx + ix).copied().unwrap_or(f64::NAN),
-        (None, None) => cx.stock_top_z,
+        let plane = (under.min(cx.stock_top_z) / PLANE).ceil() * PLANE;
+        if cx.model.is_some() && rest.part_over(q, plane, at) == Some(true) {
+            return false;
+        }
+        if lean_cuts.is_empty() {
+            return true;
+        }
+        let standing_top = top.min(left);
+        if !standing_top.is_finite() {
+            return true;
+        }
+        let spans = placed
+            .iter()
+            .filter_map(|p| tilt_band::line_span(&p.a, p.band.0, p.band.1, p.band.2, q.x - p.tip.x, q.y - p.tip.y).map(|(lo, hi)| (p.tip.z + lo, p.tip.z + hi)));
+        !lean_cuts.covers_bands(q, at, spans, Some((low, high)), excess, cx.z_tol, standing_top)
     };
     // The lowest point of each band, exactly.
     let rim = placed.iter().filter_map(|p| p.lowest().map(|low| (p, low))).any(|(p, low)| {
@@ -374,25 +367,26 @@ fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, placed: &[Placed]) -
         if !(ix >= 0.0 && iy >= 0.0 && ix < l.nx as f64 && iy < l.ny as f64) {
             return false; // beside the grid of the program ahead
         }
+        let span = tilt_band::line_span(&p.a, p.band.0, p.band.1, p.band.2, low.x - p.tip.x, low.y - p.tip.y)
+            .map_or((low.z, low.z), |(u_lo, u_hi)| (low.z.min(p.tip.z + u_lo), (p.tip.z + u_hi).max(low.z)));
+        // The line through this corner leaves the band long before the band's top. The
+        // overhang is read over the whole band.
         let col = tilt_band::lean(&p.a, p.band.0, p.band.1, p.band.2);
-        let cell = (ix as usize, iy as usize);
-        struck(Point2::new(low.x, low.y), (low.z, p.tip.z + col.hi + col.dip), top_of(cell.0, cell.1))
+        struck(Point2::new(low.x, low.y), span, p.tip.z + col.hi + col.dip, tops.cell(ix as usize, iy as usize))
     });
-    rim || (0..l.ny).any(|iy| {
-        (0..l.nx).any(|ix| {
-            let top = top_of(ix, iy);
-            if top == f64::NEG_INFINITY {
-                return false; // no stock in this cell
-            }
-            let of = |p: &Points, px: usize, py: usize| {
-                let span = p.span.get(py * p.nx + px).copied().unwrap_or((f64::NAN, f64::NAN));
-                struck(p.at(px, py), span, top)
-            };
-            of(&centres, ix, iy) || [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|&(dx, dy)| of(&corners, ix + dx, iy + dy))
-        })
-    })
+    // Each centre under its own cell, and each corner one time under the cells round it.
+    let point = |p: &Points, ix: usize, iy: usize, top: f64| {
+        // Without stock in its cells a point is air.
+        let span = p.span.get(iy * p.nx + ix).copied().unwrap_or((f64::NAN, f64::NAN));
+        top != f64::NEG_INFINITY && struck(p.at(ix, iy), span, span.1, top)
+    };
+    rim || (0..=l.ny).any(|iy| (0..=l.nx).any(|ix| point(&centres, ix, iy, tops.cell(ix, iy)) || point(&corners, ix, iy, tops.round(ix, iy))))
 }
 
 #[cfg(test)]
 #[path = "rapid_stack_lean_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rapid_stack_lean_9769_tests.rs"]
+mod tests_9769;

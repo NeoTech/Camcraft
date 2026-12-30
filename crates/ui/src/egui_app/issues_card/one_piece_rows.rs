@@ -42,7 +42,14 @@ pub(crate) fn pieces(state: &State) -> Arc<Vec<Piece>> {
     found
 }
 
-/// What the page of `setup` says about it.
+/// The lines of the stock page of `setup`: the other material, and how to say that it is another piece.
+pub(crate) fn page_note(state: &State, setup: &str) -> Option<String> {
+    let ask = pieces(state).iter().find_map(|piece| piece.pick_line(setup));
+    let lines: Vec<String> = note(state, Some(setup)).into_iter().chain(ask).collect();
+    (!lines.is_empty()).then(|| lines.join(" "))
+}
+
+/// What the page of `setup` says about the other material.
 pub(crate) fn note(state: &State, setup: Option<&str>) -> Option<String> {
     pieces(state).iter().find_map(|piece| piece.note(setup?))
 }
@@ -83,8 +90,7 @@ impl Ask {
     fn words(&self, answer: Answer) -> String {
         match answer {
             Answer::Material(m) if self.piece.is_held() => {
-                let all = self.piece.0.iter().filter(|s| s.material.is_some()).count();
-                format!("{} for {}", m.label(), if all == 2 { "both" } else { "all" })
+                format!("{} for {}", m.label(), if self.piece.stating().len() == 2 { "both" } else { "all" })
             }
             Answer::Material(m) => format!("{} for {}", m.label(), stock_one_piece::list(&self.piece.to_change(m))),
             Answer::OwnStock => format!("{} has its own stock", self.piece.with_own_stock().unwrap_or_default()),
@@ -117,12 +123,14 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         let (level, say) = if piece.is_held() { (Level::Failed, Say::stops()) } else { (Level::Review, Say::default()) };
         // A material without a button: a setup beside the piece has the same stock.
         let shared = piece.materials().into_iter().filter(|_| piece.without_stock().is_none()).find_map(|m| piece.why_not(m));
+        // One pick is not enough, so there is no button for it: the closed row says what to do.
+        let more = shared.or_else(|| piece.each_pick().map(str::to_owned));
         IssueRow {
             level,
             cause: format!("{}.", piece.problem().replacen("one", "One", usize::from(piece.is_held()))),
             fix: Fix::OnePiece(Box::new(ask)),
             op: None,
-            say: Say { title: Some(format!("{}.", piece.title())), facts: shared.map_or_else(|| piece.facts(), |why| format!("{}; {why}", piece.facts())), ..say },
+            say: Say { title: Some(format!("{}.", piece.title())), facts: more.map_or_else(|| piece.facts(), |why| format!("{}; {why}", piece.facts())), ..say },
         }
     };
     pieces(state).iter().map(row).collect()

@@ -93,3 +93,33 @@ fn what_cannot_be_read_is_refused_by_name() {
     assert!(run(good, &[TablePose { table: f64::NAN, ..pose }]).contains("not finite"));
     assert!(run(Move { rotary: Some(10.0), ..good }, &[pose]).contains("turns C"));
 }
+
+/// The table angles of the other ways of `angles`.
+fn ways(angles: &[f64]) -> Vec<Vec<f64>> {
+    let poses: Vec<_> = angles.iter().map(|&table| TablePose { table, head: 30.0 }).collect();
+    let angles = |way: Vec<TablePose>| way.into_iter().map(|p| {
+        assert_eq!(p.head, 30.0);
+        p.table
+    }).collect();
+    other_ways(&poses).into_iter().map(angles).collect()
+}
+
+/// #9841: worked by hand. Each way ends on the same pose, off by whole turns, and the
+/// moves after it go on from there.
+#[test]
+fn a_turn_of_a_half_turn_or_more_has_another_way() {
+    assert_eq!(ways(&[120.0, -120.0, -110.0]), [[120.0, 240.0, 250.0]], "240 deg back is 120 deg on");
+    assert_eq!(ways(&[-120.0, 120.0]), [[-120.0, -240.0]]);
+    assert_eq!(ways(&[0.0, 180.0]), [[0.0, -180.0]], "a half turn has no short way");
+    assert_eq!(ways(&[0.0, -180.0]), [[0.0, 180.0]]);
+    // A whole turn can stand still or go round either way.
+    assert_eq!(ways(&[0.0, 360.0]), [[0.0, 0.0], [0.0, -360.0]]);
+    assert_eq!(ways(&[0.0, -360.0]), [[0.0, 0.0], [0.0, 360.0]]);
+    assert_eq!(ways(&[-300.0, 300.0]), [[-300.0, -420.0], [-300.0, -60.0]], "600 deg on is 120 back or 240 on");
+}
+
+#[test]
+fn a_turn_under_a_half_turn_has_one_way() {
+    assert_eq!(ways(&[10.0, 189.9, 20.0, -120.0]), Vec::<Vec<f64>>::new());
+    assert_eq!(ways(&[]), Vec::<Vec<f64>>::new());
+}
