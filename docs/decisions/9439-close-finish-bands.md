@@ -42,7 +42,8 @@ so near to the edge of the fence that a lead still crossed it.
   note. In the hole of the issue the finish pass meets the wall without a
   lead, as it did on `main` at an allowance of 0.08 mm.
 - Bands 0.010 mm apart or less omit the gap cutout and get bare entries (leads
-  refused with a note); at 0.006 mm apart or less, pairs inside the 0.01 mm
+  refused with a note); at 0.006 mm apart or less (and with a short linear
+  lead in a curved hole, up to 0.007 to 0.011 mm), pairs inside the 0.01 mm
   gouge tolerance can still be cleanly held by verify rather than emitted,
   with zero silent self-crossings from 0.005 mm up.
 - `own_gap` compares `other.leave - me.leave` and assumes two bands sharing a
