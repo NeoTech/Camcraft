@@ -80,10 +80,51 @@ pub(super) struct Cutter {
     pub point: Option<f64>,
 }
 
+/// Height of the real end of an upright tool above its tip at radial offset `rho`:
+/// cone for a drill, sphere for a ball nose, corner circle for a bull nose.
+#[derive(Clone, Copy)]
+pub(super) enum End {
+    Cone(f64),
+    Ball(f64),
+    Bull { flat: f64, corner: f64 },
+}
+
+impl End {
+    /// Height above the tip at radial distance `rho` from the tool axis.
+    fn lift(self, rho: f64) -> f64 {
+        match self {
+            Self::Cone(cot) => rho * cot,
+            Self::Ball(r) => r - (r * r - rho * rho).max(0.0).sqrt(),
+            Self::Bull { flat, corner } => {
+                if rho <= flat {
+                    0.0
+                } else {
+                    let dr = (rho - flat).min(corner);
+                    corner - (corner * corner - dr * dr).max(0.0).sqrt()
+                }
+            }
+        }
+    }
+}
+
 impl Cutter {
     /// The cutter of `tool`, as its T map or its sim job states it.
     pub(super) fn of(tool: &ToolSpec) -> Self {
         Self { r: 0.5 * tool.diameter, ball: tool.ball, corner: tool.corner, point: tool.cone() }
+    }
+
+    /// The real end shape for a straight-up rapid probe; `None` for a flat end.
+    pub(super) fn end(self) -> Option<End> {
+        if let Some(cot) = self.point {
+            Some(End::Cone(cot))
+        } else if self.ball {
+            Some(End::Ball(self.r))
+        } else {
+            self.corner.filter(|&c| c > 0.0).map(|c| {
+                let corner = c.min(self.r);
+                End::Bull { flat: (self.r - corner).max(0.0), corner }
+            })
+        }
     }
 }
 
@@ -105,20 +146,20 @@ pub(super) fn straight_up(mv: &Move) -> bool {
     mv.arc.is_none() && (mv.to.x - mv.from.x).abs() <= 1e-9 && (mv.to.y - mv.from.y).abs() <= 1e-9 && mv.to.z >= mv.from.z
 }
 
-/// Whether an upright drill with its apex at `p` holds material deeper than `thr`, on a
-/// stock that only upright moves have cut: at each radius the drill starts `radius * cot`
-/// above the apex, and it reaches `flute_top` over it. `r` is the radius that is read, and
-/// `floor` the lowest plane that shows material over the stock bottom.
+/// Whether an upright tool with its tip at `p` and real end `end` holds material deeper
+/// than `thr`, on a stock that only upright moves have cut: at each radius the cutter starts
+/// `end.lift(radius)` above the tip, and it reaches `flute_top` over it. `r` is the radius
+/// that is read, and `floor` the lowest plane that shows material over the stock bottom.
 #[allow(clippy::too_many_arguments)] // the stock and its Z span, the tool and the budget
-pub(super) fn point_in_material(
-    st: &Stock, p: Point3, (r, cot): (f64, f64), flute_top: f64, z: [f64; 2], floor: f64, thr: f64, reads: &mut usize,
+pub(super) fn end_in_material(
+    st: &Stock, p: Point3, r: f64, end: End, flute_top: f64, z: [f64; 2], floor: f64, thr: f64, reads: &mut usize,
 ) -> Result<bool, ()> {
     let top = p.z + flute_top;
     if p.z > z[1] || top <= z[0] {
         return Ok(false);
     }
     ring_scan(st.cell(), r, reads, |a, b, radius| {
-        let low = p.z + radius * cot;
+        let low = p.z + end.lift(radius);
         if low > z[1] {
             return false;
         }
