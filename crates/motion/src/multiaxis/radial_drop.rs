@@ -43,6 +43,10 @@ const EPS: f64 = 1e-12;
 /// The axial bin count cap: enough to cull a long part, small enough
 /// that an empty bin costs nothing.
 const MAX_BINS: usize = 4096;
+/// How far inward of a ball radius past the mesh's end
+/// [`RadialDrop::within_ends`] reads, mm: over the last digit of a mesh in
+/// single precision (6e-5 mm at 1 m), under the usual tolerances of a cut.
+const END_PULL: f64 = 1e-3;
 
 /// One facet, prepared once: its corners, its unit normal (None for a
 /// degenerate facet - its edges and corners still stand), and the
@@ -156,6 +160,21 @@ impl RadialDrop {
     pub fn radial(&self, a: f64) -> Point3 {
         let (s, c) = crate::det_trig::sin_cos(a);
         add(scale(self.frame.e1, c), scale(self.frame.e2, s))
+    }
+
+    /// The station to read for a ball at `s` (#10074): `s` itself, except
+    /// where a ball there only touches an end of the mesh, a ball radius
+    /// past it. Rounding decides whether such a ball meets an edge of that
+    /// end, so the station [`END_PULL`] further in is read in its place.
+    pub(super) fn within_ends(&self, s: f64) -> f64 {
+        let (lo, hi) = (self.s0 + END_PULL, self.s0 + self.w * self.bins.len() as f64 - END_PULL);
+        if s < lo {
+            lo
+        } else if s > hi {
+            hi
+        } else {
+            s
+        }
     }
 
     /// The ball-centre radius at axial station `s` (measured along the

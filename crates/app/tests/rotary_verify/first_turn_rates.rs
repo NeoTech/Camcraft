@@ -67,9 +67,9 @@ fn unmounted(part: &[Triangle], half: f64, up: f64, op: OpParams) -> (World, His
 const CLEAR: f64 = 17.7;
 
 /// States the first pose of `OP`: A `a` B180, 3 mm past the end of the bar at
-/// the radius of the clearance. The planner is not asked for it: that ring only
-/// touches the end of the bar, so the last digit of the mesh decides where the
-/// path starts, and each host starts at a different angle (PR #9977).
+/// the radius of the clearance. The planner is not asked for it: these pins
+/// read the law at a pose that they choose, not at the start of the first ring
+/// (#10074).
 fn start_at(world: &World, a: f64) {
     let (s, c) = a.to_radians().sin_cos();
     let to = Point3::new(-63.0, -CLEAR * s, -CLEAR * c);

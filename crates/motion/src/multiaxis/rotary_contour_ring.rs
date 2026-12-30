@@ -202,7 +202,7 @@ impl<'a> Ring<'a> {
 
     /// The station at angle `th`.
     pub(super) fn spot(&self, th: f64) -> Result<Spot, GenError> {
-        let Some(touch) = self.drop.centre_radius(self.v, th) else {
+        let Some(touch) = self.drop.centre_radius(self.drop.within_ends(self.v), th) else {
             return Ok(Spot::Air);
         };
         if !(touch.is_finite() && turn_radius(self.basis, touch) > self.r) {

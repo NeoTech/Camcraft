@@ -68,7 +68,8 @@ impl<'a> Rest<'a> {
 
     /// Counts one stop of kind `why` at axial station `v`, angle `th`.
     pub(super) fn add(&mut self, why: Left, v: f64, th: f64) {
-        let deep = match (self.part.centre_radius(v, th), self.stock.and_then(|s| s.centre_radius(v, th))) {
+        let at = self.part.within_ends(v);
+        let deep = match (self.part.centre_radius(at, th), self.stock.and_then(|s| s.centre_radius(at, th))) {
             (Some(p), Some(s)) if p.is_finite() && s.is_finite() => (s - p).max(0.0),
             _ => 0.0,
         };
