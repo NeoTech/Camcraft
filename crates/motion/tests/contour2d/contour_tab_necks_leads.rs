@@ -169,7 +169,7 @@ fn islands_far_apart_keep_every_tab_with_any_lead() {
     let part = pair(20.0);
     for lead in LEADS {
         let t = cut(&part, lead);
-        assert!(tab_notes(&t).is_empty(), "{lead:?}: {:?}", tab_notes(&t));
+        assert!(tab_notes(&t).iter().all(|n| n.contains("mm was asked:")), "{lead:?}: {:?}", tab_notes(&t));
         let (lo, hi) = part.bounds().unwrap();
         let n: Vec<_> = necks(&part, &t)
             .into_iter()

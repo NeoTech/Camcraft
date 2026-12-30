@@ -377,3 +377,35 @@ fn two_tabs_that_grow_into_one_at_a_reflex_corner_are_refused_by_name() {
     assert!(contour(&l, &params(2, &[(30.0, 20.0), (20.0, 30.0)])).is_ok());
     assert!(contour(&l, &params(1, &[(24.0, 20.0)])).is_ok());
 }
+
+/// #9468: an 80 x 50 plate with 5 stated tabs, 6 mm width, 1 mm height, EM6,
+/// and arc lead radius 2 mm lengthens only tab 3 at (80, 25) (where the leads
+/// meet), and emits one note naming tab 3, the real and stated lengths, and
+/// the reason. A twin with `Lead::None` emits no note.
+#[test]
+fn a_tab_widened_by_leads_emits_one_note_and_lead_none_emits_none() {
+    let plate = Region::new(vec![Loop::new(vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(80.0, 0.0),
+        Point2::new(80.0, 50.0),
+        Point2::new(0.0, 50.0),
+    ]).unwrap()]).unwrap();
+    let tabs = [(20.0, 0.0), (60.0, 0.0), (80.0, 25.0), (40.0, 50.0), (0.0, 25.0)];
+    let mut p = params(5, &tabs);
+    p.stepdown = 2.0;
+    p.tab_width = 6.0;
+    p.tab_height = 1.0;
+    p.lead = Lead::Arc { radius: 2.0 };
+    let with_lead = contour(&plate, &p).expect("contour with arc lead");
+    let tab_notes: Vec<&String> = with_lead.notes.iter().filter(|n| n.contains("mm was asked:")).collect();
+    assert_eq!(tab_notes.len(), 1, "expected exactly one widened-tab note: {:?}", with_lead.notes);
+    let note = tab_notes[0];
+    assert!(
+        note.contains("tab 3 is 10.000 mm long, 6.000 mm was asked: the lead-in and the lead-out need the room"),
+        "unexpected note: {note}"
+    );
+    let mut no_lead = p;
+    no_lead.lead = Lead::None;
+    let plain = contour(&plate, &no_lead).expect("contour with no lead");
+    assert!(plain.notes.iter().all(|n| !n.contains("mm was asked:")), "unexpected note without leads: {:?}", plain.notes);
+}
