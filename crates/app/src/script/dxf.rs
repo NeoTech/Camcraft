@@ -40,6 +40,18 @@ pub(crate) fn profile_view(world: &World, name: &str) -> Option<Value> {
         drawing::Units::MissingOrUnitless => Value::Null,
         drawing::Units::Unsupported(code) => json!(format!("$INSUNITS {code}")),
     };
+    let prims = data.primitives();
+    let rejected_details: Vec<Value> = chains
+        .rejected
+        .iter()
+        .map(|r| {
+            let at = r.primitives.first().and_then(|&i| prims.get(i)).map(|p| match p.entity() {
+                drawing::Entity2D::Line { start, .. } => [fnum(start.x), fnum(start.y)],
+                drawing::Entity2D::Arc { center, .. } | drawing::Entity2D::Circle { center, .. } => [fnum(center.x), fnum(center.y)],
+            });
+            json!({ "layer": r.layer, "at": at, "error": r.error.to_string() })
+        })
+        .collect();
     Some(json!({
         "profile": name,
         "setup": profile.setup,
@@ -53,6 +65,7 @@ pub(crate) fn profile_view(world: &World, name: &str) -> Option<Value> {
         "primitives": data.primitives().len(),
         "join_tol": fnum(data.join_tolerance()),
         "chains": { "closed": chains.closed.len(), "open": chains.open.len(), "rejected": chains.rejected.len() },
+        "rejected_details": rejected_details,
         "skipped": data.summary().skipped,
         "skipped_total": skipped,
         "bounds": data.bounds().map(|(lo, hi)| json!({ "min": [fnum(lo.x), fnum(lo.y)], "max": [fnum(hi.x), fnum(hi.y)] })),
@@ -132,12 +145,67 @@ pub(crate) fn append_warning_summary(mut summary: String, view: &Value) -> Strin
 
 /// The view of a profile that just landed, with its one-line summary.
 fn placed(env: &Env, name: &str, kind: &str) -> Result<Value, String> {
-    let mut out = profile_view(env.session.world(), name).ok_or_else(|| format!("the {kind} profile '{name}' did not land"))?;
+    placed_in(env.session.world(), name, kind)
+}
+
+fn placed_in(world: &World, name: &str, kind: &str) -> Result<Value, String> {
+    let mut out = profile_view(world, name).ok_or_else(|| format!("the {kind} profile '{name}' did not land"))?;
     let used = out["units"]["used"].as_str().unwrap_or_default().to_owned();
-    let summary = format!(
+    let mut summary = format!(
         "'{name}' placed on the stock top: {} primitives read in {used}, {} closed and {} open chains, {} rejected, {} entities skipped",
         out["primitives"], out["chains"]["closed"], out["chains"]["open"], out["chains"]["rejected"], out["skipped_total"],
     );
+    if let Some(details) = out["rejected_details"].as_array().filter(|d| !d.is_empty()) {
+        const MAX_SHOWN: usize = 10;
+        let items: Vec<String> = details
+            .iter()
+            .take(MAX_SHOWN)
+            .map(|d| {
+                let layer = d["layer"].as_str().unwrap_or("?");
+                let err = d["error"].as_str().unwrap_or("?");
+                match d["at"].as_array().and_then(|a| Some((a.first()?.as_f64()?, a.get(1)?.as_f64()?))) {
+                    Some((x, y)) => format!("layer '{layer}' at ({x:.2}, {y:.2}): {err}"),
+                    None => format!("layer '{layer}': {err}"),
+                }
+            })
+            .collect();
+        summary.push_str(&format!(" ({}", items.join("; ")));
+        if details.len() > MAX_SHOWN {
+            summary.push_str(&format!("; ... and {} more", details.len() - MAX_SHOWN));
+        }
+        summary.push(')');
+    }
     out["summary"] = json!(append_warning_summary(summary, &out));
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::{CreateSetup, History, SetStock};
+    use crate::stock::StockShape;
+
+    #[test]
+    fn dxf_import_summary_names_rejected_piece_place_and_reason() {
+        let dxf = concat!(
+            "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n",
+            "0\nSECTION\n2\nENTITIES\n",
+            // Three lines sharing (10, 20): a branching vertex rejected by chaining.
+            "0\nLINE\n8\n0\n10\n10\n20\n20\n11\n30\n21\n20\n",
+            "0\nLINE\n8\n0\n10\n10\n20\n20\n11\n10\n21\n40\n",
+            "0\nLINE\n8\n0\n10\n10\n20\n20\n11\n0\n21\n20\n",
+            "0\nENDSEC\n0\nEOF\n",
+        );
+        let mut session = crate::script::Session::new();
+        let mut h = History::default();
+        h.execute(session.world(), CreateSetup::new(session.world(), None, None).expect("setup"));
+        h.execute(session.world(), SetStock::new(session.world(), StockShape::Box { dx: 100.0, dy: 100.0, dz: 10.0 }, Default::default()).expect("stock"));
+        let cmd = ImportDxf::from_bytes(session.world(), Some("Setup1"), "branch.dxf", dxf.as_bytes(), &DxfOptions::default()).expect("import");
+        let name = cmd.name().to_owned();
+        session.execute(cmd);
+        let out = placed_in(session.world(), &name, "DXF").expect("summary");
+        let summary = out["summary"].as_str().expect("summary string");
+        assert!(summary.contains("1 rejected") && summary.contains("layer '0'") && summary.contains("at ("), "{summary}");
+        assert!(summary.contains("branch") || summary.contains("curve ends meet"), "{summary}");
+    }
 }

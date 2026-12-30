@@ -14,10 +14,14 @@ pub fn generate(
     op: &Operation,
     op_name: &str,
 ) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    let unit = crate::units::of(world);
     let job = collect_generating(world, op, op_name).inspect_err(|e| {
         tracing::warn!(op = op_name, kind = %op.params.kind(), "generation refused before it ran: {e}");
     })?;
-    super::run_job(job)
+    super::run_job(job).map_err(|e| match (unit, &op.params) {
+        (crate::units::Unit::Inches, OpParams::PlasmaProfile(_)) => super::plasma_op::err_in_inches(e),
+        _ => e,
+    })
 }
 
 mod rotary_parallel_arm; // #7472: the Rotary Parallel run choice (ladder or one pass).
