@@ -37,13 +37,28 @@
 //! #3812 adds the external MCP servers (`prefs_mcp`): the programs that
 //! this person lets CamCraft start (written only when there is one).
 //!
+//! #6717 adds the 3D mouse (3Dconnexion SpaceMouse) choices: on/off,
+//! overall speed and per-axis invert (`prefs_spacemouse`; written only
+//! away from their defaults, absent reads as on, 1 and X, Y, Z inverted).
+//!
 //! Provenance: our own design, specced from issue #877; the folder and
 //! the atomic write are `app::recent`'s (#662).
 
 use std::path::{Path, PathBuf};
 
-use crate::prefs_disk::{OnDisk, ThemeOnDisk};
+use crate::prefs_disk::OnDisk;
 use crate::schema::{ColorVision, ThemeRef};
+
+// #6717: the 3D mouse keys of the file, split out (the repo's sibling-file
+// convention: `#[path]`, as `state_settings.rs` does).
+#[path = "prefs_spacemouse.rs"]
+mod prefs_spacemouse;
+// #877: the theme and colour-vision conversions, split out to keep this
+// file under the 400-line rule.
+#[path = "prefs_theme.rs"]
+mod prefs_theme;
+
+pub use prefs_spacemouse::DEFAULT_SPACE_MOUSE_INVERT;
 
 pub use crate::prefs_library::LibraryPrefs;
 
@@ -113,6 +128,14 @@ pub struct ViewPrefs {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds in place of the old planners (v1). Off by default.
     pub debug_v2_paths: bool,
+    /// #6717: a 3D mouse moves the 3D view; on by default.
+    pub space_mouse_enabled: bool,
+    /// #6717: the cap's roll axis (Ry) spins the view; on by default.
+    pub space_mouse_roll: bool,
+    /// #6717: overall 3D mouse speed, 0.1 to 5; `1.0` is the default.
+    pub space_mouse_speed: f32,
+    /// #6717: invert each of the six cap axes (X, Y, Z, Rx, Ry, Rz).
+    pub space_mouse_invert: [bool; 6],
     /// #7534: "DEBUG Operation graph" - the hidden read-only stage graph pane.
     /// Off by default; the pane is not built while it is off.
     pub debug_op_graph: bool,
@@ -148,6 +171,10 @@ impl Default for ViewPrefs {
             regenerate_linked: false,
             library: LibraryPrefs::default(),
             debug_v2_paths: false,
+            space_mouse_enabled: true,
+            space_mouse_roll: true,
+            space_mouse_speed: 1.0,
+            space_mouse_invert: DEFAULT_SPACE_MOUSE_INVERT,
             debug_op_graph: false,
             language: None,
             language_pinned: false,
@@ -155,32 +182,22 @@ impl Default for ViewPrefs {
     }
 }
 
-fn vision_word(c: ColorVision) -> &'static str {
-    match c {
-        ColorVision::Off => "off",
-        ColorVision::Protan => "protan",
-        ColorVision::Deutan => "deutan",
-        ColorVision::Tritan => "tritan",
-    }
-}
-
 impl ViewPrefs {
     /// The file text: our own `camcraft-prefs/1` JSON.
     #[must_use]
     pub fn to_json(&self) -> String {
-        let theme = match &self.theme {
-            ThemeRef::Dark => None,
-            ThemeRef::Named(n) => Some(ThemeOnDisk::Named(n.clone())),
-            ThemeRef::File(p) => Some(ThemeOnDisk::File(p.clone())),
-        };
-        let color_vision =
-            (self.color_vision != ColorVision::Off).then(|| vision_word(self.color_vision).to_owned());
+        let theme = prefs_theme::theme_to_disk(&self.theme);
+        let color_vision = prefs_theme::color_vision_to_disk(self.color_vision);
         let skip_tool_holders = self.skip_tool_holders;
         let import_tool_holders = skip_tool_holders.then_some(false);
         let ai_offline_only = self.ai_offline_only.then_some(true);
         let cadmpeg_path = self.cadmpeg_path.clone();
         let check_for_updates = (!self.check_for_updates).then_some(false);
         let last_update_check_utc = self.last_update_check_utc.map(serde_json::Value::from);
+        // #6717: the 3D mouse keys, each written only away from its default.
+        let (space_mouse_enabled, space_mouse_roll, space_mouse_speed, space_mouse_invert) =
+            prefs_spacemouse::to_disk(self.space_mouse_enabled, self.space_mouse_roll, self.space_mouse_speed,
+                &self.space_mouse_invert);
         let disk = OnDisk {
             format: FORMAT.to_owned(),
             theme,
@@ -203,6 +220,10 @@ impl ViewPrefs {
             regenerate_linked_models: self.regenerate_linked.then_some(true),
             library: self.library.to_disk(),
             debug_v2_paths: self.debug_v2_paths.then_some(true),
+            space_mouse_enabled,
+            space_mouse_roll,
+            space_mouse_speed,
+            space_mouse_invert,
             debug_op_graph: self.debug_op_graph.then_some(true),
             language: self.language.clone(),
             language_pinned: self.language_pinned.then_some(true),
@@ -222,28 +243,9 @@ impl ViewPrefs {
             return Err(format!("format '{}' is not {FORMAT}", disk.format));
         }
         let mut notes = Vec::new();
-        let theme = match disk.theme {
-            None => ThemeRef::Dark,
-            Some(ThemeOnDisk::File(p)) => ThemeRef::File(p),
-            Some(ThemeOnDisk::Named(n)) if n == "dark" => ThemeRef::Dark,
-            Some(ThemeOnDisk::Named(n)) if crate::commands::theme::is_builtin(&n) => {
-                ThemeRef::Named(n)
-            }
-            Some(ThemeOnDisk::Named(n)) => {
-                notes.push(format!("theme '{n}' is not a built-in - using dark"));
-                ThemeRef::Dark
-            }
-        };
-        let color_vision = match disk.color_vision.as_deref() {
-            None => ColorVision::Off,
-            Some(w) => match ColorVision::ALL.into_iter().find(|c| vision_word(*c) == w) {
-                Some(c) => c,
-                None => {
-                    notes.push(format!("colour-vision mode '{w}' is not known - using off"));
-                    ColorVision::Off
-                }
-            },
-        };
+        let theme = prefs_theme::theme_from_disk(disk.theme, &mut notes);
+        let color_vision =
+            prefs_theme::color_vision_from_disk(disk.color_vision.as_deref(), &mut notes);
         let skip_tool_holders = disk.import_tool_holders == Some(false);
         let ai_offline_only = disk.ai_offline_only == Some(true);
         // #1873: a blank path is "not set", never a program named "".
@@ -279,6 +281,10 @@ impl ViewPrefs {
         }
         let external_mcp_servers_stated = disk.external_mcp_servers.filter(|v| !v.is_null());
         let external_mcp_servers = crate::prefs_mcp::from_value(external_mcp_servers_stated.clone(), &mut notes);
+        // #6717: a bad 3D mouse value falls back to its default, named.
+        let (space_mouse_enabled, space_mouse_roll, space_mouse_speed, space_mouse_invert) =
+            prefs_spacemouse::from_disk(disk.space_mouse_enabled, disk.space_mouse_roll, disk.space_mouse_speed,
+                disk.space_mouse_invert, &mut notes);
         Ok((
             Self {
                 theme,
@@ -299,6 +305,10 @@ impl ViewPrefs {
                 regenerate_linked: disk.regenerate_linked_models == Some(true),
                 library: LibraryPrefs::from_disk(disk.library),
                 debug_v2_paths: disk.debug_v2_paths == Some(true),
+                space_mouse_enabled,
+                space_mouse_roll,
+                space_mouse_speed,
+                space_mouse_invert,
                 debug_op_graph: disk.debug_op_graph == Some(true),
                 language: disk.language.clone(),
                 language_pinned: disk.language_pinned == Some(true),

@@ -48,6 +48,12 @@ impl State {
         self.regenerate_linked = stored.regenerate_linked;
         self.session_prefs.library = stored.library;
         self.debug_v2_paths = stored.debug_v2_paths;
+        // #6717: the 3D mouse choices (the reader reads the device, the
+        // shell's frame applies them by these).
+        self.space_mouse_enabled = stored.space_mouse_enabled;
+        self.space_mouse_roll = stored.space_mouse_roll;
+        self.space_mouse_speed = stored.space_mouse_speed;
+        self.space_mouse_invert = stored.space_mouse_invert;
         self.debug_op_graph = stored.debug_op_graph;
         self.viewport_toolbar = stored.viewport_toolbar;
         // #853 Part 2: the language seam lives in `state_prefs_language.rs`
@@ -141,6 +147,10 @@ impl State {
             regenerate_linked: self.regenerate_linked,
             library: self.session_prefs.library.clone(),
             debug_v2_paths: self.debug_v2_paths,
+            space_mouse_enabled: self.space_mouse_enabled,
+            space_mouse_roll: self.space_mouse_roll,
+            space_mouse_speed: self.space_mouse_speed,
+            space_mouse_invert: self.space_mouse_invert,
             debug_op_graph: self.debug_op_graph,
             language,
             language_pinned,
