@@ -398,3 +398,21 @@ pub(super) fn judge(
     let standing = StandingStock { solid, outline: outline.as_ref(), facets: stock, prior: upright.as_ref() };
     verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #9402: the longer shift decides by itself here. No law shows it today, for `rapid_copies` reads each copy after this one.
+    #[test]
+    fn two_blocks_at_a_rounded_pitch_share_no_point() {
+        let block = crate::geometry::cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 30.0)).facets.to_vec();
+        let share = |pitch: f64, stretch| share_a_point(&block, &block, [0.0, -pitch, 0.0], stretch);
+        let longer = |pitch: f64| 1.0 + 0.0128 / pitch;
+        let inches = 1.5748 * 25.4;
+        assert!(share(inches, 1.0), "as it is");
+        assert!(!share(inches, longer(inches)), "with the rounding of the pitch");
+        assert!(share(39.9, longer(39.9)), "one plate");
+        assert!(!share(40.0, 1.0), "two blocks that touch");
+    }
+}

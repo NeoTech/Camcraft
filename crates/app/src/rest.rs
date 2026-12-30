@@ -79,7 +79,7 @@ mod on_the_table;
 pub(crate) use on_the_table::OnTheTable;
 mod one_part; mod plan; mod plate; mod reach_box; mod cut_reading;
 pub(crate) use plan::{SharedCuts, cut_before};
-pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::pitch_stretch;
+pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::{pitch_stretch, rounding_of};
 mod cuts_there;
 pub(crate) use cuts_there::CutsThere;
 pub use plan::{posted_plan, prior_plan};

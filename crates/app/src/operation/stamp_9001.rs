@@ -141,6 +141,9 @@ pub(in crate::operation) fn write(
 ) {
     let places = crate::rest::places(world, op_name);
     let copies = write_copies(world, op_name, setup, &places, h);
+    if copies {
+        super::stamp_9871::write(world, op_name, setup, src, h); // #9871: a rounded pitch between two finished parts
+    }
     let others = shown(world, op_name, setup);
     write_shown(world, op_name, setup, (params, &others), copies, h);
     // #9347: a feed straight down of a tool that does not cut at its centre. It is read at each copy, and beside a block of another folder.
