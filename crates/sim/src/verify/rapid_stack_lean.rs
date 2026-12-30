@@ -42,7 +42,7 @@ use super::probe::Cutter;
 use super::rapid_stack::StandingStock;
 use super::rest::Rest;
 use super::sliced_stock::SlicedStock;
-use super::stock_top_shell::closed_shell;
+use super::stock_top_shell::closed_shells;
 use super::tilt_band;
 use super::types::{Mode, VerifyContext, Warning};
 use super::upright::is_upright;
@@ -313,7 +313,8 @@ pub fn leaning_stack_hits(
     let (bands, poses) = (bands(cx), midpose::poses(path));
     let rest = Rest::new(path, cx, cx.gouge_tol, bodies);
     // An open shell bounds nothing: the raw stock then stands to its cap.
-    let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), ..*stock };
+    // Separate closed outward shells (#9746) each bound their own metal.
+    let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shells(s)), ..*stock };
     for i in open {
         let (Some(m), Some(&pose)) = (path.moves.get(i), poses.get(i)) else { continue };
         let hit = match read(m, pose, &bands, cx) {

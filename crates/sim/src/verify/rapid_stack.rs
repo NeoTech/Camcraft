@@ -43,7 +43,7 @@ use super::prior_traverse::{wide_bands, WideBand};
 use super::rapid_shadow::Shadow;
 use super::rest::Rest;
 use super::stock_top::top_within;
-use super::stock_top_shell::closed_shell;
+use super::stock_top_shell::{closed_shell, closed_shells};
 use super::traverse_solids::top_over;
 use super::types::{Mode, VerifyContext, Warning};
 use super::upright::is_upright;
@@ -226,7 +226,8 @@ pub fn rapid_hits(
     let bands = bands(cx, reads);
     let rest = Rest::new(path, cx, cx.gouge_tol, bodies);
     // An open shell bounds nothing: the raw stock then stands to its cap.
-    let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), ..*stock };
+    // Separate closed outward shells (#9746) each bound their own metal.
+    let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shells(s)), ..*stock };
     for i in open {
         let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)) else { continue };
         let tip = low - cx.model_excess.max(0.0);

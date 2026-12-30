@@ -9,6 +9,8 @@ use crate::verify::verify;
 
 #[path = "rapid_stack_lean_turn_tests.rs"]
 mod turns;
+#[path = "rapid_stack_lean_shells_tests.rs"]
+mod shells;
 
 /// A 6 mm cutter with a holder of `holder_d` from 12 mm over the tip.
 fn tool(holder_d: f64) -> ToolGeom {
