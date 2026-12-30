@@ -151,3 +151,17 @@ fn a_drawn_holder_is_read_at_its_own_flange() {
     assert!(judged(&dex, &[], &drawn(19.0)).is_empty(), "the flange at Z 31 is over it");
     assert_eq!(judged(&dex, &[], &wide_bands(&g, None, 0.0)), hit(false), "the cylinder around it is not");
 }
+
+/// #9081: `bands_clear_part` subtracts `excess` from the rapid height so a
+/// holder whose grown clearance dips into a part post is reported as `part: true`.
+#[test]
+fn bands_clear_part_subtracts_model_excess() {
+    let dex = trench(30.0);
+    let post = cube(Point3::new(-2.0, 6.0, 0.0), Point3::new(2.0, 8.0, 24.0)).facets;
+    let bands_ex = [(12.0, 10.015)];
+    let cx = Traverse { part: &post, tool_r: 3.0, clearance_z: 50.0, z_tol: 1e-3, excess: 0.015, under_plane: true, bands: &bands_ex };
+    let mut w = vec![Warning::RapidInStock { at: 0 }];
+    acquit_traverses_by_prior(&hop(), Mode::Boundary, &Columns::of_grid(&dex), &cx, &mut w);
+    assert_eq!(w, hit(true), "holder bottom less 0.015 mm excess is Z23.985 < Z24 - 0.001");
+    assert!(judged(&dex, &post, &[(12.0, 10.0)]).is_empty(), "zero excess clears Z24 post");
+}

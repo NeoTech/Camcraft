@@ -145,3 +145,59 @@ fn a_tool_that_fits_the_trench_and_a_hop_over_the_stock_post() {
         assert!(posted.is_ok(), "{name}: {posted:?}");
     }
 }
+
+/// #9081 row 1: a stepped drawn holder is read at its own flange in
+/// `clearance_stock::acquit`, not as the enclosing cylinder at 12 mm.
+#[test]
+fn a_drawn_holder_is_read_at_its_own_flange_in_clearance_stock() {
+    use camcraft_app::commands::SetToolBody;
+    use camcraft_app::spun::SpunPoint;
+    let run = |flange: f64| {
+        let world = camcraft_app::world::new_world();
+        let mut history = History::default();
+        let stock = StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 };
+        history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+        let shaped = Tool { flute_len: 8.0, shank_d: 6.0, shank_len: 4.0, holder_d: 20.0, holder_len: 25.0, ..catalog_tool("DR-0600") };
+        let mill = Tool { flute_len: 30.0, shank_d: 6.0, shank_len: 30.0, ..catalog_tool("EM-0600-4FL") };
+        for (name, tool) in [("Mill", mill), ("Drill", shaped)] {
+            history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+        }
+        let pts = vec![
+            SpunPoint::line(12.0, 0.0),
+            SpunPoint::line(12.0, 3.0),
+            SpunPoint::line(flange, 3.0),
+            SpunPoint::line(flange, 10.0),
+            SpunPoint::line(37.0, 10.0),
+            SpunPoint::line(37.0, 0.0),
+        ];
+        history.execute(&world, SetToolBody::spun(&world, "Drill", Some(pts)).expect("spun holder"));
+        history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0))));
+        let mut add = |name: &str, tool: &str, src: SrcRef, params: OpParams| {
+            history.execute(&world, CreateOperation::new(&world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+            history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        };
+        for (name, x0, x1, width) in [("Slot1", -30.0, 30.0, 8.0), ("Slot2", -31.0, -29.0, 26.0), ("Slot3", 29.0, 31.0, 26.0)] {
+            add(name, "Mill", SrcRef::Stock, slot(x0, x1, width));
+        }
+        add("Drill1", "Drill", SrcRef::Entity("part".into()), drill(Some(12.0)));
+        read(&world)
+    };
+    let (warns, (_, z), posted) = run(19.0);
+    assert_eq!((z, warns), (12.0, vec![]), "rim at Z31 clears Z30 walls");
+    assert!(posted.is_ok(), "rim at Z31 posts: {posted:?}");
+    let (warns, (link, _), posted) = run(15.0);
+    assert_eq!(warns, vec![Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }], "rim at Z27 hits Z30 walls");
+    assert!(posted.is_err_and(|e| e.contains("shank/holder at move")), "rim at Z27 refuses");
+}
+
+/// #9081 row 3: a wide holder whose tip hops below `stock_top_z` enters
+/// `acquit_traverses_by_prior` and posts when the holder clears the walls.
+#[test]
+fn a_clear_holder_below_stock_top_is_acquitted_by_prior_traverse() {
+    let (warns, (_, z), posted) = read(&job(HOLDER, Some(19.0)));
+    assert_eq!((z, warns), (19.0, vec![]), "tip Z19 < Z30, holder bottom Z31 > Z30 clears");
+    assert!(posted.is_ok(), "clear holder below stock top posts: {posted:?}");
+    let (warns, (link, _), posted) = read(&job(HOLDER, Some(17.5)));
+    assert_eq!(warns, vec![Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }], "holder bottom Z29.5 < Z30 hits");
+    assert!(posted.is_err_and(|e| e.contains("shank/holder at move")), "low holder refuses");
+}
