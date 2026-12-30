@@ -102,20 +102,20 @@ fn push_wear_arcs_enforces_post_room_straight_arc_planar_and_g40_stand() {
 
     // M4: room law shrunk straight to 0.20 mm (< 0.25 mm) despite wide wall clearance.
     let (mut b, lead_at, walk_at, out_at) = push_span_moves(0.20, 0.4, 0.0);
-    let mut notes = Vec::new();
-    let err = push_wear_arcs(&mut b, &wide_air, &p, lead_at, walk_at, out_at, &mut notes)
+    let mut lim = None;
+    let err = push_wear_arcs(&mut b, &wide_air, &p, lead_at, walk_at, out_at, &mut lim)
         .unwrap().unwrap_err().to_string();
     assert!(err.contains("at least 0.250 mm") && err.contains("0.200 mm"), "{err}");
 
     // SHOULD-FIX 2 post-room-law: room law shrunk lead arc radius to 0.15 mm (< 0.25 mm).
     let (mut b, lead_at, walk_at, out_at) = push_span_moves(0.30, 0.15, 0.0);
-    let err = push_wear_arcs(&mut b, &wide_air, &p, lead_at, walk_at, out_at, &mut notes)
+    let err = push_wear_arcs(&mut b, &wide_air, &p, lead_at, walk_at, out_at, &mut lim)
         .unwrap().unwrap_err().to_string();
     assert!(err.contains("arc lead-in radius of at least 0.250 mm") && err.contains("0.150 mm"), "{err}");
 
     // M10: non-planar walk mid-span refused by name.
     let (mut b, lead_at, walk_at, out_at) = push_span_moves(0.30, 0.4, 0.1);
-    let err = push_wear_arcs(&mut b, &wide_air, &p, lead_at, walk_at, out_at, &mut notes)
+    let err = push_wear_arcs(&mut b, &wide_air, &p, lead_at, walk_at, out_at, &mut lim)
         .unwrap().unwrap_err().to_string();
     assert!(err.contains("needs one planar feed walk between its leads"), "{err}");
 
@@ -134,7 +134,7 @@ fn push_wear_arcs_enforces_post_room_straight_arc_planar_and_g40_stand() {
     let out_at = b.moves_len();
     b.push_arc(MoveKind::Feed, Point3::new(0.1, 0.4, z), Some(500.0), Point2::new(0.1, 0.0), true);
     b.push(MoveKind::Feed, Point3::new(-0.2, 0.4, z), Some(500.0));
-    let err = push_wear_arcs(&mut b, &tight_bore_center, &p_in, lead_at, walk_at, out_at, &mut notes)
+    let err = push_wear_arcs(&mut b, &tight_bore_center, &p_in, lead_at, walk_at, out_at, &mut lim)
         .unwrap().unwrap_err().to_string();
     assert!(err.contains("wall clearance at the uncompensated") && err.contains("0.053 mm"), "{err}");
 }
@@ -154,7 +154,20 @@ fn open_wear_perpendicular_push_span_still_requires_tool_radius() {
     let out_at = b.moves_len();
     b.push(MoveKind::Feed, Point3::new(40.0, 8.0, -2.0), Some(500.0));
     let out_end = b.moves_len();
-    let err = super::super::contour_comp_open::push_span(&mut b, &p, None, lead_at, walk_at, out_at, out_end)
+    let mut lim = None;
+    let err = super::super::contour_comp_open::push_span(&mut b, &p, None, lead_at, walk_at, out_at, out_end, &mut lim)
         .unwrap_err().to_string();
     assert!(err.contains("at least 3.000 mm") && err.contains("got 1.000 mm"), "{err}");
+}
+
+#[test]
+fn wear_limit_note_rounds_down_and_tightens_across_rings() {
+    // 0.2996 must floor to 0.299 (never round up to 0.300); exact 0.300 stays 0.300.
+    assert!((floor_mm3(0.2996) - 0.299).abs() < 1e-12);
+    assert!((floor_mm3(0.300) - 0.300).abs() < 1e-12);
+    let mut lim = None;
+    tighten_wear_limit(&mut lim, 1.0);
+    tighten_wear_limit(&mut lim, 0.2996);
+    let note = wear_limit_note(lim).unwrap();
+    assert!(note.contains("hold up to 0.299 mm") && note.contains("strictly below 0.299 mm"), "{note}");
 }

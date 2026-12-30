@@ -316,6 +316,8 @@ fn open_wear_perpendicular_and_linear_program_centre_moves_verbatim() {
         (Lead::Perpendicular { length: 5.0 }, 0.0),
         (Lead::Linear { length: 5.0 }, 0.0),
         (Lead::Arc { radius: 4.0 }, 4.0),
+        // Full-radius Arc lead with small radius (0.2 mm, ext >= r) keeps main's law verbatim.
+        (Lead::Arc { radius: 0.2 }, 3.0),
     ] {
         let p = base_params(6.0, lead, ext, true, Compensation::Wear);
         let t = contour_along_sided_chain(&ride, None, &p).expect("existing open wear");
@@ -324,4 +326,32 @@ fn open_wear_perpendicular_and_linear_program_centre_moves_verbatim() {
             assert_eq!(c.programmed.as_slice(), &t.moves[c.first..=c.last], "{lead:?} must keep centre moves verbatim");
         }
     }
+}
+
+#[test]
+fn open_wear_short_arc_enforces_g40_wall_stand_on_narrow_u_slot() {
+    // 6.8 mm U-slot with 6.0 mm end mill (r = 3.0 mm), Wear, Arc 0.4, ext 0.3:
+    // plunge (-0.4, 3.7) and cancel (-0.4, 3.1) stand only 0.126 mm clear of the
+    // opposite wall (< 0.25 mm) -> both ends must refuse by name.
+    let tight_src = [pt(0.0, 0.0), pt(40.0, 0.0), pt(40.0, 6.8), pt(0.0, 6.8)];
+    let tight_ride = offset_climb(&tight_src, 3.0, true);
+    let p_tight = base_params(6.0, Lead::Arc { radius: 0.4 }, 0.3, true, Compensation::Wear);
+    let err_in = contour_along_sided_chain(&tight_ride, None, &p_tight).expect_err("tight plunge refused").to_string();
+    assert!(err_in.contains("wall clearance at the uncompensated plunge before G41/G42"), "{err_in}");
+
+    // Clear the plunge end with a full-radius Linear lead-in (extends past X=0 in air)
+    // so only the cancel end is tight against the opposite wall.
+    let mut p_out_tight = base_params(6.0, Lead::Linear { length: 5.0 }, 0.0, true, Compensation::Wear);
+    p_out_tight.links.approach.lead_out = Some(Lead::Arc { radius: 0.4 });
+    p_out_tight.links.approach.ext_out = 0.3;
+    let err_out = contour_along_sided_chain(&tight_ride, None, &p_out_tight).expect_err("tight cancel refused").to_string();
+    assert!(err_out.contains("wall clearance at the uncompensated cancel end after G40"), "{err_out}");
+
+    // 12.0 mm U-slot with the same 6.0 mm mill, Arc 0.4, ext 0.3 has 0.722 mm G40 stand -> accepted + single note.
+    let wide_src = [pt(0.0, 0.0), pt(40.0, 0.0), pt(40.0, 12.0), pt(0.0, 12.0)];
+    let wide_ride = offset_climb(&wide_src, 3.0, true);
+    let wide = contour_along_sided_chain(&wide_ride, None, &p_tight).expect("12 mm U-slot accepted");
+    assert_eq!(wide.comps.len(), 2);
+    let notes: Vec<&String> = wide.notes.iter().filter(|n| n.contains("wear compensation: leads and arcs hold up to")).collect();
+    assert_eq!(notes.len(), 1, "one wear-limit note across levels: {:?}", wide.notes);
 }

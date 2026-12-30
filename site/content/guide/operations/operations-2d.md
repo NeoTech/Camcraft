@@ -468,11 +468,12 @@ both ends; **Wear** also accepts an Arc lead paired with a **Before
 lead-in** or **After lead-out** extension (**Lead in / Lead out >
 Extensions**) of at least `min(0.25 mm, tool radius)`, an arc lead radius
 of at least `min(0.25 mm, tool radius)`, and at least that same wall
-clearance at the uncompensated plunge and G40 cancel end (the operation
-note states the tightest usable wear register limit for the posted leads;
-keep `|D|` strictly below that limit). Closed contours under **Wear** also
-allow **Overlap past the start** when both ends use wear Arc leads with
-extensions.
+clearance at the uncompensated plunge and G40 cancel end (one operation
+note states the tightest floored wear register limit across leads, G40
+stands, and path arcs; keep `|D|` strictly below that limit, and note that
+short wall steps between sharp corners can limit `D` further). Closed
+contours under **Wear** also allow **Overlap past the start** when both
+ends use wear Arc leads with extensions.
 
 **In control** and **Wear** also work on an open contour whose material
 side is known: a sketch chain set to Left or Right, an open boundary with
@@ -483,9 +484,11 @@ centreline (containment On), or a run with no part material beside it.
 Choose **In computer** for those. Open contours need a Perpendicular or
 Linear lead at least the tool radius long, or, with a Tangential lead,
 extensions of at least the tool radius each; with an Arc lead, extensions
-must be at least the tool radius under **In control**, or at least
-`min(0.25 mm, tool radius)` (for both arc radius and extension) under
-**Wear**. A Linear lead extends past the open ends in air, so a narrow
+must be at least the tool radius under **In control**, or under **Wear**
+either at least the tool radius (existing full-radius law) or a short
+extension of at least `min(0.25 mm, tool radius)` paired with an arc lead
+radius and uncompensated G40 wall stand of at least `min(0.25 mm, tool
+radius)`. A Linear lead extends past the open ends in air, so a narrow
 open slot can still enter and leave on parallel lanes. Tabs, corner blends,
 **Overlap past the start** (except closed contours with wear Arc leads on
 both ends), keep-down links, Ramp and Helix entries and tilted (3+2)

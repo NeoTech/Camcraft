@@ -206,20 +206,71 @@ fn wear_arc_refuses_tight_g40_stand_and_notes_usable_wear_limit() {
         .expect_err("shrunk 8.0 mm bore leaves < 0.25 mm G40 stand")
         .to_string();
     assert!(tight_shrunk.contains("wall clearance at the uncompensated") || tight_shrunk.contains("wear compensation needs"), "{tight_shrunk}");
-    // 8.0 mm bore with arc 0.4 / ext 0.3 holds ~0.30 mm wear limit and states it in notes.
+    // 8.0 mm bore with arc 0.4 / ext 0.3 holds ~0.30 mm wear limit and states it once in notes.
     let ok = contour(&bore(8.0), &arc_wear(6.0, Side::Inside, 0.4, 0.3, 0.5)).expect("8.0 mm bore");
-    let note = ok
+    let wear_notes: Vec<&String> = ok
         .notes
         .iter()
-        .find(|n| n.contains("wear compensation: arc leads hold up to") && n.contains("keep |D| strictly below"))
-        .unwrap_or_else(|| panic!("expected wear limit note in {:?}", ok.notes));
+        .filter(|n| n.contains("wear compensation: leads and arcs hold up to") && n.contains("keep |D| strictly below"))
+        .collect();
+    assert_eq!(wear_notes.len(), 1, "one tightest wear-limit note: {:?}", ok.notes);
+    let note = wear_notes[0];
     let limit: f64 = note
         .split("hold up to ")
         .nth(1)
         .and_then(|s| s.split(" mm").next())
         .and_then(|s| s.parse().ok())
         .unwrap_or_else(|| panic!("unparseable wear limit in {note}"));
-    assert!((0.25..=0.301).contains(&limit), "unexpected wear limit {limit} in {note}");
+    assert!((0.25..=0.300).contains(&limit), "unexpected wear limit {limit} in {note}");
+}
+
+/// A synthetic 40 x 40 mm pocket with rounded corners of radius `cr` mm.
+fn rounded_pocket(cr: f64) -> Region {
+    let corners = [(40.0 - cr, cr, -90.0), (40.0 - cr, 40.0 - cr, 0.0), (cr, 40.0 - cr, 90.0), (cr, cr, 180.0)];
+    let mut pts = Vec::new();
+    for (cx, cy, a0) in corners {
+        for k in 0..=16 {
+            let a = (a0 + 90.0 * f64::from(k) / 16.0).to_radians();
+            pts.push(Point2::new(cx + cr * a.cos(), cy + cr * a.sin()));
+        }
+    }
+    Region::new(vec![Loop::new(pts).unwrap()]).unwrap()
+}
+
+#[test]
+fn wear_limit_note_accounts_for_tight_pocket_corner_arcs_and_reports_one_tightest_limit() {
+    // 40 mm pocket with R = 3.1 mm inside corners and 6.0 mm cutter -> 0.1 mm centre corner arcs.
+    // The wear-limit note must not promise 0.300 mm; it must reflect the <= 0.100 mm corner arc.
+    let mut p = arc_wear(6.0, Side::Inside, 0.4, 0.3, 0.0);
+    p.tolerance = 0.002;
+    let pocket = contour(&rounded_pocket(3.1), &p).expect("3.1 mm corner pocket");
+    let notes: Vec<&String> = pocket
+        .notes
+        .iter()
+        .filter(|n| n.contains("wear compensation: leads and arcs hold up to"))
+        .collect();
+    assert_eq!(notes.len(), 1, "one note per operation: {:?}", pocket.notes);
+    let limit: f64 = notes[0]
+        .split("hold up to ")
+        .nth(1)
+        .and_then(|s| s.split(" mm").next())
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| panic!("unparseable wear limit in {}", notes[0]));
+    assert!(limit <= 0.101 && limit > 0.0, "corner arc bounds D to <= 0.1 mm, got {limit} in {}", notes[0]);
+
+    // Multi-ring region (large square + 3.1 mm corner pocket): still emits ONE tightest note.
+    let mut big_pts = [(100.0, 0.0), (140.0, 0.0), (140.0, 40.0), (100.0, 40.0)]
+        .iter()
+        .map(|&(x, y)| Point2::new(x, y))
+        .collect::<Vec<_>>();
+    let multi = Region::new(vec![Loop::new(std::mem::take(&mut big_pts)).unwrap(), rounded_pocket(3.1).loops()[0].clone()]).unwrap();
+    let both = contour(&multi, &p).expect("multi-ring wear");
+    let multi_notes: Vec<&String> = both
+        .notes
+        .iter()
+        .filter(|n| n.contains("wear compensation: leads and arcs hold up to"))
+        .collect();
+    assert_eq!(multi_notes.len(), 1, "multi-ring emits one tightest note: {:?}", both.notes);
 }
 
 #[test]

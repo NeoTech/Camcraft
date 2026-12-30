@@ -59,7 +59,7 @@ pub(super) fn emit_band_avoid(
     let mut unclipped_last: Vec<bool> = vec![false; band.loops.len()];
     let mut last_arc: Vec<Option<OpenedArc>> = vec![None; band.loops.len()];
 
-    let mut whole = super::tab_leads::CutLeads::default();
+    let (mut whole, mut wear_limit) = (super::tab_leads::CutLeads::default(), None);
     let is_tabbed = |z: f64| p.tab_count > 0 && z < p.bottom_z + p.tab_height;
     let legal_base_only = Legal { region: base_legal, inside, air_left: Some(p.climb) };
     // #8995: the tabs of the other bands count here too, as in `contour::emit_band`.
@@ -367,7 +367,7 @@ pub(super) fn emit_band_avoid(
                     )
                     .with_ghost_moves(b.moves()));
                 }
-                super::contour_comp_wear::push_wear_arcs(b, &band.center, p, lead_at, walk_at, out_at, &mut sink.lead_notes)
+                super::contour_comp_wear::push_wear_arcs(b, &band.center, p, lead_at, walk_at, out_at, &mut wear_limit)
                     .unwrap_or_else(|| contour_comp::push_span(b, &SpanCtx { prog, p, picked }, walk_at - 1, out_at))
                     .map_err(|e| e.with_ghost_moves(b.moves()))?;
             }
@@ -377,5 +377,6 @@ pub(super) fn emit_band_avoid(
             prior_at_z.1.push(flatten(end, &lead_off));
         }
     }
+    super::contour_comp_wear::note_wear_limit(&mut sink.lead_notes, wear_limit);
     Ok(())
 }

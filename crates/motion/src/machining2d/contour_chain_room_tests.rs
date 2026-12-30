@@ -309,3 +309,27 @@ fn a_clipped_refusal_marks_the_true_height_and_its_ghost_stops_at_the_refused_mo
         }
     }
 }
+
+#[test]
+fn short_wear_arc_g40_stand_must_clear_separate_selected_walls_by_wear_margin() {
+    use crate::cl::{CompSide, CompSpan};
+    let z = |x, y| Point3::new(x, y, -1.0);
+    let feed = |a, b| Move::new(MoveKind::Feed, a, b, Some(100.0));
+    // Near wall at Y=0, opposite wall at Y=6.8 (tight) or Y=12.0 (clear); 6 mm cutter (r = 3.0).
+    // Short wear arc lead: straight 0.3 mm from (-0.4, 3.7) to (-0.4, 3.4), arc r=0.4 to (0, 3.0).
+    let span_moves = vec![
+        feed(z(-0.4, 3.7), z(-0.4, 3.4)),
+        feed(z(-0.4, 3.4), z(0.0, 3.0)).with_arc_in(p(0.0, 3.4), true, ArcPlane::Xy),
+        feed(z(0.0, 3.0), z(20.0, 3.0)),
+        feed(z(20.0, 3.0), z(20.4, 3.4)).with_arc_in(p(20.0, 3.4), true, ArcPlane::Xy),
+        feed(z(20.4, 3.4), z(20.4, 3.7)),
+    ];
+    let mut path = Toolpath::new(span_moves.clone());
+    path.comps.push(CompSpan { side: CompSide::Left, radius: 3.0, wear: true, first: 0, last: 4, programmed: span_moves });
+    // Opposite wall Y=6.8 stands 3.126 mm from (-0.4, 3.7): clears D=0 (3.0) but fails D+0.25 (3.25).
+    let tight = [wall(vec![p(0.0, 0.0), p(20.0, 0.0)], 0.0), wall(vec![p(0.0, 6.8), p(20.0, 6.8)], 0.0)];
+    let err = sided_chain_path_clear(&path, &tight, 3.0, 0.0).expect_err("6.8 mm slot fails wear margin").to_string();
+    assert!(err.contains("wear compensation needs at least 0.250 mm wall clearance"), "{err}");
+    let wide = [wall(vec![p(0.0, 0.0), p(20.0, 0.0)], 0.0), wall(vec![p(0.0, 12.0), p(20.0, 12.0)], 0.0)];
+    assert!(sided_chain_path_clear(&path, &wide, 3.0, 0.0).is_ok());
+}

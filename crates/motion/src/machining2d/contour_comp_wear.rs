@@ -11,13 +11,16 @@
 //! the wear register's margin (`min(0.25 mm, tool_radius)`). Clean-room
 //! model; no vendor material consulted.
 
+use std::f64::consts::TAU;
+
 use crate::cl::{CompSpan, Move, MoveKind, PathBuilder};
 use crate::geo2d::{Point2, Region};
 
-use super::contour::{ContourParams, Lead, Side};
+use super::contour::{ContourParams, Lead, Side, air_side};
 use super::contour_comp::{closest, refused_as, side_of, wear};
 use super::contour_entry::say;
 use super::face::GenError;
+use super::ring::dist;
 
 /// The shortest straight extension, lead arc radius, and uncompensated
 /// G40 wall stand, mm (about 0.010 in), under wear compensation on Arc
@@ -129,13 +132,105 @@ fn max_arc_err(moves: &[Move]) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// Round `v` down to 3 decimal places (0.001 mm) so a stated wear
+/// register limit never rounds above the true geometric clearance (#9911).
+pub(super) fn floor_mm3(v: f64) -> f64 {
+    if !v.is_finite() || v <= 0.0 { 0.0 } else { (v * 1e3 + 1e-9).floor() / 1e3 }
+}
+
+/// Record one wear-register limit into the tightest operation-wide bound.
+pub(super) fn tighten_wear_limit(slot: &mut Option<f64>, limit: f64) {
+    if limit.is_finite() {
+        *slot = Some(slot.map_or(limit, |prev| prev.min(limit)));
+    }
+}
+
+/// Format the single operation-wide wear-register limit note, rounded down.
+pub(super) fn wear_limit_note(limit: Option<f64>) -> Option<String> {
+    let lim = floor_mm3(limit?);
+    Some(format!(
+        "wear compensation: leads and arcs hold up to {lim:.3} mm of wear register (keep |D| strictly below {lim:.3} mm; short wall steps can limit D further)"
+    ))
+}
+
+/// Push the single operation-wide wear-register limit note when recorded.
+pub(super) fn note_wear_limit(notes: &mut Vec<String>, limit: Option<f64>) {
+    if let Some(msg) = wear_limit_note(limit) {
+        say(notes, msg);
+    }
+}
+
+/// Smallest arc radius across `moves` (`f64::INFINITY` when none).
+pub(super) fn min_arc_radius(moves: &[Move]) -> f64 {
+    moves.iter().filter_map(arc_radius).filter(|r| r.is_finite()).fold(f64::INFINITY, f64::min)
+}
+
+fn point_seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 1e-18 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    dist(q, Point2::new(a.x + dx * t, a.y + dy * t))
+}
+
+/// Distance, mm, an uncompensated G40 stand point `q` on an open contour
+/// clears the cut wall (measured from `wall` when supplied, otherwise from
+/// the wall reconstructed `r` to the material side of `walk`) (#9911).
+pub(super) fn open_g40_stand(q: Point2, wall: Option<&[Point2]>, walk: &[Move], r: f64, climb: bool) -> f64 {
+    if !(q.x.is_finite() && q.y.is_finite()) {
+        return 0.0;
+    }
+    if let Some(pts) = wall
+        && pts.len() >= 2
+    {
+        let d = pts.windows(2).map(|w| point_seg_dist(q, w[0], w[1])).fold(f64::INFINITY, f64::min);
+        return (d - r).max(0.0);
+    }
+    let mut best = f64::INFINITY;
+    for m in walk {
+        let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
+        if let Some(arc) = m.arc {
+            let (c, r_c) = (arc.center, dist(a, arc.center));
+            if !(r_c.is_finite() && r_c > 1e-9) {
+                continue;
+            }
+            let outward = arc.ccw == climb;
+            let r_w = if outward { r_c + r } else { (r_c - r).max(0.0) };
+            let (ua, ub) = (Point2::new((a.x - c.x) / r_c, (a.y - c.y) / r_c), Point2::new((b.x - c.x) / r_c, (b.y - c.y) / r_c));
+            let (wa, wb) = (Point2::new(c.x + ua.x * r_w, c.y + ua.y * r_w), Point2::new(c.x + ub.x * r_w, c.y + ub.y * r_w));
+            let mut d = dist(q, wa).min(dist(q, wb));
+            let (a0, a1, aq) = ((a.y - c.y).atan2(a.x - c.x), (b.y - c.y).atan2(b.x - c.x), (q.y - c.y).atan2(q.x - c.x));
+            let sweep = if arc.ccw { (a1 - a0).rem_euclid(TAU) } else { (a0 - a1).rem_euclid(TAU) };
+            let rel = if arc.ccw { (aq - a0).rem_euclid(TAU) } else { (a0 - aq).rem_euclid(TAU) };
+            if rel <= sweep {
+                let dq = dist(q, c);
+                if outward && dq > r_w {
+                    return 0.0;
+                }
+                d = d.min((dq - r_w).abs());
+            }
+            best = best.min(d);
+        } else {
+            let l = dist(a, b);
+            if l <= 1e-9 {
+                continue;
+            }
+            let air = air_side(Point2::new((b.x - a.x) / l, (b.y - a.y) / l), climb);
+            let (wa, wb) = (Point2::new(a.x - air.x * r, a.y - air.y * r), Point2::new(b.x - air.x * r, b.y - air.y * r));
+            best = best.min(point_seg_dist(q, wa, wb));
+        }
+    }
+    if best.is_finite() { (best - r).max(0.0) } else { 0.0 }
+}
+
 /// The wear span of a ring entered or left by an arc: G41/G42 rides the
 /// straight before the lead-in arc and G40 the straight after the
 /// lead-out arc. `moves[lead_at..walk_at]` are the lead-in,
 /// `walk_at..out_at` the ring and `out_at..` the lead-out. `center` is
 /// the cut-wall cutter-centre region used to prove uncompensated G40
-/// plunge/cancel wall clearance. Returns `None` when neither end is a
-/// wear arc (`push_span` handles straight leads).
+/// plunge/cancel wall clearance. Updates `wear_limit` with the tightest
+/// safe wear bound across leads, G40 stands, and programmed arcs.
+/// Returns `None` when neither end is a wear arc (`push_span` handles
+/// straight leads).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_wear_arcs(
     b: &mut PathBuilder,
@@ -144,7 +239,7 @@ pub(super) fn push_wear_arcs(
     lead_at: usize,
     walk_at: usize,
     out_at: usize,
-    lead_notes: &mut Vec<String>,
+    wear_limit: &mut Option<f64>,
 ) -> Option<Result<(), GenError>> {
     let (arc_in, arc_out) = wear_arcs(p);
     (arc_in || arc_out).then(|| {
@@ -174,7 +269,7 @@ pub(super) fn push_wear_arcs(
         let min_ext = wear_lead_min(p);
         let need_in = if arc_in { min_ext } else { p.tool_diameter * 0.5 };
         let need_out = if arc_out { min_ext } else { p.tool_diameter * 0.5 };
-        let mut wear_limit = f64::INFINITY;
+        let mut span_limit = f64::INFINITY;
         for (end, m, need) in [("in", m_in, need_in), ("out", m_out, need_out)] {
             let len = if m.arc.is_some() { 0.0 } else { move_len(m) };
             if m.arc.is_some() || !len.is_finite() || len + 1e-9 < need {
@@ -186,7 +281,7 @@ pub(super) fn push_wear_arcs(
                     ),
                 ));
             }
-            wear_limit = wear_limit.min(len);
+            span_limit = span_limit.min(len);
         }
         for (end, has_arc, idx) in [("in", arc_in, first + 1), ("out", arc_out, last - 1)] {
             if !has_arc {
@@ -207,7 +302,7 @@ pub(super) fn push_wear_arcs(
                     ),
                 ));
             }
-            wear_limit = wear_limit.min(rad);
+            span_limit = span_limit.min(rad);
         }
         let inside = p.side == Side::Inside;
         for (what, pt) in [("plunge before G41/G42", m_in.from), ("cancel end after G40", m_out.to)] {
@@ -222,7 +317,7 @@ pub(super) fn push_wear_arcs(
                     ),
                 ));
             }
-            wear_limit = wear_limit.min(stand);
+            span_limit = span_limit.min(stand);
         }
         let z = m_in.to.z;
         if moves[first..=last]
@@ -233,20 +328,10 @@ pub(super) fn push_wear_arcs(
         }
         let programmed = true_up_wear(&moves[first..=last], p.tolerance, (arc_in, arc_out), (need_in, need_out), min_ext);
         if let (Some(p0), Some(p1)) = (programmed.first(), programmed.last()) {
-            wear_limit = wear_limit.min(move_len(p0)).min(move_len(p1));
+            span_limit = span_limit.min(move_len(p0)).min(move_len(p1));
         }
-        if arc_in && let Some(rad) = programmed.get(1).and_then(arc_radius) {
-            wear_limit = wear_limit.min(rad);
-        }
-        if arc_out && let Some(rad) = programmed.len().checked_sub(2).and_then(|i| programmed.get(i)).and_then(arc_radius) {
-            wear_limit = wear_limit.min(rad);
-        }
-        say(
-            lead_notes,
-            format!(
-                "wear compensation: arc leads hold up to {wear_limit:.3} mm of wear register (keep |D| strictly below {wear_limit:.3} mm)"
-            ),
-        );
+        span_limit = span_limit.min(min_arc_radius(&programmed));
+        tighten_wear_limit(wear_limit, span_limit);
         push_wear_text(b, p, first, last, s_c, programmed)
     })
 }

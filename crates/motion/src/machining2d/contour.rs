@@ -65,7 +65,7 @@ pub(super) fn emit_band(
     let eng = Engage { p, center: &band.center, cert: &cert, plan: &band.plan, m: &m, legal: &legal, prior: &band.prior };
     let prog = &band.prog;
     let hop = p.retract_z.min(p.clearance_z);
-    let (mut first_entry, mut whole) = (true, CutLeads::default());
+    let (mut first_entry, mut whole, mut wear_limit) = (true, CutLeads::default(), None);
     let mut lifted = LinkTally::default();
     let mut opened_by = Opened::default(); // #9037: the posted cuts, read where a later band starts a ring
     // The dive links cut on one plane (the bore side's descents): planar
@@ -305,12 +305,13 @@ pub(super) fn emit_band(
                     .with_ghost_moves(b.moves()));
                 }
                 // #871: a part-way refusal hands back the rings so far.
-                super::contour_comp_wear::push_wear_arcs(b, &band.center, p, lead_at, walk_at, out_at, lead_notes)
+                super::contour_comp_wear::push_wear_arcs(b, &band.center, p, lead_at, walk_at, out_at, &mut wear_limit)
                     .unwrap_or_else(|| contour_comp::push_span(b, &SpanCtx { prog, p, picked }, walk_at - 1, out_at))
                     .map_err(|e| e.with_ghost_moves(b.moves()))?;
             }
         }
     }
+    super::contour_comp_wear::note_wear_limit(lead_notes, wear_limit);
     lifted.say(b, "ring-to-ring");
     let cur = b.at();
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);

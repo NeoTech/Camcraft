@@ -196,7 +196,7 @@ fn walk_open_chain_avoid(
     };
     let zs = p.levels()?;
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    let mut notes = Vec::new();
+    let (mut notes, mut wear_limit) = (Vec::new(), None);
     if p.blend_turns {
         b.note("turn blends: an open centerline run bounds no area to prove a fillet against - its corners kept sharp");
     }
@@ -328,7 +328,7 @@ fn walk_open_chain_avoid(
                     push_segs(&mut b, &lead_off, pz, p.feed);
                     let out_end = b.moves_len();
                     if comp {
-                        contour_comp_open::push_span(&mut b, p, wall, lead_at, walk_at, out_at, out_end)
+                        contour_comp_open::push_span(&mut b, p, wall, lead_at, walk_at, out_at, out_end, &mut wear_limit)
                             .map_err(|e| e.with_ghost_moves(b.moves()))?;
                     }
                     first = false;
@@ -347,6 +347,7 @@ fn walk_open_chain_avoid(
             avoid.names_list()
         ));
     }
+    super::contour_comp_wear::note_wear_limit(&mut notes, wear_limit);
     for n in notes {
         b.note(n);
     }
