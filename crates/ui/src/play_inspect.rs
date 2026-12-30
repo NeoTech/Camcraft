@@ -9,6 +9,7 @@ use crate::{
 };
 use camcraft_app::{machine, stock_view::FieldView};
 use std::sync::{Arc, Weak};
+pub(crate) mod map;
 
 #[derive(Default, Debug, PartialEq, Eq, Clone, Copy)]
 pub(crate) enum Paths {
@@ -28,6 +29,7 @@ pub(crate) enum Tool {
 
 #[derive(Default)]
 pub(crate) struct View {
+    pub(crate) map: map::Options,
     pub(crate) paths: Paths,
     pub(crate) reverse: bool,
     pub(crate) repeat: bool,

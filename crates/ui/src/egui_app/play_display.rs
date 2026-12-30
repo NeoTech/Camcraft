@@ -6,6 +6,8 @@ use crate::play_inspect::{Paths, Tool, spindle};
 use crate::state::State;
 use solidcraft_ui_kit::Item;
 
+#[path = "motion_panel.rs"]
+mod motion;
 #[path = "spindle_panel.rs"]
 mod panel;
 
@@ -20,6 +22,7 @@ pub(crate) const POINT: &str = "Programmed point";
 pub(crate) const MODEL: &str = "Design bodies";
 pub(crate) const FIXTURES: &str = "Fixtures";
 pub(crate) const SECTION: &str = "Spindle section";
+pub(crate) const MAP: &str = "Toolpath map";
 pub(crate) const FRAME_STOCK: &str = "Frame turning stock";
 pub(crate) const RESET: &str = "Reset playback options";
 pub(crate) const NORMAL_PATH: &str = "Usual toolpaths";
@@ -99,6 +102,14 @@ pub(super) fn options(state: &State) -> Item {
         shown == Paths::Hidden,
         "Hide toolpath lines and arrows. The active NC block still has its cursor.",
     ));
+    if spindle(state) {
+        rows.push(switch(
+            MAP,
+            MAP,
+            v.map.open,
+            "Plot this tool section. Click a move start to pause there. Independent of 3D path visibility.",
+        ));
+    }
     rows.push(Item::sep());
     rows.push(switch(REVERSE, REVERSE, v.reverse, "Run toward the beginning. Move and operation jumps keep their direction."));
     rows.push(switch(REPEAT, REPEAT, v.repeat, "Wrap at the end of the program in either direction."));
@@ -117,6 +128,7 @@ pub(crate) fn pick(state: &mut State, id: &str) -> Option<bool> {
         return Some(true);
     }
     let section_allowed = id == SECTION && spindle(state);
+    let map_allowed = id == MAP && spindle(state);
     // The NC window exposes the same switches. An explicit choice
     // here must take effect even if the NC program started with paths off.
     if let Some(play) = &mut state.nc.play {
@@ -145,8 +157,10 @@ pub(crate) fn pick(state: &mut State, id: &str) -> Option<bool> {
         REPEAT => v.repeat = !v.repeat,
         MODEL if state.nc.play.is_none() => v.hide_model = !v.hide_model,
         FIXTURES => v.hide_fixtures = !v.hide_fixtures,
-        SECTION if section_allowed => {
-            v.section = !v.section;
+        SECTION | MAP if section_allowed || map_allowed => {
+            v.map.open = map_allowed && !v.map.open;
+            v.section = section_allowed && !v.section;
+            v.map.cache = Default::default();
             v.slice = Default::default();
             v.outline = Default::default();
             v.fit = Default::default();
@@ -163,7 +177,9 @@ pub(crate) fn pick(state: &mut State, id: &str) -> Option<bool> {
 }
 
 pub(super) fn draw(ui: &egui::Ui, state: &mut State, pane: egui::Rect) {
-    if state.inspect.section && spindle(state) {
+    if state.inspect.map.open && spindle(state) {
+        motion::draw(ui, state, pane);
+    } else if state.inspect.section && spindle(state) {
         panel::draw(ui, state, pane);
     }
 }

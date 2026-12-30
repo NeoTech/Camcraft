@@ -19,7 +19,7 @@ fn live_menu() -> Harness<'static, ShellUi> {
 
 fn pick(h: &mut Harness<'static, ShellUi>, label: &str) {
     let group = match label {
-        choices::CURRENT_PATH | choices::NORMAL_PATH | choices::HIDE_PATH | choices::REPEAT | choices::REVERSE => {
+        choices::CURRENT_PATH | choices::NORMAL_PATH | choices::HIDE_PATH | choices::REPEAT | choices::REVERSE | choices::MAP => {
             choices::OPTIONS
         }
         _ => choices::MENU,
@@ -73,6 +73,23 @@ fn playback_display_is_simulation_only_and_never_edits_the_document() {
     let after = &h.state().state.inspect;
     assert_eq!(after.paths, crate::play_inspect::Paths::Normal);
     assert!(!after.hide_fixtures && !after.hide_model && !after.hide_point && !after.reverse && !after.repeat);
+}
+
+#[test]
+fn a_move_map_opens_outside_the_display_menu_and_closes_without_an_edit() {
+    let mut h = live_menu();
+    let version = h.state().state.doc_version;
+    let sim = h.state().state.sim;
+    pick(&mut h, choices::MAP);
+    assert!(h.state().state.inspect.map.open);
+    assert!(!h.state().state.display_menu_open);
+    assert!(!h.state().state.inspect.section);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Close map").click();
+    h.run_steps(3);
+    assert!(!h.state().state.inspect.map.open);
+    assert_eq!(h.state().state.doc_version, version);
+    assert_eq!(h.state().state.sim, sim);
+    assert!(h.state().state.pending.is_empty());
 }
 
 #[test]

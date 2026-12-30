@@ -28,6 +28,7 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
     let mut open = true;
     let mut toggle = false;
     let mut issues = false;
+    let mut map = false;
     let jump = Cell::new(None);
     let screen = ctx.content_rect();
     let width = 380.0_f32.min(screen.width() * 0.55);
@@ -48,6 +49,12 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
                 }
                 issues =
                     layout::kit_button(ui, !play.rows.is_empty(), false, format!("Issues · {}", play.rows.len())).clicked();
+                if play.turning {
+                    let name = if state.inspect.map.open { "Hide map" } else { "Path map" };
+                    map = layout::kit_button(ui, true, true, name)
+                        .on_hover_text("Open a projection of this tool section. Select a point to pause at that move.")
+                        .clicked();
+                }
             });
             ui.horizontal_wrapped(|ui| {
                 if layout::kit_checkbox(ui, &mut play.follow, "Follow").changed() {
@@ -102,6 +109,11 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
         });
     play.view.open = open;
     play.last_line = current;
+    if map {
+        use crate::egui_app::display_menu::playback;
+        playback::pick(state, playback::MAP);
+        ctx.request_repaint();
+    }
     if let Some(row) = jump.get() {
         nc::jump(state, row + 1);
         ctx.request_repaint();

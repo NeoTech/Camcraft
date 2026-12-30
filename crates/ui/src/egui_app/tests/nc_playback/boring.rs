@@ -56,6 +56,15 @@ fn exercise_bore(fitted: bool) {
     edge.angle_deg = 15.0;
     h.run_steps(3);
     start(&mut h);
+    h.get_by_role_and_label(Role::Button, "Path map").click();
+    h.run_steps(4);
+    assert!(h.state().state.inspect.map.open);
+    h.get_by_role_and_label(Role::CheckBox, "Full travel").click();
+    h.run_steps(3);
+    assert!(h.state().state.inspect.map.full);
+    h.get_by_role_and_label(Role::Button, "Close map").click();
+    h.run_steps(3);
+    assert!(!h.state().state.inspect.map.open);
     for expected in [false, true, false] {
         assert_eq!(h.state().state.nc.play.as_ref().expect("playback").scene.visible, expected);
         h.get_by_role_and_label(Role::CheckBox, "Paths").click();
