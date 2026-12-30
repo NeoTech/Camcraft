@@ -12,6 +12,8 @@ use crate::geometry::{Point3, Triangle, cube};
 
 #[path = "reach_threads_tests.rs"]
 mod threads;
+#[path = "failed_plane_tests.rs"]
+mod failed_planes;
 
 fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];

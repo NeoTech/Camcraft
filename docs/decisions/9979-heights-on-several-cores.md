@@ -11,16 +11,25 @@ the same for each number of threads:
   raise it with atomic operations (`band_hits.rs`), so the order of the samples
   does not matter and no thread has a copy. The findings are made from the
   readings after the scan, on one thread, as before.
-- **The one choice that depended on the order is made before the scan.** Many
-  planes between two flat faces share one section, the one of the first plane
-  that asks. These sections are now made first (`Rest::slice_slabs`).
-- **A section that can not be sliced** gives a refusal that names one such
-  plane. Threads can meet different ones, and a section that stands for its slab
-  can be in the shared cache at a plane that can not be sliced itself. So a scan
-  that meets a failed plane drops what it read, the shared sections too, and one
-  thread reads again as the program did before, with no slab made first. The
-  refusal is then the one from before, with each number of threads. Such a job
-  is not faster, and up to the failed plane it is read two times.
+- **One invariant for sections that can not be sliced: any section that fails,
+  before or during the read on several threads, makes the read of one thread the
+  only answer.** All that the first read made goes, the shared sections too. Then
+  one thread reads as the program did before, with no slab made first. It gives
+  the refusal or the findings from before. Such a job is not faster. Four rules
+  make the first read meet each failure that one thread would meet:
+  - Many planes between two flat faces share the section of one of them. It is
+    made before the threads start (`Rest::slice_slabs`), so no thread chooses the
+    plane. When it can not be made, that is a failure and it is noted.
+  - Each cut plane is read by an exact section of that plane. A view knows from the
+    slab itself, not from its own cache, that a section only stands for the plane
+    (`Rest::shares`).
+  - The tip of a ramp in work is at a plane that the path does not cut at. In a view
+    it has its own section. The section of its slab would hide a failure that one
+    thread meets when it asks there first.
+  - A thread can skip a disc that another thread settled by a later plane. It still
+    asks the planes of the ramp of that disc.
+
+  The first read may meet a failure that one thread does not. That costs time only.
 - **The sections are shared** (`island_cache.rs`). A thread that asks for a
   plane that another one slices waits for it. The cache keeps its limit. Beside
   it each thread, and the job itself, may keep 1/64 of the limit alive. So 8

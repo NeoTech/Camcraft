@@ -9,9 +9,13 @@
 //! that band is named. The warnings are made after the scan, on one thread.
 //!
 //! **A section that can not be sliced** gives no finding of this law, but its
-//! refusal names the first one that the scan met. So a scan that meets one drops
-//! what it read, the sections too, and one thread reads again as it did before
-//! #9979, with no slab made first ([`Rest::forget_sections`]).
+//! refusal names the first one that the scan met. **The invariant: any section
+//! that fails, before or during the read on several threads, makes the read of
+//! one thread the only answer.** The scan drops what it read, the sections too,
+//! and one thread reads again as before #9979, with no slab made first
+//! ([`Rest::forget_sections`]). It holds because the threads together ask each
+//! plane that one thread asks, each by a section that fails if the plane fails
+//! ([`Rest::fork`]), and each failure is noted (`Rest::note_failed`).
 //!
 //! **Memory.** The threads share the sections and the readings. A thread's own
 //! part has a limit: a share of the section budget ([`Rest::fork`]) and the memo
@@ -243,6 +247,11 @@ impl PlaneScan<'_> {
         let mut column = None;
         for d in near.iter().filter_map(|&k| index.disc(k)) {
             if self.hits.settled(d) {
+                // Another thread can have settled it by a later plane. One thread
+                // alone would then still read this sample, so ask the same planes.
+                if rest.is_view() && d.partial.is_some() && rest.in_stock(q) {
+                    rest.less_partial(q, f64::INFINITY, d.partial.as_ref().map(|c| &c[..]));
+                }
                 continue;
             }
             let Some((steps, part)) = column.get_or_insert_with(|| {

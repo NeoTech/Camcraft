@@ -94,18 +94,17 @@ pub(super) fn judge(
         scan.run(rest, &mut discs, threads, &mut read);
         (scan, read)
     };
-    // It reads through a view of `rest`. When the view met a failed section, its
-    // sections go, and one thread reads again with what `rest` itself knows.
+    // It reads through a view of `rest`. When a section failed there, all that it
+    // read goes, and the read of one thread, with what `rest` itself knows, is the
+    // only answer: a refusal or findings, as before #9979.
     let view = rest.fork();
     if let Some(facets) = cx.model {
         view.slice_slabs(facets, &planes(&view));
     }
     let mut done = scan(&view, crate::threads::current());
-    if let Some((at, z)) = view.failed_slice() {
+    if view.failed_slice().is_some() {
         rest.forget_sections();
         done = scan(rest, 1);
-        // Whatever that read says, the job has a section that nobody can read.
-        rest.note_failed(at, z);
     } else {
         rest.join(&view);
     }

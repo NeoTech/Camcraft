@@ -7,6 +7,10 @@ use std::collections::HashMap;
 impl Rest<'_, '_> {
     /// The same rest model for another thread. The large data is shared. What it
     /// notes ([`Rest::failed_slice`], [`Rest::law_failed`], the counts) is its own.
+    /// In a view the section of a slab stands only for planes that the path cuts at:
+    /// the scan reads each of them exactly, so it meets a failed one. Any other
+    /// plane (the tip of a ramp in work) has its own section, so its failure
+    /// does not depend on what another thread asked first.
     pub(in crate::verify) fn fork(&self) -> Self {
         Self {
             cx: self.cx,
@@ -17,6 +21,7 @@ impl Rest<'_, '_> {
             slabs: Arc::clone(&self.slabs),
             slab_cache: RefCell::new(self.slab_cache.borrow().clone()),
             flat: Arc::clone(&self.flat),
+            view: true,
             sliced: Cell::new(0),
             cut: Arc::clone(&self.cut),
             index: Arc::clone(&self.index),
@@ -26,13 +31,19 @@ impl Rest<'_, '_> {
         }
     }
 
+    /// The slab whose one section stands for plane `z`.
+    pub(super) fn shares(&self, facets: &[Triangle], z: f64) -> Option<usize> {
+        let cuts = || self.cut.binary_search_by(|c| c.2.total_cmp(&z)).is_ok();
+        self.slab_of(facets, z).filter(|_| !self.flat.contains(&z.to_bits()) && (!self.view || cuts()))
+    }
+
     /// Slice each prismatic slab that the planes `zs` read, one time and before
     /// the threads start. The section of a slab is the one of the first plane
     /// that asks, so else the threads would decide which plane that is. A slab
-    /// that can not be sliced is left to the scan, which reads each of `zs` and
-    /// names it.
+    /// that can not be sliced is noted: the scan reads nothing then, and the read
+    /// of one thread names the plane.
     pub(in crate::verify) fn slice_slabs(&self, facets: &[Triangle], zs: &[(u64, usize)]) {
-        for &(key, _) in zs {
+        for &(key, at) in zs {
             let z = f64::from_bits(key);
             if !z.is_finite() || self.flat.contains(&key) {
                 continue;
@@ -43,7 +54,7 @@ impl Rest<'_, '_> {
             if crate::stop::requested() {
                 return;
             }
-            let Some(s) = self.section(facets, z) else { return };
+            let Some(s) = self.section(facets, z) else { return self.note_failed(at, z) };
             self.slab_cache.borrow_mut().insert(k, s);
         }
     }
@@ -62,11 +73,14 @@ impl Rest<'_, '_> {
     }
 
     /// Empty the shared section cache. A fork that met a failed section can have
-    /// put the section of a slab in the place of a plane that can not be sliced.
-    /// This view does not know that section ([`Rest::reach_slice`]) and would read
-    /// it as the plane's own.
+    /// put another section there than the read of one thread takes, or a failure
+    /// that this read does not meet.
     pub(in crate::verify) fn forget_sections(&self) {
         self.island_cache.forget();
+    }
+
+    pub(in crate::verify) fn is_view(&self) -> bool {
+        self.view
     }
 
     /// Add the counts of a [`Rest::fork`] that is done.

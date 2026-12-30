@@ -75,6 +75,8 @@ pub(super) struct Rest<'c, 'a> {
     /// reads exactly what it always read; only the planes between them -
     /// the ends of a ramp's or a helix's moves - share the slab's section.
     flat: Arc<HashSet<u64>>,
+    /// A [`Rest::fork`] (#9979): only a plane of [`Self::cut`] shares a section.
+    view: bool,
     /// The model sections sliced so far (#3831), counted always - one
     /// integer add - and read only by the tests.
     sliced: Cell<usize>,
@@ -159,6 +161,7 @@ impl<'c, 'a> Rest<'c, 'a> {
             slabs: Arc::default(),
             slab_cache: RefCell::new(HashMap::new()),
             flat: Arc::new(flat),
+            view: false,
             sliced: Cell::new(0),
             cut: Arc::new(cut),
             index,
@@ -218,7 +221,7 @@ impl<'c, 'a> Rest<'c, 'a> {
         }
         let key = z.to_bits();
         let read = self.island_cache.read(key, || {
-            let slab = self.slab_of(facets, z).filter(|_| !self.flat.contains(&key));
+            let slab = self.shares(facets, z);
             let shared = slab.and_then(|k| self.slab_cache.borrow().get(&k).cloned());
             let fresh = shared.or_else(|| {
                 let s = self.section(facets, z)?;
@@ -255,7 +258,7 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// plane exactly. Other planes reuse their exact cached section.
     pub(super) fn reach_slice(&self, facets: &[Triangle], z: f64, at: usize) -> Option<Arc<IndexedSlice>> {
         let s = self.island_slice(facets, z, at)?;
-        if !self.slab_cache.borrow().values().any(|v| Arc::ptr_eq(v, &s)) {
+        if self.shares(facets, z).is_none() {
             return Some(s);
         }
         self.sliced.set(self.sliced.get().saturating_add(1));
