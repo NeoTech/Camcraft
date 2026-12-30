@@ -64,7 +64,40 @@ pub fn of_entity(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<F
     // #9631: the feed per turn of an insert. A note, and never a refusal.
     let judged = with_note(judged, crate::turn_feed::finding(world, &name, &op, &tool, rpm));
     // #9884: a tool that states no feed for an operation to which nobody gave one. A note too.
-    with_note(judged, crate::open_feeds::finding(world, &name, &op, crate::open_feeds::of(world, entity), &tool))
+    let judged = with_note(judged, crate::open_feeds::finding(world, &name, &op, crate::open_feeds::of(world, entity), &tool));
+    // #9635: a tool that states a maximum chip load and no flute count cannot be judged. A note too.
+    with_note(judged, max_chip_load_without_flutes(&name, &op, &tool, rpm))
+}
+
+/// #9635: a tool that states `max_chip_load` (> 0) with no flute count
+/// (`None` or `Some(0)`) cannot have its chip load judged. Skip taps
+/// (feed is fixed by pitch x rpm) and non-spinning operations (e.g. probes).
+fn max_chip_load_without_flutes(name: &str, op: &Operation, tool: &Tool, rpm: f64) -> Option<Finding> {
+    let limit = tool.max_chip_load.filter(|v| v.is_finite() && *v > 0.0)?;
+    if tool.flutes.is_some_and(|z| z > 0) || !(rpm.is_finite() && rpm > 0.0) {
+        return None;
+    }
+    let is_tap = matches!(
+        &op.params,
+        crate::operation::OpParams::Drill { cycle, .. }
+            if matches!(
+                cycle,
+                crate::drilling::CycleChoice::Tap
+                    | crate::drilling::CycleChoice::FloatingTap
+                    | crate::drilling::CycleChoice::ChipBreakTap
+            ) || (matches!(cycle, crate::drilling::CycleChoice::Auto) && tool.kind == ToolKind::Tap)
+    );
+    if is_tap {
+        return None;
+    }
+    Some(Finding {
+        factor: 1.0,
+        message: format!(
+            "{name}: tool {} states at most {limit:.3} mm/tooth and no number of flutes: the chip load was not judged",
+            op.tool
+        ),
+        phrase: format!("{} states max chip load {limit:.3} mm/tooth with no flutes", op.tool),
+    })
 }
 
 /// What the table says of an operation, with the note on it. The higher factor counts,

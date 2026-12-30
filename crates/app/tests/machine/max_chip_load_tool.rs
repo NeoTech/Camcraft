@@ -99,3 +99,72 @@ fn mcp(server: &mut camcraft_app::mcp::Server, name: &str, args: serde_json::Val
     let refused = result["isError"] == json!(true);
     (refused, if refused { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() })
 }
+
+/// #9635: a tool that states `max_chip_load` without a flute count emits a
+/// `chip_pair` note naming the tool and limit; stating flutes, clearing the
+/// limit, or running a tapping cycle emits no note.
+#[test]
+fn max_chip_load_without_flutes_emits_not_judged_note() {
+    use camcraft_app::commands::{AddTool, CreateOperation, History};
+    use camcraft_app::drilling::{CycleChoice, Hole};
+    use camcraft_app::geo2d::Point2;
+    use camcraft_app::operation::{Height, OpParams, SrcRef};
+    use camcraft_app::tools::{Tool, ToolKind};
+
+    let drill_params = |cycle_choice: CycleChoice| {
+        let mut p = camcraft_app::operation::seed_params(camcraft_app::operation::OpType::Drill.ordinal());
+        if let OpParams::Drill { clearance_z, top_z, cycle, feed, plunge_feed, holes, .. } = &mut p {
+            *clearance_z = Height::fixed(25.0);
+            *top_z = Height::fixed(20.0);
+            *cycle = cycle_choice;
+            *feed = 3000.0;
+            *plunge_feed = 3000.0;
+            *holes = vec![Hole {
+                xy: Point2::new(0.0, 0.0),
+                radius: 3.0,
+                entry_z: 20.0,
+                floor_z: 10.0,
+                through: false,
+                stepped: false,
+            }];
+        }
+        p
+    };
+
+    let run = |flutes: Option<u32>, limit: Option<f64>, kind: ToolKind, cycle: CycleChoice| {
+        let w = camcraft_app::world::new_world();
+        let mut h = History::default();
+        h.execute(
+            &w,
+            camcraft_app::commands::SetStock::new(
+                &w,
+                camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 },
+                Default::default(),
+            )
+            .expect("stock"),
+        );
+        let t = Tool {
+            kind,
+            diameter: 6.0,
+            rpm: 1000.0,
+            feed: 3000.0,
+            pitch: if kind == ToolKind::Tap { 1.0 } else { 0.0 },
+            flutes,
+            max_chip_load: limit,
+            ..catalog_tool(MILL)
+        };
+        h.execute(&w, AddTool::new(&w, "R", t).expect("tool"));
+        h.execute(&w, CreateOperation::new(&w, "Ream1", "R", SrcRef::Stock, drill_params(cycle)).expect("op"));
+        camcraft_app::chip_pair::warning_texts(&w, None)
+    };
+
+    let warns = run(None, Some(0.040), ToolKind::Reamer, CycleChoice::Ream);
+    assert!(
+        warns.iter().any(|w| w.contains("R") && w.contains("0.040") && w.contains("no number of flutes") && w.contains("not judged")),
+        "flutes=None: expected not-judged note, got {warns:?}"
+    );
+    let has_missing = |warns: Vec<String>| warns.iter().any(|w| w.contains("no number of flutes"));
+    assert!(!has_missing(run(Some(6), Some(0.040), ToolKind::Reamer, CycleChoice::Ream)), "with flutes: no missing-flutes note");
+    assert!(!has_missing(run(None, None, ToolKind::Reamer, CycleChoice::Ream)), "without max_chip_load: no note");
+    assert!(!has_missing(run(None, Some(0.040), ToolKind::Tap, CycleChoice::Auto)), "tap cycle: no note");
+}
