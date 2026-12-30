@@ -151,3 +151,63 @@ fn a_line_names_its_operation() {
     assert!(texts(&["High2"]).is_empty(), "{:?}", texts(&["High2"]));
     assert!(post(&world).is_ok(), "{:?}", post(&world));
 }
+
+/// #9386 item 1: when Setup1 has only a suppressed operation, the note says
+/// the operations are suppressed and never says "no operation" or "delete setup".
+#[test]
+fn a_setup_with_only_suppressed_operations_says_suppressed() {
+    let (world, mut h) = no_cut(60.0, false);
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+    let (f1, p1) = top_face("Face1", 40.0).into_iter().next().expect("face");
+    h.execute(&world, CreateOperation::new(&world, f1, "EM-0400-2FL", SrcRef::Stock, p1).expect("face"));
+    generate(&world, &mut h, "Face1");
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "Face1", true).expect("suppress"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    box_stock(&world, &mut h, 40.0, 40.0, 15.0);
+    drill_in(&world, &mut h, "Drill2", 10.0);
+    let got = notes(&world);
+    assert!(got.len() == 1 && got[0].0 == "Drill2", "{got:?}");
+    let msg = &got[0].1;
+    assert!(msg.contains("suppressed"), "{msg}");
+    assert!(msg.contains("uncut"), "{msg}");
+    assert!(!msg.contains("no operation"), "{msg}");
+    assert!(!msg.contains("delete setup"), "{msg}");
+    assert!(post(&world).is_ok(), "a note holds nothing: {:?}", post(&world));
+}
+
+/// #9386 item 2: Setup1 cuts, Setup2 has its own 60x60x60 block and no operation,
+/// Setup3 has its own 40x40x15 block with a later rapid going into Setup2's block.
+/// Any `empty_setup_block` note on a block that the first-traverse law reads (`read == true`)
+/// must say "the first rapid is judged against that block, but later moves are not",
+/// never "the program is not judged against that block".
+#[test]
+fn a_block_read_by_the_first_traverse_never_claims_program_is_unjudged() {
+    let world = job(vec![
+        hold(FULL, false, top_face("Face1", 58.0)),
+        hold(FULL, false, Vec::new()),
+        hold(OWN, false, low()),
+    ]);
+    let got = notes(&world);
+    for (_, msg) in &got {
+        assert!(!msg.contains("the program is not judged against that block"), "{got:?}");
+        if msg.contains("setup 'Setup2'") {
+            assert!(msg.contains("the first rapid is judged against that block, but later moves are not"), "{msg}");
+        }
+    }
+    assert!(got.iter().any(|(_, m)| m.contains("setup 'Setup2'")), "expected note for Setup2's block: {got:?}");
+}
+
+/// #9386 item 3: a pattern folder of 3 copies gives at most one note per (operation, block).
+#[test]
+fn a_pattern_folder_emits_one_note_per_operation_and_block() {
+    use camcraft_app::commands::{CreatePatternFolder, RegenerateProgram};
+    use camcraft_app::schema::{PatternKind, PatternOrder};
+    let world = job(vec![hold(FULL, false, Vec::new()), hold(OWN, false, low())]);
+    let mut h = History::default();
+    let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 3, spacing: 2.0 };
+    h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Face2".to_owned()]).expect("folder"));
+    h.execute(&world, RegenerateProgram::new(&world));
+    let got = notes(&world);
+    let matching: Vec<_> = got.iter().filter(|(op, _)| op == "Face2").collect();
+    assert_eq!(matching.len(), 1, "expected 1 note for 3 copies: {got:?}");
+}

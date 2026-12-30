@@ -40,8 +40,14 @@ pub fn warnings(world: &World) -> Vec<GateWarning> {
 /// [`warnings`] as lines, of the operations `ops` or of all.
 #[must_use]
 pub fn texts(world: &World, ops: Option<&[String]>) -> Vec<String> {
-    let of = |w: &GateWarning| ops.is_none_or(|o| o.contains(&w.op));
-    warnings(world).into_iter().filter(of).map(|w| format!("{}: {}", w.op, w.message)).collect()
+    texts_from(&warnings(world), ops)
+}
+
+/// Filter precomputed [`warnings`] into formatted lines for `ops` (or all when `None`).
+#[must_use]
+pub fn texts_from(notes: &[GateWarning], ops: Option<&[String]>) -> Vec<String> {
+    let of = |w: &&GateWarning| ops.is_none_or(|o| o.contains(&w.op));
+    notes.iter().filter(of).map(|w| format!("{}: {}", w.op, w.message)).collect()
 }
 
 /// Whether no operation before stands on the block of `name`: none in that setup,
@@ -53,32 +59,59 @@ fn is_empty(world: &World, before: &[(String, Entity)], name: &str) -> bool {
     })
 }
 
+/// Whether any suppressed operation belongs to setup `name` (or a setup that takes its stock).
+fn has_suppressed_op(world: &World, name: &str) -> bool {
+    crate::setup::operation_order(world).into_iter().any(|(_, e)| {
+        let Some(op) = model::operation_of(world, &e).filter(|op| op.suppressed) else { return false };
+        let s = crate::setup::effective(world, op.setup.as_deref());
+        s.as_deref() == Some(name) || effective_stock_setup(world, s.as_deref()).as_deref() == Some(name)
+    })
+}
+
 fn of_block(world: &World, (name, block): (&str, &Block), before: &[(String, Entity)], ops: &[(String, Entity)], into: &str, out: &mut Vec<GateWarning>) {
-    let mut note = |op: &str, top: f64, what: &str| {
-        let message = format!(
-            "setup '{name}' has a stock block and no operation, so the program is not judged against that block: it \
-             ends at Z {}, and {what} - if the block is on the machine, raise the clearance above it; if it is not, \
-             delete setup '{name}' or its stock",
-            mm(top)
-        );
+    let suppressed = has_suppressed_op(world, name);
+    let mut note = |op: &str, top: f64, axis_note: &str, later_only: bool, what: &str| {
+        let judged = if later_only {
+            "the first rapid is judged against that block, but later moves are not"
+        } else {
+            "the program is not judged against that block"
+        };
+        let message = if suppressed {
+            format!(
+                "setup '{name}' has a stock block whose operations are suppressed, so {judged}: it \
+                 ends at Z {}{axis_note} (uncut; a suppressed operation may lower it), and {what} - if \
+                 the block is on the machine, raise the clearance above it; if it is not, unsuppress or \
+                 remove the operations in setup '{name}' or remove its stock",
+                mm(top)
+            )
+        } else {
+            format!(
+                "setup '{name}' has a stock block and no operation, so {judged}: it \
+                 ends at Z {}{axis_note}, and {what} - if the block is on the machine, raise the \
+                 clearance above it; if it is not, delete setup '{name}' or its stock",
+                mm(top)
+            )
+        };
         out.push(GateWarning { op: op.to_owned(), kind: EMPTY_SETUP_BLOCK, message });
     };
-    let mut told: Vec<&str> = Vec::new();
+    let mut told: Vec<String> = Vec::new();
     // The law of the first traverse holds the post for a block that it reads.
     for (op_name, e) in ops.iter().filter(|_| !block.read) {
         let (Some(op), Some(cache)) = (model::operation_of(world, e), model::toolpath_of(world, e)) else { continue };
         if let Some((height, top)) = super::first_traverse_live::low_over(world, op_name, &op, &cache.path, &block.corners) {
-            note(op_name, top, &format!("the first rapid comes in at Z {}, not above it", mm(height)));
-            told.push(op_name);
+            let axis_note = if op.params.tilt().is_some_and(|t| t.frame().is_some_and(|f| !f.is_upright())) { " along the tool axis" } else { "" };
+            note(op_name, top, axis_note, false, &format!("the first rapid comes in at Z {}, not above it", mm(height)));
+            told.push(op_name.clone());
         }
     }
     // What cannot be walked or judged gives no note: this holds nothing.
     let Ok(Some(stock)) = walk(world, before, Some(into), block.rank) else { return };
     let top = block.corners.iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
     for Met { op, label, why } in into_block(world, before, ops, into, &stock) {
-        if !told.contains(&op.as_str()) {
+        if !told.contains(&op) {
             let copy = if label == op { String::new() } else { format!("{label}: ") };
-            note(&op, top, &format!("{copy}{why}"));
+            note(&op, top, "", block.read, &format!("{copy}{why}"));
+            told.push(op);
         }
     }
 }
