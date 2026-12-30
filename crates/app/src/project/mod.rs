@@ -127,7 +127,7 @@ pub use ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION;
 mod max_chip_load_version;
 mod proposed_stock_version;
 pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
-// #9902: Face one-way passes, direction angle, and stepover overrun step (v115).
+// #9902: Face one-way passes, direction angle, and stepover overrun step (v117).
 mod face_pass_options_version;
 pub use face_pass_options_version::FACE_PASS_OPTIONS_PROJECT_VERSION;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;

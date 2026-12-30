@@ -115,9 +115,11 @@ pub(super) fn plan(
         // The last row runs toward the exit's side, on the exit's edge.
         (None, Some(e)) => (!low_y(e), low_x(e) != same_as_first),
     };
-    // #9902: a one-way corner pick determines both row direction and step side,
-    // which fixes climb vs conventional; refuse by name if it contradicts `climb`.
+    // #9902: a one-way corner pick on a multi-row raster determines both row
+    // direction and step side, which fixes climb vs conventional; refuse by name
+    // if it contradicts `climb`. A single-row face cuts full-width (both senses).
     if one_way
+        && rows > 1
         && (first_forward != up) != climb
         && let Some((at, which)) = start.map(|s| (s, "start")).or_else(|| exit.map(|e| (e, "exit")))
     {

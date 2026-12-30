@@ -7,13 +7,15 @@ use super::file::PROJECT_VERSION;
 use super::proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 use super::{EntityDto, ParamsDto};
 
-/// v115 (#9902), conditional: a Face operation sets `one_way: true`, a
+/// v117 (#9902), conditional: a Face operation sets `one_way: true`, a
 /// non-zero `direction_angle`, or a non-zero `stepover_overrun`. An older
 /// reader accepts only the versions it knows and ignores unknown keys: it
 /// would drop the option and post a different Face toolpath with no word.
 /// It must refuse the file by its version instead. Files whose Face
 /// operations keep all three defaults keep the version they had.
-pub const FACE_PASS_OPTIONS_PROJECT_VERSION: u32 = 115;
+/// The number is 117: v115 is taken by open PRs #9508 and #7357; whoever
+/// merges later renumbers.
+pub const FACE_PASS_OPTIONS_PROJECT_VERSION: u32 = 117;
 const _: () = assert!(
     FACE_PASS_OPTIONS_PROJECT_VERSION > PROPOSED_STOCK_PROJECT_VERSION,
     "the Face pass options step of #9902 must stand above every other conditional step"
@@ -37,12 +39,12 @@ pub(super) fn holds(entities: &[EntityDto]) -> bool {
 }
 
 /// The version a save writes: `below` (the version of every other step), or
-/// v115 when a Face operation uses any non-default pass option.
+/// v117 when a Face operation uses any non-default pass option.
 pub(super) fn written(below: u32, holds_options: bool) -> u32 {
     if holds_options { below.max(FACE_PASS_OPTIONS_PROJECT_VERSION) } else { below }
 }
 
-/// The version a loaded file reads as: v115 adds the three Face pass option
+/// The version a loaded file reads as: v117 adds the three Face pass option
 /// keys to the current project shape, so it reads natively.
 pub(super) fn read_natively(version: u32) -> u32 {
     if version == FACE_PASS_OPTIONS_PROJECT_VERSION && FACE_PASS_OPTIONS_PROJECT_VERSION > PROJECT_VERSION {
@@ -52,10 +54,10 @@ pub(super) fn read_natively(version: u32) -> u32 {
     }
 }
 
-// v115 is not the next ladder number either. If PROJECT_VERSION moves, a v115
+// v117 is not the next ladder number either. If PROJECT_VERSION moves, a v117
 // file (the v88 shape plus the keys) would read as the new version and skip
-// its migrations. Stop the build so that a person maps v115 again.
+// its migrations. Stop the build so that a person maps v117 again.
 const _: () = assert!(
     PROJECT_VERSION == 88,
-    "v115 (#9902) reads as the v88 shape: map the Face pass options step again when PROJECT_VERSION moves"
+    "v117 (#9902) reads as the v88 shape: map the Face pass options step again when PROJECT_VERSION moves"
 );

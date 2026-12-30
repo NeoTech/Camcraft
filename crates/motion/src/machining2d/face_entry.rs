@@ -141,7 +141,9 @@ pub fn air_lead_for(
         }
     }
     if s <= 0.0 {
-        return Ok(None);
+        // `first_solid_plunge` already confirmed a solid plunge exists; never
+        // return `Ok(None)` (which would skip the post-relead plunge audit).
+        return Err("the entry has no row to run back along".into());
     }
     for (idx, (_, origin, back, _)) in row_starts.iter().enumerate() {
         let which = if idx == 0 { "the first row" } else { "a one-way row" };

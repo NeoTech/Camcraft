@@ -148,6 +148,13 @@ fn one_way_picks_and_blend_turns_refusal() {
     let err = face_picked(&region, &FaceParams { one_way: true, ..base() }, 0.0, None, None, &bad_picks)
         .expect_err("same-side exit on one-way must refuse");
     assert!(err.to_string().contains("one-way"), "{err}");
+
+    // Single-row face (60x5 with 10 mm tool): full-width cut has both senses, so all 4 start corners succeed.
+    let thin = rect(0.0, 0.0, 60.0, 5.0);
+    for pt in [Point2::new(1.0, 1.0), Point2::new(1.0, 4.0), Point2::new(59.0, 1.0), Point2::new(59.0, 4.0)] {
+        let pk = PathPicks { start: vec![PathPick::xy(pt)], exit: Vec::new(), tabs: Vec::new() };
+        assert!(face_picked(&thin, &FaceParams { one_way: true, ..base() }, 0.0, None, None, &pk).is_ok(), "{pt:?}");
+    }
 }
 
 #[test]

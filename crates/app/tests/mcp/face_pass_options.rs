@@ -71,8 +71,8 @@ fn face_pass_options_mcp_verify_post_and_project_round_trip() {
         );
     }
 
-    // Pin each individual option's stamp byte (marks Current -> Stale) and v115 version step.
-    let v115 = u64::from(camcraft_app::project::FACE_PASS_OPTIONS_PROJECT_VERSION);
+    // Pin each individual option's stamp byte (marks Current -> Stale) and v117 version step.
+    let face_opts_v = u64::from(camcraft_app::project::FACE_PASS_OPTIONS_PROJECT_VERSION);
     for (label, patch) in [
         ("one_way", json!({ "one_way": true })),
         ("direction_angle", json!({ "one_way": false, "direction_angle": 90.0 })),
@@ -80,10 +80,10 @@ fn face_pass_options_mcp_verify_post_and_project_round_trip() {
     ] {
         client.ok("edit_operation", json!({ "name": "Face", "params": patch }));
         assert_eq!(face_row(&mut client)["status"], "stale", "{label} must invalidate cached Face stamp");
-        let pfile = dir.join(format!("v115-{label}.camproj"));
+        let pfile = dir.join(format!("v{face_opts_v}-{label}.camproj"));
         client.ok("save_project", json!({ "path": pfile }));
         let saved: Value = serde_json::from_slice(&std::fs::read(&pfile).unwrap()).unwrap();
-        assert_eq!(saved["version"].as_u64(), Some(v115), "{label} must step saved project version to v{v115}");
+        assert_eq!(saved["version"].as_u64(), Some(face_opts_v), "{label} must step saved project version to v{face_opts_v}");
         client.ok("generate", json!({ "name": "Face" }));
         let cur = face_row(&mut client);
         assert_current(&mut client, &cur);
@@ -243,28 +243,103 @@ fn one_way_air_lead_refuses_exclude_beside_later_row_and_open_boundary_refuses_a
     client.ok("edit_operation", json!({ "name": "Face", "params": { "climb": true, "one_way": false } }));
     client.ok("generate", json!({ "name": "Face" }));
 
-    // 2. SHOULD-FIX 1 end-to-end: non-zero direction_angle with an open boundary chain refuses by name.
+    // 2. SHOULD-FIX 1 & 3 end-to-end: tiny non-zero direction_angle (0.001 deg, which would NOT
+    //    trip face_band_sane) refuses by name on BOTH a single open chain and two separate open chains.
     let block_feats = client.ok("list_features", json!({ "model": "block", "compact": false }));
-    let edge_id = block_feats["chains"]
+    let top_chains: Vec<String> = block_feats["chains"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|c| {
+        .filter(|c| {
             c["closed"] == json!(false)
                 && c["start"].as_array().is_some_and(|a| (a[2].as_f64().unwrap() - 15.0).abs() < 1e-3)
                 && c["end"].as_array().is_some_and(|b| (b[2].as_f64().unwrap() - 15.0).abs() < 1e-3)
         })
-        .unwrap_or_else(|| panic!("no top open chain in {block_feats}"))["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    client.ok("edit_operation", json!({ "name": "Face", "params": { "one_way": false, "direction_angle": 45.0 } }));
+        .map(|c| c["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(top_chains.len() >= 4, "expected 4 top rim chains on box: {top_chains:?}");
+    client.ok("edit_operation", json!({ "name": "Face", "params": { "one_way": false, "direction_angle": 0.001 } }));
+    // Single open chain (`boundary.rs` `dir.is_some()` -> `open_turn = true`):
     client.ok(
         "set_operation_area",
-        json!({ "operation": "Face", "area": { "open": { "picks": [{ "model": "block", "id": edge_id }], "side": "inside" } } }),
+        json!({ "operation": "Face", "area": { "open": { "picks": [{ "model": "block", "id": top_chains[0] }], "side": "inside" } } }),
     );
-    let open_err = client.refused("generate", json!({ "name": "Face" }));
-    assert!(open_err.contains("open boundary"), "expected open boundary refusal, got: {open_err}");
+    let open_err1 = client.refused("generate", json!({ "name": "Face" }));
+    assert!(
+        open_err1.contains("Direction angle cannot be combined with an open boundary chain"),
+        "single open chain must hit direction-angle refusal, got: {open_err1}"
+    );
+    // Two parallel open chains (`boundary.rs` `laid.is_some()` -> `open_turn = true`):
+    // Pick two opposite top edges (same orientation, separated across the top face).
+    let opposite = block_feats["chains"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| {
+            c["closed"] == json!(false)
+                && c["start"].as_array().is_some_and(|a| (a[2].as_f64().unwrap() - 15.0).abs() < 1e-3)
+                && c["end"].as_array().is_some_and(|b| (b[2].as_f64().unwrap() - 15.0).abs() < 1e-3)
+        })
+        .filter(|c| {
+            let a = c["start"].as_array().unwrap();
+            let b = c["end"].as_array().unwrap();
+            (a[1].as_f64().unwrap() - b[1].as_f64().unwrap()).abs() < 1e-3
+        })
+        .map(|c| c["id"].as_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(opposite.len(), 2, "expected 2 horizontal top rim chains: {opposite:?}");
+    client.ok(
+        "set_operation_area",
+        json!({
+            "operation": "Face",
+            "area": {
+                "open": {
+                    "picks": [
+                        { "model": "block", "id": opposite[0] },
+                        { "model": "block", "id": opposite[1] }
+                    ],
+                    "side": "inside"
+                }
+            }
+        }),
+    );
+    let open_err2 = client.refused("generate", json!({ "name": "Face" }));
+    assert!(
+        open_err2.contains("Direction angle cannot be combined with an open boundary chain"),
+        "two-chain open boundary must hit direction-angle refusal, got: {open_err2}"
+    );
+
+    // 3. SHOULD-FIX 2 end-to-end: stock-source Face with stepover_overrun >= tool radius (3.0 and 8.0
+    //    for D=6 mm / r=3 mm) must verify clean (zero gouges) and post with both one_way false & true.
+    let mut stock_client = Client::new();
+    stock_client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    stock_client.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 36.0, "dz": 10.0 } }));
+    stock_client.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
+    stock_client.ok(
+        "add_operation",
+        json!({
+            "kind": "Face",
+            "tool": "EM-0600-4FL",
+            "source": "stock",
+            "name": "FaceOverrun",
+            "params": { "stepover_overrun": 3.0 }
+        }),
+    );
+    for (one_way, overrun) in [(false, 3.0), (true, 3.0), (false, 8.0), (true, 8.0)] {
+        stock_client.ok(
+            "edit_operation",
+            json!({ "name": "FaceOverrun", "params": { "one_way": one_way, "stepover_overrun": overrun } }),
+        );
+        stock_client.ok("generate", json!({ "name": "FaceOverrun" }));
+        let ver = stock_client.ok("verify", json!({ "name": "FaceOverrun" }));
+        assert!(
+            ver["findings"].as_array().unwrap().is_empty(),
+            "stock Face one_way={one_way} overrun={overrun} must verify clean: {ver}"
+        );
+        let nc = dir.join(format!("overrun-{one_way}-{overrun}.nc"));
+        stock_client.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+        assert!(!std::fs::read_to_string(&nc).unwrap().trim().is_empty());
+    }
 
     let _ = std::fs::remove_dir_all(&dir);
 }
