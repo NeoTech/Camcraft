@@ -274,3 +274,15 @@ fn a_plate_of_the_next_setup_in_a_plain_block_asks_where_the_tool_goes() {
         assert_eq!(!own_notes(&world, "Slot").is_empty(), asks, "slot to Z{floor_z}, path={path}");
     }
 }
+
+/// An operation that has the tagged body as its only source cuts that body: its path meets it
+/// by intent, so the tag asks nothing.
+#[test]
+fn a_tag_of_the_body_that_the_operation_cuts_asks_nothing() {
+    let (world, mut h) = casting();
+    // The Slot goes 3 mm into the body.
+    source(&world, "part");
+    h.execute(&world, GenerateOperation::new(&world, "Slot").expect("the path"));
+    tag(&world, &mut h, "part", "Setup2");
+    assert!(own_notes(&world, "Slot").is_empty(), "{:?}", own_notes(&world, "Slot"));
+}
