@@ -134,6 +134,7 @@ mod tests {
             auto_edges: false,
             mark: None,
             electrode: None,
+            form: None,
             drill: false,
             undercut: None,
             corner_reliefs: Vec::new(),

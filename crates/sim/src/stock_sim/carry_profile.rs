@@ -15,6 +15,9 @@ pub(super) struct Profile {
     pub(super) ball: bool,
     pub(super) corner: Option<f64>,
     pub(super) chord_tol: f64,
+    /// #3371: the outline of a form mill. The atom fields then hold the
+    /// cone inside it, which the side rays read.
+    form: Option<super::form_outline::FormCut>,
 }
 
 impl Profile {
@@ -56,7 +59,12 @@ impl Profile {
     }
 
     pub(super) fn new(op: &SimOp, motion: Move, chord_tol: f64) -> Self {
-        Self { motion, radius: op.radius, cone: op.cone, ball: op.ball, corner: op.corner, chord_tol }
+        Self { motion, radius: op.radius, cone: op.cone, ball: op.ball, corner: op.corner, chord_tol, form: None }
+    }
+
+    pub(super) fn with_form(mut self, form: Option<&super::form_outline::FormCut>) -> Self {
+        self.form = form.cloned();
+        self
     }
 
     /// Read a ray parallel to the original cutter with the original atom.
@@ -90,7 +98,11 @@ impl Profile {
             Some(_) => {}
         }
         let mut d = Dexel::from_grid(x - 0.5, y - 0.5, 1.0, 1, 1, f64::INFINITY, vec![f64::INFINITY]);
-        // #3371: a tapered tip is read as the columns cut it.
+        // #3371: a form mill and a tapered tip are read as the columns cut them.
+        if let Some(form) = &self.form {
+            d.subtract_form(&self.motion, form, self.chord_tol);
+            return d.top_at(0);
+        }
         let tip = super::taper_tip::TaperTip::from_parts(self.ball, self.cone, self.corner);
         match (tip, self.cone, self.corner) {
             (Some(t), _, _) => d.subtract_tip(&self.motion, self.radius, t, self.chord_tol),

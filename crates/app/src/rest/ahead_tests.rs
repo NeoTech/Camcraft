@@ -126,3 +126,51 @@ fn a_taper_tip_ahead_is_no_nose_to_the_meridian_reader() {
         assert!(read[0].moves == ahead[0].moves, "corner {corner}: the moves are not raised");
     }
 }
+
+/// #3371: a form mill ahead is credited the cone inside its outline, and
+/// each change of the outline changes the rest digest and the stamp. One
+/// with a pilot is credited nothing.
+#[test]
+fn a_form_mills_outline_changes_the_rest_digest_and_the_stamp() {
+    use crate::tools::Tool;
+    use camcraft_tools::form_mill::{FormPreset, FormSpec};
+    let world = new_world();
+    let mut h = History::default();
+    let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog drill");
+    h.execute(&world, AddTool::new(&world, "T", Tool { kind: ToolKind::SpotDrill, tip_angle: 90.0, flute_len: 12.0, ..drill.clone() }).expect("tool"));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
+    for name in ["S1", "S2"] {
+        h.execute(&world, CreateOperation::new(&world, name, "T", SrcRef::Stock, spot_op()).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+    }
+    let form = |preset: FormPreset, pilot_len: f64| {
+        let mut t = Tool { kind: ToolKind::FormMill, tip_angle: 0.0, ..drill.clone() };
+        t.form = Some(FormSpec::from_preset(preset, pilot_len).expect("a preset"));
+        t.settle_form();
+        t
+    };
+    // One diameter and flute length for all: only the outline differs.
+    let round = |radius: f64| FormPreset::Roundover { radius, pilot_radius: 5.0 - radius, height: 8.0 };
+    let cove = FormPreset::Cove { radius: 3.0, pilot_radius: 2.0, height: 8.0 };
+    let read = |tool: Tool| {
+        let e = crate::model::find_by_name(&world, "T").expect("the tool");
+        e.entity_view(&world).set(crate::schema::ToolDef { tool, number: Some(1) });
+        let op = crate::model::operation_of(&world, &crate::model::find_by_name(&world, "S1").expect("S1")).expect("op");
+        let stamp = crate::operation::current_stamp(&world, "T", &op.src, &op.params, "S1", None).expect("a stamp");
+        (all_ahead(&world, "S2", false), stamp)
+    };
+    let mut seen: Vec<(u64, crate::operation::GenStamp)> = Vec::new();
+    for (i, tool) in [form(round(3.0), 0.0), form(round(2.5), 0.0), form(cove, 0.0)].into_iter().enumerate() {
+        let cone = crate::rest::credit::form_cone(&tool);
+        let (ahead, stamp) = read(tool);
+        assert!(ahead[0].cut && ahead[0].radius == 5.0 && !ahead[0].drill, "tool {i}");
+        assert!(ahead[0].cone.is_some() && ahead[0].cone == cone, "tool {i}: {:?} vs {cone:?}", ahead[0].cone);
+        for (j, (d, s)) in seen.iter().enumerate() {
+            assert_ne!(*d, digest_of(&ahead), "tools {j} and {i} share a rest digest");
+            assert_ne!(*s, stamp, "tools {j} and {i} share a stamp");
+        }
+        seen.push((digest_of(&ahead), stamp));
+    }
+    let (ahead, _) = read(form(round(3.0), 1.0));
+    assert!(!ahead[0].cut, "a piloted bit proves nothing gone");
+}

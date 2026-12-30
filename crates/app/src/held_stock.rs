@@ -136,7 +136,8 @@ pub fn rough(world: &World, declared: Option<&str>) -> Result<Option<Held>, Stri
         return Err(unknown(format!("{op} has no current toolpath - generate it first")));
     }
     let read = || {
-        let planned = stock_sim::plan_ops(world, &ops)?;
+        let mut planned = stock_sim::plan_ops(world, &ops)?;
+        stock_sim::form::left_standing(&mut planned);
         if planned.is_empty() {
             let (body, whole) = uncut(world, Some(&origin), &turn)?;
             return piece::keep(world, &name, &from, body, Some(whole));

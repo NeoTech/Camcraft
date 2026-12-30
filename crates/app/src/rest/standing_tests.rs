@@ -92,3 +92,27 @@ fn a_height_from_before_the_empty_setup_was_read_is_stale_and_does_not_post() {
     let why = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("the old height is not posted");
     assert!(why.contains("ProbeWCS1: inputs moved since generation"), "{why}");
 }
+
+/// #3371: a climbing form mill of the setup before leaves the probe the stock of
+/// the inner bound. The outer bound counts metal as gone that can stand.
+#[test]
+fn a_carried_probe_reads_the_inner_bound_of_a_form_mill() {
+    let (world, e) = crate::stock_sim::form::tests::job(StockSource::FromPrevious, 0.0);
+    let block = (Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0));
+    let (_, read) = carried_placed_body(&world, "ProbeWCS1", Some("Setup2"), 2.0, block).unwrap_or_else(|e| panic!("{e}")).expect("a cut ahead");
+    let swept = |inner: bool| {
+        let mut planned = crate::stock_sim::plan_ops(&world, &[("Drill1".to_owned(), e)]).unwrap_or_else(|e| panic!("{e}"));
+        if inner {
+            crate::stock_sim::form::left_standing(&mut planned);
+        }
+        carry::walk(&world, &planned, Vec::new(), (Some("Setup2"), TiltRead::Exact), false, 2.0).unwrap_or_else(|e| panic!("{e}")).held.into_tops().expect("tops")
+    };
+    let (inner, outer) = (swept(true), swept(false));
+    assert_eq!((read.nx, read.ny), (inner.nx, inner.ny));
+    let mut apart = 0;
+    for k in 0..read.nx * read.ny {
+        assert!((read.top_at(k) - inner.top_at(k)).abs() < 1e-12, "column {k}: {} vs {}", read.top_at(k), inner.top_at(k));
+        apart += usize::from(inner.top_at(k) > outer.top_at(k) + 1e-6);
+    }
+    assert!(apart > 10, "the bounds are apart on {apart} columns");
+}

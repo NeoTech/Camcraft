@@ -148,6 +148,8 @@ fn reaches_carried(op: &Planned, at: Point3, size: f64) -> bool {
         } else {
             stock_sim::simulate_outline(&mut dex, &op.moves, &e.outline, e.gap)
         }
+    } else if let Some(f) = &op.form {
+        stock_sim::simulate_form(&mut dex, &op.moves, &f.outline, f.bound)
     } else {
         stock_sim::simulate(&mut dex, &[SimOp {
             moves: &op.moves, radius: op.radius, ball: op.ball, cone: op.cone, corner: op.corner,
@@ -248,7 +250,7 @@ mod tests {
             name: "mill".into(),
             moves: vec![feed((0.0, 0.0, 5.0), (10.0, 0.0, 0.0))],
             radius: 2.0,
-            ball: false, cone: None, corner: None, setup: None, rotary: None, lathe: None,
+            ball: false, cone: None, corner: None, form: None, setup: None, rotary: None, lathe: None,
             breaks: Vec::new(), walled: false, auto_edges: false, mark: None, electrode: None,
             drill: false, undercut: None, corner_reliefs: Vec::new(), insert_bores: Vec::new(),
         };

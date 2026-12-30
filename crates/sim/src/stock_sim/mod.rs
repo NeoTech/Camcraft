@@ -204,6 +204,8 @@ mod lay; // #9212
 // #9175: the stock that stands beside the own block of a setup.
 mod standing_rim;
 mod standing_rim_shape;
+mod form_outline;
+mod dexel_form;
 mod taper_tip;
 mod tiles;
 // #9432: the height at the touch of a probe, on a grid that is too coarse for it.
@@ -238,12 +240,13 @@ pub use declared_gaps::DeclaredGaps;
 pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
 pub use laid_outline::LaidBar;
+pub use form_outline::{simulate_form, FormOutline, FIELD_FORM_REFUSAL, FORM_PILOT_REFUSAL, FORM_SAG};
 pub use taper_tip::{TaperTip, FIELD_TIP_REFUSAL};
 pub use overcut::{overcut, Overcut};
 pub use dexel_box::{simulate_box, BOX_ARC_REFUSAL};
 pub use dexel_outline::{simulate_outline, OUTLINE_ARC_REFUSAL};
 pub use edge_break::credit_breaks;
-pub use wall_refine::{refine_walls, WALL_REFINE_REFUSAL};
+pub use wall_refine::{refine_wall_cuts, refine_walls, WallCut, WALL_REFINE_REFUSAL};
 pub use corner_relief::credit_corner_reliefs;
 pub use true_bore::{credit_through_bores, ThroughBore, BORE_FIT_LIMIT, BORE_SAGITTA_LIMIT};
 pub use insert_bore::{credit_insert_bores, InsertBore};

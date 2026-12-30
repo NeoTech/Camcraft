@@ -15,7 +15,12 @@
 
 use camcraft_sim::cl::{Move, MoveKind};
 use camcraft_sim::geometry::{cube, Point3, Triangle};
-use camcraft_sim::stock_sim::{deviate, refine_walls, simulate, Deviation, Dexel, SimOp, DEV_TOL, WALL_REFINE_REFUSAL};
+use camcraft_sim::stock_sim::{
+    deviate, refine_wall_cuts, refine_walls, simulate, simulate_form, FormOutline, WallCut, Deviation, Dexel, SimOp, DEV_TOL, WALL_REFINE_REFUSAL,
+};
+use camcraft_tools::form_mill::{FormPreset, FormSpec};
+use camcraft_tools::meridian::{Bound, Meridian};
+use std::sync::Arc;
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -183,4 +188,37 @@ fn an_empty_program_refines_nothing() {
     let before = d.clone();
     assert_eq!(refine_walls(&mut d, &dex, &facets, &[]).expect("refinement"), 0);
     assert_eq!(d, before);
+}
+
+/// #3371: a form mill beside a wall is judged by its outline. The cone inside
+/// the bit misses the wall, on a convex form and on a concave one.
+#[test]
+fn a_form_mills_overcut_of_a_wall_is_a_gouge_after_the_refinement() {
+    let round = FormPreset::Roundover { radius: 3.0, pilot_radius: 2.0, height: 8.0 };
+    let cove = FormPreset::Cove { radius: 3.0, pilot_radius: 2.0, height: 8.0 };
+    // A wall 6 mm high at x 0. Each bit is 5 mm in radius from z 3 up.
+    let facets = cube(p(0.0, -10.0, 0.0), p(10.0, 10.0, 6.0)).facets.to_vec();
+    for (name, preset) in [("roundover", round), ("cove", cove)] {
+        let spec = FormSpec::from_preset(preset, 0.0).expect("a preset");
+        let outline = Arc::new(FormOutline::of(&Meridian::new(spec.spun(), spec.cutting()).expect("a meridian")).expect("an outline"));
+        let judged = |over: f64, climb: f64| {
+            let x = over - 5.0;
+            let moves = [feed(p(x, -12.0, 0.0), p(x, 12.0, climb))];
+            let op = SimOp { moves: &moves, radius: 5.0, ball: false, cone: Some(outline.inside_cone()), corner: None };
+            let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 6.0, CELL).expect("test block");
+            simulate_form(&mut dex, &moves, &outline, Bound::Outer).expect("cut");
+            let coarse = deviate(&dex, &facets, DEV_TOL).expect("verdict");
+            let mut fine = coarse.clone();
+            let n = refine_wall_cuts(&mut fine, &dex, &facets, &[WallCut { op, form: Some(&outline) }]).expect("refinement");
+            (coarse.gouge_cells, n, fine.max_gouge)
+        };
+        for climb in [0.0, 1.0] {
+            let (coarse, n, deep) = judged(0.05, climb);
+            assert_eq!(coarse, 0, "{name}: no centre is past the slack");
+            assert!(n >= 20, "{name}, climb {climb}: {n} wall columns");
+            // The roundover is at its full radius from z 3, the cove from z 3 too.
+            assert!(deep > 2.9 && deep < 3.6, "{name}, climb {climb}: {deep} deep");
+            assert_eq!(judged(0.0, climb).1, 0, "{name}, climb {climb}: the bit that touches the wall is clean");
+        }
+    }
 }

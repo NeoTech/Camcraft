@@ -199,7 +199,7 @@ impl<'a> Way<'a> {
         };
         let ops = [SimOp { moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner }];
         if let Ok(held) = &mut self.held
-            && let Err(why) = if p.drill { held.simulate_drill(&ops) } else { held.simulate(&ops) }
+            && let Err(why) = if let Some(form) = &p.form { held.simulate_form(moves, form) } else if p.drill { held.simulate_drill(&ops) } else { held.simulate(&ops) }
         {
             self.held = Err(why);
         }
@@ -312,7 +312,8 @@ pub(super) fn walk(world: &World, before: &[(String, Entity)], setup: Option<&st
             continue;
         }
         // An operation with no plan leaves its material.
-        let planned = plan_ops(world, &[(name, e)]).unwrap_or_default();
+        let mut planned = plan_ops(world, &[(name, e)]).unwrap_or_default();
+        crate::stock_sim::form::left_standing(&mut planned);
         let is_folder = shifts.len() > 1 || shifts.iter().any(|s| *s != [0.0; 3]);
         if is_folder {
             let moves_per_copy: usize = planned.iter().map(|p| p.moves.len()).sum();
@@ -324,7 +325,7 @@ pub(super) fn walk(world: &World, before: &[(String, Entity)], setup: Option<&st
         }
         cuts.push((at, planned, shifts));
     }
-    let radius = cuts.iter().flat_map(|(_, planned, _)| planned).map(|p| p.radius).fold(f64::INFINITY, f64::min);
+    let radius = cuts.iter().flat_map(|(_, planned, _)| planned).map(Planned::cell_radius).fold(f64::INFINITY, f64::min);
     let mut way = Way::new(world, &names, radius, start);
     for (at, planned, shifts) in &cuts {
         way.go(*at, last);
@@ -337,4 +338,22 @@ pub(super) fn walk(world: &World, before: &[(String, Entity)], setup: Option<&st
         return Ok(None);
     }
     way.held?.into_tops().map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::setup_stock::StockSource;
+
+    /// #3371: the inner bound refuses a pilot by name; the outer bound cuts it.
+    #[test]
+    fn the_way_reads_the_inner_bound_of_a_form_mill() {
+        let read = |pilot_len: f64| {
+            let (world, e) = crate::stock_sim::form::tests::job(StockSource::Own, pilot_len);
+            walk(&world, &[("Drill1".to_owned(), e)], Some("Setup2"), 0).map(|d| d.is_some())
+        };
+        assert_eq!(read(0.0), Ok(true));
+        let why = read(1.0).expect_err("cut with the outer bound");
+        assert!(why.contains(crate::stock_sim::FORM_PILOT_REFUSAL), "{why}");
+    }
 }

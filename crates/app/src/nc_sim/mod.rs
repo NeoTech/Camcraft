@@ -236,6 +236,7 @@ fn planned(sections: &[Section<'_>], setup: Option<&str>) -> Result<Vec<Planned>
                 ball,
                 cone,
                 corner,
+                form: None,
                 setup: setup.map(str::to_owned),
                 rotary: None,
                 lathe: None,

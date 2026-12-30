@@ -135,3 +135,68 @@ fn a_flat_or_ball_taper_plans_its_tip_and_the_columns_cut_it() {
     let why = retooled(rounded).0.err().expect("refused");
     assert!(why.contains("S1: tool T: the stock simulation does not cut a flat tip with a 0.1 mm corner radius yet (#3371)"), "{why}");
 }
+
+/// #3371: a roundover of 3 mm over a 2 mm radius (and a pilot of `pilot_len`).
+fn roundover(pilot_len: f64) -> crate::tools::Tool {
+    use camcraft_tools::form_mill::{FormPreset, FormSpec};
+    let preset = FormPreset::Roundover { radius: 3.0, pilot_radius: 2.0, height: 8.0 + pilot_len };
+    let mut tool = crate::tools::Tool { kind: ToolKind::FormMill, tip_angle: 0.0, corner_r: 0.0, tip_diameter: 0.0, ..cat("DR-0600") };
+    tool.form = Some(FormSpec::from_preset(preset, pilot_len).expect("a preset"));
+    tool.settle_form();
+    tool
+}
+
+/// #3371: a planned form mill carries its outline, the walk cuts it, and the
+/// readers with no outline get the cone inside it or a refusal by name.
+#[test]
+fn a_form_mill_plans_its_outline_and_the_walk_cuts_it() {
+    use camcraft_tools::meridian::Bound;
+    let world = new_world();
+    planned_on(&world, ToolKind::SpotDrill, 90.0);
+    let retool = |tool| {
+        let e = crate::model::find_by_name(&world, "T").expect("the tool");
+        e.entity_view(&world).set(crate::schema::ToolDef { tool, number: Some(1) });
+        let op = crate::model::find_by_name(&world, "S1").expect("the operation");
+        plan_ops(&world, &[("S1".to_string(), op)])
+    };
+    let mut plan = retool(roundover(0.0)).unwrap_or_else(|e| panic!("{e}"));
+    let p = &plan[0];
+    let form = p.form.as_ref().expect("the outline");
+    assert_eq!((form.bound, p.radius, p.ball, p.corner, p.drill), (Bound::Outer, 5.0, false, None, false));
+    assert_eq!(p.cone, Some(form.outline.inside_cone()));
+    // The cell resolves the 2 mm face, not the 5 mm body.
+    assert!((p.cell_radius() - 2.0).abs() < 1e-9, "{}", p.cell_radius());
+    let why = crate::stock_view::display_inputs_of(&world, 1e5, retool(roundover(0.0)).expect("a plan"), None).err().expect("refused");
+    assert!(why.contains("S1") && why.contains(crate::stock_sim::FIELD_FORM_REFUSAL), "{why}");
+
+    let tip_z = p.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+    form::left_standing(&mut plan);
+    assert_eq!(plan[0].form.as_ref().map(|f| f.bound), Some(Bound::Inner));
+    for planned in [retool(roundover(0.0)).expect("a plan"), plan] {
+        let walked = carry::walk(&world, &planned, Vec::new(), (None, TiltRead::Exact), false, f64::INFINITY).unwrap_or_else(|e| panic!("{e}"));
+        let dex = walked.held.into_tops().expect("tops");
+        let mut cut = 0;
+        for k in 0..dex.nx * dex.ny {
+            let q = dex.center(k % dex.nx, k / dex.nx);
+            let d = q.x.hypot(q.y);
+            // Flat to 2, then the quarter circle of 3 about r 5 at the tip.
+            let lift = if d <= 2.0 { 0.0 } else { (9.0 - (5.0 - d).powi(2)).max(0.0).sqrt() };
+            let want = if d <= 5.0 { (tip_z + lift).min(20.0) } else { 20.0 };
+            assert!((dex.top_at(k) - want).abs() < 1e-7, "{q:?}: {} vs {want}", dex.top_at(k));
+            cut += usize::from(want < 20.0);
+        }
+        assert!(cut > 100, "{cut} columns cut");
+    }
+
+    // A pilot does not cut: the stock it leaves is refused, by operation.
+    let mut piloted = retool(roundover(1.0)).expect("a plan");
+    assert!(carry::walk(&world, &piloted, Vec::new(), (None, TiltRead::Exact), false, f64::INFINITY).is_ok(), "the verdict cuts it");
+    form::left_standing(&mut piloted);
+    let why = carry::walk(&world, &piloted, Vec::new(), (None, TiltRead::Exact), false, f64::INFINITY).err().expect("refused");
+    assert!(why.contains("S1") && why.contains(crate::stock_sim::FORM_PILOT_REFUSAL), "{why}");
+
+    // A form mill with no sound outline is refused by name, never a disc.
+    let bare = crate::tools::Tool { form: None, ..roundover(0.0) };
+    let why = retool(bare).err().expect("refused");
+    assert!(why.contains("S1: tool T:") && why.contains("form outline"), "{why}");
+}

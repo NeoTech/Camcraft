@@ -115,6 +115,10 @@ pub(crate) fn display_inputs_of(
     if let Some(p) = planned.iter().find(|p| p.electrode.is_some()) {
         return Err(format!("{}: {}", p.name, crate::stock_sim::ELECTRODE_FIELD_REFUSAL));
     }
+    // #3371: nor a form mill's outline.
+    if let Some(p) = planned.iter().find(|p| p.form.is_some()) {
+        return Err(format!("{}: {}", p.name, crate::stock_sim::FIELD_FORM_REFUSAL));
+    }
     let first = planned.first().map_or(fallback_setup, |p| p.setup.clone());
     let eff = crate::setup::effective(world, first.as_deref());
     if planned.iter().any(|p| crate::setup::effective(world, p.setup.as_deref()) != eff) {

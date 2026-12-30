@@ -14,6 +14,7 @@ mod stock_cut_twin;
 mod stock_dual;
 mod stock_eikonal;
 mod stock_field_cost;
+mod stock_form_mill;
 mod stock_lathe;
 mod stock_lathe_blade;
 mod stock_outline;

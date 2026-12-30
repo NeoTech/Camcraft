@@ -68,6 +68,8 @@ pub use grid::{stock_bounds, stock_box_xy, stock_grid};
 pub(crate) use grid::resolved_stock;
 
 // The plan both the verdict and the field eye walk (#2528 split).
+#[path = "stock_sim_form.rs"]
+pub(crate) mod form;
 #[path = "stock_sim_plan.rs"]
 mod plan;
 pub(crate) use plan::{Cut, MOST_PLACED_COPIES, MOST_PLACED_MOVES, Planned, active_folder_of, bull_corner, cut_of, pilot_pass, plan_left_standing, plan_ops, plan_placed_ops, plan_program, plan_program_until_ungenerated, taper_tip};
