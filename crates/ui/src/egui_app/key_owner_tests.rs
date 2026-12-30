@@ -165,7 +165,7 @@ pub(crate) const OPENERS: [Opener; 13] = [
     }),
     ("Machine mode", |s| {
         let facts = SwitchFindings { kind: Kind::Mill, target: None, affected: 1, unfit: Vec::new(), post: None };
-        s.mode_prompt = Some(crate::machine_modes::ModeSwitch { caption: "Mill", machine: "Mill", facts });
+        s.mode_prompt = Some(crate::machine_modes::ModeSwitch { name: "Mill".to_owned(), machine: camcraft_app::machine::library::MachineSource::Builtin("Mill"), facts });
     }),
 ];
 
