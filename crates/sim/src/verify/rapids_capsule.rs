@@ -35,7 +35,7 @@
 //! sweep; no vendor material consulted.
 
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::laws::{dist2_seg, dist2_segs};
 use super::probe::Cutter;
@@ -68,7 +68,7 @@ pub(super) fn max_squares(len: f64) -> usize {
 pub(super) const STOP_EVERY: usize = 256;
 
 pub(super) struct IslandView {
-    slice: Rc<IndexedSlice>,
+    slice: Arc<IndexedSlice>,
     edges: Vec<(Point2, Point2)>,
 }
 

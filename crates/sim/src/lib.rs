@@ -41,6 +41,8 @@ mod solid_union;
 pub mod stock_sim;
 // #7121: the stop point of the verifier's plane scan.
 pub mod stop;
+// #9979: the number of threads of that scan.
+pub mod threads;
 pub mod verify;
 
 pub use camcraft_cl::cl;

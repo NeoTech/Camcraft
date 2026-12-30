@@ -277,4 +277,5 @@ fn a_batch_task_runs_its_parts_on_its_own_thread_and_the_mark_ends_with_it() {
     assert_eq!(effective_threads(4), 4.min(rayon::current_num_threads().max(1)), "outside a batch: the limit");
     let _s = BatchScope::install();
     assert_eq!(effective_threads(4), 1, "inside a batch: one thread");
+    assert_eq!(threads_here(), 1, "a scan inside a batch: one thread (#9979)");
 }

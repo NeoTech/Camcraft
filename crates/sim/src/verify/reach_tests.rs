@@ -10,6 +10,9 @@ use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{Point3, Triangle, cube};
 
+#[path = "reach_threads_tests.rs"]
+mod threads;
+
 fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
     match Loop::new(pts).and_then(|l| Region::new(vec![l])) {
@@ -346,12 +349,19 @@ fn a_band_that_reads_stock_first_still_reads_the_part_on_a_later_plane() {
 fn a_disc_is_settled_only_by_the_part_on_its_own_or_a_lower_band() {
     use super::band_read::Slot;
     use super::disc_index::Disc;
-    use super::sample_batch::{settled, MoveHits};
+    use super::sample_batch::plane_scan::band_hits::BandHits;
     let disc = |group: usize, slot: usize| Disc {
         pc: Point2::new(0.0, 0.0), rad: 1.0, r2: 1.0, tip: Point2::new(0.0, 0.0), kerf2: 0.0, h0: 0.0,
         mov: 0, group, slot, upto: 0, partial: None,
     };
-    let hits = |shank: [Slot; 2], holder: [Slot; 2]| vec![MoveHits { groups: [shank.to_vec(), holder.to_vec()] }];
+    let hits = |shank: [Slot; 2], holder: [Slot; 2]| {
+        let hits = BandHits::new(1, [2, 2]);
+        for (g, reads) in [shank, holder].into_iter().enumerate() {
+            reads.into_iter().enumerate().for_each(|(slot, read)| hits.raise(0, g, slot, read));
+        }
+        hits
+    };
+    let settled = |hits: &BandHits, d: &Disc| hits.settled(d);
     let (o, s, p) = (Slot::Open, Slot::Stock, Slot::Part);
     assert!(settled(&hits([p, o], [o, o]), &disc(0, 0)), "its own band reads the part");
     assert!(settled(&hits([p, o], [o, o]), &disc(0, 1)), "a lower band reads the part");

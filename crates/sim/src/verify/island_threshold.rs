@@ -5,22 +5,34 @@ use super::rest::Rest;
 use super::types::Mode;
 use crate::geo2d::Point2;
 use crate::geometry::Triangle;
-use std::cell::{Cell, OnceCell};
+use std::cell::Cell;
+use std::sync::{Arc, OnceLock};
 
 /// What the search keeps for one path.
 #[derive(Default)]
 pub(super) struct Threshold {
-    tops: OnceCell<Option<ColumnTops>>,
+    tops: Arc<OnceLock<Option<ColumnTops>>>,
     /// Sections asked by [`Rest::island_threshold`], counted always - one
     /// integer add - and read only by the tests (#9327).
     probes: Cell<usize>,
+}
+
+impl Threshold {
+    /// The same column tops for another thread, with its own count (#9979).
+    pub(super) fn fork(&self) -> Self {
+        Self { tops: Arc::clone(&self.tops), probes: Cell::new(0) }
+    }
+
+    pub(super) fn add_counts(&self, fork: &Self) {
+        self.probes.set(self.probes.get().saturating_add(fork.probes.get()));
+    }
 }
 
 #[cfg(test)]
 impl Threshold {
     /// The search before #9327: each threshold halves the whole list.
     pub(super) fn halving() -> Self {
-        Self { tops: OnceCell::from(None), ..Self::default() }
+        Self { tops: Arc::new(OnceLock::from(None)), ..Self::default() }
     }
 }
 

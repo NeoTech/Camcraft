@@ -62,6 +62,17 @@ pub fn requested() -> bool {
     stop
 }
 
+/// This thread's stop flag, for the threads that read a part of its scan (#9979).
+pub(crate) fn flag() -> Option<Arc<AtomicBool>> {
+    FLAG.with(|f| f.borrow().clone())
+}
+
+/// Record on this thread that another thread of its scan ended early (#9979).
+/// The flag can be clear again by now, so it is not read.
+pub(crate) fn note_cut_short() {
+    CUT_SHORT.with(|c| c.set(true));
+}
+
 /// True when a scan of this thread ended early in the current scope. The
 /// verify result of such a job is not complete and must not be used.
 #[must_use]
@@ -94,6 +105,25 @@ mod tests {
         }
         assert!(!cut_short(), "the scope's drop ends the reading");
         assert!(!requested());
+    }
+
+    /// #9979: a scan gives its flag to its other threads, and one of them that
+    /// ended early makes the scan cut short, also if the flag is clear again.
+    #[test]
+    fn a_stop_that_another_thread_read_cuts_the_scan_short() {
+        assert!(flag().is_none());
+        let stop = Arc::new(AtomicBool::new(true));
+        let _s = Scope::install(Arc::clone(&stop));
+        let theirs = flag();
+        let cut = std::thread::spawn(move || {
+            let _s = theirs.map(Scope::install);
+            requested() && cut_short()
+        });
+        assert!(cut.join().expect("a thread"));
+        stop.store(false, Ordering::Relaxed);
+        assert!(!requested() && !cut_short(), "this thread read no stop");
+        note_cut_short();
+        assert!(cut_short());
     }
 
     #[test]

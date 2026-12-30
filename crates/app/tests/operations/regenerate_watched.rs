@@ -12,6 +12,9 @@ use camcraft_app::commands::GenerationProgress;
 
 use super::*;
 
+#[path = "verify_threads.rs"]
+mod verify_threads; // #9979
+
 fn sinks(n: usize) -> Vec<Arc<GenerationProgress>> {
     (0..n).map(|_| Arc::new(GenerationProgress::new())).collect()
 }
