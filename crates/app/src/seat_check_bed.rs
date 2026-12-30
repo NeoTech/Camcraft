@@ -1,11 +1,13 @@
-//! A block that stands in the bed of a built-in vise (#9674, `seat_check`): the steel
-//! under the floor between the jaws, from the floor down to the table. No block can stand
+//! A block or a pair of parallels that stands in the bed of a built-in vise (#9674, #10061,
+//! `seat_check`): the steel under the floor, down to the table. No block can stand
 //! there on a machine. It stands on the floor, higher than it is drawn, and a program that
 //! clears the drawn one can cut into the real one.
 //!
 //! - **One rule for each vise**: with plain jaws, with soft jaws, with no stock in it,
 //!   tilted, or beside a stock that cannot be read. So it is asked here, one time, after
 //!   the seat was judged, and not in one of its paths.
+//! - **Each bar of a pair is a block of its own** (#10061, [`blocks_of`]): one bar can be over
+//!   the bed while the other is beside it. The deeper one is said.
 //! - **A touch is not steel in steel**: a share of up to [`TOL`] on an axis of the vise is
 //!   none. A block that stands on the floor, against a side of the vise, or under the
 //!   vise has no finding.
@@ -31,26 +33,44 @@ use crate::{fixture, model};
 /// A block by its sizes: length, width, height.
 type Sizes = [f64; 3];
 
-/// Name each block in the bed of a vise of setup `declared`, whose stock is from `from`: in
-/// the hold that its vise has already, else in one of its own.
+/// `what` at `at` as blocks, each with its own place: a block is one, and a pair of parallels
+/// is its two bars. Nothing for each other accessory.
+pub(super) fn blocks_of(what: &Accessory, at: &Location) -> Vec<(Sizes, Location)> {
+    match *what {
+        Accessory::Block { length, width, height } => vec![([length, width, height], *at)],
+        Accessory::Parallels { height, thickness, length, spacing } => [-0.5, 0.5]
+            .map(|side| {
+                let pos = transform_point(Point3::new(0.0, side * (spacing + thickness), 0.0), at.pos, at.rot);
+                ([length, thickness, height], Location { pos, ..*at })
+            })
+            .into(),
+        _ => Vec::new(),
+    }
+}
+
+/// Name each block and each pair in the bed of a vise of setup `declared`, whose stock is from
+/// `from`: in the hold that its vise has already, else in one of its own.
 pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut Vec<Finding>) {
     let setup = declared.unwrap_or_default();
-    let (mut vises, mut blocks) = (Vec::new(), Vec::new());
+    let (mut vises, mut pieces) = (Vec::new(), Vec::new());
     for (name, e) in fixture::tagged(world, declared) {
         let Some(def) = fixture::def_of(world, &e) else { continue };
         let at = model::transform_of(world, &e).unwrap_or_default();
-        if let Some(Accessory::Block { length, width, height }) = def.accessory {
-            blocks.push((name, [length, width, height], at));
+        if let Some(what @ (Accessory::Block { .. } | Accessory::Parallels { .. })) = def.accessory {
+            pieces.push((name, what, at));
         } else if let Some(p) = def.vise {
             vises.push((name, p, at));
         }
     }
     for (vise, p, at) in &vises {
-        for (block, sizes, stands) in &blocks {
-            let Some(deep) = depth(p, at, *sizes, stands) else { continue };
-            let what = format!("the block '{block}' stands {deep:.3} mm in the bed of the vise");
-            let still = |steps: &[Step]| still_in(steps, (vise, p, at), (block, *sizes, stands));
-            say(out, (vise, setup, from), what, ADVICE, still);
+        for (name, piece, stands) in &pieces {
+            let Some(deep) = deepest(p, at, piece, stands) else { continue };
+            let (named, advice) = match piece {
+                Accessory::Parallels { .. } => (format!("the parallels '{name}' stand"), PAIR_ADVICE),
+                _ => (format!("the block '{name}' stands"), ADVICE),
+            };
+            let still = |steps: &[Step]| still_in(steps, (vise, p, at), (name, piece, stands));
+            say(out, (vise, setup, from), format!("{named} {deep:.3} mm in the bed of the vise"), advice, still);
         }
     }
 }
@@ -88,19 +108,25 @@ pub(super) fn say(out: &mut Vec<Finding>, (vise, setup, from): (&str, &str, &str
 }
 
 const ADVICE: &str = "lift the block out of the bed of the vise";
+const PAIR_ADVICE: &str = "lift the parallels out of the bed of the vise";
 
-/// Does the block stand in the bed after `steps` too?
-fn still_in(steps: &[Step], vise: (&String, &ViseParams, &Location), block: (&String, Sizes, &Location)) -> bool {
-    let (mut p, mut at, mut stands) = (vise.1, vise.2, block.2);
+/// Does the block or the pair stand in the bed after `steps` too?
+fn still_in(steps: &[Step], vise: (&String, &ViseParams, &Location), piece: (&String, &Accessory, &Location)) -> bool {
+    let (mut p, mut at, mut stands) = (vise.1, vise.2, piece.2);
     for s in steps {
         match s {
             Step::Vise(n, to) if n == vise.0 => p = to,
             Step::Move(n, to) if n == vise.0 => at = to,
-            Step::Move(n, to) if n == block.0 => stands = to,
+            Step::Move(n, to) if n == piece.0 => stands = to,
             _ => {}
         }
     }
-    depth(p, at, block.1, stands).is_some()
+    deepest(p, at, piece.1, stands).is_some()
+}
+
+/// [`depth`] of the block, or of the bar of the pair that is deeper in the bed.
+fn deepest(p: &ViseParams, at: &Location, what: &Accessory, stands: &Location) -> Option<f64> {
+    blocks_of(what, stands).iter().filter_map(|(sizes, stands)| depth(p, at, *sizes, stands)).reduce(f64::max)
 }
 
 /// The bed in the frame of its vise: along the jaws, across them, and up.

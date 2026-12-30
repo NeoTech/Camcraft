@@ -545,6 +545,7 @@ function startPreamble() {
   sectionOpen = true;
   var secIdx = secStarted;
   secStarted += 1;
+  offsetSeen();             // #9963
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   opNotes();
   block(["G17", "G90", wcsWord, "G40", "G80"]);
@@ -642,6 +643,19 @@ function onSectionEnd() { endPreamble(); clearZ = null; hopZ = null; }  // #1616
 // at the point the stream says it starts from (the target when the
 // stream names none); a cycle at its first hole.
 var xyUnknown = true;
+// #9963: the work offset changed since the last traverse. The clearance
+// height is a height of the new datum, and the tool still stands over the
+// part of the old one: down first can drive it into that part. On a machine
+// that states its safe Z the section lifts there, goes across at that
+// height and only then comes down (xyFirst). Without one the program cannot
+// know how the two datums lie to each other (#10000).
+var wcsLast = "";             // the offset word of the section before
+var wcsNew = false;           // true until the first traverse in the new offset
+function offsetSeen() {
+  if (wcsLast !== "" && wcsLast !== wcsWord) wcsNew = true;
+  wcsLast = wcsWord;
+  if (wcsNew && machineSafeZ() !== null) xyUnknown = true;  // also with no TOOL record
+}
 // #1616 (the #1614 hazard): the height that traverse is made at is
 // STATED, never assumed. The lift before T M6 is the machine's safe
 // retract or the work-offset clearance, but a manual change, a tool
@@ -668,7 +682,7 @@ function traverseZ(z) {
 function xyFirst(x, y, z) {
   if (!xyUnknown || !has(x) || !has(y)) return true;
   traversedAt = null;
-  if (ax.traverse(x, y, z)) { xyUnknown = false; return true; }  // #8076: at the machine Z where A was turned
+  if (ax.traverse(x, y, z)) { xyUnknown = false; wcsNew = false; return true; }  // #8076: at the machine Z where A was turned
   var tz = traverseZ(z);
   if (tz === null) {
     if (!traverseRefused) {
@@ -677,9 +691,16 @@ function xyFirst(x, y, z) {
     }
     return false;
   }
-  block(["G0", wo("Z", tz, orgZ)]);
+  if (wcsNew && machineSafeZ() !== null) {  // #9963: across at the machine height, then down
+    retract();               // stated again: a stop since the lift may have moved Z
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    block(["G0", wo("Z", tz, orgZ)]);
+  } else {
+    block(["G0", wo("Z", tz, orgZ)]);
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  }
   traversedAt = tz;
-  block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  wcsNew = false;
   xyUnknown = false;
   return true;
 }
@@ -692,7 +713,7 @@ function xyFirst(x, y, z) {
 function startXY(p) {  // false: refused (#1682), the caller writes nothing
   if (!xyUnknown) return true;
   var began = ax.start(p);   // #8076: null when this section indexes no A
-  if (began !== null) { if (began) xyUnknown = false; return began; }
+  if (began !== null) { if (began) { xyUnknown = false; wcsNew = false; } return began; }
   var ok = (has(p.StartX) && has(p.StartY)) ? xyFirst(p.StartX, p.StartY, p.StartZ) : xyFirst(p.X, p.Y, p.Z);
   if (!ok) return false;
   // #1616: not when the stated traverse height already is it.

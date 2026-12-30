@@ -159,6 +159,12 @@ impl RoundBar {
         (from.min(to) - half, from.max(to) + half)
     }
 
+    /// A way that no point of the bar is farther than, from the line or the
+    /// point that `off` measures to (#9914).
+    pub(super) fn farthest(&self, off: impl Fn(Point3) -> f64) -> f64 {
+        off(self.start).max(off(along(self.start, self.axis, self.length))) + self.radius
+    }
+
     /// The top of the bar over `q`; `None` where no metal is.
     pub(super) fn top_at(&self, q: Point2) -> Option<f64> {
         let (dx, dy) = (q.x - self.start.x, q.y - self.start.y);

@@ -44,11 +44,11 @@ fn repo(rel: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel)
 }
 
-fn read(rel: &str) -> String {
+pub(super) fn read(rel: &str) -> String {
     std::fs::read_to_string(repo(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
-fn all_mill_posts() -> Vec<String> {
+pub(super) fn all_mill_posts() -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(repo("assets/posts"))
         .expect("assets/posts")
         .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_owned))
@@ -59,7 +59,7 @@ fn all_mill_posts() -> Vec<String> {
     v
 }
 
-fn machine_for(stem: &str) -> Value {
+pub(super) fn machine_for(stem: &str) -> Value {
     if stem.starts_with("heidenhain") {
         let parsed = parse_mch(&read("assets/machines/fehlmann-picomax55.mch")).expect("Picomax 55");
         return machine::mirror(&parsed);
@@ -79,11 +79,11 @@ fn p(name: &str, value: Value) -> Record {
     Record::Param { name: name.into(), value }
 }
 
-fn mv(kind: MoveKind, x: f64, y: f64, z: f64, feed: Option<f64>) -> Record {
+pub(super) fn mv(kind: MoveKind, x: f64, y: f64, z: f64, feed: Option<f64>) -> Record {
     Record::Move(MoveRec { kind, x, y, z, feed, center: None, ccw: false, plane: ArcPlane::Xy, abc: None })
 }
 
-fn section_params(op: &str, setup: &str, wcs: u32, with_tool: bool, retract_plane: f64) -> Vec<Record> {
+pub(super) fn section_params(op: &str, setup: &str, wcs: u32, with_tool: bool, retract_plane: f64) -> Vec<Record> {
     let mut recs = vec![
         p("SetupName", json!(setup)),
         p("OperationName", json!(op)),
@@ -132,7 +132,7 @@ fn two_offset_stream(tool_in_op2: bool, z_op2: f64) -> String {
     cnc::serialize(&recs)
 }
 
-fn line_tokens(line: &str) -> Vec<(char, f64)> {
+pub(super) fn line_tokens(line: &str) -> Vec<(char, f64)> {
     let code = line.split(['(', ';']).next().unwrap_or("").trim_end_matches('*');
     let bytes = code.as_bytes();
     let mut out = Vec::new();
@@ -172,7 +172,7 @@ fn is_rapid_line(line: &str, tokens: &[(char, f64)]) -> bool {
     tokens.iter().any(|(c, v)| *c == 'G' && (*v - 0.0).abs() < 1e-6) || code.contains("FMAX")
 }
 
-fn has_val(tokens: &[(char, f64)], axis: char, want: f64) -> bool {
+pub(super) fn has_val(tokens: &[(char, f64)], axis: char, want: f64) -> bool {
     tokens.iter().any(|(c, v)| *c == axis && (*v - want).abs() < 1e-4)
 }
 
@@ -181,7 +181,7 @@ fn is_cut_line(line: &str) -> bool {
     has_val(&t, 'F', 300.0) && has_val(&t, 'Z', 5.0)
 }
 
-fn opts_for(stem: &str) -> Value {
+pub(super) fn opts_for(stem: &str) -> Value {
     if stem == "richauto" {
         json!({ "ReadG54": true })
     } else {

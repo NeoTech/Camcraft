@@ -56,6 +56,7 @@ fn a_parked_vise_with_steel_in_it_offers_no_seat() {
         ("a block in a jaw", &block, hi - 5.0, 0.0, Some("mm in a jaw")),
         ("a pair in a jaw", &pair, hi - 17.0, 0.0, Some("mm in a jaw")),
         ("a block in the bed", &block, mid, -5.0, Some("mm in the bed")),
+        ("a pair in the bed", &pair, mid, -5.0, Some("mm in the bed")),
     ];
     for (case, what, across, up, words) in rows {
         let (world, mut h, low) = law::turned_over(RAW);

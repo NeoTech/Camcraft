@@ -54,11 +54,10 @@ pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut
         let Some(def) = fixture::def_of(world, &e) else { continue };
         let at = model::transform_of(world, &e).unwrap_or_default();
         match def.accessory {
-            Some(Accessory::Parallels { height, thickness, length, spacing }) => {
-                for side in [-0.5, 0.5] {
-                    let pos = transform_point(Point3::new(0.0, side * (spacing + thickness), 0.0), at.pos, at.rot);
-                    let def = FixtureDef { accessory: Some(Accessory::Block { length, width: thickness, height }), ..def.clone() };
-                    drawn.push(Drawn { name: name.clone(), def, at: Location { pos, ..at }, bar: true });
+            Some(ref pair @ Accessory::Parallels { .. }) => {
+                for ([length, width, height], at) in bed::blocks_of(pair, &at) {
+                    let def = FixtureDef { accessory: Some(Accessory::Block { length, width, height }), ..def.clone() };
+                    drawn.push(Drawn { name: name.clone(), def, at, bar: true });
                 }
             }
             Some(Accessory::Block { .. } | Accessory::SoftJaw { .. }) => drawn.push(Drawn { name, def, at, bar: false }),

@@ -1,7 +1,8 @@
 //! Parallels with a bar that is drawn in a jaw of a vise with no stock in it hold the post
 //! (#10057). On the machine that bar stands against the jaw, nearer to the cut than it is
 //! drawn, and the cutter goes into it. Each bar is read on its own: a bar that touches the jaw,
-//! or that stands clear of its steel, gives no hold.
+//! or that stands clear of its steel, gives no hold. Here too: a pair in the bed under the
+//! floor of a vise (#10061, `bed`). It stands on the floor there, higher than it is drawn.
 //! Provenance: our own fixtures over plain vise practice; the job is that of the review of
 //! #10053.
 //! Gate map: covers app::seat_check, app::accessory, app::vise_grip, app::posting.
@@ -24,8 +25,13 @@ use camcraft_app::vise::{self, ViseParams, ViseStyle};
 use camcraft_app::vise_grip;
 use camcraft_app::world::new_world;
 
+#[path = "parallels_in_an_empty_vise/bed.rs"]
+mod bed;
+
 const CENTRED: &str = "125 mm self-centering";
 const ADVICE: &str = "stand the parallels between the jaws, along them";
+const BED: &str = "the bed of the vise";
+const BED_ADVICE: &str = "lift the parallels out of the bed of the vise";
 /// Two bars of 20 x 10 x 20 with 24 between them: 44 over both, as the opening of the vise.
 const PAIR: Accessory = Accessory::Parallels { height: 20.0, thickness: 10.0, length: 20.0, spacing: 24.0 };
 /// Over a bar where it can stand, clear of it where the pair is drawn 11 mm in the jaw; and far
@@ -121,7 +127,7 @@ impl Job {
         assert!(holds.len() == 1 && holds[0].fixture == self.empty && holds[0].what.contains(&words), "{case}: {words}: {holds:?}");
         let f = holds.remove(0);
         assert_eq!(f.what.matches(&format!("'{name}'")).count(), 1, "{case}: {f:?}");
-        assert_eq!(f.refusal.as_deref(), Some(ADVICE), "{case}");
+        assert_eq!(f.refusal.as_deref(), Some(if whose == BED { BED_ADVICE } else { ADVICE }), "{case}");
         assert!(!f.seats() && f.hang.is_none(), "{case}: {f:?}");
         f
     }
@@ -239,19 +245,21 @@ fn a_pair_that_is_clear_of_the_jaws_posts() {
 fn a_turned_or_a_tilted_vise_has_the_same_rule_for_a_pair() {
     for (axis, deg) in [(2, 0.0), (2, 30.0), (2, 90.0), (0, 0.5), (0, 20.0), (1, 35.0), (0, 180.0_f64)] {
         for soft in [false, true] {
-            for into in [0.0, 0.5, 11.0] {
-                let case = format!("{deg} about {axis}, soft jaws {soft}, {into} in the jaw");
+            for (into, under) in [(0.0, 0.0), (0.5, 0.0), (11.0, 0.0), (0.0, 5.0)] {
+                let case = format!("{deg} about {axis}, soft jaws {soft}, {into} in the jaw, {under} in the bed");
                 let mut j = Job::new(60.0);
                 let at = Location { pos: Point3::new(500.0, 40.0, 10.0), rot: quat_from_axis_angle(axis, deg.to_radians()) };
-                // `x` along the jaws and `y` across them from the middle of that vise.
-                let on = |x: f64, y: f64| Location { pos: transform_point(Point3::new(x, y, 0.0), at.pos, at.rot), rot: at.rot };
+                // `x` along the jaws and `y` across them from the middle of that vise, `z` over its floor.
+                let on = |x: f64, y: f64, z: f64| Location { pos: transform_point(Point3::new(x, y, z), at.pos, at.rot), rot: at.rot };
                 j.empty = j.vise(&sized(if soft { 84.0 } else { 44.0 }), at);
                 if soft {
                     let jaw = Accessory::SoftJaw { width: 125.0, height: 20.0, thickness: 20.0, spec: JawSpec::default() };
-                    j.insert(&jaw, on(0.0, 22.0));
+                    j.insert(&jaw, on(0.0, 22.0, 0.0));
                 }
-                let name = j.insert(&PAIR, on(-53.0, into));
-                if into == 0.0 {
+                let name = j.insert(&PAIR, on(-53.0, into, -under));
+                if under > 0.0 {
+                    j.held(&name, under, BED, &case);
+                } else if into == 0.0 {
                     assert!(j.holds().is_empty(), "{case}: {:?}", j.holds());
                 } else {
                     j.held(&name, into, jaw_word(soft), &case);
