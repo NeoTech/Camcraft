@@ -88,10 +88,10 @@ fn a_small_touching_corner_preserves_thin_into_local_tris_and_halves_before_seco
     assert_eq!(got, None);
     assert!(!work.spent());
     // With local-tris `thin` preserved, X splits thin immediately (not >100 leaf visits);
-    // with `thin: halved`, Y halves once before its thin split (7 regions, vs 5 if `thin: true`).
+    // with `thin: halved`, Y halves once before its thin split (8 regions, vs 6 if `thin: true`).
     assert!(
-        work.regions() > 5 && work.regions() < 20,
-        "expected halving between X and Y thin splits (7 regions), got {} regions ({} facet visits)",
+        work.regions() >= 7 && work.regions() < 20,
+        "expected halving between X and Y thin splits (8 regions), got {} regions ({} facet visits)",
         work.regions(),
         50_000_000 - budget,
     );
@@ -104,8 +104,8 @@ fn a_small_touching_corner_preserves_thin_into_local_tris_and_halves_before_seco
 fn fine_pitch_helical_bores_carry_side_on_exact_and_fast() {
     let side = CarryTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]], [0.0; 3]).expect("side turn");
     let q = std::f64::consts::FRAC_PI_2;
-    let (r, rad, z0, z1) = (3.0, 1.0, 19.0, 8.0);
-    for pitch in [0.4, 0.2] {
+    let (r, rad, z0, z1): (f64, f64, f64, f64) = (3.0, 1.0, 19.0, 8.0);
+    for pitch in [0.4_f64, 0.2_f64] {
         let quarters = ((z0 - z1) / (pitch * 0.25)).round() as usize;
         let at = |k: usize| {
             let t = q * k as f64;
