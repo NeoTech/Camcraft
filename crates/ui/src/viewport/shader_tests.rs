@@ -19,3 +19,14 @@ fn the_face_shader_distinguishes_tool_holders_and_inserts_without_changing_plain
     assert!(SHADER.contains("if (kind == 1)"));
     assert!(SHADER.contains("else if (kind == 2)"));
 }
+
+#[test]
+fn the_clear_holder_is_separate_from_region_and_height_cylinder_inks() {
+    assert_eq!(crate::viewport::CLEAR_HOLDER_CLASS, -1.0);
+    let (_, fill) = SHADER.split_once("fn fs_region(").unwrap();
+    let steel = fill.find("if (in.cls < -0.5)").unwrap();
+    let region = fill.find("if (in.cls < 0.5)").unwrap();
+    let cylinder = fill.find("u32(in.cls - 0.5)").unwrap();
+    assert!(steel < region && region < cylinder);
+    assert!(fill[steel..region].contains("0.22 + 0.32 * rim * rim"));
+}

@@ -43,6 +43,27 @@ fn pick(h: &mut Harness<'static, ShellUi>, label: &str) {
 }
 
 #[test]
+fn the_holder_can_be_seen_through_without_hiding_the_tool_or_its_motion() {
+    let mut h = live_menu();
+    let sim = h.state().state.sim;
+    let version = h.state().state.doc_version;
+    let undo = h.state().state.history.can_undo();
+    pick(&mut h, choices::MOVE_PATH);
+    pick(&mut h, choices::CLEAR_HOLDER);
+    let state = &h.state().state;
+    assert_eq!(state.inspect.tool, Tool::ClearHolder);
+    assert_eq!(state.inspect.paths, crate::play_inspect::Paths::Move);
+    assert!(!state.inspect.hide_point);
+    pick(&mut h, choices::COMPLETE);
+    let state = &h.state().state;
+    assert_eq!(state.inspect.tool, Tool::Complete);
+    assert_eq!(state.sim, sim);
+    assert_eq!(state.doc_version, version);
+    assert_eq!(state.history.can_undo(), undo);
+    assert!(state.pending.is_empty());
+}
+
+#[test]
 fn playback_display_is_simulation_only_and_never_edits_the_document() {
     let idle = open_menu();
     assert!(idle.query_by_label(choices::MENU).is_none());

@@ -21,16 +21,55 @@ type ToolPose<'a> = Option<(&'a str, [f64; 3], [f64; 3], Option<PlayTurn>)>;
 /// axis, including when paused. A lathe body (#1038) uses the turning frame.
 /// An insert without a model has only the tip marker. External NC programs
 /// own their mapped tools, including those never added to the document.
-pub(super) fn build(state: &State) -> Option<GpuPart> {
-    if state.inspect.tool == Tool::Hidden {
+pub(super) fn build(state: &State) -> impl Iterator<Item = GpuPart> {
+    let tool = state.inspect.tool;
+    let body = (tool != Tool::Hidden).then(|| posed(state)).flatten();
+    let layers = body.map_or([None, None], |(tris, classes)| display_parts(tool, state.display.is_wireframe(), &tris, classes));
+    layers.into_iter().flatten()
+}
+
+fn display_parts(tool: Tool, wire: bool, tris: &[Triangle], classes: Vec<f32>) -> [Option<GpuPart>; 2] {
+    // Wireframe needs the original edges and hidden-line depth prepass.
+    // Fills have no edges and would still be blended over the wire.
+    if tool == Tool::ClearHolder
+        && !wire
+        && let Some((cut, steel)) = separate_holder(tris, &classes)
+    {
+        return [Some(cut), Some(steel)];
+    }
+    let body = match tool {
+        Tool::Complete | Tool::ClearHolder => Some(to_part(tris, classes)),
+        Tool::Cutting => cutting_part(tris, &classes),
+        Tool::Hidden => None,
+    };
+    [body, None]
+}
+
+/// Split a single, already posed body. An incomplete or ambiguous
+/// classification keeps the entire model visible as it was supplied.
+fn separate_holder(tris: &[Triangle], classes: &[f32]) -> Option<(GpuPart, GpuPart)> {
+    use crate::viewport::{CLEAR_HOLDER_CLASS, TOOL_INSERT_CLASS};
+    if classes.len() != tris.len() * 3 {
         return None;
     }
-    let (tris, classes) = posed(state)?;
-    match state.inspect.tool {
-        Tool::Complete => Some(to_part(&tris, classes)),
-        Tool::Cutting => cutting_part(&tris, &classes),
-        Tool::Hidden => None,
+    let mut cut = Vec::new();
+    let mut steel = Vec::new();
+    for (t, c) in tris.iter().zip(classes.chunks_exact(3)) {
+        if c == [TOOL_INSERT_CLASS; 3] {
+            cut.push(*t);
+        } else if c == [TOOL_HOLDER_CLASS; 3] {
+            steel.push(*t);
+        } else {
+            return None;
+        }
     }
+    if cut.is_empty() || steel.is_empty() {
+        return None;
+    }
+    let insert = to_part(&cut, vec![TOOL_INSERT_CLASS; cut.len() * 3]);
+    let mut holder = to_part(&steel, vec![CLEAR_HOLDER_CLASS; steel.len() * 3]);
+    holder.fill = true;
+    Some((insert, holder))
 }
 
 /// Only render complete facets classified as cutting. The pose, displayed
@@ -58,6 +97,31 @@ fn cutting_display_preserves_the_classified_facet_and_rejects_unknowns() {
     assert_eq!(out.classes, [I; 3]);
     assert!(cutting_part(&tris, &[h; 9]).is_none());
     assert!(cutting_part(&tris, &[I; 3]).is_none());
+}
+
+#[test]
+fn clear_holder_keeps_the_same_posed_faces_and_an_opaque_insert() {
+    use crate::viewport::{CLEAR_HOLDER_CLASS as C, TOOL_INSERT_CLASS as I};
+    let h = TOOL_HOLDER_CLASS;
+    let p = |x| Point3::new(x, 1., 2.);
+    let t = |x| Triangle { a: p(x), b: p(x + 1.), c: p(x + 2.) };
+    let tris = [t(10.), t(20.), t(30.)];
+    let classes = vec![h, h, h, I, I, I, h, h, h];
+    let [cut, support] = display_parts(Tool::ClearHolder, false, &tris, classes.clone());
+    let (cut, support) = (cut.unwrap(), support.unwrap());
+    assert_eq!(cut.verts, to_part(&tris[1..2], vec![]).verts);
+    assert_eq!(support.verts, to_part(&[tris[0], tris[2]], vec![]).verts);
+    assert_eq!(cut.classes, [I; 3]);
+    assert_eq!(support.classes, [C; 6]);
+    assert!(!cut.fill && support.fill && !cut.stock && !support.stock);
+    for (wire, labels) in [(true, classes), (false, vec![h; 9]), (false, vec![I; 6]), (false, vec![h, h, h, I, I, I, I, h, I])]
+    {
+        let [body, fill] = display_parts(Tool::ClearHolder, wire, &tris, labels.clone());
+        let body = body.unwrap();
+        assert_eq!(body.verts, to_part(&tris, vec![]).verts);
+        assert_eq!(body.classes, labels);
+        assert!(!body.fill && fill.is_none());
+    }
 }
 
 #[cfg(test)]

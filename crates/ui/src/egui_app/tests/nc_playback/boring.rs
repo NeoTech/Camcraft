@@ -168,12 +168,20 @@ fn exercise_bore(fitted: bool) {
             h.run_steps(3);
             assert_eq!(h.state().state.inspect.tool, Tool::Complete);
             assert_eq!(h.state().state.nc.play.as_ref().unwrap().scene.insert_bodies, Some(true));
+            h.get_by_role_and_label(Role::CheckBox, "Tool body").click();
+            h.run_steps(3);
+            let st = &mut h.state_mut().state;
+            assert_eq!(st.nc.play.as_ref().unwrap().scene.insert_bodies, Some(false));
+            menu::pick(st, menu::CLEAR_HOLDER);
+            assert_eq!(st.nc.play.as_ref().unwrap().scene.insert_bodies, Some(true));
+            assert_eq!(st.inspect.tool, Tool::ClearHolder);
         } else {
             assert_eq!(h.state().state.nc.play.as_ref().unwrap().scene.insert_bodies, None);
             assert!(h.query_by_role_and_label(Role::CheckBox, "Tool body").is_none());
         }
         let st = &mut h.state_mut().state;
         menu::pick(st, menu::RESET);
+        assert_eq!(st.inspect.tool, Tool::Complete);
         assert!(!st.nc.play.as_ref().unwrap().scene.visible);
         menu::pick(st, menu::CURRENT_PATH);
         assert!(st.nc.play.as_ref().unwrap().scene.visible);

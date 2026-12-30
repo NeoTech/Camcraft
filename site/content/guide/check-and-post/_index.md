@@ -74,8 +74,11 @@ not tell you whether two objects touch.
 
 For a mixed setup, try **Display > Projection > Horizontal spindle**.
 Use **Display > Playback view > Frame turning stock** to bring the
-workpiece into view. Select **Cutting edges only** to look past a
-holder. Only recognised insert or flute faces appear in this mode.
+workpiece into view. In a shaded view, select **Transparent holder**
+to see through the shank and holder while the cutting faces stay
+solid. Wireframe keeps the complete outline. A tool without separate
+cutting faces keeps its usual appearance. Select **Cutting edges only**
+to show just the recognised insert or flute faces.
 **Programmed point** controls the cursor separately.
 
 **Spindle section** in the same menu replaces the map with a slice

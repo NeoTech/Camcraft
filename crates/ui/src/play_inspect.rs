@@ -25,6 +25,7 @@ pub(crate) enum Paths {
 pub(crate) enum Tool {
     #[default]
     Complete,
+    ClearHolder,
     Cutting,
     Hidden,
 }

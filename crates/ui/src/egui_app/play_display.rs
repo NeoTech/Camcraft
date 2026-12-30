@@ -16,6 +16,7 @@ pub(crate) const OPTIONS: &str = "Playback options";
 pub(crate) const REVERSE: &str = "Reverse direction";
 pub(crate) const REPEAT: &str = "Repeat playback";
 pub(crate) const COMPLETE: &str = "Complete tool";
+pub(crate) const CLEAR_HOLDER: &str = "Transparent holder";
 pub(crate) const CUTTING: &str = "Cutting edges only";
 pub(crate) const HIDDEN: &str = "Hide tool";
 pub(crate) const POINT: &str = "Programmed point";
@@ -34,6 +35,12 @@ pub(super) fn items(state: &State) -> Item {
     let v = &state.inspect;
     let mut rows = vec![
         choice(COMPLETE, COMPLETE, v.tool == Tool::Complete, "Show all available parts of the tool and holder."),
+        choice(
+            CLEAR_HOLDER,
+            CLEAR_HOLDER,
+            v.tool == Tool::ClearHolder,
+            "See through the holder and shank in shaded views. Known cutting faces stay solid.",
+        ),
         choice(
             CUTTING,
             CUTTING,
@@ -62,14 +69,14 @@ pub(super) fn items(state: &State) -> Item {
     }
     if spindle(state) {
         rows.insert(
-            3,
+            4,
             Item {
                 tip: Some("Look along the spindle from the free end and keep the outside diameter in view.".into()),
                 ..Item::action(FRAME_STOCK, FRAME_STOCK, "")
             },
         );
         rows.insert(
-            4,
+            5,
             switch(
                 SECTION,
                 SECTION,
@@ -150,7 +157,7 @@ pub(crate) fn pick(state: &mut State, id: &str) -> Option<bool> {
             RESET => play.scene.visible = !play.turning,
             _ => {}
         }
-        if matches!(id, COMPLETE | CUTTING | RESET)
+        if matches!(id, COMPLETE | CLEAR_HOLDER | CUTTING | RESET)
             && let Some(on) = &mut play.scene.insert_bodies
         {
             *on = true;
@@ -159,6 +166,7 @@ pub(crate) fn pick(state: &mut State, id: &str) -> Option<bool> {
     let v = &mut state.inspect;
     match id {
         COMPLETE => v.tool = Tool::Complete,
+        CLEAR_HOLDER => v.tool = Tool::ClearHolder,
         CUTTING => v.tool = Tool::Cutting,
         HIDDEN => v.tool = Tool::Hidden,
         POINT => v.hide_point = !v.hide_point,

@@ -132,13 +132,22 @@ fn fs_stock(in: VSOut) -> @location(0) vec4<f32> {
 // outlined. A constant translucent warning orange (REGION_RGB in the app
 // layer, alpha 0.22 - our own display choice) with no lighting: the fill
 // marks a level, it is not a surface.
-// Any class but 0 is the wall of a height cylinder (#8007): the class packs
+// A positive class is the wall of a height cylinder (#8007): the class packs
 // its colour (`radial_cylinder::fill_class`). The wall is nearly clear where
 // it faces the eye and denser where it turns away, as glass is, so a tube
 // reads round and the part inside it stays readable.
 @fragment
 fn fs_region(in: VSOut) -> @location(0) vec4<f32> {
     let cr = cross(dpdx(in.world), dpdy(in.world));
+    // CLEAR_HOLDER_CLASS. The shaded steel stays legible at grazing
+    // angles. This pass never writes depth over the solid insert.
+    if (in.cls < -0.5) {
+        let normal = cr / max(length(cr), 1e-12);
+        let view = normalize(u.eye - in.world);
+        let rim = 1.0 - abs(dot(normal, view));
+        let light = 0.62 + 0.38 * abs(dot(normal, normalize(vec3<f32>(0.45, 0.60, 0.66))));
+        return vec4<f32>(vec3<f32>(0.54, 0.63, 0.74) * light, 0.22 + 0.32 * rim * rim);
+    }
     if (in.cls < 0.5) {
         return vec4<f32>(0.95, 0.58, 0.15, 0.22);
     }

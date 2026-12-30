@@ -85,6 +85,10 @@ pub const TOOL_HOLDER_CLASS: f32 = 1.0;
 /// flutes: shaded warm TiN gold in `fs_main` so the cutting edge stands out.
 pub const TOOL_INSERT_CLASS: f32 = 2.0;
 
+/// Reserved fill class for a transparent tool support. Region fills
+/// use zero and height cylinders carry positive packed colours.
+pub(crate) const CLEAR_HOLDER_CLASS: f32 = -1.0;
+
 pub struct GpuPart {
     pub verts: Vec<[f32; 3]>,
     pub selected: bool,
@@ -93,7 +97,8 @@ pub struct GpuPart {
     /// Per-vertex deviation class (stock_sim's `color_classes` law: 0
     /// clean, 1 rest, 2 gouge, 3 unjudged; 4 the incoming-stock preview,
     /// #406), read only by `fs_stock`. On a fill part: the colour of a
-    /// height cylinder (`radial_cylinder::fill_class`), read by `fs_region`.
+    /// height cylinder (`radial_cylinder::fill_class`), a region (zero)
+    /// or a transparent tool support, read by `fs_region`.
     /// Empty means "no verdict rendered" - the part uploads class 0
     /// everywhere and paints exactly as an ordinary stock part.
     pub classes: Vec<f32>,
