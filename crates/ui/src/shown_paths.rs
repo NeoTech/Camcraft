@@ -32,7 +32,7 @@ impl<'a> Filter<'a> {
     fn of(state: &'a State) -> Self {
         let Some(sim) = &state.sim else { return Self { mode: Paths::Normal, current: None } };
         let mode = state.inspect.paths;
-        let current = if mode == Paths::Current
+        let current = if matches!(mode, Paths::Current | Paths::Move)
             && let Some((version, script)) = &state.sim_script_cache
             && *version == state.doc_version
         {
@@ -48,7 +48,7 @@ impl<'a> Filter<'a> {
     fn shows(self, state: &State, name: &str, entity: &Entity) -> bool {
         let wanted = match self.mode {
             Paths::Normal => state.show_all_paths || state.selection().is_selected(&state.world, entity),
-            Paths::Current => self.current == Some(name),
+            Paths::Current | Paths::Move => self.current == Some(name),
             Paths::Hidden => false,
         };
         wanted && !camcraft_app::active_program::is_suppressed(&state.world, entity)

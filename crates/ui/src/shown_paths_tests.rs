@@ -57,7 +57,7 @@ fn restoring_paths_during_a_generated_run_clears_the_temporary_filter() {
     let (mut state, e) = document();
     state.sim = Some(crate::state::Sim::new());
     for prior in [false, true] {
-        for filter in [Paths::Hidden, Paths::Current] {
+        for filter in [Paths::Hidden, Paths::Current, Paths::Move] {
             state.selection.clear();
             state.show_all_paths = prior;
             state.inspect.paths = filter;
@@ -71,6 +71,32 @@ fn restoring_paths_during_a_generated_run_clears_the_temporary_filter() {
             shown(&state, &[]);
         }
     }
+}
+
+#[test]
+fn isolated_move_respects_setup_operation_eyes_and_script_replacement() {
+    use crate::path_overlay::{shown_move_kinds, toolpath_overlay};
+    use crate::play_setup::{seen, tests::turned_job};
+    let mut st = turned_job();
+    st.inspect.paths = crate::play_inspect::Paths::Move;
+    st.sim = Some(crate::state::Sim::new());
+    let sc = crate::egui_app::shell::cached_script(&mut st);
+    let i = sc.segs.iter().position(|s| s.op == 0 && s.pl > 0.).unwrap();
+    st.sim.as_mut().unwrap().t = sc.cum[i] - sc.segs[i].pl * 0.5;
+    let check = |st: &State, on| {
+        let out = toolpath_overlay(st);
+        assert_eq!(!out.lines.is_empty(), on);
+        assert_eq!(shown_move_kinds(st).len(), usize::from(on));
+        assert!(out.arrows.is_empty() && out.marks.is_empty());
+    };
+    check(&st, false);
+    seen(&st, || check(&st, true));
+    st.hidden_paths.push("Face1".into());
+    seen(&st, || check(&st, false));
+    st.hidden_paths.clear();
+    seen(&st, || check(&st, true));
+    st.doc_version += 1;
+    seen(&st, || check(&st, false));
 }
 
 #[test]

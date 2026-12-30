@@ -75,6 +75,13 @@ pub(super) fn show(ctx: &Context, state: &mut State) {
                     {
                         state.inspect.paths = if current_only { Paths::Current } else { Paths::Normal };
                     }
+                    let mut one = state.inspect.paths == Paths::Move;
+                    if layout::kit_checkbox(ui, &mut one, "One move")
+                        .on_hover_text("Show only the active feed or rapid in 3D. The path map still covers the tool section.")
+                        .changed()
+                    {
+                        state.inspect.paths = if one { Paths::Move } else { Paths::Normal };
+                    }
                 }
                 if let Some(visible) = &mut play.scene.insert_bodies {
                     let mut on = *visible && state.inspect.tool != Tool::Hidden;

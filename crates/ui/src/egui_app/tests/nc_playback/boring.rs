@@ -8,8 +8,12 @@ use camcraft_app::nc_sim::{NcFindingKind, playback};
 // ui::egui_app::viewport_bar, ui::egui_app::display_menu and ui::state_visibility.
 #[test]
 fn restoring_paths_uses_the_same_switch_on_an_imported_mill() {
+    use crate::egui_app::display_menu::playback as menu;
     let mut h = fixture(true, true);
     document_pass(&mut h);
+    h.run_steps(3);
+    assert!(h.query_by_role_and_label(Role::CheckBox, "One move").is_none());
+    assert!(menu::pick(&mut h.state_mut().state, menu::MOVE_PATH).is_none());
     h.state_mut().state.hidden_paths.push("Keep the document eyes".into());
     check_switches(&mut h.state_mut().state);
 }
@@ -42,6 +46,42 @@ fn check_switches(st: &mut State) {
     check(st, true);
     panes::run_cmd(Cmd::Paths, st);
     check(st, false);
+}
+
+// Gate map: covers ui::egui_app::gcode_view::external, ui::egui_app::display_menu::playback.
+fn check_one_move(h: &mut H) {
+    use crate::egui_app::{display_menu::playback as menu, viewport_bar as bar};
+    use crate::play_inspect::Paths;
+    use egui::accesskit::Toggled;
+    let before = &h.state().state;
+    let snapshot = (before.history.revision(), before.doc_version, before.sim);
+    let check = |h: &H, mode: Paths| {
+        let st = &h.state().state;
+        assert_eq!(st.inspect.paths, mode);
+        assert!(st.inspect.map.open && st.inspect.map.full);
+        assert_eq!((st.history.revision(), st.doc_version, st.sim), snapshot);
+        for (label, on) in [("Paths", true), ("Current only", mode == Paths::Current), ("One move", mode == Paths::Move)] {
+            let node = h.get_by_role_and_label(Role::CheckBox, label);
+            assert_eq!(node.accesskit_node().toggled(), Some(if on { Toggled::True } else { Toggled::False }), "{label}");
+        }
+    };
+    assert!(h.query_by_role_and_label(Role::CheckBox, "One move").is_none());
+    menu::pick(&mut h.state_mut().state, menu::MOVE_PATH);
+    h.run_steps(3);
+    check(h, Paths::Move);
+    for (label, mode) in
+        [("Current only", Paths::Current), ("One move", Paths::Move), ("One move", Paths::Normal), ("One move", Paths::Move)]
+    {
+        h.get_by_role_and_label(Role::CheckBox, label).click();
+        h.run_steps(3);
+        check(h, mode);
+    }
+    bar::act(&mut h.state_mut().state, bar::Nav::Paths);
+    h.run_steps(3);
+    check(h, Paths::Normal);
+    h.get_by_role_and_label(Role::CheckBox, "Paths").click();
+    h.run_steps(3);
+    assert!(h.query_by_role_and_label(Role::CheckBox, "One move").is_none());
 }
 
 #[test]
@@ -102,6 +142,7 @@ fn exercise_bore(fitted: bool) {
     h.get_by_role_and_label(Role::CheckBox, "Full travel").click();
     h.run_steps(3);
     assert!(h.state().state.inspect.map.full);
+    check_one_move(&mut h);
     check_switches(&mut h.state_mut().state);
     h.get_by_role_and_label(Role::Button, "Close map").click();
     h.run_steps(3);

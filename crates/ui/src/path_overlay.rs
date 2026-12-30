@@ -217,13 +217,12 @@ impl PathLineCache {
     }
 }
 
-/// The move kinds of the paths the viewport draws now, in the key's order
-/// (Feed, Plunge, Rapid); a kind with no move in a shown path is not in
-/// the list (#5505).
+/// Kinds in the visible paths, in Feed, Plunge, Rapid order (#5505).
 #[must_use]
 pub(crate) fn shown_move_kinds(state: &State) -> Vec<MoveKind> {
     let _span = crate::frame_cost::span("view/move_kinds");
     if let Some(play) = &state.nc.play { return play.scene.kinds(state); }
+    if crate::play_inspect::active::selected(state) { return crate::play_inspect::active::kinds(state); }
     let paths = shown_paths(state);
     let cache = &state.frame_cache.paths;
     let ordered = |seen: [bool; 3]| KEY_ORDER.into_iter().filter(|k| seen[kind_slot(*k)]).collect();
@@ -279,15 +278,14 @@ pub fn toolpath_lines(state: &State) -> Vec<[f32; 6]> {
     toolpath_overlay(state).lines.flat()
 }
 
-/// The cached CL paths as overlay lines (see [`toolpath_lines`]), their
-/// direction arrows (#2261: one filled arrow per stretch of feed travel,
-/// in the palette's arrow colour, for `View3D::set_arrows`) and their
-/// warning marks (for `View3D::set_marks`). All three are the cache's
-/// shared parts: no cached vertex is copied (#2653).
+/// Cached CL lines, direction arrows (#2261) and warning marks share
+/// the cache's vertices (#2653). The active move guide shows only the
+/// timed motion, without the operation's marks.
 #[must_use]
 pub fn toolpath_overlay(state: &State) -> PathOverlay {
     let _span = crate::frame_cost::span("view/path_overlay");
     if let Some(play) = &state.nc.play { return play.scene.overlay(state); }
+    if crate::play_inspect::active::selected(state) { return crate::play_inspect::active::overlay(state); }
     let cache = &state.frame_cache.paths;
     let mut out = PathOverlay::default();
     let arm = cache.arm(&state.world);

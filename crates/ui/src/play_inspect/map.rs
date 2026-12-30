@@ -132,6 +132,53 @@ fn cost(sc: &Script, index: usize) -> usize {
     sc.connector_legs(index).map_or_else(|| if sc.segs[index].arc.is_some() { ARC_STEPS } else { 1 }, |legs| legs.len().max(1))
 }
 
+/// Both the map and the isolated 3D move read this exact walk. Each
+/// connector leg bends at the point used by the playback clock.
+pub(super) fn append_move(sc: &Script, k: usize, lines: &mut Vec<Line>) -> Option<bool> {
+    if k >= sc.segs.len() || sc.segs.len() != sc.cum.len() || cost(sc, k) > LINES {
+        return None;
+    }
+    let seg = &sc.segs[k];
+    let at = k.checked_sub(1).map_or(0., |n| sc.cum[n]);
+    let until = sc.cum[k];
+    if !valid(seg.from) || !valid(seg.to) || !at.is_finite() || !until.is_finite() || until < at {
+        return None;
+    }
+    // Instant connectors have no transport interval. Do not draw
+    // a fictitious selectable sweep through their endpoints.
+    if until == at {
+        return Some(false);
+    }
+    let mut from = seg.from;
+    let mut first = Some(at);
+    let mut push = |to: Point3| {
+        if !valid(to) {
+            return None;
+        }
+        let rapid = seg.feed.is_none();
+        lines.push(Line { index: k, rapid, from, to, start: first.take() });
+        from = to;
+        Some(())
+    };
+    if let Some(legs) = sc.connector_legs(k).filter(|l| !l.is_empty()) {
+        for leg in legs {
+            push(leg.to)?;
+        }
+    } else {
+        if seg.arc.is_some() {
+            if !seg.pl.is_finite() || seg.pl < 0. {
+                return None;
+            }
+            for j in 1..ARC_STEPS {
+                let t = at + seg.pl * j as f64 / ARC_STEPS as f64;
+                push(sc.at(t.min(until)).pos)?;
+            }
+        }
+        push(seg.to)?;
+    }
+    Some(seg.arc.is_some())
+}
+
 impl Trace {
     fn build(sc: &Arc<Script>, i: usize) -> Option<Self> {
         let op = sc.segs.get(i)?.op;
@@ -161,45 +208,7 @@ impl Trace {
         let mut lines = Vec::with_capacity(LINES - budget);
         let mut curved = false;
         for k in start..end {
-            let seg = &sc.segs[k];
-            let at = k.checked_sub(1).map_or(0., |n| sc.cum[n]);
-            let until = sc.cum[k];
-            if !valid(seg.from) || !valid(seg.to) || !at.is_finite() || !until.is_finite() || until < at {
-                return None;
-            }
-            // Instant connectors have no transport interval. Do not draw
-            // a fictitious selectable sweep through their endpoints.
-            if until == at {
-                continue;
-            }
-            let mut from = seg.from;
-            let mut first = Some(at);
-            let mut push = |to: Point3| {
-                if !valid(to) {
-                    return None;
-                }
-                let rapid = seg.feed.is_none();
-                lines.push(Line { index: k, rapid, from, to, start: first.take() });
-                from = to;
-                Some(())
-            };
-            if let Some(legs) = sc.connector_legs(k).filter(|l| !l.is_empty()) {
-                for leg in legs {
-                    push(leg.to)?;
-                }
-            } else {
-                if seg.arc.is_some() {
-                    if !seg.pl.is_finite() || seg.pl < 0. {
-                        return None;
-                    }
-                    curved = true;
-                    for j in 1..ARC_STEPS {
-                        let t = at + seg.pl * j as f64 / ARC_STEPS as f64;
-                        push(sc.at(t.min(until)).pos)?;
-                    }
-                }
-                push(seg.to)?;
-            }
+            curved |= append_move(sc, k, &mut lines)?;
         }
         let auto = Plane::choose(sc, op, &lines, partial);
         Some(Self { source: Arc::downgrade(sc), start, end, op, partial, lines, curved, auto })

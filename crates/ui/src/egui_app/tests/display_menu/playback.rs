@@ -19,9 +19,13 @@ fn live_menu() -> Harness<'static, ShellUi> {
 
 fn pick(h: &mut Harness<'static, ShellUi>, label: &str) {
     let group = match label {
-        choices::CURRENT_PATH | choices::NORMAL_PATH | choices::HIDE_PATH | choices::REPEAT | choices::REVERSE | choices::MAP => {
-            choices::OPTIONS
-        }
+        choices::CURRENT_PATH
+        | choices::MOVE_PATH
+        | choices::NORMAL_PATH
+        | choices::HIDE_PATH
+        | choices::REPEAT
+        | choices::REVERSE
+        | choices::MAP => choices::OPTIONS,
         _ => choices::MENU,
     };
     if !h.query_all_by_label(label).any(|n| n.accesskit_node().toggled().is_some()) {
@@ -73,6 +77,22 @@ fn playback_display_is_simulation_only_and_never_edits_the_document() {
     let after = &h.state().state.inspect;
     assert_eq!(after.paths, crate::play_inspect::Paths::Normal);
     assert!(!after.hide_fixtures && !after.hide_model && !after.hide_point && !after.reverse && !after.repeat);
+}
+
+#[test]
+fn a_turning_move_can_stay_isolated_while_the_map_shows_its_operation() {
+    use crate::play_inspect::Paths;
+    let mut h = live_menu();
+    let before = &h.state().state;
+    let snapshot = (before.history.revision(), before.doc_version, before.sim);
+    pick(&mut h, choices::MOVE_PATH);
+    assert_eq!(h.state().state.inspect.paths, Paths::Move);
+    pick(&mut h, choices::MAP);
+    let after = &h.state().state;
+    assert!(after.inspect.map.open);
+    assert_eq!(after.inspect.paths, Paths::Move);
+    assert_eq!((after.history.revision(), after.doc_version, after.sim), snapshot);
+    assert!(after.pending.is_empty());
 }
 
 #[test]

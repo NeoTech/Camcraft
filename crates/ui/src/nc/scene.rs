@@ -162,7 +162,7 @@ impl Scene {
         }
         match state.inspect.paths {
             Paths::Normal => Some(0..self.paths.len()),
-            Paths::Hidden => None,
+            Paths::Hidden | Paths::Move => None,
             Paths::Current => {
                 let op = state.nc.play.as_ref()?.script.at(state.sim.as_ref()?.t).op?;
                 let path = self.operations.get(op)?.path;
@@ -172,6 +172,9 @@ impl Scene {
     }
 
     pub(crate) fn kinds(&self, state: &State) -> Vec<MoveKind> {
+        if crate::play_inspect::active::selected(state) {
+            return crate::play_inspect::active::kinds(state);
+        }
         let Some(shown) = self.shown(state) else { return Vec::new() };
         let kinds = if shown.len() == 1 { self.paths[shown.start].1 } else { self.kinds };
         KEY_ORDER.into_iter().zip(kinds).filter_map(|(kind, has)| has.then_some(kind)).collect()
@@ -180,6 +183,9 @@ impl Scene {
     /// Keep CamCraft's normal arc chords, dashed rapids, direction arrows,
     /// ceilings and palette. Only the source of the CL paths changes.
     pub(crate) fn overlay(&self, state: &State) -> PathOverlay {
+        if crate::play_inspect::active::selected(state) {
+            return crate::play_inspect::active::overlay(state);
+        }
         let Some(shown) = self.shown(state) else { return PathOverlay::default() };
         let palette = *colorvision::palette_of(&state.session_prefs);
         let ground = theme::current().viewport;

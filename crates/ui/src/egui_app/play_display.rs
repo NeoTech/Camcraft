@@ -27,6 +27,7 @@ pub(crate) const FRAME_STOCK: &str = "Frame turning stock";
 pub(crate) const RESET: &str = "Reset playback options";
 pub(crate) const NORMAL_PATH: &str = "Usual toolpaths";
 pub(crate) const CURRENT_PATH: &str = "Current operation only";
+pub(crate) const MOVE_PATH: &str = "Active move only";
 pub(crate) const HIDE_PATH: &str = "Hide toolpaths";
 
 pub(super) fn items(state: &State) -> Item {
@@ -96,6 +97,14 @@ pub(super) fn options(state: &State) -> Item {
         shown == Paths::Current,
         "Show the active operation while its path is visible.",
     ));
+    if spindle(state) {
+        rows.push(choice(
+            MOVE_PATH,
+            MOVE_PATH,
+            shown == Paths::Move,
+            "Isolate one programmed move in 3D. Shows feed or rapid, without path warning marks. Review Issues separately.",
+        ));
+    }
     rows.push(choice(
         HIDE_PATH,
         HIDE_PATH,
@@ -121,6 +130,9 @@ pub(super) fn options(state: &State) -> Item {
 }
 
 pub(crate) fn pick(state: &mut State, id: &str) -> Option<bool> {
+    if id == MOVE_PATH && !spindle(state) {
+        return None;
+    }
     if id == FRAME_STOCK && spindle(state) {
         if !crate::view_frame::frame_stock(state) {
             state.say_once("No finite stock available to frame");
@@ -133,7 +145,7 @@ pub(crate) fn pick(state: &mut State, id: &str) -> Option<bool> {
     // here must take effect even if the NC program started with paths off.
     if let Some(play) = &mut state.nc.play {
         match id {
-            NORMAL_PATH | CURRENT_PATH => play.scene.visible = true,
+            NORMAL_PATH | CURRENT_PATH | MOVE_PATH => play.scene.visible = true,
             HIDE_PATH => play.scene.visible = false,
             RESET => play.scene.visible = !play.turning,
             _ => {}
@@ -152,6 +164,7 @@ pub(crate) fn pick(state: &mut State, id: &str) -> Option<bool> {
         POINT => v.hide_point = !v.hide_point,
         NORMAL_PATH => v.paths = Paths::Normal,
         CURRENT_PATH => v.paths = Paths::Current,
+        MOVE_PATH => v.paths = Paths::Move,
         HIDE_PATH => v.paths = Paths::Hidden,
         REVERSE => v.reverse = !v.reverse,
         REPEAT => v.repeat = !v.repeat,

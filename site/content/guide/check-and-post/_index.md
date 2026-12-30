@@ -50,7 +50,13 @@ the nose centre throughout the move. To see inside a bore, clear
 
 Start playback and turn on **Paths** in the program window. Select
 **Current only** to keep just the active tool section in the 3D view.
-**Path map** opens a separate plot. You can also open it with
+If the lines cover the insert, choose **One move** to see just the
+current feed or rapid. In a turning or mill-turn simulation, use
+**Display > Playback options > Active move only** for the same view.
+The line disappears during a dwell. Use **Issues** to review warnings.
+
+**Path map** opens a separate plot that keeps the surrounding moves
+visible even with **One move** selected. You can also open it with
 **Display > Playback options > Toolpath map** during simulation of
 a turning or mill-turn setup.
 
