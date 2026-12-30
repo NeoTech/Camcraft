@@ -758,6 +758,9 @@ function endPreamble() {
   missingEntryA = false;
   aSection = null;           // #6743: the next section indexes afresh
   aTurned = false;
+  aRun = 0;
+  aWay = 0;
+  aNeed = 360;
   aNow = null;               // ... and restates A: an operator may stop and jog between sections
   smoothOff();
   if (inCycle) block(["G80"]);
@@ -1076,25 +1079,39 @@ function motionFor(p, what) {
   return true;
 }
 // The unwind inside an operation: rings that each turn A one whole turn the
-// same way (Rotary Contour) would count past the travel. Once the count
-// stands past half of the travel, the next G0 / G1 that starts where a
-// rapid ended (`airAt`: the tool is out of the cut) first goes up to the
-// safe Z, takes whole turns off A there, and comes back down the same line
-// to the same point. Whole turns leave the part as it stood. The index between
-// sections turns A at that Z too. With no such rapid, or no safe Z (Retract
-// None), nothing is written here and the travel refuses the turn by name.
-// A section that has not turned A (an indexed one) is never unwound.
+// same way (Rotary Contour) would count past the travel. When A stands past
+// half of the travel from its middle, or the travel has no room left for a
+// run like the last one, the next G0 / G1 that starts where a rapid ended
+// (`airAt`: the tool is out of the cut) first goes up to the safe Z, takes
+// whole turns off A there, and comes back down the same line to the same
+// point. Whole turns leave the part as it stood. The index between sections
+// turns A at that Z too. A goes to the whole turn nearest the middle of the
+// travel that has room for the next run; when none has, to the one with the
+// most room. With no such rapid, or no safe Z (Retract None), nothing is
+// written here and the travel refuses the turn by name. A section that has
+// not turned A (an indexed one) is never unwound.
 var airAt = null;        // the end of the last rapid; null after any other motion
 var aTurned = false;     // a move of this section turned A
+var aRun = 0;            // the A word turned since the last rapid, signed
+var aWay = 0;            // the way of the last run between two rapids (0: none yet)
+var aNeed = 360;         // the room the next run asks for: the last run, a whole turn at least
 function unwindA(p) {    // false: refused by name
   var ax = aRotary();
   if (!ax || !ax.travel || ax.wrapped || !aSection || !aTurned || xyUnknown || !airAt || retractMode() === "none") return true;
   if (!(has(p.StartX) && has(p.StartY) && has(p.StartZ))) return true;
   if (dist3(airAt, [Number(p.StartX), Number(p.StartY), Number(p.StartZ)]) > 1e-6) return true;
-  var mid = (ax.travel[0] + ax.travel[1]) / 2, over = ax.sign * aSection - mid;
-  if (!(Math.abs(over) > (ax.travel[1] - ax.travel[0]) / 4)) return true;
-  var a = aSection - ax.sign * 360 * Math.round(over / 360), word = ax.sign * a;
-  if (a === aSection || word < ax.travel[0] - A_EPS || word > ax.travel[1] + A_EPS) return true;
+  var lo = ax.travel[0], hi = ax.travel[1], mid = (lo + hi) / 2, now = ax.sign * aSection;
+  var room = function (w) { return aWay > 0 ? hi - w : aWay < 0 ? w - lo : Math.min(hi - w, w - lo); };
+  if (!(Math.abs(now - mid) > (hi - lo) / 4) && room(now) >= aNeed - A_EPS) return true;
+  var word = null, fits = false;
+  for (var w = now - 360 * Math.floor((now - lo + A_EPS) / 360); w <= hi + A_EPS; w += 360) {
+    var f = room(w) >= aNeed - A_EPS;
+    var better = word === null || (f && !fits)
+      || (f === fits && (f ? Math.abs(w - mid) < Math.abs(word - mid) - A_EPS : room(w) > room(word) + A_EPS));
+    if (better) { word = w; fits = f; }
+  }
+  if (word === null || Math.abs(word - now) < 180) return true;
+  var a = ax.sign * word;
   var m = tipAt(airAt[0], airAt[1], airAt[2], a);
   g94();
   if (!liftZ()) return false;
@@ -1210,6 +1227,7 @@ function turnMove(p, rapid) {
     }
     bPrev = b1; xw0 = xw; yw0 = yw; zw0 = zw;
   }
+  aRun += ax.sign * (a1 - a0);
   aSection = a1;
   aNow = ax.sign * a1;
   aTurned = true;
@@ -1343,6 +1361,11 @@ function onRapid() {
   if (has(properties.X) && has(properties.Y) && has(properties.Z)) {
     airAt = [Number(properties.X), Number(properties.Y), Number(properties.Z)];
   }
+  if (Math.abs(aRun) > A_EPS) {
+    aWay = aRun > 0 ? 1 : -1;
+    aNeed = Math.max(360, Math.abs(aRun));
+  }
+  aRun = 0;
 }
 function onLinear() {
   startPreamble();
