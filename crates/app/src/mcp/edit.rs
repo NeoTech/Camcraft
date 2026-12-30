@@ -123,6 +123,9 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     };
     let src = match opt_str(a, "source")? {
         // #8332: a turning kind takes the one part, as the ribbon's does.
+        // #6099: an outline is a pick in the setup's plane, so a tilted
+        // Contour keeps the stock.
+        None if a.get("params").and_then(|p| p.get("tilt")).is_some_and(|t| !t.is_null()) => SrcRef::Stock,
         None => operation::seed_source(env.session.world(), kind),
         Some(s) if s.eq_ignore_ascii_case("stock") => SrcRef::Stock,
         Some(s) => SrcRef::Entity(s.to_owned()),
@@ -137,7 +140,17 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     }
     operation::seed_condition(env.session.world(), tool, &mut params);
     // #6883: the patch is read and checked by the command's own door.
-    let cmd = CreateOperation::with_params_patch(env.session.world(), &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
+    let make = |src, params| CreateOperation::with_params_patch(env.session.world(), &name, tool, src, params, a.get("params"));
+    let cmd = if matches!(src, SrcRef::Selection(_)) {
+        // #6099: only the proposed outline is a selection here. Parameters
+        // that it cannot take (an undersize wall) keep the stock.
+        let mut outlined = params.clone();
+        operation::seed_outline_top(env.session.world(), &src, &mut outlined);
+        make(src, outlined).or_else(|_| make(SrcRef::Stock, params))
+    } else {
+        make(src, params)
+    }
+    .map_err(cmd_err)?;
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
