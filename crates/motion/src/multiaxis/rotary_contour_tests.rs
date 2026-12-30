@@ -239,3 +239,6 @@ fn the_rest_note_names_where_the_shank_stopped_the_rings_and_how_deep() {
 
 #[path = "rotary_contour_holder_tests.rs"]
 mod holder; // #9098
+
+#[path = "rotary_contour_end_tests.rs"]
+mod ends; // #10074

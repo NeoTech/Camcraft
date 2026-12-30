@@ -356,8 +356,8 @@ fn stamp_full(
     super::stamp_8191::write(params, &mut h); // #8191: the march's chord cap
     super::stamp_8692::write(params, &mut h); // #8692: the channel budget of #8625 - a saved rings path of a planner kind reads Stale once
     super::stamp_9651::write(world, setup, src, params, &mut h); // #9651: the drill's opening rapid inside the group
-    // #2848: a rotary op's picks named the whole model before. A path
-    // cached under that reading is stale until the op is generated again.
+    super::stamp_10074::write(params, &mut h); // #10074: the ring of a Rotary Contour past a free end
+    // #2848: a rotary op's picks named the whole model before: a path cached under that reading is stale.
     if matches!(src, SrcRef::Selection(_))
         && matches!(params, OpParams::RotaryContour { .. } | OpParams::RotaryParallel { .. } | OpParams::RotaryOffset { .. })
     {
