@@ -13,6 +13,15 @@ Setup2 took the vise away from that check, and the same program posted with no n
 is that of #10111: only what comes into the stock asks, and only an operation of another setup.
 A vise or a plate of the own setup asks nothing at these steps: the strike check reads it.
 
+**In a plain block, a move, a new size and an insert ask only where the tool goes.** The vise of
+Setup2 holds the part where Setup1 still has raw stock. That is the usual second setup, and the
+issue asks for no question when no cut of the first setup meets the vise. So an operation whose
+path is clear of the solid asks nothing there. The body must be in its stock as well. An operation
+with no path yet asks by the stock alone.
+
+**In a casting they ask by the stock alone,** as a jaw of the user does. The scope of the
+coordinator names that job (P4b: a plate in the casting, also when the tool is clear of it).
+
 **What stays of #9881.** A vise or a plate is the part of no stock. No places move with it, no
 pattern folder asks for it, and a paste does not read it as the part.
 
@@ -30,16 +39,20 @@ pattern folder are read as well.
 - An old path is read as it is. A path that the law cannot judge asks.
 - An operation with no path yet is asked only when the body is in its stock. No check held a
   program there before the tag.
+- A tag asks for a vise in the stock also when the path is clear of it. The check for steel that
+  is drawn inside the stock or the part held the post before the tag.
 
 **Dropped.**
 - To ask each operation of the setup that the vise leaves. The usual second setup would ask each
   time, and the issue forbids a question where no cut meets the vise.
-- To read the path at a move or an insert too. There no check held the program before the step,
-  and the rule for these steps is "comes into the stock" (#10111). A jaw of another setup that
-  only touches the stock stays silent there. A check at the post (#10170) can read it.
+- To ask at a move or an insert also when the body only touches the stock and the path meets it.
+  There no check held the program before the step, and the rule for these steps is "comes into
+  the stock" (#10111). A check at the post (#10170) can read it.
 
-**One question too many is possible.** The vise of Setup2 often stands where Setup1 still has raw
-stock. Its insert, its move and its new opening ask the operations of Setup1 one time each.
+**One question too many is possible.** The vise of Setup2 can stand where a contour of Setup1 cut
+the side of the part free. The tool was there, and the document cannot say that the vise came
+later. Its insert, its move and its new opening ask that contour one time each. Tests of such
+jobs confirm the review first now, and each refusal that they assert stays.
 
 **Not in this change.** The casting that moves or turns onto a vise or a plate that stands still.
 The reader of that step is new in #10169 (#10144), which is not on `main` yet.

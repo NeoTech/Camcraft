@@ -46,19 +46,23 @@ pub(crate) fn resized_on(world: &World, name: &str, e: &Entity, new: &[Triangle]
         return Placed::new();
     }
     let comes = comes_to(world, e, Moved::Shape(new, None));
-    unread(world, name, tag_of(world, e).as_deref(), &comes)
+    rows_at(world, |at| steel_meets(world, at, (name, tag_of(world, e).as_deref()), &comes, Some(e)))
 }
 
 /// The operations that ask because CamCraft puts its own vise or plate `name` for `setup` into
 /// the document, with its `solid` where it stands (#10171). It is the part of no stock.
 pub(crate) fn steel_on(world: &World, name: &str, solid: Vec<Triangle>, setup: Option<&str>) -> Placed {
-    unread(world, name, setup, &[solid])
+    let solids = [solid];
+    rows_at(world, |at| steel_meets(world, at, (name, setup), &solids, None))
 }
 
-/// Each operation that cuts one of the `solids` of the fixture `name` of `tag` with no check
-/// that reads it ([`castings::cuts_unread`]).
-fn unread(world: &World, name: &str, tag: Option<&str>, solids: &[Vec<Triangle>]) -> Placed {
-    rows(world, |op| castings::cuts_unread(world, op, name, tag, solids))
+/// Whether a vise or a plate of CamCraft comes to one of the `solids` in the stock that the
+/// operation of another setup cuts ([`castings::cuts_unread`]). In a casting it asks as each other
+/// fixture. In a plain block it asks where the tool goes: the vise of the next setup often stands
+/// where this setup still has raw stock, so an operation whose path is clear of it asks nothing.
+/// One with no path yet asks.
+fn steel_meets(world: &World, at: struck::At, (name, tag): (&str, Option<&str>), solids: &[Vec<Triangle>], body: Option<&Entity>) -> bool {
+    castings::cuts_unread(world, at.2, name, tag, solids) && (castings::on_casting(world, at.2) || solids.iter().any(|solid| struck::meets_solid(world, at, solid.clone(), body) != Some(false)))
 }
 
 /// The operations that ask because one command gives the fixture `name` the `new` shape
@@ -90,7 +94,7 @@ pub(crate) fn tagged_on(world: &World, name: &str, new: &[Triangle], setup: Opti
     let to = Moved::Shape(new, None);
     if model::is_fixture(world, &e) {
         let comes = comes_to(world, &e, to);
-        return (unread(world, name, setup, &comes), VERSION);
+        return (rows(world, |op| castings::cuts_unread(world, op, name, setup, &comes)), VERSION);
     }
     let solids = solids_of(world, name, &e, to);
     (rows(world, |op| meets(world, op, name, &solids, setup)), VERSION)
@@ -132,17 +136,17 @@ fn tagged_as(world: &World, name: &str, setup: Option<&str>, step: Moved) -> Pla
     let from = def.map(|def| setup::effective(world, def.setup.as_deref()));
     let read_it = |op: &Operation| !is_to(op.setup.as_deref()) && from.as_ref().is_none_or(|from| setup::effective(world, op.setup.as_deref()) == *from);
     let on_it = |op: &Operation| bodies::sources(world, op, bodies::Stocks::All).iter().all(|n| n == name);
-    let met = |key: &str, at: &Entity, op: &Operation| read_it(op) && !on_it(op) && struck::meets(world, (key, at, op), &e);
+    let met = |at: struck::At| read_it(at.2) && !on_it(at.2) && struck::meets(world, at, &e) == Some(true);
     if matches!(step, Moved::Nothing) && bodies::is_workholding(world, name) {
         let stands = comes_to(world, &e, Moved::Body(model::transform_of(world, &e).unwrap_or_default()));
-        return rows_at(world, |key, at, op| (read_it(op) && castings::cuts_unread(world, op, name, setup, &stands)) || met(key, at, op));
+        return rows_at(world, |at| (read_it(at.2) && castings::cuts_unread(world, at.2, name, setup, &stands)) || met(at));
     }
     let solids = solids_of(world, name, &e, step);
     let cuts_it = |op: &Operation| {
         let from = bodies::sources(world, op, bodies::Stocks::All);
         from.iter().filter(|n| bodies::stock_at(world, n).is_some()).all(|n| bodies::part_in(world, n) == bodies::Part::One(name.to_owned()))
     };
-    rows_at(world, |key, at, op| (!(is_to(op.setup.as_deref()) && cuts_it(op)) && meets(world, op, name, &solids, setup)) || met(key, at, op))
+    rows_at(world, |at| (!(is_to(at.2.setup.as_deref()) && cuts_it(at.2)) && meets(world, at.2, name, &solids, setup)) || met(at))
 }
 
 /// A part with no tag asks each operation that stores a place: the others read the new
@@ -168,10 +172,15 @@ fn tag_of(world: &World, e: &Entity) -> Option<String> {
 
 /// Whether the move of the fixture `name` to `to` brings it into the stock round the part of an
 /// operation that no check holds ([`castings::cuts_unread`]). Only the new place is read: a
-/// fixture that goes out of the stock is not in the way of a tool on the part any more.
-pub(super) fn moves_in<'a>(world: &'a World, name: &'a str, to: Location) -> impl Fn(&Operation) -> bool + 'a {
-    let found = std::cell::LazyCell::new(move || model::find_by_name(world, name).map(|e| (tag_of(world, &e), comes_to(world, &e, Moved::Body(to)))));
-    move |op| found.as_ref().is_some_and(|(tag, comes)| castings::cuts_unread(world, op, name, tag.as_deref(), comes))
+/// fixture that goes out of the stock is not in the way of a tool on the part any more. A vise or
+/// a plate of CamCraft asks where the tool goes ([`steel_meets`]).
+pub(super) fn moves_in<'a>(world: &'a World, name: &'a str, to: Location) -> impl Fn(struck::At) -> bool + 'a {
+    let found = std::cell::LazyCell::new(move || model::find_by_name(world, name).map(|e| (e, tag_of(world, &e), comes_to(world, &e, Moved::Body(to)), bodies::is_workholding(world, name))));
+    move |at| {
+        found.as_ref().is_some_and(|(e, tag, comes, own)| {
+            if *own { steel_meets(world, at, (name, tag.as_deref()), comes, Some(e)) } else { castings::cuts_unread(world, at.2, name, tag.as_deref(), comes) }
+        })
+    }
 }
 
 /// The solids of the fixture that can be the part: as it stands, and as it stands after the
@@ -197,17 +206,17 @@ fn comes_to(world: &World, e: &Entity, to: Moved) -> Vec<Vec<Triangle>> {
 /// Each operation that `asks`, with its notes. The probe of the work offset finds its
 /// target again at each generation, so it asks nothing.
 fn rows(world: &World, asks: impl Fn(&Operation) -> bool) -> Placed {
-    rows_at(world, |_, _, op| asks(op))
+    rows_at(world, |at| asks(at.2))
 }
 
 /// [`rows`], for a question that reads the path of the operation too.
-fn rows_at(world: &World, asks: impl Fn(&str, &Entity, &Operation) -> bool) -> Placed {
+fn rows_at(world: &World, asks: impl Fn(struck::At) -> bool) -> Placed {
     let all = setup::operation_order(world).into_iter();
     all.filter_map(|(key, e)| {
         let op = model::operation_of(world, &e)?;
         let meta = model::operation_meta_of(world, &e);
         let probe = meta.setup_work_offset_probe && finds_its_target(&op.params);
-        (!probe && asks(&key, &e, &op)).then_some((key, meta.needs_review))
+        (!probe && asks((&key, &e, &op))).then_some((key, meta.needs_review))
     })
     .collect()
 }

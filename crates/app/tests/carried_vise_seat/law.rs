@@ -114,6 +114,7 @@ fn steel_all_inside_a_cut_stock_is_held_too() {
         op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
         put(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(16.0, 0.0, -20.0));
         put(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(-16.0, 0.0, z));
+        confirm(&world, &mut h);
         assert_eq!(refused(&world), held, "{z}: {:?}", posting::verification_gate(&world));
     }
 }

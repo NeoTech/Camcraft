@@ -45,7 +45,7 @@ impl Changes {
         // The stock stands still, and picks on several bodies have no one move:
         // their places stay, and the user is asked.
         let change = |op: &Operation| Ok(step(op).filter(|_| Frame::of(world, op) == Frame::Setup && source_of(world, op, op.setup.as_deref()).as_deref() == Some(name)));
-        Self::collect(world, folders, change, |op| step(op).is_some(), false)
+        Self::collect(world, folders, change, |(_, _, op)| step(op).is_some(), false)
     }
 
     pub(in crate::commands) fn is_empty(&self) -> bool {

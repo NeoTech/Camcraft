@@ -48,6 +48,7 @@ fn vise(world: &World, h: &mut History, opening: f64) -> Aabb {
     let mid = 0.5 * (all.min.y + all.max.y);
     let cmd = InsertVise::new(world, &low_vise(10.0).with_opening(opening), Some("Setup2"), VisePlacement::At(at(0.0, mid + 0.5 * opening, all.min.z))).expect("vise");
     h.execute(world, cmd);
+    confirm(world, h);
     all
 }
 

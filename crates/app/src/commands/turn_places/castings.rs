@@ -88,6 +88,12 @@ pub(super) fn cuts_unread(world: &World, op: &Operation, body: &str, tag: Option
     !solids.is_empty() && setup::effective(world, op.setup.as_deref()) != setup::effective(world, tag) && cuts_solid_round_part(world, op, body, solids)
 }
 
+/// Whether the operation cuts a casting: a stock of its setup that is made from a model.
+pub(super) fn on_casting(world: &World, op: &Operation) -> bool {
+    let (own, second) = standing_stocks(world, op.setup.as_deref());
+    std::iter::once(own).chain(second).any(|stock| made_from(world, &stock).is_some())
+}
+
 fn is_in_one(world: &World, op: &Operation, stocks: &[String], body: &str, solids: &[Vec<Triangle>]) -> bool {
     stocks.iter().any(|name| {
         if stock_at(world, name).is_none() || made_from(world, name).is_some_and(|source| source == body) {

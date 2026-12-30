@@ -154,7 +154,7 @@ impl Changes {
                 // A turn can put the stock at another place.
                 Frame::Stock => ridden(op, profile),
             }
-        }, |op| here(op) && tag::leaves_a_fixture(world, op, new.unwrap_or_default(), profile) || block::asks(world, op, name, next), false)
+        }, |(_, _, op)| here(op) && tag::leaves_a_fixture(world, op, new.unwrap_or_default(), profile) || block::asks(world, op, name, next), false)
     }
 
     pub(super) fn model(world: &World, name: &str, old: Location, new: Location, ride: impl Fn(&str) -> Option<Ride>) -> Result<Self, CommandError> {
@@ -194,15 +194,15 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| if fixture { bodies::cuts(world, op, name, &loose) || castings::in_carried_stock(world, op, name, to) || moves_in(op) } else { disputed(op) || castings::leaves_one_behind(world, op, name, delta) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
+        }, |at @ (_, _, op)| if fixture { bodies::cuts(world, op, name, &loose) || castings::in_carried_stock(world, op, name, to) || moves_in(at) } else { disputed(op) || castings::leaves_one_behind(world, op, name, delta) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
     }
 
-    fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
+    fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(struck::At) -> bool, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
             let Some(op) = model::stored_operation_of(world, &e) else { continue };
             let delta = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))?;
-            let asks = asks(&op);
+            let asks = asks((&name, &e, &op));
             if delta.is_none() && !asks {
                 continue;
             }

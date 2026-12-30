@@ -10,7 +10,7 @@
 //! app::seat_check, app::commands (accessory, builtin_vise, mod_vise,
 //! mod_vise_edit, seat_fixture), app::mcp::vise_tools, app::posting.
 //! Lane shape (M4.4): all tests here run in seconds.
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
 
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
@@ -56,6 +56,17 @@ mod tips;
 mod who_carries;
 
 const TOOL: &str = "EM-1000-4FL";
+
+/// #10163, #10171: a body of Setup2 that comes where Setup1 cuts asks the operation there one
+/// time. The user confirms it. The result is the operations that asked, in the order of the names.
+fn confirm(world: &World, h: &mut History) -> Vec<String> {
+    let asks = |e: &Entity| !model::operation_meta_of(world, e).needs_review.is_empty();
+    let names: Vec<String> = model::named_entities(world).into_iter().filter(|(_, e)| model::operation_of(world, e).is_some() && asks(e)).map(|(n, _)| n).collect();
+    for name in &names {
+        h.execute(world, camcraft_app::commands::MarkOperationReviewed::new(world, name).expect("the review"));
+    }
+    names
+}
 
 fn contour(top: f64, bottom: f64) -> OpParams {
     OpParams::Contour {

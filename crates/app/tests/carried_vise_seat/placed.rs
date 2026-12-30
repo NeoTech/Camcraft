@@ -24,14 +24,16 @@ fn a_vise_on_the_raw_block_holds_the_post_and_one_command_seats_it() {
     h.execute(&world, cmd);
     let p = pose(&world, &name);
     assert!(near(p.z, 0.0) && near(p.y, 24.0) && near(opening(&world, &name), 48.0), "{p:?}");
+    // The jaws close to where the contour of Setup1 cut the sides. The face over them asks nothing.
+    assert_eq!(confirm(&world, &mut h), ["Sides"]);
     let gate = posting::verification_report(&world);
     assert!(gate.problems.is_empty() && gate.warnings.is_empty(), "{:?} {:?}", gate.problems, gate.warnings);
     let why = SeatFixture::new(&world, &name).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(why.contains("stands at its stock already"), "{why}");
-    assert!(h.undo(&world));
+    assert!(h.undo(&world) && h.undo(&world), "the review, then the seat");
     assert!(near(pose(&world, &name).z, -2.0) && near(opening(&world, &name), 53.72), "one undo step");
     assert_eq!(held_lines(&world), lines);
-    assert!(h.redo(&world));
+    assert!(h.redo(&world) && h.redo(&world));
     assert!(held_lines(&world).is_empty());
 }
 

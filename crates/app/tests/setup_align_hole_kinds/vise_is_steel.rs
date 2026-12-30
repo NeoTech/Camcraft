@@ -4,7 +4,7 @@
 //! Provenance: the two jobs of the issue and the rows of its comments, over the job of
 //! `turn_fixture_casting`.
 use super::import_into_casting::{source, typed_heights};
-use super::turn_casting::reviewed;
+use super::turn_casting::{floor, reviewed};
 use super::turn_fixture_casting::{casting, program};
 use super::version_into_casting::{at, end_and_middle, insert_plate_in, insert_vise_in, move_to, reopened};
 use super::version_places::own_notes;
@@ -256,4 +256,21 @@ fn a_vise_or_a_plate_that_comes_into_the_casting_asks_for_another_setup_only() {
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// The usual second setup in a plain block: the plate of Setup2 stands in the raw stock of Setup1,
+/// and it asks only when the slot goes down into it. The block is from Z0 to Z20, and the top of the plate is at Z5.
+#[test]
+fn a_plate_of_the_next_setup_in_a_plain_block_asks_where_the_tool_goes() {
+    for (floor_z, path, asks) in [(6.0, true, false), (2.0, true, true), (6.0, false, true)] {
+        let (world, mut h) = casting();
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("the block"));
+        floor(&world, floor_z);
+        reviewed(&world, &mut h);
+        if path {
+            h.execute(&world, GenerateOperation::new(&world, "Slot").expect("the path"));
+        }
+        insert_plate_in(&world, &mut h, "Setup2", Point3::new(-150.0, -150.0, 5.0));
+        assert_eq!(!own_notes(&world, "Slot").is_empty(), asks, "slot to Z{floor_z}, path={path}");
+    }
 }

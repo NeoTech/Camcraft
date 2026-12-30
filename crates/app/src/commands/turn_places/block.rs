@@ -64,7 +64,7 @@ impl Changes {
     }
 
     fn block(world: &World, next: &Next) -> Result<Self, CommandError> {
-        Self::collect(world, Vec::new(), |_| Ok(None), |op| block_changes(world, op, next), false)
+        Self::collect(world, Vec::new(), |_| Ok(None), |(_, _, op)| block_changes(world, op, next), false)
     }
 }
 
