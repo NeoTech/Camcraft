@@ -101,12 +101,19 @@ path in the label. Check this path when two scripts have similar names.
   report. The state changes to **supported** only after that report.
 - **Okuma OSP (3-axis mill):** one post (`okuma-osp.cps`, `.min` extension)
   serves the OSP-P200M, OSP-P300M, OSP-E100M, and OSP-U100M machining-center
-  controls via the **OSP control variant** option (`control`). It writes
-  `G15 H<n>` work offsets (never `G54`-`G59` as work offsets and never `H0`),
-  `G56 Z.. H<n>` for Z tool length offset, `G53` cancel followed by `G15 H0`
-  and `G00 Z<safe_retract>` (or optional `G30 Pn`), `G71 Z<clearance>` with
+  controls via the **OSP control variant** option (`control`, default
+  `machine` to read `controller.identity.model`). It writes `G15 H<n>` work
+  offsets (never `G54`-`G59` as work offsets and never `H0`), `G56 Z.. H<n>`
+  for Z tool length offset, `G53` cancel followed by `G15 H0` and
+  `G00 Z<safe_retract>` (or optional `G30 Pn`), `G71 Z<clearance>` with
   `M53`/`M54` fixed-cycle returns, `G284`/`G274` synchronized tapping, and
-  uppercase comments. Probing and multi-axis work are refused.
+  uppercase comments. Machine Z0 is builder-defined on Okuma OSP: set your
+  real machine's `safe_retract` Z in machine coordinates (do not rely on the
+  generic `vmc.mch` `0.0` value on a physical mill); if using `G30`, verify
+  the stored home position moves Z up first before any X/Y travel. Before the
+  first air cut, confirm that the control's decimal-point input mode, dwell
+  `INPUT UNIT SYSTEM` (seconds), and `G284`/`G274` feed unit (`G94` vs `G95`)
+  match the posted program. Probing and multi-axis work are refused.
 
   | Control variant | Option value | Status | Notes |
   |---|---|---|---|

@@ -1,14 +1,17 @@
 // Okuma OSP 3-axis milling post (OSP-P200M, OSP-P300M, OSP-E100M, OSP-U100M).
 //
 // Provenance (Clean-Room Protocol): original work specced strictly from public
-// ISO 6983 / RS-274 standards and Okuma's published OSP programming manuals
-// (behavior only; no vendor post text read, adapted, or reproduced):
-//   - P200M:   Okuma OSP-P200M Programming Manual, publication ME33-018-R10
-//   - E100M:   Okuma OSP-E100M Programming Manual, publication ME33-015-R5
-//   - U100M:   Okuma OSP-U100M Programming Manual, publication ME33-012-R2
-//   - P300-PB: Okuma OSP-P300M / P300S Operator's Pocketbook, ME30-004-R1
-//   - P300-AL: Okuma OSP-P300S / P300L Alarm and Error List, LE37-006-R1
-//   - 5020M-ST: Okuma OSP5020M Synchronized Tapping manual, ME51-021-R4
+// ISO 6983 / RS-274 standards and the #1964 Okuma OSP dialect sheet (behavior
+// only; no vendor post text read, adapted, or reproduced). Manual publication
+// numbers and page references below come from the #1964 dialect sheet because
+// Okuma does not publicly distribute these manuals:
+//   - P200M:    OSP-P200M publication ME33-018-R10
+//   - E100M:    OSP-E100M publication ME33-015-R5
+//   - U100M:    OSP-U100M publication ME33-012-R2
+//   - P300-PB:  OSP-P300M / P300S Operator's Pocketbook, ME30-004-R1
+//   - P300-AL:  OSP-P300S / P300L Alarm and Error List, LE37-006-R1
+//   - 5020M-ST: OSP5020M publication ME51-021-R4 (synchronized tapping facts;
+//               printed cover title unconfirmed)
 //
 // Status: drafted. Not yet verified on a physical Okuma OSP control.
 // Determinism law: no timestamps or randomness; identical inputs post to
@@ -40,14 +43,15 @@ declaredOptions = {
     type: "enum",
     title: "OSP control variant",
     group: "Control",
-    description: "Target Okuma OSP machining-center control generation (sets work-offset and H/D register limits)",
+    description: "Target Okuma OSP machining-center control generation (sets work-offset and H/D register limits); 'From machine' reads controller.identity.model and defaults to OSP-P200M when unstated",
     choices: [
+      { id: "machine", title: "From machine (controller.identity.model, else OSP-P200M)" },
       { id: "p200m", title: "OSP-P200M (20-200 WCS, H00-H100)" },
       { id: "p300m", title: "OSP-P300M (20-200 WCS, H00-H100)" },
       { id: "e100m", title: "OSP-E100M (20-200 WCS, H00-H50)" },
       { id: "u100m", title: "OSP-U100M (20-100 WCS, H00-H50)" },
     ],
-    default: "p200m",
+    default: "machine",
   },
   writeUnitCode: {
     type: "boolean",
@@ -107,10 +111,10 @@ declaredOptions = {
     type: "enum",
     title: "Safe Z retract method",
     group: "Behavior",
-    description: "Machine-coordinate retract after G53 length cancel: G15 H0 + G00 Z (from machine safe_retract) or stored home G30 Pn (never G53 Z)",
+    description: "Machine-coordinate retract after G53 length cancel (never G53 Z): G15 H0 + G00 Z uses the real machine's safe_retract Z (machine Z0 is builder-defined on OSP; set safe_retract for your machine), or G30 Pn (axis order is builder-defined; verify the stored home moves Z up first before X/Y)",
     choices: [
       { id: "G15H0", title: "G15 H0 + G00 Z (machine safe_retract)" },
-      { id: "G30", title: "G30 Pn (builder stored home position)" },
+      { id: "G30", title: "G30 Pn (builder stored home - must move Z first)" },
     ],
     default: "G15H0",
   },
@@ -118,7 +122,7 @@ declaredOptions = {
     type: "integer",
     title: "Home position register (G30 Pn)",
     group: "Behavior",
-    description: "Stored OSP home position index when safeRetract is G30 (1-32, P200M p. 35)",
+    description: "Stored OSP home position index when safeRetract is G30 (1-32, P200M p. 35; axis order is builder-defined - verify Z moves up first)",
     min: 1,
     max: 32,
     default: 1,
@@ -288,13 +292,32 @@ function msg(s) {
 }
 function refuse(s) { msg(who() + s); }
 
-function variantInfo() {
-  var c = optStr("control", "p200m").toLowerCase();
-  if (c === "u100m") return { id: "u100m", label: "OSP-U100M", wcsStd: 20, wcsMax: 100, regStd: 50, regMax: 100 };
-  if (c === "e100m") return { id: "e100m", label: "OSP-E100M", wcsStd: 20, wcsMax: 200, regStd: 50, regMax: 300 };
-  if (c === "p300m") return { id: "p300m", label: "OSP-P300M", wcsStd: 20, wcsMax: 200, regStd: 100, regMax: 300 };
-  if (c === "p200m") return { id: "p200m", label: "OSP-P200M", wcsStd: 20, wcsMax: 200, regStd: 100, regMax: 300 };
+function modelVariantFromIdentity() {
+  var id = (typeof machine !== "undefined" && machine) ? machine.controllerIdentity : null;
+  if (!id || !id.model) return null;
+  var m = String(id.model).toUpperCase();
+  if (m.indexOf("P500") >= 0) return "p500";
+  if (m.indexOf("U100M") >= 0 || m.indexOf("U100") >= 0) return "u100m";
+  if (m.indexOf("E100M") >= 0 || m.indexOf("E100") >= 0) return "e100m";
+  if (m.indexOf("P300M") >= 0 || m.indexOf("P300") >= 0) return "p300m";
+  if (m.indexOf("P200M") >= 0 || m.indexOf("P200") >= 0) return "p200m";
   return null;
+}
+
+function variantTable(id) {
+  if (id === "u100m") return { id: "u100m", label: "OSP-U100M", wcsStd: 20, wcsMax: 100, regStd: 50, regMax: 100 };
+  if (id === "e100m") return { id: "e100m", label: "OSP-E100M", wcsStd: 20, wcsMax: 200, regStd: 50, regMax: 300 };
+  if (id === "p300m") return { id: "p300m", label: "OSP-P300M", wcsStd: 20, wcsMax: 200, regStd: 100, regMax: 300 };
+  if (id === "p200m") return { id: "p200m", label: "OSP-P200M", wcsStd: 20, wcsMax: 200, regStd: 100, regMax: 300 };
+  return null;
+}
+
+function variantInfo() {
+  var c = optStr("control", "machine").toLowerCase();
+  var fromModel = modelVariantFromIdentity();
+  if (fromModel === "p500") return null;
+  if (c === "machine" || c === "") return variantTable(fromModel || "p200m");
+  return variantTable(c);
 }
 
 // ------------------------------------------------------------ text & number formatting
@@ -437,6 +460,37 @@ function formatDwell(sec) {
   return "P" + pt(txt);
 }
 
+// Synchronized tapping G94 feed keeps 4 decimals in inch (matching fanuc.cps
+// tapFeed) and 3 in mm so common UNC/UNF and metric inch taps stay <= 0.01%.
+function ffTapG94(v) {
+  if (!(has(v) && v > 0)) {
+    refuse("feed rate " + v + " mm/min is not positive");
+    feedRefused = true;
+    return "";
+  }
+  var valMm = Number(v);
+  if (typeof machine !== "undefined" && machine && has(machine.feedRateMax) && machine.feedRateMax > 0 && valMm > machine.feedRateMax + EPS) {
+    refuse("feed rate " + trimNum(valMm.toFixed(3)) + " mm/min exceeds machine maximum " + trimNum(Number(machine.feedRateMax).toFixed(3)) + " mm/min (P200M p. 38)");
+    feedRefused = true;
+    return "";
+  }
+  if (inch) {
+    var valIn = valMm / 25.4;
+    if (valIn < MIN_FEED_IN - 1e-9 || valIn > MAX_FEED_IN + 1e-9) {
+      refuse("feed rate " + trimNum(valIn.toFixed(4)) + " in/min is outside Okuma OSP G94 range 0.01-2400.00 in/min (P200M p. 38)");
+      feedRefused = true;
+      return "";
+    }
+    return pt(trimNum(valIn.toFixed(4)));
+  }
+  if (valMm < MIN_FEED_MM - 1e-9 || valMm > MAX_FEED_MM + 1e-9) {
+    refuse("feed rate " + trimNum(valMm.toFixed(3)) + " mm/min is outside Okuma OSP G94 range 0.1-24000.0 mm/min (P200M p. 38)");
+    feedRefused = true;
+    return "";
+  }
+  return pt(trimNum(valMm.toFixed(3)));
+}
+
 function tapPitchHolds(feedMmMin, g, useG95) {
   if (!(sRpm > 0)) {
     refuse("canned cycle " + g + " (synchronized tap) with no spindle speed - refused");
@@ -450,14 +504,17 @@ function tapPitchHolds(feedMmMin, g, useG95) {
     if (!fr) return false;
     got = Number(fr) * (inch ? 25.4 : 1);
   } else {
-    var fm = ff(feedMmMin);
+    var fm = ffTapG94(feedMmMin);
     if (!fm) return false;
     var fOut = Number(fm) * (inch ? 25.4 : 1);
     got = sOut > 0 ? fOut / sOut : 0;
   }
   var err = Math.abs(got - want) / want;
   if (err > 1e-4) {
-    refuse("canned cycle " + g + " (synchronized tap) written pitch error " + (err * 100).toFixed(3) + "% exceeds 0.01% limit - refused");
+    var hint = useG95 && inch
+      ? " (switch tapFeedMode to G94 for 4-decimal inch feed/min or adjust spindle speed)"
+      : " (adjust spindle speed so written feed matches pitch within 0.01%)";
+    refuse("canned cycle " + g + " (synchronized tap) written pitch error " + (err * 100).toFixed(3) + "% exceeds 0.01% limit - refused" + hint);
     return false;
   }
   return true;
@@ -525,16 +582,21 @@ function block(words) { blockWithLabel("", words); }
 
 // ------------------------------------------------------------ machine & safety checks
 function checkControllerModel() {
-  var v = variantInfo();
-  if (!v) {
-    refuse("control variant " + optStr("control", "") + " is not supported by okuma-osp.cps (supported: p200m, p300m, e100m, u100m; OSP-P500 requires its own manual)");
+  var fromModel = modelVariantFromIdentity();
+  if (fromModel === "p500") {
+    refuse("control " + machine.controllerIdentity.model + " (OSP-P500) is not supported until its programming manual is verified");
     fatalRefused = true;
     return false;
   }
-  if (typeof machine !== "undefined" && machine && machine.controllerIdentity && machine.controllerIdentity.model) {
-    var model = String(machine.controllerIdentity.model).toUpperCase();
-    if (model.indexOf("P500") >= 0) {
-      refuse("control " + machine.controllerIdentity.model + " (OSP-P500) is not supported until its programming manual is verified");
+  var c = optStr("control", "machine").toLowerCase();
+  if (c !== "machine" && c !== "") {
+    if (!variantTable(c)) {
+      refuse("control variant " + optStr("control", "") + " is not supported by okuma-osp.cps (supported: machine, p200m, p300m, e100m, u100m; OSP-P500 requires its own manual)");
+      fatalRefused = true;
+      return false;
+    }
+    if (fromModel && c !== fromModel) {
+      refuse("control option " + c + " does not match machine controller.identity.model " + machine.controllerIdentity.model + " (" + fromModel + ")");
       fatalRefused = true;
       return false;
     }
@@ -626,10 +688,11 @@ function checkWorkOffset(idx) {
   return true;
 }
 
-// Safe Z retract (sinumerik_safe_retract.rs pattern + P200M p. 25, p. 35, p. 56, p. 68):
-// G53 cancels tool length offset and is NOT a machine-coordinate move on Okuma OSP.
-// Never emit `G53 Z...`. Cancel length with `G53`, then move in `G15 H0` to
-// `machine.safeRetractZ` (default), or move via `G30 Pn` when explicitly chosen.
+// Safe Z retract (linuxcnc/sinumerik safe_retract pattern + P200M p. 25, p. 35, p. 56, p. 68):
+// G53 cancels tool length offset and is NOT a machine-coordinate move on Okuma OSP,
+// and machine Z0 is builder-defined. Never emit `G53 Z...` and never assume 0 when
+// safeRetractZ is unstated: cancel length with `G53`, then move in `G15 H0` to
+// `machine.safeRetractZ` (default), or lift to clearance and move via `G30 Pn`.
 function safeZ() {
   if (safeZDone) return safeZVal;
   safeZDone = true;
@@ -639,13 +702,9 @@ function safeZ() {
     safeZVal = Number(stated);
     return safeZVal;
   }
-  var nm = (m && (m.name || m.model)) || "";
-  if (nm === "") {
-    safeZVal = 0;
-  } else {
-    fatalRefused = true;
-    msg("machine " + nm + " does not state its safe Z retract - Okuma OSP G53 cancels tool length only and does not move to machine Z0; state the Z axis's safe_retract (machine coordinates) in the machine file or select G30 with a verified homePosition");
-  }
+  var nm = (m && (m.name || m.model)) || "no machine";
+  fatalRefused = true;
+  msg("machine " + nm + " does not state its safe Z retract - Okuma OSP G53 cancels tool length only and machine Z0 is builder-defined; state the Z axis's safe_retract (machine coordinates) in your machine file or select G30 with a verified Z-first homePosition");
   return safeZVal;
 }
 
@@ -659,6 +718,12 @@ function retractHome() {
   if (cycleUsedM53) {
     block(["M54"]);
     cycleUsedM53 = false;
+  }
+  if (optStr("safeRetract", "G15H0") === "G30" && !zHome && zKnown && has(clearZ) && curZ < clearZ - EPS) {
+    // Lift to section ClearancePlane before cancelling length and calling G30 Pn
+    // (G30 axis order is builder-defined, P200M p. 35).
+    block(["G00", wo("Z", clearZ, orgZ)]);
+    curZ = clearZ;
   }
   if (hActive !== 0) {
     block(["G53"]);
@@ -1069,7 +1134,10 @@ function startPreamble() {
       if (coolant) { block(["M09"]); coolant = ""; }
       if (spindleOn) { block(["M05"]); spindleOn = false; }
       if (!retractHome()) { toolWait = false; sectionRefused = true; return; }
-      if (secStarted > 0 && optBool("optionalStop", false)) block(["M01"]);
+      if (secStarted > 0 && optBool("optionalStop", false)) {
+        block(["M01"]);
+        zHome = false;
+      }
       toolNote();
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
       if (optBool("sameToolGuard", false)) {
@@ -1081,16 +1149,21 @@ function startPreamble() {
       block(["T" + ni(tNo), "M06"]);
       activeTool = tNo;
       hActive = 0;
+      // #9963: Z height after M06 is unconfirmed in public OSP sources; re-lift before XY.
+      zHome = false;
     } else {
       toolKind = ""; toolDia = 0; toolCr = 0;
     }
     toolWait = false;
   }
 
-  // Modal state per section: G17, G90, G94, G40, G80, then G15 H<n> (P200M p. 56).
+  // Modal state per section: G17, G90, G94, G40, G80; re-lift if stop/M06 intervened (#9963), then G15 H<n>.
   blockWithLabel(postLabel, ["G17", "G40", "G80", "G90", "G94"]);
   planeG = 17;
   inG95 = false;
+  if (!zHome) {
+    if (!retractHome()) { sectionRefused = true; return; }
+  }
   block([wcsWord]);
   secStarted += 1;
 }
@@ -1105,11 +1178,11 @@ function afterOp() {
     if (!retractHome()) return;
     if (ask === "home") homedAt = linesWritten();
     note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
-    if (ask === "optional-stop") { block(["M01"]); return; }
-    if (ask === "stop" || ask === "home" || !ask || ask === "none") { block(["M00"]); return; }
+    if (ask === "optional-stop") { block(["M01"]); zHome = false; return; }
+    if (ask === "stop" || ask === "home" || !ask || ask === "none") { block(["M00"]); zHome = false; return; }
   }
-  if (ask === "optional-stop") { block(["M01"]); return; }
-  if (ask === "stop") { block(["M00"]); return; }
+  if (ask === "optional-stop") { block(["M01"]); zHome = false; return; }
+  if (ask === "stop") { block(["M00"]); zHome = false; return; }
   if (ask === "home") {
     if (retractHome()) homedAt = linesWritten();
     return;
@@ -1388,7 +1461,7 @@ function cycleSeat(p, retCode, sig) {
   var lo = sz !== null && sz < rVal - EPS;
   var hi = sz === null || sz > rVal + EPS;
 
-  if (inCycle && sig === cycleSig && retCode === "M53" && !lo) {
+  if (inCycle && sig === cycleSig && retCode === "M53") {
     if (!away) return true;
     if (!has(hopZ)) {
       refuse("a canned cycle is read away from its hole with no rapid to it, and the section states no RetractPlane to traverse at");
@@ -1500,7 +1573,7 @@ function onCycle() {
   var useG95 = isTap && optStr("tapFeedMode", "G94") === "G95";
   if (isTap && !tapPitchHolds(p.FeedRate, g, useG95)) return;
 
-  var fWord = useG95 ? ("F" + ffRev(p.FeedRate / sRpm)) : fw(p.FeedRate);
+  var fWord = useG95 ? ("F" + ffRev(p.FeedRate / sRpm)) : (isTap ? ("F" + ffTapG94(p.FeedRate)) : fw(p.FeedRate));
   if (!fWord) return;
 
   var retCode = optStr("cycleReturn", "M53") === "M54" ? "M54" : "M53";

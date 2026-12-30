@@ -78,6 +78,19 @@ impl MachineFilter {
     }
 }
 
+/// True when `low` contains an Okuma OSP control token (`osp`, `osp-p200m`,
+/// `ospp300m`, `osp5020m`, etc.) rather than an unrelated word like `hospital`.
+fn has_osp_token(low: &str) -> bool {
+    low.split(|c: char| !c.is_ascii_alphanumeric()).any(|tok| {
+        tok == "osp"
+            || tok.strip_prefix("osp").is_some_and(|rest| {
+                rest.starts_with(|c: char| c.is_ascii_digit())
+                    || (matches!(rest.as_bytes().first(), Some(b'p' | b'e' | b'u'))
+                        && rest[1..].starts_with(|c: char| c.is_ascii_digit()))
+            })
+    })
+}
+
 /// Infer a control family from a controller model or post name string.
 pub(super) fn control_family_from_text(text: &str) -> Option<ControlFamily> {
     let low = text.to_ascii_lowercase();
@@ -115,7 +128,7 @@ pub(super) fn control_family_from_text(text: &str) -> Option<ControlFamily> {
         Some(ControlFamily::Centroid)
     } else if low.contains("brother") {
         Some(ControlFamily::Brother)
-    } else if low.contains("okuma") || low.contains("osp") {
+    } else if low.contains("okuma") || has_osp_token(&low) {
         Some(ControlFamily::Okuma)
     } else {
         None
@@ -225,4 +238,19 @@ pub(super) fn fits_spec(filter: &MachineFilter, kind_ok: bool, post: Option<Post
 #[cfg(test)]
 pub(super) fn fits_builtin(name: &str, filter: &MachineFilter) -> bool {
     why_not_builtin(name, filter).is_none()
+}
+
+#[cfg(test)]
+mod okuma_token_tests {
+    use super::{control_family_from_text, ControlFamily};
+
+    #[test]
+    fn okuma_osp_token_matches_osp_controls_without_false_positives() {
+        for ok in ["Okuma OSP", "OSP-P200M", "OSP-P300M", "OSP-E100M", "OSP-U100M", "OSPP300M", "OSP5020M"] {
+            assert_eq!(control_family_from_text(ok), Some(ControlFamily::Okuma), "{ok}");
+        }
+        for other in ["Hospital Mill", "Phosphor Bronze", "Prospector VMC", "Osprey Router"] {
+            assert_eq!(control_family_from_text(other), None, "{other}");
+        }
+    }
 }

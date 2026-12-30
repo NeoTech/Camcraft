@@ -1,2 +1,2 @@
 ; okuma-osp.cps refused extreme_coords: 1 warning(s), the program is never released
-warning: operation Extremes: feed rate 99999 mm/min is outside Okuma OSP G94 range 0.1-24000.0 mm/min (P200M p. 38)
+warning: machine no machine does not state its safe Z retract - Okuma OSP G53 cancels tool length only and machine Z0 is builder-defined; state the Z axis's safe_retract (machine coordinates) in your machine file or select G30 with a verified Z-first homePosition

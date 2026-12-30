@@ -113,10 +113,10 @@ fn after_the_optional_stop_of_a_setup_change_the_lift_is_written_again() {
     lifts_again_after_the_stop(&lifting_posts(), "optional-stop", true);
 }
 
-/// Only these two posts go home and stop in one setup change.
+/// Only these posts go home and stop in one setup change.
 #[test]
 fn after_a_trip_home_and_a_stop_the_lift_is_written_again() {
-    lifts_again_after_the_stop(&[("sinumerik-810m", true), ("centroid-mill", true), ("centroid-mill", false)], "home", true);
+    lifts_again_after_the_stop(&[("sinumerik-810m", true), ("centroid-mill", true), ("centroid-mill", false), ("okuma-osp", true)], "home", true);
 }
 
 #[test]

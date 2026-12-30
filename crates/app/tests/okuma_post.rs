@@ -220,8 +220,27 @@ fn okuma_length_offset_g56_safe_retract_no_g53_z_and_missing_safe_retract_refusa
     let refused = run(&m_no_z, &simple_cut_recs("NoSafeZ", 3, json!(1), 500.0), &Value::Null);
     assert!(refused.warnings.iter().any(|w| w.contains("OKUMA NO SAFE Z") && w.contains("does not state its safe Z retract")), "{:?}", refused.warnings);
 
-    let g30 = run(&m_no_z, &simple_cut_recs("G30Home", 3, json!(1), 500.0), &json!({ "safeRetract": "G30", "homePosition": 2 }));
-    assert!(g30.warnings.is_empty() && g30.program.contains("G30 P2"), "{:?}\n{}", g30.warnings, g30.program);
+    // Unnamed / absent machine is also refused (machine Z0 is builder-defined on OSP).
+    let no_mch = run(&Value::Null, &simple_cut_recs("NoMch", 3, json!(1), 500.0), &Value::Null);
+    assert!(no_mch.warnings.iter().any(|w| w.contains("does not state its safe Z retract")), "{:?}", no_mch.warnings);
+
+    // G30 lifts to ClearancePlane first when below it, then cancels length and calls G30 Pn.
+    let mut deep_end = simple_cut_recs("G30Home", 3, json!(1), 500.0);
+    deep_end.remove(deep_end.len() - 2); // end section at cut Z-2 (below ClearancePlane 20)
+    let g30 = run(&m_no_z, &deep_end, &json!({ "safeRetract": "G30", "homePosition": 2 }));
+    assert!(g30.warnings.is_empty() && g30.program.contains("G00 Z20.\nG53\nG30 P2"), "{:?}\n{}", g30.warnings, g30.program);
+
+    // Machine controller.identity.model enforces U100M / E100M H50 limit automatically, and mismatches refuse.
+    for (model, label) in [("OSP-U100M", "OSP-U100M"), ("OSP-E100M", "OSP-E100M")] {
+        let mut m = vmc();
+        m["controller"] = json!({ "identity": { "model": model, "nc_software": "1.0" } });
+        let h60 = run(&m, &simple_cut_recs("H60", 60, json!(1), 500.0), &Value::Null);
+        assert!(h60.warnings.iter().any(|w| w.contains(label) && w.contains("50")), "{model}: {:?}", h60.warnings);
+    }
+    let mut u100_m = vmc();
+    u100_m["controller"] = json!({ "identity": { "model": "OSP-U100M", "nc_software": "1.0" } });
+    let mismatch = run(&u100_m, &simple_cut_recs("Mismatch", 1, json!(1), 500.0), &json!({ "control": "p200m" }));
+    assert!(mismatch.warnings.iter().any(|w| w.contains("does not match") && w.contains("OSP-U100M")), "{:?}", mismatch.warnings);
 }
 
 #[test]
@@ -272,11 +291,12 @@ fn okuma_same_tool_dedup_vtlcn_guard_and_coolant_defaults() {
         r.insert(2, p("Coolant", json!(ask)));
         r
     };
+    let m_defaults = json!({ "safeRetractZ": 0.0 });
     for (ask, want) in [("flood", "M08"), ("mist", "M07"), ("through-tool", "M51"), ("air", "M59")] {
-        let c = run(&Value::Null, &make(ask), &Value::Null);
+        let c = run(&m_defaults, &make(ask), &Value::Null);
         assert!(c.warnings.is_empty() && c.program.contains(&format!("\n{want}\n")) && c.program.contains("\nM09\n"), "{ask}:\n{}", c.program);
     }
-    let dry = run(&Value::Null, &make("off"), &Value::Null);
+    let dry = run(&m_defaults, &make("off"), &Value::Null);
     assert!(dry.warnings.is_empty() && !dry.program.contains("M08") && !dry.program.contains("M09"), "{}", dry.program);
 
     let m_custom = json!({

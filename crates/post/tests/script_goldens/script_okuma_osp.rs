@@ -20,6 +20,16 @@ use serde_json::{json, Value};
 
 post_suite!("okuma-osp.cps");
 
+/// #2528: machine-less cases stop on the missing safe retract alone, so the
+/// full-diameter depth is recorded on a machine that states one (`vmc.mch`).
+#[test]
+fn drill_full_diameter_on_a_machine_posts_the_full_diameter_depth() {
+    let mch = recorded::repo().join("assets/machines/vmc.mch");
+    let nc = recorded::check_on_machine("okuma-osp.cps", "drill_full_diameter", &mch);
+    let cycle = nc.lines().find(|l| l.contains("G73") || l.contains("G83") || l.contains("G81"));
+    assert!(cycle.is_some_and(|l| l.contains("Z-12.803")), "the cycle depth is Z-12.803:\n{nc}");
+}
+
 fn okuma_cps() -> String {
     std::fs::read_to_string(recorded::repo().join("assets/posts/okuma-osp.cps")).expect("read okuma-osp.cps")
 }
@@ -296,9 +306,10 @@ fn okuma_refusals_probing_p500_rotary_feed_dwell_tool_and_comp() {
     let r_out = run(&vmc(), &rot, &Value::Null);
     assert!(r_out.warnings.iter().any(|w| w.contains("rotary, tilted, or multi-axis")), "{:?}", r_out.warnings);
 
-    let slow = run(&Value::Null, &cut_recs("Slow", 1, 0.05), &Value::Null);
+    let m_safe = json!({ "safeRetractZ": 0.0 });
+    let slow = run(&m_safe, &cut_recs("Slow", 1, 0.05), &Value::Null);
     assert!(slow.warnings.iter().any(|w| w.contains("0.1-24000.0")), "{:?}", slow.warnings);
-    let fast = run(&Value::Null, &cut_recs("Fast", 1, 25000.0), &Value::Null);
+    let fast = run(&m_safe, &cut_recs("Fast", 1, 25000.0), &Value::Null);
     assert!(fast.warnings.iter().any(|w| w.contains("0.1-24000.0")), "{:?}", fast.warnings);
 
     let big_dwell = vec![
