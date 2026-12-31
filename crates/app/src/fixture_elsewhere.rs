@@ -249,7 +249,7 @@ fn struck(world: &World, section: &Section, body: &Body, turns: &FirstTurns) -> 
     // A copy that cannot be made counts, and so does a clearance height that cannot be read.
     let (Ok(path), true) = (&section.path, section.clearance.is_finite()) else { return true };
     let top = body.steel.max.z;
-    (section.turned && !(top <= section.clearance))
+    (section.turned && top > section.clearance)
         || meets(world, section, path, body)
         || section.beside(top).iter().any(|way| meets(world, section, way, body))
         || turns.meet(world, &section.name, &body.steel, body.mesh.as_ref(), body.still)

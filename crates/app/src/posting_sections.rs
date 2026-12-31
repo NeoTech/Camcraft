@@ -163,6 +163,6 @@ impl Section {
 
     /// Does the section go across from a place that the document does not state, under `top`?
     pub(crate) fn comes_from_nowhere(&self, top: f64) -> bool {
-        self.start == Start::Unknown && !self.at_top && !(self.clearance >= top)
+        self.start == Start::Unknown && !self.at_top && (top > self.clearance || self.clearance.is_nan())
     }
 }

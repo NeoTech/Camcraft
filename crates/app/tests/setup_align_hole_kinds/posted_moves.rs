@@ -101,6 +101,9 @@ pub(super) fn read(program: &str) -> Vec<Step> {
     out
 }
 
+/// The place in XY at a part of the move, 0 to 1.
+type At = Box<dyn Fn(f64) -> (f64, f64)>;
+
 impl Step {
     /// The points of the move, 0.2 mm apart. Of a move from an unknown place only its end, and
     /// nothing of one that goes up or down at an unknown place.
@@ -110,7 +113,7 @@ impl Step {
             return Vec::new();
         }
         let Some([fx, fy]) = self.from else { return vec![Point3::new(x, y, z)] };
-        let (long, at): (f64, Box<dyn Fn(f64) -> (f64, f64)>) = match self.arc {
+        let (long, at): (f64, At) = match self.arc {
             None => ((x - fx).hypot(y - fy), Box::new(move |t| (fx + (x - fx) * t, fy + (y - fy) * t))),
             Some(([cx, cy], ccw)) => {
                 let (a, b, turn) = ((fy - cy).atan2(fx - cx), (y - cy).atan2(x - cx), std::f64::consts::TAU);
