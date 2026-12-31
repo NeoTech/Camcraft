@@ -98,7 +98,7 @@ fn outlines_from_one_block_are_held_where_the_gap_is_less_than_the_cutter() {
 
 #[test]
 fn a_roughing_pass_that_stands_off_by_the_finish_allowance_is_read_too() {
-    let finish = Some(ContourFinish { allowance: 0.2, passes: 1, spring_passes: 0 });
+    let finish = Some(ContourFinish { allowance: 0.2, passes: 1, spring_passes: 0, at_final_depth: false });
     let (w, _) = outlines(72.0, finish, 2);
     held(&w, 2, 1, 0.2);
     let (w, _) = outlines(72.5, finish, 2);

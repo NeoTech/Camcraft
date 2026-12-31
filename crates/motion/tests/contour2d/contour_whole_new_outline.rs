@@ -333,7 +333,7 @@ fn a_corner_column_outside_the_rounded_sweep_is_named() {
 fn the_finish_sequence_names_the_left_stock_once() {
     let f = stepped(&[(30.0, 10.0), (15.0, 25.0)]);
     let top_reg = slice::slice(&f, 25.0 - 1e-3).expect("top slice");
-    let finish = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 1 };
+    let finish = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 1, at_final_depth: false };
     let (path, _) = contour_finish_whole(&top_reg, &f, &[], &params(25.0, 5.0, 10.0), &finish, None, &mut Ok)
         .expect("finish sequence");
     assert_eq!(gap_notes(&path).len(), 1, "{:?}", path.notes);

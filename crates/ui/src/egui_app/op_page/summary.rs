@@ -145,7 +145,11 @@ pub(super) fn contour_passes(state: &State) -> String {
         1 => "1 tab".to_owned(),
         n => format!("{n} tabs"),
     };
-    let fin = if finish.is_some() { format!("{DOT}finish") } else { String::new() };
+    let fin = match finish {
+        Some(f) if f.at_final_depth => format!("{DOT}finish at final depth"),
+        Some(_) => format!("{DOT}finish"),
+        None => String::new(),
+    };
     format!("leave {}{DOT}{tabs}{fin}", len(*stock_to_leave))
 }
 

@@ -50,7 +50,7 @@ fn picked_open_runs_take_every_radial_band_in_order() {
     let runs = top_runs(&world, 2);
     assert_eq!(runs.len(), 2, "the fixture has two open top edges that the plain contour cuts");
     let src = SrcRef::Selection(runs);
-    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0, at_final_depth: false };
     let banded = generate(&world, src.clone(), contour(Some(f), Some(650.0), 0)).expect("open runs take the bands");
     // Each band is the plain contour generated again at its allowance.
     let rough = generate(&world, src.clone(), with_leave(contour(None, None, 0), 0.3)).expect("rough alone");
@@ -80,7 +80,7 @@ fn the_finish_allowance_never_moves_the_floor_of_an_open_run() {
     let (world, _h) = world();
     let src = SrcRef::Selection(top_runs(&world, 1));
     let floor = |allowance: f64| {
-        let f = ContourFinish { allowance, passes: 2, spring_passes: 1 };
+        let f = ContourFinish { allowance, passes: 2, spring_passes: 1, at_final_depth: false };
         let path = generate(&world, src.clone(), contour(Some(f), None, 0)).expect("bands");
         path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).fold(f64::INFINITY, f64::min)
     };
@@ -115,7 +115,7 @@ fn rings_and_runs_in_one_pick_list_take_every_band_over_both_before_the_next() {
     assert_eq!(runs.len(), 1, "the fixture has an open top edge that the plain contour cuts");
     let mut picks = ring.clone();
     picks.extend(runs.clone());
-    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0, at_final_depth: false };
     let mixed = generate(&world, SrcRef::Selection(picks), contour(Some(f), Some(650.0), 0))
         .expect("rings and runs together take the bands");
     // The rings of each band are the banded rings alone; the runs of each
@@ -152,7 +152,7 @@ fn the_finish_allowance_never_moves_the_floor_of_rings_and_runs_together() {
     };
     let base = floor(&generate(&world, src.clone(), contour(None, None, 0)).expect("plain"));
     for a in [0.0, 0.3, 1.2] {
-        let f = ContourFinish { allowance: a, passes: 2, spring_passes: 1 };
+        let f = ContourFinish { allowance: a, passes: 2, spring_passes: 1, at_final_depth: false };
         let path = generate(&world, src.clone(), contour(Some(f), None, 0)).expect("bands");
         assert!((floor(&path) - base).abs() < 1e-9, "allowance {a} moved the floor");
     }

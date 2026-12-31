@@ -10,6 +10,7 @@ use crate::geo2d::Region;
 use crate::geometry::{Point3, Triangle};
 
 use super::contour_comp;
+use super::contour_final_depth::{final_cover, final_depth_refusal, final_ring_levels, open_band_params};
 use super::contour_params::{stock_to_leave_refusal, ContourParams, Side, MAX_STOCK_TO_LEAVE_MM};
 use super::contour_region::{emit_planned, plan_ring_band};
 use super::contour_whole_fence::room;
@@ -27,11 +28,13 @@ pub struct ContourFinish {
     pub allowance: f64,
     pub passes: u32,
     pub spring_passes: u32,
+    /// Finishing and spring bands cut only their final legal level.
+    pub at_final_depth: bool,
 }
 
 impl ContourFinish {
     /// The values a newly enabled sequence starts from (#4204).
-    pub const DEFAULT: ContourFinish = ContourFinish { allowance: 0.25, passes: 1, spring_passes: 0 };
+    pub const DEFAULT: ContourFinish = ContourFinish { allowance: 0.25, passes: 1, spring_passes: 0, at_final_depth: false };
 
     /// Why this sequence cannot be used beside `stock_to_leave`, by field
     /// and value; `None` when it can.
@@ -70,8 +73,16 @@ impl ContourFinish {
     #[must_use]
     pub fn work_refusal(&self, levels: usize) -> Option<String> {
         let bands = 1 + u64::from(self.passes) + u64::from(self.spring_passes);
-        let work = u64::try_from(levels).ok().and_then(|n| n.checked_mul(bands));
-        work.is_none_or(|n| n as f64 > MAX_PASSES).then(|| too_much(levels, bands))
+        let work = u64::try_from(levels).ok().and_then(|n| {
+            if self.at_final_depth { n.checked_add(bands - 1) } else { n.checked_mul(bands) }
+        });
+        work.is_none_or(|n| n as f64 > MAX_PASSES).then(|| {
+            if self.at_final_depth {
+                format!("the finish sequence asks for {levels} rough levels and {} final-depth bands, over the {MAX_PASSES} pass bound", bands - 1)
+            } else {
+                too_much(levels, bands)
+            }
+        })
     }
 }
 
@@ -173,6 +184,7 @@ fn rings_and_runs(
         return Err(GenError::Invalid(why));
     }
     let bands = finish_schedule(p.stock_to_leave, finish)?;
+    if let Some(why) = final_depth_refusal(p, finish) { return Err(GenError::Invalid(why)); }
     let levels = p.ring_levels()?.len();
     if let Some(why) = finish.work_refusal(levels) {
         return Err(GenError::Invalid(why));
@@ -197,11 +209,18 @@ fn rings_and_runs(
         if band.kind != BandKind::Rough {
             bp.feed = finish_feed.unwrap_or(p.feed);
         }
-        let (pl, notes) =
+        let (mut pl, notes) =
             plan_ring_band(region, &bp, part_ref, p.stock_to_leave).map_err(|e| in_band(e, k + 1, count, band))?;
+        if finish.at_final_depth && band.kind != BandKind::Rough { final_ring_levels(&mut pl); }
         planned.push(pl);
         said.push(notes);
         params.push(bp);
+    }
+    if finish.at_final_depth {
+        for (k, band) in bands.iter().enumerate().skip(1) {
+            final_cover(&planned[k..=k], &planned[..1], p.tool_diameter * 0.5)
+                .map_err(|e| in_band(e, k + 1, count, band))?;
+        }
     }
     // #8495: a gap keeps stock only when the last band, at the operation's own leave, cannot enter it.
     if let Some(first) = said.first_mut() {
@@ -216,7 +235,8 @@ fn rings_and_runs(
         let next = emit_planned(&pl, bp, notes).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
         append_band(&mut path, next, p.clearance_z);
         if let Some(cut) = cut_runs.as_deref_mut() {
-            let runs = cut(bp).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
+            let op = open_band_params(bp, &bands[k], finish);
+            let runs = cut(&op).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
             if !runs.moves.iter().any(|m| m.kind == MoveKind::Feed) {
                 let why = GenError::Invalid("the open runs of the band have no cutting move".into());
                 return Err(in_band(why, k + 1, count, &bands[k]));
@@ -245,6 +265,7 @@ pub fn contour_finish_each(
         return Err(GenError::Invalid(why));
     }
     let bands = finish_schedule(p.stock_to_leave, finish)?;
+    if let Some(why) = final_depth_refusal(p, finish) { return Err(GenError::Invalid(why)); }
     let levels = p.levels()?.len();
     if let Some(why) = finish.work_refusal(levels) {
         return Err(GenError::Invalid(why));
@@ -257,7 +278,8 @@ pub fn contour_finish_each(
         if band.kind != BandKind::Rough {
             bp.feed = finish_feed.unwrap_or(p.feed);
         }
-        let next = cut_band(&bp).map_err(|e| in_band(e, k + 1, count, band).after_moves(&path.moves))?;
+        let op = open_band_params(&bp, band, finish);
+        let next = cut_band(&op).map_err(|e| in_band(e, k + 1, count, band).after_moves(&path.moves))?;
         if !next.moves.iter().any(|m| m.kind == MoveKind::Feed) {
             let why = GenError::Invalid("the band has no cutting move".into());
             return Err(in_band(why, k + 1, count, band));

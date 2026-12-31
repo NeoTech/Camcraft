@@ -85,16 +85,20 @@ pub(super) fn two_islands_part() -> Vec<Triangle> {
 /// Outer `[-40..40]^2` block z `[0..20]` with counterbore: `[-15..15]^2` z `[10..20]`
 /// narrowing to `[-10..10]^2` z `[0..10]`.
 fn counterbore_part() -> Vec<Triangle> {
+    counterbore(40.0, 15.0, 10.0, 20.0, 10.0, 0.0)
+}
+
+pub(super) fn counterbore(outer: f64, upper: f64, lower: f64, top: f64, shoulder: f64, bottom: f64) -> Vec<Triangle> {
     let mut f = Vec::new();
-    let outer = rect(-40.0, -40.0, 40.0, 40.0);
-    let upper = rect(-15.0, -15.0, 15.0, 15.0);
-    let lower = rect(-10.0, -10.0, 10.0, 10.0);
-    walls(&mut f, &outer, 0.0, 20.0, true);
-    cap_poly(&mut f, &outer, Some(&upper), 20.0, true);
-    walls(&mut f, &upper, 10.0, 20.0, false);
-    cap_poly(&mut f, &upper, Some(&lower), 10.0, true);
-    walls(&mut f, &lower, 0.0, 10.0, false);
-    cap_poly(&mut f, &outer, Some(&lower), 0.0, false);
+    let outer = rect(-outer, -outer, outer, outer);
+    let upper = rect(-upper, -upper, upper, upper);
+    let lower = rect(-lower, -lower, lower, lower);
+    walls(&mut f, &outer, bottom, top, true);
+    cap_poly(&mut f, &outer, Some(&upper), top, true);
+    walls(&mut f, &upper, shoulder, top, false);
+    cap_poly(&mut f, &upper, Some(&lower), shoulder, true);
+    walls(&mut f, &lower, bottom, shoulder, false);
+    cap_poly(&mut f, &outer, Some(&lower), bottom, false);
     f
 }
 

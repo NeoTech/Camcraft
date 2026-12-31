@@ -53,7 +53,7 @@ fn walls(moves: &[&camcraft_app::cl::Move]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
 #[test]
 fn the_whole_model_takes_every_radial_band_over_all_rings_and_levels() {
     let (world, _h) = world();
-    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0, at_final_depth: false };
     let path = generate(&world, model(), whole(Some(f), Some(650.0), 0.0, FLOOR)).expect("the model takes the bands");
     let feeds: Vec<usize> =
         path.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Feed).map(|(i, _)| i).collect();
@@ -91,7 +91,7 @@ fn the_finish_allowance_never_moves_the_floor_of_the_whole_model() {
     let base = hole_floor(&plain);
     assert!((FLOOR + 0.5 - 1e-9..FLOOR + 5.0).contains(&base),"the hole ring stops on its floor: {base}");
     for a in [0.0, 0.3, 1.2] {
-        let f = ContourFinish { allowance: a, passes: 2, spring_passes: 1 };
+        let f = ContourFinish { allowance: a, passes: 2, spring_passes: 1, at_final_depth: false };
         let path = generate(&world, model(), whole(Some(f), None, 0.5, 0.0)).expect("bands");
         assert!((hole_floor(&path) - base).abs() < 1e-9, "allowance {a} moved the floor");
     }
@@ -100,7 +100,7 @@ fn the_finish_allowance_never_moves_the_floor_of_the_whole_model() {
 #[test]
 fn the_stock_source_takes_the_bands() {
     let (world, _h) = world();
-    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0, at_final_depth: false };
     let plain = generate(&world, SrcRef::Stock, whole(None, None, 0.0, FLOOR)).expect("plain stock contour");
     let path = generate(&world, SrcRef::Stock, whole(Some(f), Some(650.0), 0.0, FLOOR)).expect("stock bands");
     let fin = body(path.moves.iter().filter(|m| m.feed == Some(650.0)));
@@ -116,5 +116,76 @@ fn whole_model_sources_without_a_finish_sequence_keep_their_moves() {
         let plain = generate(&world, src.clone(), whole(None, None, 0.0, FLOOR)).expect("plain");
         let fed = generate(&world, src, whole(None, Some(650.0), 0.0, FLOOR)).expect("finish feed alone");
         assert_eq!(plain.moves, fed.moves, "a disabled finish sequence leaves the whole-model path unchanged");
+    }
+}
+
+#[test]
+fn final_depth_reads_the_complete_stock_lowered_by_an_earlier_face_before_first_plan() {
+    use super::super::contour_arc_thin_dive::{TOP, TOOL, job};
+    use camcraft_app::commands::{ChangeTool, GenerateOperation};
+    use camcraft_app::posting;
+    use camcraft_app::tools::Tool;
+
+    for src in [model(), SrcRef::Stock] {
+        for faced in [None, Some(27.0), Some(TOP)] {
+            let (world, mut h, mut op) = job(28.0, true);
+            let entity = model::find_by_name(&world, TOOL).expect("tool");
+            let tool = model::tool_of(&world, &entity).expect("tool definition");
+            h.execute(&world, ChangeTool::new(&world, TOOL, Tool { flute_len: 6.0, ..tool }).expect("short flute"));
+            if let OpParams::Contour { finish, top_z, bottom_z, stepdown, .. } = &mut op.params {
+                *finish = Some(ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0, at_final_depth: true });
+                *top_z = Height::fixed(TOP);
+                *bottom_z = Height::fixed(20.0);
+                *stepdown = 5.0;
+            }
+            op.src = src.clone();
+            if let Some(z) = faced {
+                let face = OpParams::Face {
+                    floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
+                    tilt: None, stepover: 6.0, clearance_z: Height::fixed(38.0), cut_z: Height::fixed(z),
+                    top_z: None, stepdown: None, feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
+                };
+                h.execute(&world, CreateOperation::new(&world, "Face", TOOL, SrcRef::Stock, face).expect("face"));
+                h.execute(&world, GenerateOperation::new(&world, "Face").expect("generate face"));
+            }
+            h.execute(&world, CreateOperation::new(&world, "OP", TOOL, src.clone(), op.params.clone()).expect("create"));
+            let planned = operation::generate(&world, &op, "OP").map_err(|e| e.to_string());
+            if faced == Some(TOP) {
+                let (path, _) = planned.unwrap_or_else(|e| panic!("{src:?}, Face Z{faced:?}: {e}"));
+                assert_eq!(TOP - 20.0, 5.0, "Face Z{TOP} leaves 5.000 mm to Bottom Z20");
+                assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 20.0).abs() < 1e-6));
+                h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate contour"));
+                posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("{src:?}: held: {e}"));
+            } else {
+                let err = planned.expect_err("raw or partially lowered stock exceeds flute").to_string();
+                assert!(err.contains("Finish at final depth: cutter flute length"), "{src:?}, Face Z{faced:?}: {err}");
+                let depth = if faced.is_some() { 7.0 } else { 8.0 };
+                assert!(err.contains(&format!("full depth {depth:.3} mm")), "{src:?}, Face Z{faced:?}: {err}");
+            }
+        }
+    }
+}
+
+#[test]
+fn final_depth_off_keeps_the_raw_stock_path_with_a_short_flute() {
+    use super::super::contour_arc_thin_dive::{TOP, TOOL, job};
+    use camcraft_app::commands::ChangeTool;
+    use camcraft_app::tools::Tool;
+
+    for src in [model(), SrcRef::Stock] {
+        let (world, mut h, mut op) = job(28.0, true);
+        let entity = model::find_by_name(&world, TOOL).expect("tool");
+        let tool = model::tool_of(&world, &entity).expect("tool definition");
+        h.execute(&world, ChangeTool::new(&world, TOOL, Tool { flute_len: 6.0, ..tool }).expect("short flute"));
+        if let OpParams::Contour { finish, top_z, bottom_z, stepdown, .. } = &mut op.params {
+            *finish = Some(ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0, at_final_depth: false });
+            *top_z = Height::fixed(TOP);
+            *bottom_z = Height::fixed(20.0);
+            *stepdown = 5.0;
+        }
+        op.src = src.clone();
+        h.execute(&world, CreateOperation::new(&world, "OP", TOOL, src.clone(), op.params.clone()).expect("create"));
+        let (path, _) = operation::generate(&world, &op, "OP").unwrap_or_else(|e| panic!("{src:?}: {e}"));
+        assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 20.0).abs() < 1e-6));
     }
 }

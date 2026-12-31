@@ -238,7 +238,7 @@ fn a_finish_allowance_past_the_bound_is_refused_at_the_command_by_name() {
     let (world, _h) = job(Entry3D::Plunge);
     let mut params = with_stock(0.0);
     if let OpParams::Contour { finish, .. } = &mut params {
-        *finish = Some(ContourFinish { allowance: 1.0e9, passes: 1, spring_passes: 0 });
+        *finish = Some(ContourFinish { allowance: 1.0e9, passes: 1, spring_passes: 0, at_final_depth: false });
     }
     assert!(!params.is_sane(), "finish allowance 1e9 is past the bound");
     let err = EditOperationParams::new(&world, "Op1", params).err().map(|e| e.to_string()).unwrap_or_default();

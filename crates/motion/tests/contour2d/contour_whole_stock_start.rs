@@ -157,7 +157,7 @@ fn stock_within_the_reach_of_a_lead_keeps_the_levels_over_it() {
 fn the_finish_sequence_reads_the_stock_in_each_radial_band() {
     let f = part();
     let top = slice::slice(&f, TOP - 1e-3).expect("top slice");
-    let finish = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 0 };
+    let finish = ContourFinish { allowance: 0.5, passes: 1, spring_passes: 0, at_final_depth: false };
     let p = ContourParams { stock_to_leave: 0.0, ..params(Some(solid(casting()))) };
     let (path, _) = contour_finish_whole(&top, &f, &[], &p, &finish, None, &mut Ok).expect("finish");
     assert!(path.all_finite() && path.is_chained());

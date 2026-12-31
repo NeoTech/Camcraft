@@ -56,7 +56,7 @@ fn band_cut(bp: &ContourParams) -> Toolpath {
 #[test]
 fn each_band_cuts_all_items_at_its_allowance_before_the_next_band() {
     let p = params(0.1);
-    let f = ContourFinish { allowance: 0.4, passes: 2, spring_passes: 1 };
+    let f = ContourFinish { allowance: 0.4, passes: 2, spring_passes: 1, at_final_depth: false };
     let mut seen = Vec::new();
     let path = contour_finish_each(&p, &f, Some(600.0), |bp| {
         seen.push((bp.stock_to_leave, bp.feed));
@@ -94,9 +94,21 @@ fn each_band_cuts_all_items_at_its_allowance_before_the_next_band() {
 }
 
 #[test]
+fn final_depth_open_band_keeps_rough_levels_and_gives_finishing_only_bottom() {
+    let p = params(0.0);
+    let f = ContourFinish { at_final_depth: true, ..ContourFinish::DEFAULT };
+    let mut seen = Vec::new();
+    contour_finish_each(&p, &f, None, |bp| {
+        seen.push(camcraft_motion::machining2d::cut_levels_for(bp.top_z, &bp.links.approach, bp.bottom_z, bp.stepdown).expect("levels"));
+        Ok(band_cut(bp))
+    }).expect("bands");
+    assert_eq!(seen, [vec![-3.0, -6.0], vec![-6.0]]);
+}
+
+#[test]
 fn a_failed_later_band_refuses_the_operation_by_band() {
     let p = params(0.0);
-    let f = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 0 };
+    let f = ContourFinish { allowance: 0.3, passes: 2, spring_passes: 0, at_final_depth: false };
     let mut k = 0;
     let err = contour_finish_each(&p, &f, None, |bp| {
         k += 1;
@@ -113,7 +125,7 @@ fn an_empty_band_and_bad_values_are_refused_by_name() {
     let f = ContourFinish::DEFAULT;
     let err = contour_finish_each(&p, &f, None, |_| Ok(Toolpath::new(Vec::new()))).expect_err("empty band");
     assert!(err.to_string().contains("rough band 1 of 2") && err.to_string().contains("no cutting move"), "{err}");
-    let bad = ContourFinish { allowance: -1.0, passes: 1, spring_passes: 0 };
+    let bad = ContourFinish { allowance: -1.0, passes: 1, spring_passes: 0, at_final_depth: false };
     let err = contour_finish_each(&p, &bad, None, |bp| Ok(band_cut(bp))).expect_err("negative allowance");
     assert!(err.to_string().contains("finish allowance"), "{err}");
     let err = contour_finish_each(&p, &f, Some(0.0), |bp| Ok(band_cut(bp))).expect_err("zero finish feed");

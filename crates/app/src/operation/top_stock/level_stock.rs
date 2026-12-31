@@ -63,10 +63,16 @@ impl LevelStock<'_> {
     /// #5641: only a readable prior over the whole cutting region can
     /// lower the stock top that chooses a 2D ladder's first level.
     pub fn remaining(&self, region: &Region, prior: &mut PriorCell) -> Option<f64> {
+        self.declared.and_then(|stock| self.remaining_with_stock(region, stock, prior))
+    }
+
+    /// The same proof for a known stock that is itself the source, when the
+    /// caller explicitly supplies its facets instead of separate declared stock.
+    pub fn remaining_with_stock(&self, region: &Region, stock: &[Triangle], prior: &mut PriorCell) -> Option<f64> {
         if !(self.upright && self.analytic && self.boxed) {
             return None;
         }
-        self.declared.and_then(|stock| super::remaining(region, stock, prior))
+        super::remaining(region, stock, prior)
     }
 
     /// #8648: the highest stock that can stand in the box round `path`, with what

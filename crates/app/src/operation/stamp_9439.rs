@@ -41,15 +41,15 @@ mod tests {
         }
         assert!(!salted(&p), "no finish keeps its stamp");
         if let OpParams::Contour { finish, .. } = &mut p {
-            *finish = Some(ContourFinish { allowance: 0.3, passes: 2, spring_passes: 0 });
+            *finish = Some(ContourFinish { allowance: 0.3, passes: 2, spring_passes: 0, at_final_depth: false });
         }
         assert!(!salted(&p), "passes >= 0.15 mm apart keep their stamp");
         if let OpParams::Contour { finish, .. } = &mut p {
-            *finish = Some(ContourFinish { allowance: 0.2, passes: 2, spring_passes: 0 });
+            *finish = Some(ContourFinish { allowance: 0.2, passes: 2, spring_passes: 0, at_final_depth: false });
         }
         assert!(salted(&p), "passes < 0.15 mm apart read stale");
         if let OpParams::Contour { finish, .. } = &mut p {
-            *finish = Some(ContourFinish { allowance: 0.008, passes: 1, spring_passes: 0 });
+            *finish = Some(ContourFinish { allowance: 0.008, passes: 1, spring_passes: 0, at_final_depth: false });
         }
         assert!(salted(&p), "single close pass < 0.15 mm reads stale");
         assert!(!salted(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");

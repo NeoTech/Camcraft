@@ -374,11 +374,13 @@ the stock top for `add_hole_pattern`). Setting `top_z` on the top of a
 hole still generates and posts, with an `R plane on hole top:` note.
 
 For a `Contour` operation, `add_operation` and `edit_operation` take optional
-`finish` (`{ "allowance": number >= 0, "passes": 1..=64, "spring_passes": 0..=4 }`,
-defaults `0.25`, `1`, `0`) and `finish_feed` (positive mm/min). Passing
+`finish` (`{ "allowance": number >= 0, "passes": 1..=64, "spring_passes": 0..=4, "at_final_depth": boolean }`,
+defaults `0.25`, `1`, `0`, `false`) and `finish_feed` (positive mm/min). Passing
 `"finish": {}` enables the sequence at its defaults, `"finish": null` removes
 it, `"finish_feed": null` clears the feed override so finishing and spring
 passes inherit `feed`, and omitting either key preserves its current value.
+Set `"finish": { "at_final_depth": true }` to cut finishing and spring passes
+only at their final legal depth; roughing still follows Stepdown.
 
 `add_accessory` takes `preset` for a soft jaw, one of the nine stock sizes
 (see [Workholding](@/guide/set-up/workholding.md)). `add_accessory` and
