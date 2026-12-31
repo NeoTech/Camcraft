@@ -92,6 +92,25 @@ fn clip(poly: &[At], k: usize, at: f64, side: f64) -> Vec<At> {
     out
 }
 
+/// How far round a footprint [`near`] keeps the surface: the box of [`at_point`] stands with a
+/// corner up to 1.42 [`TOL`] off its point, seen from a turned frame.
+const ROUND: f64 = 2.0 * TOL;
+
+/// The surface that lies over the footprint `foot`, or [`ROUND`] beside it. [`at_point`] gives
+/// the same answer here as on the whole surface, for a point in the footprint.
+pub(super) fn near(w: &Uncut, plan: &Plan, foot: Foot) -> Uncut {
+    let all = match w {
+        Uncut::Box(b) => return Uncut::Box(*b),
+        Uncut::Mesh(all) => all,
+    };
+    let over = |t: &&Triangle| {
+        let at = [t.a, t.b, t.c].map(|p| plan.local(p.x, p.y));
+        let clear = |v: [f64; 3], r: Range| v.iter().all(|v| *v < r.0 - ROUND) || v.iter().all(|v| *v > r.1 + ROUND);
+        !clear(at.map(|p| p.0), foot.0) && !clear(at.map(|p| p.1), foot.1)
+    };
+    Uncut::Mesh(all.iter().filter(over).copied().collect())
+}
+
 /// The outermost faces across `plan` at the heights `z`, within `along`.
 pub(super) fn faces(w: &Uncut, plan: &Plan, z: Range, along: Range) -> Option<Range> {
     reach(w, plan, [(2, inside(z)), (0, inside(along))], 1)
@@ -100,4 +119,10 @@ pub(super) fn faces(w: &Uncut, plan: &Plan, z: Range, along: Range) -> Option<Ra
 /// The lowest and the highest Z over a footprint.
 pub(super) fn heights(w: &Uncut, plan: &Plan, foot: Foot) -> Option<Range> {
     reach(w, plan, [(0, inside(foot.0)), (1, inside(foot.1))], 2)
+}
+
+/// The lowest and the highest Z at a point of the world, read in a box of [`TOL`] round it: in
+/// a box with no size the rounding of a clip can lose the facet that lies there.
+pub(super) fn at_point(w: &Uncut, (x, y): (f64, f64)) -> Option<Range> {
+    heights(w, &Plan::WORLD, ((x - TOL, x + TOL), (y - TOL, y + TOL)))
 }

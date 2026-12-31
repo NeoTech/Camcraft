@@ -10,7 +10,7 @@ use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 use rayon::prelude::*;
 
-use super::{ALL, Held, Kept, Plan, Range, TOL, Uncut};
+use super::{ALL, Foot, Held, Kept, Plan, Range, TOL, Uncut, uncut_faces};
 use crate::fixture_carried::MESH_VISIT_BUDGET;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -33,6 +33,22 @@ impl Held {
         most
     }
 
+    /// The middle of its weight, in X and Y; `None` with no material.
+    pub(crate) fn centre(&self) -> Option<(f64, f64)> {
+        let (mut mass, mut mx, mut my) = (0.0_f64, 0.0_f64, 0.0_f64);
+        self.over(&Plan::WORLD, (ALL, ALL), |x, y, spans| {
+            let m: f64 = spans.iter().map(|s| s.1 - s.0).sum();
+            (mass, mx, my) = (mass + m, mx + m * x, my + m * y);
+        });
+        (mass > 0.0).then(|| (mx / mass, my / mass))
+    }
+
+    /// The stock over the footprint `foot` of `plan`, to read many points there: the
+    /// facets of a model are looked through once, and not for each point.
+    pub(crate) fn near(&self, plan: &Plan, foot: Foot) -> Near<'_> {
+        Near { held: self, own: self.kept.whole.as_ref().map(|w| uncut_faces::near(w, plan, foot)) }
+    }
+
     /// Is the point in the material of the held piece? `false` when that cannot be
     /// read, or when `reads`, the exact reads that are left, are spent.
     pub(crate) fn stands_at(&self, p: Point3, reads: &mut usize) -> bool {
@@ -49,6 +65,29 @@ impl Held {
         *reads -= 1;
         let Ok(spans) = self.kept.body.continuous_spans_at(p.x, p.y) else { return false };
         spans.iter().any(|s| s.1 - s.0 > TOL && s.0 <= p.z && p.z <= s.1 && held.iter().any(|h| h.1.min(s.1) - h.0.max(s.0) > TOL))
+    }
+}
+
+/// The stock over a footprint ([`Held::near`]).
+pub(crate) struct Near<'a> {
+    held: &'a Held,
+    /// The surface of an uncut stock there.
+    own: Option<Uncut>,
+}
+
+impl Near<'_> {
+    /// The underside of the material at a point, read there and not over the grid cells
+    /// next to it. `None` with no material, and where it is not known for sure: a stock
+    /// with no exact history, or in pieces of which only one is held.
+    pub(crate) fn underside(&self, (x, y): (f64, f64)) -> Option<f64> {
+        if let Some(w) = &self.own {
+            return uncut_faces::at_point(w, (x, y)).map(|z| z.0);
+        }
+        if self.held.pieces != 1 || !self.held.exact() {
+            return None;
+        }
+        let spans = self.held.kept.body.continuous_spans_at(x, y).ok()?;
+        spans.iter().filter(|s| s.1 - s.0 > TOL).map(|s| s.0).reduce(f64::min)
     }
 }
 

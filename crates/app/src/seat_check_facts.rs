@@ -198,7 +198,9 @@ fn read(s: &Scene, f: &mut ViseFact) {
     // not in it: `vise_print::between` has what really reaches between the jaws.
     // The heights are those of the plain seat (#9733 gave the soft path its own range
     // inside `soft::shims_between`).
-    let shims = shims::in_the_seat(s, shims::between(&s.tagged, Some(s), v, p, &plan, (0.0, p.jaw_height)), &plan, jaws);
+    let mut all = shims::between(&s.tagged, Some(s), v, p, &plan, (0.0, p.jaw_height));
+    shims::on_the_step::leave_out(&s.held, p, &plan, floor, &mut all);
+    let shims = shims::in_the_seat(s, all, &plan, jaws);
     for t in &shims {
         if !f.steel.contains(&t.steel.name) {
             f.steel.push(t.steel.name.clone());

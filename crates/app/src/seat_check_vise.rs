@@ -178,7 +178,7 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     }
 
     let soft = super::soft::in_the_jaws(&s.tagged, v, p, &plan);
-    let shims = super::soft::shims_between(&s.tagged, Some(s), v, p, &plan, &soft);
+    let mut shims = super::soft::shims_between(&s.tagged, Some(s), v, p, &plan, &soft);
     if !soft.is_empty() {
         return seen(super::soft::judge(s, v, p, &plan, shims, &soft), false);
     }
@@ -187,8 +187,8 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     // vise in height and reaches a jaw steel band, the opening, or stock over
     // it, and `highest` keeps the non-carriers out of the seat by the same
     // reading. The centre rule of #9669 (BLOCKER 3) was the stopgap until
-    // this push; the seat no longer reads it (the hold facts still do, in
-    // `shims::in_the_seat`).
+    // this push; only the hold facts still read it (`shims::in_the_seat`).
+    shims::on_the_step::leave_out(&s.held, p, &plan, floor, &mut shims);
     let on_top = shims::highest(&shims);
     let under = on_top.first().map_or(0.0, |t| t.height);
     // Where the vise floor goes: the part comes down on the floor or on the
