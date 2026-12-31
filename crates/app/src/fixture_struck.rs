@@ -157,7 +157,21 @@ fn hits_by_way(
     // #9833: a table alone that cannot give the frame of the steel that stands still.
     crate::fixture_lone_table::judged(world, op, path, (&geom, &holder), &wh, spindle, (meshes, swell))?;
     // At the table angle (#9778) on each way round (#9841), and at the B (#9840) that the post writes.
-    let (mut hits, other_way) = crate::fixture_pole_b::swept_hits(world, op, path, (&geom, &holder), &wh, (spindle, meshes, swell), joints)?;
+    // #10260: with the first rapid from the clearance height down, as the post sends it.
+    let opening = operation::posted_opening::of(world, op, path)?;
+    let way = opening.as_ref().map_or(path, |o| &o.held);
+    let (mut hits, mut other_way) = crate::fixture_pole_b::swept_hits(world, op, way, (&geom, &holder), &wh, (spindle, meshes, swell), joints)?;
+    if let Some(turn) = opening.as_ref().and_then(|o| o.turning.as_ref()) {
+        // A chain has the joints of the whole path and says where its steel stands: the turn is read against what rides the part.
+        let alone = crate::verify::Workholding { chain: None, fixed: if wh.chain.is_some() { &[] } else { wh.fixed }, ..wh };
+        let (found, other) = crate::fixture_pole_b::swept_hits(world, op, turn, (&geom, &holder), &alone, (spindle, meshes, swell), joints)?;
+        for w in found {
+            let (only_other, w) = (other.contains(&w), crate::verify::on_first_move(w));
+            let known = hits.contains(&w);
+            if !known { hits.push(w); }
+            if !only_other { other_way.retain(|o| *o != w); } else if !known { other_way.push(w); }
+        }
+    }
     for w in operation::picked_tool_steel_hits(world, op, path, &tool, (turning, fixed))? {
         if !hits.contains(&w) { hits.push(w); }
     }

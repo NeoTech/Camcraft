@@ -23,14 +23,14 @@ use camcraft_app::verify::Warning;
 
 use super::low_hop_beside_9001::{long_mill, slot};
 
-const TOP: f64 = 40.0;
+pub(super) const TOP: f64 = 40.0;
 const STOCK_TOP: f64 = 44.0;
-const CLEARANCE: f64 = 60.0;
+pub(super) const CLEARANCE: f64 = 60.0;
 /// The radius of the ball and the length of its flutes.
 const R: f64 = 3.0;
 const FLUTE: f64 = 15.0;
 /// Half the width of a channel that the leaning tool goes into free, and of one whose wall it meets.
-const WIDE: f64 = 16.0;
+pub(super) const WIDE: f64 = 16.0;
 const NARROW: f64 = 8.0;
 /// The floor of the channel.
 const FLOOR: f64 = 40.5;
@@ -51,7 +51,7 @@ struct Air {
 }
 
 /// The block with a channel along X, `w` to each side.
-fn channelled(w: f64) -> Mesh {
+pub(super) fn channelled(w: f64) -> Mesh {
     let ring = [(-20.0, 0.0), (20.0, 0.0), (20.0, STOCK_TOP), (w, STOCK_TOP), (w, FLOOR), (-w, FLOOR), (-w, STOCK_TOP), (-20.0, STOCK_TOP)];
     let p = |x: f64, i: usize| Point3::new(x, ring[i % 8].0, ring[i % 8].1);
     let mut t: Vec<Triangle> = (0..8).flat_map(|i| [Triangle::new(p(-20.0, i), p(-20.0, i + 1), p(20.0, i + 1)), Triangle::new(p(-20.0, i), p(20.0, i + 1), p(20.0, i))]).collect();
@@ -85,7 +85,7 @@ impl Job {
     }
 }
 
-fn contour(retract: f64) -> OpParams {
+pub(super) fn contour(retract: f64) -> OpParams {
     OpParams::MultiAxisContour {
         tolerance: 0.05,
         clearance_z: Height::fixed(CLEARANCE),
@@ -158,7 +158,7 @@ fn job(retract: f64, air: Air) -> Job {
 
 /// How deep the point `p` is in the ball tool with its tip at `t` and its axis `a`: the ball
 /// and the flutes over it, a capsule.
-fn inside(p: [f64; 3], t: [f64; 3], a: [f64; 3]) -> f64 {
+pub(super) fn inside(p: [f64; 3], t: [f64; 3], a: [f64; 3]) -> f64 {
     let v = [0, 1, 2].map(|k| p[k] - t[k] - a[k] * R);
     let along = (0..3).map(|k| v[k] * a[k]).sum::<f64>().clamp(0.0, FLUTE - R);
     R - (0..3).map(|k| (v[k] - a[k] * along).powi(2)).sum::<f64>().sqrt()
