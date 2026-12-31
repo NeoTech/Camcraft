@@ -77,4 +77,23 @@ mod tests {
         assert_eq!(ahead(&records, 0), json!([[10.0, 0.0, 0.0], null, [20.0, 0.0, 0.0]]));
         assert_eq!(ahead(&records, 4), json!([[30.0, 0.0, 0.0]]));
     }
+
+    /// A tool record ends the run as a section record does.
+    #[test]
+    fn a_run_ends_before_a_tool_record() {
+        let a = |a: f64| Some([a, 0.0, 0.0]);
+        let records = vec![mv(MoveKind::Feed, a(10.0)), Record::Tool { number: 2, name: "ball".into() }, mv(MoveKind::Feed, a(40.0))];
+        assert_eq!(ahead(&records, 0), json!([[10.0, 0.0, 0.0]]));
+    }
+
+    /// The LinuxCNC post reads a run of more poses than one script loop
+    /// may pass (1,000,000): the span is that of the whole run.
+    #[test]
+    fn the_linuxcnc_post_reads_a_run_longer_than_one_script_loop() {
+        let mut s = Script::load(include_str!("../../../../assets/posts/linuxcnc.cps")).expect("loads");
+        let span = s
+            .eval_src("aSection = 0; var long = []; function more() { for (var i = 0; i < 10000; i++) { long.push([i % 2 ? 90 : 0, 0, 0]); } } for (var c = 0; c < 101; c++) { more(); } long[1009999] = [-45, 0, 0]; JSON.stringify(runSpan(long))")
+            .expect("no loop limit");
+        assert_eq!(span.as_string().map(|t| t.to_std_string_escaped()).as_deref(), Some("[-45,90]"));
+    }
 }

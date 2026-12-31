@@ -162,6 +162,20 @@ fn a_first_run_that_does_not_fit_from_the_index_unwinds_before_the_first_cut() {
     assert!(words(&tight.program, 'A').iter().all(|w| w[1..].parse::<f64>().is_ok_and(|a| (0.0..=360.0).contains(&a))));
 }
 
+/// Of the turns that fit, A takes the one that puts the run nearest the
+/// middle of the travel, also when that middle is far from 0. On a very
+/// wide travel one unwind stops ten turns past the fewest that fit.
+#[test]
+fn the_unwind_goes_to_the_middle_of_the_travel_and_no_more_than_ten_turns_past_the_fewest() {
+    for (hi, word) in [(1800.0, "A1080"), (99999.0, "A3960")] {
+        let (wide, tight) = (post(&travel(-36000.0, 36000.0), &rings(1, -1.0, true)), post(&travel(0.0, hi), &rings(1, -1.0, true)));
+        assert!(tight.warnings.is_empty(), "{hi}: {:?}", tight.warnings);
+        assert_eq!(cuts(&wide.program).0, cuts(&tight.program).0, "{hi}");
+        assert_eq!(unwinds(&tight.program, "G53 G0 Z0"), 1, "{}", tight.program);
+        assert!(tight.program.lines().any(|l| l.split_whitespace().eq(["G0", word])), "{hi}: {}", tight.program);
+    }
+}
+
 /// The link of a ring as three rapids: the unwind stands at the end of the
 /// last of them, where the run that does not fit starts.
 #[test]

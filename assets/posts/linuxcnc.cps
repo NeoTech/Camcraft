@@ -999,7 +999,7 @@ function indexFor(p, what) {
     }
     var to = aSection + d, tw = ax.sign * to;
     if (ax.travel && (tw < ax.travel[0] - A_EPS || tw > ax.travel[1] + A_EPS)) {
-      return aRefuse("A" + fa(tw) + inOp() + " is beyond the A axis travel " + fa(ax.travel[0]) + ".." + fa(ax.travel[1]) + " degrees - A counts on through 360 (no WRAPPED_ROTARY), so the operation turns too far in one direction; state the [AXIS_A] MIN_LIMIT / MAX_LIMIT the machine really has");
+      return aRefuse("A" + fa(tw) + inOp() + " is beyond the A axis travel " + fa(ax.travel[0]) + ".." + fa(ax.travel[1]) + " degrees - A counts on through 360 (no WRAPPED_ROTARY), so the cut turns further between two rapids than the travel holds; state the [AXIS_A] MIN_LIMIT / MAX_LIMIT the machine really has");
     }
     aNext = { a: to, word: tw };
     return true;
@@ -1085,29 +1085,41 @@ function motionFor(p, what) {
 // takes the whole turns off A there, and comes back down the same line to
 // the same point. Whole turns leave the part as it stood. Of the turns that
 // fit, A takes the one that puts the run nearest the middle of the travel,
-// and of two as near, the one more turns away.
+// and of two as near, the one more turns away: rings that turn on the same
+// way then get the most room before the next unwind. One unwind is never
+// more than A_UNWIND_TURNS turns past the fewest that fit, so a wide travel
+// costs no minutes of turning in the air.
 // A run that fits where A stands is never unwound, so a program that posts
 // with no unwind is not changed. With no such rapid, no safe Z (Retract
 // None) or no turn that fits, nothing is written here and the travel refuses
 // the turn by name.
 var rotaryRunAhead = true;
+var A_UNWIND_TURNS = 10;
 var airAt = null;        // the end of the last rapid; null after any other motion
 // The lowest and highest tool angle of the run `run` from the held angle,
 // by the law of indexFor; null when a move of it would be refused.
 function runSpan(run) {
-  var a = aSection, lo = a, hi = a;
-  for (var i = 0; i < run.length; i++) {
+  var s = { a: aSection, lo: aSection, hi: aSection };
+  // In pieces, each in its own call: the script host ends the loops of one
+  // call at 1,000,000 passes, and a run with no rapid in it can be longer.
+  for (var c = 0; c < run.length; c += 100000) {
+    if (!runSpanPiece(run, c, Math.min(run.length, c + 100000), s)) return null;
+  }
+  return [s.lo, s.hi];
+}
+function runSpanPiece(run, from, to, s) {
+  for (var i = from; i < to; i++) {
     var t = run[i] ? toolAngle(Number(run[i][0]), Number(run[i][1]), Number(run[i][2])) : 0;
-    if (t === null) return null;
-    var d = t - a;
+    if (t === null) return false;
+    var d = t - s.a;
     d = d - 360 * Math.round(d / 360);
     if (Math.abs(d) <= A_EPS) continue;
-    if (!run[i]) return null;
-    a += d;
-    lo = Math.min(lo, a);
-    hi = Math.max(hi, a);
+    if (!run[i]) return false;
+    s.a += d;
+    s.lo = Math.min(s.lo, s.a);
+    s.hi = Math.max(s.hi, s.a);
   }
-  return [lo, hi];
+  return true;
 }
 function unwindA(p) {    // false: refused by name
   var ax = aRotary();
@@ -1119,12 +1131,15 @@ function unwindA(p) {    // false: refused by name
   var lo = ax.travel[0], hi = ax.travel[1], now = ax.sign * aSection;
   var from = Math.min(ax.sign * span[0], ax.sign * span[1]), to = Math.max(ax.sign * span[0], ax.sign * span[1]);
   if (from >= lo - A_EPS && to <= hi + A_EPS) return true;
-  var turns = null, off = 0;
-  for (var k = Math.ceil((lo - A_EPS - from) / 360); to + 360 * k <= hi + A_EPS; k++) {
-    var o = Math.abs((from + to) / 2 + 360 * k - (lo + hi) / 2);
-    if (turns === null || o < off - A_EPS || (o < off + A_EPS && Math.abs(k) > Math.abs(turns))) { turns = k; off = o; }
-  }
-  if (turns === null) return true;
+  var kLo = Math.ceil((lo - A_EPS - from) / 360), kHi = Math.floor((hi + A_EPS - to) / 360);
+  if (kLo > kHi) return true;
+  // The fewest turns that fit are kLo or kHi (0 is not among them).
+  var few = kLo > 0 ? kLo : kHi, e = A_EPS / 360;
+  var want = ((lo + hi) - (from + to)) / 720;
+  want = Math.max(few - A_UNWIND_TURNS, Math.min(few + A_UNWIND_TURNS, want));
+  want = Math.max(kLo, Math.min(kHi, want));
+  var down = Math.floor(want + e), up = Math.ceil(want - e);
+  var turns = up - want < want - down - e ? up : want - down < up - want - e ? down : Math.abs(up) > Math.abs(down) ? up : down;
   var word = now + 360 * turns, a = ax.sign * word;
   var m = tipAt(airAt[0], airAt[1], airAt[2], a);
   g94();
