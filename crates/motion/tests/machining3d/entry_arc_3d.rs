@@ -107,12 +107,15 @@ fn verify_against(facets: &[Triangle], region: &Region, path: &Toolpath) -> Vec<
 
 /// Descending straight feed runs of three or more vertices: the fans. A
 /// run that lands on its own start XY is the zig-zag ramp along a pass
-/// (#3670: a pass restart where the arc does not fit), not a fan.
+/// (#3670: a pass restart where the arc does not fit), not a fan; nor is a
+/// run after a feed, where a lifted shell ramps along its ring (#10235).
 fn fans(t: &Toolpath) -> Vec<Vec<Point3>> {
     let mut out = Vec::new();
     let mut run: Vec<Point3> = Vec::new();
+    let mut fed = false;
     for m in &t.moves {
-        if m.kind == MoveKind::Feed && m.arc.is_none() && m.to.z < m.from.z {
+        let after_feed = std::mem::replace(&mut fed, m.kind == MoveKind::Feed);
+        if m.kind == MoveKind::Feed && m.arc.is_none() && m.to.z < m.from.z && !(run.is_empty() && after_feed) {
             if run.is_empty() {
                 run.push(m.from);
             }

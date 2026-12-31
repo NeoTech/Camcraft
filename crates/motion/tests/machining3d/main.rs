@@ -33,6 +33,7 @@ mod rest_ball_tip;
 mod ring_feed_optimized;
 mod rest_narrow_band;
 mod rest_thin_sliver;
+mod shell_descent;
 mod solid_law;
 mod stock_seam;
 mod waterline_reach;
