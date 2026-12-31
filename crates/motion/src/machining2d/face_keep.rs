@@ -45,20 +45,21 @@ impl Level<'_> {
         Ok(self.keepout.is_empty().then_some(*z))
     }
 
-    /// True when the row-end step at `x` from row `y0` to row `y1` stays
-    /// out of the keep-out. The test box holds the sharp step and the
-    /// blended semicircle on either side of it.
-    pub fn step_clear(&self, x: f64, y0: f64, y1: f64) -> bool {
+    /// True when the row-end step from `(x0, y0)` to `(x1, y1)` stays out of
+    /// the keep-out. The test box holds the sharp/diagonal step and the
+    /// blended semicircle on either side of it (#10405).
+    pub fn step_clear(&self, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
         if self.keepout.is_empty() {
             return true;
         }
         let h = (y1 - y0).abs() * 0.5;
+        let (xlo, xhi) = (x0.min(x1) - h, x0.max(x1) + h);
         let (lo, hi) = (y0.min(y1), y0.max(y1));
         let pts = vec![
-            Point2::new(x - h, lo),
-            Point2::new(x + h, lo),
-            Point2::new(x + h, hi),
-            Point2::new(x - h, hi),
+            Point2::new(xlo, lo),
+            Point2::new(xhi, lo),
+            Point2::new(xhi, hi),
+            Point2::new(xlo, hi),
         ];
         let Ok(boxed) = Loop::new(pts).and_then(|l| Region::new(vec![l])) else {
             return false;

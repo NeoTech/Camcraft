@@ -235,10 +235,54 @@ pub(super) fn parts(row: &[(f64, f64)], a: f64, b: f64) -> bool {
 }
 
 /// True when the holes alone take the end of row `i` at `end_x`, or the
-/// start of the next row there (#3527): `rows` are the pieces before any
-/// keep-out, so the facer would lift at this row-end step for a hole.
-pub(super) fn takes_step(rows: &[Vec<(f64, f64)>], i: usize, end_x: f64) -> bool {
-    rows[i].last().map(|p| p.1) != Some(end_x) || rows[i + 1].first().map(|p| p.0) != Some(end_x)
+/// start of the next row at `next_start` (#3527, #10405): `rows` are the
+/// pieces before any keep-out, so the facer would lift at this row-end step
+/// for a hole.
+pub(super) fn takes_step(rows: &[Vec<(f64, f64)>], i: usize, end_x: f64, next_start: f64) -> bool {
+    rows[i].last().map(|p| p.1) != Some(end_x) || rows[i + 1].first().map(|p| p.0) != Some(next_start)
+}
+
+/// True when the straight row-to-row step `(x0, y0) -> (x1, y1)` stays clear of
+/// `forbidden` (bridged holes grown by tool radius) (#10405).
+pub(super) fn step_clear(forbidden: &Region, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
+    if forbidden.is_empty() || (x0 - x1).abs() <= 1e-9 {
+        return true;
+    }
+    let (a, b) = (Point2::new(x0, y0), Point2::new(x1, y1));
+    let mid = Point2::new(0.5 * (x0 + x1), 0.5 * (y0 + y1));
+    if forbidden.contains(a) || forbidden.contains(b) || forbidden.contains(mid) {
+        return false;
+    }
+    let segs_hit = |p: Point2, q: Point2, r: Point2, s: Point2| {
+        let orient = |u: Point2, v: Point2, w: Point2| (v.x - u.x) * (w.y - u.y) - (v.y - u.y) * (w.x - u.x);
+        let o1 = orient(p, q, r);
+        let o2 = orient(p, q, s);
+        let o3 = orient(r, s, p);
+        let o4 = orient(r, s, q);
+        if (o1 > 0.0) != (o2 > 0.0) && (o3 > 0.0) != (o4 > 0.0) {
+            return true;
+        }
+        let on = |u: Point2, v: Point2, w: Point2| {
+            w.x >= u.x.min(v.x) - 1e-9
+                && w.x <= u.x.max(v.x) + 1e-9
+                && w.y >= u.y.min(v.y) - 1e-9
+                && w.y <= u.y.max(v.y) + 1e-9
+        };
+        (o1.abs() <= 1e-9 && on(p, q, r))
+            || (o2.abs() <= 1e-9 && on(p, q, s))
+            || (o3.abs() <= 1e-9 && on(r, s, p))
+            || (o4.abs() <= 1e-9 && on(r, s, q))
+    };
+    for l in forbidden.loops() {
+        let pts = l.points();
+        let n = pts.len();
+        for i in 0..n {
+            if segs_hit(a, b, pts[i], pts[(i + 1) % n]) {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// The material of `region` the full rows would have faced that the

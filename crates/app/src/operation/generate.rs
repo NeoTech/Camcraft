@@ -615,22 +615,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 let lead = |lead| boundary_turn::face_over_back(&laid, &fp, lead, solid.as_ref(), turn, keep.as_ref(), picks);
                 super::plunge_solid::face_air_entry(path, (stock_facets.as_deref(), m_gen, frame.as_ref()), band.as_deref().unwrap_or(&[]), lead, d * 0.5, picks.one_way)
             })?;
-            let verify_region = if matches!(src, SrcRef::Stock)
-                && picks.stepover_overrun > 0.0
-                && let Some((lo, hi)) = laid.bounds()
-            {
-                let ext = picks.stepover_overrun;
-                let widened = Region::new(vec![Loop::new(vec![
-                    Point2::new(lo.x, lo.y - ext),
-                    Point2::new(hi.x, lo.y - ext),
-                    Point2::new(hi.x, hi.y + ext),
-                    Point2::new(lo.x, hi.y + ext),
-                ])?])?;
-                boundary_turn::turn_region(&widened, -turn)?
-            } else {
-                region
-            };
-            (verify_region, super::face_beside::with_flat_rest(path, &machining2d::face_flat_rest(&laid, &fparams, solid.as_ref(), tool.face_width())?, &tool)) // #8271
+            (region, super::face_beside::with_flat_rest(path, &machining2d::face_flat_rest(&laid, &fparams, solid.as_ref(), tool.face_width())?, &tool)) // #8271
         }
         OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, corner: (tool.kind == crate::tools::ToolKind::BullNose).then_some(tool.corner_r), stock: stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()) }, contour_sel.take(), &planner.wall_passes)?,
         OpParams::Contour {
@@ -5048,6 +5033,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // #5811: a 2D Contour on open drawn centre-line chains lets
                 // its runs cross; the crossing law stands down for it.
                 open_centerline,
+                // #10405: a stock-source Face clears an open stock rim, not finish walls.
+                open_rim: matches!(params, OpParams::Face { .. }) && matches!(src, SrcRef::Stock),
                 // #1531: a flat or bull-nose Waterline's stated stepdown;
                 // only law (f)'s flat and bull-nose branch reads it.
                 level_stepdown: match &params {
@@ -5570,6 +5557,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // #5811: the open-centre-line stand-down is a 2D Contour
                 // reading; a tilted plane's re-verify never carries it.
                 open_centerline: false,
+                open_rim: matches!(params, OpParams::Face { .. }) && matches!(src, SrcRef::Stock),
                 cap_solids: &super::stock_top_law::cap_solids(cap_stock.as_deref(), &m_gen.facets), // #4816, #5645: the solids under the corner cap
             };
             let round_solid = super::stock_top_law::round_solid(&ctx_plane, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref()); // #9289, #9335

@@ -72,12 +72,10 @@ pub(super) struct Raster {
     one_way: bool,
     /// What the plan must say on the path (an exit met on its side only).
     pub note: Option<String>,
-    /// The footprint's low and high X: the sides a pick names.
-    xs: (f64, f64),
-    /// The start pick and its X side (`true` is low X), for `held`.
-    start: Option<(Point2, bool)>,
-    /// The exit pick and the X side where the last row must end.
-    exit: Option<(Point2, bool)>,
+    /// The start pick, for `held`.
+    start: Option<Point2>,
+    /// The exit pick, for `held`.
+    exit: Option<Point2>,
 }
 
 /// The raster of `rows` rows over the footprint box `lo..hi` at `cut_z`:
@@ -153,8 +151,7 @@ pub(super) fn plan(
             );
         }
     }
-    let side = |p: Option<Point2>| p.map(|p| (p, low_x(p)));
-    Ok(Raster { up, first_forward, one_way, note, xs: (lo.x, hi.x), start: side(start), exit: side(exit) })
+    Ok(Raster { up, first_forward, one_way, note, start, exit })
 }
 
 impl Raster {
@@ -194,8 +191,7 @@ impl Raster {
     /// middle, would move the entry or the exit to a place that the pick
     /// did not name: refused by name, with the pick marked. No pick:
     /// nothing is judged.
-    pub fn held(&self, pieces: &[Vec<(f64, f64)>], z: f64) -> Result<(), GenError> {
-        let low_x = |x: f64| (x - self.xs.0).abs() <= (x - self.xs.1).abs();
+    pub fn held(&self, rows: &[(f64, f64, f64)], pieces: &[Vec<(f64, f64)>], z: f64) -> Result<(), GenError> {
         let blocked = |what: &str, row: &str, at: Point2| {
             GenError::invalid_at(
                 format!(
@@ -204,26 +200,33 @@ impl Raster {
                 Point3::new(at.x, at.y, z),
             )
         };
-        if let Some((at, low)) = self.start
-            && !pieces.first().and_then(|row| row.first()).is_some_and(|&(x0, _)| low_x(x0) == low)
+        if let Some(at) = self.start
+            && !rows
+                .first()
+                .zip(pieces.first().and_then(|row| row.first()))
+                .is_some_and(|(&(_, from, to), &(x0, _))| (x0 - from).abs() <= (x0 - to).abs())
         {
             return Err(blocked("start", "first", at));
         }
-        if let Some((at, low)) = self.exit
-            && !pieces.last().and_then(|row| row.last()).is_some_and(|&(_, x1)| low_x(x1) == low)
+        if let Some(at) = self.exit
+            && !rows
+                .last()
+                .zip(pieces.last().and_then(|row| row.last()))
+                .is_some_and(|(&(_, from, to), &(_, x1))| (x1 - to).abs() <= (x1 - from).abs())
         {
             return Err(blocked("exit", "last", at));
         }
         Ok(())
     }
 
-    /// Each row as (y, from, to) in cut order: between `x_in` (low) and
-    /// `x_out` (high), with air-entry `lead` extending row 0 (and every
-    /// row when `one_way`, since every one-way row plunges from clearance).
-    pub fn rows(&self, ys: &[f64], x_in: f64, x_out: f64, lead: f64) -> Vec<(f64, f64, f64)> {
+    /// Each row as (y, from, to) in cut order using its clipped `(x_in, x_out)`
+    /// span (#10405), with air-entry `lead` extending row 0 (and every row when
+    /// `one_way`, since every one-way row plunges from clearance).
+    pub fn rows(&self, ys: &[f64], spans: &[(f64, f64)], lead: f64) -> Vec<(f64, f64, f64)> {
         ys.iter()
+            .zip(spans)
             .enumerate()
-            .map(|(i, &y)| {
+            .map(|(i, (&y, &(x_in, x_out)))| {
                 let (from, to) = if self.forward(i) { (x_in, x_out) } else { (x_out, x_in) };
                 let led = if self.forward(i) { x_in - lead } else { x_out + lead };
                 (y, if i == 0 || self.one_way { led } else { from }, to)

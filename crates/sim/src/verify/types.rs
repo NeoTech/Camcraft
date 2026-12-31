@@ -254,6 +254,11 @@ pub struct VerifyContext<'a> {
     /// `false` - every other op - keeps law (a) in force and every stored
     /// verdict byte-identical, the same discipline as `plunge_stepdown`.
     pub open_centerline: bool,
+    /// #10405: the op is a stock-source Face whose outer region loops are open
+    /// stock rims rather than finish walls. When `model` is `None`, law (b)
+    /// excuses CCW outer loops of `region` while keeping interior holes,
+    /// reach/shank/rapid laws, kept parts, and fixtures reading the real stock.
+    pub open_rim: bool,
     /// The stated stepdown of a flat or bull-nose Waterline (#1531): given,
     /// law (f) measures that path's rest (`shaped_rest`) instead of
     /// reporting it unmeasured. `None` - every other path - keeps every
@@ -333,6 +338,7 @@ impl Default for VerifyContext<'_> {
             plunge_stepdown: None,
             max_ramp_deg: None,
             open_centerline: false,
+            open_rim: false,
             level_stepdown: None,
             thin_stock: None,
             cap_solids: &[],

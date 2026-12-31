@@ -10,7 +10,7 @@ use super::face::FaceParams;
 use super::face_turn;
 use super::gen_error::GenError;
 use super::pocket::MIN_STEP;
-use crate::geo2d::Region;
+use crate::geo2d::{Point2, Region};
 
 /// A refusal that names the operation-page row the user corrects.
 fn named(field: &'static str, msg: String) -> GenError {
@@ -251,4 +251,61 @@ pub(super) fn pass_budget(what: &str, span: f64, step: f64) -> Result<(), GenErr
         )));
     }
     Ok(())
+}
+
+/// Exact `[min_x, max_x]` of `region`'s outer boundaries inside the horizontal
+/// strip `[y - r, y + r]` (#10405). Because the extrema of a polygon clipped to
+/// a horizontal strip are attained either at vertices inside the strip or at
+/// edge intersections with `y - r` / `y + r`, this is exact with zero sampling
+/// error and produces `[lo.x, hi.x]` identically for axis-aligned rectangles.
+pub(super) fn strip_x_span(region: &Region, y: f64, r: f64) -> Option<(f64, f64)> {
+    let (y_lo, y_hi) = (y - r, y + r);
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut push = |x: f64| {
+        if x < min_x {
+            min_x = x;
+        }
+        if x > max_x {
+            max_x = x;
+        }
+    };
+    for l in region.loops().iter().filter(|l| l.is_ccw()) {
+        let pts = l.points();
+        let n = pts.len();
+        for i in 0..n {
+            let a = pts[i];
+            let b = pts[(i + 1) % n];
+            if a.y >= y_lo && a.y <= y_hi {
+                push(a.x);
+            }
+            let dy = b.y - a.y;
+            if dy.abs() <= 1e-12 {
+                continue;
+            }
+            for ys in [y_lo, y_hi] {
+                if (a.y <= ys && b.y >= ys) || (b.y <= ys && a.y >= ys) {
+                    push(a.x + (ys - a.y) * (b.x - a.x) / dy);
+                }
+            }
+        }
+    }
+    (min_x.is_finite() && max_x.is_finite() && max_x >= min_x).then_some((min_x, max_x))
+}
+
+/// Per-row `(x_in, x_out)` entry/exit X endpoints for `ys` over `region` with
+/// tool radius `r` (#10405): each row clips to `strip_x_span(region, y, r)` and
+/// extends by `r` past both ends so the full tool disc clears the boundary at
+/// entry and exit. When `stepover_overrun > r` pushes an outer row past
+/// `[lo.y - r, hi.y + r]`, probes at `y.clamp(lo.y, hi.y)` so the overrun row
+/// stays tight to the corner rather than falling back to the unclipped AABB.
+pub(super) fn row_spans(region: &Region, (lo, hi): (Point2, Point2), ys: &[f64], r: f64) -> Vec<(f64, f64)> {
+    ys.iter()
+        .map(|&y| {
+            let (rx0, rx1) = strip_x_span(region, y, r)
+                .or_else(|| strip_x_span(region, y.clamp(lo.y, hi.y), r))
+                .unwrap_or((lo.x, hi.x));
+            (rx0 - r, rx1 + r)
+        })
+        .collect()
 }

@@ -14,6 +14,7 @@ mod corner_blend_arc;
 mod corner_blend_arc_contour;
 mod corner_relief;
 mod face_blend;
+mod face_clip;
 mod face_concave_holes;
 mod face_field_say;
 mod face_holes;

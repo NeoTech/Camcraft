@@ -130,13 +130,15 @@ pub(super) fn tangency(
         // stand as walls in `section` are judged - open rims (such as a
         // Face's outer rim or through-holes at the cut plane) stay open.
         let boundary_with_model = cx.mode == Mode::Boundary && cx.model.is_some();
+        let open_outer_rim = cx.mode == Mode::Boundary && cx.open_rim && cx.model.is_none();
         let near_chords = |(p, q, l): (Point2, Point2, &Loop)| {
             let floor = floor_of(l);
             chords.iter().any(|&(a, b)| dist2_segs(a, b, p, q) < floor * floor)
         };
         // #3831: the cheap distance test first; both are pure, so no verdict moves.
         let region_gouged = edges(cx.region).any(|e| {
-            near_chords(e)
+            !(open_outer_rim && e.2.is_ccw())
+                && near_chords(e)
                 && (!boundary_with_model || section.as_ref().is_some_and(|s| edge_is_wall(e.0, e.1, s)))
         });
         let section_gouged = !on_relief && section.as_ref().is_some_and(|s| edges(s).any(near_chords));
@@ -147,7 +149,7 @@ pub(super) fn tangency(
         // missed.
         let walled = !gouged
             && cx.mode == Mode::Boundary
-            && wall_gouge(&Trace::of(m), cx.region, section.as_ref(), cx.model.is_some(), &floor_of);
+            && wall_gouge(&Trace::of(m), cx.region, section.as_ref(), cx.model.is_some(), open_outer_rim, &floor_of);
         if gouged || walled {
             warns.push(Warning::Gouge { at: i });
         }
@@ -177,6 +179,7 @@ fn wall_gouge(
     region: &crate::geo2d::Region,
     section: Option<&crate::geo2d::Region>,
     has_model: bool,
+    open_outer_rim: bool,
     floor_of: &dyn Fn(&Loop) -> f64,
 ) -> bool {
     let near = |(p, q, l): (Point2, Point2, &Loop)| trace.near(p, q, floor_of(l));
@@ -185,9 +188,9 @@ fn wall_gouge(
     }
     if has_model {
         // #3831: the cheap distance test first; both are pure.
-        edges(region).any(|e| near(e) && section.is_some_and(|s| edge_is_wall(e.0, e.1, s)))
+        edges(region).any(|e| near(e) && section.as_ref().is_some_and(|s| edge_is_wall(e.0, e.1, s)))
     } else {
-        !crosses_rim(trace, region) && edges(region).any(near)
+        !crosses_rim(trace, region) && edges(region).any(|e| !(open_outer_rim && e.2.is_ccw()) && near(e))
     }
 }
 
@@ -365,7 +368,8 @@ mod tests {
             !crosses_rim(&trace, &region),
             "sub-band wobble is no rim crossing"
         );
-        assert!(wall_gouge(&trace, &region, None, false, &|_| 0.1));
+        assert!(wall_gouge(&trace, &region, None, false, false, &|_| 0.1));
+        assert!(!wall_gouge(&trace, &region, None, false, true, &|_| 0.1));
     }
 
     #[test]

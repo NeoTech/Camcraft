@@ -181,6 +181,7 @@ pub(crate) fn copy_finish_problems(
         // #5447: no ramp limit stated, so the ramp law stays silent.
         max_ramp_deg: None,
         open_centerline: false,
+        open_rim: false,
     };
     crate::verify::verify_finish_envelope(shifted_path, &ctx)
         .into_iter()

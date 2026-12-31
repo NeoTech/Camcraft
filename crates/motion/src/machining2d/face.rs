@@ -230,7 +230,6 @@ pub fn face_picked(
     let r = p.tool_diameter * 0.5;
     let mut ys = super::face_rows::face_rows(lo.y, hi.y, p)?;
     super::face_rows::rows_clear(ys.len(), p, p.tool_diameter)?; // #8127: never a rib between two rows
-    let (x_in, x_out) = (lo.x - r, hi.x + r);
     let zs = levels(p)?;
 
     // Rows are the same at every level, so the reversal plan is too:
@@ -239,12 +238,25 @@ pub fn face_picked(
     // #3326: the picks order the rows; the rows themselves never change.
     let raster = face_raster::plan(picks, (lo, hi), ys.len(), p.climb, p.one_way, p.cut_z)?;
     raster.order(&mut ys, &mut turns);
+    // #10405: clip each scanline to the region polygon (expanded by tool radius
+    // for full coverage and clean entry/exit), matching `[lo.x - r, hi.x + r]`
+    // on axis-aligned rectangles while trimming rotated/non-rectangular corners.
+    let spans = super::face_rows::row_spans(region, (lo, hi), &ys, r);
     // The rows' extents and their pieces around the bridged holes,
     // decided once like the reversals: a hole-free region keeps every
     // row whole, to the same numbers.
     let bridged = face_holes::forbidden(region, p.holes, solid, r)?;
     let (forbidden, hole_note) = (bridged.grown, bridged.note);
-    let rows = raster.rows(&ys, x_in, x_out, lead);
+    let mut rows = raster.rows(&ys, &spans, lead);
+    if p.blend_turns && !p.one_way {
+        for i in 0..rows.len().saturating_sub(1) {
+            if turns.get(i).copied().flatten().is_some() {
+                let aligned = if raster.forward(i) { rows[i].2.max(rows[i + 1].1) } else { rows[i].2.min(rows[i + 1].1) };
+                rows[i].2 = aligned;
+                rows[i + 1].1 = aligned;
+            }
+        }
+    }
     let pieces: Vec<Vec<(f64, f64)>> =
         rows.iter().map(|&(y, a, b)| face_holes::pieces(&forbidden, y, a, b)).collect();
     // Two bridged holes closer than the tool leave the strip between
@@ -265,7 +277,7 @@ pub fn face_picked(
         }
         unfaced = face_holes::uncut(region, &rows, &pieces, r)?;
     }
-    let entry = pieces.iter().flatten().next().map(|&(x, _)| x).or(rows.first().map(|row| row.1)).unwrap_or(x_in);
+    let entry = pieces.iter().flatten().next().map(|&(x, _)| x).or(rows.first().map(|row| row.1)).unwrap_or(lo.x - r);
     // The approach (#690): every mill op opens with a rapid to its start
     // on the clearance plane, so the post's first motion after the tool
     // call is a G00 there - never a feed from wherever the tool change
@@ -296,7 +308,7 @@ pub fn face_picked(
             previous = None;
             continue;
         };
-        raster.held(&lv.pieces, z)?; // #3326: the picks, on the cut rows
+        raster.held(&rows, &lv.pieces, z)?; // #3326: the picks, on the cut rows
         let (ex, ey) = lv.start;
         let above = lv.cleared_above(previous.as_ref())?;
         let stop = feed_stop(p, z, above);
@@ -326,18 +338,20 @@ pub fn face_picked(
                     }
                     continue;
                 }
-                let to = Point3::new(end_x, y1, z);
+                let next_start = rows[i + 1].1;
+                let to = Point3::new(next_start, y1, z);
                 let at = b.at();
-                let next_whole = pieces[i + 1].first().is_some_and(|&(x0, _)| x0 == end_x);
-                if at.x != end_x || at.y != *y || !next_whole || !lv.step_clear(end_x, *y, y1) {
+                let next_whole = pieces[i + 1].first().is_some_and(|&(x0, _)| x0 == next_start);
+                let hole_step = !face_holes::step_clear(&forbidden, end_x, *y, next_start, y1);
+                if at.x != end_x || at.y != *y || !next_whole || hole_step || !lv.step_clear(end_x, *y, next_start, y1) {
                     // A hole or a keep-out took the row's end or the next
-                    // row's start, or the step crosses a keep-out: no
+                    // row's start, or the step crosses a hole/keep-out: no
                     // reversal to ride, the link takes the tool over.
-                    lifted |= face_holes::takes_step(whole, i, end_x);
+                    lifted |= hole_step || face_holes::takes_step(whole, i, end_x, next_start);
                     if let Some(&(x0, _)) = pieces[i + 1].first() {
                         link(&mut b, Point3::new(x0, y1, z), p, stop);
                     }
-                } else if let Some(turn) = turns.get(i).copied().flatten() {
+                } else if (end_x - next_start).abs() <= 1e-9 && let Some(turn) = turns.get(i).copied().flatten() {
                     // Blended reversal: the step's own endpoints, one
                     // semicircle bulging away from the footprint - a
                     // left (ccw) turn off a +X row that steps up, a

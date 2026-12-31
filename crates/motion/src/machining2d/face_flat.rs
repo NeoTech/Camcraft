@@ -59,7 +59,8 @@ pub fn face_flat_rest(region: &Region, p: &FaceParams, solid: Option<&Region>, w
     if grown.is_empty() {
         return Ok(FlatRest { edges, holes: None });
     }
-    let rows: Vec<(f64, f64, f64)> = ys.iter().map(|&y| (y, lo.x - r, hi.x + r)).collect();
+    let spans = super::face_rows::row_spans(region, (lo, hi), &ys, r);
+    let rows: Vec<(f64, f64, f64)> = ys.iter().zip(&spans).map(|(&y, &(x0, x1))| (y, x0, x1)).collect();
     let pieces: Vec<Vec<(f64, f64)>> = rows.iter().map(|&(y, a, b)| face_holes::pieces(&grown, y, a, b)).collect();
     Ok(FlatRest { edges, holes: face_holes::uncut(region, &rows, &pieces, half)? })
 }

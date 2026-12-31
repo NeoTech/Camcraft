@@ -341,5 +341,34 @@ fn one_way_air_lead_refuses_exclude_beside_later_row_and_open_boundary_refuses_a
         assert!(!std::fs::read_to_string(&nc).unwrap().trim().is_empty());
     }
 
+    // 4. #10405 end-to-end: 63.5 x 101.6 x 15.88 stock at 45 deg one-way stays tight to stock,
+    //    verifies with zero findings, and posts G-code well inside 200 mm machine travel.
+    stock_client.ok("set_stock", json!({ "box": { "dx": 63.5, "dy": 101.6, "dz": 15.88 } }));
+    stock_client.ok(
+        "edit_operation",
+        json!({
+            "name": "FaceOverrun",
+            "params": { "stepover": 3.5, "one_way": true, "direction_angle": 45.0, "stepover_overrun": 0.0 }
+        }),
+    );
+    stock_client.ok("generate", json!({ "name": "FaceOverrun" }));
+    let ver45 = stock_client.ok("verify", json!({ "name": "FaceOverrun" }));
+    assert!(ver45["findings"].as_array().unwrap().is_empty(), "45 deg clipped Face must verify clean: {ver45}");
+    let nc45 = dir.join("face-45-clipped.nc");
+    stock_client.ok("post", json!({ "output": nc45.display().to_string(), "post": "Fanuc" }));
+    let g45 = std::fs::read_to_string(&nc45).unwrap();
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    for tok in g45.split_whitespace() {
+        if let Some(v) = tok.strip_prefix('X').and_then(|s| s.parse::<f64>().ok()) {
+            xs.push(v);
+        } else if let Some(v) = tok.strip_prefix('Y').and_then(|s| s.parse::<f64>().ok()) {
+            ys.push(v);
+        }
+    }
+    let (xlo, xhi) = (xs.iter().copied().fold(f64::INFINITY, f64::min), xs.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+    let (ylo, yhi) = (ys.iter().copied().fold(f64::INFINITY, f64::min), ys.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+    assert!(xhi - xlo < 85.0 && yhi - ylo < 125.0, "45 deg clipped G-code span must stay tight to 63.5x101.6 stock: X[{xlo:.1}, {xhi:.1}] Y[{ylo:.1}, {yhi:.1}]");
+
     let _ = std::fs::remove_dir_all(&dir);
 }
