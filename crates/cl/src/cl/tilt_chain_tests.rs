@@ -74,3 +74,23 @@ fn second_solution_that_keeps_reversed_a_at_zero_is_allowed() {
     let step = chain.solve([180.0, 0.0, 0.0], None, true).expect("second solution [0, 180] leaves A=0");
     assert_eq!(step.joints, [0.0, 180.0, 0.0]);
 }
+
+#[test]
+fn broken_cut_turning_reversed_b_keeps_broken_result() {
+    let chain = pair_chain(
+        rotary("A", [1.0, 0.0, 0.0], Some([-30.0, 180.0]), true),
+        rotary("B", [0.0, -1.0, 0.0], None, false),
+    );
+    let first = chain.solve([20.0, 0.0, 0.0], None, true).expect("first feed holds A=20 B=0");
+    let step = chain
+        .solve([-60.0, 0.0, 0.0], first.held, true)
+        .expect("broken hard stop must not be hidden behind soft reversed refusal");
+    assert!(
+        step.broken.as_deref().is_some_and(|w| w.contains("tilted cut has no continuous A/B joint branch")),
+        "expected broken result, got {step:?}"
+    );
+    let rapid = chain
+        .solve([-60.0, 0.0, 0.0], first.held, false)
+        .expect_err("non-cutting rapid has no broken branch and refuses reversed B");
+    assert!(rapid.contains("turns rotary B, stated along -Y"), "{rapid}");
+}

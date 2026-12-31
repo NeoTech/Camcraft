@@ -22,7 +22,7 @@
 //! kinematics of one pose is Craig ch. 3-4: the two solutions of a
 //! wrist, and the singular pose where the outer joint is free.
 
-use super::tilt_unread::{NOT_FINITE, Unread, along, line_of, named, reversed};
+use super::tilt_unread::{NOT_FINITE, Unread, along, check_reversed, line_of, named};
 use serde_json::Value;
 
 /// Below this, an angle (degrees) or a component is zero.
@@ -348,20 +348,13 @@ impl Chain {
         // Use the same input that the post reads after serialization.
         let [a, b, c] = letters.map(lattice_angle);
         let step = solve_pair(ra, rb, [a, b, c], held, cut)?;
-        // #10321: check the solved joint angles, not only the input pose
-        // letters, so a second solution or unwound turn cannot move a -X/-Y rotary.
-        check_reversed(ra, rb, [step.joints[0], step.joints[1]])?;
+        // #10321: check solved joints so a second or unwound solution cannot turn
+        // a -X/-Y rotary, without hiding a `Step::broken` hard stop behind it.
+        if step.broken.is_none() {
+            check_reversed(ra, rb, [step.joints[0], step.joints[1]])?;
+        }
         Ok(step)
     }
-}
-
-fn check_reversed(ra: &Rotary, rb: &Rotary, joints: [f64; 2]) -> Result<(), String> {
-    for (r, v, k, axis) in [(ra, joints[0], 0, "X"), (rb, joints[1], 1, "Y")] {
-        if v.abs() > DUST && r.direction[k] < 0.0 {
-            return Err(reversed(&r.name, axis));
-        }
-    }
-    Ok(())
 }
 
 fn solve_pair(ra: &Rotary, rb: &Rotary, [a, b, c]: [f64; 3], held: Option<[f64; 2]>, cut: bool) -> Result<Step, String> {
