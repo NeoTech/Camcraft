@@ -23,6 +23,11 @@ parallels in the same pass.
 - **A piece that the seat has named is found by a field** (`Finding::in_jaw`) and no longer by
   the words of the hold (a note of the same review). A later text that starts with the same
   words cannot silence the hold for the jaw.
+- **A piece clear behind the back of a soft jaw is not in that jaw (#10109, with #9896).** `deepest`
+  measures from the face of the soft jaw. A bar that ends wholly behind the back of that jaw, where
+  the steel of the vise does not hold it either, counted the thickness of the jaw as steel and held
+  the post for nothing. It is clear of that jaw now. The rule reads the bars as blocks, so it covers
+  a block (#9896) and a pair alike. A piece behind the soft jaw but in the steel keeps its hold.
 - `soft::out_of_place` is split: `soft::deepest` has the numbers, and the words stay. The
   answers of a vise with soft jaws that holds the stock do not change.
 
