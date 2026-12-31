@@ -32,7 +32,8 @@ name (**Review audit**).
    Then ask: did the reviewer try a case that is not in the PR (**What a
    review is for**)? Write the answer as one row of your table: the case, or
    "none". It is a remark for the reviewer. "None" alone does not fail the
-   review.
+   review. A missing named probe row still fails (**Probe row for pool
+   reviews**).
 4. **Run one row again.** Take one row of the review table: a pinning test,
    and on the safety floor the named mutation. Run it once, on the exact
    head, with the narrowest gate (`gate` skill). Do not run the other rows.

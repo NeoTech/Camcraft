@@ -65,6 +65,30 @@ v Heights     Clearance 47.000 · Top 20.000 · Bottom 17.500
   > Advanced
 ```
 
+## The ribbon
+
+A ribbon button is an action. What opens a place (a page, a list) or changes
+the window (a card, the layout, the look) stands in the Browser, the View menu,
+the bottom bar of the view or Settings, not in the ribbon (the UI owner, 29
+December 2026; #9758). The
+libraries (tools, machines, post processors, fixtures, cut recipes)
+open from the Library menu of the bar (#9761). The Setup button makes the next
+setup and opens its page (#7698), and the machine type button changes the
+machine of the setup (#9760): both act on the job.
+
+## The bottom bar of the view
+
+What changes the 3D view stands in the bottom bar of the view: as a button, or
+as a row of its Display menu. That is what the view shows (all toolpaths, the grid,
+the axes, the machine, its envelope), how it shows it (the display mode, the
+projection), from where (the standard views, orbit, pan, zoom, fit, look at),
+and Measure. The View menu of the top bar has the window: its cards, the ribbon
+and the panel setups. No other card or menu has such a switch. Two things are
+not switches of the view: the eye of one object stands with that object in the
+Browser, and a lasting preference (colours, line width, origin names) stands in
+Settings (the UI owner, 30 December 2026: "Anything that affects the viewport
+goes into the bottom bar"; #9962).
+
 ## The other surfaces
 
 The Setup page, the Browser and the ribbon have no text here yet. For them, the

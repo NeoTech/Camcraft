@@ -15,7 +15,7 @@ use flecs_ecs::prelude::World;
 
 use super::across::{Chain, Segment, carried_body, chain_of};
 use super::ahead::{Ahead, digest_of};
-use super::copies::{MOST_MOVES, Placing, V, all_places, moved, places};
+use super::copies::{MOST_MOVES, Placing, V, all_places, moved, near, places};
 use super::declared_past::{CLOSE_TOL, turned_facets};
 use super::plate::{Rect, in_one_block};
 use super::stock_state::load_moves;
@@ -26,17 +26,14 @@ use crate::stock_sim::carry_overlap::Solid;
 pub(crate) enum OnePart {
     /// No earlier setup cut the stock: its uncut shape is the proof, and each reader has it.
     Uncut,
-    /// The part as the earlier setups left it; none where it cannot be read.
-    Cut(Option<Solid>),
+    /// The part as the earlier setups left it, once for each block that the way back starts on: a copy must be on each one. None where one
+    /// cannot be read.
+    Cut(Option<Vec<Solid>>),
 }
 
 impl OnePart {
-    /// For a chain with its moves. One operation that the columns cannot follow leaves no proof.
-    pub(super) fn of_chain(world: &World, chain: &Chain) -> Self {
-        Self::laid(world, chain, |a, work| followed(world, a, work))
-    }
-
-    /// [`Self::of_chain`], where `taken` gives the moves of an operation at all its copies. It counts their number.
+    /// For a chain with its moves. `taken` gives the moves of an operation at all its copies and counts their number. One operation with
+    /// none leaves no proof.
     pub(super) fn laid(world: &World, chain: &Chain, taken: impl Fn(&Ahead, &mut usize) -> Option<Vec<Ahead>>) -> Self {
         if !chain.cut_before() {
             return Self::Uncut;
@@ -56,12 +53,21 @@ impl OnePart {
         let uncut = turned_facets(world, chain, crate::setup::effective(world, chain.origin()).as_deref());
         // Nothing tells where the material of a mesh that is not surely closed is, so it proves nothing.
         let uncut = uncut.ok().and_then(|uncut| closed_bodies(&uncut, CLOSE_TOL));
-        Self::Cut(body.zip(uncut).map(|(b, uncut)| Solid::of(&b, &uncut)))
+        Self::Cut(body.zip(uncut).map(|(b, uncut)| vec![Solid::of(&b, &uncut)]))
     }
 
-    /// For the operation `name`; a chain that is refused proves nothing.
+    /// For the operation `name`; a chain that is refused proves nothing. A setup with its own stock in the same hold starts a chain without
+    /// the cuts of the setups before it: they count all the same (#9809).
     pub(crate) fn of(world: &World, name: &str, setup: Option<&str>) -> Self {
-        chain_of(world, name, setup, true).map_or(Self::Cut(None), |chain| Self::of_chain(world, &chain))
+        super::on_the_table::part(world, name, setup)
+    }
+
+    /// The two proofs together. One more can only hold more.
+    pub(super) fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Uncut, one) | (one, Self::Uncut) => one,
+            (Self::Cut(a), Self::Cut(b)) => Self::Cut(a.zip(b).map(|(a, b)| a.into_iter().chain(b).collect())),
+        }
     }
 
     pub(crate) fn is_cut(&self) -> bool {
@@ -72,7 +78,7 @@ impl OnePart {
     pub(crate) fn holds(&self, c: V, uncut: impl FnOnce() -> bool) -> bool {
         match self {
             Self::Uncut => uncut(),
-            Self::Cut(part) => c[2] == 0.0 && part.as_ref().is_some_and(|p| p.meets_itself([c[0], c[1]])),
+            Self::Cut(part) => c[2] == 0.0 && part.as_ref().is_some_and(|all| all.iter().all(|p| p.meets_itself([c[0], c[1]]))),
         }
     }
 
@@ -120,6 +126,18 @@ pub(super) fn path_of(world: &World, name: &str) -> (u64, u64) {
     sigs.unwrap_or((0, 0))
 }
 
+fn put(places: Vec<V>, h: &mut std::hash::DefaultHasher) {
+    h.write_usize(places.len());
+    places.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
+}
+
+/// For a stamp: the cut of `a` at each place of its folder.
+pub(super) fn write_cut(world: &World, a: &Ahead, h: &mut std::hash::DefaultHasher) {
+    h.write_u64(digest_of(&[as_read(world, a, false)]));
+    h.write_u64(path_of(world, &a.name).1);
+    put(all_places(world, &a.name), h);
+}
+
 /// For the stamp of a member of a folder, and of an operation beside a block of another folder (#9280): all that the readings at its
 /// places take from the program ahead and from the stock. Each
 /// operation goes in as [`as_read`] gives it, counted by the other readers or not, with each place of its folder and the ones that are on.
@@ -129,16 +147,19 @@ pub(crate) fn write_ahead(world: &World, name: &str, setup: Option<&str>, h: &mu
     }
     let behind = super::BehindClip::of(world, name, setup);
     if !behind.is_empty() {
-        behind.write(world, places(world, name).into_iter().chain(super::places_of_others(world, name, setup).unwrap_or_default()), h);
+        let cut = super::cut_before(world, name, setup) || super::cuts_behind(world, name, setup);
+        behind.write(world, places(world, name).into_iter().chain(super::places_of_others(world, name, setup).unwrap_or_default()), cut, h);
     }
+    // Each such path was judged with a lower block there, or with another proof (#9809).
+    let all = || places(world, name).into_iter().chain(super::places_of_others(world, name, setup).unwrap_or_default());
+    if !block_salt_skipped() && (super::cut_before(world, name, setup) || super::cuts_behind(world, name, setup)) && all().any(|v| !near(v, [0.0; 3])) {
+        h.write(b"the-uncut-block-at-a-copy-9809");
+    }
+    super::on_the_table::write(world, name, setup, h);
     let Ok(chain) = chain_of(world, name, setup, false) else { return h.write(b"the program ahead is refused") };
     let placing = Placing::of_each(world, name);
     write_step(world, &placing, name, setup, &chain, h);
     chain.term(world, h);
-    let put = |places: Vec<V>, h: &mut std::hash::DefaultHasher| {
-        h.write_usize(places.len());
-        places.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
-    };
     for s in &chain.segments {
         for a in s.ops.iter().filter(|a| !a.suppressed) {
             h.write_u64(digest_of(&[as_read(world, a, false)]));
@@ -156,7 +177,10 @@ pub(crate) fn write_ahead(world: &World, name: &str, setup: Option<&str>, h: &mu
 pub(super) fn write_step(world: &World, p: &Placing, name: &str, setup: Option<&str>, chain: &Chain, h: &mut std::hash::DefaultHasher) {
     if !skip_step() && super::others::a_step_under_the_width(world, p, name, setup, chain) {
         h.write(b"a-rounding-step-under-the-width-9402");
-        h.write_u64(p.stretch.to_bits());
+        h.write_u64(p.rounding.stretch.to_bits());
+    }
+    if !skip_step() && super::others::a_grid_step_under_the_width(world, p, name, setup, chain) {
+        h.write(b"the-steps-of-a-grid-under-the-width-9871");
     }
 }
 
@@ -164,6 +188,18 @@ pub(super) fn write_step(world: &World, p: &Placing, name: &str, setup: Option<&
 thread_local! {
     /// Test seam: digest as a document saved before #9402 did.
     static SKIP_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the word of #9809.
+    static SKIP_BLOCK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn block_salt_skipped() -> bool {
+    SKIP_BLOCK.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn block_salt_skipped() -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -250,6 +286,45 @@ mod tests {
         }
     }
 
+    /// #9809: Setup2 carries what Setup1 left. A path with a second place after a cut was judged with a lower block there, so it reads Stale one
+    /// time. With no cut before, or with no second place, each stamp stays.
+    #[test]
+    fn a_path_with_a_second_place_after_a_cut_reads_stale_once() {
+        use crate::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
+        use crate::setup_stock::{StockSource, effective};
+        for (cut, member, stale) in [(true, Some("Op"), true), (true, Some("Later"), true), (true, None, false), (false, Some("Op"), false), (false, Some("Later"), false)] {
+            let world = crate::world::new_world();
+            let mut h = History::default();
+            let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("end mill");
+            h.execute(&world, AddTool::new(&world, "EM8", mill).expect("tool"));
+            let face = |name: &str| CreateOperation::new(&world, name, "EM8", SrcRef::Stock, seed_params(OpType::Face.ordinal())).expect("operation");
+            h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+            h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
+            h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 }, Location::default()).expect("stock"));
+            if cut {
+                h.execute(&world, face("Ahead"));
+            }
+            h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+            h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+            if effective(&world, "Setup2") != Some(StockSource::FromPrevious) {
+                h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carried"));
+            }
+            ["Op", "Later"].into_iter().for_each(|name| h.execute(&world, face(name)));
+            if let Some(member) = member {
+                let kind = PatternKind::Linear { dir: [0.0, -1.0, 0.0], count: 2, spacing: 45.0 };
+                h.execute(&world, CreatePatternFolder::new(&world, &kind, Default::default(), &[member.to_owned()]).expect("folder"));
+            }
+            let digest = |before: bool| {
+                SKIP_BLOCK.with(|c| c.set(before));
+                let mut d = std::hash::DefaultHasher::new();
+                write_ahead(&world, "Op", Some("Setup2"), &mut d);
+                SKIP_BLOCK.with(|c| c.set(false));
+                d.finish()
+            };
+            assert_eq!(digest(true) != digest(false), stale, "a cut before {cut}, {member:?} in a folder");
+        }
+    }
+
     #[test]
     fn a_pitch_a_rounding_step_under_the_width_reads_stale_once() {
         let block = || StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 };
@@ -259,6 +334,27 @@ mod tests {
             }
         }
         assert!(moved(StockShape::Cylinder { diameter: 40.0, height: 30.0 }, "Op", 20.0), "no proof for a round stock");
+    }
+
+    /// #9871: one step along each direction of a grid is 277 mm along X and 40 mm along Y, rounded, on a block of 300 x 40. The factor of
+    /// #9402 is too short there, and the steps decide.
+    #[test]
+    fn a_grid_a_rounding_step_under_the_width_reads_stale_once() {
+        for member in ["Op", "Later"] {
+            for (s1, s2, stale) in [(7.874 * 25.4, 12.599 * 25.4, true), (200.001, 320.002, false), (199.9, 320.0, false)] {
+                let world = crate::world::new_world();
+                let mut h = History::default();
+                let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("end mill");
+                h.execute(&world, AddTool::new(&world, "EM8", mill).expect("tool"));
+                h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 300.0, dy: 40.0, dz: 30.0 }, Location::default()).expect("stock"));
+                for name in ["Op", "Later"] {
+                    h.execute(&world, CreateOperation::new(&world, name, "EM8", SrcRef::Stock, seed_params(OpType::Face.ordinal())).expect("operation"));
+                }
+                let kind = PatternKind::Grid { dir1: [0.0, 1.0, 0.0], count1: 2, spacing1: s1, dir2: [0.75_f64.sqrt(), -0.5, 0.0], count2: 2, spacing2: s2 };
+                h.execute(&world, CreatePatternFolder::new(&world, &kind, Default::default(), &[member.to_owned()]).expect("folder"));
+                assert_eq!(moves_the_digest(&world, None), stale, "{member}, {s1}, {s2}");
+            }
+        }
     }
 
     /// A block that is a rounding step under the width away still meets the cut of the first part, as before #9402. A part that nothing cut has

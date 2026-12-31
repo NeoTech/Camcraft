@@ -169,7 +169,7 @@ pub(super) fn resolve_plan(
         "DXF sketch chamfer: {} outside, {inside} inside closed chains",
         items.len().saturating_sub(inside)
     )];
-    Ok(SketchContourPlan { items, region_loops, notes })
+    Ok(SketchContourPlan { items, region_loops, notes, others: Vec::new() })
 }
 
 // Use exactly the Boolean bridge's monotone quantizer on the normalized

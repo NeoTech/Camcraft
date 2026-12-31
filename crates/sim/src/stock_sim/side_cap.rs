@@ -87,7 +87,7 @@ impl Part {
 }
 
 /// The height of the tool over its tip, `far` from its axis.
-fn lift(p: &Profile, far: f64) -> f64 {
+pub(super) fn lift(p: &Profile, far: f64) -> f64 {
     let r = p.radius;
     if far > r {
         f64::INFINITY

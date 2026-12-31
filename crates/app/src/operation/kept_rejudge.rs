@@ -122,7 +122,10 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                         Law::Mark => {
                             mark_law::mark_into(&mut w, judged, &facets, c, budget, excess, job.material.file_tolerance);
                         }
-                        Law::Hole => contain_into(&mut w, judged, &facets, c, DepthLaw::Contain, stl, excess, job.material.file_tolerance, &job.params, bores),
+                        Law::Hole => {
+                            contain_into(&mut w, judged, &facets, c, DepthLaw::Contain, stl, excess, job.material.file_tolerance, &job.params, bores);
+                            super::thread_rims::note_thread_break_through_gouges(&job.params, job.hs.bottom.is_some(), judged, &mut w);
+                        }
                         _ => {
                             contain_into(&mut w, judged, &facets, c, DepthLaw::Keep, stl, excess, job.material.file_tolerance, &job.params, &[]);
                             super::keep_law::note_stock_chamfer_gouges(&job.params, job.part_solid, &mut w);
@@ -133,7 +136,8 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                 let mut warns = judge(&cutter, &thread_bores);
                 // #266: a tap's fluted edge is read at its thread's core,
                 // as at generation (the core takes no thread grant there).
-                super::tap_core::acquit(&mut warns, &job.tool, &job.params, super::tap_pair::on_path(job.tap_pair.as_ref(), judged), |core| {
+                let own = super::tap_pair::on_path(job.tap_pair.as_ref(), judged, (&job.tool, &job.params), &[&facets]);
+                super::tap_core::acquit(&mut warns, &job.tool, &job.params, own, |core| {
                     let g = core.geom();
                     judge(&verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, job.body.as_ref()).with_neck(holder.neck.clone())), &[])
                 });
@@ -144,6 +148,8 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                         "stock-source chamfer breaks into a part; chamfer with the part as source".to_owned()
                     } else if matches!(w, verify::Warning::StockDeburrGouge { .. }) {
                         "stock-source deburr breaks into a part; use the part as source".to_owned()
+                    } else if matches!(w, verify::Warning::ThreadBreakThroughGouge { .. }) {
+                        "through-hole break-through enters a feature below the exit; set Break-through to 0".to_owned()
                     } else {
                         String::new()
                     }

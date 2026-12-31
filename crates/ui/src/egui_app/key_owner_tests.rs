@@ -142,22 +142,18 @@ fn ctrl_s_still_queues_save_with_the_tool_library_open() {
 pub(crate) type Opener = (&'static str, fn(&mut State));
 
 /// How each holder window opens in a test, by its title in `HOLDERS`.
-pub(crate) const OPENERS: [Opener; 13] = [
+pub(crate) const OPENERS: [Opener; 12] = [
     ("Tool library", |s| s.open_tool_library()),
     ("Tool shape", |s| s.tool_shape_editor = Some("Block".into())),
     ("Fixture library", |s| s.open_profile_fixture_dialog("Setup1".into())),
     ("Machine editor", |s| {
-        s.machine_editor = Some(crate::egui_app::machine_editor::MachineEditor {
-            path: String::new(),
-            machine: Default::default(),
-        })
+        s.machine_editor = Some(crate::egui_app::machine_editor::MachineEditor { path: String::new(), machine: Default::default(), setup: None })
     }),
-    ("Machines", |s| s.machines_pane.window = Some("Setup1".into())),
+    ("Machines", |s| s.machines_pane.window = Some(String::new())),
     ("Post", |s| s.post_dialog = Some(crate::egui_app::post_dialog::PostDialogState::open(s))),
-    ("Post process", |s| s.post_window = Some("Setup1".into())),
-    ("New setup", |s| s.setups_ui.guide = Some(crate::state::guided_setup::GuidedSetup::new(s, Vec::new()))),
+    ("Post process", |s| s.post_window = Some(String::new())),
     ("Settings", |s| s.settings.open = true),
-    ("Panel setups", |s| s.panel_setups_open = true),
+    ("Save current setup", |s| s.panel_setups_open = true),
     ("Unsaved changes", |s| s.unsaved_prompt = Some(CommandKind::FrameAll)),
     ("DXF units", |s| {
         let source = DxfSource::Path("part.dxf".into());

@@ -25,7 +25,10 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     };
     let refusal = setup_stock::carry_refusal(&state.world, name);
     let mut pick = None;
-    if ui.radio(now == StockSource::Own, "Its own stock").clicked() && now != StockSource::Own {
+    // #9854: in the same hold it is in force and nobody picked it. The click says that another part lies there,
+    // and the checks of the probe and the clamps need that word.
+    let picked = setup_stock::stored(&state.world, name) == Some(StockSource::Own);
+    if ui.radio(now == StockSource::Own, "Its own stock").clicked() && !picked {
         pick = Some(StockSource::Own);
     }
     let carried = ui
@@ -36,6 +39,10 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
         .on_disabled_hover_text(if refusal.is_some() { "Refused - see Issues" } else { "" });
     if carried.clicked() && now != StockSource::FromPrevious {
         pick = Some(StockSource::FromPrevious);
+    }
+    if now == StockSource::Own && setup_stock::same_hold(&state.world, &prev, name) {
+        let says = if picked { format!("Another part than in '{prev}'.") } else { format!("The part of '{prev}' stays where it is.") };
+        ui.label(RichText::new(says).weak());
     }
     if let Some(source) = pick {
         state.pending.push_back(CommandKind::SetSetupStockSource { setup: name.to_owned(), source });

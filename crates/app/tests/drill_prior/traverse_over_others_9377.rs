@@ -34,13 +34,13 @@ fn verdict(d: &Doc, op: &str) -> (Option<f64>, Result<(), String>) {
     (low, posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")))
 }
 
-/// The top that the live read of the path of `op` names.
+/// The highest top that the live read of the path of `op` names: on a head that tilts, the first block can hold it too (#9727).
 fn live(d: &Doc, op: &str) -> Option<f64> {
     let entity = model::find_by_name(&d.world, op).expect("op");
-    camcraft_app::operation::first_traverse_entity_warnings(&d.world, &entity).iter().find_map(|w| match *w {
+    camcraft_app::operation::first_traverse_entity_warnings(&d.world, &entity).iter().filter_map(|w| match *w {
         Warning::FirstTraverseLow { top_mm, .. } => Some(top_mm),
         _ => None,
-    })
+    }).reduce(f64::max)
 }
 
 /// `op` is held, for a block with its top at `top`, by Generate and by the post.

@@ -454,3 +454,6 @@ mod way_out;
 mod turned_side;
 #[path = "contour_dxf_sketch/side_judge.rs"]
 mod side_judge;
+// #10214: the entry of a closed chain stays clear of the other contours.
+#[path = "contour_dxf_sketch/clear_of_islands.rs"]
+mod clear_of_islands;

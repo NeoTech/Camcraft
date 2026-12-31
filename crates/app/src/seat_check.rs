@@ -30,6 +30,8 @@
 //!   no": what is further off has its number and is held. One word, one cause.
 //! - **A spare vise holds nothing.** With no stock over its jaw opening at
 //!   any height it is noted, not held.
+//! - **A block or a bar in the bed or in a jaw of a vise is held** (`bed`, `in_a_jaw`), in each
+//!   vise: it cannot stand there on a machine (#9674, #10009, #10057, #10061).
 //! - **An imported fixture says nothing about its seat**: a warning.
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
@@ -54,14 +56,20 @@ use crate::vise::ViseParams;
 
 #[path = "seat_check_alone.rs"]
 mod alone;
+#[path = "seat_check_bed.rs"]
+mod bed;
 #[path = "seat_check_beside.rs"]
 mod beside;
 #[path = "seat_check_carriers.rs"]
 mod carriers;
 #[path = "seat_check_facts.rs"]
 pub mod facts;
+#[path = "seat_check_in_a_jaw.rs"]
+mod in_a_jaw;
 #[path = "seat_check_inside.rs"]
 mod inside;
+#[path = "seat_check_jaw.rs"]
+mod jaw;
 #[path = "seat_check_judged.rs"]
 mod judged;
 #[path = "seat_check_kept.rs"]
@@ -124,6 +132,8 @@ pub struct Finding {
     pub refusal: Option<String>,
     /// The word that lets the part hang at this height, where one is enough.
     pub hang: Option<Hang>,
+    /// The blocks and the parallels that the seat named in a jaw: `in_a_jaw` names the others.
+    in_jaw: Vec<String>,
 }
 
 impl Finding {
@@ -218,12 +228,13 @@ fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static 
         steps: Vec::new(),
         refusal: None,
         hang: None,
+        in_jaw: Vec::new(),
     }
 }
 
 impl Scene<'_> {
     fn hold(&self, fixture: &str) -> Finding {
-        finding(fixture, &self.setup, &self.held.from, Level::Hold, "fixture_off_the_stock", String::new())
+        finding(fixture, &self.setup, &self.held.from, Level::Hold, OFF_THE_STOCK, String::new())
     }
 
     /// `f`, on steel that cannot be judged. It holds the post at a stock that the
@@ -266,6 +277,8 @@ fn note(s: &Scene, v: &Steel, what: &str) -> Finding {
     f
 }
 
+/// The hold on a fixture that does not stand right: off the stock, or with steel in steel.
+const OFF_THE_STOCK: &str = "fixture_off_the_stock";
 const NOT_CHECKED: &str = "fixture_seat_not_checked";
 /// A vise with nothing in it, and nothing else holds the part.
 const HOLDS_NOTHING: &str = "fixture_holds_nothing";

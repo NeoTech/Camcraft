@@ -89,7 +89,7 @@ A DXF drawing is a profile on the stock of one setup, not a solid model.
 Create the stock first. On the **Stock** page, open **DXF profiles** and
 choose **Add DXF profile…**. In the desktop app you can also drop one
 `.dxf` file onto the window to import it onto the active setup's stock.
-A drop without stock is refused: "make a stock first (Setup > Stock)".
+A drop without stock is refused: "make a stock first (the Stock row of the setup, in the Browser)".
 Browser drops are refused; use the desktop app for this workflow.
 
 The automation commands `import_dxf` (MCP) and
@@ -327,7 +327,7 @@ instead be what the setup before it leaves behind. Verification, rest
 machining and the fixture checks of that setup then see the material the
 earlier setup left, not the raw stock. CamCraft refuses that choice by
 name when it cannot verify the carry, for example between setups on
-different machines. The two setups must state the same material: see [One piece has one material](@/guide/check-and-post/order-of-operations.md#one-piece-has-one-material).
+different machines. The two setups must state the same material, also when nobody picked a source and the hold is the same: see [One piece has one material](@/guide/check-and-post/order-of-operations.md#one-piece-has-one-material).
 
 A side-on setup can carry the earlier stock through any turn about X, Y or Z,
 not only a quarter turn (90 degrees): a 30 degree trunnion tilt and a skew
@@ -400,38 +400,20 @@ by name when the walk cannot carry its stock across setups.
 
 Outside that scope the full gouge check stays in force.
 
-## Guided setup: New setup
+## A new setup
 
-In the menu of a setup, click **Guided setup…** to open
-the **Guided setup: New setup** window. It walks through four steps (or two
-when **Set stock and WCS now** is off) and creates and activates the new
-setup in one undo step:
-
-1. **Machine**: choose the **Machine** and **Post processor** for this setup
-   without changing the document's machine or any other setup. The **Post
-   processor** list holds the posts that serve the chosen machine and starts
-   with the machine file's own post (when that is a built-in post that serves
-   the machine and differs from the document's post). Clear **Set stock and
-   WCS now** (on by default) to skip the Stock and Work origin pages: the setup
-   then uses the defaults, and a block or origin typed earlier is not applied.
-2. **Stock**: tick **Replace stock with a block** (first setup) or **Define a
-   block** (later setup) to place an axis-aligned block by **X size**, **Y
-   size**, **Z size**, **Centre X**, **Centre Y** and **Bottom Z**.
-3. **Work origin**: tick **Place the origin at XYZ** to set **Origin X**,
-   **Origin Y** and **Origin Z** while keeping the existing orientation (use
-   the regular editor for viewport picks or orientation changes).
-4. **Review**: checks the setup summary before **Finish**. When creating the
-   first setup with unassigned operations present, tick **I understand these
-   changes affect unassigned operations** to continue.
-
-The guide window keeps a fixed body height and status area so **Back**,
-**Next**, **Finish** and **Cancel** stay in one row. Any reason you cannot
-continue appears as a plain hint, not as an error, and **Next** and **Finish**
-are the primary buttons. The guide of the MCP tool leaves the post unset.
+**New setup**, in the menu of a setup, adds a setup, makes it the active one,
+and opens its page. It is one undo step. Answer the page from the top: pick
+the **Machine** and its post, set the **Stock** and the **Work zero**, then
+the **Tools** and the **Workholding**. The header of each group shows a tick
+for what is set and a ring for what is not set yet, so the page says what is
+still open. To start from the stock and the work zero of the active setup, use
+**New setup with this stock and work zero** (see
+[Carrying stock to the next setup](#carrying-stock-to-the-next-setup)).
 
 ## Machines
 
-The workspace button on the Setup group mounts a built-in machine for
+The machine type button at the left of the ribbon mounts a built-in machine for
 Milling, Turning, Mill-turning, Plasma cutting, Wire EDM, Sinker EDM or
 Laser cutting, and the ribbon shows only the operations that machine can
 run. Mill-turning is a lathe with live tooling, not
