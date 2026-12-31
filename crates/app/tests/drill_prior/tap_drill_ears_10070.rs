@@ -1,6 +1,6 @@
 //! #10070, the second review: a lower ear with a drafted wall in a program
 //! that the simulation does not judge, and a thread that is less than one
-//! pitch deep in its own hole.
+//! pitch deep in its own hole. #10191: a lower ear whose wall leans more.
 //!
 //! Provenance: ISO 724 and ISO 965-1 sizes; our own fixtures.
 
@@ -206,4 +206,102 @@ fn a_second_ear_that_has_no_thread_is_refused() {
 fn a_lower_ear_that_is_drawn_for_the_drill_posts() {
     let (world, _) = eared(ears(R_M8, 3.4), By::Tap(8.0, 1.25), 6.8, 8.0);
     assert_posts(&world, "the lower hole has the size of the drill");
+}
+
+/// How much wider a cone with this lean (the Z part of its unit normal) gets
+/// in each mm of height.
+fn per_mm(lean: f64) -> f64 {
+    lean / (1.0 - lean * lean).sqrt()
+}
+
+#[test]
+fn a_neck_of_a_lower_ear_is_refused_at_each_lean() {
+    // #10191: the wall gets down to D1, or near it, at one place only.
+    // (the lean, the radius of the neck less D1, the thread's floor, refused)
+    for (lean, off, low, refused) in [
+        (0.18, 0.0, 12.0, true),
+        (0.25, 0.0, 12.0, true),
+        (0.30, -0.05, 12.0, true),
+        (0.5, 0.0, 12.0, true),
+        (0.7, 0.015, 12.0, true),
+        (0.9, 0.0, 12.0, true),
+        // The same cone with the thread through the two ears.
+        (0.25, 0.0, 0.0, false),
+        (0.7, 0.0, 0.0, false),
+        // Its neck has the size of the drill.
+        (0.25, 3.4 - R_M8, 12.0, false),
+        (0.7, 3.4 - R_M8, 12.0, false),
+    ] {
+        let (neck, wide) = (R_M8 + off, 5.0 * per_mm(lean));
+        // The neck at the foot, and at the mouth, of the lower ear.
+        for (foot, mouth) in [(neck, neck + wide), (neck + wide, neck)] {
+            let by = if low < 5.0 { By::Tap(8.0, 1.25) } else { By::Mill(R_M8) };
+            let (world, mut h) = eared(drafted(foot, mouth), by, 6.8, low);
+            let what = format!("lean {lean}, a lower hole from {foot:.3} to {mouth:.3}, the thread to {low}");
+            assert_eq!(blocking(&world, "Drill1") > 0, refused, "{what}: the drill's own verdict");
+            if refused {
+                assert_refused(&world, &what);
+            }
+            face_the_side(&world, &mut h);
+            match posted(&world, &mut h) {
+                Ok(p) => assert!(!refused && p.not_judged.is_some_and(|l| l.contains("posed moves")), "{what}: it posts"),
+                // The tilt head can refuse the feed of the tap: only the drill counts.
+                Err(why) => assert_eq!(why.contains("Drill1"), refused, "{what}: {why}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_neck_in_a_second_model_is_refused_also_when_it_comes_later() {
+    // The upper ear is the part. The cone is a second model that is there
+    // before the drill is generated, or that comes after it.
+    let (neck, wide) = (R_M8, R_M8 + 5.0 * per_mm(0.5));
+    for later in [false, true] {
+        let (world, mut h) = eared(ear((R_M8, R_M8), 12.0, TOP), By::Mill(R_M8), 6.8, 12.0);
+        assert_eq!(blocking(&world, "Drill1"), 0, "the upper ear alone");
+        face_the_side(&world, &mut h);
+        assert!(posted(&world, &mut h).is_ok(), "the upper ear alone posts");
+        h.execute(&world, ImportModel::from_mesh("under", Mesh::from_facets(ear((neck, wide), BOTTOM, 5.0))));
+        if !later {
+            generate(&world, &mut h, "Drill1");
+            assert!(blocking(&world, "Drill1") > 0, "the drill's own verdict");
+        }
+        let why = camcraft_app::posting::post_setup_unwritten(&world).map(|_| ()).expect_err("the cone has no thread");
+        assert!(why.contains("Drill1"), "it comes later: {later}: {why}");
+    }
+}
+
+#[test]
+fn a_chamfer_at_the_mouth_and_at_the_foot_of_a_threaded_hole_posts() {
+    // One ear from z 12 to 20 with a chamfer, `size` wide and `high` high, at
+    // each end.
+    let both = |size: f64, high: f64| {
+        turned(&[(R_M8 + size, 12.0), (18.0, 12.0), (18.0, TOP), (R_M8 + size, TOP), (R_M8, TOP - high), (R_M8, 12.0 + high), (R_M8 + size, 12.0)])
+    };
+    for (what, size, high) in [("45 degrees", 0.7, 0.7), ("a countersink", 2.0, 2.0), ("30 degrees", 0.5, 0.866), ("60 degrees", 0.866, 0.5)] {
+        let (world, mut h) = eared(both(size, high), By::Mill(R_M8), 6.8, 12.0);
+        assert_eq!(blocking(&world, "Drill1"), 0, "{what}: the drill's own verdict");
+        assert_posts(&world, what);
+        face_the_side(&world, &mut h);
+        // The verdict of the thread mill has no credit for the chamfer at its
+        // mouth, as on `main` before: only the drill counts.
+        if let Err(why) = posted(&world, &mut h) {
+            assert!(!why.contains("Drill1"), "{what}: {why}");
+        }
+    }
+}
+
+#[test]
+fn a_verdict_that_did_not_read_a_leaning_wall_is_asked_again() {
+    // A record of one version, and not a value to calculate: the stamp that
+    // `main` gave to this job before #10191. A 3+2 program posts on the saved
+    // verdict, so a drill that was saved with it must not be fresh.
+    let world = one(&straight(R_M8), By::Tap(8.0, 1.25), 6.8, DRILL_FLOOR);
+    assert_eq!(drill_status(&world), OpStatus::Ok);
+    let e = model::find_by_name(&world, "Drill1").expect("Drill1");
+    let mut op = model::operation_of(&world, &e).expect("Drill1");
+    op.stamp = Some(GenStamp(12_592_599_584_077_953_185));
+    e.entity_view(&world).set(op);
+    assert_eq!(drill_status(&world), OpStatus::Stale);
 }

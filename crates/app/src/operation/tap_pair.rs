@@ -341,18 +341,16 @@ pub(super) fn noted(mut path: crate::cl::Toolpath, pair: Option<&TapPair>) -> cr
 /// thread on its axes, so its stamp does not move. Creating, editing,
 /// suppressing or deleting the paired operation reads the drill Stale.
 ///
-/// #9909: the salt. The verdict of a paired drill is stricter now, and a
-/// program that the simulation cannot judge posts on the saved verdict, so
-/// each saved one is asked again. The copies of its pattern folder are an
-/// input too: the drill's verdict reads the hole at each of them. So are the
-/// walls of each hole: two threads can have one TD1 and different walls. Each
-/// value that [`on_path`] reads from the pair is here.
+/// The salt (#9909, #10191): a program that the simulation cannot judge posts
+/// on the saved verdict, so each one that an older, less strict rule gave is
+/// asked again. Each value that [`on_path`] reads from the pair is here too:
+/// the walls of each hole, and the copies of its pattern folder.
 pub(super) fn stamp_into(h: &mut impl std::hash::Hasher, world: &World, op_name: &str, tool_name: &str, params: &OpParams, setup: Option<&str>) {
     match pair_of(world, op_name, tool_name, params, setup) {
         Some(TapPair::Band { allow, holes, copies }) => {
             h.write_u8(b'P');
             h.write_u64(allow.to_bits());
-            h.write(b"camcraft-tap-drill-drawn-wall-9909");
+            h.write(b"camcraft-tap-drill-leaning-wall-10191");
             for (xy, walls) in &holes {
                 h.write_usize(walls.len());
                 let values = [xy.x, xy.y].into_iter().chain(walls.iter().flat_map(|w| [w.r, w.fit, w.pitch, w.thread[0], w.thread[1], w.major]));

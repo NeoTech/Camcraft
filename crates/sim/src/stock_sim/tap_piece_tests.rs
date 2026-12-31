@@ -6,6 +6,8 @@ use crate::geometry::Point3;
 
 #[path = "tap_piece_jobs_tests.rs"]
 mod jobs;
+#[path = "tap_piece_lean_tests.rs"]
+mod lean;
 
 const D1: f64 = 3.3235;
 const DRILL: f64 = 3.4;
