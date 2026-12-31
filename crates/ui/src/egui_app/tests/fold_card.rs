@@ -208,9 +208,9 @@ fn the_dock_hide_tab_bar_item_is_never_offered() {
     assert!(h.query_by_label("Hide tab bar").is_none(), "a folded card: no Hide tab bar item");
 }
 
-/// A narrow window keeps the folded card as its strip, and the View door
-/// opens it. (At this 130 pt window the kit lays the strip past the
-/// window edge, so its own arrow is not on screen; the door is.)
+/// A narrow window keeps the folded card as its strip, and the View menu
+/// of the bar opens it (a layout request). (At this 130 pt window the kit lays the strip past
+/// the window edge, so its own arrow is not on screen.)
 #[test]
 fn a_narrow_window_keeps_the_strip_and_the_view_door_opens_it() {
     let mut h = Harness::builder()
@@ -225,7 +225,7 @@ fn a_narrow_window_keeps_the_strip_and_the_view_door_opens_it() {
     assert!(strip.height() < 40.0, "a header strip, not a card: {strip:?}");
     h.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Show(crate::state::Panel::Browser));
     h.run_steps(3);
-    assert!(!h.state().dock.is_folded(&Tab::Browser), "the View door unfolds it");
+    assert!(!h.state().dock.is_folded(&Tab::Browser), "the View menu unfolds it");
 }
 
 /// The way back stays with another tab beside Properties (#5230 review):

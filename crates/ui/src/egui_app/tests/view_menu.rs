@@ -13,6 +13,13 @@ use crate::state::{LayoutRequest, Panel};
 
 type H = Harness<'static, ShellUi>;
 
+mod library_guard;
+mod library_open;
+mod library_recipes;
+mod name_dialog;
+mod ribbon_no_menu;
+pub(in crate::egui_app::tests) mod search_keys;
+
 fn tops(h: &H, label: &str) -> Vec<i32> {
     h.query_all_by_label(label).filter_map(|n| n.accesskit_node().bounding_box().map(|b| b.y0.round() as i32)).collect()
 }
@@ -193,7 +200,7 @@ fn panel_setups_open_from_view_and_a_saved_setup_loads() {
     pick(&mut h, panes::SAVE_SETUP);
     h.state_mut().state.setup_name_draft = "Mine".to_owned();
     h.run_steps(2);
-    h.get_by_label("Save current setup").click();
+    h.get_by_role_and_label(Role::Button, "Save").click();
     h.run_steps(4);
     assert!(h.state().state.panel_setups.setups.iter().any(|s| s.name == "Mine"), "the setup is saved");
     let saved = h.state().dock.arrangement();
@@ -220,24 +227,93 @@ fn panel_setups_open_from_view_and_a_saved_setup_loads() {
     assert!(h.state().state.panel_setups.setups.iter().all(|s| s.name != "Mine"), "the setup is deleted from View");
 }
 
-/// 1366 x 768 with a long project name: File, View, the tab and the search
-/// do not overlap.
+/// 1024, 1280 and 1366 with a long project name: File, View, Library, the tab and
+/// the search do not overlap.
 #[test]
 fn a_long_project_name_overlaps_nothing_in_the_bar() {
-    let mut h = shell_harness();
-    h.set_size(egui::Vec2::new(1366.0, 768.0));
-    h.state_mut().state.project_path = Some(std::path::PathBuf::from(format!("{}.camproj", "a-very-long-project-name-".repeat(6))));
-    h.run_steps(4);
-    let file = h.get_by_role_and_label(Role::Button, panes::FILE_MENU).rect();
-    let view = h.get_by_role_and_label(Role::Button, VIEW_MENU).rect();
-    let tab = h.get_by_role_and_label(Role::Tab, &panes::document_name(&h.state().state)).rect();
-    let search = h.query_all_by_label(panes::SEARCH_NAME).map(|n| n.rect()).next().expect("the search field");
-    let row = [("File", file), ("View", view), ("tab", tab), ("search", search)];
-    for (i, (a, ra)) in row.iter().enumerate() {
-        for (b, rb) in &row[i + 1..] {
-            assert!(!ra.intersects(*rb), "{a} {ra:?} overlaps {b} {rb:?}");
+    for width in [1024.0_f32, 1280.0, 1366.0] {
+        let mut h = shell_harness();
+        h.set_size(egui::Vec2::new(width, 768.0));
+        h.state_mut().state.project_path = Some(std::path::PathBuf::from(format!("{}.camproj", "a-very-long-project-name-".repeat(6))));
+        h.run_steps(4);
+        let file = h.get_by_role_and_label(Role::Button, panes::FILE_MENU).rect();
+        let view = h.get_by_role_and_label(Role::Button, VIEW_MENU).rect();
+        let library = h.get_by_role_and_label(Role::Button, panes::library_menu::LIBRARY_MENU).rect();
+        let tab = h.get_by_role_and_label(Role::Tab, &panes::document_name(&h.state().state)).rect();
+        let search = h.query_all_by_label(panes::SEARCH_NAME).map(|n| n.rect()).next().expect("the search field");
+        let row = [("File", file), ("View", view), ("Library", library), ("tab", tab), ("search", search)];
+        for (i, (a, ra)) in row.iter().enumerate() {
+            for (b, rb) in &row[i + 1..] {
+                assert!(!ra.intersects(*rb), "{width}: {a} {ra:?} overlaps {b} {rb:?}");
+            }
         }
     }
+}
+
+/// #9761: the Library menu lists the libraries, with the ribbon open and folded; each row
+/// opens its window; the list has no row for a library with no window (Threads); the ribbon has no Tools button.
+#[test]
+fn the_library_menu_opens_each_library() {
+    let mut h = shell();
+    assert!(h.query_by_role_and_label(Role::Button, "Tools").is_none(), "no Tools button in the ribbon");
+    for folded in [false, true] {
+        if folded {
+            pick(&mut h, panes::RIBBON);
+        }
+        h.get_by_role_and_label(Role::Button, panes::library_menu::LIBRARY_MENU).click();
+        h.run_steps(3);
+        for row in [panes::library_menu::TOOLS, panes::library_menu::MACHINES, panes::library_menu::POSTS, panes::library_menu::FIXTURES, panes::library_menu::RECIPES] {
+            assert!(h.query_all_by_label(row).count() > 0, "the row {row:?} shows (ribbon folded: {folded})");
+        }
+        assert_eq!(h.query_all_by_label("Threads\u{2026}").count(), 0, "a library with no window has no row (folded: {folded})");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+    }
+    let click_row = |h: &mut H, row: &str| {
+        let before = tops(h, row);
+        h.get_by_role_and_label(Role::Button, panes::library_menu::LIBRARY_MENU).click();
+        assert!(super::menu_acts::run_until(h, |h| tops(h, row).iter().any(|t| !before.contains(t))), "the row {row:?} shows");
+        let node = h.query_all_by_label(row).find(|n| n.accesskit_node().bounding_box().is_some_and(|b| !before.contains(&(b.y0.round() as i32)))).expect("the row");
+        node.click();
+        h.run_steps(4);
+    };
+    click_row(&mut h, panes::library_menu::MACHINES);
+    assert!(h.state().state.machines_pane.window.is_some(), "the Machines window opens");
+    click_row(&mut h, panes::library_menu::POSTS);
+    assert!(h.state().state.post_window.is_some(), "the Post process window opens");
+    click_row(&mut h, panes::library_menu::FIXTURES);
+    assert!(h.state().state.fixture_lib.is_some(), "the fixture library opens");
+    click_row(&mut h, panes::library_menu::TOOLS);
+    assert!(h.state().state.tool_library.is_some(), "the Tool library opens");
+}
+
+/// #7698: a click on Setup adds the next setup and opens its page, in one undo step; the
+/// first setup stays; a document with no setup gets its first one in the same step.
+#[test]
+fn a_click_on_setup_makes_the_next_setup_and_opens_its_page() {
+    let mut h = shell();
+    let names = |h: &H| camcraft_app::setup::names(&h.state().state.world);
+    let before = names(&h);
+    let steps = h.state().state.history.done_entry_ids().len();
+    h.get_by_role_and_label(Role::Button, "Setup").click();
+    h.run_steps(4);
+    let after = names(&h);
+    assert_eq!(after.len(), before.len().max(1) + 1, "one setup more: {before:?} -> {after:?}");
+    assert!(before.iter().all(|n| after.contains(n)), "the setups of before stay");
+    assert_eq!(h.state().state.history.done_entry_ids().len(), steps + 1, "one undo step");
+    let active = camcraft_app::setup::active(&h.state().state.world).expect("a setup is active");
+    assert!(matches!(&h.state().state.ui_target, crate::state::UiTarget::SetupNode(n, _) if *n == active), "its page is open");
+    let st = &mut h.state_mut().state;
+    assert!(st.history.undo(&st.world));
+    assert_eq!(camcraft_app::setup::names(&h.state().state.world), before, "one Undo gives the same setups back");
+}
+
+/// Open the Tool library as Library > Tools… does: the same command (`Cmd::Tools`). The real
+/// click on the menu is in `the_library_menu_opens_each_library`; a test that has a window
+/// open over the bar (a modal one takes the pointer) opens the library by the command.
+pub(crate) fn open_tools(h: &mut H) {
+    panes::run_cmd(panes::Cmd::Tools, &mut h.state_mut().state);
+    h.run_steps(3);
 }
 
 /// A long list of saved setups in a short window: the last name and Reset to default can both

@@ -13,7 +13,7 @@ use super::tag::carried_turn;
 use crate::commands::move_model::aligned_owner;
 use crate::fixture_clash::place;
 use crate::geometry::Triangle;
-use crate::model;
+use crate::{model, setup};
 use crate::schema::{Location, Operation};
 use crate::setup_align::{compose, inverse};
 use crate::stock::StockShape;
@@ -79,6 +79,13 @@ pub(super) fn cuts_solid_round_part(world: &World, op: &Operation, body: &str, s
     let (own, second) = standing_stocks(world, op.setup.as_deref());
     let stocks: Vec<_> = std::iter::once(own).chain(second).collect();
     sources(world, op, Stocks::All).iter().any(|n| n != body) && is_in_one(world, op, &stocks, body, solids)
+}
+
+/// [`cuts_solid_round_part`] for an operation of another setup than `tag`, the one of the
+/// fixture `body`. The gouge check reads no fixture, and the strike check of a setup reads the
+/// fixtures of that setup only, so no check reads the body there (#10111).
+pub(super) fn cuts_unread(world: &World, op: &Operation, body: &str, tag: Option<&str>, solids: &[Vec<Triangle>]) -> bool {
+    !solids.is_empty() && setup::effective(world, op.setup.as_deref()) != setup::effective(world, tag) && cuts_solid_round_part(world, op, body, solids)
 }
 
 fn is_in_one(world: &World, op: &Operation, stocks: &[String], body: &str, solids: &[Vec<Triangle>]) -> bool {

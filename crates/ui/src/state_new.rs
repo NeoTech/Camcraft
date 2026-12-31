@@ -157,6 +157,7 @@ impl State {
             panel_setups_store: None,
             panel_setups_open: false,
             setup_name_draft: String::new(),
+            bar_menu_ask: None,
             panel_setup_ask: None,
             tree_menu: None,
             rename_draft: None,

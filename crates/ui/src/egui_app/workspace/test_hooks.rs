@@ -182,6 +182,12 @@ impl Workspace {
         }]);
     }
 
+    /// Fold or unfold the floating card that holds `tab`, as its own collapse arrow does.
+    pub(crate) fn collapse_float(&mut self, tab: &Tab, collapsed: bool) {
+        let Some(section) = self.layout().and_then(|l| places::section_of(l, tab)).map(|s| s.id.clone()) else { return };
+        self.act(vec![Mutation::Collapse { section, collapsed }]);
+    }
+
     /// Whether `tab` is in the card below the 3D view (#7534).
     pub(crate) fn is_below_view(&self, tab: &Tab) -> bool {
         self.layout().and_then(|l| places::section_of(l, tab)).is_some_and(super::below_view::is_below)

@@ -84,7 +84,7 @@ pub(crate) fn built(state: &State) -> bool {
 }
 
 /// The panel body (called by the shell's dock bridge while the panel is
-/// shown). It draws nothing while the setting is off.
+/// shown). It draws nothing while its card is closed.
 pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
     if !built(state) {
         return;

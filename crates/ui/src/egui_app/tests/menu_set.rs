@@ -159,7 +159,7 @@ fn operations_and_window_commands_keep_their_index_order() {
             .iter()
             .any(|row| row.cmd == super::super::panes::Cmd::Run)
     );
-    assert!(labels.ends_with(&["Simulate", "Paths", "Deviate"]));
+    assert!(labels.ends_with(&["Simulate", "Deviate"]));
     assert_eq!(
         panes::menu_rows(panes::Menu::Window)
             .iter()

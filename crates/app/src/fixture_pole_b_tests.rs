@@ -119,16 +119,9 @@ fn the_post_gate_reads_the_swing_at_the_held_b() {
     assert_eq!(hits(&stated), Vec::<usize>::new(), "a table with a travel turns to B 90 on the way");
 }
 
-/// The two laws of the post gate on one path, upright to A 90 with B 90 stated. A table that holds its B
-/// is struck at the posted B (#9840), with a clamp that stands still in the job too. A lone A table cannot
-/// stand the tool of that turn upright, so the clamp that stands still is refused by name (#9833).
-#[test]
-fn the_posted_b_and_the_lone_table_are_both_judged() {
-    let (world, _h, _) = seam_world();
-    let e = crate::model::find_by_name(&world, "OP").expect("op");
-    let mut op = crate::model::operation_of(&world, &e).expect("operation");
-    // A 3+2 kind: a rotary kind turns about a line of its own, and the lone table law leaves it alone.
-    op.params = operation::OpParams::Face {
+/// A 3+2 kind: a rotary kind turns about a line of its own, and the lone table law leaves it alone.
+fn tilted_face() -> operation::OpParams {
+    operation::OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
         blend_turns: false,
@@ -143,7 +136,18 @@ fn the_posted_b_and_the_lone_table_are_both_judged() {
         plunge_feed: 300.0,
         climb: true,
         picks: Default::default(),
-    };
+    }
+}
+
+/// The two laws of the post gate on one path, upright to A 90 with B 90 stated. A table that holds its B
+/// is struck at the posted B (#9840), with a clamp that stands still in the job too. A lone A table cannot
+/// stand the tool of that turn upright, so the clamp that stands still is refused by name (#9833).
+#[test]
+fn the_posted_b_and_the_lone_table_are_both_judged() {
+    let (world, _h, _) = seam_world();
+    let e = crate::model::find_by_name(&world, "OP").expect("op");
+    let mut op = crate::model::operation_of(&world, &e).expect("operation");
+    op.params = tilted_face();
     let path = swing(MoveKind::Feed, &[[0.0, 0.0], [90.0, 90.0]]);
     let rides = [on_the_tool(15.0, 45.0, 0.0)];
     let mut clamp = rides;
@@ -375,8 +379,14 @@ fn a_lone_table_and_a_table_that_can_wrap_each_keep_their_law() {
     }
 }
 
+#[path = "fixture_lean_line_tests.rs"]
+mod lean_line;
+#[path = "fixture_open_record_tests.rs"]
+mod open_record;
 #[path = "fixture_pole_b_joints_tests.rs"]
 mod joints;
+#[path = "fixture_pole_b_posted_tests.rs"]
+mod posted;
 #[path = "fixture_pole_b_posts_tests.rs"]
 mod posts;
 #[path = "fixture_pole_b_standing_tests.rs"]

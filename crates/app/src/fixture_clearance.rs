@@ -45,7 +45,7 @@ pub use threshold::{
 };
 pub use view::part_word;
 #[cfg(test)]
-pub(crate) use gate::own_way_not_checked;
+pub(crate) use gate::{own_way_not_checked, steel_not_read};
 
 /// Overall verdict for a setup or program clearance report.
 /// `Pass` is returned ONLY when every operation and fixture was checked

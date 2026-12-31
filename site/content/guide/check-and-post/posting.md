@@ -407,7 +407,7 @@ path in the label. Check this path when two scripts have similar names.
   A program near a pole, or one with a limited stroke, can therefore post
   different rotary words than before.
 - **AC trunnion datum:** a setup can state where its AC trunnion A pivot
-  stands and the point its work offset is set on (Setup > Machine; MCP
+  stands and the point its work offset is set on (Library > Machines…; MCP
   `set_setup_trunnion`). The Mach4 post writes the program from that datum,
   and a post that cannot read it is refused by name. One file refuses setups
   that share one work offset with different resolved datum shifts. The

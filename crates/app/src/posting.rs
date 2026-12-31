@@ -532,6 +532,8 @@ mod laser_params;
 mod stock_shape;
 #[path = "posting_nose.rs"]
 pub mod nose;
+#[path = "posting_first_turn.rs"]
+mod first_turn;
 #[path = "posting_index_swing.rs"]
 pub mod index_swing;
 #[path = "posting_swing_standing.rs"]
@@ -1068,9 +1070,11 @@ pub struct FixtureFindings {
 /// op): no verdict, never "clear".
 pub fn fixture_findings(world: &World) -> Result<FixtureFindings, String> {
     let mut hits = Vec::new();
-    let unjudged = walk_fixtures(world, &|declared| crate::pole_swing::mounted(world, declared), |name, _, _, _, _, _, warnings| {
+    let mut unjudged = walk_fixtures(world, &|declared| crate::pole_swing::mounted(world, declared), |name, _, _, _, _, _, warnings| {
         hits.extend(warnings.into_iter().map(|hit| (name.to_owned(), hit)));
     })?;
+    // #9993: the turn to the first pose has no move of its own in the path.
+    first_turn::add(world, &mut hits, &mut unjudged);
     Ok(FixtureFindings { hits, unjudged })
 }
 

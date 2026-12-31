@@ -165,6 +165,8 @@ impl Changes {
         let to = in_block::Moved::Body(new);
         // Only an operation asks for them, and each one is a solid against the stock.
         let loose = std::cell::LazyCell::new(|| if fixture { castings::stocks_of(world, name, to) } else { castings::unnamed_stocks(world, name, to) });
+        // #10111: an operation on the part cuts the stock round it too.
+        let moves_in = version::moves_in(world, name, new);
         let stock_moves = |n: &str| ride(n).is_some();
         let follows = |op: &Operation| match &op.src {
             SrcRef::Entity(n) => n == name || stock_moves(n),
@@ -191,7 +193,7 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| if fixture { bodies::cuts(world, op, name, &loose) || castings::in_carried_stock(world, op, name, to) } else { disputed(op) || castings::leaves_one_behind(world, op, name, delta) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
+        }, |op| if fixture { bodies::cuts(world, op, name, &loose) || castings::in_carried_stock(world, op, name, to) || moves_in(op) } else { disputed(op) || castings::leaves_one_behind(world, op, name, delta) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {

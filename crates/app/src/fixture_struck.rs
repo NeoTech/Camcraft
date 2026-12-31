@@ -57,6 +57,44 @@ pub fn op_hits_at(
     op_hits_by(world, op_entity, op, path, (turning, fixed), meshes, joints)
 }
 
+/// The tool of an operation as the fixture laws read it.
+struct JudgedTool {
+    entity: flecs_ecs::prelude::Entity,
+    tool: crate::tools::Tool,
+    body: Option<camcraft_tools::holder_profile::HolderProfile>,
+    neck: Vec<camcraft_tools::holder_profile::HolderBand>,
+}
+
+/// The tool of `op`. None: it has none.
+fn judged_tool(world: &World, op: &Operation) -> Result<Option<JudgedTool>, String> {
+    let Some((entity, tool)) = model::find_by_name(world, &op.tool)
+        .and_then(|t| model::tool_of(world, &t).map(|d| (t, d)))
+    else {
+        return Ok(None);
+    };
+    // #368: the body's enclosing cylinder and band stack; a body that no
+    // longer fits its tool is itself the problem, by name.
+    // #852: the drawn neck, judged against the stored record.
+    // #2199: and any holder band reaching down beside the shank.
+    let stored = tool.geom();
+    let neck = crate::tool_cutter::neck_of(world, &entity, &tool);
+    let (tool, body) = crate::tool_body::judged(world, &entity, tool).map_err(|e| format!("tool {}: {e}", op.tool))?;
+    let tool = operation::planned_tool(tool, &op.params); // #8826
+    let neck = camcraft_tools::neck::shank_with_body(&stored, body.as_ref(), neck);
+    Ok(Some(JudgedTool { entity, tool, body, neck }))
+}
+
+/// The bands of the tool of `op` in the spindle of `machine`, as the fixture
+/// laws sweep them: for a move that no path has (#9993). None: no tool.
+///
+/// # Errors
+/// A tool body that no longer fits its tool, by name.
+pub(crate) fn steel_stack_of(world: &World, op: &Operation, machine: &crate::machine::Machine) -> Result<Option<Vec<crate::verify::SteelBand>>, String> {
+    let Some(JudgedTool { tool, body, neck, .. }) = judged_tool(world, op)? else { return Ok(None) };
+    let holder = crate::tool_body::stack(&tool.geom(), body.as_ref()).with_neck(neck);
+    Ok(Some(crate::verify::steel_stack(&crate::undercut::fixture_geom(&tool), &holder, housing_of(Some(machine)))))
+}
+
 /// [`op_hits_at`] for a program whose post writes the joints of the solver or
 /// not (`joints`, [`crate::pole_swing::JointsOf`]).
 pub(crate) fn op_hits_by(
@@ -82,21 +120,9 @@ fn hits_by_way(
     meshes: &[MeshedFixture],
     joints: bool,
 ) -> Result<(Vec<Warning>, Vec<Warning>), String> {
-    let Some((tool_entity, tool)) = model::find_by_name(world, &op.tool)
-        .and_then(|t| model::tool_of(world, &t).map(|d| (t, d)))
-    else {
+    let Some(JudgedTool { entity: tool_entity, tool, body, neck }) = judged_tool(world, op)? else {
         return Ok((Vec::new(), Vec::new()));
     };
-    // #368: the body's enclosing cylinder and band stack; a body that no
-    // longer fits its tool is itself the problem, by name.
-    // #852: the drawn neck, judged against the stored record.
-    // #2199: and any holder band reaching down beside the shank.
-    let stored = tool.geom();
-    let neck = crate::tool_cutter::neck_of(world, &tool_entity, &tool);
-    let (tool, body) =
-        crate::tool_body::judged(world, &tool_entity, tool).map_err(|e| format!("tool {}: {e}", op.tool))?;
-    let tool = operation::planned_tool(tool, &op.params); // #8826
-    let neck = camcraft_tools::neck::shank_with_body(&stored, body.as_ref(), neck);
     // `boxes_for` already folds in the machine-derived table, so empty
     // lists mean no steel this op could strike at all.
     if turning.is_empty() && fixed.is_empty() {

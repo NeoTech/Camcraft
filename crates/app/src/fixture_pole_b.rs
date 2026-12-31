@@ -33,7 +33,8 @@ use crate::verify::{Warning, Workholding};
 /// steel that rides the part is read on the other way too (#9929).
 ///
 /// # Errors
-/// By name, when the pose of the machine cannot be read.
+/// By name, when the pose of the machine cannot be read, or the pose or the turn of the
+/// steel that rides the part (#9934), or a line leans out of level (#10211).
 pub(crate) fn swept_hits(
     world: &World,
     op: &Operation,
@@ -57,7 +58,14 @@ pub(crate) fn swept_hits(
         }
     }
     let m = machine::of_setup(world, op.setup.as_deref()).1;
-    if let Some((m, swings)) = m.and_then(|m| crate::pole_swing::of(&m, path, joints).map(|s| (m, s))) {
+    let swings = m.as_ref().and_then(|m| crate::pole_swing::of(m, path, joints));
+    if let Some(m) = m.as_ref().filter(|_| !wh.turning.is_empty()) {
+        crate::fixture_posted_turn::readable(m, path, swings.as_ref(), joints)?;
+    }
+    if let Some(m) = m.as_ref().filter(|_| !wh.fixed.is_empty()) {
+        crate::fixture_lean_line::standing_readable(m, path, joints)?;
+    }
+    if let Some((m, swings)) = m.zip(swings) {
         // The track of stacked rotaries has the joints of each move of the
         // whole path, not of the pieces: its steel is read above.
         let stacked = wh.chain.is_some_and(crate::verify::TurningChain::stacked);

@@ -411,4 +411,6 @@ pull request you license your contribution under Apache-2.0 (section 5 of
 the license). Code contributed while CamCraft was MIT-licensed is
 redistributed under Apache-2.0, which MIT permits.
 
+Multi-axis machining can be under export control: see [`EXPORT.md`](EXPORT.md).
+
 Third-party notices are in `assets/ui/LICENSES.md`.

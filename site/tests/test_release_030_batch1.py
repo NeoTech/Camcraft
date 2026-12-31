@@ -42,15 +42,15 @@ class Release030BatchA(unittest.TestCase):
         self.assertIn("In a narrow view the pill shrinks to the Display button alone", text)
         self.assertIn("128 points wide and 260 points high", text)
 
-    def test_toolpaths_are_in_the_command_search_and_the_viewport_bar_not_the_display_menu(self):
-        # The Display menu (display_menu.rs, items()) has no toolpaths row;
-        # the toolpaths show with the command search or a Paths button of
-        # the viewport bar (viewport_toolbar.rs, CATALOGUE; panes/table.rs,
-        # "inspect.paths"). The bar has no Operations menu. Wireframe is a Display mode.
+    def test_toolpaths_are_a_button_of_the_default_bar_and_a_row_of_the_display_menu(self):
+        # The default bar (viewport_toolbar.rs, DEFAULT) ends with the toolpaths button, and the
+        # Display menu (display_menu.rs, items()) has the flyout Show with the row All toolpaths
+        # (#9962). Wireframe is a Display mode.
         text = flat("getting-started/first-run.md")
         self.assertNotIn("they stay in the Display menu", text)
-        self.assertIn("Show the toolpaths with the command search (**S**, \"Paths\") or a **Paths** button", text)
-        self.assertIn("pick the wireframe look in the Display menu, under **Display mode**", text)
+        self.assertIn("then the **Show or hide toolpaths** button", text)
+        self.assertIn("the flyout **Show** (**All toolpaths**, **Machine**", text)
+        self.assertIn("Pick the wireframe look in the Display menu, under **Display mode**", text)
 
 
 if __name__ == "__main__":

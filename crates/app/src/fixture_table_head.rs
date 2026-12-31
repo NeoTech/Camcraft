@@ -11,6 +11,8 @@
 //! the other way to the same pose (#9841). Its path is then read on each way.
 //! Steel that rides the part is read on the other ways too, in the frame of
 //! the part (#9929): there the tool goes round the part on the other side.
+//! The posted way of an A table under a B head is read by the joints
+//! ([`crate::pole_swing`]), and [`crate::fixture_posted_turn`] refuses what they cannot say (#9934).
 //!
 //! Provenance: rotation about a fixed line (J. J. Craig, "Introduction to
 //! Robotics", ch. 2-4) and RS-274 rotary letters, through our own joint
@@ -68,7 +70,7 @@ pub(crate) fn leans(path: &Toolpath) -> bool {
 }
 
 /// The rotaries A and B of `m`, when it has the two.
-fn pair(m: &Machine) -> Option<(&AxisLimits, &AxisLimits)> {
+pub(crate) fn pair(m: &Machine) -> Option<(&AxisLimits, &AxisLimits)> {
     let find = |n: &str| m.axes.iter().find(|a| a.rotary && a.name.trim().eq_ignore_ascii_case(n));
     Some((find("A")?, find("B")?))
 }
@@ -87,7 +89,7 @@ fn half_stated(m: &Machine) -> Option<&AxisLimits> {
 }
 
 /// The head letter and the table rotary of a mixed A/B pair.
-fn table_and_head(m: &Machine) -> Option<(HeadTilt, &AxisLimits)> {
+pub(crate) fn table_and_head(m: &Machine) -> Option<(HeadTilt, &AxisLimits)> {
     let (a, b) = pair(m)?;
     match (a.turns_part, b.turns_part) {
         (Some(false), Some(true)) => Some((HeadTilt::A, b)),
@@ -103,7 +105,7 @@ pub(crate) fn a_head_over_b_table(m: &Machine) -> bool {
 }
 
 /// True when the line of rotary `a` stands on the positive world axis `k` (0 is X, 1 is Y).
-fn along(a: &AxisLimits, k: usize) -> bool {
+pub(crate) fn along(a: &AxisLimits, k: usize) -> bool {
     matches!(index_swing::rotary_line(a), RotaryLine::Horizontal(u) if u[k] >= 1.0 - 1e-9)
 }
 
@@ -131,7 +133,7 @@ fn read(m: &Machine, tilt: HeadTilt, table: &AxisLimits, path: &Toolpath, pivot:
 }
 
 /// The angles of the table and of the head at the end of each move of `path`.
-fn poses(m: &Machine, tilt: HeadTilt, path: &Toolpath) -> Result<Vec<TablePose>, String> {
+pub(crate) fn poses(m: &Machine, tilt: HeadTilt, path: &Toolpath) -> Result<Vec<TablePose>, String> {
     let mut track = tilt_chain::JointTrack::new(m);
     if !track.has_pair() {
         return Err("its A and B rotaries do not turn about X and Y".to_owned());
@@ -220,13 +222,13 @@ const DISPLAY_STEP: f64 = 0.01;
 /// posted one. A stated `rollover` decides, whatever the travel says. When it
 /// is not stated, only a travel shorter than a whole turn keeps the posted
 /// way: the two ways together cover the circle, so the other one leaves it.
-fn way_unknown(table: &AxisLimits) -> bool {
+pub(crate) fn way_unknown(table: &AxisLimits) -> bool {
     table.rollover.unwrap_or_else(|| table.travel.is_none_or(|(lo, hi)| hi - lo >= 360.0 - DISPLAY_STEP - 1e-9))
 }
 
 /// The other way round of `table` by name, and the keys that say it is not taken. With
 /// `rollover: false` alone, a table with no travel turns without end: its posted angles change.
-fn other_way(table: &AxisLimits) -> String {
+pub(crate) fn other_way(table: &AxisLimits) -> String {
     let keys = if table.travel.is_some() { "rollover false" } else { "rollover false and the travel" };
     format!("the other way round of table {0}, not the posted one (if the control always turns {0} the posted way, state {keys} for {0} in the machine file)", table.name)
 }

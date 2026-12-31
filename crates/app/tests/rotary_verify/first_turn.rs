@@ -68,7 +68,7 @@ pub(super) fn mount(world: &World, h: &mut History, m: &Mount<'_>) {
 
 /// A round bar of radius `r` along X with a stock 0.2 mm over it, the ball
 /// of the suite, and `ops` generated on `m`.
-fn job(r: f64, m: &Mount<'_>, late: bool, ops: &[(&str, OpParams)]) -> World {
+pub(super) fn job(r: f64, m: &Mount<'_>, late: bool, ops: &[(&str, OpParams)]) -> World {
     let world = new_world();
     let mut h = History::default();
     if !late {

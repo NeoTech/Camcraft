@@ -62,3 +62,74 @@ points high (`set_bottom_heights`, as SolidCraft; the Issues card keeps its own)
 up. It runs before `settle`: after it, a clamp on a window resize looked like a move by
 the user and the float was swallowed into the zone below the view. Pins: a float
 survives a window that shrinks and grows, with the width of the side column.
+
+**The size that the user gave is kept (audit of #9783).** The drawn rect is stored while the
+window is small, but a change of the window must not shrink a card for good: a free card of
+400 x 520 was 400 x 312 for good after the window was 480 high for a moment. `float_room::Wish`
+keeps, for each free card, the rect the user gave: it is the drawn rect after a drop, a move or
+a resize by the user (and after a command that placed the card), and the stored rect of a loaded
+setup. The panel host cannot say who changed a card, so the module tells it by a rect that it
+stored itself: a stored rect that is not the one it stored last was written by someone else. When
+the window changes size, the wish is stored again, the cards are laid out, and what the host draws
+of it is stored (so the card grows back with the window, and the zone logic of `settle` sees what
+it saw before). A saved setup holds the wish, not the drawn rect: the file of a small window is the
+file of the large one. A move or a resize in the small window is what the user sees, and that is
+the new wish. Pins: `tests/card_float_wish.rs`; the two older pins still hold (stored is drawn
+while the window is small).
+
+## #9760 - The machine type button is always in the ribbon
+
+**What was decided.** The button (Milling, Turning, Wire EDM, ...) stands at the
+left of the ribbon always. The preference "Show machine type on the ribbon", its
+row in Settings, its state field and its key are gone. A stored `showMachineType`
+key still loads with no note and is not written again. It changes the machine of
+the active setup: an action on the job, which the ribbon rule allows.
+
+**Why.** Users did not find how to change to Turning or Wire EDM. The button
+changes the machine of the active setup: an action on the job, which the
+ribbon rule (actions only) allows.
+
+**Considered and dropped.** Keep the preference and turn it on by default: a
+user with `false` stored would still not see the button.
+
+**The cut label "Chamfer" at 1366 points.** The cause: the width of a button is the
+natural width of its text and no more (`kit::button_width`, for example 55.4). The kit
+paints the label with no slack, and cuts it ("Chamf…") when the cell is a fraction
+narrower than the label at its pixel. Where a cell stands depends on what stands left
+of it, so the same cell was whole on `main` and cut with the machine button. The repair
+rounds each natural width up to a whole point (`ribbon_row::width_of`); no slack was added
+to the room. A longer word in another language gets its own width by the same rule.
+
+## #7698 - The Setup button makes the next setup
+
+**What was decided.** A click on Setup adds the next setup with its own stock and opens
+its page, in one undo step (`State::add_setup(false)`); a document with no setup gets its
+first one in the same step. The menu of the Setup group is gone: Stock, Work zero and a
+setup's row are rows of the Browser, and the commands stay in the command search.
+The click runs `State::run(AddSetup)`, the path of the menu's New setup. `State::add_setup`
+itself opens the page of the new setup, from any open page (a setup page, an operation page
+or none), by `State::show`; when no setup is made, no page opens. The command applies the edits
+of an open operation page first (`needs_the_page`), so they are one undo step of their own and
+the undo of the new setup is one step; a refused edit makes no setup and the page says why. A group with one action and no menu shows its name with no arrow, and
+the folded ribbon shows that name as a button that does the action.
+**Why.** The ribbon has actions only (UI owner, 29 December 2026).
+
+## #9761 - The Library menu
+
+**What was decided.** A menu Library stands in the bar beside File and View, from the same
+list (`panes/app_bar_view.rs`). Rows: Tools…, Machines…, Post processors…, Fixtures…,
+Cut recipes…. Each opens the window that exists today, for the active setup (the
+implicit one when the document has none). Fixtures opens the insert dialog of the fixture
+library. **There is no Threads row**: the thread library is a part of the Threading page of
+an operation and has no window of its own, and a library that is not built is not listed
+(UI owner). The Tools button left the ribbon; Setup, Stock, Origin and Tools are found by the command search as before. A row of a library whose window is open brings that
+window to the front and changes nothing in it (a draft, a typed note, a rename).
+
+## The window Panel setups
+
+**What was decided.** The window is now a small dialog that asks for the name
+(View > Save current setup…). The saved list, Delete, the auto-load switch and Reset are in
+View. The command search "Panels" opens the View menu (`State::bar_menu_ask`).
+
+The dialog closes only after a save that worked. A refused name or a failed write stays under
+the field with its reason; a saved dialog opens again with an empty name.

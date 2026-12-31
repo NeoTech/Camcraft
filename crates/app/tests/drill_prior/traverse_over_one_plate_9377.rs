@@ -173,10 +173,19 @@ fn the_refusal_names_the_cut_that_cannot_be_followed() {
     assert!(!why.contains("raise the clearance height"), "{why}");
     // Without that cut the plate goes there.
     posts("the whole plate", &plate(First::Hole, 140.0, 330.0), "Disc");
+    // A second plate beside this one, 100 further along the tool: lower than the place with no proof, and over the start.
+    let mut beside = plate(First::End, 140.0, 330.0);
+    beside.activate("Setup2");
+    beside.add("Side", "Mill", SrcRef::Stock, slot_across(280.0, 45.0));
+    let w = &beside.world;
+    let kind = PatternKind::Linear { dir: [3.0, -1.0, 0.0], count: 2, spacing: 100.0 * 10.0_f64.sqrt() };
+    beside.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &["Side".to_owned()]).expect("folder"));
+    ["Neck", "Under", "Slot", "Disc", "Side"].into_iter().for_each(|op| beside.generate(op));
     // Where that cut is not the only cause, the usual text.
     for (what, d) in [
         ("a second plate", plate(First::Undercut, 151.0, 330.0)),
         ("a second plate past the one with no proof", row_on_plate(First::End, (6, 140.0), 330.0)),
+        ("a lower second plate beside", beside),
         ("a start under the first plate too", plate(First::End, 140.0, 290.0)),
     ] {
         let why = verdict(&d, "Disc").1.expect_err(what);

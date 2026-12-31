@@ -18,6 +18,8 @@
 
 #[path = "rotary_verify/first_turn.rs"]
 mod first_turn;
+#[path = "rotary_verify/first_turn_fixture.rs"]
+mod first_turn_fixture;
 #[path = "rotary_verify/first_turn_rates.rs"]
 mod first_turn_rates;
 #[path = "rotary_verify/ladder.rs"]

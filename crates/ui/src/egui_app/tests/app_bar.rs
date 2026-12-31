@@ -121,7 +121,7 @@ fn layout_window_app_bar() {
         assert!(shown >= r.height().min(bar.height()) - 0.5, "{r:?} shows only {shown} of its height in the bar {bar:?}");
         assert!(r.right() <= width, "{r:?} leaves the window");
     }
-    for cell in ["Setup", "Tools", "Face", "Post"] {
+    for cell in ["Setup", "Face", "Post"] {
         let r = rect(&h, Role::Button, cell);
         assert!(r.top() >= bar_bottom - 1.0, "ribbon cell {cell} {r:?} must sit under the bar");
     }
@@ -138,6 +138,7 @@ fn start_zone(h: &H) -> (Vec<egui::Rect>, egui::Rect) {
         rect(h, Role::Button, super::super::home::HOME),
         rect(h, Role::Button, panes::FILE_MENU),
         rect(h, Role::Button, panes::VIEW_MENU),
+        rect(h, Role::Button, panes::library_menu::LIBRARY_MENU),
     ];
     for q in &panes::QUICK {
         start.push(rect(h, Role::Button, q.name));
@@ -162,7 +163,7 @@ fn the_app_bar_left_side_follows_the_approved_order() {
     let name = texts.iter().find(|t| t.text == panes::NAME).expect("the painted app name");
     assert!(name.pos.x + name.width <= start[0].left() + 1.0, "the name {name:?} sits left of Home {:?}", start[0]);
     let first_quick = rect(&h, Role::Button, panes::QUICK[0].name);
-    assert!(start[2].right() < first_quick.left(), "the quick actions come after File and View");
+    assert!(start[3].right() < first_quick.left(), "the quick actions come after File, View and Library");
 }
 
 /// revD, right side: Help, then Settings at the edge. The CamCraft extras

@@ -24,8 +24,6 @@ use crate::rest::{OnTheTable, blocks_past_the_first};
 /// The most facets, over all the places, that are read one by one. Over it each block is the box round it, and no place has a proof.
 const MOST_FACETS: usize = 400_000;
 
-const UNREAD: &str = "cannot be read, so the height of the block at a second place is not known";
-
 /// The points of the stock of the setup, moved to each block that a place past the first one shows. No point of such a block is higher than the
 /// highest of them, along any axis. Empty for a job with no such block. `carried` is the stock that `carried_stock::judged` puts in
 /// place of the setup's own one.
@@ -53,7 +51,6 @@ pub(super) fn by_place(world: &World, op_name: &str, setup: Option<&str>, carrie
             (own.as_ref(), crate::setup_stock::effective_stock_aabb(world, setup).map(|b| (b.min, b.max)))
         }
     };
-    let no_height = || format!("the stock of an earlier setup {UNREAD}");
     let few = |f: &[Triangle]| f.len().saturating_mul(places.len()) <= MOST_FACETS;
     let exact = facets.filter(|f| few(f) && crate::model_fidelity::stock_fidelity_known(world, setup));
     let mut block = super::first_traverse::rides_of(exact.map(Vec::as_slice), aabb, &[]);
@@ -69,13 +66,14 @@ pub(super) fn by_place(world: &World, op_name: &str, setup: Option<&str>, carrie
         }
     }
     let behind = super::rapid_clip::ClippedBlocks::of(world, &crate::rest::BehindClip::of(world, op_name, setup));
-    let stands = behind.standing().map_err(|()| format!("the stock of an earlier setup in the same hold {UNREAD}"))?;
-    if let Some(stands) = stands {
-        let round = if few(stands) { None } else { super::rapid_copies::box_round(stands) };
-        // That block can stand past its mesh by the error of the mesh, to each side.
-        let e = behind.error;
+    // One owner says what stands there (#9809).
+    let blocks = super::stands_there::uncut_blocks(world, op_name, setup, &behind)?;
+    for b in &blocks {
+        let round = if few(&b.solid) { None } else { super::rapid_copies::box_round(&b.solid) };
+        // It can stand past its mesh by the error of the mesh, to each side. For a carried bar the rims have that.
+        let e = if b.behind { b.error } else { 0.0 };
         let sides: &[f64] = if e > 0.0 { &[-e, e] } else { &[0.0] };
-        for p in round.as_deref().unwrap_or(stands).iter().flat_map(|t| [t.a, t.b, t.c]) {
+        for p in round.as_deref().unwrap_or(&b.solid).iter().flat_map(|t| [t.a, t.b, t.c]) {
             for &x in sides {
                 for &y in sides {
                     block.extend(sides.iter().map(|&z| Point3::new(p.x + x, p.y + y, p.z + z)));
@@ -83,15 +81,8 @@ pub(super) fn by_place(world: &World, op_name: &str, setup: Option<&str>, carrie
             }
         }
     }
-    // The first of the solids is the uncut stock. The others are what a later setup declares, which can be wider than the part.
-    let uncut = match crate::rest::carried_solids(world, op_name, setup)?.map(|solids| solids.into_iter().next()) {
-        Some(Some((of, solid))) => {
-            let known = few(&solid) && crate::model_fidelity::stock_fidelity_known(world, of.as_deref());
-            let stands = if known { solid.clone() } else { super::rapid_copies::box_round(&solid).ok_or_else(no_height)? };
-            block.extend(stands.iter().flat_map(|t| [t.a, t.b, t.c]));
-            known.then_some(solid)
-        }
-        Some(None) => return Err(no_height()),
+    let uncut = match blocks.iter().find(|b| !b.behind) {
+        Some(b) => Some(b.solid.clone()).filter(|s| b.known && few(s)),
         None => exact.cloned(),
     };
     let stretch = crate::rest::pitch_stretch(world); // #9402

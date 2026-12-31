@@ -27,7 +27,7 @@ use super::carry_exact::Frame;
 use super::carry_history::{History, Span};
 use super::dexel_arc::ArcSweep;
 use super::side_cap::lift;
-use super::side_cross_geom::{Wall, crossings, same_frame, walls_of};
+use super::side_cross_geom::{Wall, blank_walls, crossings, same_frame, walls_of};
 use crate::geometry::Point3;
 
 /// The most pairs of walls that one direction compares.
@@ -229,6 +229,8 @@ impl Group {
             deepest.entry(wall.key()).and_modify(|w| if wall.edge < w.edge { *w = wall }).or_insert(wall);
         }
         let mut walls: Vec<Wall> = deepest.into_values().filter(|w| w.edge < height.1).collect();
+        // A skin between a cut and the side of the blank is thin metal too (#9887).
+        walls.extend(blank_walls(&self.others));
         // The map has no order of its own.
         walls.sort_by(|a, b| a.cut.cmp(&b.cut).then_with(|| a.key().cmp(&b.key())));
         let Some(cells) = Cells::of(&walls, blank, gap) else { return };

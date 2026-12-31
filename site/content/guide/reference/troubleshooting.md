@@ -388,12 +388,12 @@ machine file's number is wrong.
 
 ## Stock, setups and fixtures
 
-### `(unresolved: no stock yet - set it up in Setup > Stock)`
+### `(unresolved: no stock yet - set it up in the Stock row of the setup (Browser))`
 
 **Means.** The operation needs stock to compute against and the setup has
 none.
 
-**Fix.** Go to Setup > Stock and define the stock (see
+**Fix.** Open the **Stock** row of the setup in the Browser and define the stock (see
 [Setups](@/guide/set-up/setups.md)), then generate again. The vise dialog says
 the same in other words: a vise grips the stock, not the imported model.
 
@@ -412,7 +412,7 @@ controls and stock to leave. On a rectangular stock-and-part band, the
 message includes `(minimum side width <w>)`; curved, concave or multi-island
 bands omit that width. All lengths are in document units.
 
-**Fix.** Use a smaller tool, increase the stock margin on Setup > Stock,
+**Fix.** Use a smaller tool, increase the stock margin in the Stock row of the setup (Browser),
 reduce stock to leave, or cut the outside of the part with a **2D Contour**
 instead.
 

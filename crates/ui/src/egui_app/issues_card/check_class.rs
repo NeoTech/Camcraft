@@ -44,6 +44,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::StockChamferGouge { .. }
         | Warning::AvoidHit { .. }
         | Warning::StockDeburrGouge { .. }
+        | Warning::ThreadBreakThroughGouge { .. }
         | Warning::TiltedRetract { what: InTheWay::Part | InTheWay::Stock, .. }
         | Warning::UndercutLift { .. } => CheckClass::Collision,
         Warning::FixtureHit { .. }
@@ -116,6 +117,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::StockChamferGouge { at: 0 },
         Warning::AvoidHit { at: 0, item: 0, part: FixturePart::Shank, short_mm: 1.0 },
         Warning::StockDeburrGouge { at: 0 },
+        Warning::ThreadBreakThroughGouge { at: 0 },
         Warning::DrillUndersize { at: 0, hole_mm: 6.0, drill_mm: 5.0 },
         Warning::UndercutLift { at: 0 },
         Warning::StrategyFallback { at: 0, areas: 1, cause: FallbackCause::Adaptive },
@@ -212,6 +214,7 @@ mod tests {
             Warning::CarvesRoundRecess { .. } => 41,
             Warning::TiltedRetract { .. } => 42,
             Warning::HeadTurnHit { .. } => 43,
+            Warning::ThreadBreakThroughGouge { .. } => 44,
         }
     }
 

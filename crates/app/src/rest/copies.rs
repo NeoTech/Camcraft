@@ -1,23 +1,17 @@
 //! What stands at each copy of an operation in a pattern folder (#9212).
 //!
-//! The path of an operation is planned one time, at its own place, and the
-//! post writes it at each enabled copy of its folder. So the drilled holes
-//! and the lowered stock that the plan reads must stand at each of those
-//! copies, not at the first one only.
+//! The path of an operation is planned one time, at its own place, and the post writes it at each enabled copy of its folder. So
+//! the drilled holes and the lowered stock that the plan reads must stand at each of those copies, not at the first one only.
 //!
-//! - An operation ahead that cuts each copy in the same way counts as it
-//!   always did: one in the same folder, or one that has a copy of its own
-//!   at each place.
-//! - For each other one the stock is read at each copy, in the frame of the
-//!   plan: its path is moved to where it cuts as that copy sees it. The
-//!   highest stock of all copies counts. A drilled hole counts when each
-//!   copy has it, as wide and as deep.
-//! - Where a copy meets nothing of them, or the work is too much to read,
-//!   they count as not there. The first place always counts (`rest::alone`).
+//! - An operation ahead that cuts each copy in the same way counts as it always did: one in the same folder, or one that has a
+//!   copy of its own at each place.
+//! - For each other one the stock is read at each copy, in the frame of the plan: its path is moved to where it cuts as that copy
+//!   sees it. The highest stock of all copies counts. A drilled hole counts when each copy has it, as wide and as deep.
+//! - Where a copy meets nothing of them, or the work is too much to read, they count as not there. The first place always counts
+//!   (`rest::alone`).
 //!
-//! The raw stock of a copy is the raw stock of the first one. On one plate
-//! (a shift inside the stock) nothing stands past the edge of the plate but the
-//! block of another copy (`rest::plate`).
+//! The raw stock of a copy is the raw stock of the first one. On one plate (a shift inside the stock) nothing stands past the
+//! edge of the plate but the block of another copy (`rest::plate`).
 //!
 //! Provenance: our own document model of the pattern folders (#3012).
 
@@ -240,7 +234,7 @@ pub(super) fn credited(world: &World, name: &str, setup: Option<&str>, with_move
             load_moves(world, std::slice::from_mut(a));
         }
     }
-    let seen = seen_by_each(world, &p, &chain, (&shown_outside(world, &p, name, &chain), &BehindClip::of(world, name, setup)))?;
+    let seen = seen_by_each(world, (&p, name, setup), &chain, (&shown_outside(world, &p, name, &chain), &BehindClip::of(world, name, setup)))?;
     let turns = turns_after(&chain);
     for (s, t) in chain.segments.iter_mut().zip(&turns) {
         // A tilted one stays: a grid that cannot be read is refused, as for an operation in no folder.
@@ -264,12 +258,12 @@ pub(super) fn turns_after(chain: &Chain) -> Vec<Vec<CarryTurn>> {
 
 /// The places of the program so far, of this folder and of the others, and the ones that only an operation
 /// `outside` of the chain shows (#9299, #9356, #9431), that do not surely stand on the part of the first place: each one shows a block (#9270). In the first setup no part is
-/// narrower than the uncut block.
-fn blocks_of_others(world: &World, p: &Placing, (chain, outside): (&Chain, &[V]), turns: &[Vec<CarryTurn>], one_block: impl Fn(V) -> bool, part: &OnePart) -> Vec<V> {
+/// narrower than the uncut block, if that one is `whole`.
+fn blocks_of_others(world: &World, p: &Placing, (chain, outside, whole): (&Chain, &[V], bool), turns: &[Vec<CarryTurn>], one_block: impl Fn(V) -> bool, part: &OnePart) -> Vec<V> {
     let ahead = cut_ahead(p, chain, turns, |a| shows(world, a));
     let mut out: Vec<V> = Vec::new();
     for (v, uncut) in p.own.iter().map(|(_, c)| (*c, false)).chain(ahead).chain(outside.iter().map(|v| (*v, !chain.crosses()))) {
-        let on_the_first = near(v, [0.0; 3]) || one_block(v) && (uncut || part.holds(v, || true));
+        let on_the_first = near(v, [0.0; 3]) || one_block(v) && (whole && uncut || part.holds(v, || true));
         if !on_the_first && !out.iter().any(|o| near(*o, v)) {
             out.push(v);
         }
@@ -278,7 +272,7 @@ fn blocks_of_others(world: &World, p: &Placing, (chain, outside): (&Chain, &[V])
 }
 
 /// What each copy sees beside the operations that cut them all; none where a copy meets nothing but what cuts them all, or where it is too much.
-fn seen_by_each(world: &World, p: &Placing, chain: &Chain, (outside, behind): (&[V], &BehindClip)) -> Result<Option<Vec<Seen>>, String> {
+fn seen_by_each(world: &World, (p, name, setup): (&Placing, &str, Option<&str>), chain: &Chain, (outside, behind): (&[V], &BehindClip)) -> Result<Option<Vec<Seen>>, String> {
     let origin = crate::setup::effective(world, chain.origin());
     let block = if chain.crosses() {
         carried_block(world, chain)?
@@ -296,10 +290,12 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain, (outside, behind): (&
     if p.own.len() > MOST_COPIES {
         return Ok(None);
     }
-    let part = OnePart::of_chain(world, chain);
+    let part = OnePart::of(world, name, setup);
     // The own block can be larger than the one that stands (#9445).
     let one_block = |v: V| p.rounding.in_one_block(v, block) && behind.one_block(v);
-    let others = blocks_of_others(world, p, (chain, outside), &turns, one_block, &part);
+    // An own stock can stand where a setup before the chain cut the part (#9809).
+    let whole = !super::cuts_behind(world, name, setup);
+    let others = blocks_of_others(world, p, (chain, outside, whole), &turns, one_block, &part);
     // One of them can stand where an earlier setup cut the first part. So no copy surely has that cut from the first part only.
     // It can be so where the shift is taken as it is (#9402), for each of the blocks.
     let as_it_is: Vec<V> = others.iter().copied().filter(|v| behind.one_block_as_it_is(*v)).collect();
@@ -371,6 +367,7 @@ pub(super) fn term(world: &World, name: &str, setup: Option<&str>, chain: &Chain
     }
     h.write(b"camcraft-pattern-copies-9270");
     write_step(world, &p, name, setup, chain, &mut h);
+    super::on_the_table::write(world, name, setup, &mut h);
     let put = |places: &mut dyn Iterator<Item = V>, h: &mut std::hash::DefaultHasher| {
         let all: Vec<V> = places.collect();
         h.write_usize(all.len());
@@ -385,7 +382,7 @@ pub(super) fn term(world: &World, name: &str, setup: Option<&str>, chain: &Chain
     }
     let outside = shown_outside(world, &p, name, chain);
     let ahead = cut_ahead(&p, chain, &turns, |a| shows(world, a)).into_iter().map(|(v, _)| v);
-    BehindClip::of(world, name, chain.segments.last().and_then(|s| s.setup.as_deref())).write(world, p.own.iter().map(|(_, c)| *c).chain(outside.iter().copied()).chain(ahead), &mut h);
+    BehindClip::of(world, name, chain.segments.last().and_then(|s| s.setup.as_deref())).write(world, p.own.iter().map(|(_, c)| *c).chain(outside.iter().copied()).chain(ahead), false, &mut h);
     if !outside.is_empty() {
         h.write(b"blocks-of-later-folders-9299");
         put(&mut outside.into_iter(), &mut h);

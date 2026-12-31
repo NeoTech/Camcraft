@@ -77,7 +77,7 @@ impl FirstTurn {
     }
 
     /// The tip and the tool axis with Z, A and B at the fractions `at`.
-    fn place(&self, at: [f64; 3]) -> (Point3, V3) {
+    pub(super) fn place(&self, at: [f64; 3]) -> (Point3, V3) {
         let over = Point3::new(self.to.x, self.to.y, self.from_z);
         (lerp(over, self.to, at[0]), self.axis(at[1], at[2]))
     }
@@ -359,7 +359,7 @@ impl FirstTurnLaw {
 }
 
 /// Whether each number of the turn and of its ways is one.
-fn readable(turn: &FirstTurn, ways: &[TurnWay]) -> bool {
+pub(super) fn readable(turn: &FirstTurn, ways: &[TurnWay]) -> bool {
     turn.finite()
         && ways.iter().all(|way| match way {
             TurnWay::Stops(stops) => stops.iter().flatten().all(|v| v.is_finite()),
