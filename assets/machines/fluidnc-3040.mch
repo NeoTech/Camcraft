@@ -9,9 +9,9 @@
     "units": { "length": "mm", "angle": "degrees" },
     "parts": [
       { "id": "base", "name": "table", "type": "table", "parts": [
-        { "id": "col", "name": "Z", "type": "linear", "travel": { "min": -70.0, "max": 70.0 }, "parts": [
-          { "id": "ram", "name": "Y", "type": "linear", "travel": { "min": -400.0, "max": 400.0 }, "parts": [
-            { "id": "sld", "name": "X", "type": "linear", "travel": { "min": -300.0, "max": 300.0 } }
+        { "id": "col", "name": "Z", "type": "linear", "stroke": 70.0, "travel": { "min": -70.0, "max": 70.0 }, "parts": [
+          { "id": "ram", "name": "Y", "type": "linear", "stroke": 400.0, "travel": { "min": -400.0, "max": 400.0 }, "parts": [
+            { "id": "sld", "name": "X", "type": "linear", "stroke": 300.0, "travel": { "min": -300.0, "max": 300.0 } }
           ] }
         ] },
         { "id": "head", "name": "head", "type": "head",
