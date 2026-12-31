@@ -148,17 +148,44 @@ fn final_depth_reads_the_complete_stock_lowered_by_an_earlier_face_before_first_
                 h.execute(&world, CreateOperation::new(&world, "Face", TOOL, SrcRef::Stock, face).expect("face"));
                 h.execute(&world, GenerateOperation::new(&world, "Face").expect("generate face"));
             }
+            h.execute(&world, CreateOperation::new(&world, "OP", TOOL, src.clone(), op.params.clone()).expect("create"));
             let planned = operation::generate(&world, &op, "OP").map_err(|e| e.to_string());
             if faced == Some(TOP) {
                 let (path, _) = planned.unwrap_or_else(|e| panic!("{src:?}, Face Z{faced:?}: {e}"));
+                assert_eq!(TOP - 20.0, 5.0, "Face Z{TOP} leaves 5.000 mm to Bottom Z20");
                 assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 20.0).abs() < 1e-6));
-                h.execute(&world, CreateOperation::new(&world, "OP", TOOL, src.clone(), op.params).expect("create"));
                 h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate contour"));
                 posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("{src:?}: held: {e}"));
             } else {
                 let err = planned.expect_err("raw or partially lowered stock exceeds flute").to_string();
                 assert!(err.contains("Finish at final depth: cutter flute length"), "{src:?}, Face Z{faced:?}: {err}");
+                let depth = if faced.is_some() { 7.0 } else { 8.0 };
+                assert!(err.contains(&format!("full depth {depth:.3} mm")), "{src:?}, Face Z{faced:?}: {err}");
             }
         }
+    }
+}
+
+#[test]
+fn final_depth_off_keeps_the_raw_stock_path_with_a_short_flute() {
+    use super::super::contour_arc_thin_dive::{TOP, TOOL, job};
+    use camcraft_app::commands::ChangeTool;
+    use camcraft_app::tools::Tool;
+
+    for src in [model(), SrcRef::Stock] {
+        let (world, mut h, mut op) = job(28.0, true);
+        let entity = model::find_by_name(&world, TOOL).expect("tool");
+        let tool = model::tool_of(&world, &entity).expect("tool definition");
+        h.execute(&world, ChangeTool::new(&world, TOOL, Tool { flute_len: 6.0, ..tool }).expect("short flute"));
+        if let OpParams::Contour { finish, top_z, bottom_z, stepdown, .. } = &mut op.params {
+            *finish = Some(ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0, at_final_depth: false });
+            *top_z = Height::fixed(TOP);
+            *bottom_z = Height::fixed(20.0);
+            *stepdown = 5.0;
+        }
+        op.src = src.clone();
+        h.execute(&world, CreateOperation::new(&world, "OP", TOOL, src.clone(), op.params.clone()).expect("create"));
+        let (path, _) = operation::generate(&world, &op, "OP").unwrap_or_else(|e| panic!("{src:?}: {e}"));
+        assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 20.0).abs() < 1e-6));
     }
 }

@@ -1074,11 +1074,20 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // Read the complete stock cover before planning, so a
                     // fully faced block does not first plan from its raw top.
                     // No mesh projection or part-only fallback proves this.
-                    if let Some(stock) = stock_facets.as_deref()
+                    // Stock is not separate declared stock when it is itself
+                    // the source; only final-depth Contour can supply its
+                    // known facets for this pre-plan proof.
+                    let own_stock = (matches!(src, SrcRef::Stock) && finish.is_some_and(|f| f.at_final_depth))
+                        .then_some(material.facets.as_slice());
+                    if let Some(stock) = stock_facets.as_deref().or(own_stock)
                         && let Some(cover) = camcraft_geometry::geometry::stock_cover::footprint(
                             Some(stock), stock, stock_cover_allowance, |s| s.to_vec(),
                         )
-                        && let Some(m) = ls.remaining(&cover, &mut verify_prior)
+                        && let Some(m) = if own_stock.is_some() {
+                            ls.remaining_with_stock(&cover, stock, &mut verify_prior)
+                        } else {
+                            ls.remaining(&cover, &mut verify_prior)
+                        }
                     {
                         cp.links.approach.stock_top = Some(m);
                         lk = cp.links;

@@ -53,6 +53,23 @@ fn feed_to(x: f64) -> Toolpath {
     b.finish()
 }
 
+#[test]
+fn explicit_stock_facets_need_an_analytic_box_and_a_readable_prior() {
+    let (stock, mut prior) = fixture(false);
+    let region = rect((Point2::new(-10.0, -10.0), Point2::new(10.0, 10.0))).expect("region");
+    let ls = LevelStock {
+        upright: true, boxed: true, declared: None, part: &stock, analytic: true,
+        top: Some(36.5), tool_r: 3.0, doubt: None, along: false,
+    };
+    assert_eq!(ls.remaining(&region, &mut prior), None, "no separate declared stock");
+    assert_eq!(ls.remaining_with_stock(&region, &stock, &mut prior), Some(36.5));
+    assert_eq!(ls.remaining_with_stock(&region, &stock, &mut PriorCell::of_grids(None, None)), None);
+    for (upright, boxed, analytic) in [(false, true, true), (true, false, true), (true, true, false)] {
+        let unknown = LevelStock { upright, boxed, analytic, doubt: None, ..ls };
+        assert_eq!(unknown.remaining_with_stock(&region, &stock, &mut prior), None);
+    }
+}
+
 /// A replan with the lowered top can reach further
 /// than the first plan (a wall-arc entry from a lower first level has a
 /// longer chord: 7.60 to 8.93 mm in a measured case). The replan is
