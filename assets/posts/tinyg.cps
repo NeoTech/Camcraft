@@ -494,6 +494,13 @@ function startPreamble() {
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  if (wcsAt && wcsAt !== wcsWord) {
+    var mz = machineSafeZ();
+    if (mz === null) {
+      msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+    }
+  }
+  wcsAt = wcsWord;
   block(["G17", "G90", wcsWord]);
   // A touch probe states 0 rpm: no spindle start and no cutting fluid.
   var touchProbe = spindleWait && !(sRpm > 0);
@@ -593,6 +600,7 @@ function onSectionEnd() { endPreamble(); wcsFlip = ""; clearZ = null; hopZ = nul
 // feed or arc at the point the stream says it starts from (the target
 // when the stream names none).
 var xyUnknown = true;
+var wcsAt = "";
 // #9963: the work offset changed since the last traverse. The clearance
 // height is a height of the new datum, and the tool still stands over the
 // part of the old one: down first can drive it into that part. On a machine

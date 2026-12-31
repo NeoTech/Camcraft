@@ -46,7 +46,7 @@ pub(crate) use self::kept::keeps;
 pub use self::kept::{forget, judgements};
 pub use self::seen::Hang;
 use self::seen::{seen_word, unless_seen};
-use self::steel::{Steel, steel_of};
+use self::steel::{Steel, is_plain, steel_of};
 use crate::accessory::Accessory;
 use crate::geometry::Aabb;
 use crate::held_stock::{self, Held, TOL};
@@ -77,6 +77,8 @@ mod jaw;
 mod judged;
 #[path = "seat_check_kept.rs"]
 mod kept;
+#[path = "seat_check_mod_jaw.rs"]
+mod mod_jaw;
 #[path = "seat_check_other.rs"]
 mod other;
 #[path = "seat_check_own.rs"]
@@ -293,12 +295,6 @@ pub(crate) fn has_seat(d: &FixtureDef) -> bool {
     d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
 }
 
-/// A mesh whose seat nothing describes: an imported vise, a clamp, a fixture
-/// drawn from a profile.
-fn is_plain(d: &FixtureDef) -> bool {
-    d.vise.is_none() && d.plate.plate.is_none() && d.mod_jaw.is_none() && d.accessory.is_none()
-}
-
 /// Every fixture that does not stand at the machined stock of its setup, or
 /// whose seat is not judged. It can run the program simulation: once for
 /// each change of the document, never on a frame. The answer is kept, for the
@@ -322,10 +318,13 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     if tagged.is_empty() || (plain && !held_stock::untouched(world, &name)) {
         return;
     }
+    // It needs no stock, so no answer about the stock leaves it out.
+    let in_jaws = mod_jaw::judge(&tagged, &name, &from);
     if let Some(op) = held_stock::waits(world, &name) {
         for s in tagged.iter().filter(|s| has_seat(&s.def)) {
             out.push(inside::waits_for(&s.name, &name, &from, &op));
         }
+        out.extend(in_jaws);
         return;
     }
     let read = held_stock::rough(world, Some(&name)).and_then(|h| match h {
@@ -339,6 +338,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
                 let what = format!("its seat cannot be judged: {why}");
                 out.push(finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what));
             }
+            out.extend(in_jaws);
             return;
         }
     };
@@ -356,6 +356,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     }
     let holders = if plain { Vec::new() } else { judged::steel(&scene, out) };
     inside::steel_inside(world, &scene, out);
+    out.extend(in_jaws);
     if !plain && !scene.held.exact() {
         // The same questions at the usual contact: what differs within the cell.
         scene.held.tol = TOL;

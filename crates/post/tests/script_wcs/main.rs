@@ -20,6 +20,7 @@ mod inverted_post;
 mod inverted_probe;
 mod operator_side;
 mod setup_change;
+mod wcs_change_safe_z;
 mod wcs_flip;
 mod wcs_flip_dialects;
 mod wcs_flip_rotated;

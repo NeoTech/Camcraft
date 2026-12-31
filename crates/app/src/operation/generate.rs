@@ -5135,6 +5135,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #9950: a turning post goes straight to the R plane of an on-centre drill.
             if super::first_traverse_turning::answers(mounted_kind, lathe_tool, &params, &path, wcs_origin) {
                 super::first_traverse_turning::judge(&path, &over, &mut warns);
+                // #10155: and comes through whatever still stands over it.
+                let margin = super::fidelity_law::tightened_strict(GOUGE_TOL, material.excess);
+                super::first_traverse_turning_stock::judge(&path, &super::first_traverse_turning_stock::Standing { part: &material.facets, stock: stock_facets.as_deref(), drills: &drills_ahead, turned: &turned_ahead, margin }, &mut warns);
             }
             let posed = super::first_traverse_posed::Posed { turn: posed_turn, rides: &rides, fixtures: &fixture_boxes, names: &fixture_names, clearance: hl.clearance, rotaries: super::first_traverse::rotaries_of(machine_rotaries.as_ref()) };
             super::first_traverse_posed::judge(&path, &params, None, &posed, &mut warns);
@@ -5358,6 +5361,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 if !neighbour_parts.is_empty() {
                     contain_into(&mut w, &path, &neighbour_parts, &c, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
                 }
+                w
+            });
+            // #10189: the core excuses the wall of the tapped hole, not a smaller hole on its axis.
+            let judged: [&[Triangle]; 3] = [if depth_law == DepthLaw::Contain { &material.facets } else { &[] }, if parts_holed { &keep_parts } else { &[] }, &neighbour_parts];
+            super::tap_core::keep_past_own_wall(&mut warns, &tool, &params, &path, &[judged[0], &keep_parts, &neighbour_parts], &judged, |facets| {
+                let mut w = Vec::new();
+                contain_into(&mut w, &path, facets, &cutter, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
                 w
             });
             // #2496: a hole wider than its drill is drilled undersize - named,

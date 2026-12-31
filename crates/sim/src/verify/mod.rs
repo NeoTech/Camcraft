@@ -349,6 +349,8 @@ mod tilt_band;
 mod tilt_span;
 mod traverse_solids;
 mod swept;
+mod tap_ring;
+mod tap_wall;
 mod thread_bore;
 mod thread_opening;
 // #7461: the thread-wall grant is the cutting edge's on a cutting arc.
@@ -413,6 +415,7 @@ pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
 pub use finish::verify_finish_envelope;
 pub use flute_reach::{flute_note, flute_reach};
+pub use tap_wall::{TappedHole, inside_the_tapped_wall, narrowest_width};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;
 pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface};

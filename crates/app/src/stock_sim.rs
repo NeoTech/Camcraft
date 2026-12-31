@@ -75,6 +75,10 @@ pub(crate) use grid::{clip_refusal, resolved_stock};
 mod plan;
 pub(crate) use plan::{Cut, MOST_PLACED_COPIES, MOST_PLACED_MOVES, Planned, active_folder_of, bull_corner, cut_of, pilot_pass, plan_left_standing, plan_ops, plan_placed_ops, plan_program, plan_program_until_ungenerated, taper_tip};
 
+// The steps of the walk for a reader without paths (#9946).
+#[path = "stock_sim_steps.rs"]
+pub(crate) mod steps;
+
 /// Simulate the whole document's program: the operations in posting
 /// order (through [`crate::posting::program_ops`] - so what the sim
 /// judges IS what would post, one law shared, not two agreeing), each

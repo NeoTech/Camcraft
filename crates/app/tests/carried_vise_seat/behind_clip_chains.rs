@@ -24,12 +24,7 @@ use jobs::{Dice, Does, HIGH, LAST, Link, Made, Metal, job, link, on_the_machine_
 const JAW: f64 = 6.0;
 
 /// Why a fit can be refused on a metal that is known.
-const NO_FIT: [&str; 3] = [
-    "its side faces are read to",
-    "does not lie flat",
-    // The setup before is on another machine, so nothing can be taken over.
-    "into setup 'Last': the setups are on different machines",
-];
+const NO_FIT: [&str; 2] = ["its side faces are read to", "does not lie flat"];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Way {
@@ -175,7 +170,9 @@ fn ask(seed: u64, odds: Option<[u64; 2]>) -> Option<Said> {
         match vise(&mut m) {
             Ok(z) => floor = Some(z),
             Err(why) => {
-                let metal = if Metal::of(&m).is_some() { ", the metal is known" } else if !comes_back(&m, n) && Metal::on_its_machine(&m, n).is_some() { ", the metal is known on its machine alone" } else { "" };
+                // From another machine directly before the vise nothing is taken over. A longer way there is no such reason.
+                let direct = !on_the_machine_of_the_last(&m, n - 2, n) && why.contains("into setup 'Last': the setups are on different machines");
+                let metal = if direct { ", directly from another machine" } else if Metal::of(&m).is_some() { ", the metal is known" } else if !comes_back(&m, n) && Metal::on_its_machine(&m, n).is_some() { ", the metal is known on its machine alone" } else { "" };
                 return said(Is::NoBody, false, false, format!("the fit is refused{metal}"), why);
             }
         }

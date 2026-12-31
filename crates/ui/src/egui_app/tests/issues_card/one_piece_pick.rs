@@ -146,6 +146,19 @@ fn the_page_says_if_another_part_lies_there() {
     assert_eq!(lines(&h), (false, false));
 }
 
+/// Setup2 is on another machine: no part stays where it is, so the page does not say it. A pick it does say.
+#[test]
+fn the_page_says_no_part_stays_on_another_machine() {
+    let mut st = in_one_hold(&[STEEL, STEEL]);
+    st.history.execute(&st.world, camcraft_app::commands::SetSetupMachine::builtin(&st.world, "Setup2", "Tormach 770M").expect("a machine"));
+    active(&mut st, "Setup2");
+    let mut h = window(st);
+    assert!(h.query_by_label_contains("stays where it is").is_none());
+    h.get_by_role_and_label(Role::RadioButton, "Its own stock").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Another part than in 'Setup1'.").is_some() && h.query_by_label_contains("stays where it is").is_none());
+}
+
 /// A warning asks the same on the page, and the page has no mark: the post does not wait.
 #[test]
 fn a_setup_with_no_material_can_say_that_it_is_another_piece() {

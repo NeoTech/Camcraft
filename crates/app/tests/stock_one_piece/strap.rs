@@ -14,7 +14,7 @@ use camcraft_app::{setup_stock, tools::catalog};
 use super::doc::*;
 
 /// A hole in `setup`, far from a strap at Z12 to Z18 in the edge of its block.
-fn strapped(mut d: Doc, setup: usize) -> Doc {
+pub fn strapped(mut d: Doc, setup: usize) -> Doc {
     let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0400").expect("a drill").1;
     d.h.execute(&d.w, AddTool::new(&d.w, "D", drill).expect("tool"));
     d.on(setup);

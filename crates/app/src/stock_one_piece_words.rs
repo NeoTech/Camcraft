@@ -101,7 +101,7 @@ impl Piece {
     pub fn can_pick(&self, setup: &str) -> bool {
         let about = |s: &Said| if self.is_held() { self.note(setup).is_some() } else { self.silent().contains(&s) };
         let at = self.0.iter().skip(1).position(|s| s.setup == setup && !s.picked && s.can_own && about(s)).map(|i| i + 1);
-        at.is_some_and(|i| self.agree_after(&[i]) || self.each_pick().is_some())
+        at.is_some_and(|i| self.ends_with(i) || self.each_pick().is_some())
     }
 
     /// What the page of `setup` says after [`Self::note`]: how to say that it is another piece. A warning
@@ -122,6 +122,9 @@ impl Piece {
     #[must_use]
     pub fn way(&self, material: WorkMaterial) -> String {
         let m = material.label();
+        if let Some(all) = self.all_for(material) {
+            return format!("state {m} on the stock of {all}");
+        }
         let (bare, on): (Vec<&Said>, Vec<&Said>) = self.to_change(material).into_iter().partition(|s| s.block.is_none());
         let state = format!("state {m} on the stock of {}", list(&on));
         let give = format!("give {} a stock and state {m} there", list(&bare));
