@@ -914,7 +914,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     order: odto.order,
                     needs_review: odto.needs_review,
                     setup_work_offset_probe: odto.setup_work_offset_probe,
-                    stock_top_depth: odto.stock_top_depth,
+                    stock_top: odto.stock_top,
                 };
                 if meta != OperationMeta::default() {
                     entity.entity_view(world).set(meta);

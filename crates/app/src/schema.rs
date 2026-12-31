@@ -716,7 +716,7 @@ pub struct OperationMeta {
     /// True only for the leading op of `SetSetupProbeWorkOffset` (#6645):
     /// the toggle never claims, blocks or deletes a user's `Probe` op.
     pub setup_work_offset_probe: bool,
-    pub stock_top_depth: Option<f64>, // #10320 (`hole_stock_top`)
+    pub stock_top: Option<crate::hole_stock_top::StockTopLink>, // #10320
 }
 
 /// A standalone Pause or Home entry in the operation list (#155): an

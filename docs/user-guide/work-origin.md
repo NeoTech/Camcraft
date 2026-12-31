@@ -48,4 +48,4 @@ the post writes. It does not move the origin.
 
 ## Holes made from numbers
 
-The holes of a **Hole pattern** (with no typed top) start at the top of the stock, and follow it when you change the stock.
+The holes of a **Hole pattern** (with no typed top) start at the top of the stock, and follow it when you change the stock. A through hole that reached the bottom of the stock still reaches it.

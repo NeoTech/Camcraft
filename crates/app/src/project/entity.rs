@@ -408,7 +408,7 @@ pub struct OperationDto {
     /// The setup's "Probe work offset" toggle made it (#6645, v110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup_work_offset_probe: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")] pub stock_top_depth: Option<f64>, // #10320
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub stock_top: Option<crate::hole_stock_top::StockTopLink>, // #10320
     pub tool: String,
     pub src: SrcDto,
     pub params: ParamsDto,

@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 use crate::commands::{CreateOperation, History, WithOpenFeeds};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, transform_point};
-use crate::hole_stock_top::MarkStockTop;
+use crate::hole_stock_top::{MarkStockTop, StockTopLink};
 use crate::model;
 use crate::open_feeds::{self, OpenFeeds};
 use crate::operation::{self, KindInfo, OpParams, OpType, SrcRef};
@@ -228,10 +228,12 @@ pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: A
     let main = build(world, kind, &tool, &name, patch.clone(), main_holes.clone(), apply)?;
 
     // #10320: a carried stock is no block that `SetStock` states.
-    let marked = follows_stock && crate::wcs_stock_anchor::reads_own_stock(world, None);
+    let block = (follows_stock && crate::wcs_stock_anchor::reads_own_stock(world, None))
+        .then(|| model::stock_world_aabb_for(world, crate::setup::active(world).as_deref()))
+        .flatten();
     let mark = |history: &mut History, name: &str, depth: f64| {
-        if marked {
-            history.execute(world, MarkStockTop { name: name.to_owned(), depth });
+        if let Some(b) = &block {
+            history.execute(world, MarkStockTop { name: name.to_owned(), link: StockTopLink::new(b, depth) });
         }
     };
     history.begin_group(format!("Hole pattern: {name}"));

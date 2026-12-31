@@ -5,7 +5,7 @@
 //!
 //! Gate map (#10320): covers app::hole_stock_top, app::hole_pattern_op,
 //! app::mcp::hole_pattern_tools, app::commands::set_stock (SetStock) and
-//! app::project (stock_top_depth).
+//! app::project (stock_top).
 
 use camcraft_app::mcp::Server;
 use serde_json::{Value, json};
@@ -128,14 +128,15 @@ fn a_typed_top_stays_even_when_it_is_the_stock_top() {
 #[test]
 fn a_hole_edited_by_hand_stays() {
     let mut c = Client::stocked(20.0);
-    c.pattern("h", json!({ "pattern": { "points": [[20.0, 20.0], [50.0, 40.0], [70.0, 40.0]] } }));
+    c.pattern("h", json!({ "pattern": { "points": [[20.0, 20.0], [50.0, 40.0], [70.0, 40.0], [80.0, 40.0]] } }));
     let mut holes = c.op("h")["params"]["drill"]["holes"].clone();
     holes[0]["floor_z"] = json!(10.0);
     holes[1]["entry_z"] = json!(19.0);
     holes[1]["floor_z"] = json!(13.0);
+    holes[3]["entry_z"] = json!(19.0);
     c.ok("edit_operation", json!({ "name": "h", "params": { "holes": holes } }));
     c.stock(25.0);
-    assert_eq!(c.holes("h"), [(20.0, 10.0), (19.0, 13.0), (25.0, 19.0)]);
+    assert_eq!(c.holes("h"), [(20.0, 10.0), (19.0, 13.0), (25.0, 19.0), (19.0, 14.0)]);
 }
 
 /// A typed bottom of a drill stays. A spot drill whose holes were all moved
@@ -163,13 +164,13 @@ fn a_saved_project_keeps_the_link_and_an_older_file_stays_as_it_is() {
     let mut c = Client::stocked(20.0);
     c.pattern("h", json!({}));
     let mut same = c.save_and_open("new", |text| {
-        assert!(text.contains("stock_top_depth"), "the file holds the key");
+        assert!(text.contains("\"stock_top\""), "the file holds the key");
         text
     });
     same.stock(25.0);
     assert_eq!(same.holes("h"), ON_25);
 
-    let mut older = c.save_and_open("old", |text| text.replace("stock_top_depth", "unknown_to_this_file"));
+    let mut older = c.save_and_open("old", |text| text.replace("\"stock_top\"", "\"unknown_to_this_file\""));
     older.stock(25.0);
     assert_eq!(older.holes("h"), ON_20);
 }
@@ -226,3 +227,103 @@ fn face_to_size_keeps_the_holes_at_their_program_z() {
         "top_z": 25.0, "final_z": 20.0, "stepdown": 1.0, "stepover": 4.0 }));
     assert_eq!(c.holes("h"), ON_20);
 }
+
+/// A through hole that reached the stock bottom keeps reaching it: on it, or
+/// as far past it. One that stopped short keeps its depth, as a blind one.
+#[test]
+fn a_through_hole_keeps_going_through() {
+    let mut c = Client::stocked(10.0);
+    c.pattern("on", json!({ "depth": 10.0, "through": true }));
+    c.pattern("past", json!({ "depth": 11.5, "through": true }));
+    c.pattern("short", json!({ "depth": 4.0, "through": true }));
+    c.pattern("blind", json!({ "depth": 10.0 }));
+    c.stock(15.0);
+    assert_eq!(c.holes("on"), [(15.0, 0.0); 2]);
+    assert_eq!(c.holes("past"), [(15.0, -1.5); 2]);
+    assert_eq!(c.holes("short"), [(15.0, 11.0); 2]);
+    assert_eq!(c.holes("blind"), [(15.0, 5.0); 2]);
+    c.stock(8.0);
+    assert_eq!(c.holes("on"), [(8.0, 0.0); 2], "a second change from the link, not from the last depth");
+    assert_eq!(c.holes("past"), [(8.0, -1.5); 2]);
+
+    c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 80.0, "dz": 8.0 }, "origin": [50.0, 40.0, 3.0] }));
+    let on = c.holes("on");
+    let top = c.holes("blind")[0].0;
+    assert_eq!(on, [(top, top - 8.0); 2], "the floor goes with the bottom of a moved block");
+
+    // A hole that is no longer marked through keeps its depth again.
+    let mut holes = c.op("on")["params"]["drill"]["holes"].clone();
+    for hole in holes.as_array_mut().expect("holes") {
+        hole["through"] = json!(false);
+        hole["floor_z"] = json!(top - 10.0);
+    }
+    c.ok("edit_operation", json!({ "name": "on", "params": { "holes": holes } }));
+    c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 80.0, "dz": 20.0 }, "origin": [50.0, 40.0, 3.0] }));
+    let moved = c.holes("on");
+    assert_eq!(moved[0].0 - moved[0].1, 10.0, "blind now: {moved:?}");
+    assert!(moved[0].0 > top, "{moved:?}");
+}
+
+/// In a flipped setup with its own block, the top is read from that block, as
+/// the pattern read it.
+#[test]
+fn a_flipped_setup_follows_its_own_block() {
+    let part = std::env::temp_dir().join(format!("camcraft-10320-part-{}.stl", std::process::id()));
+    std::fs::write(&part, BOX_STL).expect("part");
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": part.display().to_string() }));
+    let _ = std::fs::remove_file(&part);
+    c.ok("add_setup", json!({ "name": "A" }));
+    c.stock(20.0);
+    c.ok("add_setup", json!({ "name": "B" }));
+    c.ok("turn_part", json!({ "setup": "B", "deg": [180.0, 0.0, 0.0] }));
+    c.ok("set_setup_stock_source", json!({ "setup": "B", "source": "own" }));
+    c.stock(12.0);
+    c.ok("add_tool", json!({ "catalog": "DR-0600" }));
+    c.pattern("b", json!({}));
+    let top = c.holes("b")[0].0;
+    c.stock(17.0);
+    assert_eq!(c.holes("b"), [(top + 5.0, top - 1.0); 2]);
+    c.ok("generate", json!({}));
+    let verdict = c.ok("verify", json!({}));
+    assert_eq!(verdict["ok"], json!(true), "{verdict}");
+}
+
+/// Holes whose places were given before a turn wait for a new pick. They stay
+/// even where their numbers meet the new stock top.
+#[test]
+fn holes_held_after_a_turn_stay() {
+    let part = std::env::temp_dir().join(format!("camcraft-10320-held-{}.stl", std::process::id()));
+    std::fs::write(&part, BOX_STL).expect("part");
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": part.display().to_string() }));
+    let _ = std::fs::remove_file(&part);
+    c.ok("add_setup", json!({ "name": "A" }));
+    c.stock(20.0);
+    c.ok("add_tool", json!({ "catalog": "DR-0600" }));
+    c.pattern("h", json!({}));
+    c.ok("turn_part", json!({ "setup": "A", "deg": [90.0, 0.0, 0.0] }));
+    let held = c.op("h")["needs_review"].to_string();
+    assert!(held.contains("pick them again"), "{held}");
+    assert_eq!(c.holes("h"), ON_20, "the turn did not carry them");
+    let block = |dz: f64| json!({ "box": { "dx": 100.0, "dy": 80.0, "dz": dz }, "origin": [50.0, 40.0, 0.0] });
+    c.ok("set_stock", block(20.0));
+    c.ok("set_stock", block(25.0));
+    assert_eq!(c.holes("h"), ON_20);
+}
+
+/// A 20 x 30 x 10 box.
+const BOX_STL: &str = "solid a\n\
+facet normal 0 0 0\nouter loop\nvertex 0 0 0\nvertex 0 30 0\nvertex 20 30 0\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 0 0 0\nvertex 20 30 0\nvertex 20 0 0\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 0 0 10\nvertex 20 0 10\nvertex 20 30 10\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 0 0 10\nvertex 20 30 10\nvertex 0 30 10\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 0 0 0\nvertex 20 0 0\nvertex 20 0 10\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 0 0 0\nvertex 20 0 10\nvertex 0 0 10\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 0 30 0\nvertex 0 30 10\nvertex 20 30 10\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 0 30 0\nvertex 20 30 10\nvertex 20 30 0\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 0 0 0\nvertex 0 0 10\nvertex 0 30 10\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 0 0 0\nvertex 0 30 10\nvertex 0 30 0\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 20 0 0\nvertex 20 30 0\nvertex 20 30 10\nendloop\nendfacet\n\
+facet normal 0 0 0\nouter loop\nvertex 20 0 0\nvertex 20 30 10\nvertex 20 0 10\nendloop\nendfacet\n\
+endsolid a\n";
