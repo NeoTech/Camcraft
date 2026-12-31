@@ -23,7 +23,7 @@ pub(crate) struct OffRows {
     slot: Mutex<Option<(u64, u64, Found)>>,
 }
 
-fn found(state: &State) -> Found {
+pub(crate) fn found(state: &State) -> Found {
     let key = (state.history.identity(), state.doc_version);
     let read = || {
         let _span = crate::frame_cost::span("issues_off_rows");

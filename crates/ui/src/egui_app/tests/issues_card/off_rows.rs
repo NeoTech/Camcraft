@@ -10,6 +10,7 @@ use camcraft_app::schema::Location;
 
 use super::gap_rows::{fixture, job};
 use crate::egui_app::issues_card::checks::Verdict;
+use crate::egui_app::issues_card::off_rows::found;
 use crate::egui_app::issues_card::rows::{self, Fix, Level};
 use crate::state::State;
 
@@ -51,6 +52,16 @@ fn the_question_has_one_row_and_its_button_is_one_undo_step() {
     h.undo(w);
     st.doc_version += 1;
     assert_eq!(off_rows(&st).len(), 1);
+}
+
+/// The paths are read once for each change of the document.
+#[test]
+fn a_still_frame_reads_no_path() {
+    let mut st = with_a_post(0.0);
+    let first = found(&st);
+    assert!(std::sync::Arc::ptr_eq(&first, &found(&st)));
+    st.doc_version += 1;
+    assert!(!std::sync::Arc::ptr_eq(&first, &found(&st)));
 }
 
 #[test]

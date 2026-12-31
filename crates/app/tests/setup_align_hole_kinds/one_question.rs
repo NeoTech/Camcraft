@@ -12,7 +12,7 @@ use super::version_places::{own_notes, update};
 use super::version_places_stock::block;
 use super::*;
 use camcraft_app::commands::{
-    ActivateSetup, ConfirmFixturesOff, CreatePatternFolder, CreateSetup, DeleteEntity, ImportFixture, MoveFixture, SetOperationSetup, SetStockSourceOnly, SetVise, TagFixture,
+    ActivateSetup, ConfirmFixturesOff, CreatePatternFolder, CreateSetup, DeleteEntity, ImportFixture, MoveFixture, MoveModel, SetOperationSetup, SetStockSourceOnly, SetVise, TagFixture,
 };
 use camcraft_app::fixture_elsewhere::{NO_ANSWER, questions};
 use camcraft_app::schema::{PatternKind, PatternOrder};
@@ -133,6 +133,24 @@ fn rows() -> Vec<(&'static str, Brings)> {
             stand(w, h, &body, pos);
             casting_to(w, h, -40.0);
             body
+        }),
+        // The operation goes with its part, and the stock and the jaw stand still.
+        ("a turn takes the operation onto a jaw (#10237)", |w, h| {
+            source(w, "part");
+            slot_at(w, 30.0, 0.0);
+            boxed(w, h, 100.0);
+            h.execute(w, DeleteEntity::new(w, "blank").expect("no casting"));
+            jaw_of_setup2(w, h, -30.0);
+            turn(w, h, "Setup1", 180.0);
+            JAW.into()
+        }),
+        ("a move of the part takes the operation onto a jaw (#10237)", |w, h| {
+            source(w, "part");
+            slot_at(w, 30.0, 0.0);
+            jaw_of_setup2(w, h, -30.0);
+            let to = Location { pos: Point3::new(-60.0, 0.0, 0.0), ..Default::default() };
+            h.execute(w, MoveModel::new(w, "part", to).expect("move the part"));
+            JAW.into()
         }),
         ("a copy of a pattern", |w, h| {
             slot_at(w, 0.0, 0.0);
