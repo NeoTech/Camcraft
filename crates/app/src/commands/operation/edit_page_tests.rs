@@ -154,3 +154,67 @@ fn a_double_refusal_keeps_the_first_reason_when_the_retry_stops_at_its_first_par
     let why = EditOperationPage::new(&world, "F", &edit).err().expect("the source is not there").to_string();
     assert!(why.contains("missing-part") && !why.contains("flat end mill"), "{why}");
 }
+
+/// #9203, the third case: a stored Parallel 3D Finish on the ball and a page
+/// that picks the flat mill and Waterline with a zero stepdown. The first
+/// order stops at the tool against the stored Parallel; the retry stops at
+/// the zero stepdown before any part landed. The number of the draft is the
+/// reason that applies, not the stored pattern.
+#[test]
+fn a_double_refusal_names_the_drafts_invalid_number() {
+    use crate::finishing3d::FinishPattern;
+    const BALL: &str = "BN-0600";
+    const FLAT: &str = "EM-0600-4FL";
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, ImportModel::from_mesh("part", crate::geometry::cube(crate::geometry::Point3::new(0.0, 0.0, 0.0), crate::geometry::Point3::new(20.0, 20.0, 8.0))));
+    for name in [BALL, FLAT] {
+        let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
+        history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+    }
+    let mut stored = seed_params(OpType::Finish3D.ordinal());
+    if let OpParams::Finish3D { pattern, stock_to_leave, .. } = &mut stored {
+        (*pattern, *stock_to_leave) = (FinishPattern::Parallel, 0.0);
+    }
+    history.execute(&world, CreateOperation::new(&world, "F", BALL, SrcRef::Entity("part".into()), stored.clone()).expect("create"));
+    let mut drafted = stored;
+    if let OpParams::Finish3D { pattern, stepdown, .. } = &mut drafted {
+        (*pattern, *stepdown) = (FinishPattern::Waterline, Some(0.0));
+    }
+    let edit = PageEdit { tool: Some(FLAT.into()), src: Some(SrcRef::Entity("part".into())), params: Some(drafted), ..PageEdit::default() };
+    let why = EditOperationPage::new(&world, "F", &edit).err().expect("a zero stepdown is refused").to_string();
+    assert!(why.contains("stepdown must be greater than 0"), "{why}");
+    assert!(!why.contains("Parallel") && !why.contains("ball-nose"), "{why}");
+}
+
+/// #9203, review of cacbb3d3a5: the same stored Parallel Finish on the ball,
+/// a page that picks the flat mill and Waterline with an outer offset of
+/// 20000 mm. The Boundary settings of the draft are the reason that applies,
+/// not the stored pattern.
+#[test]
+fn a_double_refusal_names_the_drafts_boundary() {
+    use crate::finishing3d::FinishPattern;
+    const BALL: &str = "BN-0600";
+    const FLAT: &str = "EM-0600-4FL";
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, ImportModel::from_mesh("part", crate::geometry::cube(crate::geometry::Point3::new(0.0, 0.0, 0.0), crate::geometry::Point3::new(20.0, 20.0, 8.0))));
+    for name in [BALL, FLAT] {
+        let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
+        history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+    }
+    let mut stored = seed_params(OpType::Finish3D.ordinal());
+    if let OpParams::Finish3D { pattern, stock_to_leave, .. } = &mut stored {
+        (*pattern, *stock_to_leave) = (FinishPattern::Parallel, 0.0);
+    }
+    history.execute(&world, CreateOperation::new(&world, "F", BALL, SrcRef::Entity("part".into()), stored.clone()).expect("create"));
+    let mut drafted = stored;
+    if let OpParams::Finish3D { pattern, stepdown, .. } = &mut drafted {
+        (*pattern, *stepdown) = (FinishPattern::Waterline, Some(1.0));
+    }
+    let area = crate::operation::AreaControls { outer_offset: 20000.0, ..Default::default() };
+    let edit = PageEdit { tool: Some(FLAT.into()), params: Some(drafted), area: Some(area), ..PageEdit::default() };
+    let why = EditOperationPage::new(&world, "F", &edit).err().expect("an offset past 10 m is refused").to_string();
+    assert!(why.contains("Boundary settings"), "{why}");
+    assert!(!why.contains("Parallel") && !why.contains("ball-nose"), "{why}");
+}
