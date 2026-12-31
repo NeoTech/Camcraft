@@ -59,7 +59,7 @@ fn checked(h: &Shell, label: &str) -> bool {
 }
 
 fn final_hint(h: &Shell) -> Option<String> {
-    h.get_by_role_and_label(Role::Label, FINAL).accesskit_node().description().filter(|d| d.as_str() != FINAL).map(str::to_owned)
+    h.get_by_role_and_label(Role::Label, FINAL).accesskit_node().description().filter(|d| d.contains("Run finishing")).map(|d| d.to_string())
 }
 
 fn toggle(h: &mut Shell, label: &str) {
