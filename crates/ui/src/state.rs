@@ -582,8 +582,8 @@ pub enum CommandKind {
     SetComponentMesh(Box<MeshJob>),
     /// The document's workpiece material (M13.2); `None` states none.
     SetWorkMaterial(Option<camcraft_app::tools::WorkMaterial>),
-    /// The op page's "Apply suggestion" (M13.2): feed + spindle speed
-    /// from the cutting-data table, one undo unit.
+    /// The suggestion for this operation alone (`false`), or in the tool's row for the material; then M13.2's own.
+    UseSuggestion(String, bool),
     ApplyCuttingData(String),
     /// New operation entity; deliberately never generated until
     /// [`CommandKind::GenerateOperation`] runs.
@@ -2052,7 +2052,7 @@ impl State {
                         let ops = command.seeded();
                         self.history.execute(&self.world, command);
                         self.doc_version += 1;
-                        let mut status = format!("stock material: {}", m.map_or("as the document", |m| m.label()));
+                        let mut status = format!("stock material: {}", m.map_or("not stated", |m| m.label()));
                         if ops > 0 {
                             status.push_str(&format!(" - cutting data seeded on {ops} operation(s)"));
                         }
@@ -2249,6 +2249,7 @@ impl State {
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("material not set: {err}")),
             },
+            CommandKind::UseSuggestion(name, in_tool) => if in_tool { self.save_suggestion(&name) } else { self.use_suggestion(&name) },
             CommandKind::ApplyCuttingData(name) => self.apply_cutting_data(&name),
             CommandKind::DeleteTool(name) => match DeleteTool::new(&self.world, &name) {
                 Ok(command) => {
@@ -2268,8 +2269,7 @@ impl State {
                 params,
             } => match CreateOperation::new(&self.world, &name, &tool, src, params) {
                 Ok(command) => {
-                    // Nobody gave its feeds.
-                    self.execute_edit(camcraft_app::commands::WithOpenFeeds::new(command, &name, camcraft_app::open_feeds::OpenFeeds::BOTH));
+                    self.execute_edit(camcraft_app::commands::WithOpenFeeds::new(command, &name, camcraft_app::open_feeds::OpenFeeds::BOTH)); // nobody gave its feeds
                     *self.status = format!("operation {name} created");
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("operation not created: {err}")),

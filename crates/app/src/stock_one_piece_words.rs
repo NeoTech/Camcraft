@@ -28,7 +28,7 @@ fn stated(material: WorkMaterial, of_document: bool) -> String {
 
 impl Piece {
     /// "Setup1 says Mild steel, Setup2 and Setup3 say Brass (document)"
-    fn says(&self) -> String {
+    pub(crate) fn says(&self) -> String {
         let mut groups: Vec<(WorkMaterial, bool, Vec<&Said>)> = Vec::new();
         for said in self.stating() {
             let Some(m) = said.material else { continue };

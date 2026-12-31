@@ -1,7 +1,8 @@
 //! The shared fixtures of the #9651 suite: the post lists, the world
 //! builders, the matrix runner and the issue's own chain as the posts read
 //! it. The tests live in the parent file, the G-code word readers in
-//! `words.rs`, the Klartext row's own fixtures in `klartext.rs`.
+//! `words.rs`, the Klartext row's own fixtures in `klartext.rs`, and the
+//! warning-refusal and expected-writer policy in `writers.rs`.
 //!
 //! Provenance: our own tests over our own posts and stream format.
 
@@ -153,6 +154,13 @@ pub(crate) fn deep_hole_op_at(clearance_z: f64, top_z: f64, deep_peck: Option<De
 /// A mill world with one deep hole (30 mm, six diameters) at the stated
 /// clearance. The R plane is the part's top (STOCK_TOP).
 pub(crate) fn mill_world(clearance_z: f64) -> World {
+    mill_world_cycle(clearance_z, CycleChoice::Deep)
+}
+
+/// A mill world with the deep hole at the stated clearance and cycle choice
+/// (#10162 point 3: the matrix comparison runs a plain drill and a tap beside
+/// the deep choice with no group).
+pub(crate) fn mill_world_cycle(clearance_z: f64, cycle: CycleChoice) -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, LoadMachine::builtin(&world, "EMCO VMC-200").expect("VMC-200 mounts"));
@@ -160,12 +168,22 @@ pub(crate) fn mill_world(clearance_z: f64) -> World {
         SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: STOCK_TOP }, Default::default());
     h.execute(&world, stock.expect("stock"));
     h.execute(&world, AddTool::new(&world, "5MM DRILL", drill_tool()).expect("T1"));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Deep Hole", "5MM DRILL", SrcRef::Stock, deep_hole_op(clearance_z))
-            .expect("create"),
-    );
+    let mut op = deep_hole_op(clearance_z);
+    if let OpParams::Drill { cycle: c, .. } = &mut op {
+        *c = cycle;
+    }
+    h.execute(&world, CreateOperation::new(&world, "Deep Hole", "5MM DRILL", SrcRef::Stock, op).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "Deep Hole").expect("generate"));
+    world
+}
+
+/// #10162 point 2: the issue's case through the app's own posting path -
+/// the EMCO VMC-200 (the safe-retract machine), the deep hole at the stated
+/// clearance, and the TinyG post selected.
+pub(crate) fn tinyg_world(clearance_z: f64) -> World {
+    let world = mill_world_cycle(clearance_z, CycleChoice::Deep);
+    let mut h = History::default();
+    h.execute(&world, SelectPost::new(&world, PostRef::Named("TinyG".into())).expect("TinyG serves the mill"));
     world
 }
 
