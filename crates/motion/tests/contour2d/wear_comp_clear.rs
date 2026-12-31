@@ -134,12 +134,12 @@ fn closed_arc_entry_checks_uncompensated_descent_wall_clearance_and_bounds_limit
     assert_eq!(c, 1);
     assert!((0.99..=1.00).contains(&lim), "expected ~0.997 mm, got {lim}");
 
-    // Tight-but-valid Arc entry: 60 x 20.8 slot with plunge_height = 0 -> G19 entry arc starts
-    // at Y=14.0 (0.400 mm clear of Y=14.4 center wall) -> accepted and limit tightens to <= 0.400 mm.
-    let slot208 = region_rect(0.0, 0.0, 60.0, 20.8);
+    // Tight-but-valid Arc entry: 60 x 20.4 slot with plunge_height = 0 -> band.center top is
+    // Y=14.4 while the G19 entry arc starts at Y=14.0 (0.400 mm clear) -> accepted and limit tightens to ~0.397 mm.
+    let slot204 = region_rect(0.0, 0.0, 60.0, 20.4);
     let mut p_tight = p.clone();
     p_tight.links.approach.plunge_height = 0.0;
-    let ok_tight = contour(&slot208, &p_tight).expect("60x20.8 slot Arc entry stands 0.400 mm clear");
+    let ok_tight = contour(&slot204, &p_tight).expect("60x20.4 slot Arc entry stands 0.400 mm clear");
     let (ct, lim_t) = wear_limit(&ok_tight.notes);
     assert_eq!(ct, 1);
     assert!(lim_t <= 0.400 && lim_t >= 0.380, "entry arc stand (~0.400 mm) must bound limit, got {lim_t}");
