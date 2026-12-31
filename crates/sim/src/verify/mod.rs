@@ -340,6 +340,7 @@ mod solid_index;
 mod stack_span;
 mod stock_top;
 mod plunge_stock_top;
+mod posted_start;
 mod stock_top_shell;
 mod sweep;
 // #5625: law (c3) over one plane's samples, merged after every plane.
@@ -420,6 +421,7 @@ pub use prior_mark::acquit_marks_by_prior;
 pub use ramp_limit::acquit_ramp_by_prior;
 pub use undercut::acquit_undercut_by_prior;
 pub use prior_traverse::{acquit_traverses_by_prior, part_band_ceiling, prior_band_ceiling, prior_capsule_top, wide_bands, Traverse, WideBand};
+pub use posted_start::{leave_to_the_leaning_law, posted_start};
 pub use rapid_stack::{closed_solids, rapid_hits, rapid_stack_hits, rapid_stack_suspects, rapid_stack_unproved, rapid_suspects, rapid_unproved, Reads, StandingStock};
 pub use rapid_stack_lean::{leaning_stack_hits, leaning_stack_hits_under, leaning_stack_suspects};
 pub use rapid_stack_lean_turn::turns_two_ways;
