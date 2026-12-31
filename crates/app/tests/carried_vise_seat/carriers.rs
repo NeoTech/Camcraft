@@ -237,7 +237,10 @@ fn a_clamp_on_the_part_does_not_end_the_hold_of_a_low_plate() {
     for kind in ["strap_clamp", "soft_jaw"] {
         let (world, mut h) = job(false, Some(AlignPreset::FlipX));
         let name = plate_at(&world, &mut h, -2.0);
-        let clamp = Accessory::default_of(kind).expect("kind");
+        let mut clamp = Accessory::default_of(kind).expect("kind");
+        if kind == "strap_clamp" {
+            clamp = clamp.with_dim("clamp_height", 29.0).expect("on the part");
+        }
         accessory(&world, &mut h, &clamp, at(25.0, 0.0, -2.0));
         let found = holds(&world);
         assert!(found.len() == 1 && found[0].fixture == name && near(found[0].up, 2.0), "{kind}: {:?}", seat_check::findings(&world));

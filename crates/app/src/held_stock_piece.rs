@@ -36,19 +36,44 @@ impl Held {
     /// Is the point in the material of the held piece? `false` when that cannot be
     /// read, or when `reads`, the exact reads that are left, are spent.
     pub(crate) fn stands_at(&self, p: Point3, reads: &mut usize) -> bool {
-        let d = &self.kept.body.dex;
-        let Some(k) = d.col(Point2::new(p.x, p.y)) else { return false };
         // The columns round the point say which piece, and spare the exact read.
-        let (ix, iy) = (k % d.nx, k / d.nx);
-        let round = (iy.saturating_sub(1)..=(iy + 1).min(d.ny.saturating_sub(1)))
-            .flat_map(|y| (ix.saturating_sub(1)..=(ix + 1).min(d.nx.saturating_sub(1))).map(move |x| x + y * d.nx));
-        let held: Vec<Range> = round.filter_map(|k| self.kept.columns.get(k)).flatten().copied().collect();
+        let held = self.round(p.x, p.y);
         if held.is_empty() || *reads == 0 {
             return false;
         }
         *reads -= 1;
-        let Ok(spans) = self.kept.body.continuous_spans_at(p.x, p.y) else { return false };
-        spans.iter().any(|s| s.1 - s.0 > TOL && s.0 <= p.z && p.z <= s.1 && held.iter().any(|h| h.1.min(s.1) - h.0.max(s.0) > TOL))
+        self.of_the_piece(p.x, p.y, &held).is_ok_and(|spans| spans.iter().any(|s| s.0 <= p.z && p.z <= s.1))
+    }
+
+    /// The material of the held piece on the vertical line at (x, y), without films.
+    ///
+    /// # Errors
+    /// The exact stock cannot be read.
+    pub(crate) fn spans_at(&self, x: f64, y: f64) -> Result<Vec<Range>, String> {
+        let held = self.round(x, y);
+        if held.is_empty() { Ok(Vec::new()) } else { self.of_the_piece(x, y, &held) }
+    }
+
+    /// Is it read from its own surface, with no grid between? Not after a cut.
+    pub(crate) fn by_surface(&self) -> bool {
+        self.kept.whole.is_some()
+    }
+
+    /// The material of the columns round a point.
+    fn round(&self, x: f64, y: f64) -> Vec<Range> {
+        let d = &self.kept.body.dex;
+        let Some(k) = d.col(Point2::new(x, y)) else { return Vec::new() };
+        let (ix, iy) = (k % d.nx, k / d.nx);
+        let round = (iy.saturating_sub(1)..=(iy + 1).min(d.ny.saturating_sub(1)))
+            .flat_map(|y| (ix.saturating_sub(1)..=(ix + 1).min(d.nx.saturating_sub(1))).map(move |x| x + y * d.nx));
+        round.filter_map(|k| self.kept.columns.get(k)).flatten().copied().collect()
+    }
+
+    /// The exact material at a point that belongs to `held`, the columns round it.
+    fn of_the_piece(&self, x: f64, y: f64, held: &[Range]) -> Result<Vec<Range>, String> {
+        let mut spans = self.kept.body.continuous_spans_at(x, y)?;
+        spans.retain(|s| s.1 - s.0 > TOL && held.iter().any(|h| h.1.min(s.1) - h.0.max(s.0) > TOL));
+        Ok(spans)
     }
 }
 

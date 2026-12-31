@@ -7,6 +7,10 @@ use super::*;
 
 #[path = "alone.rs"]
 mod alone;
+#[path = "clamps.rs"]
+mod clamps;
+#[path = "clamps_excuse.rs"]
+mod clamps_excuse;
 #[path = "dovetail.rs"]
 mod dovetail;
 #[path = "law.rs"]
@@ -67,6 +71,11 @@ fn mesh_clamp(world: &World, h: &mut History, z: f64) {
     import(world, h, "Clamp", &[(p(50.0, -8.0, z), p(70.0, 8.0, 27.0)), (p(27.0, -8.0, 27.0), p(70.0, 8.0, 40.0))]);
 }
 
+/// A strap clamp whose strap is `height` over its foot.
+fn strap(height: f64) -> Accessory {
+    Accessory::default_of("strap_clamp").and_then(|a| a.with_dim("clamp_height", height).ok()).expect("clamp")
+}
+
 fn block(height: f64) -> Accessory {
     Accessory::Block { length: 20.0, width: 20.0, height }
 }
@@ -95,7 +104,7 @@ fn a_clamp_a_stop_or_a_through_nest_does_not_excuse_a_low_plate() {
         }
         if case == "all" {
             put(&world, &mut h, &block(20.0), at(-60.0, 0.0, -2.0));
-            put(&world, &mut h, &Accessory::default_of("strap_clamp").expect("kind"), at(27.0, 15.0, -2.0));
+            put(&world, &mut h, &strap(29.0), at(27.0, 15.0, -2.0));
         }
         let found = of(&world, Level::Hold);
         assert!(found.len() == 1 && found[0].fixture == name && near(found[0].up, 2.0), "{case}: {:?}", seat_check::findings(&world));
@@ -118,7 +127,7 @@ fn a_stop_on_a_low_plate_does_not_switch_its_warning_off() {
 #[test]
 fn a_right_plate_with_a_clamp_and_a_stop_says_nothing() {
     let (world, mut h, _) = plated(0.0, 150.0);
-    put(&world, &mut h, &Accessory::default_of("strap_clamp").expect("kind"), at(27.0, 15.0, 0.0));
+    put(&world, &mut h, &strap(27.0), at(27.0, 15.0, 0.0));
     put(&world, &mut h, &block(20.0), at(-60.0, 0.0, 0.0));
     assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
     // An imported clamp has its own line only.

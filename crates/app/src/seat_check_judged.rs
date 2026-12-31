@@ -5,9 +5,18 @@
 use super::{Finding, Scene, Steel, beside, carriers, other, vise_seat};
 use crate::held_stock::Plan;
 
-/// Judge the steel in `s`. The names of what has the piece: the vises, chucks and
-/// plates with a mod vise. A chuck that is held because it lost an own stock is named too.
-pub(super) fn steel(s: &Scene, out: &mut Vec<Finding>) -> Vec<String> {
+/// The names of the vises, chucks and plates with a mod vise, after their judgment.
+pub(super) struct Judged {
+    /// What has the piece by its own rule, and what keeps its own hold because it lost the
+    /// piece: `beside` and the carriers give these no other words.
+    pub(super) named: Vec<String>,
+    /// Only what has the stock where it stands now. One that lost it holds nothing, so it
+    /// makes no loose clamp a warning (#8387).
+    pub(super) have: Vec<String>,
+}
+
+/// Judge the steel in `s`.
+pub(super) fn steel(s: &Scene, out: &mut Vec<Finding>) -> Judged {
     // What can hold the piece besides a vise: a chuck, or a mod vise under it.
     let chuck_of = |t: &Steel| t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck);
     let mod_vise = |t: &Steel| {
@@ -61,5 +70,10 @@ pub(super) fn steel(s: &Scene, out: &mut Vec<Finding>) -> Vec<String> {
     out.extend(carriers::judge(s, &holders, &said));
     out.extend(carriers::stack(s));
     named.extend(holders.iter().map(|t| t.name.clone()));
-    named
+    // A chuck or a mod vise at a stock that is taken over is a holder above also when that
+    // stock is not in its jaws.
+    let left = |t: &Steel| chuck_of(t).map_or_else(|| t.def.vise.is_none() && other::left_the_blocks(s, t), |a| other::left_the_jaws(s, t, &a));
+    let at_it = |t: &Steel| Plan::of(&t.at).is_some() || beside::meets(s, t);
+    let have = holders.iter().filter(|t| at_it(t) && !left(t)).map(|t| t.name.clone()).collect();
+    Judged { named, have }
 }

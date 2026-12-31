@@ -6,16 +6,16 @@
 //!   a known top under it, keep their own rules. A spare vise beside them is a note.
 //! - **A fixture has the stock only where the stock is measured at it.** A tilted vise or
 //!   chuck is not judged, so it must touch the stock to count.
-//! - **An imported or drawn fixture, a strap clamp, a step block, or a plate that is not
+//! - **An imported or drawn fixture, a strap clamp that presses, a step block, or a plate that is not
 //!   level, that can have it** makes this a warning: the document does not know what it
-//!   holds.
+//!   holds. A clamp with air under its strap, or beside the stock, holds nothing; one that
+//!   is not read can.
 //! - **A block that touches the stock is a stop**, not a lost seat.
 //! - **No step seats it again**: the document does not say where the user wants it.
 //!
 //! Provenance: our own geometry over `held_stock`.
 
-use super::{Finding, Level, NOT_CHECKED, Scene, Steel, carriers, has_seat, is_plain};
-use crate::accessory::Accessory;
+use super::{Finding, Level, NOT_CHECKED, Scene, Steel, carriers, clamp, has_seat, is_plain};
 use crate::held_stock::{ALL, Foot, Plan, Range, TOL};
 use crate::vise_grip::{self, around};
 
@@ -40,15 +40,25 @@ fn room(t: &Steel) -> Option<(Plan, Foot)> {
     }
 }
 
+/// How far the stock reaches along and across `plan`: each on the lines that `foot` has
+/// in the other direction. `None`: no stock is there.
+///
+/// # Errors
+/// The exact stock cannot be read.
+pub(super) fn outline(s: &Scene, plan: &Plan, foot: Foot) -> Result<Option<Foot>, String> {
+    let Some(turned) = Plan::through(plan.world(0.0, 0.0), plan.world(0.0, 1.0)) else { return Ok(None) };
+    let across = s.held.faces(plan, ALL, foot.0)?;
+    // Across the turned frame runs against the first one's length.
+    let along = s.held.faces(&turned, ALL, foot.1)?.map(|(lo, hi)| (-hi, -lo));
+    Ok(along.zip(across))
+}
+
 /// How far the stock stands beside `t`, seen from above; 0 where that is not a
 /// distance along one of its sides.
-fn beside(s: &Scene, t: &Steel) -> f64 {
+pub(super) fn beside(s: &Scene, t: &Steel) -> f64 {
     let far = || {
         let (plan, foot) = room(t)?;
-        let turned = Plan::through(plan.world(0.0, 0.0), plan.world(0.0, 1.0))?;
-        let across = s.held.faces(&plan, ALL, ALL).ok()??;
-        // Across the turned frame runs against the first one's length.
-        let along = s.held.faces(&turned, ALL, ALL).ok()?.map(|(lo, hi)| (-hi, -lo))?;
+        let (along, across) = outline(s, &plan, (ALL, ALL)).ok()??;
         let gap = |r: Range, on: Range| (on.0 - r.1).max(r.0 - on.1).max(0.0);
         Some(gap(foot.0, along).hypot(gap(foot.1, across)))
     };
@@ -56,13 +66,13 @@ fn beside(s: &Scene, t: &Steel) -> f64 {
 }
 
 /// The fixture that can have the stock where the document does not know its seat: an
-/// imported or drawn one, a strap clamp or a plate that is not level that touches it,
-/// or a step block under it.
+/// imported or drawn one or a plate that is not level that touches it, a strap clamp
+/// that presses on it or that is not read, or a step block under it.
 pub(super) fn perhaps<'a>(s: &'a Scene) -> Option<&'a Steel> {
     let can = |t: &&Steel| {
-        let clamp = matches!(t.def.accessory, Some(Accessory::StrapClamp { .. }));
         let step = carriers::carry(&t.def) == carriers::Carry::Unknown && carriers::under_the_piece(s, t);
-        (is_plain(&t.def) || clamp || angle_plate(t) || step) && meets(s, t)
+        let clamp = clamp::is_clamp(&t.def);
+        (is_plain(&t.def) || clamp || angle_plate(t) || step) && meets(s, t) && !(clamp && clamp::press(s, t) == Some(false))
     };
     s.tagged.iter().find(can)
 }
@@ -83,7 +93,8 @@ fn angle_plate(t: &Steel) -> bool {
 }
 
 /// Hold each fixture with a seat that has lost the stock, when nothing has it.
-/// `holders`: the vises, chucks and mod vises that have it.
+/// `holders`: the vises, chucks and mod vises that have it, and a chuck that has its own
+/// hold because it lost it.
 pub(super) fn judge(s: &Scene, holders: &[String], out: &mut Vec<Finding>) {
     // A known top under it that touches it, or that holds the post for its gap.
     let under = |t: &Steel| carriers::has_top(&t.def) && carriers::under_the_piece(s, t);

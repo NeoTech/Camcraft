@@ -224,8 +224,15 @@ only hangs in the plate carries nothing: the message then says that the
 fixture "rests only on" it, "which is not shown to stand". Only a flat, level
 contact counts. A round bar, a V-block or a wedge "touches ... on a line or a
 slope only" or shows a distance, also when its height is right: compare it with
-the machine and press **Gap is right**. A clamp with air
-under it is not judged. MCP: `confirm_fixture_gap`.
+the machine and press **Gap is right**. MCP: `confirm_fixture_gap`.
+
+A strap clamp must press on the stock. When the stock changes, the strap stays
+at its height. **Issues** then names the clamp with the distance: its strap
+"is 2.000 mm over the stock", or the stock stands in its strap. The post is
+held when nothing else holds the stock, and when stock stands in the strap.
+A block under the strap keeps the strap up, but it does not hold the stock.
+Beside a vise or a clamp that holds the stock, a strap with air under it is a
+warning. Set the clamp height that the message gives, or move the clamp.
 
 ## Second setups
 

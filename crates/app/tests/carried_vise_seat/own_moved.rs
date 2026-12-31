@@ -173,6 +173,9 @@ fn clamps_on_the_stock_and_an_angle_plate_at_it_can_hold_it() {
         j.1.execute(&j.0, InsertVise::new(&j.0, &p, None, VisePlacement::At(at(500.0, 0.0, 0.0))).expect("vise"));
         let all = seat_check::findings(&j.0);
         let level = if warned { Level::Unchecked } else { Level::Hold };
+        let (loose, all): (Vec<_>, Vec<_>) = all.into_iter().partition(|f| f.kind == "fixture_clamp_loose");
+        // Two clamps beside the stock hold nothing (#8387).
+        assert_eq!(loose.len(), if warned { 0 } else { 2 }, "{off}: {loose:?}");
         assert!(all.len() == 1 && all[0].level == level && all[0].fixture == VISE, "{off}: {all:?}");
         assert_eq!(all[0].text().contains("can hold the stock"), warned, "{all:?}");
     }

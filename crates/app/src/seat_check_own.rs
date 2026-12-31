@@ -20,7 +20,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, beside, carriers, finding, has_seat, inside, is_plain, judged, steel_of};
+use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, asked, beside, carriers, clamp, finding, inside, is_plain, judged, steel_of};
 use crate::held_stock::{self, TOL};
 use crate::seat_check::Level;
 
@@ -39,7 +39,7 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
         Ok(Some(ok)) => ok,
         Ok(None) => return,
         Err(why) => {
-            for s in tagged.iter().filter(|s| has_seat(&s.def)) {
+            for s in tagged.iter().filter(|s| asked(&s.def)) {
                 let what = format!("its seat cannot be judged: {why}");
                 out.push(finding(&s.name, &setup, &setup, Level::Unchecked, NOT_KNOWN, what));
             }
@@ -50,7 +50,8 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
     let mut found = Vec::new();
     let holders = judged::steel(&scene, &mut found);
     inside::steel_inside(world, &scene, &mut found);
-    beside::judge(&scene, &holders, &mut found);
+    beside::judge(&scene, &holders.named, &mut found);
+    clamp::judge(&scene, &holders.have, &mut found);
     if scene.held.tol > TOL {
         let read = format!("the side faces of the stock are read to {:.3} mm only", scene.held.cell());
         scene.held.tol = TOL;
@@ -60,6 +61,6 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
         found.extend(within.iter().map(|f| scene.unchecked(&f.fixture, format!("{read}. Measured: {}", f.what))));
     }
     // Not the words on fixtures under each other (#8329), or on a bar that can roll.
-    found.retain(|f| f.level != Level::Unchecked || ([NOT_CHECKED, carriers::LOWER].contains(&f.kind) && !f.by_eye()));
+    found.retain(|f| f.level != Level::Unchecked || ([NOT_CHECKED, carriers::LOWER, clamp::LOOSE].contains(&f.kind) && !f.by_eye()));
     out.extend(found);
 }
