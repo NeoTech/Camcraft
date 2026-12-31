@@ -55,11 +55,6 @@ fn scaled(a: f64, f: f64) -> f64 {
 /// The level's params with its entry angles read at the level's radius
 /// (see the module). Pass-through unless on the wrap with an entry asked.
 pub(super) fn level_params(mut p: Pocket3DParams, seam: Option<&Seam>, z: f64) -> Pocket3DParams {
-    // On a cylindrical wrap `top_z` is a radial rho coordinate while
-    // `links.approach.stock_top` remains world Z, so never compare them.
-    if seam.is_some() {
-        p.links.approach.stock_top = None;
-    }
     if !asked(&p) {
         return p;
     }

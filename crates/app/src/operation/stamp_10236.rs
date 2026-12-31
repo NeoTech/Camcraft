@@ -1,12 +1,10 @@
-//! The scoped salt of #10236: first-level pass restarts, crossing hops, and
-//! axial plunges of 3D roughing ladders now read the setup `stock_top` via
-//! `Pocket3DParams::stock_ceiling` even when no rapid enters the stock. A
-//! cache made before can contain an un-ramped plunge straight into overstanding
-//! stock (and pass verify cleanly), so it reads Stale once for `Pocket3D` and
-//! `MultiAxisRough` when the stock stands above resolved `top_z`. Operations
-//! whose `top_z` is already at or above stock top (including `top_of_stock`
-//! catalog examples), `RotaryOffset`, and all other kinds keep their prior
-//! stamp unchanged.
+//! The scoped salt of #10236: a 3D Pocket or a Multi-Axis Rough carries the
+//! stock over its Top also where a pass start would feed straight down into
+//! it, not only where a rapid enters it. A cache made before can hold that
+//! plunge with a clean verdict, so it reads Stale once where the part or the
+//! stock can stand over Top Z. A top that nothing can read is salted. An
+//! operation whose Top is at or over both tops, and each other kind, keeps
+//! its stamp.
 //!
 //! Provenance: our own staleness design (`stamp`, the `#3704` law, the
 //! `#9360` / `#10002` pattern); no vendor material.
@@ -17,42 +15,18 @@ use flecs_ecs::prelude::World;
 
 use super::{OpParams, SrcRef};
 
-/// Whether #10236 can change this operation's path: `Pocket3D` or
-/// `MultiAxisRough` with setup stock standing above resolved `top_z`.
+/// Whether #10236 can change this operation's path. The top is the one that
+/// #8959 reads (the higher of the part and each stock of the setup): never
+/// lower than the stock that the generator carries.
 pub(super) fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
     if !matches!(params, OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. }) {
         return false;
     }
-    let frame = match params.tilt() {
-        Some(t) => match t.frame() {
-            Some(f) => Some(f),
-            None => return true,
-        },
-        None => None,
-    };
-    let Ok(resolved) = super::resolve_params_folded(world, setup, Some(src), params, frame.as_ref()) else {
+    let top_z = super::resolve_params(world, setup, Some(src), params).ok().and_then(|h| h.top);
+    let Some(top_z) = top_z.filter(|z| z.is_finite()) else {
         return true;
     };
-    let Some(top_z) = resolved.top else {
-        return true;
-    };
-    let Some(stock) = crate::setup_stock::effective_stock_facets(world, setup) else {
-        return false;
-    };
-    let stock_top = match frame {
-        Some(f) => f
-            .local_facets(&stock)
-            .iter()
-            .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-            .filter(|z| z.is_finite())
-            .reduce(f64::max),
-        None => stock
-            .iter()
-            .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-            .filter(|z| z.is_finite())
-            .reduce(f64::max),
-    };
-    stock_top.is_some_and(|s| s > top_z + 1e-6)
+    super::stamp_8959::judged_top(world, setup, src).is_none_or(|top| top > top_z + 1e-6)
 }
 
 /// Write the #10236 salt into `h` where [`applies`] holds.
@@ -197,9 +171,35 @@ mod tests {
         crate::posting::post_setup_unwritten(&back).expect("regenerated job posts");
     }
 
+    /// The part, or a top that nothing can read, can stand over Top Z where
+    /// the declared stock does not.
+    #[test]
+    fn a_part_over_its_stock_and_an_unknown_top_read_stale() {
+        let world = crate::world::new_world();
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 7.7))));
+        let part = SrcRef::Entity("part".into());
+        let at = |top: f64| {
+            let mut p = seed_params(OpType::Pocket3D.ordinal());
+            if let OpParams::Pocket3D { clearance_z, retract_z, top_z, bottom_z, .. } = &mut p {
+                (*clearance_z, *retract_z) = (Height::fixed(60.0), None);
+                (*top_z, *bottom_z) = (Height::fixed(top), Height::fixed(4.0));
+            }
+            p
+        };
+        assert!(applies(&world, None, &part, &at(6.0)), "no stock: the part stands over Top");
+        assert!(!applies(&world, None, &part, &at(7.7)), "no stock: Top at the part top");
+        let low = StockShape::Box { dx: 60.0, dy: 60.0, dz: 6.0 };
+        h.execute(&world, SetStock::new(&world, low, Location::default()).expect("stock"));
+        assert!(applies(&world, None, &part, &at(6.0)), "the part stands over its stock");
+        assert!(!applies(&world, None, &part, &at(7.7)), "Top at the higher of the two");
+        assert!(applies(&world, None, &SrcRef::Entity("gone".into()), &at(50.0)), "a source with no known top");
+    }
+
     #[test]
     fn the_stamp_writes_the_salt() {
         let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
-        assert!(src.contains("stamp_10236::write(world, setup, src, params, &mut h)"), "stamp_full must call the scoped salt");
+        let call = "super::stamp_10236::write(world, setup, src, params, &mut h)";
+        assert!(src.lines().any(|l| l.trim_start().starts_with(call)), "stamp_full must call the scoped salt");
     }
 }

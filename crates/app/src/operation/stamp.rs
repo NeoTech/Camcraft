@@ -273,7 +273,7 @@ fn stamp_full(
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
     super::stamp_9382::write(params, &mut h); // #9382: the rapid to a Ramp level transition of that ladder
     super::stamp_9407::write(params, &mut h); // #9407: keep-down hop rapid stops at plunge height over floor
-    super::stamp_10236::write(world, setup, src, params, &mut h); // #10236: first-level re-entry and plunges check setup stock_top
+    super::stamp_10236::write(world, setup, src, params, &mut h); // #10236: a pass start that feeds down into the stock over Top carries it
     super::stamp_6594::write(world, src, params, &mut h); // #6594: exact edge loops
     super::stamp_8105::write_picks(src, params, &mut h); // #8105: the finish clip keeps arcs
     super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes

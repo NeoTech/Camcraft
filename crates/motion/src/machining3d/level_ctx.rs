@@ -125,7 +125,7 @@ fn hop_over_leg(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64) {
         lvl.p.tool_diameter * 0.5,
         q,
         zq,
-        rest_top(lvl, q, zq, lvl.p.stock_ceiling()),
+        rest_top(lvl, q, zq, top),
         "a crossing hop",
     );
     b.push(MoveKind::Plunge, Point3::new(q.x, q.y, zq), Some(lvl.p.plunge_feed));
@@ -256,7 +256,7 @@ pub(super) fn plunge_from_top(b: &mut PathBuilder, lvl: &LevelCtx, xy: Point2, f
     // The centre-cutting law (`plunge_law`): the top of the cut is the
     // highest the material can stand, so the check errs to solid.
     let cc = lvl.p.links.approach.center_cutting;
-    plunge_law::guard(b, cc, lvl.p.tool_diameter * 0.5, xy, z, rest_top(lvl, xy, z, lvl.p.stock_ceiling()), "a plunge");
+    plunge_law::guard(b, cc, lvl.p.tool_diameter * 0.5, xy, z, rest_top(lvl, xy, z, top), "a plunge");
     feed_axial(b, lvl, xy, z, feed);
 }
 

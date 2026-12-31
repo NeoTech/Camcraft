@@ -79,10 +79,12 @@ pub(super) struct Run {
 impl Run {
     /// `plain`: the coarse planar ladder - no rest pass, shell or wrap.
     pub(super) fn new(method: AdaptiveMethod, p: &Pocket3DParams, plain: bool) -> Self {
+        let ap = &p.links.approach;
+        let stock_top = ap.entry_top(p.top_z).max(ap.stock_top.filter(|s| s.is_finite()).unwrap_or(p.top_z));
         Self {
             on: plain && method == AdaptiveMethod::Trochoidal && p.strategy == PocketStrategy::Adaptive,
             cleared: Vec::new(),
-            stock_top: p.stock_ceiling(),
+            stock_top,
             levels: 0,
             fell: 0,
             loops: 0,

@@ -1,12 +1,15 @@
-//! #10236: 3D Pocket pass restarts and plunges on the first level (`Z == top_z`)
-//! when setup `stock_top` stands above `top_z` by no more than `plunge_height`
-//! (so no rapid enters the stock and `Approach::material_top` stays `None`).
+//! #10236: the contract of the carried top on the first level (`Z == top_z`).
+//! With `Approach::material_top` at the stock over the region, each pass start
+//! ramps from over that stock or is refused by name. `Approach::stock_top` is
+//! the highest point of the part and the stock anywhere: a tall boss beside the
+//! pocket raises it, and must not take a ramp or a helix away. The app decides
+//! when the top is carried (`top_stock/fed_dive.rs`).
 //!
 //! Provenance: clean-room pocket fixture using public `camcraft_motion` APIs;
 //! no vendor material consulted.
 //!
 //! Gate map (#10236): covers camcraft_motion::machining3d (reentry, descent,
-//! level_ctx, hsm, params), camcraft_motion::plunge_law.
+//! level_ctx, params), camcraft_motion::plunge_law.
 
 use camcraft_motion::approach::{Approach, CENTER_CUT_REFUSAL};
 use camcraft_motion::cl::{Move, MoveKind};
@@ -77,6 +80,7 @@ fn params(entry: Entry3D, center_cutting: bool, stock_top: Option<f64>) -> Pocke
         ramp_angle: 3.0,
         plunge_height: 2.0,
         stock_top,
+        material_top: Some(STOCK_TOP),
         center_cutting,
         ..Approach::DEFAULT
     };
@@ -117,21 +121,17 @@ fn axial_plunges_into_stock(moves: &[Move], stock_top: f64, tool_r: f64) -> Vec<
 }
 
 #[test]
-fn pass_restart_at_top_z_under_overstanding_stock_does_not_silently_plunge() {
+fn a_pass_start_under_the_carried_top_ramps_also_beside_a_tall_boss() {
     let (facets, fp) = pocket_block();
-    let p = params(Entry3D::Ramp, true, Some(STOCK_TOP));
-    let t = pocket3d(&facets, &fp, &p).expect("pocket generates");
-    let plunges = axial_plunges_into_stock(&t.moves, STOCK_TOP, p.tool_diameter * 0.5);
-    let named = t
-        .notes
-        .iter()
-        .any(|n| n.contains("entry: a pass start inside the level"));
-    assert!(
-        plunges.is_empty() || named,
-        "pass restart plunged into Z{STOCK_TOP} stock with no ramp or note: moves={:?} notes={:?}",
-        plunges.iter().map(|&i| &t.moves[i]).collect::<Vec<_>>(),
-        t.notes
-    );
+    for entry in [Entry3D::Ramp, Entry3D::Helix] {
+        for highest in [STOCK_TOP, 15.0] {
+            let p = params(entry, true, Some(highest));
+            let t = pocket3d(&facets, &fp, &p).expect("pocket generates");
+            let plunges = axial_plunges_into_stock(&t.moves, STOCK_TOP, p.tool_diameter * 0.5);
+            assert!(plunges.is_empty(), "{entry:?} Z{highest}: {plunges:?} notes={:?}", t.notes);
+            assert!(!t.notes.iter().any(|n| n.contains("plunged there")), "{entry:?} Z{highest}: {:?}", t.notes);
+        }
+    }
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn non_centre_cutting_tool_under_overstanding_stock_never_plunges_into_solid() {
                     t.notes
                 );
             }
-            Err(GenError::Invalid(msg)) => {
+            Err(GenError::Invalid(msg) | GenError::Ghosted { msg, .. }) => {
                 assert!(
                     msg.contains(CENTER_CUT_REFUSAL),
                     "{entry:?}: unexpected refusal: {msg}"

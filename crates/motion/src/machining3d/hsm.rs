@@ -237,7 +237,7 @@ pub(super) fn plan_level(
     // the dive as the plain join descends - at the plunge feed. The
     // planning trial only reads the Feed moves, so its descent is the
     // level's own axial plunge.
-    let land = |pb: &PathBuilder, e: Point2| crate::plunge_law::disc_into_solid(pb, e, z, if seam.is_some() { p.material_top() } else { p.stock_ceiling() }, p.tool_diameter * 0.5);
+    let land = |pb: &PathBuilder, e: Point2| crate::plunge_law::disc_into_solid(pb, e, z, p.material_top(), p.tool_diameter * 0.5);
     let descend = |pb: &mut PathBuilder, e: Point2| pb.push(MoveKind::Plunge, Point3::new(e.x, e.y, z), Some(p.plunge_feed));
     let law = PlungeLaw { land: &land, descend: &descend };
     let (_, runs) = crossing_free(start, &passes, runs, &mut proof, |bb, runs| {

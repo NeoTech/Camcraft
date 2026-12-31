@@ -428,7 +428,7 @@ pub(super) fn ladder(
                     restart: true,
                 };
                 let land = |pb: &PathBuilder, e: Point2| {
-                    let top = rest_top(&lvl, e, lvl.tip(e, 0.0), descent::solid_top(&lvl, &micro_ask(e)));
+                    let top = rest_top(&lvl, e, lvl.tip(e, 0.0), descent::mat_top(&lvl, &micro_ask(e)));
                     crate::plunge_law::disc_into_solid(pb, e, lvl.tip(e, 0.0), top, p.tool_diameter * 0.5)
                 };
                 let descend = |pb: &mut PathBuilder, e: Point2| {
