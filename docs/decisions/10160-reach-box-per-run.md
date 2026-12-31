@@ -3,6 +3,7 @@
 **Decided:** The proof that a copy of a pattern folder stands on the first part takes away all that a cut of an earlier setup can reach, where the columns cannot follow that cut (`rest/reach_box.rs`, read by `rest/cut_reading.rs`). For an upright tool this is now one box for each traverse at rapid, and one box for each run of moves between the traverses. Before, it was one box round all moves of the operation.
 
 - It holds for each upright cut that is read by its reach: a reamer, a tap, a thread mill, a counterbore, a centre drill, a boring bar, a form mill, and a cutter with a head that is wider than its neck, as a T-slot cutter.
+- The path of a Slot Undercut has no traverse, so a T-slot, keyseat, dovetail or lollipop cutter still has one box at each place. Its jobs do not change.
 - Each move is whole in one box, with the tool, its holder and a margin of 1 mm round it. So the boxes together have at least all that the tool cuts. A control can run a rapid one axis after the other. That way is in the box of the two ends of the rapid too.
 - Only a rapid that moves sideways parts two runs. A feed from one hole to the next can cut on its way, so it joins them.
 - The one box stays for a tool that leans, also on one move only: it can point further between two moves than in each of them. It stays for a path with a gap between two moves, because the way over the gap is not known.
