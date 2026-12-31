@@ -333,7 +333,11 @@ fn graze(b: &mut PathBuilder, eng: &Engage, e2: Point2, z: f64, arm: Entry3D, un
     }
     let feed = a.plunge(p.plunge_feed);
     contour_peck::dive(b, p, e2, z, uncut, eng.m.hop_z, feed, |b, d| {
-        feed_down_over(b, e2, d, p.entry_top(), eng.m, feed, over)
+        // #9114: the stop reads the stock's own top in a tilted frame (the
+        // `rapid_top` law of #4131 and #9058); an upright frame keeps the
+        // entry's top, where the application finds the carried stock by the
+        // dive of that rapid (#1559).
+        feed_down_over(b, e2, d, super::contour_arc_lane::rapid_top(p), eng.m, feed, over)
     });
 }
 

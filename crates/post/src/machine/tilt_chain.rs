@@ -36,8 +36,9 @@ pub fn posts_a_turn_short(m: &Machine) -> bool {
 
 /// The joint angles [A, B, C] that the machine's rotaries hold for the
 /// pose-law `letters` of a lone pose (no held angles): the first
-/// solution inside the travel. A machine without the pair, and a pose
-/// that turns at most one of the two, keep the letters.
+/// solution inside the travel. A machine without an A and a B, and a pose
+/// that turns at most one of the two, keep the letters. An A and a B that
+/// are no pair refuse a turn that cannot be read (#10196).
 ///
 /// # Errors
 /// The refusal text, shared word for word with the post prelude.
@@ -81,6 +82,15 @@ impl JointTrack {
         self.chain.a_outer()
     }
 
+    /// #10157: the machine states the A and B pair and states no nest for it
+    /// (the file does not say which rotary carries the other). The reading of
+    /// such a pair follows the joints the program writes on both ways: the
+    /// chain with A outside, and the letters (#10204 review).
+    #[must_use]
+    pub fn states_no_nest(&self) -> bool {
+        self.chain.pair.as_ref().is_some_and(|(a, b)| tilt_nest(a, b) == TiltNest::Unstated)
+    }
+
     /// The joint solution of a leaning move, the one the post writes.
     /// None for a move that states no lean: no axis, an upright axis, or
     /// a C-axis live-tool move. A rapid is not a cut.
@@ -90,6 +100,11 @@ impl JointTrack {
         }
         let axis = mv.axis.filter(|a| !crate::cl::is_vertical(a))?;
         let letters = crate::cl::axis_to_angles(axis);
+        if self.chain.is_platter() {
+            // #10196: the post of that trunnion solves it by itself. The
+            // posts that write the solver's joints refuse the pose.
+            return Some(Ok(Step { joints: letters, letters: true, held: self.held, broken: None }));
+        }
         let step = self.chain.solve(letters, self.held, mv.kind != MoveKind::Rapid);
         if let Ok(s) = &step {
             self.held = s.held;

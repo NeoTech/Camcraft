@@ -21,8 +21,10 @@ fn em() -> Named {
 /// the title and "Show move" carry them.
 #[test]
 fn every_finding_has_a_short_sentence_in_shop_words() {
-    for w in every_kind() {
-        let groups = group(std::slice::from_ref(&w), &[], &em(), Unit::Millimeters);
+    // The last one is on a rapid that turns by a half turn or more (#9823).
+    let all = every_kind().into_iter().map(|w| (w, &[][..])).chain([(shank(4), &[0][..])]);
+    for (w, turns) in all {
+        let groups = group(std::slice::from_ref(&w), turns, &em(), Unit::Millimeters);
         let [g] = groups.as_slice() else { panic!("{w:?}: {groups:?}") };
         assert!(!g.sentence.is_empty() && g.sentence.len() <= 90, "{w:?}: {}", g.sentence);
         assert!(!g.sentence.ends_with('.') && !g.remedy.ends_with('.'), "{w:?}: {}", g.sentence);
@@ -250,7 +252,7 @@ fn a_holder_in_stock_on_a_half_turn_points_to_the_clearance() {
     let groups = group(&list, &[1, 2], &em(), Unit::Millimeters);
     let told: Vec<_> = groups.iter().map(|g| (g.kind, g.count, g.first, g.field, g.stops)).collect();
     assert_eq!(told, [("shank stock", 1, 4, Some(TOOL_FIELD), true), ("shank stock", 2, 9, Some(CLEARANCE_FIELD), true)]);
-    assert_eq!(groups[1].sentence, "the shank or the holder of EM-0600-4FL goes into uncut stock on a turn of 180 degrees or more");
+    assert_eq!(groups[1].sentence, "the shank or the holder of EM-0600-4FL goes into uncut stock on a half turn or more");
     assert_eq!(groups[1].remedy, "raise the clearance height: the check reads both ways round of the turn");
     assert!(groups[1].shows_move());
 }

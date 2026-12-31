@@ -201,6 +201,11 @@ fn stamp_full(
     if matches!(params, OpParams::Thread { external: false, .. }) {
         h.write(b"thread-wall-grant-edge-on-arc-7461");
     }
+    // #10101: a vertical wall wholly below a through-hole's exit is no
+    // longer excused; internal through-hole Thread caches re-judge once.
+    if matches!(params, OpParams::Thread { external: false, holes, .. } if holes.iter().any(|h| h.through)) {
+        h.write(b"thread-bore-lower-feature-exit-10101");
+    }
     // A ball's hidden rest beyond its upright reach (a closed cross bore, an
     // undercut) no longer holds the post: it is named as an advisory
     // (`stock_sim::scan_reach`). A cache saved before can hold the old blocking
@@ -332,6 +337,7 @@ fn stamp_full(
     super::stamp_8267::write(params, &mut h);
     super::stamp_9038::write(params, &mut h); // #9038: the arc of a later depth band in a lane that nothing opened
     super::stamp_9115::write(world, tool_name, params, &mut h); // #9115: the axial drop to the Arc entry in stock over Top Z
+    super::stamp_9114::write(params, &mut h); // #9114: the entry rapids of a tilted frame stop over the stock's own top
     super::stamp_8444::write(params, &mut h);
     super::stamp_8810::write(params, &mut h);
     super::stamp_9019::write(params, &mut h); // #9019: a rings bore starts above the stock over its mouth
@@ -346,6 +352,7 @@ fn stamp_full(
     super::stamp_8208::write(params, &mut h); // #8208: the chord's own middle
     super::stamp_8416::write(params, &mut h); // #8416: 3D Finish Ramp diagonal link exact clearance
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
+    super::contour_sketch_clear::stamp(world, src, params, &mut h); // #10214: a contour beside a closed chain
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
     }

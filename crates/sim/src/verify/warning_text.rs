@@ -24,6 +24,9 @@ impl core::fmt::Display for Warning {
             Warning::StockDeburrGouge { at } => {
                 write!(f, "move {at} cuts past the finish surface (stock-source deburr breaks into a part; use the part as source)")
             }
+            Warning::ThreadBreakThroughGouge { at } => {
+                write!(f, "move {at} cuts past the finish surface (through-hole break-through enters a feature below the exit; set Break-through to 0)")
+            }
             Warning::HolderHit { at, part, short_mm } => write!(
                 f,
                 "holder body at move {at} rubs the {} - {short_mm:.3} mm short of clearance",

@@ -145,6 +145,7 @@ fn move_key(mut warning: Warning) -> Option<(Warning, usize)> {
         Warning::Gouge { at }
         | Warning::StockChamferGouge { at }
         | Warning::StockDeburrGouge { at }
+        | Warning::ThreadBreakThroughGouge { at }
         | Warning::ShankEnclosure { at, .. }
         | Warning::HolderHit { at, .. }
         | Warning::SweepHit { at, .. }

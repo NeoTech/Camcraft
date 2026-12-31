@@ -81,7 +81,7 @@ mod meets;
 use meets::{meets, Rapid};
 #[path = "rapid_stack_places.rs"]
 mod places;
-use places::places;
+use places::{places, walks, Walks};
 #[path = "rapid_stack_lean_sure.rs"]
 mod sure;
 
@@ -96,6 +96,10 @@ const PLANE: f64 = 0.5;
 const SCRAPE: f64 = 0.2;
 /// How many bands of an upright rapid are read on one lattice.
 const PART: usize = 128;
+/// How many bands of one more way of a half turn are read on one lattice (#10007): 130 to
+/// 260 mm of travel at the far end. One lattice for all the ways is as wide as it is long,
+/// and a long tool then has more points than one lattice holds.
+const SIDE_PART: usize = 512;
 /// Off-axis travel that a withdrawal along the axis may carry, mm: rounding.
 const LIFT_TOL: f64 = 1e-6;
 /// A band `(bottom over the tip, radius, length)`.
@@ -215,10 +219,20 @@ fn low_bands<'f>(bands: &[Band], flutes: Option<&'f Flutes>, at: &[At], excess: 
 enum Reading<'f> {
     /// Each band stays at or over the stock top.
     Clear,
-    /// The bands that come under it.
-    Low(Vec<Placed<'f>>),
+    /// The bands that come under it, on each entry of [`Walks`] ([`parts`]).
+    Low(Vec<Vec<Placed<'f>>>),
     /// It proves nothing.
     Unread,
+}
+
+/// The bands that are read on one lattice each. A leaning rapid has its first entry on one,
+/// and each more way of a half turn in parts of its own. An upright rapid is read in
+/// parts: its length alone is no reason to name it (#10002).
+fn parts<'p, 'f>(placed: &'p [Vec<Placed<'f>>], leans: bool) -> impl Iterator<Item = &'p [Placed<'f>]> {
+    placed.iter().enumerate().flat_map(move |(k, way)| {
+        let most = if !leans { PART } else if k == 0 { way.len().max(1) } else { SIDE_PART };
+        way.chunks(most)
+    })
 }
 
 fn read<'f>(m: &Move, pose: (Pose, Pose), tool: &'f Tool, part: Part, cx: &VerifyContext) -> Reading<'f> {
@@ -246,17 +260,17 @@ fn read<'f>(m: &Move, pose: (Pose, Pose), tool: &'f Tool, part: Part, cx: &Verif
         return match low_bands(&far_ends(&whole, run), None, &[(m.from, a)], excess, top) {
             None => Reading::Unread,
             Some(p) if p.is_empty() => Reading::Clear,
-            Some(p) => Reading::Low(p),
+            Some(p) => Reading::Low(vec![p]),
         };
     }
-    let Some((at, widest)) = places(m, pose, reach, cx.gouge_tol) else { return Reading::Unread };
+    let Some(Walks { ways, widest }) = walks(m, pose, reach, cx.gouge_tol) else { return Reading::Unread };
     // A walk at its count cap: between two of its poses the stack can come
     // lower by that much, so only a rapid that is clear by more is clear.
     let coarse = widest > STEP + 1e-6;
     let top = if coarse { top + widest } else { top };
-    match low_bands(&bands, flutes, &at, excess, top) {
+    match ways.iter().map(|at| low_bands(&bands, flutes, at, excess, top)).collect::<Option<Vec<_>>>() {
         None => Reading::Unread,
-        Some(p) if p.is_empty() => Reading::Clear,
+        Some(p) if p.iter().all(Vec::is_empty) => Reading::Clear,
         Some(_) if coarse => Reading::Unread,
         Some(p) => Reading::Low(p),
     }
@@ -332,11 +346,10 @@ pub fn leaning_stack_hits_under(
         let hit = |part: Part, scrape: bool| match read(m, pose, &tool, part, cx) {
             Reading::Clear => false,
             Reading::Unread => true,
-            // An upright rapid is read in parts: its length alone is no reason to name it.
-            Reading::Low(placed) => placed.chunks(if leans { placed.len() } else { PART }.max(1)).any(|p| meets(&rest, &lean_cuts, (stock, ahead), &rapid, p, scrape)),
+            Reading::Low(placed) => parts(&placed, leans).any(|p| meets(&rest, &lean_cuts, (stock, ahead), &rapid, p, scrape)),
         };
         let doubt = || match read(m, pose, &stack, Part::Stack, cx) {
-            Reading::Low(placed) => before.names((stock, ahead), &rapid, &placed) && !before.sure(&rest, stock, i),
+            Reading::Low(placed) => parts(&placed, leans).any(|p| before.names((stock, ahead), &rapid, p)) && !before.sure(&rest, stock, i),
             _ => false,
         };
         let out = leaves_cut(path, i, pose);

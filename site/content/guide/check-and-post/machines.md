@@ -224,8 +224,10 @@ and no posted program.
 
 Common refusals: `a <kind> operation cannot run on its setup's milling
 machine` (a turning or plasma operation on a mill), `move <i> tilts the
-tool; <machine> states no tilting rotary`, and `move <i> commands <axis>
-<angle> deg, the travel is <lo>..<hi>`.
+tool; <machine> states no tilting rotary`, `move <i>: tilted move turns
+rotary <letter> - the machine file states no axis for it` (a machine with an
+A and a B: state the `axis` of each of the two in the machine file), and
+`move <i> commands <axis> <angle> deg, the travel is <lo>..<hi>`.
 
 ## LinuxCNC 3-axis
 

@@ -217,7 +217,7 @@ const fn into(part: bool) -> &'static str {
 /// The words of a tool body in stock on a rapid that a machine can turn either way round
 /// (#9729): a cause of its own, because its way out is the clearance and not the tool.
 pub(super) fn said_on_a_turn(tool: &Named) -> Said {
-    let said = say("shank stock", format!("{} goes into uncut stock on a turn of 180 degrees or more", tool.body(None)), TURN_OUT, CLEARANCE);
+    let said = say("shank stock", format!("{} goes into uncut stock on a half turn or more", tool.body(None)), TURN_OUT, CLEARANCE);
     Said { apart: "turn".to_owned(), ..said }
 }
 
@@ -233,6 +233,12 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
         Warning::Gouge { .. } => say("gouge", "the tool cuts into the finished part", "", None),
         Warning::StockChamferGouge { .. } => say("chamfer", "the chamfer cuts into the part", "take the part as the source, not the stock", None),
         Warning::StockDeburrGouge { .. } => say("deburr", "the deburr cut goes into the part", "take the part as the source, not the stock", None),
+        Warning::ThreadBreakThroughGouge { .. } => say(
+            "break-through",
+            "the through-hole break-through cuts into a feature below the exit",
+            "set Break-through to 0, or mark the hole blind",
+            None,
+        ),
         Warning::ShankHit { part, .. } => {
             let (remedy, field) = tool.ways_out(*part, depth, u);
             say(if *part { "shank part" } else { "shank stock" }, format!("{} goes into {}", tool.body(depth), into(*part)), remedy, Some(field))
