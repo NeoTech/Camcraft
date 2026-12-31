@@ -84,16 +84,24 @@ line, with no kerf side and no leads.
 
 **A DXF drawing with an open contour:** a closed chain with the side **Auto** is
 refused, with the place and the gap of the open contour. Close the gap in the
-drawing, or choose the side of each chain: **Outside** for the outlines and the
-islands that stay, **Inside** for the holes. A centre mark or a bend line is an open
-contour too. You can take such a line out of the drawing when it is no part of an
-outline.
+drawing. A centre mark or a bend line is an open contour too: take such a line out of
+the drawing when it is no part of an outline. Then pick each closed contour of the
+part in one operation, with the side on Auto. The leads keep clear of the contours
+that are picked with their own, and of no other one.
+
+**A side that you choose is no safe way out here.** The lead of a part in a window
+that has a gap can go into the wall of that window, and the job posts with no word. So
+can the lead of a small hole when the island in it is not picked. When you state the
+side of a chain, look at each pierce and each lead before you post.
+
+A small hole is entered at its centre. When an island stands there, the operation
+refuses: this hole cannot be cut with the small-hole rule.
 
 **A closed frame round the part turns the sides round:** a sheet frame, or an
 outline that is drawn twice. Auto asks where a contour round a chain is not cut by
 the operation, where two contours lie on each other, and where the whole drawing has
-contours that stand in each other three deep. Take the frame out of the drawing, or
-choose the side of each chain. See
+contours that stand in each other three deep. Take each line of the frame out of the
+drawing: a border is often two rectangles. See
 [DXF profiles](@/guide/operations/operations-2d.md#dxf-profiles).
 
 | Tab | Setting | Default |

@@ -233,12 +233,16 @@ impl SketchChains {
 
 /// The open contour of `faults` with the smallest gap: the pieces that import left out, else the
 /// nearest free end on the same layer ([`SketchChains::gap_of`]), of the chain itself or of another
-/// one. Two halves of an outline have their own ends far apart, so those do not decide alone. The
-/// free ends are read from left to right and only as far as the best gap, so a drawing with many
-/// open lines costs little more than a sort.
+/// one. Two halves of an outline have their own ends far apart, so those do not decide alone.
+///
+/// The free ends are read from left to right. The ends that stand no farther back than the best gap
+/// wait in order of Y, and each new end asks only those above and below it within that gap. Free
+/// ends of one layer stand apart by more than the join tolerance, so only a few are there, also when
+/// many lines start at one X or at one Y.
 #[must_use]
 pub fn smallest_gap<'f>(faults: &'f [OutlineFault], chains: &SketchChains) -> Option<&'f OutlineFault> {
-    let mut best: (f64, Option<ChainId>) = (f64::INFINITY, None);
+    // The gap, the two ends in order of the sort for equal gaps, and the chain to name.
+    let mut best: (f64, (usize, usize), Option<ChainId>) = (f64::INFINITY, (0, 0), None);
     let mut stated = HashSet::new();
     for fault in faults {
         if let OutlineFault::Open { chain, left_out: Some(l), .. } = fault
@@ -246,29 +250,59 @@ pub fn smallest_gap<'f>(faults: &'f [OutlineFault], chains: &SketchChains) -> Op
         {
             stated.insert(*chain);
             if dist(l.from, l.to) < best.0 {
-                best = (dist(l.from, l.to), Some(*chain));
+                best = (dist(l.from, l.to), (0, 0), Some(*chain));
             }
         }
     }
     let mut ends: Vec<(&str, Point2, ChainId)> =
         chains.open.iter().flat_map(|c| [c.start, c.end].map(|p| (c.layer.as_str(), p, c.id))).collect();
     ends.sort_by(|a, b| a.0.cmp(b.0).then(a.1.x.total_cmp(&b.1.x)).then(a.1.y.total_cmp(&b.1.y)));
-    for (i, (layer, p, id)) in ends.iter().enumerate() {
-        for (other, q, to) in &ends[i + 1..] {
-            if other != layer || q.x - p.x >= best.0 {
-                break;
-            }
+    let mut near: BTreeSet<(Ordered, usize)> = BTreeSet::new();
+    let mut first = 0;
+    for (j, (layer, q, to)) in ends.iter().enumerate() {
+        while first < j && (ends[first].0 != *layer || q.x - ends[first].1.x > best.0) {
+            near.remove(&(Ordered(ends[first].1.y), first));
+            first += 1;
+        }
+        for &(_, i) in near.range((Ordered(q.y - best.0), 0)..=(Ordered(q.y + best.0), usize::MAX)) {
+            let (_, p, id) = &ends[i];
+            let gap = dist(*p, *q);
             // A chain with left-out pieces prints those, so the other chain names this gap.
             if let Some(id) = [id, to].into_iter().find(|id| !stated.contains(*id))
-                && dist(*p, *q) < best.0
+                && (gap < best.0 || gap == best.0 && (i, j) < best.1)
             {
-                best = (dist(*p, *q), Some(*id));
+                best = (gap, (i, j), Some(*id));
             }
         }
+        near.insert((Ordered(q.y), j));
     }
-    let id = best.1?;
+    let id = best.2?;
     faults.iter().find(|f| matches!(f, OutlineFault::Open { chain, .. } if *chain == id))
 }
+
+/// A number in the total order, for a sorted set.
+#[derive(Clone, Copy)]
+struct Ordered(f64);
+
+impl Ord for Ordered {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
+impl PartialOrd for Ordered {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Ordered {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Ordered {}
 
 /// The place that names a lost component best; `first` is its first piece.
 pub(super) fn place(error: &ChainError, first: &Piece) -> Point2 {

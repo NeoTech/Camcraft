@@ -42,6 +42,9 @@ mod common;
 // #9675: drawings with a ring in an open contour.
 #[path = "common/open_contours.rs"]
 mod open_contours;
+// #9675: the drawings in which each way out of a text is followed.
+#[path = "common/dxf_layouts.rs"]
+mod layouts;
 use open_contours::stated_sides;
 
 use flecs_ecs::prelude::World;

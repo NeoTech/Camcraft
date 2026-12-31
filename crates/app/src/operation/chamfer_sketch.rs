@@ -157,12 +157,10 @@ pub(super) fn resolve_plan(
         let Some(side) = item.eff_side else {
             // The reason starts with the name of the chain.
             let why = item.auto_role_err.clone().unwrap_or_else(|| format!("{}: the chain has no unambiguous material side", item.label));
-            let correct = format!("correct the drawing or select unambiguous closed chains. {}", dxf_way_out::FRAME);
             return Err(GenError::Invalid(
                 why.replace(dxf_way_out::CONTOUR, dxf_way_out::CHAMFER)
-                    .replace(dxf_way_out::CONTOUR_TURNED, dxf_way_out::CHAMFER_TURNED)
-                    .replace(dxf_way_out::CONTOUR_TURNED_DEEP, dxf_way_out::CHAMFER_TURNED)
-                    .replace("set a per-chain side override", &correct),
+                    .replace(dxf_way_out::CROSSING, dxf_way_out::CROSSING_CHAMFER)
+                    .replace(dxf_way_out::CONTOUR_TURNED, dxf_way_out::CHAMFER_TURNED),
             ));
         };
         inside += usize::from(side == Side::Inside);

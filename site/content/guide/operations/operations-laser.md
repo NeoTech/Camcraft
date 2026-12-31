@@ -60,8 +60,9 @@ valid is refused by name.
 
 **A drawing with open lines:** a whole DXF profile, or a layer, with an open
 line is refused with the place of the gap, because an outline with a gap would
-be cut into the part. To cut a slit or to mark a line in a part without holes,
-pick each open run by itself, and pick the outline of the part. A hole needs the
+be cut into the part. To cut a slit or to mark a line inside a part without holes,
+pick each open run by itself, and pick the outline of the part. The line must not
+touch the outline. A hole needs the
 outline round it in the picks: the side of the kerf comes from the rings that are
 cut.
 
@@ -78,10 +79,10 @@ outline that is drawn twice. The outline would then be cut inside and the holes
 outside, and the part would be too small. The job is refused by name when a contour
 that is not cut stands round a ring, when two contours lie on each other (0.5 mm or
 less), and when the whole profile has contours that stand in each other three deep.
-Take the frame out of the drawing. If the outermost contour is a part, pick the
-layers or the chains, and not the whole profile. Do not pick a frame: then it is a
-part for the program. A frame round one contour only is the same drawing as a plate
-with one hole, so that one is cut. See
+Take each line of the frame out of the drawing: a border is often two rectangles. If
+the outermost contour is a part, pick the layers or the chains, and not the whole
+profile. Do not pick a frame: then it is a part for the program. A frame round one
+contour only is the same drawing as a plate with one hole, so that one is cut. See
 [DXF profiles](@/guide/operations/operations-2d.md#dxf-profiles).
 
 | Tab | Setting | Default |

@@ -74,6 +74,27 @@ fn the_smallest_gap_is_the_least_of_all_open_chains() {
     assert_eq!(l.pieces, 2);
 }
 
+/// Review comment 5103135424 of #9707: many lines that start at one X, or at one Y. A look at each pair
+/// of ends takes minutes here. The one small gap is in the middle.
+#[test]
+fn many_lines_that_start_at_one_x_or_one_y_are_read_in_a_short_time() {
+    let n = 60_000;
+    for upright in [false, true] {
+        let turn = |x: f64, y: f64, u: f64, v: f64| if upright { line("cut", y, x, v, u) } else { line("cut", x, y, u, v) };
+        let mut input: Vec<_> = (0..n).map(|i| f64::from(i) * 2.0).map(|y| turn(0.0, y, 100.0, y)).collect();
+        input.push(turn(0.0, f64::from(n) + 0.5, 50.0, f64::from(n) + 0.5));
+        let chains = chain(&input, ChainOptions::default()).unwrap();
+        let faults: Vec<_> =
+            chains.open.iter().map(|c| OutlineFault::Open { chain: c.id, layer: c.layer.clone(), left_out: None }).collect();
+        let start = std::time::Instant::now();
+        let Some(OutlineFault::Open { chain, .. }) = smallest_gap(&faults, &chains) else { panic!("no gap") };
+        let took = start.elapsed();
+        let (a, b) = chains.gap_of(*chain).unwrap();
+        assert!(((a.x - b.x).hypot(a.y - b.y) - 0.5).abs() < 1e-9, "{a:?} {b:?}");
+        assert!(took.as_secs() < 5, "the ends of {n} lines took {took:?}");
+    }
+}
+
 #[test]
 fn a_side_within_the_tolerance_is_no_fault_when_its_loop_is_kept() {
     // #5610: the loop closes over the side of 0.002.

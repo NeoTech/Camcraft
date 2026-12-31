@@ -14,7 +14,7 @@ use super::way_out::layers;
 use super::*;
 use camcraft_app::cl::Toolpath;
 
-const CONE: &str = "CM-0600-90";
+pub(super) const CONE: &str = "CM-0600-90";
 /// The four sides of the 100 x 60 plate.
 const SIDES: [[f64; 4]; 4] = [[0.0, 0.0, 100.0, 0.0], [100.0, 0.0, 100.0, 60.0], [100.0, 60.0, 0.0, 60.0], [0.0, 60.0, 0.0, 0.0]];
 
@@ -90,7 +90,7 @@ fn chain_on(world: &World, layer: &str) -> ChainId {
     sketch::find(world, "plate").expect("plate").1.data.chains().by_layer(layer)[0].id()
 }
 
-fn sheet(tag: &str, dxf: &str) -> (PathBuf, World, History) {
+pub(super) fn sheet(tag: &str, dxf: &str) -> (PathBuf, World, History) {
     let dir = tmp_dir(&format!("broken-{tag}"));
     let world = new_world();
     let mut h = History::default();

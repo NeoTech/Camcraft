@@ -1,64 +1,68 @@
-//! What a refusal of a DXF cut tells the user to do (#9675). Each way out that a text names must
-//! end in the right side, also in a plate with holes, with an island, and in a closed frame.
+//! What a refusal of a DXF cut tells the user to do (#9675). A text names a way out only when it
+//! was followed up to the post, in a plate with holes, with an island in a hole, with a part in the
+//! window of another one, with two parts side by side, and in a closed frame: no plunge and no feed
+//! touches a contour that the job does not cut, and each contour is cut on its right side.
 //!
-//! Two traps decide the words. One Side of an operation goes to each of its chains, so no text
-//! offers it for outlines and holes together. And a drawing that has no open contour any more gives
-//! Auto sides again: a closed frame round the part then turns them round (#10159).
+//! Four traps decide the words. One Side of an operation goes to each of its chains. A drawing that
+//! has no open contour any more gives Auto sides again, and a closed frame round the part then turns
+//! them round (#10159). A chain with a stated side is cut by itself: its entry and its leads do not
+//! know the other contours, so they can go through an island (#10214). And the same holds for a hole
+//! on Auto when the contours round it and in it are not picked with it.
 //!
 //! Provenance: our own words over our own refusals; no vendor material.
 
 macro_rules! frame {
     () => {
-        "A closed frame round the part turns the sides round: take it out of the drawing"
+        "A closed frame round the part turns the sides round: take each line of it out of the drawing"
     };
 }
 /// An open line can be a side of an outline, and without it a hole reads as an outside.
 macro_rules! no_outline {
     () => {
-        "If an open line is no part of an outline, you can take it out of the drawing. "
+        "If an open line is no part of an outline, you can take it out of the drawing."
+    };
+}
+/// The one job of a 2D Contour, and of a Plasma Profile, that knows each contour.
+macro_rules! together {
+    () => {
+        "Then pick each closed contour of the part in one operation, with the side on Auto and no side or Reverse for a single \
+         chain: the cut keeps clear of the contours that are picked with it. A side that you choose is no safe way out: the cut \
+         then does not keep clear of the other contours, for example of an island in a hole."
     };
 }
 
 pub(super) const FRAME: &str = frame!();
+pub(super) const NO_OUTLINE: &str = no_outline!();
+pub(super) const TOGETHER: &str = together!();
 
-/// For an unsure side in a 2D Contour: it has a side on each chain, and a Side of the operation.
-/// `collect_chains` writes this text; an operation with other settings puts its own in its place.
-pub(super) const CONTOUR: &str = concat!(
-    "Close the gap in the drawing, or choose Inside or Outside for this chain (per-chain side), or pick the outlines and the holes in \
-     two operations, each with its own Side. Outside is for the outlines and the islands that stay, Inside is for the holes. ",
-    no_outline!(),
-    frame!()
-);
+/// For an unsure side in a 2D Contour and in a Plasma Profile: the drawing is the way out.
+/// `collect_chains` writes this text; a 2D Chamfer puts its own in its place.
+pub(super) const CONTOUR: &str = concat!("Close the gap in the drawing. ", no_outline!(), " ", together!(), " ", frame!());
 
-/// A Plasma Profile has a side on each chain, and no Side of the operation.
-pub(super) const PLASMA: &str = concat!(
-    "Close the gap in the drawing, or choose Inside or Outside for this chain (per-chain side). \
-     Outside is for the outlines and the islands that stay, Inside is for the holes. ",
-    no_outline!(),
-    frame!()
-);
-
-/// A 2D Chamfer has one Side for all its chains.
+/// A 2D Chamfer has one Side for all its chains. It has no lead, and its cone rides at the edge that
+/// it breaks, so two operations keep clear of the other contours.
 pub(super) const CHAMFER: &str = concat!(
     "Close the gap in the drawing, or pick the outlines and the holes in two operations \
      (Outside for the outlines and the islands that stay, Inside for the holes). ",
     no_outline!(),
+    " ",
     frame!()
 );
 
-/// For a side that a contour round the chain can turn round (#10159). It stands after the text of
-/// `dxf_sides`, which says what to do in the drawing and with the picks.
-/// The holes come first, so that no part is free before its holes are cut.
-pub(super) const CONTOUR_TURNED: &str = "Or choose Inside or Outside for this chain (per-chain side), or cut the holes in a first operation \
-     with the Side Inside, and the outlines in a second one with the Side Outside";
-
-/// In place of `CONTOUR_TURNED` where contours stand in each other three deep: one of them can be an
-/// island in a hole. With a stated side the entry into the hole can go through that island (#10214),
-/// so the text offers only the ways out in the drawing and with the picks.
-pub(super) const CONTOUR_TURNED_DEEP: &str = "Do not state a side in place of that: the entry into a hole can go through an island in it";
-
-pub(super) const PLASMA_TURNED: &str = "Or choose Inside or Outside for this chain (per-chain side). \
-     Outside is for the outlines and the islands that stay, Inside is for the holes";
-
+/// For a side that a contour round the chain can turn round (#10159), after the text of `dxf_sides`,
+/// which says what to do in the drawing. For a 2D Contour and a Plasma Profile; the second one is for
+/// a 2D Chamfer.
+pub(super) const CONTOUR_TURNED: &str = "Then pick each closed contour of the part in one operation, with the side on Auto \
+     and no side or Reverse for a single chain.";
 pub(super) const CHAMFER_TURNED: &str = "Or pick the outlines and the holes in two operations \
-     (Outside for the outlines and the islands that stay, Inside for the holes)";
+     (Outside for the outlines and the islands that stay, Inside for the holes).";
+
+macro_rules! crossing {
+    () => {
+        "Correct the drawing there, so that no closed chain crosses or touches another one. "
+    };
+}
+
+/// For closed chains that cross or touch. A stated side cuts one of them through the other one.
+pub(super) const CROSSING: &str = concat!(crossing!(), together!(), " ", frame!());
+pub(super) const CROSSING_CHAMFER: &str = concat!(crossing!(), frame!());

@@ -10,7 +10,7 @@
 //! group codes); no drawing of another person is used.
 
 use super::dxf_sketch::{setup_sketch_plasma_world, stock_plasma_op, TORCH};
-use super::dxf_sketch::open_contours::{beside_a_large_sheet, broken, good_with_lines, met_corners, mixed, stands, Job, FRAME};
+use super::dxf_sketch::open_contours::{beside_a_large_sheet, broken, good_with_lines, met_corners, Job};
 
 use flecs_ecs::prelude::World;
 
@@ -222,7 +222,7 @@ fn a_picked_hole_in_a_broken_outline_refuses_and_names_the_way_out() {
         let by_itself = cut(&format!("hole-{tag}"), &dxf, |world| pick(hole_chain(world)));
         for (how, made) in [("layer", by_layer), ("itself", by_itself)] {
             let why = made.expect_err(&format!("{tag} ({how}): the hole is cut on a side that is not sure"));
-            for text in ["cannot determine inside vs outside automatically", "layer '0'", "Close the gap in the drawing", "per-chain side"] {
+            for text in ["cannot determine inside vs outside automatically", "layer '0'", "Close the gap in the drawing", "each closed contour of the part in one operation"] {
                 assert!(why.contains(text), "{tag} ({how}): '{text}' is not in: {why}");
             }
         }
@@ -262,7 +262,7 @@ fn a_ring_beside_an_open_contour_asks_and_a_stated_side_is_cut() {
     let jobs = broken().into_iter().chain(met_corners()).chain(good_with_lines()).chain([beside_a_large_sheet("sheet-900", 4.0, 30, 1000)]);
     for job in jobs {
         let why = ring_of(&job, &job.open, None, false).expect_err(job.tag);
-        for text in ["cannot determine inside vs outside automatically", "a contour that is not closed", "choose Inside or Outside"] {
+        for text in ["cannot determine inside vs outside automatically", "a contour that is not closed", "is no safe way out"] {
             assert!(why.contains(text), "{}: '{text}' is not in: {why}", job.tag);
         }
         let (role, side) = if job.hole { (ContourRole::Inner, ChainSide::Inside) } else { (ContourRole::Outer, ChainSide::Outside) };
@@ -272,54 +272,6 @@ fn a_ring_beside_an_open_contour_asks_and_a_stated_side_is_cut() {
         assert_eq!((good.len(), inner), (if job.hole { 2 } else { 3 }, 1), "{}: closed", job.tag);
         assert_eq!(ring_of(&job, &job.open, Some(side), false), Ok(vec![role]), "{}: stated", job.tag);
     }
-}
-
-/// The text of a plate with holes, an island and an engraving line names the side of each chain. It
-/// names no Side of the operation, which a Plasma Profile does not have. A row for each chain cuts
-/// each contour right, also in a closed frame.
-#[test]
-fn a_plate_with_holes_and_an_island_is_cut_right_with_a_side_on_each_chain() {
-    let layers = ["cut", "holes", "stays"].map(|l| GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer(l.into()) });
-    let made = |mark: bool, frame: bool, stated: bool| {
-        let (dir, world, mut h) = setup_sketch_plasma_world(&format!("9675-mixed-{mark}-{frame}-{stated}"), &mixed(mark, frame));
-        let _ = std::fs::remove_dir_all(&dir);
-        let mut op = stock_plasma_op();
-        (op.lead_in, op.lead_out, op.small_hole_dia) = (1.0, 1.0, 5.0);
-        let (_, sketch) = sketch::find(&world, "plate").expect("plate");
-        let closed = sketch.data.chains().closed.iter().filter(|c| stated && c.layer != "frame");
-        op.chain_overrides = closed
-            .map(|c| {
-                let side = if c.layer == "holes" { ChainSide::Inside } else { ChainSide::Outside };
-                ChainOverride { entity: "plate".into(), chain: c.id, side: Some(side), reverse: false }
-            })
-            .collect();
-        h.execute(&world, CreateOperation::new(&world, "Cut", TORCH, SrcRef::Selection(layers.to_vec()), OpParams::PlasmaProfile(op)).expect("op"));
-        h.execute(&world, GenerateOperation::new(&world, "Cut").map_err(|e| e.to_string())?);
-        let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Cut").expect("op")).expect("toolpath");
-        // The leads stand on the waste side too, so the mean keeps the side of the cut.
-        let feeds: Vec<_> = tp.path.moves.iter().filter(|m| m.kind != camcraft_app::cl::MoveKind::Rapid).map(|m| [m.to.x, m.to.y]).collect();
-        Ok::<_, String>(stands(&feeds, 2.5))
-    };
-    let right = |off: [Option<f64>; 5], tag: &str| {
-        let outside = off.map(|d| d.map(|d| d > 0.0));
-        assert_eq!(outside, [Some(false), Some(false), Some(false), Some(true), Some(true)], "{tag}: {off:?}");
-    };
-    for frame in [false, true] {
-        let why = made(true, frame, false).expect_err("a line beside the holes");
-        for text in ["per-chain side", "Outside is for the outlines and the islands that stay, Inside is for the holes", "no part of an outline", FRAME] {
-            assert!(why.contains(text), "'{text}' is not in: {why}");
-        }
-        assert!(!why.contains("two operations") && !why.contains("Side of the operation"), "a plasma cut has no such Side: {why}");
-        right(made(true, frame, true).expect("each side is stated"), "stated");
-    }
-    right(made(false, false, false).expect("the good drawing"), "good");
-    // #10159: with no open line, the frame turns each side round, so it asks. A stated side is cut.
-    let why = made(false, true, false).expect_err("a frame that is not cut");
-    for text in ["on layer 'frame'", "take it out of the drawing", "Do not pick a frame", "per-chain side"] {
-        assert!(why.contains(text), "'{text}' is not in: {why}");
-    }
-    assert!(!why.contains("two operations"), "a plasma cut has no Side of the operation: {why}");
-    right(made(false, true, true).expect("each side is stated in the frame"), "stated in the frame");
 }
 
 /// The same picks with the side Inside, and with the good outline picked too, cut the hole inside.

@@ -17,7 +17,7 @@ use crate::geometry::sketch_chains::{turned, ChainId, SketchChains, Taken, Turne
 use crate::sketch_data::SketchData;
 
 use super::dxf_outline::{unsure_role, Place};
-use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED, CONTOUR_TURNED_DEEP};
+use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED};
 use super::{FeatureSel, SrcRef};
 
 /// Asks for each chain that `src` takes if its Auto side is sure. It keeps the answers for the last
@@ -31,8 +31,6 @@ struct Drawing {
     name: String,
     open: Option<String>,
     turned: HashMap<ChainId, Turned>,
-    /// Contours stand in each other three deep, so one can be an island in a hole.
-    deep: bool,
 }
 
 impl<'a> AutoSides<'a> {
@@ -48,7 +46,7 @@ impl<'a> AutoSides<'a> {
                 SrcRef::Selection(_) => turned(chains, Taken::Picked(&self.picked(name, chains))),
                 _ => turned(chains, Taken::Whole),
             };
-            self.last = Some(Drawing { name: name.to_owned(), open: unsure_role(&sketch.data), turned, deep: three_deep(chains) });
+            self.last = Some(Drawing { name: name.to_owned(), open: unsure_role(&sketch.data), turned });
         }
         self.last.as_ref()
     }
@@ -79,9 +77,7 @@ impl<'a> AutoSides<'a> {
         if let Some(why) = self.open(world, name) {
             return Some((why, CONTOUR));
         }
-        let why = self.turned(world, name, id)?;
-        let deep = self.read(world, name).is_some_and(|d| d.deep);
-        Some((why, if deep { CONTOUR_TURNED_DEEP } else { CONTOUR_TURNED }))
+        Some((self.turned(world, name, id)?, CONTOUR_TURNED))
     }
 
     /// Why a contour round the chain `id` can turn its side round, and what to do in the drawing or
@@ -91,10 +87,6 @@ impl<'a> AutoSides<'a> {
         let (_, sketch) = crate::sketch::find(world, name)?;
         Some(text(&sketch.data, why))
     }
-}
-
-fn three_deep(chains: &SketchChains) -> bool {
-    chains.closed.iter().any(|c| c.nesting.as_ref().is_ok_and(|n| n.depth >= 2))
 }
 
 /// Each closed chain of `data` in or on a contour that is drawn twice, and the text for it. This
@@ -127,15 +119,15 @@ fn text(data: &SketchData, why: Turned) -> String {
                 n => format!(" {n} more contours round it are not cut."),
             };
             format!(
-                "a contour that this operation does not cut stands round it: {}.{more} If that contour is a frame, take it out of the \
-                 drawing. Do not pick a frame: it turns the sides round. If it is an outline of the part that this operation cuts \
+                "a contour that this operation does not cut stands round it: {}.{more} If that contour is a frame, take each line of it \
+                 out of the drawing. Do not pick a frame: it turns the sides round. If it is an outline of the part that this operation cuts \
                  too, pick it also.",
                 contour(data, outer)
             )
         }
         Turned::Whole { outer } => format!(
-            "the operation takes the whole drawing, and the outermost contour can be a frame: {}. If it is a frame, take it out of \
-             the drawing. Do not pick a frame: it turns the sides round. If it is an outline of the part, pick the layers or the \
+            "the operation takes the whole drawing, and the outermost contour can be a frame: {}. If it is a frame, take each line \
+             of it out of the drawing. Do not pick a frame: it turns the sides round. If it is an outline of the part, pick the layers or the \
              chains to cut, and not the whole drawing.",
             contour(data, outer)
         ),

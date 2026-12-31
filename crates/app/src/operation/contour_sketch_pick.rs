@@ -277,7 +277,6 @@ pub(super) fn collect_chains(
         } else {
             natural_auto = true;
             if let Some(nest) = chain.nesting() {
-                // #9675, #10159: an open contour, or one round this one, makes the side unsure.
                 let unsure = nest.is_ok().then(|| auto.question(world, entity_name, chain_id)).flatten();
                 match (nest, unsure) {
                     (Ok(_), Some((why, way_out))) => {
@@ -292,7 +291,8 @@ pub(super) fn collect_chains(
                     }
                     (Err(e), _) => {
                         auto_role_err = Some(format!(
-                            "{label}: cannot determine inside vs outside automatically ({e}) - set a per-chain side override"
+                            "{label}: cannot determine inside vs outside automatically ({e}). {}",
+                            super::dxf_way_out::CROSSING
                         ));
                     }
                 }

@@ -1,14 +1,19 @@
-//! #9675: the ways out that a refused Auto side names, in a job that needs both sides: a plate with
-//! holes and an island, with an engraving line, and with a closed frame round it. Each way out of
-//! the text cuts each contour on its right side. No text offers one Side of the operation for
-//! contours that need two: that Side goes to each chain (pre-read 8222097677 of #9707, finding 1).
+//! #9675: the ways out that a refused Auto side names, in each drawing of `common/dxf_layouts.rs`, with
+//! an engraving line and with closed frames. The pins read the ways out in the text and follow each one
+//! up to the post, with the lead that a new operation has. The measure reads each plunge and each feed:
+//! a stated side cuts a chain without the other contours, so its lead can go through an island
+//! (reviews 6566180687 and 5103135411 of #9707). A text must not name such a way out.
 //! Gate map: covers app::operation (dxf_way_out, dxf_outline, contour_sketch_pick, chamfer_sketch).
 //! Provenance: our own tests over our own made-up drawings.
 
-use super::broken_outline::{chamfer, cut};
-use super::open_contours::{drawing, lines, mixed, sides, stands, FRAME, RINGS};
+use super::broken_outline::{chamfer, cut, sheet, CONE};
+use super::layouts::{faults, layouts, the_measure_finds_a_bad_cut, Layout, PART};
+use super::open_contours::{circle, drawing, lines, mixed, sides, stands, FRAME, RINGS};
 use super::*;
 use camcraft_app::cl::Toolpath;
+
+/// The operations of one job: the layers, the Side of the operation, and if each chain has its own side.
+type Ops = Vec<(Vec<&'static str>, Side, bool)>;
 
 pub(super) fn layers(names: &[&str]) -> SrcRef {
     SrcRef::Selection(names.iter().map(|n| GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer((*n).into()) }).collect())
@@ -16,8 +21,11 @@ pub(super) fn layers(names: &[&str]) -> SrcRef {
 
 pub(super) fn with_side(contour: bool, to: Side) -> OpParams {
     let mut params = if contour { stock_contour_params() } else { chamfer() };
-    if let OpParams::Contour { side, .. } | OpParams::Chamfer2D { side, .. } = &mut params {
-        *side = to;
+    match &mut params {
+        // The lead of a new operation: without a lead, no pin sees where it goes.
+        OpParams::Contour { side, lead, .. } => (*side, *lead) = (to, Lead::Linear { length: 8.0 }),
+        OpParams::Chamfer2D { side, .. } => *side = to,
+        _ => unreachable!(),
     }
     params
 }
@@ -33,42 +41,132 @@ pub(super) fn why(made: Result<Toolpath, String>, tag: &str) -> String {
     made.err().unwrap_or_else(|| panic!("{tag}: it is cut"))
 }
 
-/// The side of ring `i`, or of the plate (4), as a person states it from the text.
-fn right_side(i: usize) -> Side {
+/// The side of ring `i`, or of the plate (4), as a person states it.
+pub(super) fn right_side(i: usize) -> Side {
     if RINGS.get(i).is_some_and(|r| r.2) { Side::Inside } else { Side::Outside }
 }
 
-pub(super) fn all_right(tag: &str, off: [Option<f64>; 5], cut: &[usize]) {
-    for i in 0..5 {
-        match off[i] {
-            Some(d) if cut.contains(&i) => assert_eq!(d > 0.0, right_side(i) == Side::Outside, "{tag}: contour {i} stands {d}: {off:?}"),
-            None if !cut.contains(&i) => {}
-            other => panic!("{tag}: contour {i} is at {other:?}, cut are {cut:?}: {off:?}"),
+fn post(world: &World) -> Result<(), String> {
+    posting::post_set(world, &camcraft_app::schema::PostRef::Named("Haas".into()));
+    posting::post_setup_unwritten(world).map(|_| ())
+}
+
+/// What is wrong with the job `ops` in `dxf`: with its cuts, with their status, and with its post.
+fn wrong_with(tag: &str, dxf: &str, l: &Layout, contour: bool, ops: &Ops) -> Vec<String> {
+    let (dir, world, mut h) = sheet(tag, dxf);
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut wrong = Vec::new();
+    for (i, (of, side, each)) in ops.iter().enumerate() {
+        let mut params = with_side(contour, *side);
+        if let (OpParams::Contour { chain_overrides, .. }, true) = (&mut params, *each) {
+            let (_, sketch) = sketch::find(&world, "plate").expect("plate");
+            let own = |layer: &str| if layer == "holes" { ChainSide::Inside } else { ChainSide::Outside };
+            *chain_overrides = sketch.data.chains().closed.iter()
+                .filter(|c| of.contains(&c.layer.as_str()))
+                .map(|c| ChainOverride { entity: "plate".into(), chain: c.id, side: Some(own(&c.layer)), reverse: false })
+                .collect();
         }
+        let name = format!("Cut{i}");
+        run(&world, &mut h, CreateOperation::new(&world, &name, if contour { TOOL } else { CONE }, layers(of), params), "operation");
+        run(&world, &mut h, GenerateOperation::new(&world, &name), tag);
+        let op = model::find_by_name(&world, &name).expect("op");
+        // The cutter is 2 mm in radius. The cone rides 0.6 mm from its edge, and cuts 0.5 mm farther.
+        let (r, clear) = if contour { (2.0, 2.0) } else { (0.6, 1.1) };
+        wrong.extend(faults(&model::toolpath_of(&world, &op).expect("toolpath").path.moves, &l.shapes, of, r, clear));
+        let status = operation::status_of(&world, &op);
+        if status != OpStatus::Ok {
+            wrong.push(format!("{name} is {status:?}"));
+        }
+    }
+    wrong.extend(post(&world).err().map(|e| format!("it does not post: {e}")));
+    wrong
+}
+
+/// Follow each way out that `text` names, and give what is wrong with it.
+pub(super) fn follow(tag: &str, text: &str, l: &Layout, contour: bool, frames: usize) -> Vec<String> {
+    let all = l.layers(&PART);
+    // The drawing, without the line and without each line of the frames, and all contours in one operation.
+    let mut ways: Vec<(&str, String, Ops)> = vec![("the drawing", l.dxf(false, 0), vec![(all.clone(), Side::Auto, false)])];
+    if text.contains("in two operations") {
+        let ops = vec![(l.layers(&["holes"]), Side::Inside, false), (l.layers(&["cut", "stays"]), Side::Outside, false)];
+        ways.push(("two operations", l.dxf(true, frames), ops));
+    }
+    if text.contains("(per-chain side)") {
+        ways.push(("a side on each chain", l.dxf(true, frames), vec![(all, Side::Auto, true)]));
+    }
+    let mut wrong = Vec::new();
+    for (way, dxf, ops) in &ways {
+        wrong.extend(wrong_with(tag, dxf, l, contour, ops).into_iter().map(|w| format!("{tag}, {way}: {w}")));
+    }
+    wrong
+}
+
+#[test]
+fn each_way_out_of_a_text_cuts_each_contour_right_and_posts() {
+    the_measure_finds_a_bad_cut();
+    for (kind, contour) in [("contour", true), ("chamfer", false)] {
+        let mut wrong = Vec::new();
+        for l in layouts() {
+            for frames in 0..3 {
+                let tag = format!("{kind}-{}-{frames}", l.tag);
+                let auto = cut(&tag, &l.dxf(true, frames), |_| (layers(&l.layers(&PART)), with_side(contour, Side::Auto)));
+                let text = why(auto, &tag);
+                assert_eq!(text.matches("Closed loop").count(), 1, "{tag}: the chain is named one time: {text}");
+                wrong.extend(follow(&tag, &text, &l, contour, frames));
+            }
+        }
+        assert!(wrong.is_empty(), "a text names a bad way out:\n{}", wrong.join("\n"));
     }
 }
 
 #[test]
-fn a_job_with_both_sides_is_told_ways_out_that_cut_each_contour_right() {
-    for (contour, frame) in [(true, false), (true, true), (false, false), (false, true)] {
-        let tag = format!("mixed-{contour}-{frame}");
-        let auto = |mark, frame| cut(&tag, &mixed(mark, frame), |_| (layers(&["cut", "holes", "stays"]), with_side(contour, Side::Auto)));
-        let text = why(auto(true, frame), &tag);
-        for says in ["Close the gap in the drawing, or", "in two operations", "Outside", "the outlines and the islands that stay", "Inside", "the holes", "no part of an outline", FRAME] {
-            assert!(text.contains(says), "{tag}: '{says}' is not in: {text}");
-        }
-        // One Side for this chain and for each other one is what the text must not offer.
-        assert!(!text.contains("set the Side of the operation"), "{tag}: {text}");
-        assert_eq!(text.contains("per-chain side"), contour, "{tag}: a 2D Chamfer has no side for a chain: {text}");
-        assert_eq!(text.matches("Closed loop").count(), 1, "{tag}: the chain is named one time: {text}");
-        // Way out 1: two operations, each with its Side. The frame may stay.
-        let outside = cut(&tag, &mixed(true, frame), |_| (layers(&["cut", "stays"]), with_side(contour, Side::Outside))).expect("the outlines");
-        all_right(&tag, off(&outside), &[3, 4]);
-        let inside = cut(&tag, &mixed(true, frame), |_| (layers(&["holes"]), with_side(contour, Side::Inside))).expect("the holes");
-        all_right(&tag, off(&inside), &[0, 1, 2]);
-        // Way out 2: a drawing without the line, and without the frame as the text says.
-        all_right(&tag, off(&auto(false, false).expect("the good drawing")), &[0, 1, 2, 3, 4]);
+fn a_text_says_what_to_change_in_the_drawing_and_offers_no_unsafe_side() {
+    let text = |contour| why(cut("words", &mixed(true, true), |_| (layers(&PART), with_side(contour, Side::Auto))), "words");
+    let (contour, chamfer) = (text(true), text(false));
+    for says in ["Close the gap in the drawing. ", "no part of an outline", "each closed contour of the part in one operation", "is no safe way out", FRAME] {
+        assert!(contour.contains(says), "'{says}' is not in: {contour}");
     }
+    for not in ["two operations", "per-chain", "Inside or Outside", "set the Side"] {
+        assert!(!contour.contains(not), "'{not}' is in: {contour}");
+    }
+    for says in ["Close the gap in the drawing, or", "in two operations", "the outlines and the islands that stay", "no part of an outline", FRAME] {
+        assert!(chamfer.contains(says), "'{says}' is not in: {chamfer}");
+    }
+    assert!(!chamfer.contains("per-chain"), "a 2D Chamfer has no side for a chain: {chamfer}");
+}
+
+/// The refusal of a whole drawing. Beside other contours, an open run and its lead can cross them.
+/// Only a run that is the whole drawing is offered as a pick, and that job posts.
+#[test]
+fn a_run_is_offered_as_a_pick_only_when_nothing_else_is_in_the_drawing() {
+    let whole = |dxf: &str| why(cut("run", dxf, |_| (SrcRef::Entity("plate".into()), with_side(true, Side::Auto))), "run");
+    let one = lines("mark", &[[40.0, 60.0, 140.0, 60.0]]);
+    let text = whole(&drawing(&one));
+    assert!(text.contains("no outline, pick it by itself") && !text.contains("in one operation"), "{text}");
+    let (dir, world, mut h) = sheet("run-alone", &drawing(&one));
+    let _ = std::fs::remove_dir_all(&dir);
+    let id = sketch::find(&world, "plate").expect("plate").1.data.chains().open[0].id;
+    let src = SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(id) }]);
+    run(&world, &mut h, CreateOperation::new(&world, "Cut", TOOL, src, with_side(true, Side::Auto)), "operation");
+    run(&world, &mut h, GenerateOperation::new(&world, "Cut"), "the run");
+    post(&world).expect("the run posts");
+    for more in [lines("mark", &[[80.0, 40.0, 80.0, 80.0]]), circle("holes", [80.0, 60.0, 9.0])] {
+        let text = whole(&drawing(&(one.clone() + &more)));
+        assert!(!text.contains("by itself") && text.contains("no part of an outline"), "{text}");
+    }
+    assert!(whole(&mixed(true, false)).contains("each closed contour of the part in one operation"));
+}
+
+/// Two holes that cross. With a stated side, one of them is cut through the other one, and it posts.
+#[test]
+fn holes_that_cross_are_a_fault_of_the_drawing() {
+    let holes = circle("holes", [80.0, 70.0, 15.0]) + &circle("holes", [100.0, 70.0, 14.0]);
+    let dxf = drawing(&(sides("cut", [20.0, 20.0, 180.0, 120.0], 0.0) + &holes));
+    let text = why(cut("cross", &dxf, |_| (layers(&["cut", "holes"]), with_side(true, Side::Auto))), "cross");
+    for says in ["crosses or touches a loop", "Correct the drawing there", FRAME] {
+        assert!(text.contains(says), "'{says}' is not in: {text}");
+    }
+    assert!(!text.contains("per-chain"), "{text}");
 }
 
 /// What the text of a 2D Chamfer said before: one Side for the whole job is wrong for a part of it.
@@ -76,30 +174,16 @@ fn a_job_with_both_sides_is_told_ways_out_that_cut_each_contour_right() {
 fn one_side_for_a_job_that_needs_two_is_wrong_for_a_part_of_it() {
     for contour in [true, false] {
         for side in [Side::Outside, Side::Inside] {
-            let made = cut("one-side", &mixed(true, false), |_| (layers(&["cut", "holes"]), with_side(contour, side))).expect("a stated side");
+            let mut params = with_side(contour, side);
+            if let OpParams::Contour { lead, .. } = &mut params {
+                *lead = Lead::None;
+            }
+            let made = cut("one-side", &mixed(true, false), |_| (layers(&["cut", "holes"]), params)).expect("a stated side");
             let off = off(&made);
             let wrong = [0, 1, 2, 4].into_iter().filter(|&i| off[i].is_some_and(|d| (d > 0.0) != (right_side(i) == Side::Outside))).count();
             assert_eq!(wrong, if side == Side::Outside { 3 } else { 1 }, "{contour} {side:?}: {off:?}");
         }
     }
-}
-
-/// The side of each chain, as the text of a 2D Contour offers it, with the frame in the drawing.
-#[test]
-fn a_side_on_each_chain_cuts_the_job_right_in_a_frame() {
-    let made = cut("each-chain", &mixed(true, true), |world| {
-        let (_, sketch) = sketch::find(world, "plate").expect("plate");
-        let mut params = with_side(true, Side::Auto);
-        if let OpParams::Contour { chain_overrides, .. } = &mut params {
-            let row = |layer: &str, side| {
-                let of = |c: &camcraft_app::geometry::sketch_chains::ClosedChain| ChainOverride { entity: "plate".into(), chain: c.id, side: Some(side), reverse: false };
-                sketch.data.chains().closed.iter().filter(|c| c.layer == layer).map(of).collect::<Vec<_>>()
-            };
-            *chain_overrides = [row("cut", ChainSide::Outside), row("holes", ChainSide::Inside), row("stays", ChainSide::Outside)].concat();
-        }
-        (layers(&["cut", "holes", "stays"]), params)
-    });
-    all_right("each-chain", off(&made.expect("each side is stated")), &[0, 1, 2, 3, 4]);
 }
 
 /// A drawing or a layer with a gap says it too: with the gap closed, a frame turns the sides round.
@@ -113,11 +197,12 @@ fn a_broken_outline_and_an_open_chamfer_chain_name_the_frame() {
 }
 
 /// Review 6560590978: a centre mark has its ends nearer to each other than the two halves of the
-/// outline have theirs. The gap that the person must close is the one between the halves.
+/// outline have theirs. The gap that the person must close is the one between the halves. The layer of
+/// the mark sorts before the one of the outline, so the first fault of the drawing is not the answer.
 #[test]
 fn the_smallest_gap_is_named_and_not_the_shortest_contour() {
     let halves = lines("cut", &[[0.0, 0.05, 0.0, 60.0], [0.0, 60.0, 100.0, 60.0], [100.0, 60.0, 100.0, 0.05], [100.0, 0.0, 0.0, 0.0]]);
-    let mark = lines("marks", &[[48.5, 30.0, 51.5, 30.0], [50.0, 28.5, 50.0, 31.5]]);
+    let mark = lines("axis", &[[48.5, 30.0, 51.5, 30.0], [50.0, 28.5, 50.0, 31.5]]);
     let dxf = drawing(&(mark + &halves + &sides("ring", [30.0, 20.0, 70.0, 40.0], 0.0)));
     let text = why(cut("smallest", &dxf, |_| (layers(&["ring"]), with_side(true, Side::Auto))), "smallest");
     assert!(text.contains("on layer 'cut'") && text.contains("a gap of 0.050 mm") && text.contains("3 more contours"), "{text}");

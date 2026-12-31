@@ -29,22 +29,46 @@ with slits. Each other ring asks, and its way out is the drawing.
 
 **The words of the ways out** (orders
 https://github.com/NeoTech/Camcraft/pull/9707#issuecomment-8222146333 and
-https://github.com/NeoTech/Camcraft/pull/9707#issuecomment-8222167804). Each way out that
-a text names must end in the right side, also in a plate with holes and an island.
+https://github.com/NeoTech/Camcraft/pull/9707#issuecomment-8222167804). A text names a way
+out only when it was followed up to the post. It is good when no plunge and no feed touches
+a contour that the job does not cut, when each contour is cut on its right side, and when
+the job posts. The drawings are a plate with holes, an island in a hole, a hole in such an
+island, a part in a window, and two parts side by side, each with no frame, one frame and
+two frames (`common/dxf_layouts.rs`).
 
-- One Side of an operation goes to each of its chains. So no text offers it for outlines
-  and holes together. A 2D Chamfer says: two operations, Outside for the outlines and the
-  islands that stay, Inside for the holes. A 2D Contour says that, or the side of each
-  chain. A Plasma Profile has the side of each chain only. A Laser Profile has none: its
-  way out is the drawing.
+| Way out | 2D Contour | 2D Chamfer | Plasma | Laser |
+|---|---|---|---|---|
+| No open line and no frame; all contours in one operation on Auto | good | good | good, or it asks | good |
+| Two operations, each with its Side | goes through the island, into the window, or is held | good | has no Side | has no Side |
+| A side on each chain | is held, or goes into a contour | has none | goes into a window with a gap | has none |
+| No open line; the holes alone on Auto | goes through the island | good | goes through an island in a small hole | asks |
+| The open run picked by itself | crosses an outline beside it | is refused | crosses an outline that it meets | good inside a part without holes |
+
+A Waterjet Profile makes no toolpath from a DXF profile yet. It refuses with that word and
+names no way out.
+
+- 2D Contour and Plasma Profile name the drawing only: close the gap, take out the lines
+  that are no outline and each line of a frame, then pick each closed contour in one
+  operation on Auto. They also say that a side of one's own is no safe way out. A chain with
+  a stated side is cut by itself, and its entry and its leads do not know the other
+  contours. That job can post with no word (#10214). When #10214 holds such a job, the text
+  can offer the side again.
+- 2D Chamfer keeps the two operations. It has no leads, and its cone rides at the edge that
+  it breaks. Contours that stand nearer to each other than the chamfer reaches are both
+  touched, as they are by one operation.
+- "Pick this run by itself" is offered only when the run is the whole drawing.
+- Chains that cross or touch no longer say "set a per-chain side": with a stated side, one of
+  two holes that cross is cut through the other one. The text says to correct the drawing.
 - An open line can go out of the drawing only when it is no part of an outline. Without a
   side of its outline, a hole stands alone and reads as an outside.
 - A drawing with no open contour gives Auto sides again, and a closed frame then turns them
-  round. So each text that says to close a gap, to take a line out or to pick the closed
-  outlines also says to take the frame out. This holds for the refusal of a whole drawing
-  too.
+  round. A border is often two rectangles. With one of them gone, the other one still turns
+  the sides, so the text says "each line of it".
 - The laser text for a ring that the picks turn round no longer says "take the whole
   profile": with a frame, that cuts each side wrong.
+
+Dropped: a text that offers the side only when no contour stands near. The open contour can
+be the window round the part, and no reading of it says so.
 
 **Why.** Round after round of review found a drawing in which an open contour passed the
 proof that it is only a mark, and a hole or an island was cut on the wrong side without a
@@ -67,8 +91,8 @@ Chamfer, Plasma Profile and Laser Profile (`common/open_contours.rs`).
 - A good drawing with centre marks, bend lines, dimensions, text drawn in lines, or a cut
   line beside the part asks for the side of each closed chain on Auto. #9675 and #9642
   wanted some of these to stay sure. That is given up.
-- A profile with many holes: 2D Contour and 2D Chamfer take two operations, each with its
-  Side. A Plasma Profile needs a side on each chain, or a drawing without the lines.
+- 2D Contour and Plasma Profile need a drawing without the lines. A 2D Chamfer can also take
+  two operations, each with its Side. A stated side still makes a toolpath, as on `main`.
 - A laser part with holes and slits, or holes and bend lines, in one drawing has no way out
   but the drawing. A side for each chain of a Laser Profile would be a new setting in the
   project file and on the page; it is not in this change.
@@ -92,7 +116,10 @@ on `main` before. The refusals and the guide name the frame. Issue #10159 has th
   reads as an outside. An outline that is only a `HATCH` is such a case: import skips it and
   counts it in `skipped`, so the program could know that something is missing.
 - Of two circles with one centre (a counterbore, a countersink), Auto cuts the inner one on
-  its outside.
+  its outside. The guide says so.
+- A small hole with an island at its centre has no way out in a Plasma Profile: the torch
+  enters such a hole at its centre. With both picked it refuses. With the hole alone it is
+  cut through the island and posts, as on `main`.
 
 **Cost to change later.** Small. The rule is `unsure_role` in `operation/dxf_outline.rs`;
 the laser case is `holds_the_picked_runs` in `operation/laser_sketch.rs`; the words are in

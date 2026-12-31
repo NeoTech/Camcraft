@@ -142,9 +142,7 @@ pub(super) fn validate_plan(plan: &SketchPlasmaPlan, control_comp: bool) -> Resu
             && item.eff_side.is_none()
             && let Some(why) = &item.auto_role_err
         {
-            use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED, CONTOUR_TURNED_DEEP, PLASMA, PLASMA_TURNED};
-            let why = why.replace(CONTOUR, PLASMA).replace(CONTOUR_TURNED, PLASMA_TURNED);
-            return Err(GenError::Invalid(why.replace(CONTOUR_TURNED_DEEP, PLASMA_TURNED)));
+            return Err(GenError::Invalid(why.clone()));
         }
     }
     Ok(())

@@ -201,7 +201,7 @@ pub fn mixed(mark: bool, frame: bool) -> String {
 }
 
 /// What the text of each cut says about a closed frame.
-pub const FRAME: &str = "A closed frame round the part turns the sides round: take it out of the drawing";
+pub const FRAME: &str = "A closed frame round the part turns the sides round: take each line of it out of the drawing";
 
 /// How far the points of `cut` stand outside their contour of [`mixed`], less than `near` away: for
 /// each ring, then for the plate. A value below zero is inside. A contour that nothing is near to has none.

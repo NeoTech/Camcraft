@@ -14,6 +14,8 @@ use crate::common;
 // #9675: drawings with a ring in an open contour.
 #[path = "../common/open_contours.rs"]
 pub(super) mod open_contours;
+#[path = "../common/dxf_layouts.rs"]
+pub(super) mod layouts;
 
 use flecs_ecs::prelude::World;
 

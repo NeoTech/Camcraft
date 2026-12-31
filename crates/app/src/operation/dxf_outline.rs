@@ -26,7 +26,7 @@ use crate::script::dxf::unit_word;
 use crate::sketch_data::SketchData;
 
 use super::dxf_sides::AutoSides;
-use super::dxf_way_out::FRAME;
+use super::dxf_way_out::{FRAME, NO_OUTLINE, TOGETHER};
 use super::{ChainOverride, ChainSide, FeatureSel, OpParams, SrcRef};
 
 /// An operation that cuts the outlines of a drawing, with what decides if it
@@ -129,7 +129,12 @@ pub(super) fn refuse_broken_outline(world: &World, src: &SrcRef, cut: Cut) -> Re
             n => format!(" {n} more places have a fault."),
         };
         let text = Place::of(data).text(data, &name, fault, how, cut);
-        return Err(GenError::Invalid(format!("{}: {text}{more} {FRAME}.", cut.word())));
+        // With the gap closed, the picks of the operation decide what the cut keeps clear of.
+        let together = match cut {
+            Cut::Plasma | Cut::Contour(_) if how == How::Drawing && !data.chains().closed.is_empty() => format!(" {TOGETHER}"),
+            _ => String::new(),
+        };
+        return Err(GenError::Invalid(format!("{}: {text}{more}{together} {FRAME}.", cut.word())));
     }
     Ok(())
 }
@@ -270,15 +275,19 @@ impl Place {
             ),
             OutlineFault::Open { chain, layer, left_out } => {
                 let way_out = match (how, cut) {
-                    (How::Picked, _) => "",
-                    (How::Drawing, _) if left_out.is_some() => "",
+                    (How::Picked, _) => String::new(),
+                    (How::Drawing, _) if left_out.is_some() => String::new(),
                     // The rings give the laser its sides, so they are picked too. A hole beside a
                     // picked run asks (`laser_sketch::holds_the_picked_runs`).
                     (How::Drawing, Cut::Laser) => {
-                        " If it is a slit or a line to cut or mark in a part without holes, pick each such run by itself, and pick the \
-                         outline of the part. A part with holes and such lines needs a drawing without the lines."
+                        " If it is a slit or a line to cut or mark that stands inside a part without holes, pick each such run by itself, \
+                         and pick the outline of the part. A part with holes and such lines, or a line that touches the outline, needs a \
+                         drawing without the lines."
+                            .to_owned()
                     }
-                    (How::Drawing, _) => " To cut this run on its line, pick it by itself.",
+                    // A run knows no other contour: its lead and its line can cross one. Alone, it can cross none.
+                    (How::Drawing, _) if alone(data) => " If it is a line to cut along and no outline, pick it by itself.".to_owned(),
+                    (How::Drawing, _) => format!(" {NO_OUTLINE}"),
                 };
                 format!(
                     "DXF profile '{name}' has a line or an outline on layer '{layer}' that is not closed: {} \
@@ -288,6 +297,12 @@ impl Place {
             }
         }
     }
+}
+
+/// Whether the drawing is one open run and nothing else.
+fn alone(data: &SketchData) -> bool {
+    let chains = data.chains();
+    chains.open.len() == 1 && chains.closed.is_empty() && chains.rejected.is_empty()
 }
 
 /// What stands at the place of lost geometry.

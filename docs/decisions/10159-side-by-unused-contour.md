@@ -20,11 +20,11 @@ one time. If not, the job asks, and the text names the contour, its layer and it
 5. The rows of the page and the side arrows of a chamfer show no side where the job asks. So a DXF
    hole that is picked alone has no arrow. `list_features` has no job, so it says only the case of the
    double contour.
-6. In a 2D Contour the text offers a stated side only where contours do not stand three deep. There, a
-   contour can be an island in a hole, and with a stated side the entry into the hole can go through
-   it (#10214, found by https://github.com/NeoTech/Camcraft/pull/9707#pullrequestreview-6566180687).
-   There the text names the ways out in the drawing and with the picks. Where it offers two
-   operations, the holes are first, so that no part is free before its holes are cut.
+6. The text names the ways out in the drawing and with the picks. For a 2D Contour and a Plasma Profile
+   it does not offer a stated side: in a Plasma Profile the lead of a chain with a stated side can go
+   through a contour that the job does not know
+   (https://github.com/NeoTech/Camcraft/pull/9707#pullrequestreview-6566180687). A 2D Chamfer has no
+   lead, so there two operations stay a way out.
 
 **Why.** A plate in a closed frame was cut 2 mm too small with its holes 2 mm too large, on `main`
 and after #9675, with no word. A Laser Profile did it too, for the holes alone, for the holes and an
@@ -43,7 +43,7 @@ Its check `same_sides` compares the picks with the drawing, and both are turned.
 - To ask for a frame round one contour. It is a plate with one hole.
 
 **What this gives up.** Holes that are picked without their outline ask now. `main` had them right in
-each drawing without a frame. The way out is one more pick, or the side Inside. A whole drawing with
+each drawing without a frame. The way out is one more pick. A whole drawing with
 an island asks too. In 10,000 random drawings (`side_judge.rs`), of the jobs in a drawing with no frame
 and no double line that `main` had right, these ask now: each job of holes alone (2430 of 2430), 1626
 of 2655 of one contour, 1747 of 2474 of some contours, and 1699 of 2655 of the whole drawing. Each job

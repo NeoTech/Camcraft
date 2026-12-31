@@ -6,25 +6,43 @@
 //! Provenance: our own tests over our own made-up drawings.
 
 use super::broken_outline::cut;
+use super::layouts::{layouts, PART};
 use super::open_contours::{drawing, mixed, sides, PLATE, RINGS};
-use super::way_out::{all_right, layers, off, why, with_side};
+use super::way_out::{follow, layers, off, right_side, why, with_side};
 use super::*;
 use camcraft_app::commands::ImportSvg;
 
 const ALL: [&str; 3] = ["cut", "holes", "stays"];
 
-/// The text for a side that is in doubt, for a 2D Contour or a 2D Chamfer. `deep`: a contour can be an
-/// island in a hole, and there a 2D Contour with a stated side can enter through it (#10214).
-fn asks(tag: &str, text: &str, contour: bool, deep: bool, says: &[&str]) {
-    let side: &[&str] = match (contour, deep) {
-        (true, true) => &["Do not state a side in place of that"],
-        (true, false) => &["per-chain side", "the holes in a first operation with the Side Inside"],
-        (false, _) => &["in two operations", "the outlines and the islands that stay"],
-    };
+/// The parameters without a lead, so each feed stands beside a contour. `follow` has the lead.
+fn plain(contour: bool, to: Side) -> OpParams {
+    let mut params = with_side(contour, to);
+    if let OpParams::Contour { lead, .. } = &mut params {
+        *lead = Lead::None;
+    }
+    params
+}
+
+fn all_right(tag: &str, off: [Option<f64>; 5], cut: &[usize]) {
+    for i in 0..5 {
+        match off[i] {
+            Some(d) if cut.contains(&i) => assert_eq!(d > 0.0, right_side(i) == Side::Outside, "{tag}: contour {i} stands {d}: {off:?}"),
+            None if !cut.contains(&i) => {}
+            other => panic!("{tag}: contour {i} is at {other:?}, cut are {cut:?}: {off:?}"),
+        }
+    }
+}
+
+/// The text for a side that is in doubt, for a 2D Contour or a 2D Chamfer.
+fn asks(tag: &str, text: &str, contour: bool, says: &[&str]) {
+    let side: &[&str] = if contour { &["each closed contour of the part in one operation", "with the side on Auto"] } else { &["in two operations", "the outlines and the islands that stay"] };
     for says in says.iter().chain(side).chain(&["cannot determine inside vs outside automatically"]) {
         assert!(text.contains(says), "{tag}: '{says}' is not in: {text}");
     }
-    assert_eq!(text.contains("per-chain side"), contour && !deep, "{tag}: {text}");
+    let not: &[&str] = if contour { &["two operations", "per-chain", "Inside or Outside"] } else { &["one operation", "per-chain"] };
+    for not in not {
+        assert!(!text.contains(not), "{tag}: '{not}' is in: {text}");
+    }
     assert_eq!(text.matches("Closed loop").count(), 1, "{tag}: the chain is named one time: {text}");
 }
 
@@ -61,17 +79,36 @@ fn a_frame_that_the_job_does_not_cut_asks_and_a_stated_side_is_right() {
     for contour in [true, false] {
         for picks in [&ALL[..], &["cut"], &["holes"]] {
             let tag = format!("frame-{contour}-{picks:?}");
-            let made = cut("turned-frame", &mixed(false, true), |_| (layers(picks), with_side(contour, Side::Auto)));
-            asks(&tag, &why(made, &tag), contour, true, &["on layer 'frame'", "X2.000 Y2.000 to X290.000 Y230.000", "take it out of the drawing", "Do not pick a frame"]);
+            let made = cut("turned-frame", &mixed(false, true), |_| (layers(picks), plain(contour, Side::Auto)));
+            asks(&tag, &why(made, &tag), contour, &["on layer 'frame'", "X2.000 Y2.000 to X290.000 Y230.000", "take each line of it out of the drawing", "Do not pick a frame"]);
         }
         let flat = plate(true);
-        let stated = |picks: &[&str], side| cut("turned-stated", &flat, |_| (layers(picks), with_side(contour, side))).expect("a stated side");
+        let stated = |picks: &[&str], side| cut("turned-stated", &flat, |_| (layers(picks), plain(contour, side))).expect("a stated side");
         all_right("outside", off(&stated(&["cut"], Side::Outside)), &[4]);
         all_right("inside", off(&stated(&["holes"], Side::Inside)), &[0, 1, 2]);
-        let good = cut("turned-good", &mixed(false, false), |_| (layers(&ALL), with_side(contour, Side::Auto))).expect("each contour is picked");
+        let good = cut("turned-good", &mixed(false, false), |_| (layers(&ALL), plain(contour, Side::Auto))).expect("each contour is picked");
         all_right("the way out of the text", off(&good), &[0, 1, 2, 3, 4]);
         let clear = if contour { 2.0 } else { 0.0 };
         assert!(nearest(&good, 3) > clear - 0.02, "the island stays: {}", nearest(&good, 3));
+    }
+}
+
+/// Each layout with a frame of one or two rectangles and no open line: the text asks, and each way out
+/// that it names cuts each contour right and posts, with the lead that a new operation has.
+#[test]
+fn each_way_out_of_a_frame_text_cuts_each_contour_right_and_posts() {
+    for contour in [true, false] {
+        let mut wrong = Vec::new();
+        for l in layouts() {
+            for frames in 1..3 {
+                let tag = format!("framed-{contour}-{}-{frames}", l.tag);
+                let auto = cut(&tag, &l.dxf(false, frames), |_| (layers(&l.layers(&PART)), with_side(contour, Side::Auto)));
+                let text = why(auto, &tag);
+                asks(&tag, &text, contour, &["stands round it"]);
+                wrong.extend(follow(&tag, &text, &l, contour, frames));
+            }
+        }
+        assert!(wrong.is_empty(), "a text names a bad way out:\n{}", wrong.join("\n"));
     }
 }
 
@@ -81,8 +118,8 @@ fn a_frame_that_the_job_does_not_cut_asks_and_a_stated_side_is_right() {
 fn holes_without_their_outline_ask_and_the_outline_is_the_way_out() {
     for contour in [true, false] {
         for (dxf, deep) in [(plate(false), false), (mixed(false, false), true)] {
-            let made = |picks: &[&str]| cut("turned-holes", &dxf, |_| (layers(picks), with_side(contour, Side::Auto)));
-            asks("holes", &why(made(&["holes"]), "holes"), contour, deep, &["on layer 'cut'", "pick it also"]);
+            let made = |picks: &[&str]| cut("turned-holes", &dxf, |_| (layers(picks), plain(contour, Side::Auto)));
+            asks("holes", &why(made(&["holes"]), "holes"), contour, &["on layer 'cut'", "pick it also"]);
             let path = made(&["cut", "holes"]).expect("the outline is cut too");
             if deep {
                 assert!(nearest(&path, 3) > -0.02, "{contour}: the island that is not picked stays: {}", nearest(&path, 3));
@@ -102,18 +139,18 @@ fn an_outline_that_is_drawn_twice_asks() {
             // Also when each contour is picked: two outlines are one more than the part has.
             for picks in [&ALL[..], &["cut", "holes", "stays", "again"]] {
                 let tag = format!("twice {d} {contour} {picks:?}");
-                let text = why(cut("turned-twice", &again, |_| (layers(picks), with_side(contour, Side::Auto))), &tag);
+                let text = why(cut("turned-twice", &again, |_| (layers(picks), plain(contour, Side::Auto))), &tag);
                 // A 2D Chamfer can refuse two contours in one place before it reads the side.
                 if text.contains("2D Chamfer needs nonconflicting") {
                     continue;
                 }
-                asks(&tag, &text, contour, true, &["two contours lie on each other", "layer 'cut'", "layer 'again'", "Take one of the two out of the drawing"]);
+                asks(&tag, &text, contour, &["two contours lie on each other", "layer 'cut'", "layer 'again'", "Take one of the two out of the drawing"]);
             }
         }
     }
     // 1 mm apart are two contours: a wall of 1 mm is a part.
     let ring = drawing(&(sides("cut", [0.0, 0.0, 60.0, 40.0], 0.0) + &sides("holes", [1.0, 1.0, 59.0, 39.0], 0.0)));
-    cut("turned-wall", &ring, |_| (layers(&["cut", "holes"]), with_side(true, Side::Auto))).expect("a thin wall is cut");
+    cut("turned-wall", &ring, |_| (layers(&["cut", "holes"]), plain(true, Side::Auto))).expect("a thin wall is cut");
 }
 
 /// The whole drawing states no contour. Three deep, the outermost one can be a frame, so it asks, and
@@ -121,10 +158,10 @@ fn an_outline_that_is_drawn_twice_asks() {
 #[test]
 fn the_whole_drawing_asks_only_where_a_frame_can_be_the_outermost_contour() {
     for contour in [true, false] {
-        let made = |dxf: &str, src: SrcRef| cut("turned-whole", dxf, |_| (src, with_side(contour, Side::Auto)));
+        let made = |dxf: &str, src: SrcRef| cut("turned-whole", dxf, |_| (src, plain(contour, Side::Auto)));
         for (frame, layer) in [(true, "frame"), (false, "cut")] {
             let text = why(made(&mixed(false, frame), SrcRef::Entity("plate".into())), "whole");
-            asks("whole", &text, contour, true, &["takes the whole drawing", &format!("on layer '{layer}'"), "pick the layers or the chains"]);
+            asks("whole", &text, contour, &["takes the whole drawing", &format!("on layer '{layer}'"), "pick the layers or the chains"]);
         }
         all_right("two deep", off(&made(&plate(false), SrcRef::Entity("plate".into())).expect("a plate with holes")), &[0, 1, 2, 4]);
     }
