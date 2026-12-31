@@ -3,10 +3,10 @@
 **Decided:** Part 3 of #8273. Where the first descent of a 2D Contour or the one between two levels is an Arc, the automatic start of a ring is the middle of its longest straight side along X or Y (`machining2d/contour_start_arc.rs`, called by `contour_start::seat`). The arc is tangent to the first cut, so there it posts as one G18 or G19 arc. On a corner arc of the ring it has no standard plane and posts as many short chords. A way down that is not taken as an arc, for example into stock at the first level, stays the named plunge that it was.
 
 - The side must have room for the whole lead at each end, and for the arc over the lead-in. The longest side that has it is taken, of the 24 longest. If none has it, the start stays where it was.
-- A start where the arc is along an axis already stays. So does a picked start, and a ring with compensation in the control or with wear compensation, which has a start law of its own.
+- A start where the arc is along an axis already, and has room, stays. So does a picked start, and a ring with compensation in the control or with wear compensation, which has a start law of its own.
 - A job with tabs keeps its start on each level. The levels with tabs start where the tabs are measured from, and a level over them at another place would leave their first way down in uncut stock.
 - A start whose way down is over air does not go to a side where it is over stock. So a tool that may not plunge keeps a job that it had at the edge of a sheet.
-- Outside with no lead-in the arc is not taken, so the start stays.
+- Outside with no lead-in the arc is not taken, so the start stays. Inside with no lead-in it is taken, along the first cut. In climb milling the old start of a bore goes along a side already, but the arc to it comes out of the corner, where it has no room. Each level was a named plunge into stock, and is one arc now.
 - With the level link Keep down the start stays. There the tool goes down on the ring itself, and the middle of a side has no room for an arc: it became a plunge.
 - "Axis-aligned start" stays an option. It is for each entry, and it has a tolerance of its own.
 

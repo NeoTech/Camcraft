@@ -3,7 +3,8 @@
 //! chords, on each level.
 //!
 //! - The side must have room for the whole lead at each end, and for the arc over it. Else the start stays where it was.
-//! - A start where the arc is along an axis already stays too, and so does one with its way down over air where that of the side is over stock.
+//! - A start where the arc is along an axis already, and has room, stays too. So does one with its way down over air where that of the side is
+//!   over stock.
 //! - A job with tabs keeps its start on each level, so that the levels over the tabs and the ones with them start at one place.
 //! - With the level link Keep down the tool goes down on the ring itself, where the middle of a side has no room for an arc. So the start stays.
 //!
@@ -62,9 +63,9 @@ fn over_air(end: (Point2, Point2), p: &ContourParams) -> bool {
     !p.over_stock(end.0) && !p.over_stock(arc_start(end, p))
 }
 
-/// The leads at the start of `at` have room, and so has the arc over the lead-in, which is along an axis.
-fn has_room(at: &Walked, end: (Point2, Point2), p: &ContourParams, legal: &Legal) -> bool {
-    along_an_axis(end.1, p) && both_fit(&at.walk, &at.poly, p, 1.0, legal) && segs_hold(legal, end.0, &[Seg::Line(vec![arc_start(end, p)])], slack(p))
+/// The arc that ends at `end` is along an axis and has room.
+fn is_one_arc(end: (Point2, Point2), p: &ContourParams, legal: &Legal) -> bool {
+    along_an_axis(end.1, p) && segs_hold(legal, end.0, &[Seg::Line(vec![arc_start(end, p)])], slack(p))
 }
 
 /// `pts` restarted for an arc entry. `None` keeps the start.
@@ -73,7 +74,7 @@ pub(super) fn on_a_straight_side(pts: &[Point2], p: &ContourParams, legal: &Lega
     if n < 3 || !on_an_arc(p) {
         return None;
     }
-    let now = arc_end(&walked(pts.to_vec(), p, legal), p).filter(|(_, dir)| !along_an_axis(*dir, p))?;
+    let now = arc_end(&walked(pts.to_vec(), p, legal), p).filter(|end| !is_one_arc(*end, p, legal))?;
     let side = |i: usize| (pts[i], pts[(i + 1) % n]);
     let straight = |i: &usize| { let (a, b) = side(*i); along_an_axis(Point2::new(b.x - a.x, b.y - a.y), p) };
     let mut sides: Vec<(usize, f64)> = (0..n).filter(straight).map(|i| (i, dist(side(i).0, side(i).1))).collect();
@@ -83,6 +84,6 @@ pub(super) fn on_a_straight_side(pts: &[Point2], p: &ContourParams, legal: &Lega
         // The middle keeps the coordinate that the two ends have in common exact.
         let at = walked(start_at(pts, Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5)), p, legal);
         let end = arc_end(&at, p)?;
-        (has_room(&at, end, p, legal) && (over_air(end, p) || !over_air(now, p))).then_some(at.pts)
+        (is_one_arc(end, p, legal) && both_fit(&at.walk, &at.poly, p, 1.0, legal) && (over_air(end, p) || !over_air(now, p))).then_some(at.pts)
     })
 }

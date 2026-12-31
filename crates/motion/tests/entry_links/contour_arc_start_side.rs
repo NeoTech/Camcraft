@@ -229,9 +229,11 @@ fn a_pick_keep_down_compensation_and_another_entry_keep_their_start() {
         keep.links.level = Link::KeepDown;
         assert_eq!(starts(&cut(&part, &keep))[0], old_starts(&part, &keep)[0], "{lead:?}, keep down");
         // The control asks for a start of its own (`seam_mid_run`).
-        let mut in_control = job(Lead::Perpendicular { length: 5.0 });
-        in_control.links.approach.compensation = Compensation::Control;
-        assert_eq!(starts(&cut(&part, &in_control)), old_starts(&part, &in_control), "compensation in the control");
+        for compensation in [Compensation::Control, Compensation::Wear] {
+            let mut in_control = job(Lead::Perpendicular { length: 5.0 });
+            in_control.links.approach.compensation = compensation;
+            assert_eq!(starts(&cut(&part, &in_control)), old_starts(&part, &in_control), "compensation {compensation:?}");
+        }
         for entry in [Entry3D::Ramp, Entry3D::Helix] {
             let p = ContourParams { entry, ..job(lead) };
             assert_eq!(starts(&cut(&part, &p)), old_starts(&part, &p), "{lead:?}, {entry:?}");
@@ -280,4 +282,22 @@ fn with_no_lead_in_the_start_stays() {
     assert!(t.notes.iter().any(|n| n.contains("the arc stands down with no lead-in")), "{:?}", t.notes);
     let first = |t: &Toolpath| t.moves.iter().find(|m| m.kind != MoveKind::Rapid).map(|m| (m.from.x, m.from.y));
     assert_eq!(first(&t), first(&cut(&plate(24), &ContourParams { entry: Entry3D::Plunge, ..p })));
+}
+
+/// Inside with no lead-in the arc goes down along the first cut. In climb milling the old start goes along the lower side already, but the arc
+/// to it comes out of the corner, where it has no room: each level was a straight plunge. So the start moves there too.
+#[test]
+fn a_bore_with_no_lead_goes_down_on_one_arc_along_the_wall() {
+    for climb in [true, false] {
+        let p = ContourParams { side: Side::Inside, climb, ..job(Lead::None) };
+        let t = cut(&plate(24), &p);
+        let down = down(&t);
+        assert!(down.len() == LEVELS && down.iter().all(|m| m.arc.is_some_and(|a| !a.plane.is_xy())), "climb {climb}: {down:?}");
+        assert!(!is_chords(&t), "climb {climb}: {:?}", t.notes);
+        // The arc is over the wall itself, so the ring starts at its end.
+        assert!(down.iter().all(|m| m.to.y.abs() == 27.0 && m.from.y == m.to.y), "climb {climb}: {down:?}");
+        let what = format!("a bore with no lead, climb {climb}");
+        assert_within_stepdown(&what, &t, &p);
+        assert_no_dive_into_material(&what, &t, p.top_z, p.tool_diameter);
+    }
 }
