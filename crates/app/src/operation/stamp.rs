@@ -303,6 +303,7 @@ fn stamp_full(
     super::stamp_9395::write(params, &mut h); // #9395: the flutes on a leaning rapid through standing stock
     super::stamp_9852::write(world, tool_name, setup, params, &mut h); // #9852: the shank of a rotary operation in the true round of its stock, and over a flute shorter than its ball
     super::stamp_10218::write(src, params, &mut h); // #10218: a Slot Undercut on SrcRef::Stock reads the stock mesh for its entry station and surroundings
+    super::stamp_10265::write(world, setup, params, &mut h); // #10265: a Slot Undercut beside an upright round stock reads the true circle of RoundStock
     super::stamp_9000::write(world, tool_name, setup, src, params, &mut h); // #9000: a wide shank or holder in open stock on a feed
     super::stamp_9716::write(world, tool_name, setup, src, params, &mut h); // #9716: a neck in stock over the flutes on a feed
     super::stamp_9921::write(world, tool_name, setup, src, params, &mut h); // #9921: the shank and the holder on a feed in the true round of a bar that lies

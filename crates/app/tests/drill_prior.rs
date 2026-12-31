@@ -173,6 +173,9 @@ mod leaning_floor_10002;
 // #10218: a Slot Undercut with Retract under the stock top goes down into uncut stock.
 #[path = "drill_prior/slot_undercut_retract_10218.rs"]
 mod slot_undercut_retract_10218;
+// #10265: a Slot Undercut beside an upright round stock reads its true circle.
+#[path = "drill_prior/slot_undercut_round_10265.rs"]
+mod slot_undercut_round_10265;
 mod thread_support;
 
 use flecs_ecs::prelude::World;

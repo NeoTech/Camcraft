@@ -166,14 +166,22 @@ pub(super) fn acquit_ramps(path: &Toolpath, cx: &verify::VerifyContext, prior: &
 /// what the program ahead SURELY left - a slot cut earlier for the neck,
 /// a pocket cut earlier for the entry - on the sure grid (#6260). No
 /// sure grid: the convictions stand.
-pub(super) fn acquit_undercut(path: &Toolpath, geom: &ToolGeom, cutter: Cutter, prior: &mut PriorCell, warns: &mut Vec<Warning>) {
+pub(super) fn acquit_undercut(path: &Toolpath, geom: &ToolGeom, cutter: Cutter, prior: &mut PriorCell, cx: &verify::VerifyContext<'_>, round: Option<&[Triangle]>, warns: &mut Vec<Warning>) {
     let ours = |w: &Warning| matches!(w, Warning::UndercutLift { .. } | Warning::ShankHit { part: false, .. });
     if !warns.iter().any(ours) {
         return;
     }
-    let Some(dex) = prior.sure() else { return };
+    let Some((dex, ahead)) = prior.sure_and_ahead() else { return };
     let judged = Cutter::judged(geom, Some(cutter));
-    verify::acquit_undercut_by_prior(path, &judged, &Columns::of_grid(dex), Z_TOL, GOUGE_TOL, warns);
+    let cols = Columns::of_grid(dex);
+    match ahead {
+        Some(ahead) if verify::RoundStock::of(cx).is_some() => {
+            with_cut_ahead((&cols, ahead), cx, round, |cut| {
+                verify::acquit_undercut_with_proof(path, Some(cx), &judged, &cols, Some(cut), Z_TOL, GOUGE_TOL, warns);
+            });
+        }
+        _ => verify::acquit_undercut_with_proof(path, Some(cx), &judged, &cols, None, Z_TOL, GOUGE_TOL, warns),
+    }
 }
 
 /// #7112: a sketch mark's depth convictions against the raw stock re-read

@@ -88,12 +88,12 @@ fn an_undercut_plunge_into_a_sub_cell_ridge_is_not_acquitted() {
     let geom = tool.geom();
     let lift = vec![Warning::UndercutLift { at: 1 }];
     let mut w = lift.clone();
-    acquit_undercut(&descent(0.0, MoveKind::Plunge), &geom, Cutter::of(&tool), &mut ridge(), &mut w);
+    acquit_undercut(&descent(0.0, MoveKind::Plunge), &geom, Cutter::of(&tool), &mut ridge(), &crate::verify::VerifyContext::default(), None, &mut w);
     assert!(w.contains(&Warning::UndercutLift { at: 1 }), "the head plunges into the ridge: {w:?}");
     // The control: the head's rim at x -2.6 +- 2 stays 0.6 mm clear of
     // the ridge, over the faced floor.
     let mut w = lift;
-    acquit_undercut(&descent(-2.6, MoveKind::Plunge), &geom, Cutter::of(&tool), &mut ridge(), &mut w);
+    acquit_undercut(&descent(-2.6, MoveKind::Plunge), &geom, Cutter::of(&tool), &mut ridge(), &crate::verify::VerifyContext::default(), None, &mut w);
     assert!(w.is_empty(), "{w:?}");
 }
 

@@ -29,9 +29,11 @@
 //! further apart than a quarter of the narrowest disc. A move too long to
 //! march at that step fails closed (convicted).
 
+use super::dive_proof::CutAhead;
 use super::laws::dist2_seg;
 use super::probe::Cutter;
 use super::rest::Rest;
+use super::round_stock::RoundStock;
 use super::types::{VerifyContext, Warning};
 
 use crate::cl::{Move, Toolpath};
@@ -42,9 +44,6 @@ use crate::stock_sim::Columns;
 const MAX_STATIONS: usize = 1 << 16;
 /// The smallest march step, mm.
 const MIN_STEP: f64 = 0.01;
-
-/// The highest material under the disc `(centre, radius)`.
-type Top<'a> = &'a dyn Fn(Point2, f64) -> f64;
 
 /// The stations of `m`: `(xy, tip z)` along its chords, no further apart
 /// than `step`. `None` when the move cannot be marched (fail closed).
@@ -76,8 +75,8 @@ fn stations(m: &Move, step: f64, chord_tol: f64) -> Option<Vec<(Point2, f64)>> {
     Some(out)
 }
 
-/// Every conviction of the module law on `path`, read through `top`.
-fn convictions(path: &Toolpath, cutter: &Cutter, z_tol: f64, chord_tol: f64, top: Top<'_>) -> Vec<Warning> {
+/// Every conviction of the module law on `path`, read through `standing(centre, radius, limit)`.
+fn convictions(path: &Toolpath, cutter: &Cutter, z_tol: f64, chord_tol: f64, standing: &dyn Fn(Point2, f64, f64) -> bool) -> Vec<Warning> {
     let ok = |v: f64| v.is_finite() && v > 0.0;
     let bands: Vec<(f64, f64, f64)> = cutter
         .shank_bands()
@@ -99,12 +98,10 @@ fn convictions(path: &Toolpath, cutter: &Cutter, z_tol: f64, chord_tol: f64, top
         };
         let low = m.from.z.min(m.to.z);
         let z_moves = (m.to.z - m.from.z).abs() > z_tol;
-        // An unknown height (NaN) is material: it convicts.
-        let over = |t: f64, limit: f64| t.is_nan() || t > limit;
-        if z_moves && st.iter().any(|&(c, _)| over(top(c, head_r), low + z_tol)) {
+        if z_moves && st.iter().any(|&(c, _)| standing(c, head_r, low + z_tol)) {
             out.push(Warning::UndercutLift { at: i });
         }
-        let band_hit = st.iter().any(|&(c, z)| bands.iter().any(|&(above, r, _)| over(top(c, r), z + above + z_tol)));
+        let band_hit = st.iter().any(|&(c, z)| bands.iter().any(|&(above, r, _)| standing(c, r, z + above + z_tol)));
         if band_hit {
             out.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
         }
@@ -130,14 +127,17 @@ fn disc_meets(region: &Region, c: Point2, r: f64) -> bool {
     })
 }
 
-/// Law (g) against the stock prism: a disc that reaches the stock's
-/// footprint has the stock top over it.
+/// Law (g) against the stock prism (and the true circle of an upright round
+/// stock, #10265): a disc that reaches the stock's footprint has the stock
+/// top over it.
 pub(super) fn undercut_law(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutter: &Cutter, warns: &mut Vec<Warning>) {
     let stock = rest.cx().stock.unwrap_or(rest.cx().region);
-    let top = |c: Point2, r: f64| {
-        if disc_meets(stock, c, r) { cx.stock_top_z } else { f64::NEG_INFINITY }
+    let round = RoundStock::of(cx);
+    let standing = |c: Point2, r: f64, limit: f64| {
+        let hit = round.map_or_else(|| disc_meets(stock, c, r), |rd| rd.disc_meets(c, r));
+        hit && (cx.stock_top_z.is_nan() || cx.stock_top_z > limit)
     };
-    for w in convictions(path, cutter, cx.z_tol, cx.gouge_tol, &top) {
+    for w in convictions(path, cutter, cx.z_tol, cx.gouge_tol, &standing) {
         if !warns.contains(&w) {
             warns.push(w);
         }
@@ -153,12 +153,40 @@ pub(super) fn undercut_law(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cut
 /// law are untouched; the caller runs this for an undercut path only
 /// (`Mode::Undercut`, where the band law is this law's alone).
 pub fn acquit_undercut_by_prior(path: &Toolpath, cutter: &Cutter, prior: &Columns<'_>, z_tol: f64, chord_tol: f64, warns: &mut Vec<Warning>) {
+    acquit_undercut_with_proof(path, None, cutter, prior, None, z_tol, chord_tol, warns);
+}
+
+/// Like [`acquit_undercut_by_prior`], plus the true-circle sliver and
+/// cut-ahead proof of #10265 when judging beside an upright round stock.
+#[allow(clippy::too_many_arguments)]
+pub fn acquit_undercut_with_proof(
+    path: &Toolpath,
+    cx: Option<&VerifyContext<'_>>,
+    cutter: &Cutter,
+    prior: &Columns<'_>,
+    cut_ahead: Option<&CutAhead<'_>>,
+    z_tol: f64,
+    chord_tol: f64,
+    warns: &mut Vec<Warning>,
+) {
     let ours = |w: &Warning| matches!(w, Warning::UndercutLift { .. } | Warning::ShankHit { part: false, .. });
     if !warns.iter().any(ours) {
         return;
     }
-    let top = |c: Point2, r: f64| prior_top(prior, c, r);
-    let still = convictions(path, cutter, z_tol, chord_tol, &top);
+    let round = cx.and_then(RoundStock::of);
+    let standing = |c: Point2, r: f64, limit: f64| {
+        let t = prior_top(prior, c, r);
+        if t.is_nan() || t > limit {
+            return true;
+        }
+        if let Some(rd) = round
+            && rd.disc_meets(c, r)
+        {
+            return !cut_ahead.is_some_and(|prove| prove(c, r, limit));
+        }
+        false
+    };
+    let still = convictions(path, cutter, z_tol, chord_tol, &standing);
     warns.retain(|w| !ours(w) || still.contains(w));
 }
 
@@ -241,5 +269,63 @@ mod tests {
         // Centre at X -65 keeps the 10 mm head disc 5 mm beside the block.
         assert!(judge(-65.0, MoveKind::Rapid, 30.0, 18.0).is_empty());
         assert!(judge(-65.0, MoveKind::Plunge, 25.0, 14.0).is_empty());
+    }
+
+    #[test]
+    fn undercut_law_reads_true_circle_of_upright_round_stock() {
+        let ring = |radius: f64| {
+            let pts = (0..32)
+                .map(|k| {
+                    let (s, c) = (std::f64::consts::TAU * k as f64 / 32.0).sin_cos();
+                    Point2::new(radius * c, radius * s)
+                })
+                .collect();
+            Region::new(vec![Loop::new(pts).unwrap()]).unwrap()
+        };
+        let tool = camcraft_tools::undercut::cutter(ToolKind::TSlot, 20.0, 6.0, 10.0, 30.0, 0.0);
+        let geom = tool.geom();
+        let cutter = Cutter::of(&tool);
+        let mid = std::f64::consts::PI / 32.0;
+        let (s, c) = mid.sin_cos();
+        for (radius, deep) in [(50.0, 0.2), (150.0, 0.7)] {
+            let poly = ring(radius);
+            let judge = |d: f64, analytic_stock: bool| {
+                let far = radius + 10.0 - d;
+                let x = c * far;
+                let y = s * far;
+                let m = Move::new(MoveKind::Plunge, Point3::new(x, y, 25.0), Point3::new(x, y, 14.0), Some(60.0));
+                let path = Toolpath::new(vec![m]);
+                let cx = VerifyContext {
+                    region: &poly,
+                    stock: Some(&poly),
+                    analytic_stock,
+                    tool: &geom,
+                    cutter: Some(cutter),
+                    mode: super::super::types::Mode::Undercut,
+                    stock_top_z: 20.0,
+                    clearance_z: 30.0,
+                    gouge_tol: 0.01,
+                    z_tol: 1e-3,
+                    ..Default::default()
+                };
+                let rest = Rest::new(&path, &cx, 0.01, &[]);
+                let mut warns = Vec::new();
+                undercut_law(&path, &cx, &rest, &cutter, &mut warns);
+                warns
+            };
+            assert_eq!(
+                judge(deep, true),
+                vec![Warning::UndercutLift { at: 0 }],
+                "radius {radius}, {deep} mm inside true circle (outside 32-gon) must convict"
+            );
+            assert!(
+                judge(-0.3, true).is_empty(),
+                "radius {radius}, 0.3 mm outside true circle must clear"
+            );
+            assert!(
+                judge(deep, false).is_empty(),
+                "radius {radius}, non-analytic polygon stays exact"
+            );
+        }
     }
 }

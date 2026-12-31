@@ -5103,7 +5103,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 if part_solid {
                     contain_into(&mut warns, &path, &material.facets, &cutter, DepthLaw::Keep, stl, material.excess, material.file_tolerance, &params, &[]);
                 }
-                super::prior_reread::acquit_undercut(&path, &geom, cutter, &mut verify_prior, &mut warns);
+                super::prior_reread::acquit_undercut(&path, &geom, cutter, &mut verify_prior, &ctx, round_solid.as_deref(), &mut warns);
             }
             // #2121: a traverse AT the clearance plane is judged too; one
             // the program ahead cleared the stock under is re-read, and
