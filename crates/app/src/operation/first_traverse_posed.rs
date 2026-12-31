@@ -338,7 +338,7 @@ pub(super) fn judge(path: &Toolpath, params: &OpParams, frame: Option<&TiltedFra
     let worked = verify::first_traverse_low_posed(height, &work, up, base, Z_TOL);
     let table = table_top(&turn, posed.fixtures, posed.names, up, base)
         .filter(|t| table_stays(posed.rotaries) && height.is_finite() && height < t - Z_TOL)
-        .map(|top_mm| Warning::FirstTraverseLow { at: 0, height_mm: height, top_mm, fixture: true, tilted: false });
+        .map(|top_mm| Warning::FirstTraverseLow { at: 0, height_mm: height, top_mm, fixture: true, tilted: false, lathe: false });
     let top_of = |w: &Option<Warning>| match w {
         Some(Warning::FirstTraverseLow { top_mm, .. }) => *top_mm,
         _ => f64::NEG_INFINITY,

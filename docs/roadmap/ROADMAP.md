@@ -6,8 +6,8 @@ Each cut has a label, such as `v0.35.0`, on its issues and pull requests, and th
 
 | Cut | Status | Entries | What it brings |
 |---|---|---|---|
-| [Cut 0.35.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.35.0) | active | 375 | The open P1 and P2 defects, the pull requests that are already written, the P3 defects of wrong paths and missed checks, and 2D Contour complete on Pathplanner V2. |
-| [Cut 0.36.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.36.0) | next | 255 | Pathplanner V2 for all 2D operations (2D Pocket, 2D Adaptive, 2D Offset and the other kinds), the P2 and P3 defects that are left, and safe G-code for the common controls. The defects of the old path planner are one group: what V2 replaces can be closed. |
+| [Cut 0.35.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.35.0) | active | 391 | The open P1 and P2 defects, the pull requests that are already written, the P3 defects of wrong paths and missed checks, and 2D Contour complete on Pathplanner V2. |
+| [Cut 0.36.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.36.0) | next | 216 | Pathplanner V2 for all 2D operations (2D Pocket, 2D Adaptive, 2D Offset and the other kinds), the P2 and P3 defects that are left, and safe G-code for the common controls. The defects of the old path planner are one group: what V2 replaces can be closed. |
 | [Cut 0.37.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.37.0) | later | 215 | Simulation and verify, import, setup and workspace, 3D quality, one command path for the app (Session API), and Pathplanner V2 for drilling, probing and sheet profiles. |
 | [Cut 0.38.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.38.0) | later | 208 | Pathplanner V2 for turning, 3D Finish, EDM and multi-axis, then turning and mill-turn, sheet cutting and nesting, multi-axis, MCP, build and process. |
 | [Cut 0.39.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.39.0) | later | 69 | The defects of wrong or refused paths that are left, everyday 2D milling and drilling (Peck cycle, entries, Face and Contour passes, Do not touch), a verify that holds only a real strike, the check of a G-code file, and faster test gates. |
@@ -25,14 +25,14 @@ Each cut has a label, such as `v0.35.0`, on its issues and pull requests, and th
 
 Safety first, then the work that is already written, so that the number of open pull requests goes down.
 
-- Train 35-01 (safety): P1: unsafe or wrong output [simulation, other, turning, 2D, G-code, MCP] (33)
-- Train 35-02 (safety): P1: unsafe or wrong output [simulation, 2D, G-code] (32)
-- Train 35-03 (safety): P1: unsafe or wrong output [simulation, 2D, G-code, multi-axis] (27)
-- Train 35-04 (safety): P1: unsafe or wrong output [simulation, G-code, 3D, 2D, other, multi-axis, turning] (27)
-- Train 35-05 (safety): P1: unsafe or wrong output [2D, other, simulation, multi-axis] (18)
-- Train 35-06 (safety): P2: main broken, or a regression with no workaround [simulation, G-code, multi-axis, 2D, MCP, app] (24)
+- Train 35-01 (safety): P1: unsafe or wrong output [3D, simulation, other, turning, 2D, G-code, MCP] (34)
+- Train 35-02 (safety): P1: unsafe or wrong output [simulation, 2D, G-code, multi-axis, build] (34)
+- Train 35-03 (safety): P1: unsafe or wrong output [simulation, 2D, G-code, multi-axis] (26)
+- Train 35-04 (safety): P1: unsafe or wrong output [simulation, G-code, 3D, 2D, other, multi-axis, turning] (28)
+- Train 35-05 (safety): P1: unsafe or wrong output [2D, other, simulation, multi-axis] (22)
+- Train 35-06 (safety): P2: main broken, or a regression with no workaround [simulation, G-code, multi-axis, 2D, MCP, app] (26)
 - Train 35-07 (safety): P2: main broken, or a regression with no workaround [2D, simulation] (4)
-- Train 35-08: P2: main broken, or a regression with no workaround [build, app, other] (8)
+- Train 35-08: P2: main broken, or a regression with no workaround [build, app, other] (9)
 - Train 35-09 (safety): Open pull requests [simulation] (8)
 - Train 35-10 (safety): Open pull requests [simulation, G-code, multi-axis] (8)
 - Train 35-11 (safety): Open pull requests [multi-axis, 3D, G-code] (8)
@@ -56,9 +56,10 @@ Safety first, then the work that is already written, so that the number of open 
 - Train 35-29 (safety): Added after the plan [simulation, other] (11)
 - Train 35-30: Added after the plan [other, simulation, app] (12)
 - Train 35-31 (safety): Added after the plan [G-code, simulation, build, 2D, app, other] (8)
-- Train 35-32: Added after the plan [other] (4)
+- Train 35-32: Added after the plan [other] (8)
 - Train 35-33 (safety): Added after the plan [G-code] (8)
 - Train 35-34 (safety): Added after the plan [multi-axis] (8)
+- Train 35-35 (safety): Added after the plan [simulation] (2)
 
 ## Cut 0.36.0
 
@@ -71,36 +72,37 @@ The 2D operations are the most used ones, and V2 (#4023) blocks the 3D, turning 
 - Train 36-05 (safety): V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [2D] (8)
 - Train 36-06 (safety): V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [2D] (8)
 - Train 36-07 (safety): V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [2D, build] (3)
-- Train 36-08: V2 path planner: 2D Pocket, 2D Adaptive, 2D Offset and the other 2D kinds (steps 1 to 5) [build] (1)
-- Train 36-09 (safety): Safety gaps, other P2 and P3 work [build, 3D, 2D, simulation] (8)
-- Train 36-10 (safety): Safety gaps, other P2 and P3 work [simulation] (8)
-- Train 36-11 (safety): Safety gaps, other P2 and P3 work [simulation] (8)
-- Train 36-12 (safety): Safety gaps, other P2 and P3 work [simulation, G-code, turning, multi-axis] (7)
-- Train 36-13 (safety): Safety gaps, other P2 and P3 work [multi-axis, 3D] (8)
-- Train 36-14 (safety): Safety gaps, other P2 and P3 work [3D, 2D] (8)
-- Train 36-15 (safety): Safety gaps, other P2 and P3 work [2D, geometry] (8)
-- Train 36-16: Safety gaps, other P2 and P3 work [app] (11)
+- Train 36-09 (safety): Safety gaps, other P2 and P3 work [build, 3D, 2D, simulation] (7)
+- Train 36-10 (safety): Safety gaps, other P2 and P3 work [simulation] (4)
+- Train 36-11 (safety): Safety gaps, other P2 and P3 work [simulation] (5)
+- Train 36-12 (safety): Safety gaps, other P2 and P3 work [simulation, G-code, turning, multi-axis] (3)
+- Train 36-13 (safety): Safety gaps, other P2 and P3 work [multi-axis, 3D] (5)
+- Train 36-14 (safety): Safety gaps, other P2 and P3 work [3D, 2D] (4)
+- Train 36-15 (safety): Safety gaps, other P2 and P3 work [2D, geometry] (5)
+- Train 36-16: Safety gaps, other P2 and P3 work [app] (5)
 - Train 36-17: Safety gaps, other P2 and P3 work [build] (3)
-- Train 36-18 (safety): Safe G-code for the common controls [G-code] (8)
-- Train 36-19 (safety): Safe G-code for the common controls [G-code] (8)
-- Train 36-20 (safety): 2D quality [2D] (8)
-- Train 36-21 (safety): 2D quality [2D] (3)
-- Train 36-22 (safety): Old path planner: drop what V2 replaces [2D, 3D] (8)
-- Train 36-23 (safety): Old path planner: drop what V2 replaces [2D] (8)
-- Train 36-24 (safety): Old path planner: drop what V2 replaces [2D] (2)
+- Train 36-19 (safety): Safe G-code for the common controls [G-code] (2)
+- Train 36-20 (safety): 2D quality [2D] (4)
+- Train 36-21 (safety): 2D quality [2D] (2)
+- Train 36-22 (safety): Old path planner: drop what V2 replaces [2D, 3D] (3)
 - Train 36-26: More of the UI of #8719, one by one in this order [app] (9)
-- Train 36-27 (safety): Added after the plan [simulation] (12)
-- Train 36-28 (safety): Added after the plan [simulation, G-code, 2D, app, MCP, build] (9)
+- Train 36-27 (safety): Added after the plan [simulation] (11)
+- Train 36-28 (safety): Added after the plan [simulation, G-code, 2D, app, MCP, build] (7)
 - Train 36-29 (safety): Added after the plan [simulation] (8)
-- Train 36-30 (safety): Added after the plan [G-code, multi-axis, 2D] (8)
+- Train 36-30 (safety): Added after the plan [G-code, multi-axis, 2D] (7)
 - Train 36-31: Added after the plan [other] (10)
-- Train 36-32 (safety): P3: wrong or refused 2D paths and imports [2D, geometry] (7)
+- Train 36-32 (safety): P3: wrong or refused 2D paths and imports [2D, geometry] (1)
 - Train 36-33: P3: wrong or refused 2D paths and imports [app] (1)
-- Train 36-34 (safety): P3: verify holds a job that is clear [simulation] (8)
-- Train 36-35 (safety): P3: rotary paths and posts, 3D Finish at 99%, app defects [G-code, multi-axis, 3D] (5)
+- Train 36-34 (safety): P3: verify holds a job that is clear [simulation] (2)
+- Train 36-35 (safety): P3: rotary paths and posts, 3D Finish at 99%, app defects [G-code, multi-axis, 3D] (2)
 - Train 36-36: P3: rotary paths and posts, 3D Finish at 99%, app defects [app] (3)
 - Train 36-37 (safety): V2 path kernel: rows and load limit [2D] (3)
-- Train 36-38 (safety): Added after the plan [simulation, G-code, turning, multi-axis] (6)
+- Train 36-39 (safety): Added after the plan (P1) [2D, multi-axis, 3D, simulation] (8)
+- Train 36-40 (safety): Added after the plan (P1) [simulation, multi-axis, 2D, G-code] (8)
+- Train 36-41 (safety): Added after the plan (P3, P4) [2D, simulation, multi-axis] (1)
+- Train 36-42 (safety): Added after the plan (P1, P2) [simulation, 2D, multi-axis, plasma, 3D, turning] (21)
+- Train 36-43 (safety): Added after the plan (P3, P6) [turning, 2D, simulation, 3D, multi-axis, app] (9)
+- Train 36-44 (safety): Added after the plan [simulation, multi-axis] (2)
 
 ## Cut 0.37.0
 
@@ -273,15 +275,15 @@ It serves the team and the first install of a new user. It is last because it co
 
 Open issues that no cut has, by subject, then by priority, then the oldest first. Parked issues are not worked. An issue gets a cut when the plan of the next cut is written.
 
-- Path kernel and 2D milling (2, and 30 parked)
-- Safe G-code for the common controls (1, and 19 parked)
-- Simulation and verify that tell the truth (2, and 15 parked)
-- Finish a job in the app: import, setup, workspace (0, and 33 parked)
-- 3D pocket and finish (2, and 7 parked)
-- Turning and mill-turn (0, and 2 parked)
-- Multi-axis and rotary (0, and 10 parked)
+- Path kernel and 2D milling (37, and 30 parked)
+- Safe G-code for the common controls (21, and 19 parked)
+- Simulation and verify that tell the truth (27, and 16 parked)
+- Finish a job in the app: import, setup, workspace (9, and 32 parked)
+- 3D pocket and finish (7, and 8 parked)
+- Turning and mill-turn (9, and 2 parked)
+- Multi-axis and rotary (7, and 10 parked)
 - MCP, scripting and AI (0, and 4 parked)
-- Release, CI and process (1, and 11 parked)
+- Release, CI and process (2, and 11 parked)
 - No subject yet (2, and 2 parked)
 
 ## When a cut is done

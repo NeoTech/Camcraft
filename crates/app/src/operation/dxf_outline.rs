@@ -8,23 +8,24 @@
 //! an open run, so it is cut on its line - but not when it is open only because
 //! import left out short pieces at its ends, and not when it lost a part there.
 //!
-//! A closed chain inside a broken outline has no sure `Side::Auto`: the nesting
-//! does not know that outline, so a hole reads as an outside. It is refused
-//! too, and an explicit side is the way out.
+//! `Side::Auto` comes from the nesting of the closed chains. It does not know a
+//! contour that is not closed, so a hole in one reads as an outside. Thus Auto
+//! gives a side only while each contour of the drawing is closed (#9675). If not,
+//! the cut asks: close the contour, or state the side.
 //!
 //! Provenance: our own reading of our own sketch chains; no vendor material.
 
 use std::hash::{DefaultHasher, Hasher};
-use std::sync::Arc;
 
 use flecs_ecs::prelude::World;
 
 use crate::geo2d::Point2;
-use crate::geometry::sketch_chains::{outline_faults, ChainError, ChainId, LeftOut, OutlineFault, Unsure};
+use crate::geometry::sketch_chains::{outline_faults, smallest_gap, ChainError, ChainId, LeftOut, OutlineFault};
 use crate::machining2d::{GenError, Side};
 use crate::script::dxf::unit_word;
 use crate::sketch_data::SketchData;
 
+use super::dxf_way_out::{FRAME, NO_OUTLINE, TOGETHER, TOGETHER_PLASMA};
 use super::{ChainOverride, ChainSide, FeatureSel, OpParams, SrcRef};
 
 /// An operation that cuts the outlines of a drawing, with what decides if it
@@ -127,7 +128,14 @@ pub(super) fn refuse_broken_outline(world: &World, src: &SrcRef, cut: Cut) -> Re
             n => format!(" {n} more places have a fault."),
         };
         let text = Place::of(data).text(data, &name, fault, how, cut);
-        return Err(GenError::Invalid(format!("{}: {text}{more}", cut.word())));
+        // With the gap closed, the picks of the operation decide what the cut keeps clear of.
+        let with_others = how == How::Drawing && !data.chains().closed.is_empty();
+        let together = match cut {
+            Cut::Plasma if with_others => format!(" {TOGETHER_PLASMA}"),
+            Cut::Contour(_) if with_others => format!(" {TOGETHER}"),
+            _ => String::new(),
+        };
+        return Err(GenError::Invalid(format!("{}: {text}{more}{together} {FRAME}.", cut.word())));
     }
     Ok(())
 }
@@ -146,38 +154,48 @@ pub(super) fn open_ends(world: &World, name: &str, id: ChainId) -> Option<String
     })
 }
 
-/// What to do about an unsure side, for an operation with a side on each chain.
-/// 2D Chamfer has one side only and changes this text.
-pub(super) const SIDE_WAY_OUT: &str = "repair the outline in the drawing, or set a per-chain side override";
-
-/// Asks for each chain if its Auto side is sure. It keeps the last drawing, so
-/// a walk of a profile looks it up one time.
+/// Asks for each drawing if its Auto sides are sure. It keeps the last answer,
+/// so a walk of a profile reads its outlines one time.
 #[derive(Default)]
-pub(super) struct AutoSides(Option<(String, Arc<SketchData>)>);
+pub(super) struct AutoSides(Option<(String, Option<String>)>);
 
 impl AutoSides {
-    /// Why the nesting of the closed chain `id` of the profile `name` gives no
-    /// sure side; `None` when it does.
-    pub(super) fn unsure(&mut self, world: &World, name: &str, id: ChainId) -> Option<String> {
+    /// Why the nesting of the closed chains of the profile `name` gives no sure
+    /// side; `None` when it does.
+    pub(super) fn unsure(&mut self, world: &World, name: &str) -> Option<String> {
         if self.0.as_ref().is_none_or(|(last, _)| last != name) {
             let (_, sketch) = crate::sketch::find(world, name)?;
-            self.0 = Some((name.to_owned(), sketch.data.clone()));
+            self.0 = Some((name.to_owned(), unsure_role(&sketch.data)));
         }
-        let (_, data) = self.0.as_ref()?;
-        unsure_role(data, id)
+        self.0.as_ref()?.1.clone()
     }
 }
 
-/// Why the nesting of the closed chain `id` of the drawing `data` is not sure;
-/// `None` when it is.
-pub(crate) fn unsure_role(data: &SketchData, id: ChainId) -> Option<String> {
-    Some(match data.unsure_roles().of(id)? {
-        Unsure::Inside { layer, at } => {
-            let place = Place::of(data);
-            format!("it stands in a broken outline on layer '{layer}', at {} (drawing coordinates, {})", place.at(at), place.unit)
+/// Why the nesting of the closed chains of `data` is not sure; `None` when it is
+/// (#9675). There is one rule: the nesting knows closed chains only, so it is sure
+/// only when the drawing has no other contour. [`outline_faults`] says that, as for
+/// each cut of a whole drawing. What an open contour looks like decides nothing.
+pub(crate) fn unsure_role(data: &SketchData) -> Option<String> {
+    let faults = match outline_faults(data.primitives(), data.chains(), data.join_tolerance()) {
+        Ok(faults) => faults,
+        Err(e) => return Some(format!("the drawing cannot be checked for open contours: {e}.")),
+    };
+    // Lost geometry is named first, then the smallest gap. A list with a fault always asks.
+    let lost = faults.iter().find(|f| matches!(f, OutlineFault::Lost { .. }));
+    let fault = lost.or_else(|| smallest_gap(&faults, data.chains())).or(faults.first())?;
+    let place = Place::of(data);
+    let what = match fault {
+        OutlineFault::Lost { layer, at, error } => {
+            format!("on layer '{layer}', at {} (drawing coordinates, {}) {}.", place.at(*at), place.unit, why(error))
         }
-        Unsure::Unread(e) => format!("the drawing cannot be checked for broken outlines: {e}"),
-    })
+        OutlineFault::Open { chain, layer, left_out } => format!("on layer '{layer}', {}", place.gap(data, *chain, *left_out)),
+    };
+    let more = match faults.len() {
+        1 => String::new(),
+        2 => " One more contour is not closed.".to_owned(),
+        n => format!(" {} more contours are not closed.", n - 1),
+    };
+    Some(format!("the drawing has a contour that is not closed: {what}{more}"))
 }
 
 /// Whether an operation reads the Auto side of a chain that has no sure one.
@@ -186,17 +204,18 @@ fn has_unsure_side(world: &World, src: &SrcRef, params: &OpParams) -> bool {
         OpParams::PlasmaProfile(op) => &op.chain_overrides,
         OpParams::Contour { side: Side::Auto, chain_overrides, .. } => chain_overrides,
         OpParams::Chamfer2D { side: Side::Auto, .. } => &[],
+        // A laser reads the side of each picked ring (`laser_sketch`).
+        OpParams::LaserProfile(_) if matches!(src, SrcRef::Selection(_)) => &[],
         _ => return false,
     };
-    let any = |name: &String| crate::sketch::find(world, name).is_some_and(|(_, s)| !s.data.unsure_roles().is_empty());
-    if !crate::sketch_model::source_profiles(world, src).iter().any(any) {
-        return false;
-    }
+    let laser = matches!(params, OpParams::LaserProfile(_));
     let (mut sides, mut found) = (AutoSides::default(), false);
     let _ = super::contour_sketch_pick::visit_src_chains(world, src, |name, _, chain, _| {
-        found |= chain.is_closed()
-            && !rows.iter().any(|o| o.entity == name && o.chain == chain.id() && o.side.is_some())
-            && sides.unsure(world, name, chain.id()).is_some();
+        found = found
+            || chain.is_closed()
+                && !rows.iter().any(|o| o.entity == name && o.chain == chain.id() && o.side.is_some())
+                && sides.unsure(world, name).is_some()
+                && !(laser && super::laser_sketch::holds_the_picked_runs(world, src, name, chain));
         Ok(())
     });
     found
@@ -272,13 +291,19 @@ impl Place {
             ),
             OutlineFault::Open { chain, layer, left_out } => {
                 let way_out = match (how, cut) {
-                    (How::Picked, _) => "",
-                    (How::Drawing, _) if left_out.is_some() => "",
-                    // The rings give the laser its sides, so they are picked too.
+                    (How::Picked, _) => String::new(),
+                    (How::Drawing, _) if left_out.is_some() => String::new(),
+                    // The rings give the laser its sides, so they are picked too. A hole beside a
+                    // picked run asks (`laser_sketch::holds_the_picked_runs`).
                     (How::Drawing, Cut::Laser) => {
-                        " If it is a slit or a line to cut or mark, pick each such run by itself, and pick the closed outlines of the part."
+                        " If it is a slit or a line to cut or mark that stands inside a part without holes, pick each such run by itself, \
+                         and pick the outline of the part. A part with holes and such lines, or a line that touches the outline, needs a \
+                         drawing without the lines."
+                            .to_owned()
                     }
-                    (How::Drawing, _) => " To cut this run on its line, pick it by itself.",
+                    // A run knows no other contour: its lead and its line can cross one. Alone, it can cross none.
+                    (How::Drawing, _) if alone(data) => " If it is a line to cut along and no outline, pick it by itself.".to_owned(),
+                    (How::Drawing, _) => format!(" {NO_OUTLINE}"),
                 };
                 format!(
                     "DXF profile '{name}' has a line or an outline on layer '{layer}' that is not closed: {} \
@@ -288,6 +313,12 @@ impl Place {
             }
         }
     }
+}
+
+/// Whether the drawing is one open run and nothing else.
+fn alone(data: &SketchData) -> bool {
+    let chains = data.chains();
+    chains.open.len() == 1 && chains.closed.is_empty() && chains.rejected.is_empty()
 }
 
 /// What stands at the place of lost geometry.
@@ -341,5 +372,14 @@ mod tests {
             h.finish()
         };
         assert_eq!(digest(&stated), DefaultHasher::new().finish(), "no entry at all");
+        // #9675: a laser reads the side of a picked ring, and refuses it. Its old program must read Stale.
+        let laser = seed_params(OpType::LaserProfile.ordinal());
+        assert!(has_unsure_side(&world, &src, &laser), "the picked hole of a laser cut");
+        assert_ne!(digest(&laser), DefaultHasher::new().finish());
+        assert!(!has_unsure_side(&world, &SrcRef::Entity("ring".into()), &laser), "a whole drawing has no picked ring");
+        // The ring in the open contour is still unsure when that contour is picked as a run.
+        let run = GeoSel { entity: "ring".into(), feature: FeatureSel::SketchChain(sketch.data.chains().open[0].id) };
+        let SrcRef::Selection(holes) = &src else { unreachable!() };
+        assert!(has_unsure_side(&world, &SrcRef::Selection(vec![holes[0].clone(), run]), &laser));
     }
 }

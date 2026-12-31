@@ -307,6 +307,7 @@ mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
 mod dxf_outline;
+mod dxf_way_out;
 pub(crate) use dxf_outline::unsure_role;
 mod plasma_sketch;
 pub(crate) mod area_sketch;
@@ -428,6 +429,7 @@ pub use first_traverse_script_cache::script_digest_computes;
 mod first_traverse_posed;
 pub(crate) use first_traverse_posed::turns_work;
 mod first_traverse_table; mod tilted_retract; pub(crate) use tilted_retract::reads_way_up; // #9847
+mod first_traverse_turning; // #9950
 mod first_traverse_head;
 // #5798: the stock and part top in a tilted frame.
 mod tilted_top;

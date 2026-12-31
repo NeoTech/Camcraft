@@ -307,12 +307,13 @@ pub(super) fn in_user_frame(w: Warning, f: &TiltedFrame) -> Warning {
         Warning::FirstTraverseUnderTable { at, height_mm, limit_mm } => {
             Warning::FirstTraverseUnderTable { at, height_mm: height_mm + f.origin.z, limit_mm: limit_mm + f.origin.z }
         }
-        Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, .. } => Warning::FirstTraverseLow {
+        Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, lathe, .. } => Warning::FirstTraverseLow {
             at,
             height_mm: height_mm + f.origin.z,
             top_mm: top_mm + f.origin.z,
             fixture,
             tilted: !f.is_upright(),
+            lathe,
         },
         other => other,
     }

@@ -103,8 +103,8 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::RapidInStock { at: 0 },
         Warning::RapidInPart { at: 0 },
         Warning::CenterCutPlunge { at: 0 },
-        Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: false, tilted: false },
-        Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: true, tilted: false },
+        Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: false, tilted: false, lathe: false },
+        Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: true, tilted: false, lathe: false },
         Warning::FirstTraverseUnderTable { at: 0, height_mm: 5.0, limit_mm: 2.0 },
         Warning::HolderHit { at: 0, part: true, short_mm: 1.0 },
         Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder },
@@ -245,7 +245,7 @@ mod tests {
 
     #[test]
     fn a_low_first_traverse_belongs_to_collision_or_fixture() {
-        let low = |fixture| Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture, tilted: false };
+        let low = |fixture| Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture, tilted: false, lathe: false };
         assert_eq!(class(&low(false)), CheckClass::Collision, "into the stock");
         assert_eq!(class(&low(true)), CheckClass::Fixture, "into a fixture");
     }

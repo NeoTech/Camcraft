@@ -59,7 +59,11 @@ fn live_over(
     let opframe = OpFrame::of(op);
     let frame = opframe.checked_frame().ok()?;
     let mill = if frame.is_some() { mill_order } else { mill_order || mill_post_cross };
-    if !answers(&op.params, mill) {
+    let (_, wcs_origin) = crate::posting::wcs_context(world, setup);
+    // #9950: the section that a turning post opens with a rapid to R.
+    let turning = frame.is_none()
+        && super::first_traverse_turning::answers(crate::machine::kind_of_setup(world, setup), lathe_tool, &op.params, path, wcs_origin);
+    if !answers(&op.params, mill) && !turning {
         return Some(Live::default());
     }
     let hs = super::resolve_params_folded(world, setup, Some(&op.src), &op.params, frame.as_ref()).ok()?;
@@ -105,7 +109,6 @@ fn live_over(
         .and_then(AxisLimits::program_travel)
         .map(|(lo, hi)| (hi - lo).abs())
         .filter(|s| s.is_finite());
-    let (_, wcs_origin) = crate::posting::wcs_context(world, setup);
     let turned_axis = turned_axis(&op.params, mill_order, rotary_axis, &material.facets).ok()?;
     let post_order = match script {
         Some(text) => super::first_traverse_posed::post_order_through(world, setup, &op.params, text),
@@ -171,6 +174,9 @@ fn live_over(
     // The note says that the mounted machine gives no table to judge: the
     // live read then has no table verdict, safe or unsafe.
     let table_unjudged = judge(judged_path, &op.params, mill, frame.as_ref(), &over, &mut warns);
+    if turning {
+        super::first_traverse_turning::judge(judged_path, &over, &mut warns);
+    }
     let posed = super::first_traverse_posed::Posed {
         turn: posed_turn,
         rides: &rides,
@@ -325,96 +331,7 @@ pub fn entity_warnings(world: &World, entity: &Entity) -> Vec<Warning> {
     effective_warnings(world, &op_name, &op, &cache.path, &cache.warnings)
 }
 
-fn observe_rev<T: flecs_ecs::prelude::ComponentId + flecs_ecs::core::DataComponent>(
-    world: &World,
-    rev: &std::sync::Arc<std::sync::atomic::AtomicU64>,
-) {
-    use flecs_ecs::prelude::SystemAPI;
-    let rev = rev.clone();
-    world
-        .observer::<flecs_ecs::prelude::flecs::OnSet, &T>()
-        .add_event(flecs_ecs::prelude::flecs::OnRemove)
-        .each(move |_| {
-            rev.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        });
-}
-
-pub(super) fn cache_of(world: &World) -> crate::schema::FirstTraverseCache {
-    use flecs_ecs::core::WorldGet;
-    if let Some(cache) = world.try_get::<&crate::schema::FirstTraverseCache>(Clone::clone) {
-        return cache;
-    }
-    let cache = crate::schema::FirstTraverseCache::default();
-    world.set(cache.clone());
-    let rev = &cache.rev;
-    observe_rev::<crate::schema::SetupDef>(world, rev);
-    observe_rev::<crate::schema::ActiveSetup>(world, rev);
-    observe_rev::<crate::schema::MachineDef>(world, rev);
-    observe_rev::<crate::schema::FixtureDef>(world, rev);
-    observe_rev::<crate::schema::Location>(world, rev);
-    observe_rev::<crate::schema::Facets>(world, rev);
-    observe_rev::<crate::schema::StockDef>(world, rev);
-    observe_rev::<crate::schema::WcsFlip>(world, rev);
-    // The document's post decides the live recheck (rotary order, axis-top
-    // traverse), so a switch of post moves the revision.
-    observe_rev::<crate::schema::PostRef>(world, rev);
-    observe_rev::<crate::schema::ToolDef>(world, rev);
-    observe_rev::<crate::schema::Operation>(world, rev);
-    observe_rev::<crate::schema::Toolpath>(world, rev);
-    display_revision_inputs::observe(world, rev);
-    cache
-}
-
-/// World-input revision for derived display reads. The post still judges fresh.
-#[must_use]
-pub fn cache_revision(world: &World) -> u64 {
-    use flecs_ecs::core::WorldGet;
-    use std::sync::atomic::Ordering;
-
-    world
-        .try_get::<&crate::schema::FirstTraverseCache>(|cache| cache.rev.load(Ordering::Relaxed))
-        .unwrap_or_else(|| cache_of(world).rev.load(Ordering::Relaxed))
-}
-
-/// Revision-keyed cached [`entity_warnings`] for UI state and banners (#5886).
-/// Unchanged frames hit the cache without cloning meshes or re-evaluating `OpFrame::material_of`.
-/// The key also carries the digest of the mounted post script (#8490): the
-/// axis-top trust reads that text, and an edit outside the app moves no
-/// observed component, revision included.
-#[must_use]
-pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<Vec<Warning>> {
-    use flecs_ecs::core::EntityViewGet;
-    let cache = cache_of(world);
-    let rev = cache.rev.load(std::sync::atomic::Ordering::Relaxed);
-    let sig = entity
-        .entity_view(world)
-        .try_get::<&crate::schema::Toolpath>(|tp| tp.path_sig())
-        .unwrap_or(0);
-    let setup = entity.entity_view(world).try_get::<&crate::schema::Operation>(|o| o.setup.clone()).flatten();
-    let key = (entity.0, sig, super::first_traverse_entry::mounted_script_digest(world, setup.as_deref()));
-    {
-        let slots = match cache.slots.lock() {
-            Ok(g) => g,
-            Err(p) => p.into_inner(),
-        };
-        if slots.0 == rev
-            && let Some(hit) = slots.1.get(&key)
-        {
-            return std::sync::Arc::clone(hit);
-        }
-    }
-    let computed = std::sync::Arc::new(entity_warnings(world, entity));
-    let mut slots = match cache.slots.lock() {
-        Ok(g) => g,
-        Err(p) => p.into_inner(),
-    };
-    if slots.0 != rev {
-        slots.0 = rev;
-        slots.1.clear();
-    }
-    slots.1.insert(key, std::sync::Arc::clone(&computed));
-    computed
-}
-
-#[path = "display_revision_inputs.rs"]
-mod display_revision_inputs;
+#[path = "first_traverse_cache.rs"]
+mod cache;
+pub(super) use cache::cache_of;
+pub use cache::{cache_revision, entity_warnings_cached};

@@ -15,14 +15,15 @@ use flecs_ecs::prelude::World;
 
 use crate::cl::ContourRole;
 use crate::geo2d::{Loop, Point2, Region};
-use crate::geometry::sketch_chains::LoopRole;
+use crate::geometry::sketch_chains::{outline_faults, ChainClearance, LoopRole, OutlineFault, SketchChainRef};
 use crate::machining2d::{AutoSide, GenError};
 use crate::sheet::{nest, Voice};
 
 use super::contour_sketch_pick::{transform_chain_pts, visit_src_chains};
 use super::dxf_outline::{refuse_broken_outline, AutoSides, Cut};
+use super::dxf_way_out::FRAME;
 use super::selection::SelectionGeometry;
-use super::{OpParams, SrcRef};
+use super::{FeatureSel, OpParams, SrcRef};
 
 /// The chord tolerance that a chain's arcs are sampled at, in mm.
 const CHORD: f64 = 0.005;
@@ -54,17 +55,17 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
             return Ok(());
         }
         if picked && let Some(nesting) = chain.nesting() {
-            let role = match (nesting, sides.unsure(world, name, chain.id())) {
+            let unsure = sides.unsure(world, name).filter(|_| !holds_the_picked_runs(world, src, name, chain));
+            let role = match (nesting, unsure) {
                 (Ok(n), None) => Ok(n.role),
-                (Ok(_), Some(why)) => Err(why),
-                (Err(e), _) => Err(e.to_string()),
+                (Ok(_), Some(why)) => Err(format!(
+                    "because {why} Close the gap in the drawing. A laser profile has no side for one chain: if the open contours \
+                     are lines to cut or to mark, cut this ring from a drawing without them. {FRAME}"
+                )),
+                (Err(e), _) => Err(format!("because {e}. Repair the outline in the drawing: a laser profile has no side for one chain. {FRAME}")),
             };
-            let role = role.map_err(|why| {
-                GenError::Invalid(format!(
-                    "laser profile: {label}: cannot determine inside vs outside automatically ({why}) - repair the outline in \
-                     the drawing. A laser profile has no side for one chain"
-                ))
-            })?;
+            let role = role
+                .map_err(|why| GenError::Invalid(format!("laser profile: {label}: cannot determine inside vs outside automatically, {why}")))?;
             roles.push((label.clone(), role));
         }
         if pts.len() > 1 && pts.first() == pts.last() {
@@ -84,6 +85,22 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
     Ok((loops, runs, AutoSide::Undecided("a laser profile reads the side from the nesting of its rings".into())))
 }
 
+/// How a laser gets its answer for a drawing with open contours (#9675): each one is
+/// picked by itself, so it is stated as a run, and `ring` holds them all. An
+/// outline round the ring has no piece in it, so the ring keeps its side. Each
+/// other ring of the drawing stays unsure.
+pub(super) fn holds_the_picked_runs(world: &World, src: &SrcRef, name: &str, ring: SketchChainRef<'_>) -> bool {
+    let (SrcRef::Selection(items), Some((_, sketch)), SketchChainRef::Closed(ring)) = (src, crate::sketch::find(world, name), ring) else {
+        return false;
+    };
+    let (data, Ok(mut room)) = (&sketch.data, ChainClearance::new(ring)) else { return false };
+    let picked = |id| items.iter().any(|g| g.entity == name && matches!(&g.feature, FeatureSel::SketchChain(c) if *c == id));
+    let mut holds = |curve| room.contains_curve(0, curve, data.join_tolerance()).unwrap_or(false);
+    data.chains().open.iter().all(|run| run.segments.iter().all(|s| holds(&s.curve)) && picked(run.id))
+        && outline_faults(data.primitives(), data.chains(), data.join_tolerance())
+            .is_ok_and(|faults| faults.iter().all(|f| matches!(f, OutlineFault::Open { left_out: None, .. })))
+}
+
 /// Refuse a ring that the generator would cut on a different side than the
 /// whole drawing says. It asks the generator's own reading of the rings.
 fn same_sides(loops: &[Loop], roles: &[(String, LoopRole)]) -> Result<(), GenError> {
@@ -95,8 +112,8 @@ fn same_sides(loops: &[Loop], roles: &[(String, LoopRole)]) -> Result<(), GenErr
             _ => continue,
         };
         return Err(GenError::Invalid(format!(
-            "laser profile: {label} is {why}, so the kerf would stand on the wrong side of it. Pick also each closed outline that \
-             stands round it, or take the whole profile"
+            "laser profile: {label} is {why}, so the kerf would stand on the wrong side of it. Pick also each closed outline of the \
+             part that stands round it. {FRAME}"
         )));
     }
     Ok(())

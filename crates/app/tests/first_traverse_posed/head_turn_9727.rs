@@ -178,7 +178,7 @@ fn the_upright_tool_under_the_top_of_the_block_is_held() {
     let job = Job { clearance: 25.0, ..JOB };
     let (held, posted) = run(&job);
     let [low, turn] = held[..] else { panic!("{held:?}") };
-    assert!(matches!(low, Warning::FirstTraverseLow { at: 0, height_mm: 25.0, top_mm: 40.0, fixture: false, tilted: false }), "{low:?}");
+    assert!(matches!(low, Warning::FirstTraverseLow { at: 0, height_mm: 25.0, top_mm: 40.0, fixture: false, tilted: false, lathe: false }), "{low:?}");
     assert!(matches!(turn, Warning::HeadTurnHit { at: 0, height_mm: 25.0, fixture: false, .. }), "{turn:?}");
     let refusal = posted.expect_err("the program must not post");
     assert!(refusal.contains("the first rapid (move 0)") && refusal.contains("Z25.000, under the stock top at Z40.000"), "{refusal}");
