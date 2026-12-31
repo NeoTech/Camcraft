@@ -112,6 +112,14 @@ the drawing's intended units. **Cancel** places nothing; CamCraft never
 guesses the units. Automation refuses the import until units are stated.
 Read the import summary for skipped DXF items.
 
+What the drawing program does not show is not placed: the entities on layers
+that are off or frozen, and entities marked invisible (group 60 = 1), also in
+blocks. The import summary counts them by reason and layer, for example
+"hidden: layer NOTES is off". To cut such a line, switch its layer on in the
+drawing and import again. A locked layer is shown, so it is read. Fixture and
+tool holder profiles have no summary, so they refuse a drawing with hidden
+content. A profile saved in a project keeps the lines it was saved with.
+
 Two drawing faults no longer cost the whole outline. A repeated polyline
 vertex (a zero-length segment) is skipped and counted in the import summary
 as "zero-length polyline segment", where it used to refuse the drawing. A

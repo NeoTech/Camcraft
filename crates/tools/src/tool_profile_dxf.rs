@@ -7,7 +7,7 @@
 use std::f64::consts::PI;
 
 use crate::spun::{MIN_SEGMENT, SpunPoint, SpunProfile};
-use camcraft_geometry::dxf::parse;
+use camcraft_geometry::dxf::{hidden_content, parse};
 use camcraft_geometry::drawing::{Drawing, Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::geo2d::Point2;
 
@@ -32,6 +32,10 @@ pub fn dxf_to_spun_with_unit(
     default_unit: Option<Unit>,
 ) -> Result<SpunProfile, String> {
     let doc = parse(bytes).map_err(|e| e.to_string())?;
+    // #10291: this import has no report, so it may not lose a line without a word.
+    if let Some(why) = hidden_content(&doc) {
+        return Err(format!("DXF has hidden content ({why}), which tool profiles refuse - delete it or show it"));
+    }
     // A stated file unit that the call contradicts is refused by name (#6559).
     if let Some(conflict) = doc.units.conflict_with(default_unit) {
         return Err(conflict);

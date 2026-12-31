@@ -26,7 +26,7 @@ use serde_json::{json, Map, Value};
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
         name: "import_dxf",
-        description: "Place a DXF drawing (ASCII DXF: LINE, ARC, CIRCLE, LWPOLYLINE, POLYLINE) as a profile on the top face of a setup's stock, at the stock origin - the active setup by default. A profile is reference geometry for cutting, not a model: set_stock first, a setup needs no model. units \"mm\" or \"in\" wins over the file's $INSUNITS; a file that states no unit is refused by name until units is given (never guessed). The reply states the units used, the layers, the closed, open and rejected chains, and the skipped entities by kind. One undo step. Refused by name: a setup with no stock, an unknown setup, a file that is not .dxf, a malformed or binary DXF, a drawing with nothing to place, a name in use.",
+        description: "Place a DXF drawing (ASCII DXF: LINE, ARC, CIRCLE, LWPOLYLINE, POLYLINE) as a profile on the top face of a setup's stock, at the stock origin - the active setup by default. A profile is reference geometry for cutting, not a model: set_stock first, a setup needs no model. units \"mm\" or \"in\" wins over the file's $INSUNITS; a file that states no unit is refused by name until units is given (never guessed). The reply states the units used, the layers, the closed, open and rejected chains, and the skipped entities by kind. Entities on a layer that is off or frozen, and invisible entities, are left out as hidden and counted by layer and reason. One undo step. Refused by name: a setup with no stock, an unknown setup, a file that is not .dxf, a malformed or binary DXF, a drawing with nothing to place, a name in use.",
         schema: s_import_dxf,
         run: import_dxf,
     },

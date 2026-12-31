@@ -187,6 +187,10 @@ fn arcs_stay_refused_for_taper_and_a_hatch_still_blocks_the_cut() {
     let world = doc(&hatch, FIXTURE, "C110", WireSide::Die, (0.0, 0.0), false);
     let why = refusal(&world);
     assert!(why.contains("skipped 1 HATCH entity"), "{why}");
+    // #10291: what the drawing hides is no part of the outline and blocks nothing.
+    let marked = DIE.replace("0\nENDSEC\n0\nEOF", "0\nLINE\n8\nnotes\n60\n1\n10\n90\n20\n0\n11\n99\n21\n0\n0\nENDSEC\n0\nEOF");
+    let world = doc(&marked, FIXTURE, "C110", WireSide::Die, (0.0, 0.0), false);
+    assert!(generated(&world).arc_count() > 0);
     // #1865: a block reference is expanded, so one to a block that is not defined stops
     // the import by name.
     let insert = DIE.replace("0\nENDSEC\n0\nEOF", "0\nINSERT\n8\nnotes\n2\nBOLT\n10\n30\n20\n0\n0\nENDSEC\n0\nEOF");

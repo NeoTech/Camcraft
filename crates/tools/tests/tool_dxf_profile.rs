@@ -250,3 +250,10 @@ fn dxf_stated_unit_that_the_call_contradicts_is_refused_by_name() {
     let max_r = |p: &camcraft_tools::spun::SpunProfile| p.points().iter().map(|q| q.r).fold(f64::MIN, f64::max);
     assert!((max_r(&cm) - 10.0 * max_r(&plain)).abs() < 1e-9, "the file unit stands");
 }
+
+#[test]
+fn a_hidden_line_of_a_tool_profile_is_refused_by_name() {
+    let marked = "0\nLINE\n8\nPROFILE\n60\n1\n10\n0\n20\n0\n11\n5\n21\n0\n";
+    let why = dxf_to_spun(dxf_wrap(4, marked).as_bytes()).expect_err("hidden");
+    assert!(why.contains("hidden content (invisible on layer PROFILE)"), "{why}");
+}

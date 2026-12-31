@@ -33,6 +33,7 @@ pub fn parse_with_limits(bytes: &[u8], limits: ImportLimits) -> Result<Drawing, 
         inserts: Vec::new(),
         defer_curves: false,
         curves: Vec::new(),
+        hidden_layers: Default::default(),
     };
     let mut blocks = Blocks::default();
     let mut definitions = Definitions::default();
@@ -173,6 +174,8 @@ pub(super) fn entity_list(
             return record.empty();
         }
         state.entity(record.kind)?;
+        // #10291: a hidden entity is read as any other, then dropped and counted.
+        let hidden = state.hidden_entity(record)?.map(|key| (key, state.mark()));
         match record.kind {
             "LINE" | "ARC" | "CIRCLE" => simple(record, state)?,
             "LWPOLYLINE" => lightweight(record, state)?,
@@ -206,6 +209,10 @@ pub(super) fn entity_list(
             }
             "EOF" | "SECTION" => return Err(error("ENTITIES", "missing ENDSEC")),
             _ => return Err(error(record.kind, "unsupported entity")),
+        }
+        if let Some((key, mark)) = hidden {
+            state.discard(&mark);
+            state.hide(key);
         }
     }
 }
@@ -253,7 +260,9 @@ fn tables(input: &mut Pairs<'_>, state: &mut State, blocks: &mut Blocks) -> Resu
                     if !names.insert(name) {
                         return Err(error("LAYER", "duplicate layer name"));
                     }
-                    state.doc.layers.push(read_layer(record, name)?);
+                    let layer = read_layer(record, name)?;
+                    state.layer(&layer)?;
+                    state.doc.layers.push(layer);
                 }
             }
         }

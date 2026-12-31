@@ -40,6 +40,8 @@ pub enum SketchError {
         "the DXF file has no line, arc or circle to place ({skipped} other entities were skipped)"
     )]
     Empty { skipped: usize },
+    #[error("the DXF file has no visible line, arc or circle to place, all of it is hidden ({why}) - switch those layers on, or show the entities, and save the drawing again")]
+    Hidden { why: String },
     #[error("invalid DXF import summary: counts or skipped total exceed the import limits")]
     InvalidSummary,
     /// The drawing's SPLINE or ELLIPSE curves were laid as arcs for a smaller unit than the
@@ -102,7 +104,7 @@ impl SketchData {
     ) -> Result<SketchData, SketchError> {
         let skipped = checked_summary(&doc.summary)?;
         if doc.primitives.is_empty() {
-            return Err(SketchError::Empty { skipped });
+            return Err(crate::dxf::hidden_content(&doc).map_or(SketchError::Empty { skipped }, |why| SketchError::Hidden { why }));
         }
         let applied = match (unit_override, doc.units) {
             (Some(unit), _) | (None, Units::Known(unit)) => unit,

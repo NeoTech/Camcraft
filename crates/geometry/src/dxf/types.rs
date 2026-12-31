@@ -28,6 +28,8 @@ pub(super) struct State {
     /// and is fitted only after its INSERT placement, in world units.
     pub defer_curves: bool,
     pub curves: Vec<super::insert_curve::LayeredCurve>,
+    /// The layers that are off or frozen, by upper-case name (`hidden`).
+    pub hidden_layers: std::collections::BTreeMap<String, super::hidden::Off>,
 }
 
 impl State {
