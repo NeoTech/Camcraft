@@ -215,7 +215,7 @@ fn cuboid(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
 fn refuses(near: f64, z0: f64, z1: f64) -> bool {
     let mut facets = part(&[(D1, TOP), (D1, FOOT)], false);
     facets.extend(cuboid([near, -3.0, z0], [5.5, 3.0, z1]));
-    other_wall(&facets, [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT)
+    other_wall(&[&facets], [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT)
 }
 
 #[test]

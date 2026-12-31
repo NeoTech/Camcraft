@@ -438,6 +438,7 @@ mod stock_top_law; mod round_top;
 mod blocks_beside; mod blocks_unread; mod feed_copies; mod plunge_copies; mod prism_stock; mod rapid_clip; mod rapid_copies; mod rapid_on_the_part; mod rapid_stack; mod round_cover; mod stands_there; mod box_cover;
 // #266: a tap judged at its thread's core.
 mod tap_core;
+mod tap_metal;
 pub mod tap_pair;
 pub use clearance_stock::{CLEARANCE_STOCK_WARNING, creation_advice as clearance_in_stock_advice};
 // #3631: a 2D Pocket's tool that no position in its region fits, said at edit time.

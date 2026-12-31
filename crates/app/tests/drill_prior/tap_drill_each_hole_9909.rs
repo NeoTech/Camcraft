@@ -25,7 +25,7 @@ mod ears_10070;
 
 /// A round block about `at` with a blind hole that follows `profile`, (r, z)
 /// pairs from the mouth down, drawn with `sides` flats.
-fn block(at: [f64; 2], outer: f64, profile: &[(f64, f64)], sides: usize) -> Vec<Triangle> {
+pub(super) fn block(at: [f64; 2], outer: f64, profile: &[(f64, f64)], sides: usize) -> Vec<Triangle> {
     let p = |r: f64, k: usize, z: f64| {
         let a = std::f64::consts::TAU * (k % sides) as f64 / sides as f64;
         Point3::new(at[0] + r * a.cos(), at[1] + r * a.sin(), z)
@@ -51,13 +51,13 @@ fn block(at: [f64; 2], outer: f64, profile: &[(f64, f64)], sides: usize) -> Vec<
 
 /// One hole of a job: its axis, and the thread on it.
 #[derive(Clone, Copy, Debug)]
-struct Threaded {
-    at: [f64; 2],
-    by: By,
+pub(super) struct Threaded {
+    pub(super) at: [f64; 2],
+    pub(super) by: By,
 }
 
 #[derive(Clone, Copy, Debug)]
-enum By {
+pub(super) enum By {
     /// A tap of this size and pitch.
     Tap(f64, f64),
     /// The catalog M8 mill (pitch 1.25) on a hole of this radius.
@@ -78,17 +78,17 @@ fn add(world: &World, h: &mut History, name: &str, tool: &str, params: OpParams)
     h.execute(world, op.unwrap_or_else(|e| panic!("{name}: {e}")));
 }
 
-fn generate(world: &World, h: &mut History, name: &str) {
+pub(super) fn generate(world: &World, h: &mut History, name: &str) {
     h.execute(world, GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")));
 }
 
-fn tap(major: f64, pitch: f64) -> Tool {
+pub(super) fn tap(major: f64, pitch: f64) -> Tool {
     Tool { kind: ToolKind::Tap, diameter: major, shank_d: major.min(6.0), pitch, flute_len: 20.0, ..catalog_tool("DR-0600") }
 }
 
 /// `facets` as the part, one drill of `diameter` down to `floor` in all the
 /// `holes`, and the thread of each.
-fn job(facets: Vec<Triangle>, holes: &[Threaded], diameter: f64, floor: f64) -> (World, History) {
+pub(super) fn job(facets: Vec<Triangle>, holes: &[Threaded], diameter: f64, floor: f64) -> (World, History) {
     let (world, mut h) = bare_world_of(Mesh::from_facets(facets), &[(MULTI, catalog_tool(MULTI))]);
     h.execute(&world, AddTool::new(&world, DRILL, tap_drill(diameter)).expect("drill"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
@@ -134,19 +134,19 @@ fn job(facets: Vec<Triangle>, holes: &[Threaded], diameter: f64, floor: f64) -> 
 }
 
 /// One hole of `profile` in a block of radius 18 with 96 flats.
-fn one(profile: &[(f64, f64)], by: By, diameter: f64, floor: f64) -> World {
+pub(super) fn one(profile: &[(f64, f64)], by: By, diameter: f64, floor: f64) -> World {
     job(block([0.0, 0.0], 18.0, profile, 96), &[Threaded { at: [0.0, 0.0], by }], diameter, floor).0
 }
 
 /// How many warnings of the saved path of `op` block the post.
-fn blocking(world: &World, op: &str) -> usize {
+pub(super) fn blocking(world: &World, op: &str) -> usize {
     let e = model::find_by_name(world, op).unwrap_or_else(|| panic!("{op}"));
     model::toolpath_of(world, &e).expect("path").warnings.iter().filter(|w| w.blocks_post()).count()
 }
 
 /// What refuses the post (not the feed limits of the default machine), the
 /// drill's own blocking warnings among it, and the gouge cells of the program.
-fn verdict(world: &World) -> (Vec<String>, usize) {
+pub(super) fn verdict(world: &World) -> (Vec<String>, usize) {
     let mut lines: Vec<String> = verification_gate(world).into_iter().filter(|l| !l.starts_with("default machine")).collect();
     let own = blocking(world, "Drill1");
     if own > 0 {
@@ -159,17 +159,17 @@ fn drill_status(world: &World) -> OpStatus {
     camcraft_app::operation::status_of(world, &model::find_by_name(world, "Drill1").expect("Drill1"))
 }
 
-fn assert_posts(world: &World, what: &str) {
+pub(super) fn assert_posts(world: &World, what: &str) {
     assert_eq!(verdict(world), (Vec::new(), 0), "{what}: a right job posts");
 }
 
-fn assert_refused(world: &World, what: &str) {
+pub(super) fn assert_refused(world: &World, what: &str) {
     let (lines, cells) = verdict(world);
     assert!(!lines.is_empty() && cells > 0, "{what}: refused, and by the simulation: {lines:?}, {cells} cells");
 }
 
 /// The wall of a straight hole of radius `r`.
-fn straight(r: f64) -> [(f64, f64); 2] {
+pub(super) fn straight(r: f64) -> [(f64, f64); 2] {
     [(r, TOP), (r, DRILL_FLOOR)]
 }
 
@@ -196,19 +196,6 @@ fn the_thread_of_one_hole_never_excuses_the_cut_in_another() {
     assert_refused(&job(part(3.4, 3.396), &[m8, un], 6.9, DRILL_FLOOR).0, "M8 in a pilot hole beside 5/16-24");
     // The same drill where each hole is at the D1 of its own thread.
     assert_posts(&job(part(R_M8, 3.396), &[m8, un], 6.9, DRILL_FLOOR).0, "each hole at its own D1");
-}
-
-#[test]
-fn a_hole_at_d1_that_opens_into_a_room_or_a_relief_posts() {
-    let floor = 3.0;
-    for (what, wide) in [("a flange over a cavity", 10.0), ("a relief under the thread", R_M8 + 0.4)] {
-        let profile = [(R_M8, TOP), (R_M8, 10.0), (wide, 10.0), (wide, floor)];
-        for by in [By::Tap(8.0, 1.25), By::Mill(R_M8)] {
-            assert_posts(&one(&profile, by, 6.8, 5.5), &format!("{what}, {by:?}"));
-        }
-        // Into the floor of the room it is a gouge as before.
-        assert_refused(&one(&profile, By::Tap(8.0, 1.25), 6.8, floor - 1.0), what);
-    }
 }
 
 #[test]
@@ -247,21 +234,6 @@ fn a_thread_mills_hole_under_d1_keeps_the_band_of_its_own_size() {
 }
 
 #[test]
-fn a_shoulder_beside_the_mouth_that_the_drill_cuts_is_refused() {
-    // The mouth is in a recess, and a straight wall of the recess stands
-    // nearer to the axis than the drill's radius of 3.45.
-    for (near, rise, held) in [(3.328, 0.5, true), (3.361, 1.125, true), (3.5, 0.5, false)] {
-        let mouth = TOP - rise;
-        let mut part = block([0.0, 0.0], 18.0, &[(17.0, TOP), (17.0, mouth), (R_M8, mouth), (R_M8, DRILL_FLOOR)], 96);
-        part.extend(camcraft_app::accessory::mesh::cuboid(Point3::new(near, -8.0, mouth - 1.0), Point3::new(12.0, 8.0, TOP)));
-        let world = job(part, &[Threaded { at: [0.0, 0.0], by: By::Tap(8.0, 1.25) }], 6.9, DRILL_FLOOR).0;
-        let what = format!("a shoulder at {near}, {rise} high");
-        if held { assert_refused(&world, &what) } else { assert_posts(&world, &what) }
-        assert_eq!(blocking(&world, "Drill1") > 0, held, "{what}: the drill's own verdict");
-    }
-}
-
-#[test]
 fn a_change_of_the_thread_on_a_hole_asks_the_drill_again() {
     let (left, right) = ([-9.0, 0.0], [9.0, 0.0]);
     let part = |r0: f64, r1: f64| [block(left, 8.0, &straight(r0), 96), block(right, 8.0, &straight(r1), 96)].concat();
@@ -288,17 +260,6 @@ fn a_change_of_the_thread_on_a_hole_asks_the_drill_again() {
     assert_eq!(drill_status(&world), OpStatus::Stale, "M8 x 1 to 5/16-24");
     generate(&world, &mut h, "Drill1");
     assert!(blocking(&world, "Drill1") > 0, "the hole is not at the D1 of 5/16-24");
-}
-
-#[test]
-fn a_steep_lead_in_and_a_fillet_at_the_mouth_post() {
-    let mut fillet: Vec<(f64, f64)> =
-        (0..=24).map(|k| (90.0 - 3.75 * f64::from(k)).to_radians()).map(|a| (R_M8 + 1.0 - a.cos(), TOP - 1.0 + a.sin())).collect();
-    fillet.push((R_M8, DRILL_FLOOR));
-    let lead_in = vec![(R_M8 + 0.5, TOP), (R_M8, TOP - 1.374), (R_M8, DRILL_FLOOR)];
-    for (what, profile) in [("a 40 degree lead-in", lead_in), ("a fillet of 1 mm", fillet)] {
-        assert_posts(&one(&profile, By::Tap(8.0, 1.25), 6.8, DRILL_FLOOR), what);
-    }
 }
 
 #[test]

@@ -5337,7 +5337,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
             }
             // #266: a tap's cutting moves re-read at its thread's core.
-            let own = super::tap_pair::on_path(tap_pair.as_ref(), &path, (&tool, &params), &[&material.facets, &keep_parts, &neighbour_parts]);
+            let metal = super::tap_metal::Metal { source: (&material.facets, &material.bodies), part_solid, kept: (&keep_parts, &keep_bodies), beside: &neighbour_parts };
+            let own = super::tap_metal::on_path(tap_pair.as_ref(), &path, (&tool, &params), &metal);
             super::tap_core::acquit(&mut warns, &tool, &params, own, |core| {
                 let g = core.geom();
                 let c = verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, body.as_ref()).with_neck(holder.neck.clone()));

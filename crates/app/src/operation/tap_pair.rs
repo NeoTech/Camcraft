@@ -37,7 +37,7 @@ use crate::geo2d::Point2;
 use crate::model;
 use crate::operation::{OpParams, STI_MINOR_RISE_PER_PITCH};
 use crate::tools::{Tool, ToolKind};
-use camcraft_sim::stock_sim::{DrillCut, TapBore, ThreadWall, WALL_FIT, other_wall, unthreaded_wall};
+use camcraft_sim::stock_sim::{TapBore, ThreadWall, WALL_FIT};
 
 /// How far a drilled hole's axis may stand from a thread's axis and
 /// still be the same hole, mm. Recognised holes share one lattice point;
@@ -295,7 +295,7 @@ fn copies_of(world: &World, op_name: &str) -> Vec<[f64; 3]> {
 }
 
 /// The lowest `moves` reach on the axis `xy`; `+inf` for none.
-fn tip_on(moves: &[crate::cl::Move], xy: Point2) -> f64 {
+pub(super) fn tip_on(moves: &[crate::cl::Move], xy: Point2) -> f64 {
     moves.iter().filter(|m| (m.to.x - xy.x).hypot(m.to.y - xy.y) <= PAIR_AXIS_TOL).map(|m| m.to.z).fold(f64::INFINITY, f64::min)
 }
 
@@ -357,6 +357,8 @@ pub(super) fn stamp_into(h: &mut impl std::hash::Hasher, world: &World, op_name:
                 values.for_each(|v| h.write_u64(v.to_bits()));
             }
             copies.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
+            // #10093: `tap_metal` reads a shoulder at the mouth more strictly.
+            h.write(b"camcraft-tap-drill-mouth-10093");
         }
         Some(TapPair::Over(why)) => {
             h.write_u8(b'O');
@@ -364,39 +366,6 @@ pub(super) fn stamp_into(h: &mut impl std::hash::Hasher, world: &World, op_name:
         }
         None => {}
     }
-}
-
-/// The allowance and `path` [`super::tap_core::acquit`] re-reads a paired
-/// drill (`tool`, `params`) with, or `None` (full verdict). #9909: none
-/// where one of `parts`, in the frame of `path`, draws a hole of the
-/// operation at a wall that the drill cuts and that is not its thread's, or
-/// (#10070) where the drill cuts a piece of metal that is not the own piece of
-/// its thread, at the operation's own place or at a copy of its pattern
-/// folder. `parts` is each body: a thread meets the metal of all of them.
-#[must_use]
-pub(super) fn on_path<'a>(
-    pair: Option<&TapPair>,
-    path: &'a crate::cl::Toolpath,
-    (tool, params): (&Tool, &OpParams),
-    parts: &[&[crate::geometry::Triangle]],
-) -> Option<(f64, &'a crate::cl::Toolpath)> {
-    let (Some(TapPair::Band { allow, holes, copies }), OpParams::Drill { .. }) = (pair, params) else { return None };
-    let r = 0.5 * tool.diameter;
-    // From the reduced drill, less what its own verdict lets pass.
-    let ring = [r - 0.5 * allow, r].map(|r| r - crate::stock_sim::DEV_TOL);
-    // The rise of the drill's point per mm of radius; 0 (a flat end) is stricter.
-    let cot = crate::drilling::drill_point_length(tool).map_or(0.0, |l| l / r);
-    let own = [[0.0; 3]];
-    let other = holes.iter().any(|(xy, walls)| {
-        let tip = tip_on(&path.moves, *xy);
-        own.iter().chain(copies).any(|s| {
-            let (at, tip) = ([xy.x + s[0], xy.y + s[1]], tip + s[2]);
-            let walls: Vec<ThreadWall> = walls.iter().map(|w| w.raised(s[2])).collect();
-            let drill = DrillCut { r, reach: ring[0], tip, cot, tol: crate::stock_sim::DEV_TOL };
-            unthreaded_wall(parts, at, &walls, drill) || parts.iter().any(|f| other_wall(f, at, &walls, ring, tip))
-        })
-    });
-    (!other).then_some((*allow, path))
 }
 
 #[cfg(test)]

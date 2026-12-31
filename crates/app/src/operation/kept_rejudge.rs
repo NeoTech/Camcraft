@@ -114,8 +114,8 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     // #266: a tap's fluted edge is read at its thread's core, as at generation
     // (the core takes no thread grant there). #10070: a paired tap drill is
     // read against all bodies together, as at generation.
-    let bodies: [&[crate::geometry::Triangle]; 3] = [&job.material.facets, &job.keep_parts, &job.neighbour_parts];
-    let own = super::tap_pair::on_path(job.tap_pair.as_ref(), judged, (&job.tool, &job.params), &bodies);
+    let metal = super::tap_metal::Metal { source: (&job.material.facets, &job.material.bodies), part_solid: job.part_solid, kept: (&job.keep_parts, &job.keep_bodies), beside: &job.neighbour_parts };
+    let own = super::tap_metal::on_path(job.tap_pair.as_ref(), judged, (&job.tool, &job.params), &metal);
     for (part, facets) in parts {
         let facets = job.frame.as_ref().map_or(facets.clone(), |f| f.local_facets(&facets));
         let found = match law {

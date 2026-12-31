@@ -135,6 +135,7 @@ mod true_bore;
 mod insert_bore;
 // #9909: a tap drill's ring past a wall that is drawn at the thread's D1.
 mod tap_bore;
+mod tap_mouth;
 mod tap_piece;
 mod wall_anchor;
 // #1595: the mark an Engrave or Trace declared.
