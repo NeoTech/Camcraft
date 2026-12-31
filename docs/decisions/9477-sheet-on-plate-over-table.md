@@ -19,7 +19,8 @@ The side walls of the sheet show it too: the closed block beside such a wall hol
 body, no body is in the gap, and three facets are between the two.
 
 **The place.** A place that is free on its two sides is given first, because it is
-under the gap. If there is none, it is the first place with no count.
+under the gap. If there is none, it is the first place with no count. (Since #9687 the
+refusal names the rim of the gap when the rim shows the sheet.)
 
 The new rule also gives each answer of the old one: a line with more facets at one
 place than elsewhere has no count that fits. So the old rule is removed, not kept
@@ -79,10 +80,12 @@ free on its two sides. The answer is kept for each mesh content.
 **Known limits.**
 
 - If each way to the side is in doubt, or passes more bodies, the counts can have a
-  number in common, and the sheet is missed. Such a mesh reads as closed, as before.
-  A sheet on a plate of two layers, with one more plate 2 mm over the whole gap, was
-  missed in 11 of 12 poses. A job with a Face through that upper plate does not
-  post: the Face refuses the mesh by name. No job that posts was found.
+  number in common, and this rule misses the sheet. A plate over the whole gap does
+  that: a sheet on a plate of two layers, with one more plate 2 mm over the gap, was
+  missed in 11 of 12 poses, and three Drill jobs from Z17 posted (#9687): one plate
+  below and a plate at Z14 to Z16 above, two layers below and the same plate above, and
+  two layers below and a plate at Z12 to Z16 on the blocks. The rim of the gap shows
+  these now (`9687-covered-sheet.md`, with the covers that no rule can hold).
 - The limits of #9433 for the distance of the places, for a body that is not thicker
   than 0.001 mm, and for the time stay.
 - The rows are synthetic. No mesh of a real exporter was read.

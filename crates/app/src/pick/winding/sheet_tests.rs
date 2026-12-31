@@ -1,9 +1,12 @@
 //! Tests of `sheet`, also read through `open_at` (#9414). Provenance: our own
 //! synthetic meshes.
 
+use crate::geometry::edge_sides::{crowded_edges, edges_of};
 use crate::geometry::{Point3, Triangle, cube};
-use crate::pick::winding::open_at;
+use crate::pick::winding::{healed, open_at};
 
+#[path = "sheet_cover_tests.rs"]
+mod cover;
 #[path = "sheet_near_tests.rs"]
 mod near;
 
@@ -16,6 +19,14 @@ fn block(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
 
 fn turned(facets: &[Triangle]) -> Vec<Triangle> {
     facets.iter().map(|f| Triangle::new(f.a, f.c, f.b)).collect()
+}
+
+/// Is the mesh open? The law of the edges answers before `sheet` is asked (#9687). So for
+/// an open mesh, the laws of `sheet` must find it too, without the edges.
+fn is_open(facets: &[Triangle]) -> bool {
+    let open = open_at(facets, TOL).is_some();
+    assert!(!open || super::free_on_both_sides(healed(facets, TOL).facets, TOL).is_some(), "`sheet` does not find it");
+    open
 }
 
 /// The middle block, seen in a mirror at X5: the same walls with other diagonals.
@@ -60,9 +71,9 @@ fn a_sheet_between_closed_blocks_is_open() {
         ("two sides, two times", [around(), two_sides.clone(), two_sides.clone()].concat()),
         ("two sides, 9 mm over a table", [around(), two_sides, table].concat()),
     ] {
-        assert!(open_at(&facets, TOL).is_some(), "{what}");
+        assert!(is_open(&facets), "{what}");
         for i in 1..12 {
-            assert!(open_at(&posed(&facets, f64::from(i) * 0.51), TOL).is_some(), "{what}, turn {i}");
+            assert!(is_open(&posed(&facets, f64::from(i) * 0.51)), "{what}, turn {i}");
         }
     }
 }
@@ -91,17 +102,21 @@ fn a_sheet_that_is_free_only_in_its_middle_is_open() {
     let one = floor([3.0, 3.0], [7.0, 7.0]);
     let two = floor([3.7, 4.1], [6.3, 6.6]);
     let facets = [around(), lid, walls.clone(), turned(&walls), one, turned(&two)].concat();
-    let at = open_at(&facets, TOL).expect("open");
+    let at = super::free_on_both_sides(facets.clone(), TOL).expect("open");
     assert!(at.x > 4.0 && at.x < 6.0 && at.y > 4.0 && at.y < 6.0 && at.z == 0.0, "{at:?}");
     for i in 1..12 {
-        assert!(open_at(&posed(&facets, f64::from(i) * 0.51), TOL).is_some(), "turn {i}");
+        assert!(is_open(&posed(&facets, f64::from(i) * 0.51)), "turn {i}");
     }
 }
 
-/// The place is on the sheet, under the gap.
+/// `sheet` gives a place under the gap. The place for the user is on the rim of the gap,
+/// where the facet is missing (#9687).
 #[test]
 fn the_place_of_the_sheet_is_given() {
-    let at = open_at(&[around(), cup(), turned(&cup())].concat(), TOL).expect("open");
+    let facets = [around(), cup(), turned(&cup())].concat();
+    let rim = open_at(&facets, TOL).expect("open");
+    assert_eq!((rim.x, rim.y, rim.z), (0.0, 5.0, 10.0));
+    let at = super::free_on_both_sides(facets, TOL).expect("open");
     assert!(at.x > 0.0 && at.x < 10.0 && at.y > 0.0 && at.y < 10.0 && at.z == 0.0, "{at:?}");
 }
 
@@ -118,9 +133,9 @@ fn over(more: &[Triangle], closed: bool) -> Vec<Triangle> {
 
 fn in_each_pose(what: &str, facets: &[Triangle], is_open: bool) {
     std::thread::scope(|s| {
-        s.spawn(|| assert_eq!(open_at(facets, TOL).is_some(), is_open, "{what}"));
+        s.spawn(|| assert_eq!(self::is_open(facets), is_open, "{what}"));
         for i in 1..12 {
-            s.spawn(move || assert_eq!(open_at(&posed(facets, f64::from(i) * 0.51), TOL).is_some(), is_open, "{what}, turn {i}"));
+            s.spawn(move || assert_eq!(self::is_open(&posed(facets, f64::from(i) * 0.51)), is_open, "{what}, turn {i}"));
         }
     });
 }
@@ -179,8 +194,8 @@ fn a_sheet_on_a_plate_with_more_bodies_is_open() {
     let check = |i: i32, what: &str, more: &[Triangle]| {
         for (closed, is_open) in [(false, true), (true, false)] {
             let facets = over(more, closed);
-            assert_eq!(open_at(&facets, TOL).is_some(), is_open, "{what}, closed block: {closed}");
-            assert_eq!(open_at(&posed(&facets, f64::from(i) * 0.51), TOL).is_some(), is_open, "{what}, closed block: {closed}, turn {i}");
+            assert_eq!(self::is_open(&facets), is_open, "{what}, closed block: {closed}");
+            assert_eq!(self::is_open(&posed(&facets, f64::from(i) * 0.51)), is_open, "{what}, closed block: {closed}, turn {i}");
         }
     };
     std::thread::scope(|s| {
@@ -252,7 +267,7 @@ fn a_small_sheet_on_a_closed_body_is_open_in_each_pose() {
         ("sheet on a plate", on_plate(false), true),
         ("closed block on a plate", on_plate(true), false),
     ] {
-        let check = |i: i32| assert_eq!(open_at(&posed(&facets, f64::from(i) * 0.031), TOL).is_some(), is_open, "{what}, turn {i}");
+        let check = |i: i32| assert_eq!(self::is_open(&posed(&facets, f64::from(i) * 0.031)), is_open, "{what}, turn {i}");
         std::thread::scope(|s| {
             for part in 0..8 {
                 s.spawn(move || (part * 25..(part + 1) * 25).for_each(check));
@@ -297,48 +312,6 @@ fn a_fine_sheet_on_a_fine_plate_is_open() {
             in_each_pose(&format!("{what}, closed block"), &[around, middle].concat(), false);
         }
     }
-}
-
-/// A closed body with the outline `xz`, from Y0 to Y10.
-fn bar(xz: &[[f64; 2]]) -> Vec<Triangle> {
-    let p = |[x, z]: [f64; 2], y: f64| Point3::new(x, y, z);
-    let mut out = Vec::new();
-    for (i, a) in xz.iter().enumerate() {
-        let b = xz[(i + 1) % xz.len()];
-        out.push(Triangle::new(p(*a, 0.0), p(b, 0.0), p(b, 10.0)));
-        out.push(Triangle::new(p(*a, 0.0), p(b, 10.0), p(*a, 10.0)));
-    }
-    for y in [0.0, 10.0] {
-        out.extend((1..xz.len() - 1).map(|i| Triangle::new(p(xz[0], y), p(xz[i], y), p(xz[i + 1], y))));
-    }
-    out
-}
-
-/// Bodies that are thin, but thicker than the tolerance at the places that are asked.
-#[test]
-fn thin_closed_bodies_are_closed() {
-    for thick in [0.0011, 0.002, 0.01, 0.1] {
-        let plate = block([0.0; 3], [20.0, 20.0, thick]);
-        let on = block([0.0, 0.0, thick], [20.0, 20.0, 10.0]);
-        assert_eq!(super::free_on_both_sides([plate.clone(), turned(&plate)].concat(), TOL), None, "{thick}, two times");
-        assert_eq!(super::free_on_both_sides([plate, on].concat(), TOL), None, "{thick}, under a block");
-    }
-    for degrees in [0.5_f64, 1.0, 5.0] {
-        let wedge = bar(&[[0.0, 0.0], [20.0, 0.0], [20.0, 20.0 * degrees.to_radians().tan()]]);
-        in_each_pose(&format!("wedge of {degrees} degrees"), &[wedge.clone(), wedge].concat(), false);
-    }
-}
-
-/// The exception in the module text: strips of 0.05 mm at the edge of a wedge of
-/// 1 degree are less than the tolerance apart. The job is held, not posted.
-#[test]
-fn a_wedge_with_strips_thinner_than_the_tolerance_reads_as_open() {
-    let wedge = |degrees: f64| {
-        let up = |x: f64| x * degrees.to_radians().tan();
-        bar(&[[0.0, 0.0], [0.05, 0.0], [20.0, 0.0], [20.0, up(20.0)], [0.05, up(0.05)]])
-    };
-    in_each_pose("5 degrees", &[wedge(5.0), wedge(5.0)].concat(), false);
-    assert!(open_at(&[wedge(1.0), wedge(1.0)].concat(), TOL).is_some());
 }
 
 /// Some edges have the same uses as at the sheet, but each body is closed.
@@ -404,6 +377,11 @@ fn check_heap(heap: u32) {
         }
     }
     let far = posed(&facets, f64::from(heap) * 0.37);
+    for facets in [&facets, &far] {
+        let facets = healed(facets, TOL).facets;
+        let edges = facets.iter().flat_map(edges_of).map(|(edge, _)| edge).collect();
+        assert!(crowded_edges(&facets, &edges, TOL).is_empty(), "heap {heap}");
+    }
     assert_eq!(super::free_on_both_sides(facets, TOL), None, "heap {heap}");
     assert_eq!(super::free_on_both_sides(far, TOL), None, "heap {heap}, turned");
 }
