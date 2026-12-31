@@ -334,10 +334,16 @@ fn a_jaw_on_the_part_is_refused_by_name_when_the_table_cannot_be_read() {
             crate::fixture_struck::op_hits(&world, &op, &path, &[jaw], &[], &[])
         };
         let why = said(None, -120.0).expect_err("a line off X and Y");
-        assert!(why.starts_with("a fixture that rides the part is not judged") && why.contains("table B") && why.contains("rollover false"), "{why}");
-        assert!(said(Some(false), -120.0).is_ok(), "{name} {line:?}: one way, as before");
+        assert!(why.starts_with("a fixture that rides the part is not judged"), "{why}");
         if line[2] == 0.0 {
-            assert!(said(None, 60.0).is_ok(), "{name} {line:?}: a turn with one way, as before");
+            // The tool does not stand as it is read on the posted way either (#10231).
+            for said in [Err(why), said(Some(false), -120.0), said(None, 60.0)] {
+                let why = said.expect_err("a level line that is off");
+                assert!(why.contains(&format!("{name} rotary is not along ")), "{name} {line:?}: {why}");
+            }
+        } else {
+            assert!(why.contains("table B") && why.contains("rollover false"), "{why}");
+            assert!(said(Some(false), -120.0).is_ok(), "{name} {line:?}: one way, as before");
         }
     }
 }

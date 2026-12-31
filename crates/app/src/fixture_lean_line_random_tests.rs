@@ -229,13 +229,17 @@ fn the_exact_lines_are_judged_and_not_refused() {
     }
 }
 
-/// A level line that is a little off X or Y keeps its verdicts (#9934). One rotary alone about such a line is read
-/// about the exact one: that limit is in the decision file, and the count here says how much passes by it.
+/// The same for a level line that is a little off X or Y (#10231). One rotary alone about such a line was read about
+/// the exact one, and 2 strikes of each kind of steel passed here.
 #[test]
-fn the_level_lines_keep_the_limit_of_the_decision_file() {
-    for (stands, passes) in [(RIDES, 2), (STANDS, 2)] {
-        let count = run(Lines::Level, stands, JOBS, |_| {});
+fn no_steel_beside_a_level_line_that_is_off_passes_with_no_message() {
+    for stands in [RIDES, STANDS] {
+        let mut first = None;
+        let count = run(Lines::Level, stands, JOBS, |row| {
+            if first.is_none() && row.starts_with("clear struck=true") { first = Some(row.to_owned()) }
+        });
         println!("stands {stands}: {count:?}");
-        assert!(count.missed <= passes && count.found > JOBS / 20 && count.clear > JOBS / 20, "stands {stands}: {count:?}");
+        assert_eq!(count.missed, 0, "stands {stands}: {count:?}, {first:?}");
+        assert!(count.refused > JOBS / 20 && count.found + count.clear > JOBS / 20, "stands {stands}: {count:?}");
     }
 }

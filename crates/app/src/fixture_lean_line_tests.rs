@@ -114,9 +114,30 @@ fn a_held_tilt_and_a_tilt_of_the_head_alone_are_refused_when_the_line_leans() {
             if joints[0] != 0.0 && stands {
                 continue; // the table is off zero, and that law reads each line (#9778)
             }
-            for line in [Y, LEVEL] {
-                assert!(said(&head_on(line, travel), &path, jaw(line), stands, true).is_ok(), "{what} {kind:?} {line:?}");
-            }
+            assert!(said(&head_on(Y, travel), &path, jaw(Y), stands, true).is_ok(), "{what} {kind:?}: the exact line");
+            // Half a turn about a level line stands the tool on its head. At B60 it does not stand as read (#10231).
+            let level = said(&head_on(LEVEL, travel), &path, jaw(LEVEL), stands, true);
+            if joints[1] == 180.0 { assert!(level.is_ok(), "{what} {kind:?}: {level:?}") } else { refused(level, steel, what) }
+        }
+    }
+}
+
+/// #10231: the head alone goes from B0 to B-160 and back over a table that stays at zero, on a level line that is
+/// 2.5 deg off Y. A box 0.2 mm in the tool, on the side to which the stated line moves it, was clear with no message.
+#[test]
+fn a_box_beside_a_head_alone_on_a_level_line_that_is_off_is_refused() {
+    const OFF: V = [0.0432, 1.0, 0.0];
+    for (kind, stands) in KINDS.into_iter().flat_map(|k| [(k, RIDES), (k, STANDS)]) {
+        let path = swing(kind, &[[0.0, 0.0], [0.0, -160.0], [0.0, 0.0]]);
+        let steel = if stands { "stands still" } else { "rides the part" };
+        for b in [-60.0, -80.0, -90.0] {
+            let jaw = |line| jaw_at(line, [0.0, b], (0.2, 14.0, 2.8));
+            let why = said(&head_on(OFF, None), &path, jaw(OFF), stands, true);
+            assert!(why.as_ref().is_err_and(|why| why.contains("B rotary is not along Y")), "{kind:?} B{b}: {why:?}");
+            refused(why, steel, "a level line that is off");
+            // The exact line keeps its verdict: it is judged, and the tool on it strikes the box beside it.
+            let hits = said(&head_on(Y, None), &path, jaw(Y), stands, true).expect("judged");
+            assert!(hits.contains(&1), "{kind:?} B{b}: {hits:?}");
         }
     }
 }

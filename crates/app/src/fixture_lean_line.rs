@@ -44,34 +44,36 @@ pub(crate) fn stands(r: &AxisLimits, exact: V, inner: bool, (from, to): (f64, f6
     })
 }
 
-/// Each pose and each turn of `path` is read where the machine has it, as far as a line that leans out of level
-/// decides that. The index swing law refuses such a line for a rotary that turns the part, and nothing read it
-/// for a head. `joints` says that the post writes the joints of the solver; a post that does not writes A alone.
-/// A level line that is a little off X or Y is not asked here (#9934).
+/// Each pose and each turn of `path` is read where the machine has it, as far as the line of a rotary decides
+/// that: one that leans out of level (#10211), and a level one that is off X or Y (#10231). The index swing law
+/// refuses a line that leans for a rotary that turns the part, and nothing read the others for one rotary alone.
+/// `joints` says that the post writes the joints of the solver; a post that does not writes A alone. Which way
+/// along X or Y a line is stated is not asked here: the post gives the word its sign, or refuses the line.
 ///
 /// # Errors
 /// By the name of the rotary.
 pub(crate) fn poses_read(m: &Machine, path: &Toolpath, joints: bool) -> Result<(), String> {
     let Some((a, b)) = pair(m).filter(|_| leans(path)) else { return Ok(()) };
     let track = JointTrack::new(m);
-    let out_of_level = |r: &AxisLimits| rotary_line(r) == RotaryLine::Leaning;
-    if !track.has_pair() || ![a, b].into_iter().any(out_of_level) {
+    let exact = |r: &AxisLimits, k: usize| matches!(rotary_line(r), RotaryLine::Horizontal(u) if u[k].abs() >= 1.0 - 1e-9);
+    if !track.has_pair() || (exact(a, 0) && exact(b, 1)) {
         return Ok(()); // no pair: the solver has no angles to compare
     }
     // The A and the B at the end of each move. None where the solver refuses a pose: each angle counts then.
     let held = if joints { poses(m, HeadTilt::B, path).ok() } else { Some(a_alone(path)) };
-    // For A alone, a line along -X only changes the sign of the word.
-    let x = if !joints && a.axis.is_some_and(|line| line[0] < 0.0) { -1.0 } else { 1.0 };
-    let rows = [(a, [x, 0.0, 0.0], !joints || !track.a_outer()), (b, [0.0, 1.0, 0.0], track.a_outer())];
-    for (k, (r, exact, inner)) in rows.into_iter().enumerate().filter(|(_, (r, ..))| out_of_level(r)) {
+    // A line along -X or -Y only changes the sign of the word.
+    let way = |r: &AxisLimits, k: usize| if r.axis.is_some_and(|line| line[k] < 0.0) { -1.0 } else { 1.0 };
+    let rows = [(a, [way(a, 0), 0.0, 0.0], !joints || !track.a_outer()), (b, [0.0, way(b, 1), 0.0], track.a_outer())];
+    for (k, (r, line, inner)) in rows.into_iter().enumerate().filter(|(k, (r, ..))| !exact(r, *k)) {
         let at = |p: &TablePose| if k == 0 { p.table } else { p.head };
         let rests = held.as_ref().is_some_and(|held| {
             // The first move starts on its own pose (`verify::midpose`).
             let mut before = held.first().map_or(0.0, at);
-            held.iter().map(at).all(|to| stands(r, exact, inner, (std::mem::replace(&mut before, to), to)))
+            held.iter().map(at).all(|to| stands(r, line, inner, (std::mem::replace(&mut before, to), to)))
         });
         if !rests {
-            return Err(format!("the line of its {} rotary leans out of level, so the tool does not stand where the path says", r.name));
+            let off = if rotary_line(r) == RotaryLine::Leaning { "leans out of level" } else { ["is not along X", "is not along Y"][k] };
+            return Err(format!("the line of its {} rotary {off}, so the tool does not stand where the path says", r.name));
         }
     }
     Ok(())

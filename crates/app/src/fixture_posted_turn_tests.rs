@@ -166,8 +166,8 @@ fn a_alone_that_passes_is_what_the_machine_holds() {
     assert!(passed > PATHS / 20 && refused > PATHS / 20, "{passed} and {refused}");
 }
 
-/// With a pair, one line 2.3 deg off: refused where that rotary is off zero on a turn with a way of its own,
-/// and on no other path. A line that leans out of level is read on each pose and each turn (#10211).
+/// With a pair, one line 2.3 deg off: refused where the tool does not stand as it is read, on a pose or on a
+/// turn, and on no other path. So for a line that leans out of level (#10211) and for a level one (#10231).
 #[test]
 fn a_line_a_little_off_is_refused_where_a_turn_uses_it() {
     const OFF_X: V = [0.9992, 0.04, 0.0];
@@ -175,7 +175,7 @@ fn a_line_a_little_off_is_refused_where_a_turn_uses_it() {
     const LEANS: V = [0.0, 0.9992, 0.04];
     for lines in [(OFF_X, Y), (X, OFF_Y), (X, LEANS)] {
         let m = with_lines(Some(lines.0), Some(lines.1));
-        let (passed, refused) = agree(&m, true, false, |path, swings| {
+        let (passed, refused) = agree(&m, true, false, |path, _| {
             let mut track = tilt_chain::JointTrack::new(&m);
             let mut at = [0.0; 2];
             let joints: Vec<[f64; 2]> = path.moves.iter().map(|mv| {
@@ -185,9 +185,7 @@ fn a_line_a_little_off_is_refused_where_a_turn_uses_it() {
                 }
                 at
             }).collect();
-            let own = |s: &Swings| (0..s.posted.path.moves.len()).filter_map(|i| s.posted.source(i)).collect::<std::collections::BTreeSet<_>>();
-            let asked = if lines.1 == LEANS { (0..joints.len()).collect() } else { swings.map(own).unwrap_or_default() };
-            asked.into_iter().all(|i| {
+            (0..joints.len()).all(|i| {
                 let way = |s: f64| between(joints[i.saturating_sub(1)], joints[i], s);
                 one_way(|s| held((X, Y), way(s)), |s| held(lines, way(s)))
             })
