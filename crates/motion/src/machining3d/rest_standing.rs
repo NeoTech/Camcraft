@@ -142,7 +142,7 @@ fn nearest(a: Point2, e: Point2, q: Point2) -> Point2 {
 }
 
 /// How high the tool's own surface stands over its tip, `d` off its axis.
-fn lift(lvl: &LevelCtx, d: f64) -> f64 {
+pub(super) fn lift(lvl: &LevelCtx, d: f64) -> f64 {
     let r = lvl.p.tool_diameter * 0.5;
     let corner = lvl.p.links.approach.tool_corner.clamp(0.0, r);
     let into = (d - (r - corner)).max(0.0);

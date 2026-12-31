@@ -9,6 +9,7 @@ use std::cell::Cell;
 use super::params::Pocket3DParams;
 use super::rest_standing::{StockNow, feed_axial, rest_top, standing};
 use super::shell::Field;
+use super::shell_walk;
 
 use crate::cl::{MoveKind, PathBuilder, lattice};
 use crate::entry::chord_hits_plan;
@@ -107,70 +108,15 @@ impl LevelCtx<'_> {
     }
 }
 
-fn hop_over_leg(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64) {
-    let at = b.at();
-    b.push(MoveKind::Rapid, Point3::new(at.x, at.y, lvl.hop_z), None);
-    b.push(MoveKind::Rapid, Point3::new(q.x, q.y, lvl.hop_z), None);
-    let h = lvl.p.links.approach.plunge_height;
-    let top = lvl.p.material_top();
-    let hz = (top + h).min(lvl.hop_z.max(top));
-    if h > 0.0 && hz.is_finite() && hz < b.at().z && hz > zq {
-        b.push(MoveKind::Rapid, Point3::new(q.x, q.y, hz), None);
-    }
-    // Crossing an earlier leg does not prove the destination column clear.
-    // Refuse an unsafe axial re-entry just as `plunge_from_top` does.
-    plunge_law::guard(
-        b,
-        lvl.p.links.approach.center_cutting,
-        lvl.p.tool_diameter * 0.5,
-        q,
-        zq,
-        rest_top(lvl, q, zq, top),
-        "a crossing hop",
-    );
-    b.push(MoveKind::Plunge, Point3::new(q.x, q.y, zq), Some(lvl.p.plunge_feed));
-    let left = lvl.settle.get();
-    if left > 0.0 && !left.is_nan() && zq >= at.z - 1e-9 {
-        let d = (q.x - at.x).hypot(q.y - at.y);
-        let rest = if d.is_finite() { (left - d).max(0.0) } else { 0.0 };
-        lvl.settle.set(if rest > 1e-6 { rest } else { 0.0 });
-    }
-}
-
 /// Feed from the builder's current point to `to`: with no shell, the
-/// plain ladder's single move at the level plane; with the shell, the
-/// leg split into chords of at most ℓ with every vertex landing on
-/// its own tip - the cap is what makes the endpoint tips bound the
-/// interpolation between them (`machining3d::shell`'s rising-leg
-/// gouge). `extra` widens only the LAST vertex's decision disc.
+/// plain ladder's single move at the level plane; with the shell, chord by
+/// chord on the tips, held to the ramp angle in stock ([`shell_walk`]).
+/// `extra` widens only the LAST vertex's decision disc.
 pub(super) fn feed_leg(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2, extra: f64) {
-    let z = lvl.z;
-    if lvl.field.is_none() {
-        cut(b, lvl, to, z, true);
-        return;
-    }
-    let at = b.at();
-    let cap = lvl.p.tool_diameter * 0.5;
-    let n = ((to.x - at.x).hypot(to.y - at.y) / cap).ceil();
-    // A leg over a thousand tool diameters long is nonsense
-    // geometry, not a reason to hang: it rides the plane, exactly as
-    // the plain ladder's leg would - and the plane is safe by the
-    // level law. (The comparison also routes a NaN distance here.)
-    if n > 1024.0 || !n.is_finite() {
-        cut(b, lvl, to, z, false);
-        return;
-    }
-    let n = (n as usize).max(1);
-    for i in 1..=n {
-        let t = i as f64 / n as f64;
-        let q = Point2::new(at.x + (to.x - at.x) * t, at.y + (to.y - at.y) * t);
-        let zq = lvl.tip(q, if i == n { extra } else { 0.0 });
-        let cur = b.at();
-        if crate::machining2d::seg_crosses_prior(Point2::new(cur.x, cur.y), q, cur.z, zq, b.moves()) {
-            hop_over_leg(b, lvl, q, zq);
-        } else {
-            cut(b, lvl, q, zq, false);
-        }
+    if lvl.field.is_some() {
+        shell_walk::link(b, lvl, to, extra);
+    } else {
+        cut(b, lvl, to, lvl.z, true);
     }
 }
 
@@ -181,7 +127,7 @@ pub(super) fn feed_leg(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2, extra: f
 /// law - and its rest runs at the cutting feed; a shell chord (no
 /// split: a new vertex would need its own tip) is slowed whole, never
 /// faster than asked (a chord is at most the tool radius long).
-fn cut(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64, split: bool) {
+pub(super) fn cut(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64, split: bool) {
     let feed = lvl.p.feed * lvl.active_feed_scale.get().clamp(0.1, 1.0);
     let left = lvl.settle.get();
     if left.is_nan() || left <= 0.0 {
@@ -380,8 +326,11 @@ pub(super) fn walk_pass(b: &mut PathBuilder, pass: &[Point2], lvl: &LevelCtx, pi
         return;
     }
     let prev_scale = lvl.active_feed_scale.replace(scale);
-    for q in pass.iter().skip(if skip_first { 1 } else { 0 }) {
-        feed_leg(b, lvl, *q, 0.0);
+    let cuts = pass.get(usize::from(skip_first)..).unwrap_or(&[]);
+    if lvl.field.is_some() {
+        shell_walk::walk(b, lvl, cuts);
+    } else {
+        cuts.iter().for_each(|q| feed_leg(b, lvl, *q, 0.0));
     }
     lvl.active_feed_scale.set(prev_scale);
 }

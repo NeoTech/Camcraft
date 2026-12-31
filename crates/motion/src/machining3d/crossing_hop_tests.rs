@@ -1,4 +1,7 @@
 //! PR #2289: a crossing-safe link must still obey the centre-cutting law.
+//! #10235: it goes down only as far as the tool's disc is proved clear, so it
+//! dives into no stock; the pass behind it ramps on (`shell_walk`), and the
+//! refusal of a landing with no room for a ramp is proved there.
 
 use std::cell::Cell;
 
@@ -71,13 +74,14 @@ fn crossing_hop(center_cutting: bool, cleared: bool) -> Toolpath {
     b.push(MoveKind::Feed, Point3::new(0.0, -1.0, -1.0), Some(p.feed));
     feed_leg(&mut b, &lvl, Point2::new(0.0, 0.6), 0.0);
     let path = b.finish();
+    let land = if cleared { -1.0 } else { 0.0 };
     assert!(
         path.moves.iter().any(|m| {
             m.kind == MoveKind::Plunge
                 && m.from.z == 2.0
                 && m.to.x == 0.0
                 && (m.to.y - 0.6).abs() < 1e-12
-                && m.to.z == -1.0
+                && m.to.z == land
         }),
         "the fixture must reach the crossing-hop fallback: {:?}",
         path.moves
@@ -86,43 +90,13 @@ fn crossing_hop(center_cutting: bool, cleared: bool) -> Toolpath {
 }
 
 #[test]
-fn crossing_hop_refuses_non_center_cutting_tool_in_uncleared_column() {
-    let path = crossing_hop(false, false);
-    let (xy, z) = first_solid_plunge(
-        &path,
-        1.0,
-        &Solid {
-            top: 0.0,
-            footprint: None,
-        },
-    )
-    .expect("the hop lands in uncut stock");
-    assert_eq!(xy.x, 0.0);
-    assert!((xy.y - 0.6).abs() < 1e-12);
-    assert_eq!(z, -1.0);
-    let refusal =
-        crate::approach::refusal(&path).expect("an unsafe crossing hop must refuse the operation");
-    assert!(
-        refusal.contains("a crossing hop"),
-        "the refusal names the unsafe motion: {refusal}"
-    );
-}
-
-#[test]
-fn crossing_hop_allows_center_cutting_tool_in_uncleared_column() {
-    let path = crossing_hop(true, false);
-    assert!(
-        first_solid_plunge(
-            &path,
-            1.0,
-            &Solid {
-                top: 0.0,
-                footprint: None
-            }
-        )
-        .is_some()
-    );
-    assert!(crate::approach::refusal(&path).is_none());
+fn a_crossing_hop_stops_over_an_uncleared_column() {
+    for center_cutting in [false, true] {
+        let path = crossing_hop(center_cutting, false);
+        let solid = Solid { top: 0.0, footprint: None };
+        assert_eq!(first_solid_plunge(&path, 1.0, &solid), None, "{:?}", path.moves);
+        assert_eq!(crate::approach::refusal(&path), None);
+    }
 }
 
 #[test]

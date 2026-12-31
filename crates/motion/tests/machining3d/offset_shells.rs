@@ -215,18 +215,18 @@ fn on_a_segment(q: Point2, path: &Toolpath, tol: f64) -> bool {
 #[test]
 fn the_shell_on_a_prismatic_part_never_leaves_the_planes() {
     // Every roof query answers with a flat facet top, so every tip
-    // is a plane or a stepdown floor - no intermediate Z anywhere -
-    // and the XY skeleton is the plain ladder's own, move for move.
+    // is a plane or a stepdown floor - each vertex ends on one, also
+    // where a ramp stands over it first (#10235) - and the XY skeleton is the plain ladder's own.
     let f = slab_with_boss();
     let region = rect(-18.0, -18.0, 18.0, 18.0);
     let plain = pocket3d(&f, &region, &params(Entry3D::Plunge, 1.0)).unwrap();
     let shell = pocket3d_offset(&f, &region, &params(Entry3D::Plunge, 1.0)).unwrap();
     let planes = [0.0, -5.0, -10.0];
-    for z in cut_land_zs(&shell) {
-        assert!(
-            planes.iter().any(|&q| (z - q).abs() < 1e-12),
-            "a prismatic roof lifted a vertex off the planes: z {z}"
-        );
+    let feeds: Vec<_> = shell.moves.iter().filter(|m| m.kind != MoveKind::Rapid).collect();
+    for q in feeds.iter().map(|m| m.to) {
+        let over = feeds.iter().filter(|m| (m.to.x, m.to.y) == (q.x, q.y));
+        let z = over.fold(f64::INFINITY, |z, m| z.min(m.to.z));
+        assert!(planes.iter().any(|&p| (z - p).abs() < 1e-9), "a prismatic roof lifted a vertex off the planes: z {z}");
     }
     for q in cut_points(&shell) {
         assert!(

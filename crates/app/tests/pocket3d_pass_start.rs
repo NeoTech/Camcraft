@@ -7,6 +7,9 @@
 //! `edit_operation` (undo and redo) and the project file: Auto is absent
 //! from both, and a file without the key reads Auto.
 //!
+//! The posted words of a 3D Pocket with Offset shells (#10235) are in
+//! `pocket3d_pass_start/shell_descent_10235.rs`.
+//!
 //! Gate map: covers app::operation (generate's Pocket3D arm, params
 //! digest), app::mcp (edit_operation, undo, redo), app::project (params,
 //! params_impl), motion::machining3d (hsm).
@@ -15,6 +18,8 @@
 
 mod area_support;
 mod common;
+#[path = "pocket3d_pass_start/shell_descent_10235.rs"]
+mod shell_descent_10235;
 
 use area_support::*;
 use camcraft_app::machining2d::PassStart;

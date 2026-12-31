@@ -104,7 +104,10 @@ settings are not read on a trochoidal level. A level that the loops
 cannot cut is cut by the Spiral plan, and the path names its Z. Offset
 shells and Rest roughing keep Offset rings. **Offset shells** lets the
 rings follow the model's surface between levels, so a steep wall is cut
-like a waterline instead of a staircase. **Rest roughing** adds a closing
+like a waterline instead of a staircase. Where a ring goes down into
+stock, the tool ramps along that ring at the ramp angle of the entry (3
+degrees if the entry has none). A path note says where a ring was too
+short for the ramp. **Rest roughing** adds a closing
 ladder at half the step for what the levels leave standing. **Feed
 optimization** slows heavier bites below the programmed feed (never
 above it).
@@ -205,6 +208,15 @@ When earlier cuts cleared the core, CamCraft still tries a clean **Helix** or
 **Ramp** first; if neither fits, it does not refuse the operation and plunges
 over the cleared core with the note
 `entry: a pass start inside the level has no room for a helix or ramp - the tool is not centre-cutting, plunged over its cleared core`.
+
+With **Offset shells**, a cut that hops over an earlier cut goes straight down
+only as far as the full tool disc is proved clear, and ramps along its ring from
+there. Two path notes say where that has no room:
+`offset shells: a ring is too short to go down to the surface at the ramp angle - it is cut higher there, at most on the level plane`
+and
+`offset shells: a cut that hops over an earlier one lands where there is no room to ramp down - plunged there`.
+A tool with **Centre cutting** turned off is refused by name at such a plunge
+into solid.
 
 **Picked faces limit the clearing.** A 3D Pocket with a face selection
 clears only the footprint of the picked faces, found as 3D Finish finds
