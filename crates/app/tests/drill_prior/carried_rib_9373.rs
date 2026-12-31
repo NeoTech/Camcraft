@@ -106,6 +106,8 @@ pub(super) struct Job {
     pub(super) third: bool,
     /// The bottom of that cut of Setup2.
     pub(super) third_to: f64,
+    /// Its cutter and its feeds in place of that slot, along the axes of the model.
+    pub(super) third_by: Option<(Tool, Vec<[Point3; 2]>)>,
     /// So many of the first `cuts` run with a bull mill.
     pub(super) bull: usize,
     /// The same for a ball mill, before the ones of the bull mill.
@@ -119,7 +121,7 @@ pub(super) struct Job {
 
 impl Job {
     pub(super) fn new(cutter: f64, on: &[On]) -> Self {
-        Job { on: on.to_vec(), cuts: vec![(20.0, cutter, 10.0)], cutter, turn: [0.0; 3], copies: 1, pin: None, shell: Vec::new(), third: false, third_to: 10.0, bull: 0, ball: 0, hole: None, point: 118.0 }
+        Job { on: on.to_vec(), cuts: vec![(20.0, cutter, 10.0)], cutter, turn: [0.0; 3], copies: 1, pin: None, shell: Vec::new(), third: false, third_to: 10.0, third_by: None, bull: 0, ball: 0, hole: None, point: 118.0 }
     }
 
     /// A drill that hops at `z` from `a` to `b` in Setup2: is the hop named as a rapid
@@ -176,8 +178,12 @@ impl Job {
             let OpParams::Slot { a, b, bottom_z, .. } = &mut p else { panic!("a slot") };
             *bottom_z = Height::fixed(self.third_to);
             (*a, *b) = (Point2::new(c * 20.0, s * 20.0), Point2::new(c * 20.0 - s * 20.0, s * 20.0 + c * 20.0));
-            h.execute(&w, CreateOperation::new(&w, "Boss", "Mill", SrcRef::Stock, p).expect("slot"));
-            h.execute(&w, GenerateOperation::new(&w, "Boss").expect("slot path"));
+            if let Some((tool, feeds)) = &self.third_by {
+                super::turned_cut_9398::feed_along(&w, &mut h, tool, feeds, (s, c));
+            } else {
+                h.execute(&w, CreateOperation::new(&w, "Boss", "Mill", SrcRef::Stock, p).expect("slot"));
+                h.execute(&w, GenerateOperation::new(&w, "Boss").expect("slot path"));
+            }
             h.execute(&w, CreateSetup::new(&w, Some("Setup3"), Some("Setup2")).expect("Setup3"));
             h.execute(&w, SetSetupStockSource::new(&w, "Setup3", StockSource::FromPrevious).expect("carry"));
             h.execute(&w, ActivateSetup::new(&w, Some("Setup3")).expect("activate"));

@@ -78,9 +78,12 @@ pub(in crate::rest) fn any(chain: &Chain) -> bool {
     first_tilt(chain).is_some_and(|n| later(chain, n).any(|(s, _)| s.ops.iter().any(|a| a.cut)))
 }
 
-/// The chain up to its first angled turn `n`, with the cuts of the later setups made there.
-pub(super) fn recorded(chain: &Chain, n: usize) -> Chain {
+/// The chain up to its first angled turn `n`; with `cuts_too`, the cuts of the later setups made there.
+pub(super) fn up_to(chain: &Chain, n: usize, cuts_too: bool) -> Chain {
     let mut segments: Vec<Segment> = chain.segments.iter().take(n).cloned().collect();
+    if !cuts_too {
+        return Chain { segments };
+    }
     let upright = |a: &&Ahead| a.cut && a.moves.iter().all(|m| m.rotary.is_none() && m.axis.is_none_or(|a| is_vertical(&a)));
     let cuts = later(chain, n).flat_map(|(s, turns)| {
         let turn = |a: &Ahead| Ahead { moves: a.moves.iter().filter_map(|m| turned_back(m, &turns)).collect(), ..a.clone() };

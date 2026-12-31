@@ -49,7 +49,7 @@ fn chain(turns: &[CarryTurn], moves: &[Move]) -> Chain {
 fn count(turns: &[CarryTurn], moves: &[Move]) -> usize {
     let c = chain(turns, moves);
     let n = first_tilt(&c).expect("an angled turn");
-    recorded(&c, n).segments.iter().map(|s| s.ops.len()).sum()
+    up_to(&c, n, true).segments.iter().map(|s| s.ops.len()).sum()
 }
 
 fn near(a: Point3, b: Point3) -> bool {
