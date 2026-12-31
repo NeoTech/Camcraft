@@ -234,6 +234,7 @@ pub(super) fn run(state: &mut State, draft: &HoleDraft, points: Vec<Point2>) {
         diameter: draft.diameter,
         depth: draft.depth,
         top,
+        follows_stock: true,
         through: draft.through,
         patch: Default::default(),
         spot,

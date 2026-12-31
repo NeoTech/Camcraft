@@ -233,6 +233,7 @@ pub use camcraft_geometry::drawing;
 pub mod sketch;
 // #4476: hole patterns on the stock - the door of MCP and the Stock page.
 pub mod hole_pattern_op;
+mod hole_stock_top;
 mod sketch_bounds;
 pub mod sketch_model;
 pub mod setup;

@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 use crate::commands::{CreateOperation, History, WithOpenFeeds};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, transform_point};
+use crate::hole_stock_top::MarkStockTop;
 use crate::model;
 use crate::open_feeds::{self, OpenFeeds};
 use crate::operation::{self, KindInfo, OpParams, OpType, SrcRef};
@@ -84,6 +85,8 @@ pub struct HolePatternSpec {
     pub depth: f64,
     /// The Z where the holes start (mm).
     pub top: f64,
+    /// `top` is the stock top, not a typed one: the holes follow it (#10320).
+    pub follows_stock: bool,
     pub through: bool,
     /// The operation's other fields, as a params patch (empty in the app).
     pub patch: Map<String, Value>,
@@ -198,7 +201,7 @@ fn positive(v: f64, what: &str) -> Result<f64, String> {
 /// # Errors
 /// A sentence naming what was refused.
 pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: ApplyFields<'_>) -> Result<Made, String> {
-    let HolePatternSpec { kind, tool, name, points, diameter, depth, top, through, patch, spot } = spec;
+    let HolePatternSpec { kind, tool, name, points, diameter, depth, top, follows_stock, through, patch, spot } = spec;
     let radius = positive(diameter, "hole diameter")? / 2.0;
     positive(depth, "hole depth")?;
     if !top.is_finite() {
@@ -216,7 +219,7 @@ pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: A
             let bottom = json!({ "reference": "fixed", "offset": top - s.depth });
             let spot_patch = Map::from_iter([("cycle".to_owned(), json!("spot")), ("bottom_z".to_owned(), bottom)]);
             let cmd = build(world, OpType::Drill.ordinal(), &s.tool, &s.name, spot_patch, holes(&points, radius, top, s.depth, false), apply)?;
-            Some((s.name, cmd))
+            Some((s.name, s.depth, cmd))
         }
     };
     let kind = kind.ordinal();
@@ -224,12 +227,20 @@ pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: A
     let main_holes = holes(&points, radius, top, depth, through);
     let main = build(world, kind, &tool, &name, patch.clone(), main_holes.clone(), apply)?;
 
+    // #10320: a carried stock is no block that `SetStock` states.
+    let marked = follows_stock && crate::wcs_stock_anchor::reads_own_stock(world, None);
+    let mark = |history: &mut History, name: &str, depth: f64| {
+        if marked {
+            history.execute(world, MarkStockTop { name: name.to_owned(), depth });
+        }
+    };
     history.begin_group(format!("Hole pattern: {name}"));
     let mut made = Vec::new();
     let main = match spot {
         None => main,
-        Some((spot_name, cmd)) => {
+        Some((spot_name, spot_depth, cmd)) => {
             history.execute(world, cmd);
+            mark(history, &spot_name, spot_depth);
             made.push(spot_name);
             // A create command takes its program position when it is
             // built: build the operation again so it runs after the spot.
@@ -245,6 +256,7 @@ pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: A
     };
     // A Bore runs at most the feed of its tool, as each new milling operation (#9696).
     history.execute(world, WithOpenFeeds::new(main, &name, OpenFeeds::BOTH.without(given)));
+    mark(history, &name, depth);
     made.push(name);
     history.commit_group();
 

@@ -265,6 +265,7 @@ fn drill_at(world: &camcraft_app::world::World, h: &mut History, name: &str, xy:
             diameter: 6.0,
             depth: 10.0,
             top,
+            follows_stock: false,
             through: false,
             patch: Default::default(),
             spot: None,

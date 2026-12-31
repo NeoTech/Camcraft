@@ -909,17 +909,15 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     suppressed: odto.suppressed,
                     spindle_rpm: odto.spindle_rpm,
                 });
-                if odto.label.is_some()
-                    || odto.order.is_some()
-                    || !odto.needs_review.is_empty()
-                    || odto.setup_work_offset_probe
-                {
-                    entity.entity_view(world).set(OperationMeta {
-                        label: odto.label,
-                        order: odto.order,
-                        needs_review: odto.needs_review,
-                        setup_work_offset_probe: odto.setup_work_offset_probe,
-                    });
+                let meta = OperationMeta {
+                    label: odto.label,
+                    order: odto.order,
+                    needs_review: odto.needs_review,
+                    setup_work_offset_probe: odto.setup_work_offset_probe,
+                    stock_top_depth: odto.stock_top_depth,
+                };
+                if meta != OperationMeta::default() {
+                    entity.entity_view(world).set(meta);
                 }
                 if let Some(cache) = loaded_cache {
                     entity.entity_view(world).set(cache);

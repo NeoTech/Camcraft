@@ -405,10 +405,10 @@ pub struct OperationDto {
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub needs_review: Vec<String>,
     /// #8412: the stored places follow the part of a turned setup. Absent in a file of an older version.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub places_follow: bool,
-    /// True when created by the setup's "Probe work offset" toggle (#6645, v110);
-    /// absent reads false so existing projects keep user probes distinct.
+    /// The setup's "Probe work offset" toggle made it (#6645, v110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup_work_offset_probe: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub stock_top_depth: Option<f64>, // #10320
     pub tool: String,
     pub src: SrcDto,
     pub params: ParamsDto,
