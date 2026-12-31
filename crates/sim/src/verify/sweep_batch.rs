@@ -1,5 +1,6 @@
 //! Law (c3) over one cut plane's samples (#5625) - the same reachable-set column as `sweep` (public G-code manuals' simultaneous linear and rotary blocks, behavior only), merged after every plane.
 
+use super::sample_batch::plane_scan::band_hits::SweepHits;
 use super::rest::Steps;
 use super::sweep::{Hidden, cells_hit, held_after, swing_cells, swing_hit};
 use super::turn_cells::Cell;
@@ -15,6 +16,18 @@ pub(super) struct ReachMemo {
 impl ReachMemo {
     pub(super) fn new() -> Self {
         Self { map: std::collections::HashMap::new() }
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    /// Start again at `most` columns, so the memory does not grow with the
+    /// planes (#9979). The answers are pure: it costs a new walk.
+    pub(super) fn keep_under(&mut self, most: usize) {
+        if self.map.len() >= most {
+            self.map.clear();
+        }
     }
 }
 
@@ -56,19 +69,18 @@ pub(super) fn fold_sweep_samples(
     in_stock: &dyn Fn(Point2) -> bool,
     surface: &dyn Fn(Point2) -> Steps,
     part_at: &dyn Fn(Point2) -> bool,
-    hit: &mut [Option<bool>],
+    hit: &SweepHits,
     reach: &mut ReachMemo,
 ) {
     for (i, cells) in turns.iter().enumerate() {
         let Some(cells) = cells else { continue };
-        if hit.get(i) == Some(&Some(true)) {
+        if hit.get(i) == Some(true) {
             continue;
         }
         if let Some(part) = cells_hit(
             cells, i + 1, r, gouge_tol, samples, &mut reach.map, in_stock, surface, part_at,
-        ) && let Some(slot) = hit.get_mut(i)
-        {
-            *slot = Some(slot.unwrap_or(false) || part);
+        ) {
+            hit.raise(i, part);
         }
     }
 }
@@ -86,7 +98,7 @@ pub(super) fn finish_sweep_hits(
     chord_tol: f64,
     shanked: &[usize],
     shanked_part: &[usize],
-    hit: &[Option<bool>],
+    hit: &SweepHits,
     in_stock: &dyn Fn(Point2) -> bool,
     surface: &dyn Fn(Point2) -> Steps,
     part_at: &dyn Fn(Point2) -> bool,
@@ -98,7 +110,7 @@ pub(super) fn finish_sweep_hits(
     for (i, m) in path.moves.iter().enumerate() {
         let next = held_after(m, held);
         if m.kind != MoveKind::Rapid && held != next && !shanked_part.contains(&i) {
-            let mut part = hit.get(i).copied().flatten();
+            let mut part = hit.get(i);
             if part.is_none() {
                 part = swing_hit(
                     m,

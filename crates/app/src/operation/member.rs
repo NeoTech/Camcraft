@@ -37,6 +37,9 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
 /// # Errors
 /// The refusal of the operation in no folder, then the one with the copies.
 pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    // #9979: the verifier's scan of the shank and the holder uses the threads
+    // that the parts of this job may use: one in a batch of jobs.
+    let _threads = camcraft_sim::threads::Scope::install(camcraft_motion::parallel::threads_here());
     let Some(alone) = job.alone.take() else { return run_one(job) };
     let (first, found) = run_one(*alone)?;
     if held(&first, &found) {

@@ -40,7 +40,7 @@ use super::laws::dist2_seg;
 use super::rest::{Cut, Rest};
 
 use crate::geo2d::{Point2, Region};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// XY sample spacing of the hidden region's boundary and the rapid's
 /// disc lines, mm.
@@ -117,7 +117,7 @@ impl<'a> Rest<'_, 'a> {
     /// The hidden stock at plane `h` (cached by its bits): the shadow of
     /// what hangs over `h`, inside the stock footprint, less the section
     /// at `h`. `None` is a slice or clip that failed.
-    fn hidden_at(&self, h: f64, at: usize) -> Option<Rc<Hidden>> {
+    fn hidden_at(&self, h: f64, at: usize) -> Option<Arc<Hidden>> {
         if !h.is_finite() {
             return None;
         }
@@ -141,7 +141,7 @@ impl<'a> Rest<'_, 'a> {
                 (shade.difference(&sec).ok()?, over)
             };
             let samples = inside_samples(&region);
-            Some(Rc::new(Hidden { bounds: region.bounds(), over, region, samples }))
+            Some(Arc::new(Hidden { bounds: region.bounds(), over, region, samples }))
         });
         if fresh.is_none() && cx.model.is_some() {
             self.note_failed(at, h);
@@ -167,7 +167,7 @@ impl<'a> Rest<'_, 'a> {
 
     /// The plane's hidden stock when it can stand within `reach` of the
     /// box [lo, hi]: `Err(())` fails closed, `Ok(None)` is nothing there.
-    fn hidden_near(&self, h: f64, lo: Point2, hi: Point2, reach: f64, at: usize) -> Result<Option<Rc<Hidden>>, ()> {
+    fn hidden_near(&self, h: f64, lo: Point2, hi: Point2, reach: f64, at: usize) -> Result<Option<Arc<Hidden>>, ()> {
         let cx = self.cx();
         if cx.model.is_none() || !h.is_finite() || h >= cx.stock_top_z {
             return Ok(None);

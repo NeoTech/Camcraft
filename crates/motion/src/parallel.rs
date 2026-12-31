@@ -77,6 +77,14 @@ where
     threaded(threads, items, &f)
 }
 
+/// The number of threads that one scan of the job on this thread may use:
+/// the limit of [`map_parts`]. The caller of the verifier gives it to
+/// `camcraft_sim::threads` (#9979).
+#[must_use]
+pub fn threads_here() -> usize {
+    effective_threads(part_threads())
+}
+
 /// The number of threads a limit gives in the current pool: one on the
 /// browser build and inside a batch task.
 fn effective_threads(limit: usize) -> usize {

@@ -27,6 +27,8 @@ pub(super) struct ReachStats {
     /// Samples whose cut column was walked (#7121): once for each sample a
     /// disc holds, however many discs hold it.
     pub(super) columns: usize,
+    /// The most columns that one thread kept for the sweep (#9979).
+    pub(super) max_memo: usize,
 }
 
 /// See [`band_reach_counted`]. When `acquit_ceiling` is `Some(ceil)`, every

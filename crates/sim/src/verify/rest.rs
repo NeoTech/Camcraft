@@ -4,15 +4,17 @@ use super::cut_index::CutIndex;
 #[path = "island_cache.rs"]
 mod island_cache;
 use island_cache::IslandCache;
+#[path = "rest_fork.rs"]
+mod rest_fork;
 use super::laws::dist2_seg;
 use super::island_threshold::Threshold;
 use super::slab::Slabs;
 use super::slice_index::IndexedSlice;
 use super::types::VerifyContext;
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
@@ -61,18 +63,20 @@ pub(super) struct Rest<'c, 'a> {
     /// The model's prismatic Z slabs (#3831, [`Slabs`]), found on the
     /// first section asked. `None` inside reads every plane on its own -
     /// the plane-exact reading the tests compare against.
-    slabs: OnceCell<Option<Slabs>>,
+    slabs: Arc<OnceLock<Option<Slabs>>>,
     /// One section per prismatic slab (#3831): every plane of such a
     /// slab is the same point set, so a ramp that ends each move at a Z
     /// of its own sections the slab once, not once per move. Only a
     /// section that sliced is kept: a failed one is asked again at each
     /// plane, as before. A flat plane's own section is never kept here.
-    slab_cache: RefCell<HashMap<usize, Rc<IndexedSlice>>>,
+    slab_cache: RefCell<HashMap<usize, Arc<IndexedSlice>>>,
     /// The planes the path cuts flat at (a cutting move with one Z), by
     /// their bits (#3831). Each keeps its own section, so a level ladder
     /// reads exactly what it always read; only the planes between them -
     /// the ends of a ramp's or a helix's moves - share the slab's section.
-    flat: HashSet<u64>,
+    flat: Arc<HashSet<u64>>,
+    /// A [`Rest::fork`] (#9979): only a plane of [`Self::cut`] shares a section.
+    view: bool,
     /// The model sections sliced so far (#3831), counted always - one
     /// integer add - and read only by the tests.
     sliced: Cell<usize>,
@@ -87,21 +91,21 @@ pub(super) struct Rest<'c, 'a> {
     /// Each chord carries its move's index (M13.7 cut order): a move is
     /// judged only against the chords cut BEFORE it, never against
     /// stock a later move removes.
-    cut: Vec<Cut>,
+    cut: Arc<Vec<Cut>>,
     /// The chords' grid broad phase (M13.7 cut order): with order a
     /// query can no longer stop at the first in-reach chord, so it walks
     /// only the chords that can reach its column.
-    pub(super) index: CutIndex,
+    pub(super) index: Arc<CutIndex>,
     /// What [`Self::island_threshold`] keeps (#9327).
     pub(super) threshold: Threshold,
     /// The stock hidden under overhangs per plane (M13.7 B) - read by
     /// [`super::hidden`]; `None` is a failed slice, failing closed.
-    pub(super) hidden_cache: RefCell<HashMap<u64, Option<Rc<super::hidden::Hidden>>>>,
+    pub(super) hidden_cache: RefCell<HashMap<u64, Option<Arc<super::hidden::Hidden>>>>,
     /// ALL part material at or above a plane, projected (the
     /// generators' islands law, `slice::material_overhead`), per
     /// plane, read by the posed rapid reading ([`super::rapids_posed`]);
     /// `None` is a failed slice, failing closed.
-    overhead_cache: RefCell<HashMap<u64, Option<Rc<Region>>>>,
+    overhead_cache: RefCell<HashMap<u64, Option<Arc<Region>>>>,
 }
 
 /// The cuts one cutting move `m` (move index `i`) proves. A flat move
@@ -143,8 +147,8 @@ impl<'c, 'a> Rest<'c, 'a> {
             .flat_map(|(i, m)| move_cuts(m, chord_tol, i))
             .collect();
         cut.sort_by(|a, b| a.2.total_cmp(&b.2));
-        let index = CutIndex::new(&cut, cx.tool.radius + 1e-9);
-        let flat = path
+        let index = Arc::new(CutIndex::new(&cut, cx.tool.radius + 1e-9));
+        let flat: HashSet<u64> = path
             .moves
             .iter()
             .filter(|m| m.kind != MoveKind::Rapid && m.from.z == m.to.z)
@@ -154,11 +158,12 @@ impl<'c, 'a> Rest<'c, 'a> {
             cx,
             bodies,
             island_cache: IslandCache::new(),
-            slabs: OnceCell::new(),
+            slabs: Arc::default(),
             slab_cache: RefCell::new(HashMap::new()),
-            flat,
+            flat: Arc::new(flat),
+            view: false,
             sliced: Cell::new(0),
-            cut,
+            cut: Arc::new(cut),
             index,
             threshold: Threshold::default(),
             hidden_cache: RefCell::new(HashMap::new()),
@@ -187,7 +192,7 @@ impl<'c, 'a> Rest<'c, 'a> {
         let key = h.to_bits();
         let hit = self.overhead_cache.borrow().get(&key).cloned();
         let region = hit.unwrap_or_else(|| {
-            let fresh = crate::geometry::slice::material_overhead_of(f, self.bodies, h).ok().map(Rc::new);
+            let fresh = crate::geometry::slice::material_overhead_of(f, self.bodies, h).ok().map(Arc::new);
             self.overhead_cache.borrow_mut().entry(key).or_insert_with(|| fresh.clone());
             fresh
         });
@@ -210,28 +215,29 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// later read too. A plane in a prismatic slab of the context's model
     /// (#3831) that the path does not cut flat at reads the slab's one
     /// section: the first such plane that sliced stands for them all.
-    pub(super) fn island_slice(&self, facets: &[Triangle], z: f64, at: usize) -> Option<Rc<IndexedSlice>> {
+    pub(super) fn island_slice(&self, facets: &[Triangle], z: f64, at: usize) -> Option<Arc<IndexedSlice>> {
         if !z.is_finite() {
             return None;
         }
         let key = z.to_bits();
-        if let Some(hit) = self.island_cache.get(key) {
-            if hit.is_none() { self.note_failed(at, z); }
-            return hit;
-        }
-        let slab = self.slab_of(facets, z).filter(|_| !self.flat.contains(&key));
-        let shared = slab.and_then(|k| self.slab_cache.borrow().get(&k).cloned());
-        let fresh = shared.or_else(|| {
-            self.sliced.set(self.sliced.get().saturating_add(1));
-            let s = crate::geometry::slice::material_above_of(facets, self.bodies, z)
-                .ok()
-                .map(|r| Rc::new(IndexedSlice::new(r)))?;
-            if let Some(k) = slab { self.slab_cache.borrow_mut().entry(k).or_insert_with(|| s.clone()); }
-            Some(s)
+        let read = self.island_cache.read(key, || {
+            let slab = self.shares(facets, z);
+            let shared = slab.and_then(|k| self.slab_cache.borrow().get(&k).cloned());
+            let fresh = shared.or_else(|| {
+                let s = self.section(facets, z)?;
+                if let Some(k) = slab { self.slab_cache.borrow_mut().entry(k).or_insert_with(|| s.clone()); }
+                Some(s)
+            });
+            (fresh, slab.is_some())
         });
-        self.island_cache.insert(key, fresh.clone(), slab.is_some());
-        if fresh.is_none() { self.note_failed(at, z); }
-        fresh
+        if read.is_none() { self.note_failed(at, z); }
+        read
+    }
+
+    /// The model's own section at plane `z`, indexed. `None` is a failed slice.
+    fn section(&self, facets: &[Triangle], z: f64) -> Option<Arc<IndexedSlice>> {
+        self.sliced.set(self.sliced.get().saturating_add(1));
+        crate::geometry::slice::material_above_of(facets, self.bodies, z).ok().map(|r| Arc::new(IndexedSlice::new(r)))
     }
 
     /// The prismatic slab of the context's model that holds plane `z`
@@ -250,15 +256,15 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// or their mean that `boundary_samples` nudges toward. No replacement
     /// sample set proves coverage of those points, so section each such
     /// plane exactly. Other planes reuse their exact cached section.
-    pub(super) fn reach_slice(&self, facets: &[Triangle], z: f64, at: usize) -> Option<Rc<IndexedSlice>> {
+    pub(super) fn reach_slice(&self, facets: &[Triangle], z: f64, at: usize) -> Option<Arc<IndexedSlice>> {
         let s = self.island_slice(facets, z, at)?;
-        if !self.slab_cache.borrow().values().any(|v| Rc::ptr_eq(v, &s)) {
+        if self.shares(facets, z).is_none() {
             return Some(s);
         }
         self.sliced.set(self.sliced.get().saturating_add(1));
         let exact = crate::geometry::slice::material_above_of(facets, self.bodies, z)
             .ok()
-            .map(|r| Rc::new(IndexedSlice::unindexed(r)));
+            .map(|r| Arc::new(IndexedSlice::unindexed(r)));
         if exact.is_none() { self.note_failed(at, z); }
         exact
     }
@@ -274,7 +280,7 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// whole list for each island threshold also, as before #9327.
     #[cfg(test)]
     pub(super) fn plane_exact(self) -> Self {
-        Self { slabs: OnceCell::from(None), threshold: Threshold::halving(), ..self }
+        Self { slabs: Arc::new(OnceLock::from(None)), threshold: Threshold::halving(), ..self }
     }
 
     /// The model's section strictly above plane `z` (cached).
@@ -288,7 +294,11 @@ impl<'c, 'a> Rest<'c, 'a> {
     /// index (#3615) answers exactly `Region::contains` for `q`, reading only
     /// the edges that cross `q.y`.
     pub(super) fn island_holds(&self, facets: &[Triangle], z: f64, q: Point2, at: usize) -> bool {
-        self.island_slice(facets, z, at).is_none_or(|s| s.contains(q))
+        let seen = self.island_cache.with_seen(z.to_bits(), |s| s.as_ref().map(|s| s.contains(q)));
+        match seen {
+            Some(Some(holds)) => holds,
+            _ => self.island_slice(facets, z, at).is_none_or(|s| s.contains(q)),
+        }
     }
 
     /// Material footprint for the reach laws: the stock prism when given,

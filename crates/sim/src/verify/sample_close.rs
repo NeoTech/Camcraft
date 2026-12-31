@@ -2,10 +2,11 @@
 //! backstop, then one warning. Split from `sample_batch` so that file
 //! stays within the 400-line shape.
 
+use super::sample_batch::plane_scan::band_hits::BandHits;
 use super::band_read::{self, Slot};
 use super::reach_points::reach_cut;
 use super::rest::Rest;
-use super::sample_batch::{MoveHits, band_column};
+use super::sample_batch::band_column;
 use super::solid_cap::SolidCap;
 use super::types::{VerifyContext, Warning};
 use super::upright::is_upright;
@@ -25,7 +26,7 @@ pub(super) fn close_moves(
     grow: f64,
     acquit_ceiling: Option<f64>,
     points: &[Vec<(Point2, f64)>],
-    hits: &[MoveHits],
+    hits: &BandHits,
     warns: &mut Vec<Warning>,
     shanked: &mut Vec<usize>,
     shanked_part: &mut Vec<usize>,
@@ -55,16 +56,16 @@ pub(super) fn close_moves(
             });
         let mut reported: Option<bool> = None;
         let mut enclosure: Option<(bool, f64)> = None;
-        for (bands, band_hits) in groups.iter().zip(hits[i].groups.iter()) {
+        for (g, bands) in groups.iter().enumerate() {
             let mut convicted = Slot::Open;
-            for (&(above, band_r, band_len), &band_hit) in bands.iter().zip(band_hits) {
+            for (slot, &(above, band_r, band_len)) in bands.iter().enumerate() {
                 if convicted.is_part() {
                     break;
                 }
                 let Some(col) = band_column(lean, above, band_r, band_len, r) else {
                     continue;
                 };
-                let mut hit = band_hit;
+                let mut hit = hits.slot(i, g, slot);
                 // The overhang backstop adds a stock conviction only where
                 // no sample of any plane hit. Skip it only when
                 // `acquit_reach_by_prior` will unconditionally acquit this
