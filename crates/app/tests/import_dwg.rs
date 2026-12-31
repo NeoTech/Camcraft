@@ -283,7 +283,7 @@ fn dwg_import_warning_carries_the_skipped_entity_counts() {
     let opts = DxfOptions { units: Some(Unit::Millimeters), ..Default::default() };
     let cmd = again_while_busy(|| ImportDwg::new(&world, None, &dwg, Some(&conv), &opts)).expect("import dwg");
     let w = cmd.warning().expect("a warning");
-    assert!(w.contains("skipped 1 unsupported entities") && w.contains("HATCH x1"), "{w}");
+    assert!(w.contains("skipped 1 entities") && w.contains("HATCH x1"), "{w}");
 }
 
 // The two tests below pin process behaviour with `/bin/sh` scripts, so they

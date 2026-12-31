@@ -242,12 +242,18 @@ impl Expansion<'_, '_> {
                     base,
                 );
                 let m = outer.then(&local);
-                if let Some(z) = body.elevation {
+                // #10291: layer "0" of the block is this INSERT's layer, which may be off.
+                let hidden = state.hidden_by_layer(layer);
+                let shown = hidden.is_none() || body.items.is_empty() || body.items.iter().any(|item| item.layer() != "0");
+                if let Some(z) = body.elevation.filter(|_| shown) {
                     state.elevation("INSERT", coordinate(m.z(z), &context)?)?;
                 }
                 for item in &body.items {
                     // DXF rule: block geometry on layer "0" takes the layer of its INSERT.
                     let to = if item.layer() == "0" { layer } else { item.layer() };
+                    if item.layer() == "0" && hidden.is_some() {
+                        continue;
+                    }
                     let placed = match item {
                         Item::Primitive(p) => place(state, &m, &p.primitive, &context)?,
                         Item::Curve(c) => place_curve(state, &m, &c.curve, &context)?,
@@ -256,6 +262,9 @@ impl Expansion<'_, '_> {
                         count(state, &context)?;
                         state.push(to, primitive);
                     }
+                }
+                if let Some(key) = hidden.filter(|_| body.items.iter().any(|item| item.layer() == "0")) {
+                    state.hide(key);
                 }
                 for nested in &body.inserts {
                     let to = if nested.layer == "0" { layer } else { nested.layer.as_str() };

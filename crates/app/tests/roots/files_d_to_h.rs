@@ -69,6 +69,8 @@ mod f0_drilling_cross_spindle;
 mod f0_drilling_cross_stock;
 #[path = "../drilling_detect_opposite.rs"]
 mod f0_drilling_detect_opposite;
+#[path = "../dxf_hidden.rs"]
+mod f0_dxf_hidden;
 #[path = "../edge_break_bound.rs"]
 mod f0_edge_break_bound;
 #[path = "../edge_break_gate.rs"]

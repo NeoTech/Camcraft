@@ -78,9 +78,7 @@ fn scale_pt(p: Point2, scale: f64) -> Result<Point2, ProfileError> {
 fn reject_unsupported_skipped(doc: &crate::drawing::Drawing) -> Result<(), ProfileError> {
     for (kind, count) in &doc.summary.skipped {
         if *count > 0 && !matches!(kind.as_str(), "TEXT" | "MTEXT") {
-            return Err(ProfileError(format!(
-                "DXF contains unsupported entity '{kind}' for fixture profiles"
-            )));
+            return Err(ProfileError(crate::dxf::skipped_refusal(kind)));
         }
     }
     Ok(())

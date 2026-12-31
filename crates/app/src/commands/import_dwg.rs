@@ -127,7 +127,7 @@ fn skipped_text(summary: &drawing::ImportSummary) -> Option<String> {
         return None;
     }
     let kinds: Vec<String> = summary.skipped.iter().map(|(kind, n)| format!("{kind} x{n}")).collect();
-    Some(format!("skipped {total} unsupported entities ({})", kinds.join(", ")))
+    Some(format!("skipped {total} entities ({})", kinds.join(", ")))
 }
 
 fn run_converter(

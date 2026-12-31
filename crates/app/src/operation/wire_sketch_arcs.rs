@@ -40,7 +40,8 @@ pub(super) fn annotations(data: &SketchData) -> Result<usize, String> {
         if kind == ZERO_LENGTH_SEGMENT {
             continue;
         }
-        if !ANNOTATIONS.contains(&kind.as_str()) {
+        // #10291: what the drawing hides is no part of the outline, and is not cleared.
+        if !crate::dxf::is_hidden(kind) && !ANNOTATIONS.contains(&kind.as_str()) {
             return Err(format!(
                 "the DXF import skipped {n} {kind} entit{} whose clearance from the wire cannot be checked",
                 if *n == 1 { "y" } else { "ies" }
