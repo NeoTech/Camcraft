@@ -148,7 +148,9 @@ pub fn vise_facts(world: &World, declared: Option<&str>) -> Vec<ViseFact> {
     }
     for f in &mut out {
         f.sunk = sunk_in(world, f);
-        f.found = said.iter().filter(|s| s.fixture == f.vise || f.steel.contains(&s.fixture)).cloned().collect();
+        // Of two vises in each other the finding is on the one, and names the other.
+        let named = format!("the vise '{}' stands", f.vise);
+        f.found = said.iter().filter(|s| s.fixture == f.vise || f.steel.contains(&s.fixture) || s.what.contains(&named)).cloned().collect();
     }
     out
 }

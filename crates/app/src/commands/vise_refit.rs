@@ -34,6 +34,7 @@ use crate::commands::{AlignPartToSetup, BatchCommand, Command, CommandError, Mov
 use crate::geometry::Aabb;
 use crate::held_stock::{self, Foot, Held, Plan, Range, TOL};
 use crate::schema::Location;
+use crate::seat_check::IN_EACH_OTHER;
 use crate::seat_check::facts::{On, ViseFact, vise_facts};
 use crate::setup_turn::TurnPivot;
 use crate::vise::ViseParams;
@@ -233,7 +234,9 @@ fn holding(h: &Held, f: &ViseFact, placed: &[Placed], bars: Option<&str>) -> Res
         return Err(named(&format!("does not touch the stock now{wide}, and its opening is not changed here: open it to the stock or put the part in the vise first")));
     }
     if let Some(found) = f.held() {
-        return Err(format!("'{}': {}. Put the part in the vise first", found.fixture, found.what));
+        // No seat takes two fixtures apart, and the text of that finding has the way.
+        let first = if found.kind == IN_EACH_OTHER { "" } else { ". Put the part in the vise first" };
+        return Err(format!("'{}': {}{first}", found.fixture, found.what));
     }
     match f.seat.as_ref().map(|s| &s.on) {
         None => return Err(named("does not touch the stock now: put the part in the vise first")),

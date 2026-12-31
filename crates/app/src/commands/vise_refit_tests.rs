@@ -316,3 +316,18 @@ fn a_vise_beside_the_middle_stays_beside_it_and_a_spare_one_stays() {
     is(&world, &vise, [12.0, 50.0, 0.0], 100.0);
     assert!((stands(&world, &spare).0[1] - 900.0).abs() < 1e-9);
 }
+
+/// Two fixtures in each other (#10176): to seat the part does not take them apart, so it is not said.
+#[test]
+fn a_fixture_in_the_vise_stops_the_turn_with_its_own_way_out() {
+    let (world, mut h) = job("Setup1", (100.0, 60.0), 0.0);
+    let vise = place(&world, &mut h, "Setup1");
+    // 5 mm in the end of the fixed jaw, from Y 35.
+    let block = Accessory::StepBlock { steps: 1, rise: 10.0, run: 5.0, width: 20.0 };
+    let at = Location { pos: Point3::new(0.5 * vise_160().jaw_width + 5.0, 35.0, 0.0), ..Location::default() };
+    let cmd = InsertAccessory::new(&world, &block, Some("Setup1"), AccessoryPlacement::At(at)).expect("step block");
+    h.execute(&world, cmd);
+    let why = TurnInVise::new(&world, "Setup1", QUARTER, TurnPivot::PartCentre).err().expect("refused").to_string();
+    assert!(why.contains(&format!("'{vise}': the step block")) && why.contains("5.000 mm in it. No machine has"), "{why}");
+    assert!(why.contains("until they only touch") && !why.contains("Put the part in the vise"), "{why}");
+}

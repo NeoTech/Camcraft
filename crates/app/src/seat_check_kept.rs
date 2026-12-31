@@ -15,7 +15,7 @@ use std::hash::Hasher;
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
-use super::{Finding, bed, in_a_jaw, of_setup, own};
+use super::{Finding, bed, each_other, in_a_jaw, of_setup, own};
 use crate::held_stock::{self, Meshes};
 use crate::{active_program, fixture, model, operation, part_in_spindle, setup};
 
@@ -113,9 +113,10 @@ fn all(world: &World) -> Vec<Finding> {
     out
 }
 
-/// The blocks in the steel of each vise of a setup. The jaws are first: the seat has named
-/// steel in a jaw only, and `in_a_jaw` reads which (`Finding::in_jaw`).
+/// The blocks in the steel of each vise of a setup, then each two fixtures in each other. The jaws
+/// are first: the seat has named steel in a jaw only, and `in_a_jaw` reads which (`Finding::in_jaw`).
 fn in_steel(world: &World, declared: Option<&str>, from: &str, out: &mut Vec<Finding>) {
     in_a_jaw::judge(world, declared, from, out);
     bed::judge(world, declared, from, out);
+    each_other::judge(world, declared, from, out);
 }

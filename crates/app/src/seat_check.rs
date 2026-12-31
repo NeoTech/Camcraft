@@ -33,6 +33,7 @@
 //! - **A block or a bar in the bed, the screw housing or a jaw of a vise is held** (`bed`,
 //!   `housing`, `in_a_jaw`), in each vise: it cannot stand there on a machine (#9674, #10009,
 //!   #10034, #10057, #10061).
+//! - **Two fixtures with known sizes in each other are held** (`each_other`, #10176).
 //! - **An imported fixture says nothing about its seat**: a warning.
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
@@ -42,6 +43,9 @@
 
 use flecs_ecs::prelude::World;
 
+pub(crate) use self::each_other::IN_EACH_OTHER;
+pub use self::gate::holds;
+pub(crate) use self::gate::{judge, said};
 pub(crate) use self::kept::keeps;
 pub use self::kept::{forget, judgements};
 pub use self::seen::Hang;
@@ -50,9 +54,7 @@ use self::steel::{Steel, is_plain, steel_of};
 use crate::accessory::Accessory;
 use crate::geometry::Aabb;
 use crate::held_stock::{self, Held, TOL};
-use crate::posting::{GateProblemKind, GateReport, GateWarning};
 use crate::schema::{FixtureDef, Location};
-use crate::setup;
 use crate::vise::ViseParams;
 
 #[path = "seat_check_alone.rs"]
@@ -63,8 +65,12 @@ mod bed;
 mod beside;
 #[path = "seat_check_carriers.rs"]
 mod carriers;
+#[path = "seat_check_each_other.rs"]
+mod each_other;
 #[path = "seat_check_facts.rs"]
 pub mod facts;
+#[path = "seat_check_gate.rs"]
+mod gate;
 #[path = "seat_check_housing.rs"]
 mod housing;
 #[path = "seat_check_in_a_jaw.rs"]
@@ -363,40 +369,5 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         let mut within = Vec::new();
         judged::steel(&scene, &mut within);
         seen::within_a_cell(&scene, &holders, &within, out);
-    }
-}
-
-/// Does `f` hold the post: a hold, in a setup that posts?
-#[must_use]
-pub fn holds(world: &World, f: &Finding) -> bool {
-    f.level == Level::Hold && first_op(world, f).is_some()
-}
-
-/// The first operation of the program that cuts in the setup of `f`.
-fn first_op(world: &World, f: &Finding) -> Option<String> {
-    // No declared setup is the empty name.
-    let here = |e: &flecs_ecs::prelude::Entity| crate::program_entry::effective_setup(world, e).unwrap_or_default() == f.setup;
-    crate::active_program::active(world).into_iter().find(|(_, e)| here(e)).map(|(n, _)| n)
-}
-
-/// What a written program of `setups` says besides: each seat that was not
-/// judged.
-pub(crate) fn said(world: &World, setups: &[String]) -> Vec<String> {
-    // An operation that names no setup is in the first one.
-    let first = setup::first(world).unwrap_or_default();
-    let here = |f: &Finding| setups.iter().any(|s| *s == f.setup || (s.is_empty() && f.setup == first));
-    let mine = |f: &Finding| f.level == Level::Unchecked && here(f) && first_op(world, f).is_some();
-    findings(world).iter().filter(|f| mine(f)).map(Finding::text).collect()
-}
-
-/// The post gate's clause. A warning goes on the first operation of the setup.
-pub(crate) fn judge(world: &World, gate: &mut GateReport) {
-    for f in findings(world) {
-        let Some(op) = first_op(world, &f) else { continue };
-        match f.level {
-            Level::Hold => gate.add(GateProblemKind::CarriedFixture, [f.text()]),
-            Level::Unchecked => gate.warnings.push(GateWarning { op, kind: f.kind, message: f.text() }),
-            Level::Note => {}
-        }
     }
 }

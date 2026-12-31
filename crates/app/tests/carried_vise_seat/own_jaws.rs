@@ -206,12 +206,13 @@ fn a_spare_pair_of_mod_vise_blocks_is_not_held() {
     let all = said(&j.0);
     assert!(holds(&j.0).is_empty() && all.len() == 1 && all[0].contains("'My clamp' can hold the stock"), "{all:?} {:?}", holds(&j.0));
 
-    // A vise that has the stock: the blocks beside it are spare.
+    // A vise that has the stock: the blocks beside it are spare. It stands in their plate, and
+    // that hold is on the vise (#10176).
     let (mut j, plate) = on_a_pair();
     moved(&mut j, 120.0, 0.0, 0.0);
     hold(&mut j, false);
     top_face(&mut j);
-    assert!(!holds(&j.0).iter().any(|t| t.contains(&plate)), "{:?}", holds(&j.0));
+    assert!(!holds(&j.0).iter().any(|t| t.contains(&format!("fixture '{plate}'"))), "{:?}", holds(&j.0));
 }
 
 #[test]

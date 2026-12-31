@@ -70,7 +70,7 @@ fn turned_plate(x: f64) -> Job {
     let plate = Accessory::RotarySubplate { length: 100.0, width: 100.0, thickness: 10.0, bore_spacing: 50.0, bore_x: 25.0, bore_y: 50.0, bore_diameter: 10.0 };
     let to = Location { pos: Point3::new(x, x, -10.0), rot: quat_from_axis_angle(2, std::f64::consts::FRAC_PI_4) };
     add(&mut j, &plate, to);
-    add(&mut j, &Accessory::Block { length: 10.0, width: 10.0, height: 18.0 }, at(20.0, 0.0, -20.0));
+    add(&mut j, &Accessory::Block { length: 10.0, width: 10.0, height: 18.0 }, at(20.0, 15.0, -20.0));
     j
 }
 
@@ -262,7 +262,7 @@ fn each_arrangement_is_silent_a_warning_or_a_hold() {
         ("a block 2 in the part, beside one that carries it", two_blocks(22.0), Holds("2.000 mm under its top")),
         ("two blocks of one height", two_blocks(20.0), Nothing),
         ("a turned plate beside the part, a low block under it", turned_plate(-92.677_67), Holds("2.000 mm over its top")),
-        ("a turned plate under the part, a low block beside it", turned_plate(-20.0), Warns("by 2.000 mm")),
+        ("a turned plate under the part, a low block beside it", turned_plate(-45.0), Warns("by 2.000 mm")),
         ("soft jaws that end under the part", soft_vise_low(25.0), Holds("25.000 mm over")),
         ("an uncut stock in an imported vise", uncut_in_imported_jaws(0.0), Warns("not checked")),
         ("the same, its jaws a hair in the stock", uncut_in_imported_jaws(0.001), Warns("not checked")),

@@ -213,6 +213,8 @@ mod f0_fixture_turn;
 mod f0_fixture_ux;
 #[path = "../fixtures.rs"]
 mod f0_fixtures;
+#[path = "../fixtures_in_each_other.rs"]
+mod f0_fixtures_in_each_other;
 #[path = "../float_roundtrip.rs"]
 mod f0_float_roundtrip;
 #[path = "../floor_stock_recipe_base.rs"]

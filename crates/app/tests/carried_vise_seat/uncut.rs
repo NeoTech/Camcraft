@@ -86,7 +86,7 @@ fn a_model_stock_is_carried_where_its_own_shape_stands() {
     let found = of(&world, Level::Hold);
     assert!(found.len() == 1 && near(found[0].up, 2.0), "{low}: {:?}", seat_check::findings(&world));
     // A block 20 higher touches the head, and it is shown to carry.
-    put(&world, &mut h, &Accessory::Block { length: 10.0, width: 10.0, height: 22.0 }, at(45.0, 0.0, all.min.z - 2.0));
+    put(&world, &mut h, &Accessory::Block { length: 10.0, width: 10.0, height: 22.0 }, at(45.0, 11.0, all.min.z - 2.0));
     assert!(of(&world, Level::Hold).is_empty(), "{:?}", seat_check::findings(&world));
 }
 
