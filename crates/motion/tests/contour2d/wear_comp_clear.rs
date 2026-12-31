@@ -142,7 +142,7 @@ fn closed_arc_entry_checks_uncompensated_descent_wall_clearance_and_bounds_limit
     let ok_tight = contour(&slot204, &p_tight).expect("60x20.4 slot Arc entry stands 0.400 mm clear");
     let (ct, lim_t) = wear_limit(&ok_tight.notes);
     assert_eq!(ct, 1);
-    assert!(lim_t <= 0.400 && lim_t >= 0.380, "entry arc stand (~0.400 mm) must bound limit, got {lim_t}");
+    assert!((0.380..=0.400).contains(&lim_t), "entry arc stand (~0.400 mm) must bound limit, got {lim_t}");
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn closed_wear_pins_plunge_stand_cancel_stand_and_stand_bounded_limit_independen
     let ok_n6 = contour(&bore(7.5), &p_n6).expect("7.5 mm bore accepted");
     let (cn, ln) = wear_limit(&ok_n6.notes);
     assert_eq!(cn, 1);
-    assert!(ln <= 0.355 && ln >= 0.330, "stand (~0.347 mm) must bound wear limit, got {ln}");
+    assert!((0.330..=0.355).contains(&ln), "stand (~0.347 mm) must bound wear limit, got {ln}");
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn closed_wear_limit_reads_opposing_wall_free_width_and_inch_rounding_margin() {
     let tight = contour(&two_tight, &p).expect("two squares 6.5 mm apart");
     let (ct, lt) = wear_limit(&tight.notes);
     assert_eq!(ct, 1);
-    assert!(lt <= 0.250 && lt >= 0.240, "6.5 mm gap must bound D to <= 0.250 mm, got {lt}");
+    assert!((0.240..=0.250).contains(&lt), "6.5 mm gap must bound D to <= 0.250 mm, got {lt}");
 
     // Control: two squares 10.0 mm apart (free width 4.0 mm -> half-gap 2.0 mm > 1.0 mm) keeps ~0.997 mm.
     let two_wide = Region::new(vec![rect(0.0, 0.0, 20.0, 20.0), rect(30.0, 0.0, 50.0, 20.0)]).unwrap();
@@ -193,5 +193,5 @@ fn closed_wear_limit_reads_opposing_wall_free_width_and_inch_rounding_margin() {
     let sq = contour(&region_rect(0.0, 0.0, 40.0, 40.0), &p_min).expect("0.250 mm wear leads");
     let (cm, lm) = wear_limit(&sq.notes);
     assert_eq!(cm, 1);
-    assert!(lm <= 0.248 && lm >= 0.245, "inch rounding margin must hold limit <= 0.248 mm, got {lm}");
+    assert!((0.245..=0.248).contains(&lm), "inch rounding margin must hold limit <= 0.248 mm, got {lm}");
 }

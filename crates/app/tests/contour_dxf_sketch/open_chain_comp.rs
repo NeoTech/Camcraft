@@ -353,7 +353,7 @@ fn multi_chain_open_dxf_wear_unifies_to_one_tightest_wear_limit_note() {
             .and_then(|s| s.split(" mm").next())
             .and_then(|s| s.parse().ok())
             .expect("wear limit");
-        assert!(lim <= 0.335 && lim >= 0.300, "{tag}: tightest chain (7.1 mm U-slot ~0.321 mm) must win over line (~0.397 mm), got {lim}");
+        assert!((0.300..=0.335).contains(&lim), "{tag}: tightest chain (7.1 mm U-slot ~0.321 mm) must win over line (~0.397 mm), got {lim}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

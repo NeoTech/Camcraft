@@ -383,7 +383,7 @@ fn open_wear_short_arc_enforces_g40_wall_stand_on_narrow_u_slot() {
         .and_then(|s| s.split(" mm").next())
         .and_then(|s| s.parse().ok())
         .expect("funnel wear limit note");
-    assert!(lim_f <= 0.250 && lim_f >= 0.240, "6.5 mm throat must bound open wear limit <= 0.250 mm, got {lim_f}");
+    assert!((0.240..=0.250).contains(&lim_f), "6.5 mm throat must bound open wear limit <= 0.250 mm, got {lim_f}");
 
     // N6 (open): 7.1 mm U-slot with Arc 0.4, ext 0.4 -> plunge/cancel stand (~0.324 mm) strictly tightens limit.
     let u71 = offset_climb(&[pt(0.0, 0.0), pt(40.0, 0.0), pt(40.0, 7.1), pt(0.0, 7.1)], 3.0, true);
@@ -394,5 +394,5 @@ fn open_wear_short_arc_enforces_g40_wall_stand_on_narrow_u_slot() {
         .and_then(|s| s.split(" mm").next())
         .and_then(|s| s.parse().ok())
         .expect("7.1 mm U-slot wear limit note");
-    assert!(lim_71 <= 0.335 && lim_71 >= 0.300, "open stand (~0.324 mm) must bound limit, got {lim_71}");
+    assert!((0.300..=0.335).contains(&lim_71), "open stand (~0.324 mm) must bound limit, got {lim_71}");
 }
