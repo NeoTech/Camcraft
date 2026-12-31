@@ -62,11 +62,19 @@ fn first(end: f64, extra: &[Record]) -> Vec<Record> {
 
 /// The motion blocks of the second section, up to the end of the program's own part.
 fn second(recs: &[Record], opts: &Value) -> Vec<String> {
+    let out = post(recs, opts);
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    blocks(&out)
+}
+
+fn post(recs: &[Record], opts: &Value) -> engine::PostOutput {
     let cps = std::fs::read_to_string(recorded::repo().join("assets/posts/centroid-mill.cps")).expect("read the post");
     let mch = std::fs::read_to_string(recorded::repo().join("assets/machines/3axis-vmc.mch")).expect("read the machine");
     let mch: Value = serde_json::from_str(&mch).expect("parse the machine");
-    let out = engine::run_with(&cps, &mch, &cnc::serialize(recs), opts).expect("the post runs");
-    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    engine::run_with(&cps, &mch, &cnc::serialize(recs), opts).expect("the post runs")
+}
+
+fn blocks(out: &engine::PostOutput) -> Vec<String> {
     out.program
         .lines()
         .skip_while(|l| *l != "; Op2")
@@ -225,4 +233,45 @@ fn a_path_that_starts_off_in_x_or_in_y_alone_is_gone_to() {
 fn only_the_first_rapid_of_the_section_is_lifted_for() {
     let got = job(42.0, PLANES, Some([40.0, 0.0, 42.0]), &[rapid(40.0, 0.0, 42.0), rapid(30.0, 0.0, 42.0)]);
     assert_eq!(moves_of(&got), ["G00 Z60.", "G00 X40. Y0.", "G00 Z42.", "G00 X30. Y0."]);
+}
+
+#[test]
+fn a_hole_with_its_r_over_the_clearance_and_over_the_tool_is_reached_at_its_r() {
+    let low: &[(&str, f64)] = &[("ClearancePlane", 45.0)];
+    let mut hole = drill(40.0, 0.0);
+    let Record::Cycle(c) = &mut hole[0] else { panic!("a cycle") };
+    c.r_z = 50.0;
+    hole[1] = rapid(40.0, 0.0, 50.0);
+    hole[3] = rapid(40.0, 0.0, 50.0);
+    // The tool stands over the clearance and under R.
+    let got = job(47.0, low, Some([40.0, 0.0, 50.0]), &hole);
+    assert_eq!(moves_of(&got)[..2], ["G00 Z50.", "G99 G81 X40. Y0. Z-10. R50."]);
+}
+
+/// The first section ends at Z-5, in the cut; the second states no height.
+#[test]
+fn a_first_feed_or_arc_elsewhere_with_no_height_stated_is_refused_by_name() {
+    let arc = Record::Move(MoveRec { kind: MoveKind::Feed, x: 50.0, y: 0.0, z: -5.0, feed: Some(300.0), center: Some((45.0, 0.0)), ccw: true, plane: ArcPlane::Xy, abc: None });
+    for (start, motion) in [([40.0, 0.0, -5.0], feed(50.0, 0.0, -5.0)), ([40.0, 10.0, -5.0], arc.clone()), ([10.0, 0.0, -5.0], feed(50.0, 0.0, -5.0))] {
+        let recs = [first(-5.0, &[]), section("Op2", &[], Some(start), &[], &[motion, rapid(50.0, 0.0, 60.0)])].concat();
+        let out = post(&recs, &Value::Null);
+        assert!(out.warnings.iter().any(|w| w.contains("Op2") && w.contains("no clearance height stated")), "{:?}", out.warnings);
+        assert_eq!(moves_of(&blocks(&out)), Vec::<&str>::new(), "no move of the refused section: {}", out.program);
+    }
+}
+
+#[test]
+fn with_no_height_stated_a_start_in_the_same_column_is_not_refused() {
+    for (z, want) in [(-5.0, vec!["G01 X20. Y10. Z-5."]), (3.0, vec!["G00 Z3.", "G01 X20. Y10. Z3."])] {
+        let got = job(-5.0, &[], Some([10.0, 10.0, z]), &[feed(20.0, 10.0, z)]);
+        assert_eq!(moves_of(&got), want);
+    }
+}
+
+#[test]
+fn either_height_alone_takes_a_first_feed_to_its_start() {
+    for name in ["ClearancePlane", "RetractPlane"] {
+        let got = job(-5.0, &[(name, 60.0)], Some([40.0, 0.0, -5.0]), &[feed(50.0, 0.0, -5.0)]);
+        assert_eq!(moves_of(&got), ["G00 Z60.", "G00 X40. Y0.", "G00 Z-5.", "G01 X50. Y0. Z-5."], "{name}");
+    }
 }

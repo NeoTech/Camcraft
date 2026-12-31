@@ -603,12 +603,13 @@ function restorePlane(want) {
 }
 
 // #10259: a section with the same tool starts where the one before stopped.
-// Its clearance height (else its retract height) is where it goes across.
-// Up only: a tool at or over that height stays where it is.
+// Its clearance height (else its retract height) is where it goes across, or
+// `least` (a hole's R) when that is higher. Up only: never down.
 function liftToClearance(least) {
   var c = has(clearZ) ? clearZ : hopZ;
-  if (!has(c) || !(Number(c) > curZ + EPS)) return;
+  if (!has(c)) return;
   var z = has(least) ? Math.max(Number(c), Number(least)) : Number(c);
+  if (!(z > curZ + EPS)) return;
   block(["G00", wo("Z", z, orgZ)]);
   curZ = z;
 }
@@ -621,7 +622,13 @@ function runOn(kind, p) {
     // G98 comes back to the height the cycle starts from, between its holes.
     if (across || String(opt("cycleRetract", "G99")) === "G98") liftToClearance(p.R);
   } else if (Math.abs(p.StartX - curX) > EPS || Math.abs(p.StartY - curY) > EPS || p.StartZ > curZ + EPS) {
-    // The path starts somewhere else: go there, do not feed to its end from here.
+    // The path starts somewhere else: go there, do not feed to its end from
+    // here. With no height stated, a rapid across has no proved height.
+    var xyOff = Math.abs(p.StartX - curX) > EPS || Math.abs(p.StartY - curY) > EPS;
+    if (xyOff && !has(clearZ) && !has(hopZ)) {
+      refuseSection("first X/Y traverse with no clearance height stated (no ClearancePlane or RetractPlane) - refused");
+      return;
+    }
     emitRapidTo(Number(p.StartX), Number(p.StartY), Number(p.StartZ), false);
   }
   opening = false;
@@ -679,6 +686,7 @@ function emitRapidTo(tx, ty, tz, applyComp) {
 // establishes or refuses the tool position in the current offset before writing.
 function ensureKnownPosition(kind, p) {
   if (opening && kind !== "rapid" && xyKnown && zKnown) runOn(kind, p);
+  if (sectionRefused) return false;
   if (xyKnown && zKnown) return true;
   if (kind === "rapid") {
     if (!has(p.X) || !has(p.Y) || !has(p.Z)) {
