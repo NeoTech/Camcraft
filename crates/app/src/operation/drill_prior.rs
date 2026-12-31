@@ -90,6 +90,11 @@ impl PriorCell {
         self.0.sure_and_ahead()
     }
 
+    /// #8921: the program ahead itself, for a read of its moves.
+    pub(super) fn ahead(&self) -> Option<&PriorPlan> {
+        self.0.ahead()
+    }
+
     /// #7236: the grid the operations ahead in this setup SURELY cut over
     /// the stock that entered the setup read uncut
     /// ([`PriorPlan::simulate_setup_sure`]); `None` when nothing ahead has

@@ -70,6 +70,14 @@ impl TrueStock {
         Self { carried, cover, boxed, places, too_many, cut_before, stretch, cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok(), behind: ClippedBlocks::NONE }
     }
 
+    /// The facets of the solids that a carried stock is inside of, for a rapid down at the one place of the path (#8921). `None`
+    /// where the box round the stock stands: the shape is not proved, the true stock can stand past its mesh, or there are copies.
+    /// A block that a setup on the way declares is not in them: it holds the post by its own law (#9140).
+    pub(super) fn exact_at_one_place(&self) -> Option<Vec<Triangle>> {
+        let carried = self.carried.as_ref().filter(|c| c.error == 0.0 && self.places.is_empty() && !self.too_many)?;
+        Some(carried.solids.concat())
+    }
+
     /// The raw solid is a box round what stands (#8770): that box is read.
     pub(super) fn read_the_box(&mut self) {
         (self.carried, self.cover) = (None, None);

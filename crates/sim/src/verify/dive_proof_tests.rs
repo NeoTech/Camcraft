@@ -31,7 +31,7 @@ fn held(raw: &RawMetal<'_>, mut grid: Dexel, cuts: &[SimOp<'_>], r: f64, q: Poin
     let places = [Place { cuts: cuts.to_vec(), ..Place::default() }];
     let path = Toolpath { moves: vec![Move::new(MoveKind::Rapid, p(q.x, q.y, 200.0), p(q.x, q.y, z), None)], ..Toolpath::default() };
     let mut warns = vec![Warning::RapidInStock { at: 0 }];
-    let proof = DiveProof { raw, prior: &Columns::of_grid(&grid), places: &places, own: None, radii: (r, r - 0.01), z_tol: 1e-6 };
+    let proof = DiveProof { raw, prior: Some(&Columns::of_grid(&grid)), places: &places, own: None, radii: (r, r - 0.01), z_tol: 1e-6 };
     acquit_dives_by_proof(&path, &proof, &mut warns);
     !warns.is_empty()
 }
@@ -167,7 +167,7 @@ fn a_rapid_back_into_its_own_cut_is_clear() {
     for (moves, at) in [(vec![cut, down], 1), (vec![down, cut], 0)] {
         let path = Toolpath { moves, ..Toolpath::default() };
         let mut warns = vec![Warning::RapidInStock { at }];
-        let proof = DiveProof { raw: &raw, prior: &Columns::of_grid(&grid), places: &[], own: Some(flat(&path.moves, 3.0)), radii: (3.0, 2.99), z_tol: 1e-6 };
+        let proof = DiveProof { raw: &raw, prior: Some(&Columns::of_grid(&grid)), places: &[], own: Some(flat(&path.moves, 3.0)), radii: (3.0, 2.99), z_tol: 1e-6 };
         acquit_dives_by_proof(&path, &proof, &mut warns);
         assert_eq!(warns.is_empty(), at == 1);
     }
@@ -204,7 +204,7 @@ fn each_place_must_be_clear() {
     let read = |places: &[Place<'_>]| {
         let path = Toolpath { moves: vec![Move::new(MoveKind::Rapid, p(0.0, 0.1, 90.0), p(0.0, 0.1, 41.0), None)], ..Toolpath::default() };
         let mut warns = vec![Warning::RapidInStock { at: 0 }];
-        let proof = DiveProof { raw: &raw, prior: &Columns::of_grid(&grid), places, own: None, radii: (3.0, 2.99), z_tol: 1e-6 };
+        let proof = DiveProof { raw: &raw, prior: Some(&Columns::of_grid(&grid)), places, own: None, radii: (3.0, 2.99), z_tol: 1e-6 };
         acquit_dives_by_proof(&path, &proof, &mut warns);
         warns.is_empty()
     };
@@ -296,5 +296,24 @@ fn a_dive_beside_a_bar_is_clear_only_where_it_is_cut() {
         for deep in [0.05, 0.42, 2.1] {
             assert!(held(&raw, grid(), &[], 3.0, Point2::new(x, y), (2500.0 - near * near).sqrt() - deep), "X{x} Y{y}, {deep} mm in it");
         }
+    }
+}
+
+/// The path's own cut before the rapid. Where it comes out of a lean it turns on the way, and the block stands beside it.
+#[test]
+fn an_own_cut_that_comes_out_of_a_lean_opens_nothing_for_the_rapid_after_it() {
+    let block = block();
+    let raw = raw(&block);
+    let grid = Dexel::from_facets(&block, 1.0).expect("grid");
+    let up = Some([0.0, 0.0, 1.0]);
+    let rapid = |a, b, axis| Move { axis, ..Move::new(MoveKind::Rapid, a, b, None) };
+    let (start, end, over) = (p(-40.0, 0.0, 50.0), p(40.0, 0.0, 50.0), p(0.0, 0.0, 90.0));
+    for (first, axis, stands) in [(Some([1.0, 0.0, 0.0]), up, true), (Some([1.0, 0.0, 0.0]), None, true), (up, up, false), (None, None, false)] {
+        let cut = Move { axis, ..feed(start, end) };
+        let path = Toolpath::new(vec![rapid(p(-40.0, 0.0, 90.0), start, first), cut, rapid(end, over, up), rapid(over, p(0.0, 0.0, 50.0), up)]);
+        let mut warns = vec![Warning::RapidInStock { at: 3 }];
+        let proof = DiveProof { raw: &raw, prior: Some(&Columns::of_grid(&grid)), places: &[], own: Some(flat(&path.moves, 4.0)), radii: (3.0, 2.99), z_tol: 1e-6 };
+        acquit_dives_by_proof(&path, &proof, &mut warns);
+        assert_eq!(!warns.is_empty(), stands, "{first:?}, {axis:?}");
     }
 }

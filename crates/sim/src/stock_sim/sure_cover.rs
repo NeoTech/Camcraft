@@ -24,6 +24,8 @@ pub(crate) struct SureCuts<'a>(Vec<Op<'a>>);
 
 struct Op<'a> {
     moves: &'a [Move],
+    /// Whether this read knows the cut of each move.
+    known: Vec<bool>,
     /// The flat discs of the tool: radius, and height over the tip.
     discs: Vec<(f64, f64)>,
     /// The box of each [`RUN`] of moves: x0, x1, y0, y1, and the lowest tip.
@@ -43,7 +45,12 @@ enum Track {
 
 impl<'a> SureCuts<'a> {
     pub(crate) fn of(ops: &[SimOp<'a>]) -> Self {
-        Self(ops.iter().map(|op| Op { moves: op.moves, discs: discs(op), runs: op.moves.chunks(RUN).map(box_of).collect() }).collect())
+        let read = |op: &SimOp<'a>| {
+            let known: Vec<bool> = op.moves.iter().zip(upright_all_along(op.moves)).map(|(m, upright)| upright && cuts(m)).collect();
+            let runs = op.moves.chunks(RUN).zip(known.chunks(RUN)).map(|(run, known)| box_of(run, known)).collect();
+            Op { moves: op.moves, known, discs: discs(op), runs }
+        };
+        Self(ops.iter().map(read).collect())
     }
 
     /// Each way of a disc at or under the height `tip` that comes nearer to `c`
@@ -54,11 +61,11 @@ impl<'a> SureCuts<'a> {
             let widest = op.discs.iter().map(|d| d.0).fold(0.0, f64::max);
             let far = r + widest;
             let moves = op.moves.get(..count).unwrap_or(op.moves);
-            for (run, [x0, x1, y0, y1, low]) in moves.chunks(RUN).zip(&op.runs) {
+            for ((run, known), [x0, x1, y0, y1, low]) in moves.chunks(RUN).zip(op.known.chunks(RUN)).zip(&op.runs) {
                 if *low > tip || c.x < x0 - far || c.x > x1 + far || c.y < y0 - far || c.y > y1 + far {
                     continue;
                 }
-                for m in run.iter().filter(|m| cuts(m)) {
+                for (m, _) in run.iter().zip(known).filter(|(_, known)| **known) {
                     let ways = op.discs.iter().filter_map(|&(rho, rise)| Some(Way { track: track(m, tip - rise)?, rho }));
                     out.extend(ways.filter(|w| w.meets(c, r)));
                 }
@@ -68,14 +75,28 @@ impl<'a> SureCuts<'a> {
     }
 }
 
-/// Whether this read knows the cut of `m`: an upright tool on a line or on an arc
-/// in XY. A move left out only keeps stock.
-fn cuts(m: &Move) -> bool {
-    m.kind != MoveKind::Rapid && m.is_finite() && m.rotary.is_none() && m.axis.is_none_or(|a| is_vertical(&a)) && m.arc.is_none_or(|a| a.plane.is_xy())
+/// For each move of one operation: whether the tool stands upright from its start to its end, with no rotary angle. The pose is
+/// modal: a move that states no axis keeps the one before it, and a move that states another axis turns to it on the way
+/// (`verify::midpose`). An operation begins upright: the post turns the axes back before it, or refuses
+/// (`post::upright_after_tilt`).
+pub fn upright_all_along(moves: &[Move]) -> impl Iterator<Item = bool> + '_ {
+    let (mut held, mut turned) = (true, false);
+    moves.iter().map(move |m| {
+        let from = held;
+        held = m.axis.map_or(from, |a| is_vertical(&a));
+        turned |= m.rotary.is_some();
+        from && held && !turned
+    })
 }
 
-fn box_of(run: &[Move]) -> [f64; 5] {
-    run.iter().filter(|m| cuts(m)).fold([f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY], |b, m| {
+/// Whether this read knows the cut of an upright tool on `m`: on a line or on an
+/// arc in XY. A move left out only keeps stock.
+fn cuts(m: &Move) -> bool {
+    m.kind != MoveKind::Rapid && m.is_finite() && m.arc.is_none_or(|a| a.plane.is_xy())
+}
+
+fn box_of(run: &[Move], known: &[bool]) -> [f64; 5] {
+    run.iter().zip(known).filter(|(_, known)| **known).map(|(m, _)| m).fold([f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY], |b, m| {
         let (x0, x1, y0, y1) = match m.arc.and_then(|arc| ArcSweep::of(m, arc)) {
             Some(s) => s.bbox(),
             None => (m.from.x.min(m.to.x), m.from.x.max(m.to.x), m.from.y.min(m.to.y), m.from.y.max(m.to.y)),

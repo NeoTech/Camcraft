@@ -155,6 +155,12 @@ impl<P: ProgramAhead> StockAtStart<P> {
         Some((grid, ahead.filter(|_| self.yaw.is_none())))
     }
 
+    /// The program ahead itself, for a read of its moves (#8921). It is in the
+    /// setup frame, so there is none while a yaw is set.
+    pub fn ahead(&self) -> Option<&P> {
+        self.ahead.as_ref().filter(|_| self.yaw.is_none())
+    }
+
     /// The grid the operations ahead in this setup surely cut over the
     /// stock that entered it uncut ([`ProgramAhead::setup_sure`]), or
     /// `None` when nothing ahead has cut, or no such grid can be read.

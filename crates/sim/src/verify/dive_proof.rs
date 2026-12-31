@@ -159,9 +159,9 @@ pub struct Place<'a> {
 /// What a rapid down is read against.
 pub struct DiveProof<'a> {
     pub raw: &'a RawMetal<'a>,
-    /// The sure grid of the cuts ahead (`simulate_sure`).
-    pub prior: &'a Columns<'a>,
-    /// Each place of the path. None: only the grid speaks for the cuts ahead.
+    /// The sure grid of the cuts ahead (`simulate_sure`). None: only the moves in `places` speak for them (#8921).
+    pub prior: Option<&'a Columns<'a>>,
+    /// Each place of the path. Empty: only the grid speaks for the cuts ahead.
     pub places: &'a [Place<'a>],
     /// The cuts of the path itself: those before the rapid count too.
     pub own: Option<SimOp<'a>>,
@@ -228,7 +228,8 @@ impl DiveProof<'_> {
     /// Whether no metal is over `tip` in the footprint about `q`.
     fn clear(&self, place: &Place<'_>, cuts: [(&SureCuts<'_>, usize); 2], q: Point2, tip: f64) -> bool {
         let (radius, d) = self.radii;
-        let (cell, o) = (self.prior.cell(), self.prior.origin());
+        // With no grid the footprint is one square.
+        let (cell, o) = self.prior.map_or((2.0 * d, Point2::new(q.x - d, q.y - d)), |g| (g.cell(), g.origin()));
         let known = [q.x, q.y, tip, radius, o.x, o.y].iter().all(|v| v.is_finite());
         if !(known && d > 0.0 && d <= radius && cell > 0.0 && 2.0 * d / cell < MOST_CELLS) {
             return false;
@@ -289,12 +290,12 @@ impl DiveProof<'_> {
 
     /// Whether a cut ahead lowered the whole cell to `tip`.
     fn cut_cell(&self, ix: i64, iy: i64, tip: f64) -> bool {
-        let (Ok(ix), Ok(iy)) = (usize::try_from(ix), usize::try_from(iy)) else { return false };
-        if ix >= self.prior.nx() || iy >= self.prior.ny() {
+        let (Some(prior), Ok(ix), Ok(iy)) = (self.prior, usize::try_from(ix), usize::try_from(iy)) else { return false };
+        if ix >= prior.nx() || iy >= prior.ny() {
             return false;
         }
-        let top = self.prior.top_at(ix, iy);
-        top.is_finite() && top <= tip && self.raw.was_cut(self.prior.center(ix, iy), tip)
+        let top = prior.top_at(ix, iy);
+        top.is_finite() && top <= tip && self.raw.was_cut(prior.center(ix, iy), tip)
     }
 
     /// A facet of the solid round a true circle is metal only in that circle.

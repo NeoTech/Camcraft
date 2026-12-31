@@ -25,19 +25,23 @@ use super::ENTRY_CLEARANCE;
 /// path needs no second word.
 ///
 /// #7236: a carried stock has no sure grid. The advisory plunge law
-/// alone then reads what the operations ahead in this setup surely cut
+/// then reads what the operations ahead in this setup surely cut
 /// over the stock that entered it uncut ([`PriorCell::setup_sure`]), so
 /// a plunge through a pocket that an earlier op of the setup cleared is
-/// not named. The rapid law, which holds the post, keeps its conviction -
-/// and so does the non-centre-cutting plunge of #7469, which holds it
-/// too: an unjudged plunge over carried stock is never clean.
+/// not named. The non-centre-cutting plunge of #7469, which holds the
+/// post, keeps its conviction: an unjudged plunge over carried stock is
+/// never clean.
+///
+/// #8921: a rapid down needs no grid. Its proof reads the moves ahead, turned into
+/// this setup, against `carried`: the exact solids that hold the carried stock, in
+/// place of the box round them that `cx` has. With no such solids the finding stands.
 ///
 /// #9581: a cell shows no contact thinner than itself, at an uncut side or at a
 /// wall that a cut ahead left. So a rapid down is cleared by a proof on the moves
 /// themselves ([`verify::acquit_dives_by_proof`]), against the metal of the raw
 /// stock of `cx`. `round` is the solid of a round stock (#9289, #9335), and `tool`
 /// is the tool of `path`: its own cuts count too.
-pub(super) fn acquit_dives(path: &Toolpath, tool: &Tool, prior: &mut PriorCell, cx: &verify::VerifyContext<'_>, round: Option<&[Triangle]>, zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
+pub(super) fn acquit_dives(path: &Toolpath, tool: &Tool, prior: &mut PriorCell, cx: &verify::VerifyContext<'_>, (round, carried): (Option<&[Triangle]>, Option<&[Triangle]>), zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
     if !warns
         .iter()
         .any(|w| matches!(w, Warning::RapidInStock { .. } | Warning::PlungeTooDeep { .. } | Warning::CenterCutPlunge { .. }))
@@ -45,16 +49,21 @@ pub(super) fn acquit_dives(path: &Toolpath, tool: &Tool, prior: &mut PriorCell, 
         return;
     }
     let tool_r = cx.tool.radius;
+    let dives = warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. }));
+    // The path's own cuts before the rapid count too. An undercut head does not take the metal over it.
+    let own = || verify::own_cut(tool, &path.moves).filter(|_| cx.mode != verify::Mode::Undercut);
     if let Some((dex, ahead)) = prior.sure_and_ahead() {
         let prior = Columns::of_grid(dex);
-        if warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })) {
-            // The path's own cuts before the rapid count too. An undercut head does not take the metal over it.
-            let own = verify::own_cut(tool, &path.moves).filter(|_| cx.mode != verify::Mode::Undercut);
-            clear_dives(path, own, tool_r, (&prior, ahead), cx, round, warns);
+        if dives {
+            clear_dives(path, own(), tool_r, (Some(&prior), ahead), cx, round, warns);
         }
         verify::acquit_plunge_by_prior(path, &prior, tool_r, Z_TOL, warns);
         verify::acquit_center_cut_by_prior(path, &prior, tool_r, Z_TOL, zone, warns);
         return;
+    }
+    if let (true, Some(ahead), Some(solids)) = (dives, prior.ahead(), carried) {
+        let cx = verify::VerifyContext { stock_facets: Some(solids), round_bar: None, ..cx.clone() };
+        clear_dives(path, own(), tool_r, (None, Some(ahead)), &cx, None, warns);
     }
     if !warns.iter().any(|w| matches!(w, Warning::PlungeTooDeep { .. })) {
         return;
@@ -64,8 +73,9 @@ pub(super) fn acquit_dives(path: &Toolpath, tool: &Tool, prior: &mut PriorCell, 
     }
 }
 
-/// The proof of [`acquit_dives`] for a tool of radius `tool_r`: `warns` without each rapid down that is proved clear.
-fn clear_dives(path: &Toolpath, own: Option<SimOp<'_>>, tool_r: f64, (prior, ahead): (&Columns<'_>, Option<&PriorPlan>), cx: &verify::VerifyContext<'_>, round: Option<&[Triangle]>, warns: &mut Vec<Warning>) {
+/// The proof of [`acquit_dives`] for a tool of radius `tool_r`: `warns` without each rapid down that is proved clear. With no
+/// grid `ahead` is the program of a carried setup, and where that cannot be read in this setup nothing is cleared (#8921).
+fn clear_dives(path: &Toolpath, own: Option<SimOp<'_>>, tool_r: f64, (prior, ahead): (Option<&Columns<'_>>, Option<&PriorPlan>), cx: &verify::VerifyContext<'_>, round: Option<&[Triangle]>, warns: &mut Vec<Warning>) {
     let raw = verify::RawMetal::of(cx, round);
     let healed = if raw.is_bounded() { None } else { gaps_closed(cx.stock_facets) };
     let raw = match &healed {
@@ -74,9 +84,11 @@ fn clear_dives(path: &Toolpath, own: Option<SimOp<'_>>, tool_r: f64, (prior, ahe
     };
     let radii = (tool_r, tool_r - cx.tightened(cx.gouge_tol));
     let mut read = |places: &[verify::Place<'_>]| verify::acquit_dives_by_proof(path, &verify::DiveProof { raw: &raw, prior, places, own, radii, z_tol: Z_TOL }, warns);
-    match ahead {
-        Some(ahead) => ahead.at_each_place(read),
-        None => read(&[]),
+    match (ahead, prior) {
+        (Some(ahead), Some(_)) => ahead.at_each_place(read),
+        (Some(ahead), None) => ahead.at_the_carried_place(read).unwrap_or_default(),
+        (None, Some(_)) => read(&[]),
+        (None, None) => {}
     }
 }
 
@@ -88,7 +100,7 @@ pub(super) fn rise_is_open(centre: Point3, r: f64, prior: &mut PriorCell, cx: &v
     let over = Point3::new(centre.x, centre.y, centre.z + 2.0 * r);
     let down = Toolpath::new(vec![Move::new(MoveKind::Rapid, over, centre, None)]);
     let mut warns = vec![Warning::RapidInStock { at: 0 }];
-    clear_dives(&down, None, r, (&Columns::of_grid(dex), ahead), cx, round, &mut warns);
+    clear_dives(&down, None, r, (Some(&Columns::of_grid(dex)), ahead), cx, round, &mut warns);
     warns.is_empty()
 }
 
@@ -96,7 +108,7 @@ pub(super) fn rise_is_open(centre: Point3, r: f64, prior: &mut PriorCell, cx: &v
 /// height in a disc. A cell of its grid `prior` that two cuts share stands whole on that grid.
 pub(super) fn with_cut_ahead<T>((prior, ahead): (&Columns<'_>, &PriorPlan), cx: &verify::VerifyContext<'_>, round: Option<&[Triangle]>, read: impl FnOnce(&verify::CutAhead<'_>) -> T) -> T {
     let raw = verify::RawMetal::of(cx, round);
-    ahead.at_each_place(|places| read(&verify::DiveProof { raw: &raw, prior, places, own: None, radii: (0.0, 0.0), z_tol: Z_TOL }.cut_ahead()))
+    ahead.at_each_place(|places| read(&verify::DiveProof { raw: &raw, prior: Some(prior), places, own: None, radii: (0.0, 0.0), z_tol: Z_TOL }.cut_ahead()))
 }
 
 /// The surface of a stock with its gaps up to [`STOCK_GAP`] closed. `None` where the

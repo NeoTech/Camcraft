@@ -31,7 +31,7 @@ fn named(cuts: &[Move], x: f64) -> (bool, bool) {
     simulate_sure(&mut grid, &ahead).expect("cut");
     let (prior, raw) = (Columns::of_grid(&grid), RawMetal::of(&cx, None));
     let places = [Place { cuts: ahead.to_vec(), ..Place::default() }];
-    let proof = DiveProof { raw: &raw, prior: &prior, places: &places, own: None, radii: (0.0, 0.0), z_tol: 1e-3 };
+    let proof = DiveProof { raw: &raw, prior: Some(&prior), places: &places, own: None, radii: (0.0, 0.0), z_tol: 1e-3 };
     let proof = proof.cut_ahead();
     let stock = StandingStock { solid: None, outline: None, facets: None, prior: Some(&prior) };
     let suspects = leaning_stack_suspects(&path, &cx);
