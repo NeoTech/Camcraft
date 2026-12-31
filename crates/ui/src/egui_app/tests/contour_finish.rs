@@ -128,23 +128,6 @@ fn finish_sequence_defaults_visibility_and_count_limits() {
         h.get_by_role_and_label(Role::SpinButton, field);
     }
 
-    #[test]
-    fn final_depth_checkbox_is_disabled_until_finish_and_applies_with_undo() {
-        let mut h = shell_harness();
-        let before = live(&h);
-        open_tab(&mut h, "Passes");
-        assert!(h.get_by_role_and_label(Role::CheckBox, FINAL).accesskit_node().is_disabled());
-        toggle(&mut h, FINISH);
-        assert!(!h.get_by_role_and_label(Role::CheckBox, FINAL).accesskit_node().is_disabled());
-        toggle(&mut h, FINAL);
-        assert!(records(&draft(&h)).0.is_some_and(|f| f.at_final_depth));
-        apply(&mut h);
-        assert!(records(&live(&h)).0.is_some_and(|f| f.at_final_depth));
-        h.state_mut().state.pending.push_back(CommandKind::Undo);
-        h.run();
-        assert_eq!(live(&h), before);
-    }
-
     type_into(&mut h, "Finishing passes", "99");
     assert_eq!(records(&draft(&h)).0.map(|f| f.passes), Some(MAX_FINISH_PASSES), "passes stop at the core limit");
     type_into(&mut h, "Finishing passes", "0");
@@ -168,6 +151,23 @@ fn finish_sequence_defaults_visibility_and_count_limits() {
     toggle(&mut h, FINISH);
     assert_eq!(records(&draft(&h)).0, Some(on), "each enable starts from the defaults");
     assert_eq!(records(&live(&h)), (None, None), "nothing reached the world without Apply");
+}
+
+#[test]
+fn final_depth_checkbox_is_disabled_until_finish_and_applies_with_undo() {
+    let mut h = shell_harness();
+    let before = live(&h);
+    open_tab(&mut h, "Passes");
+    assert!(h.get_by_role_and_label(Role::CheckBox, FINAL).accesskit_node().is_disabled());
+    toggle(&mut h, FINISH);
+    assert!(!h.get_by_role_and_label(Role::CheckBox, FINAL).accesskit_node().is_disabled());
+    toggle(&mut h, FINAL);
+    assert!(records(&draft(&h)).0.is_some_and(|f| f.at_final_depth));
+    apply(&mut h);
+    assert!(records(&live(&h)).0.is_some_and(|f| f.at_final_depth));
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run();
+    assert_eq!(live(&h), before);
 }
 
 #[test]

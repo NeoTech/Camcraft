@@ -90,7 +90,7 @@ fn merged(base: &OpParams, patch: &Value) -> Result<OpParams, String> {
     // The Contour finish record omits false on the wire for old files, but
     // an explicit nested false is a known edit, not a dropped key (#10240).
     if key == "contour"
-        && patch.pointer("/finish/at_final_depth") == Some(&Value::Bool(false))
+        && patch.get("finish").and_then(|finish| finish.get("at_final_depth")) == Some(&Value::Bool(false))
         && let Some(Value::Object(finish)) = back.get_mut("finish")
     {
         finish.insert("at_final_depth".into(), Value::Bool(false));
