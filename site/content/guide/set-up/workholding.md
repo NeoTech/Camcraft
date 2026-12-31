@@ -279,9 +279,12 @@ fixture: "These fixtures of other setups stand where Setup1 cuts: ... Are they
 all off the machine while Setup1 runs?" There is no program before you answer.
 Press **All are off** in **Issues** only when each of them is off the machine.
 If one is on the machine, move it or change the cut. When one of these fixtures,
-the stock or a path of the setup changes, CamCraft asks again. This is also so
-when a cut runs out of the stock into a jaw that only touches it. A fixture that
-no path meets asks nothing. MCP: `confirm_fixtures_off`. Command line:
+the stock, a path, the order of the cuts or a clearance height of the setup
+changes, CamCraft asks again. The question also covers a cut that runs out of
+the stock into a jaw that only touches it, and the rapids from one cut or copy to
+the next one. A fixture that the tool does not meet asks nothing. The first rapid
+of a program comes from a place that CamCraft does not know: the post report
+names a fixture that stands over its height. MCP: `confirm_fixtures_off`. Command line:
 `camcraft-cli process job.camproj -o out.nc --fixtures-off Setup1`.
 
 Soft jaws for op 2 are an accessory in the second setup. See
