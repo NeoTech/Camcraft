@@ -16,6 +16,7 @@
 //! published CAD viewport practice; our own wording. No vendor material.
 
 use crate::state::{DisplayMode, State};
+use crate::view_frame::ViewFrame;
 use crate::viewport::ProjectionMode;
 use solidcraft_ui_kit::Item;
 
@@ -32,6 +33,7 @@ pub(crate) const SHOW_GRID: &str = "Grid";
 pub(crate) const SHOW_AXES: &str = "Origin axes";
 pub(crate) const PERSPECTIVE: &str = "Perspective view";
 pub(crate) const ORTHOGRAPHIC: &str = "Orthographic view";
+pub(crate) const HORIZONTAL_SPINDLE: &str = "Horizontal spindle";
 pub(crate) const LOOK_AT_PLANE: &str = "Look at a work plane";
 /// #6941: the flyout row that holds the two projection choices.
 pub(crate) const GROUP_PROJECTION: &str = "Projection";
@@ -51,6 +53,8 @@ pub(crate) const MEASURE: &str = "Measure features";
 
 #[path = "measure_panel.rs"]
 pub(crate) mod measure_panel;
+#[path = "play_display.rs"]
+pub(crate) mod playback;
 
 /// The popup's id, and the flag that tells the kit when it was just opened.
 const POPUP_ID: &str = "viewport-display-menu";
@@ -63,6 +67,7 @@ const POPUP_ID: &str = "viewport-display-menu";
 pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: egui::Rect) {
     // #5176: the Measure readout floats over the view while the tool is armed.
     measure_panel::draw(ui, state, pane);
+    playback::draw(ui, state, pane);
     use solidcraft_ui_kit::{Menu, MenuAnchor};
     let ctx = ui.ctx();
     let id = egui::Id::unique(POPUP_ID);
@@ -111,6 +116,10 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
         .map(|&mode| choice(&format!("{MODE_PREFIX}{}", mode.key()), mode.label(), mode == state.display, mode.tooltip()))
         .collect();
     rows.push(Item::submenu(MODE_ID, GROUP_MODE, "", modes).key(state.display.label()));
+    if state.sim.is_some() {
+        rows.push(playback::items(state));
+        rows.push(playback::options(state));
+    }
     rows.push(Item::sep());
     rows.push(Item::heading(GROUP_LOOK_AT));
     rows.push(armed(LOOK_AT_FACE, LOOK_AT_FACE, state.look_at_armed, "Click a face in the view. The view turns to face it."));
@@ -145,10 +154,19 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
     // the Measure row costs the menu no height: every row still shows at
     // 1366 x 768. The current projection reads on the row.
     let persp = state.cam.projection == ProjectionMode::Perspective;
-    let projections = vec![
+    let mut projections = vec![
         choice(PERSPECTIVE, PERSPECTIVE, persp, "Far objects look smaller, as the eye sees them."),
         choice(ORTHOGRAPHIC, ORTHOGRAPHIC, !persp, "Parallel edges stay parallel. Sizes do not change with distance."),
     ];
+    if ViewFrame::spindle_choice(state) {
+        projections.push(Item::sep());
+        projections.push(switch(
+            HORIZONTAL_SPINDLE,
+            HORIZONTAL_SPINDLE,
+            state.cam.frame == ViewFrame::HorizontalMillTurn,
+            "Show Z to the right and the generated turning tool above the spindle. Only the camera moves.",
+        ));
+    }
     let now = if persp { "Perspective" } else { "Orthographic" };
     rows.push(Item::submenu(PROJECTION_ID, GROUP_PROJECTION, "", projections).key(now));
     rows
@@ -161,10 +179,11 @@ fn show_rows(state: &State) -> Vec<Item> {
     let (can_picture, picture_tip) = crate::machine_view::switch(state);
     let envelope_tip = if mounted { crate::work_envelope::tooltip(state) } else { NO_ENVELOPE.to_owned() };
     let side_on = mounted && state.show_work_envelope;
+    let all_paths = state.all_toolpaths_shown();
     vec![
         Item {
-            tip: Some(format!("All toolpaths: {}. Show or hide the path of every operation.", if state.show_all_paths { "on" } else { "off" })),
-            ..switch(TOOLPATHS_ID, TOOLPATHS, state.show_all_paths, "")
+            tip: Some(format!("All toolpaths: {}. Show or hide the path of every operation.", if all_paths { "on" } else { "off" })),
+            ..switch(TOOLPATHS_ID, TOOLPATHS, all_paths, "")
         },
         switch(MACHINE_PICTURE_ID, crate::machine_view::LABEL, state.show_machine && can_picture, &picture_tip).off_because((!can_picture).then_some(picture_tip.clone())),
         switch(ENVELOPE_ID, ENVELOPE, state.show_work_envelope && mounted, &envelope_tip).off_because((!mounted).then(|| NO_ENVELOPE.to_owned())),
@@ -221,6 +240,9 @@ fn nav_items(state: &State, group: &str, kinds: &[super::viewport_bar::Nav]) -> 
 /// view (an armed Look at), or the Move / Rotate controls stand above the
 /// pill, where the open menu would cover them.
 fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
+    if state.sim.is_some() && let Some(close) = playback::pick(state, id) {
+        return close;
+    }
     if let Some(key) = id.strip_prefix(MODE_PREFIX) {
         if let Some(&mode) = DisplayMode::ALL.iter().find(|m| m.key() == key)
             && state.display != mode
@@ -261,6 +283,13 @@ fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
         SIDE_ID => state.show_operator_side = !state.show_operator_side,
         PERSPECTIVE => state.cam.projection = ProjectionMode::Perspective,
         ORTHOGRAPHIC => state.cam.projection = ProjectionMode::Orthographic,
+        HORIZONTAL_SPINDLE if ViewFrame::spindle_choice(state) => {
+            let next = match state.cam.frame {
+                ViewFrame::HorizontalMillTurn => ViewFrame::Mill,
+                _ => ViewFrame::HorizontalMillTurn,
+            };
+            state.cam = state.cam.with_frame(next);
+        }
         _ => {}
     }
     false

@@ -93,6 +93,8 @@ pub(crate) fn shell_layout(
     // on this side of the seam (layering). The per-frame cost is a
     // clone and an equality test; the parse and the style swap happen
     // only on the change edge, before `current()` is read below.
+    crate::nc::validate(state);
+    crate::nc::job::poll(state);
     state.sync_theme(ui.ctx());
     // #853 Part 2: put the CJK fallback back on the frame edge if a re-theme
     // (`set_fonts`) dropped it. `add` is idempotent, so this only pays when
@@ -211,6 +213,7 @@ pub(crate) fn shell_layout(
     // in-app egui::Window over the dock; the single-OS-window law
     // stands). None on a fresh State, closed by ✖, reopened by the next
     // successful post, so the snapshot never moves until a post happens.
+    super::nc_setup::show(ui.ctx(), state);
     super::gcode_view::gcode_window(ui.ctx(), state);
     // #265, #5955: the post's Details and a failed import's notice (None on a fresh State).
     post_refusal::details(ui.ctx(), state);
@@ -338,6 +341,9 @@ fn viewport_panel(
     // The camera orbits in the mounted machine's frame (#1993): a lathe
     // shows its spindle axis across the screen.
     crate::view_frame::sync(state);
+    if state.sim.is_none() {
+        state.inspect = Default::default();
+    }
     // M1.7c move simulation: the timeline is rebuilt from the world on
     // every document change (`cached_script`, keyed on `doc_version`),
     // which is why a document switch needs no reset - the playhead simply
@@ -449,7 +455,7 @@ fn viewport_panel(
         _ => false,
     };
     if stopped {
-        state.sim = None;
+        crate::nc::stop(state);
     }
     if let (Some(sim), Some(sc)) = (state.sim, &sim_script)
         && !sc.is_empty()
@@ -820,8 +826,17 @@ fn viewport_panel(
         // as the labels. Stubs keep screen-space length (a zoomed-out view
         // must not lose the marker) and drop when they project away, so a
         // behind-the-camera point never draws garbage.
-        if let Some((p, axis)) = sim_marker {
+        if let Some((p, axis)) = sim_marker.filter(|_| !state.inspect.hide_point) {
             let mvp = state.cam.mvp(aspect);
+            if let Some((play, sim)) = state.nc.play.as_ref().zip(state.sim) && play.turning {
+                let project = |q| interact::project_uv(&mvp, q)
+                    .map(|v| egui::pos2(rx0 + v[0] * rw, ry0 + v[1] * rh));
+                play.scene.nose(play.script.at(sim.t), |a, b| {
+                    if let (Some(a), Some(b)) = (project(a), project(b)) {
+                        ui.painter().line_segment([a, b], egui::Stroke::new(2.0, super::ground_ink::cube().marker[0]));
+                    }
+                });
+            }
             if let Some(u) = interact::project_uv(&mvp, p) {
                 let c = egui::pos2(rx0 + u[0] * rw, ry0 + u[1] * rh);
                 for (d, rgb) in [
@@ -883,16 +898,24 @@ fn viewport_panel(
         // and drops points that project behind the camera.
         if let Some((a, b)) = gcode_segment(state) {
             let mvp = state.cam.mvp(aspect);
-            let pa = interact::project_uv(&mvp, a)
-                .map(|u| egui::pos2(rx0 + u[0] * rw, ry0 + u[1] * rh));
-            let pb = interact::project_uv(&mvp, b)
+            let project = |p| interact::project_uv(&mvp, p)
                 .map(|u| egui::pos2(rx0 + u[0] * rw, ry0 + u[1] * rh));
             let amber = pal.gcode_line;
-            if let (Some(pa), Some(pb)) = (pa, pb) {
-                ui.painter()
-                    .line_segment([pa, pb], egui::Stroke::new(2.5, amber));
+            let draw = |from, to| {
+                if let (Some(pa), Some(pb)) = (project(from), project(to)) {
+                    ui.painter().line_segment([pa, pb], egui::Stroke::new(2.5, amber));
+                }
+            };
+            if let Some((play, sim)) = state.nc.play.as_mut().zip(state.sim)
+                && let Some(chords) = play.arc_at(sim.t)
+            {
+                for (from, to) in chords {
+                    draw([from.x, from.y, from.z], [to.x, to.y, to.z]);
+                }
+            } else {
+                draw(a, b);
             }
-            if let Some(pb) = pb {
+            if let Some(pb) = project(b) {
                 ui.painter().circle_stroke(pb, 4.0, egui::Stroke::new(1.5, amber));
             }
         }
@@ -902,14 +925,20 @@ fn viewport_panel(
         // where they happened. Same display law as every other overlay:
         // reads the frozen verdict, never the world, and drops points
         // that project behind the camera.
-        if let Some(ps) = crate::play_setup::verdict(state) {
+        let deviation = crate::play_setup::verdict(state).map(|ps| &ps.dev).or_else(|| {
+            let play = state.nc.play.as_ref()?;
+            // These locations describe the *final* cut, never a still uncut frame.
+            (play.judged && state.sim?.t >= play.script.total).then_some(())?;
+            play.report.deviation.as_ref()
+        });
+        if let Some(dev) = deviation {
             let mvp = state.cam.mvp(aspect);
             // M13.4: the rings wear the colour-vision palette (Off's
             // rest/gouge round to the 250,184,51 / 230,46,36 they were).
             let pal = super::colorvision::palette_of(&state.session_prefs);
             for (q, col) in [
-                (ps.dev.max_rest_at, super::colorvision::ink(pal.rest)),
-                (ps.dev.max_gouge_at, super::colorvision::ink(pal.gouge)),
+                (dev.max_rest_at, super::colorvision::ink(pal.rest)),
+                (dev.max_gouge_at, super::colorvision::ink(pal.gouge)),
             ] {
                 let Some(q) = q else { continue };
                 if let Some(u) = interact::project_uv(&mvp, [q.x, q.y, q.z]) {

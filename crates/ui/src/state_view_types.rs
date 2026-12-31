@@ -53,7 +53,7 @@ pub struct Sim {
     pub t: f64,
     pub playing: bool,
     /// Playback multiplier; real programs run minutes, so watching one
-    /// at 1× is not a workflow - 1/2/4/8 are the transport's entries.
+    /// at 1× is not a workflow. Slow rates let the operator inspect a cut.
     pub speed: f64,
 }
 
@@ -68,17 +68,40 @@ impl Sim {
         }
     }
 
-    /// The playback law, pure so the ui tests pin it deterministically
-    /// (frames under the harness advance by ~0): time moves only while
-    /// playing, clamps at the timeline's end, and stops there - no
-    /// wrap. Pathological seconds (NaN dt or total) freeze the
-    /// playhead rather than poison it.
+    /// Default transport plays once, forward, stopping at the end.
     pub fn advance(&mut self, dt: f64, total: f64) {
-        if !self.playing || !(dt.is_finite() && total.is_finite()) {
+        self.advance_with(dt, total, false, false);
+    }
+
+    /// A direction change keeps the playhead in place. Repeating carries
+    /// any time past the endpoint into the next lap, including when one
+    /// frame spans several laps of a very short program.
+    pub(crate) fn advance_with(&mut self, dt: f64, total: f64, reverse: bool, repeat: bool) {
+        if !self.playing || !(self.t.is_finite() && dt.is_finite() && total.is_finite() && self.speed.is_finite()) {
             return;
         }
-        self.t = (self.t + dt.max(0.0) * self.speed.max(0.0)).min(total.max(0.0));
-        if self.t >= total {
+        if total <= 0.0 {
+            self.t = 0.0;
+            self.playing = false;
+            return;
+        }
+        let delta = dt.max(0.0) * self.speed.max(0.0);
+        if !delta.is_finite() {
+            return;
+        }
+        let t = self.t.clamp(0.0, total);
+        let next = if reverse { t - delta } else { t + delta };
+        let reached = if reverse { next <= 0.0 } else { next >= total };
+        if !reached || (repeat && delta == 0.0) {
+            self.t = next;
+        } else if repeat {
+            // Compare the same rounded time we display, then subtract
+            // distance first so a very large step cannot overflow here.
+            let remaining = if reverse { t } else { total - t };
+            let over = (delta - remaining).max(0.0).rem_euclid(total);
+            self.t = if reverse { total - over } else { over };
+        } else {
+            self.t = if reverse { 0.0 } else { total };
             self.playing = false;
         }
     }

@@ -109,6 +109,13 @@ pub(crate) struct ToolsCache {
 }
 
 impl ToolsCache {
+    /// External T bindings have no document operation to look up. Install
+    /// their marks under the identity of the NC script only (#2221).
+    pub(crate) fn bind_nc(&mut self, sc: &Arc<Script>, starts: &OpStarts, tools: Vec<Option<OpTool>>) {
+        self.script = Arc::downgrade(sc);
+        self.card = Arc::new(CardTools::new(sc, starts, tools));
+    }
+
     /// The tools of `sc` and their marks: read from `world` and built only
     /// when `sc` is a new script. `starts` are the operation starts of `sc`.
     pub(crate) fn of(&mut self, world: &World, sc: &Arc<Script>, starts: &OpStarts) -> Arc<CardTools> {

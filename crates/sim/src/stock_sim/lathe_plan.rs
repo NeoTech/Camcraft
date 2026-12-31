@@ -20,7 +20,7 @@ impl LathePlan {
     #[must_use]
     pub fn feature(&self) -> f64 {
         match self.profile {
-            LatheProfile::Nose { radius } => radius,
+            LatheProfile::Nose { radius } | LatheProfile::BoreEdge { radius, .. } => radius,
             LatheProfile::Blade { width, .. } | LatheProfile::Thread { width, .. } | LatheProfile::Form { width, .. } => 0.5 * width,
         }
     }

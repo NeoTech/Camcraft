@@ -121,8 +121,14 @@ pub(crate) fn tooltip(kind: Nav, state: &State) -> String {
             }
         }
         Nav::Paths => {
-            if state.show_all_paths {
+            if state.all_toolpaths_shown() {
                 "All toolpaths: on\nShow or hide the path of every operation.".to_owned()
+            } else if state.sim.is_some()
+                && matches!(state.inspect.paths, crate::play_inspect::Paths::Current | crate::play_inspect::Paths::Move)
+                && state.nc.play.as_ref().is_none_or(|play| play.scene.visible)
+            {
+                let scope = if state.inspect.paths == crate::play_inspect::Paths::Move { "active move" } else { "current operation" };
+                format!("Toolpaths: {scope}\nShow the path of every operation.")
             } else {
                 "All toolpaths: off\nShow or hide the path of every operation.".to_owned()
             }

@@ -51,6 +51,56 @@ pub(crate) fn faced_state() -> State {
 }
 
 #[test]
+fn direction_changes_keep_the_current_time_and_stop_at_the_selected_end() {
+    let mut state = State::new();
+    // Subtracting the remaining distance first would allow an extra frame.
+    state.sim = Some(Sim { t: 0.3, ..Sim::new() });
+    advance_playhead(&mut state, 0.1, 0.4);
+    assert_eq!(state.sim.map(|s| (s.t, s.playing)), Some((0.4, false)));
+    state.sim = Some(Sim { speed: 0.5, ..Sim::new() });
+    advance_playhead(&mut state, 3.0, 4.0);
+    assert_eq!(state.sim.map(|s| s.t), Some(1.5));
+    state.inspect.reverse = true;
+    advance_playhead(&mut state, 1.0, 4.0);
+    assert_eq!(state.sim.map(|s| s.t), Some(1.0));
+    advance_playhead(&mut state, 2.0, 4.0);
+    assert_eq!(state.sim.map(|s| (s.t, s.playing)), Some((0.0, false)));
+    state.inspect.repeat = true;
+    advance_playhead(&mut state, 1.0, 4.0);
+    assert_eq!(state.sim.map(|s| (s.t, s.playing)), Some((0.0, false)), "repeat cannot unpause");
+}
+
+#[test]
+fn repeat_carries_exact_and_fractional_laps_in_both_directions() {
+    let mut state = State::new();
+    state.inspect.repeat = true;
+    for (reverse, start, end, after) in [(false, 0.0, 4.0, 0.5), (true, 4.0, 0.0, 3.5)] {
+        state.inspect.reverse = reverse;
+        state.sim = Some(Sim { t: start, ..Sim::new() });
+        advance_playhead(&mut state, 4.0, 4.0);
+        assert_eq!(state.sim.map(|s| (s.t, s.playing)), Some((start, true)));
+        advance_playhead(&mut state, 12.5, 4.0);
+        assert_eq!(state.sim.map(|s| (s.t, s.playing)), Some((after, true)));
+        state.sim = Some(Sim { t: end, ..Sim::new() });
+        advance_playhead(&mut state, 0.0, 4.0);
+        assert_eq!(state.sim.map(|s| s.t), Some(end));
+        advance_playhead(&mut state, 0.5, 4.0);
+        assert_eq!(state.sim.map(|s| s.t), Some(after));
+    }
+}
+
+#[test]
+fn reverse_repeat_stays_finite_on_invalid_or_empty_timelines() {
+    let mut sim = Sim { t: 1.0, ..Sim::new() };
+    for (dt, total) in [(f64::NAN, 4.0), (1.0, f64::NAN), (f64::INFINITY, 4.0), (-1.0, 4.0)] {
+        sim.advance_with(dt, total, true, true);
+        assert_eq!((sim.t, sim.playing), (1.0, true));
+    }
+    sim.advance_with(1.0, 0.0, true, true);
+    assert_eq!((sim.t, sim.playing), (0.0, false));
+}
+
+#[test]
 fn the_readout_says_progress_and_incomplete_and_nothing_when_done() {
     assert_eq!(precalc_readout(&Precalc::Off), None);
     let ready = Precalc::Ready { keys: 4, bytes: 1, stride: 64, secs: 0.5 };

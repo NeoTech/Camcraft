@@ -1,6 +1,6 @@
 //! The Simulate playback card (#5506, UI revD slice 12a): the transport at
 //! the bottom of the view, as in the revD Simulate mockup. From left to
-//! right: back, play or pause, forward; the place (operation and move)
+//! right: operation and move steps around Play or Pause; the place (operation and move)
 //! over a timeline with one named segment for each operation; the time
 //! over the program's length; the speed; and Stop, which leaves the
 //! simulation. It replaces the thin bar at the top of the view.
@@ -15,8 +15,11 @@
 //! Provenance: our own card, laid out from the revD mockups of 2026-11-29;
 //! no HSMWorks material involved.
 
+#[cfg(test)]
+mod direction_tests;
 pub(crate) mod glyphs;
 pub(crate) mod hover;
+mod moves;
 pub(crate) mod timeline;
 pub(crate) mod tools;
 
@@ -39,16 +42,17 @@ pub(crate) const PILL_GAP: f32 = 6.0;
 
 /// The button words, which are also their AccessKit names.
 pub(crate) const PLAY: &str = "Play";
+const PLAY_REVERSE: &str = "Play in reverse";
 pub(crate) const PAUSE: &str = "Pause";
 pub(crate) const STOP: &str = "Stop";
 /// The speed box's AccessKit name: it has no visible label (#1119).
 pub(crate) const SPEED_NAME: &str = "Playback speed";
-/// The speeds of the box: real programs run minutes.
-const SPEEDS: [f64; 4] = [1.0, 2.0, 4.0, 8.0];
+/// Slow down near contact or skim a long program.
+const SPEEDS: [f64; 6] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0];
 /// The bar's thickness, as a share of the control height.
 const BAR_SHARE: f32 = 0.3;
 /// The speed box's width, as a share over the control height.
-const SPEED_SHARE: f32 = 2.6;
+const SPEED_SHARE: f32 = 3.2;
 /// The narrowest middle column that still shows the timeline with its
 /// operation names, as a share of the control height. Narrower: the speed
 /// box goes first, then the names; under `BAR_ONLY_SHARE` the timeline
@@ -148,7 +152,7 @@ pub(crate) fn fit(room: Rect, h: f32, min_view: f32) -> (Rect, Option<Rect>) {
 /// The speed as the box shows it: "4×".
 #[must_use]
 pub(crate) fn speed_text(speed: f64) -> String {
-    format!("{speed:.0}\u{d7}")
+    format!("{speed}\u{d7}")
 }
 
 /// Draw the card in `card` and apply its controls to the playhead.
@@ -160,9 +164,10 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     let starts = cached_op_starts(state);
     let unit = camcraft_app::units::of(&state.world);
     let held = crate::play_precalc::holds_playhead(state);
+    let reverse = state.inspect.reverse;
     // #6372: the Fixture verdict is one stored word of the Checks cache; the
     // rest of the readout is cached in `sim_readout` (nothing is cloned).
-    let fixture = if sc.is_empty() { None } else { state.fixture_read() };
+    let fixture = if sc.is_empty() || state.nc.play.is_some() { None } else { state.fixture_read() };
     let covered = state.checks_cache.cover.clone();
     let op_tools = state.sim_readout_cache.tools.of(&state.world, sc, &starts);
     let uncut = crate::play_precalc::uncut_stock_words(state);
@@ -171,27 +176,40 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
     paint_card(ui, card, &pal);
     let inner = card.shrink(m.pad);
     let total = sc.total.max(0.0);
-    // Left: back, play or pause, forward.
-    let (small, big) = (glyphs::edge(&pal, false), glyphs::edge(&pal, true));
-    let left_w = 2.0 * small + big + 2.0 * pal.item_spacing_x;
-    let left = inner.with_max_x(inner.left() + left_w);
-    ui.scope_builder(UiBuilder::new().max_rect(left).layout(Layout::left_to_right(Align::Center)), |ui| {
-        op_step(ui, sim, sc, &starts, held, false);
-        play_button(ui, sim, total);
-        op_step(ui, sim, sc, &starts, held, true);
-    });
     // Right: Stop, the speed, the time (laid out from the right edge).
-    let time = timeline::time_text(sim.t, total);
+    let (small, big) = (glyphs::edge(&pal, false), glyphs::edge(&pal, true));
     // The widest clock (the playhead at the end), so the columns do not
     // shift as the digits tick; the current text if it is wider still.
     let clock_w = |text: String| ui.painter().layout_no_wrap(text, FontId::proportional(pal.font_row), pal.text).size().x;
-    let time_w = clock_w(time.clone()).max(clock_w(timeline::time_text(total, total)));
-    let speed_w = pal.control_height * SPEED_SHARE;
+    let time_w = clock_w(timeline::time_text(sim.t, total)).max(clock_w(timeline::time_text(total, total)));
+    // A combo's width is a minimum. Include the longest rate, arrow
+    // and padding so selecting quarter speed cannot crowd the clock.
+    let button_font = egui::TextStyle::Button.resolve(ui.style());
+    let speed_label = ui.painter().layout_no_wrap(speed_text(SPEEDS[0]), button_font, pal.text).size().x.ceil();
+    let spacing = ui.spacing();
+    let speed_w = (pal.control_height * SPEED_SHARE)
+        .max(speed_label + spacing.icon_width + spacing.icon_spacing + 2.0 * spacing.button_padding.x);
     // Stop, the speed and the time are three widgets: two gaps. The
     // middle column is what is left between the groups.
-    let gap = pal.item_spacing_x;
+    // Both groups inherit egui's actual horizontal spacing. A host can
+    // override the theme default, and four gaps add up on the full card.
+    let gap = spacing.item_spacing.x;
     let right_full = small + speed_w + time_w + 2.0 * gap;
     let right_slim = small + time_w + gap;
+    // Keep the operation buttons and named timeline ahead of the two
+    // move buttons on narrow cards. Their keys work at every width.
+    let base = big + 2.0 * (small + gap);
+    let extra = 2.0 * (small + gap);
+    let show_moves = inner.width() - base - extra - right_full - 2.0 * m.pad >= NAMES_SHARE * pal.control_height;
+    let left_w = if show_moves { base + extra } else { base };
+    let left = inner.with_max_x(inner.left() + left_w);
+    ui.scope_builder(UiBuilder::new().max_rect(left).layout(Layout::left_to_right(Align::Center)), |ui| {
+        op_step(ui, sim, sc, &starts, held, false);
+        moves::step(ui, sim, &sc.cum, held, false, show_moves);
+        play_button(ui, sim, total, reverse, held);
+        moves::step(ui, sim, &sc.cum, held, true, show_moves);
+        op_step(ui, sim, sc, &starts, held, true);
+    });
     let middle_w = |right_w: f32| inner.width() - left_w - right_w - 2.0 * m.pad;
     let parts = parts_for(middle_w(right_full), middle_w(right_slim), pal.control_height);
     let right_w = if parts.speed {
@@ -209,7 +227,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
             speed_box(ui, sim, speed_w);
         }
         if parts.time {
-            ui.label(RichText::new(time).size(pal.font_row).color(pal.text));
+            ui.label(RichText::new(timeline::time_text(sim.t, total)).size(pal.font_row).color(pal.text));
         }
     });
     // Middle: the place over the timeline and the operation names.
@@ -225,7 +243,14 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
         TOO_NARROW.to_owned()
     } else if total > 0.0 {
         timeline::draw(ui, Rows { bar, names, show_names: parts.names, tools: &op_tools }, sim, sc, &starts, held, &pal);
-        readout = crate::sim_readout::line(&mut state.sim_readout_cache, &state.world, sc, sim.t, unit, fixture);
+        readout = if let Some(play) = &state.nc.play {
+            if play.turning {
+                timeline::flags(ui, &play.flags, bar, total, &pal);
+            }
+            play.readout(sim.t)
+        } else {
+            crate::sim_readout::line(&mut state.sim_readout_cache, &state.world, sc, sim.t, unit, fixture)
+        };
         let place = tools::place(sc, sim.t, sim_place(sc, sim.t, unit), &op_tools.tools);
         // #8304: with more setups the card names the one that plays.
         crate::play_setup::playing(state).map_or(place.clone(), |(_, of)| format!("{of} \u{b7} {place}"))
@@ -243,7 +268,15 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
         None => text,
     };
     ui.scope_builder(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)), |ui| {
-        ui.add(egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate());
+        let label = egui::Label::new(RichText::new(text).size(pal.font_row).color(pal.text)).truncate();
+        if let Some(play) = &mut state.nc.play {
+            if ui.add(label.sense(egui::Sense::click())).on_hover_text("Show G-code").clicked() {
+                play.view.open = true;
+                play.last_line = None;
+            }
+        } else {
+            ui.add(label);
+        }
         if !readout.is_empty() {
             // The whole line is the hover, so a narrow card loses nothing;
             // the card drops the least needed words first, never the verdict.
@@ -268,9 +301,13 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, card: Rect, sc: &std::sync::A
 pub(crate) fn draw_bare(ui: &mut Ui, state: &mut State, view: Rect, sc: &Script) -> bool {
     let pal = theme::current();
     let total = sc.total.max(0.0);
+    let held = crate::play_precalc::holds_playhead(state);
+    let reverse = state.inspect.reverse;
     let Some(sim) = state.sim.as_mut() else { return false };
+    moves::step(ui, sim, &sc.cum, held, false, false);
+    moves::step(ui, sim, &sc.cum, held, true, false);
     let (small, big) = (glyphs::edge(&pal, false), glyphs::edge(&pal, true));
-    let width = big + small + pal.item_spacing_x + 2.0 * pal.window_margin;
+    let width = big + small + ui.spacing().item_spacing.x + 2.0 * pal.window_margin;
     let height = big + 2.0 * pal.window_margin;
     let top = (view.bottom() - PILL_INSET - height).max(view.top());
     let left = (view.right() - PILL_INSET - width).max(view.left());
@@ -278,7 +315,7 @@ pub(crate) fn draw_bare(ui: &mut Ui, state: &mut State, view: Rect, sc: &Script)
     paint_card(ui, strip, &pal);
     let mut stop = false;
     ui.scope_builder(UiBuilder::new().max_rect(strip.shrink(pal.window_margin)).layout(Layout::left_to_right(Align::Center)), |ui| {
-        play_button(ui, sim, total);
+        play_button(ui, sim, total, reverse, held);
         stop = glyphs::button(ui, Glyph::Stop, STOP, "Leave simulation", true, false).clicked();
     });
     stop
@@ -292,25 +329,29 @@ fn paint_card(ui: &Ui, card: Rect, pal: &Tokens) {
     painter.rect_stroke(card, pal.radius_window, Stroke::new(1.0, pal.border), StrokeKind::Inside);
 }
 
-/// Play or Pause. Play on a finished run rewinds: the card has no
-/// separate back-to-start button.
-fn play_button(ui: &mut Ui, sim: &mut Sim, total: f64) {
+/// Restart only if already at the endpoint in the selected direction.
+/// Pausing and resuming in place are also available during calculation.
+fn play_button(ui: &mut Ui, sim: &mut Sim, total: f64, reverse: bool, held: bool) {
+    let restart = !sim.playing && if reverse { sim.t <= 0.0 } else { sim.t >= total };
     let (glyph, word, tip) = if sim.playing {
         (Glyph::Pause, PAUSE, "Stop the tool at the playhead")
+    } else if reverse {
+        (Glyph::PlayReverse, PLAY_REVERSE, if restart { "Play backwards from the end" } else { "Play backwards from the playhead" })
     } else {
-        (Glyph::Play, PLAY, "Start the tool at the playhead")
+        (Glyph::Play, PLAY, if restart { "Play from the beginning" } else { "Start the tool at the playhead" })
     };
-    if glyphs::button(ui, glyph, word, tip, total > 0.0, true).clicked() {
-        if total > 0.0 && !sim.playing && sim.t >= total {
-            sim.t = 0.0;
-            sim.playing = true;
-        } else {
-            sim.playing = !sim.playing;
+    let blocked = held && restart;
+    let tip = if blocked { "Restart when stock removal is calculated" } else { tip };
+    if glyphs::button(ui, glyph, word, tip, total > 0.0 && !blocked, true).clicked() {
+        if restart {
+            sim.t = if reverse { total } else { 0.0 };
         }
+        sim.playing = !sim.playing;
+        ui.ctx().request_repaint();
     }
 }
 
-/// The speed box: 1×, 2×, 4×, 8×.
+/// The speed box covers quarter speed through 8×.
 fn speed_box(ui: &mut Ui, sim: &mut Sim, width: f32) {
     let speed = egui::ComboBox::from_id_salt("sim_speed").width(width).selected_text(speed_text(sim.speed)).show_ui(ui, |ui| {
         for sp in SPEEDS {

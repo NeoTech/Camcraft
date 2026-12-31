@@ -3,6 +3,30 @@
 
 use crate::state::State;
 
+/// CSS and feed per revolution can produce a long decimal expansion.
+/// Keep the readout compact without rounding a slow feed down to zero.
+fn rate(value: f64, unit: camcraft_app::units::Unit) -> String {
+    use camcraft_app::units::{self, Unit};
+    let label = units::feed(value, unit);
+    if unit == Unit::Millimeters && value.abs() >= 0.001 && label.len() > 9 {
+        let rounded = format!("{value:.3}");
+        rounded.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        label
+    }
+}
+
+#[test]
+fn compact_feed_keeps_whole_small_and_imperial_rates() {
+    use camcraft_app::units::{self, Unit};
+    let mm = Unit::Millimeters;
+    assert_eq!(rate(197.13913397107635, mm), "197.139");
+    assert_eq!(rate(129.99999999999997, mm), "130");
+    assert_eq!(rate(600., mm), "600");
+    assert_eq!(rate(0.000000134, mm), units::feed(0.000000134, mm));
+    assert_eq!(rate(608.002, Unit::Inches), units::feed(608.002, Unit::Inches));
+}
+
 /// The playback place: `{op} · {verb}[ · A/B/C]`, the verb the current
 /// segment reports (RAPID, the live feed through the units lens, DWELL n
 /// s, END at the finish, STANDBY before the first move), and - since M5.1
@@ -17,7 +41,7 @@ pub(crate) fn sim_place(
     let verb = match f.readout {
         camcraft_app::sim::Readout::Rapid => "RAPID".to_owned(),
         camcraft_app::sim::Readout::Feed(v) => {
-            format!("F {} {}", camcraft_app::units::feed(v, unit), unit.feed_suffix())
+            format!("F {} {}", rate(v, unit), unit.feed_suffix())
         }
         camcraft_app::sim::Readout::Dwell(x) => format!("DWELL {x:.1} s"),
         camcraft_app::sim::Readout::Idle if f.done => "END".to_owned(),
@@ -57,6 +81,9 @@ pub(crate) fn sim_place(
 /// `doc_version` bump, shared by the transport and the traced
 /// playback, so no frame re-walks (or re-clones) every op's path.
 pub(crate) fn cached_script(state: &mut State) -> std::sync::Arc<camcraft_app::sim::Script> {
+    if let Some(play) = &state.nc.play {
+        return std::sync::Arc::clone(&play.script);
+    }
     if let Some((v, sc)) = &state.sim_script_cache
         && *v == state.doc_version
     {
@@ -159,6 +186,14 @@ fn indexed_line(state: &State, op: &camcraft_app::schema::Operation) -> Option<(
 /// closed, or a map that holds no position yet. Pure, like the readout
 /// - the viewport pass draws what this resolves, nothing more.
 pub(crate) fn gcode_segment(state: &State) -> Option<([f64; 3], [f64; 3])> {
+    // The isolated motion already follows the active segment. Painting
+    // the solid scroll cursor over it fills in the dashes on a rapid.
+    if crate::play_inspect::active::selected(state) && state.nc.play.as_ref().is_none_or(|play| play.scene.visible) {
+        return None;
+    }
+    if let Some(play) = &state.nc.play {
+        return play.segment(state.sim.as_ref()?.t);
+    }
     let view = state.post_view.as_ref()?;
     if !view.open {
         return None;

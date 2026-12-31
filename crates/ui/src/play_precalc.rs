@@ -58,14 +58,29 @@ pub fn holds_playhead(state: &State) -> bool {
     state.field_play.as_ref().is_some_and(|p| matches!(p.precalc(), Precalc::Running { .. }))
 }
 
-/// One frame of the transport clock: `Sim::advance`, held while the
+/// One frame of the transport clock: `Sim::advance_with`, held while the
 /// calculation runs (`holds_playhead`).
 pub(crate) fn advance_playhead(state: &mut State, dt: f64, total: f64) {
     if holds_playhead(state) {
         return;
     }
     if let Some(sim) = state.sim.as_mut() {
-        sim.advance(dt, total);
+        if sim.playing
+            && dt > 0.
+            && sim.speed > 0.
+            && let Some(play) = &mut state.nc.play
+            && let Some(mark) = play.flags.crossed(sim.t, dt * sim.speed, total, state.inspect.reverse, state.inspect.repeat)
+        {
+            sim.t = mark.time;
+            sim.playing = false;
+            play.pin = Some((mark.line, mark.time));
+            play.view.open = true;
+            play.follow = true;
+            play.last_line = None;
+            *state.status = format!("Paused at flagged block L{} · first timed motion", mark.line);
+            return;
+        }
+        sim.advance_with(dt, total, state.inspect.reverse, state.inspect.repeat);
     }
 }
 
@@ -182,6 +197,9 @@ pub(crate) fn precalc_row(ui: &mut egui::Ui, p: &Precalc) -> bool {
 /// `None` when every operation plays.
 #[must_use]
 pub(crate) fn skipped_note(state: &State, sc: &Script) -> Option<String> {
+    if state.nc.play.is_some() {
+        return None;
+    }
     let w = &state.world;
     let mut out = Vec::new();
     for (name, e) in camcraft_app::setup::operation_order(w) {

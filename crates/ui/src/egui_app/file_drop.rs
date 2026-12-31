@@ -61,6 +61,10 @@ pub(super) fn take_drop(ui: &Ui, state: &mut State) {
         return;
     }
     state.clear_reason("Drop");
+    if let [file] = files.as_slice() && crate::nc::accepts(file.path()) {
+        crate::nc::drop_file(ui.ctx(), state, file);
+        return;
+    }
     // #1863, #5148: one `.dxf` or `.svg` is a profile for the active setup's stock.
     if let [file] = files.as_slice()
         && super::dxf_drop::is_drawing(file.path())
@@ -155,9 +159,12 @@ fn deliver_model_bytes(
 
 /// The hint over the viewport's rect while a file hovers the window.
 pub(super) fn paint_hint(ui: &Ui, rect: Rect, pal: &super::theme::Tokens) {
-    if !ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
-        return;
-    }
+    let hint = ui.ctx().input(|i| match i.raw.hovered_files.as_slice() {
+        [] => None,
+        [file] if file.path.as_deref().is_some_and(crate::nc::accepts) => Some("Drop to open G-code"),
+        _ => Some(HINT),
+    });
+    let Some(hint) = hint else { return };
     let painter = ui.painter_at(rect);
     let inset = pal.window_margin.clamp(0.0, (rect.width().min(rect.height()) * 0.4).max(0.0));
     let radius = f32::from(pal.radius_window);
@@ -170,7 +177,7 @@ pub(super) fn paint_hint(ui: &Ui, rect: Rect, pal: &super::theme::Tokens) {
         Stroke::new(stroke_w, pal.overlay_text),
         egui::StrokeKind::Inside,
     );
-    painter.text(rect.center(), Align2::CENTER_CENTER, HINT, FontId::proportional(font_px), pal.overlay_text);
+    painter.text(rect.center(), Align2::CENTER_CENTER, hint, FontId::proportional(font_px), pal.overlay_text);
 }
 
 #[cfg(test)]

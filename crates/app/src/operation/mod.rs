@@ -422,7 +422,7 @@ mod plunge_text;
 mod post_hold;
 pub use plunge_text::{TWO_WAY_TURN, on_a_two_way_turn, plunge_named};
 pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
-pub use first_traverse_live::{cache_revision as display_revision, effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning, finding_of};
+pub use first_traverse_live::{cache_revision as display_revision, display_revision_inputs::path_display_revision, effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning, finding_of};
 pub use first_traverse_script_cache::script_digest_computes;
 mod first_traverse_posed;
 pub(crate) use first_traverse_posed::turns_work;

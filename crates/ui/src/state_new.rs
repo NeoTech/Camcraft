@@ -108,6 +108,8 @@ impl State {
             ambient_occlusion: false,
             show_grid: true,
             sim: None,
+            inspect: Default::default(),
+            nc: Box::default(),
             post_view: None,
             post_refusal: None,
             origin_notice: crate::origin_notice::OriginNotice::default(),

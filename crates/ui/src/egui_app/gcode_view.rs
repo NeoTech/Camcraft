@@ -10,6 +10,7 @@ use egui::{Id, Label, ScrollArea, Sense, Ui, Vec2};
 use solidcraft_ui_kit::{Column, Text, table_custom};
 
 use crate::state::{PostView, State};
+mod external;
 
 /// Width of the trace pane's block list.
 const TRACE_LIST_W: f32 = 300.0;
@@ -22,6 +23,10 @@ const TRACE_LIST_W: f32 = 300.0;
 /// from the same engine run, so a highlighted line always highlights
 /// the move that line posts, even if something edits the file after.
 pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
+    if state.nc.play.is_some() {
+        external::show(ctx, state);
+        return;
+    }
     let warning_current = state.post_warning_current();
     let Some(view) = state.post_view.as_mut() else {
         return;
@@ -290,43 +295,9 @@ fn gcode_listing(
             return;
         }
         let spans = super::gcode_highlight::spans_for(ui.ctx(), program);
-        let gutter_w = super::kit_table::cell_width(ui, [super::gcode_highlight::gutter_text(n).as_str()], super::kit_table::Face::Mono);
-        let columns = [Column::new(GUTTER, 0.0).min_content_width(gutter_w), Column::new(CODE, 1.0).flex().min_content_width(60.0)];
-        let mut first_top = None;
-        table_custom(ui, TABLE, &columns, "", |ui, table| {
-            for (i, ln) in program.lines().enumerate() {
-                let dim = want.is_some_and(|(a, b)| !(i >= a && i < b.max(a + 1)));
-                let empty = Vec::new();
-                let rt = super::gcode_highlight::row_job(ui, ln, spans.get(i).unwrap_or(&empty), dim);
-                // #1089: the gutter is the kit's monospaced cell (not
-                // selectable) and the code a selectable label (drag,
-                // Ctrl+C), so a copy is the program without its numbers.
-                // `truncate` keeps a line wider than the cell on its one
-                // row (egui shows the whole line on hover). The cursor
-                // row is the kit's selected row; a click anywhere on the
-                // row, or Enter on it, moves the cursor there.
-                let (mut clicked, mut reveal) = (false, false);
-                let row = table.row(ui, &(i + 1).to_string(), i == *line, |row| {
-                    let gutter = row.cell(|ui| solidcraft_ui_kit::text(ui, &super::gcode_highlight::gutter_text(i + 1), Text::MonoCell));
-                    clicked = gutter.clicked();
-                    row.cell(|ui| {
-                        let code = super::kit_table::revealed(ui, &mut reveal, |ui| {
-                            ui.add(Label::new(rt).selectable(true).sense(Sense::click()).truncate())
-                        });
-                        clicked |= code.clicked();
-                    });
-                });
-                // The kit row says "selected" as a button state; the
-                // cursor line is also the AccessKit selected item.
-                ui.ctx().accesskit_node_builder(row.id, |b| b.set_selected(i == *line));
-                first_top.get_or_insert(row.rect.top());
-                if clicked || row.clicked() {
-                    jump.set(Some(i));
-                }
-                if reveal || row.gained_focus() {
-                    table.reveal_row(row.rect);
-                }
-            }
+        let first_top = table_rows(ui, n, Some(*line), program.lines().enumerate(), jump, |ui, i, ln| {
+            let dim = want.is_some_and(|(a, b)| !(i >= a && i < b));
+            super::gcode_highlight::row_job(ui, ln, spans.get(i).map_or(&[], Vec::as_slice), dim)
         });
         // The kit card's margin above the first row, for the next
         // frame's cursor arithmetic; a change lays out once more.
@@ -340,4 +311,54 @@ fn gcode_listing(
     });
     let max_offset = (out.content_size.y - out.inner_rect.height()).max(0.0);
     ui.ctx().data_mut(|d| d.insert_temp(max_id, max_offset));
+}
+
+/// Both the posted program and the external NC cursor use the same kit
+/// rows, line numbers, selection contract and syntax colours. NC playback
+/// visits just the visible rows, even in a file with 100,000 moves.
+fn table_rows<'a>(
+    ui: &mut Ui,
+    n: usize,
+    line: Option<usize>,
+    rows: impl Iterator<Item = (usize, &'a str)>,
+    jump: &std::cell::Cell<Option<usize>>,
+    job: impl Fn(&Ui, usize, &str) -> egui::text::LayoutJob,
+) -> Option<f32> {
+    let gutter_w = super::kit_table::cell_width(ui, [super::gcode_highlight::gutter_text(n).as_str()], super::kit_table::Face::Mono);
+    let columns = [Column::new(GUTTER, 0.0).min_content_width(gutter_w), Column::new(CODE, 1.0).flex().min_content_width(60.0)];
+    let mut first_top = None;
+    table_custom(ui, TABLE, &columns, "", |ui, table| {
+        for (i, ln) in rows {
+            let rt = job(ui, i, ln);
+            // #1089: the gutter is the kit's monospaced cell (not
+            // selectable) and the code a selectable label (drag,
+            // Ctrl+C), so a copy is the program without its numbers.
+            // `truncate` keeps a line wider than the cell on its one
+            // row (egui shows the whole line on hover). The cursor
+            // row is the kit's selected row; a click anywhere on the
+            // row, or Enter on it, moves the cursor there.
+            let (mut clicked, mut reveal) = (false, false);
+            let row = table.row(ui, &(i + 1).to_string(), Some(i) == line, |row| {
+                let gutter = row.cell(|ui| solidcraft_ui_kit::text(ui, &super::gcode_highlight::gutter_text(i + 1), Text::MonoCell));
+                clicked = gutter.clicked();
+                row.cell(|ui| {
+                    let code = super::kit_table::revealed(ui, &mut reveal, |ui| {
+                        ui.add(Label::new(rt).selectable(true).sense(Sense::click()).truncate())
+                    });
+                    clicked |= code.clicked();
+                });
+            });
+            // The kit row says "selected" as a button state; the
+            // cursor line is also the AccessKit selected item.
+            ui.ctx().accesskit_node_builder(row.id, |b| b.set_selected(Some(i) == line));
+            first_top.get_or_insert(row.rect.top());
+            if clicked || row.clicked() {
+                jump.set(Some(i));
+            }
+            if reveal || row.gained_focus() {
+                table.reveal_row(row.rect);
+            }
+        }
+    });
+    first_top
 }

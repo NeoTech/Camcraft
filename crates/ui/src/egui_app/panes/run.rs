@@ -26,6 +26,7 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
         Cmd::New => actions::new_document(state),
         // The recent files are submenus of the File menu (recent_drop.rs).
         Cmd::Model => actions::open_model_dialog(state),
+        Cmd::OpenNc => crate::nc::pick(state, false),
         Cmd::Project => actions::open_project(state),
         Cmd::Save => actions::save_project(state),
         Cmd::SaveAs => actions::save_project_as(state),
@@ -61,7 +62,7 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
             // AGENTS.md's explicit exemption - no command to route.
             // The edits of the page first, and their new path (10.1).
             if state.sim.is_some() {
-                state.sim = None;
+                crate::nc::stop(state);
             } else if state.page_before_mode(Mode::Simulate) {
                 state.sim = Some(Sim::new());
             }
@@ -70,7 +71,7 @@ pub(in crate::egui_app) fn run_cmd(c: Cmd, state: &mut State) {
             // View state like Simulate, with one difference the actions
             // layer holds: arming RUNS the program sim (a world read,
             // never a world write), so the effect lives in actions.
-            if state.program_sim.is_some() || state.page_before_mode(Mode::Deviate) {
+            if state.nc.play.is_some() || state.program_sim.is_some() || state.page_before_mode(Mode::Deviate) {
                 actions::toggle_deviate(state);
             }
         }

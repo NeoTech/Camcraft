@@ -46,7 +46,17 @@ fn lit(world: vec3<f32>, sel: f32, cls: f32, open: f32) -> vec4<f32> {
     let to_eye = normalize(u.eye - world);
     let halfv = normalize(key_dir + to_eye);
     let spec = pow(max(abs(dot(n, halfv)), 0.0), 24.0) * 0.35 * key * open;
-    let base = vec3<f32>(0.66, 0.70, 0.76) * light + vec3<f32>(spec);
+    // Model base albedo: plain CAD (0) is cool steel-grey; a simulated
+    // tool holder or shank (TOOL_HOLDER_CLASS = 1) is dark blued steel;
+    // its cutting insert or flutes (TOOL_INSERT_CLASS = 2) is TiN gold.
+    var albedo = vec3<f32>(0.66, 0.70, 0.76);
+    let kind = i32(cls + 0.5);
+    if (kind == 1) {
+        albedo = vec3<f32>(0.32, 0.36, 0.43);
+    } else if (kind == 2) {
+        albedo = vec3<f32>(0.95, 0.74, 0.24);
+    }
+    let base = albedo * light + vec3<f32>(spec);
     let hot = u.hot.xyz * light + vec3<f32>(spec);
     // #339 slice 4: a fixture the selected op strikes wears the gouge
     // colour (class STRUCK_CLASS; plain models carry class 0).
@@ -122,13 +132,22 @@ fn fs_stock(in: VSOut) -> @location(0) vec4<f32> {
 // outlined. A constant translucent warning orange (REGION_RGB in the app
 // layer, alpha 0.22 - our own display choice) with no lighting: the fill
 // marks a level, it is not a surface.
-// Any class but 0 is the wall of a height cylinder (#8007): the class packs
+// A positive class is the wall of a height cylinder (#8007): the class packs
 // its colour (`radial_cylinder::fill_class`). The wall is nearly clear where
 // it faces the eye and denser where it turns away, as glass is, so a tube
 // reads round and the part inside it stays readable.
 @fragment
 fn fs_region(in: VSOut) -> @location(0) vec4<f32> {
     let cr = cross(dpdx(in.world), dpdy(in.world));
+    // CLEAR_HOLDER_CLASS. The shaded steel stays legible at grazing
+    // angles. This pass never writes depth over the solid insert.
+    if (in.cls < -0.5) {
+        let normal = cr / max(length(cr), 1e-12);
+        let view = normalize(u.eye - in.world);
+        let rim = 1.0 - abs(dot(normal, view));
+        let light = 0.62 + 0.38 * abs(dot(normal, normalize(vec3<f32>(0.45, 0.60, 0.66))));
+        return vec4<f32>(vec3<f32>(0.54, 0.63, 0.74) * light, 0.22 + 0.32 * rim * rim);
+    }
     if (in.cls < 0.5) {
         return vec4<f32>(0.95, 0.58, 0.15, 0.22);
     }

@@ -27,6 +27,7 @@ pub(crate) mod fixture_cover;
 pub(crate) mod gap_rows;
 pub(crate) mod jobs;
 pub(crate) mod machine_reasons;
+pub(crate) mod nc_rows;
 mod op_rows;
 mod suppressed_rows;
 pub(crate) mod page_reasons;
@@ -100,9 +101,15 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     let rows = rows::collect(state);
     let counts = Counts::from_rows(&rows);
     let job_rows = jobs::collect(state);
-    let check_rows = state.check_rows();
     let words = counts.text();
-    ui.label(RichText::new(if words.is_empty() { "No open issues.".to_owned() } else { words }).color(pal.text_dim));
+    let heading_text = if state.nc.play.is_some() {
+        if words.is_empty() { "No findings reported for this NC file.".to_owned() } else { format!("NC file · {words}") }
+    } else if words.is_empty() {
+        "No open issues.".to_owned()
+    } else {
+        words
+    };
+    ui.label(RichText::new(heading_text).color(pal.text_dim));
     ui.separator();
     // Only while work runs or waits: an ended job is a state of its row (D3).
     if live_jobs(state) > 0 {
@@ -113,9 +120,13 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, pal: &Tokens) {
         ui.add_space(6.0);
     }
     issue_rows(ui, state, &rows);
-    ui.add_space(6.0);
-    heading(ui, CardTab::Checks, &checks::label(&check_rows), pal);
-    checks::draw(ui, state, &check_rows, pal);
+    // The cached document checks judge generated operations, never an external file.
+    if state.nc.play.is_none() {
+        let check_rows = state.check_rows();
+        ui.add_space(6.0);
+        heading(ui, CardTab::Checks, &checks::label(&check_rows), pal);
+        checks::draw(ui, state, &check_rows, pal);
+    }
 }
 
 /// How many jobs run or wait now (the generation, the queue, a post).
@@ -129,10 +140,20 @@ fn issue_rows(ui: &mut Ui, state: &mut State, rows: &[IssueRow]) {
     // #5887: the row the card was opened at is marked, and scrolled to once.
     let marked = state.issues_view.selected.clone();
     let mut scrolled = false;
-    for row in rows {
-        let mark = row.operation().is_some() && row.operation() == marked.as_deref() && row.level == Level::Failed;
+    for (index, row) in rows.iter().enumerate() {
+        let nc = state.nc.play.is_some();
+        let mark = if nc {
+            index == 0 && marked.as_deref() == Some("NC file")
+        } else {
+            row.operation().is_some() && row.operation() == marked.as_deref() && row.level == Level::Failed
+        };
         let arrive = mark && state.issues_view.scroll;
-        let (clicked, rect) = draw_row(ui, state, row, &mut asked);
+        let (clicked, rect) = if nc {
+            // A repeated cycle can report identical findings on the same source line.
+            ui.push_id(("nc-issue", index), |ui| draw_row(ui, state, row, &mut asked)).inner
+        } else {
+            draw_row(ui, state, row, &mut asked)
+        };
         if arrive {
             ui.scroll_to_rect(rect, None);
             scrolled = true;
@@ -236,6 +257,8 @@ fn hover(fix: &Fix) -> String {
         Fix::Open(n) => format!("Open {n}"),
         Fix::Field(n, _) => format!("Open {n} at the field to correct"),
         Fix::ShowMove(n, _) => format!("Show the move of {n} in the view"),
+        Fix::NcLine(line) => format!("Pause playback and show NC line {line}"),
+        Fix::NcProgram => "Show the open NC file at the current line".to_owned(),
         Fix::ChooseMachine(_) => "Open the setup's Machine page".to_owned(),
         Fix::ChoosePost(_) => "Open the setup's Post page".to_owned(),
         Fix::ChooseOffset(_) => "Open the setup's WCS page, where its work offset is picked".to_owned(),
@@ -283,6 +306,12 @@ fn keep_model_origin(state: &mut State, setup: String) {
 /// Run a row's fix: an existing command, or the page of the cause.
 pub(crate) fn apply(state: &mut State, fix: Fix) {
     match fix {
+        Fix::NcLine(line) => crate::nc::jump(state, line),
+        Fix::NcProgram => {
+            if let Some(play) = &mut state.nc.play {
+                play.view.open = true;
+            }
+        }
         Fix::Regenerate(name) => state.generate_operation(&name),
         // #6442: `draw` adds the field request, as it holds the context.
         Fix::ChooseTool(name) | Fix::Open(name) | Fix::Field(name, _) => {

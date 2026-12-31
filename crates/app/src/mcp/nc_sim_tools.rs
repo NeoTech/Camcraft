@@ -13,9 +13,11 @@ use crate::geometry::Point3;
 use crate::nc_sim::{self, NcFindingKind, NcSimError, NcSimOptions, NcSimReport};
 use crate::script::Env;
 
+mod tool_map;
+
 pub(super) const HEADLESS_ONLY: &str = "simulate_gcode is available only in headless MCP";
-const MAX_NC_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_NC_MOVES: usize = 100_000;
+pub(crate) const MAX_NC_BYTES: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_NC_MOVES: usize = 100_000;
 const ORIGIN_PARAM: &str = "work_origin_machine_mm";
 const G28_PARAM: &str = "g28_machine_mm";
 const G30_PARAM: &str = "g30_machine_mm";
@@ -39,7 +41,7 @@ fn schema() -> Value {
                 "tool_map": {
                     "type": ["object", "null"],
                     "description": "Decimal tool-number keys, e.g. {\"7\": \"End Mill\"}. Other T numbers use document tool numbers.",
-                    "additionalProperties": { "type": "string" }
+                    "additionalProperties": tool_map::binding_schema()
                 },
                 "setup": { "type": ["string", "null"], "description": "Document setup name. Defaults to the active setup." },
                 "initial_position_mm": {
@@ -63,7 +65,7 @@ fn machine_point(description: &str) -> Value {
     })
 }
 
-fn dialect(name: Option<&str>) -> Result<Dialect, String> {
+pub(crate) fn dialect(name: Option<&str>) -> Result<Dialect, String> {
     Ok(match name.unwrap_or("rs274") {
         "rs274" => Dialect::rs274(),
         "fanuc" => Dialect::fanuc(),
@@ -156,30 +158,6 @@ fn parse_refusal(err: &GcodeError, wcs: Option<WorkOffset>) -> String {
     format!("{refused}; give {param}: {what}, as set on the control")
 }
 
-fn tool_map(args: &Map<String, Value>) -> Result<Vec<(u32, String)>, String> {
-    match args.get("tool_map") {
-        None | Some(Value::Null) => Ok(Vec::new()),
-        Some(Value::Object(map)) => map
-            .iter()
-            .map(|(key, value)| {
-                let number = key
-                    .parse::<u32>()
-                    .ok()
-                    .filter(|n| n.to_string() == *key)
-                    .ok_or_else(|| format!("tool_map key '{key}' must be a decimal T number"))?;
-                let name = value
-                    .as_str()
-                    .filter(|name| !name.trim().is_empty())
-                    .ok_or_else(|| format!("tool_map T{number} must name a document tool"))?;
-                Ok((number, name.to_owned()))
-            })
-            .collect(),
-        Some(_) => Err(
-            "tool_map must be an object mapping decimal T numbers to document tool names".into(),
-        ),
-    }
-}
-
 fn read_nc(path: &Path) -> Result<String, String> {
     // This path check is a convention for trusted local inputs. A directory
     // component can still be replaced between canonicalization and open.
@@ -224,16 +202,16 @@ fn run(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
         references: references(args, wcs)?,
         ..Default::default()
     };
-    let opts = NcSimOptions {
+    let mut opts = NcSimOptions {
         setup,
         initial_position_known: true,
-        tool_map: tool_map(args)?,
         ..Default::default()
     };
+    tool_map::read(args.get("tool_map"), &mut opts)?;
     let text = read_nc(Path::new(path))?;
     let program = camcraft_gcode::parse_with_move_limit(&text, &parse, MAX_NC_MOVES)
         .map_err(|e| parse_refusal(&e, wcs))?;
-    let report = nc_sim::simulate_nc(env.session.world(), &program, &opts).map_err(|err| {
+    let mut report = nc_sim::simulate_nc(env.session.world(), &program, &opts).map_err(|err| {
         if let NcSimError::UnmappedTools { numbers, .. } = &err
             // The simulator lists unmapped numbers in first-use order.
             && let Some(&tool) = numbers.first()
@@ -245,6 +223,7 @@ fn run(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
         }
         err.to_string()
     })?;
+    opts.describe_edges(&mut report);
     Ok(report_json(&report))
 }
 

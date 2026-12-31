@@ -242,7 +242,7 @@ pub(crate) fn is_active(state: &State, kind: Nav) -> bool {
         Nav::Simulate => state.sim.is_some(),
         Nav::Wire => state.display.is_wireframe(),
         Nav::Display => state.display_menu_open,
-        Nav::Paths => state.show_all_paths,
+        Nav::Paths => state.all_toolpaths_shown(),
         Nav::Axes => state.show_world_axes,
         Nav::PickThrough => state.pick_through,
         Nav::Move => state.move_handles,

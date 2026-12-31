@@ -1307,11 +1307,11 @@ pub struct State {
     /// Show the ground grid (#2818). View state and a kept preference;
     /// the grid does not depend on `show_world_axes` (#3322).
     pub show_grid: bool,
-    /// M1.7c move simulation: None while off, [`Sim`] while the
-    /// transport bar is up. View state like the camera - what it holds
-    /// is only the playhead; the timeline is rebuilt from the world
-    /// each frame, so editing or switching documents never strands it.
+    /// Read-only NC setup and playback belong to this document.
+    pub(crate) nc: Box<crate::nc::Session>,
+    /// Transport playhead for document operations or the open NC file.
     pub sim: Option<Sim>,
+    pub(crate) inspect: crate::play_inspect::View,
     /// M1.7d G-code viewer: None after any document switch or refused
     /// post, `Some` while a posted program is being reviewed.
     pub post_view: Option<PostView>,

@@ -47,6 +47,7 @@ impl State {
         if !self.apply_open_page(mode.not_started()) {
             return false;
         }
+        crate::nc::cancel_preparation(self);
         let mut names = if edits { vec![name] } else { Vec::new() };
         names.extend(self.old_paths().into_iter().filter(|n| !names.contains(n)).collect::<Vec<_>>());
         let Some(first) = names.first() else { return true };

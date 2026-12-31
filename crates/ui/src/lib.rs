@@ -46,9 +46,11 @@ mod launch_file_tests;
 mod law_floor_stock_tests;
 
 pub mod actions;
+pub(crate) mod nc;
 pub mod program_readout;
 pub(crate) mod regenerate_actions;
 pub mod play_precalc;
+pub(crate) mod play_inspect;
 pub mod play_layer;
 pub mod align_pick_viz;
 pub mod avoid_viz;
@@ -120,8 +122,11 @@ pub(crate) mod pick_home;
 pub mod move_drag;
 pub(crate) mod transform_target;
 pub mod turn_drag;
+mod turn_section;
+mod turn_setup;
 pub mod machined;
 pub(crate) mod sim_readout;
+pub(crate) mod tool_display;
 pub(crate) mod play_setup; // #8304: the view shows the setup that plays
 // #4266: the playhead's work turn as the display reads it - membership
 // and the one shared transform.

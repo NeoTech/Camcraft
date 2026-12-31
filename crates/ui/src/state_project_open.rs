@@ -58,10 +58,16 @@ impl State {
         self.hidden_stocks.clear();
         self.hidden_offsets.clear();
         self.shown_setups.clear();
+        if self.nc.play.is_some() {
+            crate::nc::stop(self);
+        }
+        self.nc.setup = None;
+        self.nc.job.cancel();
         self.post_view = None; // the old document's program is not this one's
         self.post_refusal = None; self.clear_reasons(); // nor its refused post
         self.program_sim = None; // and neither is its stock verdict
         self.field_view = None; // nor its traced stock
+        self.inspect = Default::default();
         self.field_play = None; // nor its playback
         self.stock_mesh.clear(); // nor the mesh extracted from it
         self.machine_editor = None; // nor a draft over its machine's numbers

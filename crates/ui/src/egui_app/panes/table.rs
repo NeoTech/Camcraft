@@ -180,6 +180,7 @@ pub(in crate::egui_app) const TABLE: &[Row] = &[
         .group(2),
     row(Cmd::Project, "file.project", "Open", Some(FILE), Some(Menu::File), ctrl(Key::O, Some(false), "O"))
         .menu_text("Open…"),
+    row(Cmd::OpenNc, "file.open_nc", "Open G-code…", None, Some(Menu::File), None),
     row(Cmd::Save, "file.save", "Save", Some(FILE), Some(Menu::File), ctrl(Key::S, Some(false), "S")).group(1),
     row(Cmd::SaveAs, "file.save_as", "Save As", Some(FILE), Some(Menu::File), ctrl(Key::S, Some(true), "Shift+S"))
         .menu_text("Save As…")

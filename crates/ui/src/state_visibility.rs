@@ -15,6 +15,7 @@ impl State {
     #[must_use]
     pub(crate) fn hidden_in_view(&self, name: &str) -> bool {
         self.model_hidden_in_view(name)
+            || (self.sim.is_some() && self.inspect.hidden(&self.world, name))
             || self.hidden_stocks.iter().any(|n| n == name)
             || self.fixture_hidden_by_setup(name)
     }
@@ -28,9 +29,25 @@ impl State {
         self.hidden_stocks.iter().any(|n| n == &name)
     }
 
-    /// Show every cached operation path, including paths hidden by their
-    /// browser eyes. This only changes viewport state.
+    /// All-path controls describe the displayed program. A single operation
+    /// is a subset, even if its underlying Show all switch was previously on.
+    pub(crate) fn all_toolpaths_shown(&self) -> bool {
+        if self.sim.is_some() && self.inspect.paths != crate::play_inspect::Paths::Normal {
+            return false;
+        }
+        self.nc.play.as_ref().map_or(self.show_all_paths, |play| play.scene.visible)
+    }
+
+    /// Restore all sections of an external file without touching the
+    /// document's eyes. Generated paths use the ordinary browser switches.
     pub(crate) fn show_all_toolpaths(&mut self) {
+        if self.sim.is_some() {
+            self.inspect.paths = crate::play_inspect::Paths::Normal;
+        }
+        if let Some(play) = &mut self.nc.play {
+            play.scene.visible = true;
+            return;
+        }
         self.hidden_paths.clear();
         self.show_all_paths = true;
     }
@@ -38,6 +55,10 @@ impl State {
     /// Hide every operation path, including the selected operation's path.
     /// Keeping the names in the eye list makes each row reflect the result.
     pub(crate) fn hide_all_toolpaths(&mut self) {
+        if let Some(play) = &mut self.nc.play {
+            play.scene.visible = false;
+            return;
+        }
         self.hidden_paths = model::named_entities(&self.world)
             .into_iter()
             .filter(|(_, entity)| model::is_operation(&self.world, entity))
@@ -47,7 +68,7 @@ impl State {
     }
 
     pub(crate) fn toggle_all_toolpaths(&mut self) {
-        if self.show_all_paths {
+        if self.all_toolpaths_shown() {
             self.hide_all_toolpaths();
         } else {
             self.show_all_toolpaths();

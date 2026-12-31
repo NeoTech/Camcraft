@@ -37,6 +37,8 @@ fn validate(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
                 | "enum"
                 | "minimum"
                 | "maximum"
+                | "exclusiveMinimum"
+                | "exclusiveMaximum"
                 | "minItems"
                 | "maxItems"
                 | "anyOf"
@@ -80,13 +82,20 @@ fn validate(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
             }
         }
     }
-    if let Some(number) = value.as_f64() {
-        for (key, lower) in [("minimum", true), ("maximum", false)] {
-            if let Some(limit) = fields.get(key).and_then(Value::as_f64)
-                && ((lower && number < limit) || (!lower && number > limit))
-            {
-                return Err(format!("{path} violates {key} {limit}"));
-            }
+    // JSON Schema 2020-12 validation, sections 6.2.2–6.2.5. A strict
+    // bound is numeric in its own right and may coexist with a closed one.
+    for (key, lower, strict) in [
+        ("minimum", true, false),
+        ("maximum", false, false),
+        ("exclusiveMinimum", true, true),
+        ("exclusiveMaximum", false, true),
+    ] {
+        let Some(bound) = fields.get(key) else { continue };
+        let limit = bound.as_f64().ok_or_else(|| format!("{path}: invalid numeric bound {key}"))?;
+        let Some(number) = value.as_f64() else { continue };
+        let outside = if lower { number < limit } else { number > limit };
+        if outside || (strict && number == limit) {
+            return Err(format!("{path} violates {key} {limit}"));
         }
     }
     if let Some(array) = value.as_array() {
@@ -158,6 +167,28 @@ mod tests {
             .expect_err("unimplemented keyword must refuse");
         assert!(error.contains("pattern"), "{error}");
         assert!(error.contains("test.argument"), "{error}");
+    }
+
+    #[test]
+    fn the_registered_boring_edge_uses_open_length_and_a_half_open_angle() {
+        let tool = tools::list(true).into_iter().find(|t| t["name"] == "simulate_gcode").expect("headless tool");
+        let schema = &tool["inputSchema"];
+        let binding = |length: f64, angle: f64| {
+            let value = json!({
+                "path":"example.nc", "initial_position_mm":[0,0,0],
+                "tool_map":{"1":"Facing","3":{"name":"Bar","edge_length_mm":length,"edge_angle_deg":angle}}
+            });
+            validate(schema, &value, "simulate_gcode")
+        };
+        binding(3.0, 15.0).expect("a boring edge next to an ordinary tool");
+        binding(0.001, 0.0).expect("zero angle is included");
+        binding(3.0, 90_f64.next_down()).expect("last angle below the limit");
+        for (length, angle) in [(0.0, 15.0), (-1.0, 0.0), (3.0, -1.0), (3.0, 90.0), (3.0, 91.0)] {
+            assert!(binding(length, angle).is_err(), "{length} mm, {angle} degrees");
+        }
+        for key in ["exclusiveMinimum", "exclusiveMaximum"] {
+            assert!(validate(&json!({(key):true}), &json!(1), "edge").is_err(), "{key}");
+        }
     }
 
     #[test]

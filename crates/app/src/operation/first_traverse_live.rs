@@ -361,7 +361,7 @@ pub(super) fn cache_of(world: &World) -> crate::schema::FirstTraverseCache {
     observe_rev::<crate::schema::ToolDef>(world, rev);
     observe_rev::<crate::schema::Operation>(world, rev);
     observe_rev::<crate::schema::Toolpath>(world, rev);
-    display_revision_inputs::observe(world, rev);
+    display_revision_inputs::observe(world, rev, &cache.path_rev);
     cache
 }
 
@@ -417,4 +417,4 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
 }
 
 #[path = "display_revision_inputs.rs"]
-mod display_revision_inputs;
+pub(super) mod display_revision_inputs;

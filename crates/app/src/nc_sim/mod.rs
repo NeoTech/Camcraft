@@ -9,6 +9,7 @@
 //! geometry, a setup with no stock, a work offset with no origin, a turned
 //! WCS, a machine that is not a mill, a posed move.
 
+mod bore_edge;
 mod checks;
 #[cfg(test)]
 mod checks_tests;
@@ -20,6 +21,9 @@ mod spindle;
 mod toolless;
 mod tools;
 
+pub mod playback;
+
+pub use bore_edge::BoreEdge;
 pub use comp::NO_READING;
 pub use frame::{frame_for, NcFrame};
 pub use tools::{map_tools, Installed, NcTool, NcToolMap, NcToolSource};
@@ -48,6 +52,8 @@ pub struct NcSimOptions {
     pub initial_position_known: bool,
     /// Explicit `T` number to tool name: a library row's name, else a document tool's.
     pub tool_map: Vec<(u32, String)>,
+    /// Optional active cutting edge for each explicitly measured boring station.
+    pub bore_edges: std::collections::BTreeMap<u32, BoreEdge>,
     /// Rows of a `.camtools` library (`tool_library::parse_tool_library`).
     pub library: Vec<LibraryTool>,
     /// World-millimetre origins of `G54`..`G59`, overriding the setup's WCS.
@@ -273,7 +279,8 @@ fn prepare<'a>(world: &World, program: &'a ParsedProgram, opts: &NcSimOptions, m
     let tol = fidelity::prepare(world, opts, fidelity::tol_of(opts)?).map_err(NcSimError::Refused)?;
     let machine = machine_of(world, opts)?;
     let sections = sections(world, program, opts, map, machine.as_ref())?;
-    let planned = planned(&sections, opts.setup.as_deref())?;
+    let mut planned = planned(&sections, opts.setup.as_deref())?;
+    bore_edge::apply(&opts.bore_edges, &sections, &mut planned).map_err(NcSimError::Refused)?;
     Ok(Prepared { sections, planned, machine, tol })
 }
 
@@ -386,15 +393,5 @@ pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) 
 pub fn play_seed(world: &World, program: &ParsedProgram, opts: &NcSimOptions, texels: f64) -> Result<crate::stock_play::PlaySeed, NcSimError> {
     let map = unmapped_tools(world, program, opts)?;
     let prep = prepare(world, program, opts, &map)?;
-    let tol = prep.tol;
-    let target = target_of(world, opts);
-    let part = (!target.is_empty()).then_some(target);
-    // #4990: a piloted counterbore plays as its face and its pilot.
-    let mut planned = Vec::with_capacity(prep.planned.len());
-    for (mut p, s) in prep.planned.into_iter().zip(&prep.sections) {
-        let pilot = camcraft_tools::hole_kinds::pilot(&s.tool.tool).map(|(pr, len)| crate::stock_sim::pilot_pass(&mut p, pr, len));
-        planned.push(p);
-        planned.extend(pilot);
-    }
-    crate::stock_play::PlaySeed::of_planned(world, planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
+    playback::seed(world, opts, prep, texels)
 }

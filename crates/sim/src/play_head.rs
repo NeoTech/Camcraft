@@ -11,10 +11,8 @@
 //! - **Only the move in flight is partial.** A connector rapid, a
 //!   finished op and the end of the program show no partial cut; the
 //!   fraction is 0 there, so the picture is the completed-move stock.
-//! - **A rotary or turning op shows whole moves.** Their slices are
-//!   chorded about an axis from the pose before them; a straight
-//!   sub-move would be a different cut, so their move in flight stays
-//!   uncut until it completes (the pre-#1516 picture).
+//! - **Turning follows the spindle.** The profile revolves about a fixed
+//!   line. Rotary slices still need the previous pose and show whole moves.
 
 use super::{FieldPlay, PlayIndex};
 use crate::sim::Script;
@@ -126,15 +124,16 @@ impl FieldPlay {
         let Some(op) = self.ops.iter().find(|o| at >= o.start && at - o.start < o.moves.len()) else {
             return Ok(());
         };
-        if op.rotary.is_some() || op.lathe.is_some() {
+        if op.rotary.is_some() {
             return Ok(());
         }
         let Some(m) = op.moves.get(at - op.start) else {
             return Ok(());
         };
-        let cut = match &op.undercut {
-            Some((cutter, neck_len)) => self.cur.with_partial_undercut(cutter, *neck_len, m, f),
-            None => {
+        let cut = match (&op.undercut, &op.lathe) {
+            (Some((cutter, neck_len)), _) => self.cur.with_partial_undercut(cutter, *neck_len, m, f),
+            (None, Some(plan)) => self.cur.with_partial_lathe(plan, m, f),
+            (None, None) => {
                 let sim = SimOp { moves: &[], radius: op.radius, ball: op.ball, cone: op.cone, corner: op.corner };
                 self.cur.with_partial(&sim, m, f)
             }

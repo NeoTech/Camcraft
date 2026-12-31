@@ -10,9 +10,9 @@ use super::rows::{Fix, IssueRow, Level};
 use crate::state::State;
 use crate::status_reasons::{DefaultMachineReason, ReasonId};
 
-/// The rows of the failed actions that stand, in the order of the areas.
-pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
-    let mut out: Vec<IssueRow> = state
+/// Action failures remain visible during external playback, including file and worker errors.
+pub(super) fn actions(state: &State) -> Vec<IssueRow> {
+    state
         .issues_view.reasons
         .iter()
         .filter(|(area, _)| *area != "Post warning" || state.post_warning_current())
@@ -25,7 +25,12 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
             };
             IssueRow { level, cause, fix: Fix::Dismiss(ReasonId::Area(area)), op: None, say: Default::default() }
         })
-        .collect();
+        .collect()
+}
+
+/// The rows of the failed actions that stand, in the order of the areas.
+pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
+    let mut out = actions(state);
     out.extend(state.issues_view.reasons.default_machine_notices(state).iter().map(|(&id, notice)| {
         let level = match notice.reason {
             DefaultMachineReason::Refused(_) => Level::Failed,

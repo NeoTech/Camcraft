@@ -69,7 +69,9 @@ impl LayerPlayback {
 /// `start_cutter` gives a cutter, else the CPU playback. Both calculate
 /// the removal before playback (#2181).
 pub(crate) fn spawn(state: &mut State, seed: PlaySeed) -> Result<PlayWorker, String> {
-    let cutter = state.layer_play.start_cutter();
+    // A section reads FieldView::stock. A layered cut exists only on
+    // the eye's packed lattice. Keep GPU rendering in either case.
+    let cutter = state.layer_play.start_cutter().filter(|_| !state.inspect.section);
     state.layer_play.on = cutter.is_some();
     match cutter {
         Some(cutter) => PlayWorker::spawn_layered_precalc(seed, PRECALC_BUDGET, cutter),

@@ -59,10 +59,10 @@ pub(in crate::egui_app) fn enabled(c: Cmd, state: &State) -> bool {
         // A dropdown button is live whenever it is on the ribbon; the
         // kinds behind it carry their own gates.
         Cmd::More(_) => true,
-        Cmd::Simulate => state.has_toolpaths(),
+        Cmd::Simulate => state.nc.play.is_some() || state.has_toolpaths(),
         // The same gate as Simulate: a program with no generated move
         // has nothing to judge - the cell stays dark until there is.
-        Cmd::Deviate => state.has_toolpaths(),
+        Cmd::Deviate => state.nc.play.as_ref().map_or_else(|| state.has_toolpaths(), |p| p.report.deviation.is_some()),
         Cmd::Copy => state.selected_operation().is_some(),
         Cmd::Paste => state.operation_clipboard.is_some(),
         _ => true,
@@ -83,6 +83,7 @@ pub(in crate::egui_app) fn disabled_reason(c: Cmd, state: &State) -> Option<&'st
         Cmd::RegenerateStale => Some("No stale operations"),
         Cmd::RegenerateAll => Some("No operations to regenerate"),
         Cmd::Delete => Some("Select something first"),
+        Cmd::Deviate if state.nc.play.is_some() => Some("No target model for this program"),
         Cmd::Simulate | Cmd::Deviate => Some("Generate a toolpath first"),
         Cmd::Paste => Some("Copy an operation first"),
         _ => None,
@@ -241,9 +242,9 @@ pub(super) fn tool_law_note(i: usize, state: &State) -> Option<String> {
 
 pub(in crate::egui_app) fn toggled(c: Cmd, state: &State) -> bool {
     match c {
-        Cmd::Paths => state.show_all_paths,
+        Cmd::Paths => state.all_toolpaths_shown(),
         Cmd::Simulate => state.sim.is_some(),
-        Cmd::Deviate => state.program_sim.is_some(),
+        Cmd::Deviate => state.nc.play.as_ref().map_or_else(|| state.program_sim.is_some(), |p| p.judged),
         // The button of the open list stands pressed.
         Cmd::More(s) => state.ribbon_more == Some(s),
         Cmd::Activate(n) => super::cmd::setup_named(state, n).is_some_and(|name| camcraft_app::setup::active(&state.world) == Some(name)),
@@ -259,6 +260,7 @@ pub(in crate::egui_app) fn icon_of(c: Cmd) -> Option<Icon> {
         Cmd::New => Some(Icon::New),
         Cmd::Model => Some(Icon::OpenModel),
         Cmd::Project => Some(Icon::OpenProject),
+        Cmd::OpenNc => Some(Icon::Post),
         Cmd::Save => Some(Icon::Save),
         Cmd::SaveAs => Some(Icon::Save),
         Cmd::Post => Some(Icon::Post),

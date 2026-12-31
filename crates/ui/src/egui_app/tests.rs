@@ -136,6 +136,7 @@ mod post_refusal;
 mod agie_post;
 mod program_units;
 mod gcode_viewer;
+mod nc_playback;
 mod first_setup; mod setup_checklist;
 mod work_envelope;
 // #2632: the operator-side arrow and text of the work envelope.

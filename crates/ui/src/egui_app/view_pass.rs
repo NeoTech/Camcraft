@@ -155,11 +155,17 @@ pub(crate) fn encode(
     // The traced stock (M7.2 B3b) takes the sheet's slot when the eye
     // has a frame; the field view is walked once per Deviate arming.
     let mut traced = false;
+    // A wireframe, a hidden solid or a missing stock eye does not
+    // hide the separate cross-section. Feed its worker exactly once.
+    let section = state.inspect.section && crate::play_inspect::spindle(state);
+    if section {
+        crate::actions::ensure_field_view(state);
+    }
     if let Some(se) = stock_eye.as_mut().filter(|_| !crate::play_setup::seen(state, || state.active_stock_hidden())) {
         // #3336: a playback that starts now may cut on the GPU layer only
         // for an eye that draws the packed frame (`play_layer`).
         state.layer_play.eye = se.traces_on_gpu();
-        if !state.display.is_wireframe() {
+        if !section && !state.display.is_wireframe() {
             crate::actions::ensure_field_view(state);
         }
         let fv = match &state.field_view {
@@ -269,7 +275,7 @@ pub(crate) fn state_redraw_delay(
         followup || !state.pending.is_empty() || state.layout_request.is_some(),
         state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.needs_poll() || state.post_jobs.hold.busy(),
         state.sim.is_some_and(|sim| sim.playing),
-        state.field_play.as_ref().is_some_and(|play| play.needs_poll()),
+        state.nc.job.busy() || state.field_play.as_ref().is_some_and(|play| play.needs_poll()),
     )
 }
 

@@ -87,7 +87,7 @@ fn menu_only_commands_keep_a_click_path_outside_the_old_menu_bar() {
     let mut seen = 0;
     for row in panes::TABLE.iter().filter(|row| row.ribbon.is_none()) {
         match row.cmd {
-            panes::Cmd::Settings | panes::Cmd::Quit => assert!(
+            panes::Cmd::OpenNc | panes::Cmd::Settings | panes::Cmd::Quit => assert!(
                 panes::menu_rows(panes::Menu::File).iter().any(|file| file.cmd == row.cmd),
                 "{} stays in the File menu",
                 row.id
