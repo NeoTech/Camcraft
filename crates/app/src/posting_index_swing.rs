@@ -239,11 +239,12 @@ pub(super) fn index_angle(path: &crate::cl::Toolpath, line: [f64; 3]) -> f64 {
         .map_or(0.0, |t| (t[0] * side[0] + t[1] * side[1]).atan2(t[2]).to_degrees())
 }
 
-pub(super) use super::swing_chain::{Swept, highest, swept};
+pub(super) use super::swing_chain::{Guest, Swept, highest, swept};
 
 /// The clause: one problem per op whose index pose cannot be shown to
 /// clear, in program order.
-pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
+/// `guest`: a fixture of another setup that is read as well (#10170).
+pub(super) fn index_swing_problems(world: &World, guest: Option<&Guest<'_>>) -> Vec<String> {
     let Ok(ops) = super::program_ops(world) else {
         return Vec::new(); // the post refuses the program by name first
     };
@@ -409,8 +410,8 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
         // #1973: a chain sweeps about the parent's real line; else the
         // sweep is about the pivot above.
         let swept = match &chain {
-            Some(cm) => super::swing_chain::swept_chain(world, op.setup.as_deref(), origin, cm).swept.r,
-            None => swept(world, op.setup.as_deref(), about.point, (!stacked).then_some(line)).r,
+            Some(cm) => super::swing_chain::swept_chain(world, op.setup.as_deref(), origin, cm, guest).swept.r,
+            None => swept(world, op.setup.as_deref(), about.point, (!stacked).then_some(line), guest).r,
         };
         // #1973: the message names the chain's real line; else #5455's pivot text.
         let about_text = match &chain {
@@ -467,7 +468,7 @@ pub(super) fn index_swing_problems(world: &World) -> Vec<String> {
                         }
                         None => super::swing_pivot::about(world, prev.as_deref()).point,
                     };
-                    let h = highest(world, prev.as_deref(), base);
+                    let h = highest(world, prev.as_deref(), base, guest);
                     let held = prev.as_deref().map_or_else(|| "the setup".to_string(), |s| format!("setup {s}"));
                     (h, format!("stand {h:.3} mm above it as {held} holds them"))
                 }

@@ -10,35 +10,45 @@
 //!
 //! - **The state at the post, no command.** It does not matter which step brought the fixture,
 //!   the stock or the operation there, or if the file came from an older version.
-//! - **A pair** is a fixture of another setup that a path of this setup meets (each copy of a
-//!   pattern folder and the first turn of a rotary operation too). It counts in the stock, against
-//!   the stock and beside it: a cut that runs out into a jaw strikes it in each place. A fixture that
-//!   no path meets is no pair, also when it stands in the stock.
+//! - **The program as it posts** (`posting::sections`): the sections in their order, each path with
+//!   its pattern copies and the way between them, and the moves that the post script writes and no
+//!   path has: the lift after a cut, the way down with the next tool, the way across at the clearance
+//!   height, the first turn of a rotary operation, and the swing of the work before an index.
+//! - **A pair** is a fixture of another setup that the program of this setup meets. It counts in the
+//!   stock, against the stock and beside it: a cut that runs out into a jaw strikes it in each place.
+//!   A fixture that nothing meets is no pair, also when it stands in the stock.
+//! - **The real way decides**, of the cutter, the shank and the holder. A clearance height under the
+//!   top of a fixture that stands beside each move asks nothing.
+//! - **A place that no document has** is not judged, and the report names it: the first rapid of a
+//!   program, one after a trip home and one in a new work offset come from there.
 //! - **Each steel body counts**, a vise and a plate of CamCraft as well.
 //! - **What cannot be judged counts**: a body that is no closed solid is read by its box, and a flat
 //!   one has no end on the axis where it is flat (#10199). One with no shape, or with a number that is
 //!   not finite, always counts, and so does a path that the laws refuse, or one with no tool to read.
+//!   Where the work or the head turns between two cuts, one that stands over the clearance height counts.
 //! - **An operation on the fixture itself**, or on a stock that is made from it, cuts it on purpose.
 //! - **The answer is for one state** ([`Question::state`]): the named bodies with their shape and
-//!   place, the stock, and the paths of the setup. A change of one of them asks again.
+//!   place, the stock, and the program of the setup: its sections in their order, with the clearance
+//!   height and the place that each one comes from. A change of one of them asks again.
 
 use std::slice;
 
 use camcraft_geometry::solidcraft::Sha256;
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::cl::{Toolpath as ClPath, lattice, transform::copies};
+use crate::cl::{Toolpath as ClPath, is_vertical, lattice};
 use crate::fixture::{FixtureBox, MAX_FIXTURE_DIM, MeshedFixture};
 use crate::fixture_clash::{PENETRATION_MM, Solid};
 use crate::fixture_struck::op_hits_by;
 use crate::geometry::Triangle;
 use crate::operation::{SrcRef, rotary_first_law::FirstTurns};
+use crate::posting::sections::{ScriptOf, Section, Start, sections};
 use crate::schema::Operation;
 use crate::stock::StockShape;
 use crate::{fixture, model, posting, setup, setup_stock};
 
 /// What the post says after a question that nobody answered with yes.
-pub const NO_ANSWER: &str = "there is no program before a person says yes (Issues: 'All are off'; MCP: confirm_fixtures_off)";
+pub const NO_ANSWER: &str = "there is no program before a person says yes (Issues: 'All are off'; MCP: confirm_fixtures_off; command line: --fixtures-off <setup>)";
 
 /// A fixture of another setup that a path of the setup meets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,27 +99,13 @@ fn fixtures(world: &World) -> Vec<Steel> {
     steel
 }
 
-/// An operation of the program, with the shifts of the copies that it cuts.
-struct Cut {
-    name: String,
-    entity: Entity,
-    op: Operation,
-    here: Option<String>,
-    shifts: Vec<[f64; 3]>,
-}
-
-fn cuts(world: &World, ops: &[(String, Entity)]) -> Vec<Cut> {
-    let mut out: Vec<Cut> = Vec::new();
-    for (name, entity, shifts) in posting::pattern::placed_sections(world, ops) {
-        // A folder that goes part by part has the operation one time for each part.
-        if let Some(cut) = out.iter_mut().find(|c| c.entity == entity) {
-            cut.shifts.extend(shifts);
-        } else if let Some(op) = model::operation_of(world, &entity) {
-            let here = setup::effective(world, op.setup.as_deref());
-            out.push(Cut { name, entity, op, here, shifts });
-        }
-    }
-    out
+/// What the post gate says about these fixtures.
+#[derive(Debug, Default)]
+pub(crate) struct Judged {
+    /// One for each question that has no yes.
+    pub problems: Vec<String>,
+    /// The fixtures that a move from an unknown place can meet.
+    pub not_judged: Option<String>,
 }
 
 /// The questions of the program that posts, one for each setup with a pair, in program order. The
@@ -117,65 +113,85 @@ fn cuts(world: &World, ops: &[(String, Entity)]) -> Vec<Cut> {
 /// missing or old): that one speaks first, and an answer would not outlive the new path.
 #[must_use]
 pub fn questions(world: &World) -> Vec<Question> {
+    read(world, None).0
+}
+
+/// The questions, and the names of the fixtures that a move from an unknown place can meet.
+fn read(world: &World, script: Option<&ScriptOf<'_>>) -> (Vec<Question>, Vec<String>) {
     let steel = fixtures(world);
-    if steel.is_empty() {
-        return Vec::new();
-    }
-    let Ok(ops) = posting::program_ops(world) else { return Vec::new() };
-    let cuts = cuts(world, &ops);
+    let Some(ops) = (!steel.is_empty()).then(|| posting::program_ops(world).ok()).flatten() else { return Default::default() };
+    let all = sections(world, &ops, script);
     let mut setups: Vec<&Option<String>> = Vec::new();
-    for cut in &cuts {
-        if !setups.contains(&&cut.here) {
-            setups.push(&cut.here);
+    for section in &all {
+        if !setups.contains(&&section.here) {
+            setups.push(&section.here);
         }
     }
     let turns = FirstTurns::read(world);
-    setups.into_iter().filter_map(|here| question_of(world, here, &steel, &cuts, &turns)).collect()
-}
-
-/// What the post gate says: one problem for each question that has no yes.
-#[must_use]
-pub fn problems(world: &World) -> Vec<String> {
-    questions(world).iter().filter(|q| !q.answered).map(|q| format!("{} - {NO_ANSWER}", q.text())).collect()
-}
-
-fn question_of(world: &World, here: &Option<String>, steel: &[Steel], cuts: &[Cut], turns: &FirstTurns) -> Option<Question> {
-    let declared = here.as_deref();
-    let others: Vec<&Steel> = steel.iter().filter(|f| f.setup != *here).collect();
-    if others.is_empty() {
-        return None;
+    let (mut asked, mut open) = (Vec::new(), Vec::new());
+    for here in setups {
+        let (question, from_nowhere) = question_of(world, here, &steel, &all, &turns);
+        asked.extend(question);
+        from_nowhere.into_iter().for_each(|f| if !open.contains(&f) { open.push(f) });
     }
+    (asked, open)
+}
+
+fn held(q: &Question) -> String {
+    format!("{} - {NO_ANSWER}", q.text())
+}
+
+/// What the post gate says, for the mounted posts.
+#[must_use]
+pub(crate) fn judge(world: &World) -> Judged {
+    let (asked, open) = read(world, None);
+    let not_judged = (!open.is_empty()).then(|| {
+        format!(
+            "the first rapid of a program, one after a trip home and one in a new work offset come from a place that the document does not state: they are not judged against these fixtures of other setups, which stand over the clearance height: {}",
+            open.join(", ")
+        )
+    });
+    Judged { problems: asked.iter().filter(|q| !q.answered).map(held).collect(), not_judged }
+}
+
+/// The same for a post script that is given at the post: only what the mounted posts do not ask. An
+/// answer is for the mounted posts.
+#[must_use]
+pub(crate) fn script_problems(world: &World, script: &ScriptOf<'_>) -> Vec<String> {
+    let mounted: Vec<String> = read(world, None).0.into_iter().map(|q| q.state).collect();
+    let (asked, _) = read(world, Some(script));
+    asked.iter().filter(|q| !q.answered && !mounted.contains(&q.state)).map(|q| format!("{} (select that post first)", held(q))).collect()
+}
+
+/// The question of a setup, and the fixtures that no judged move meets and one from an unknown place can.
+fn question_of(world: &World, here: &Option<String>, steel: &[Steel], all: &[Section], turns: &FirstTurns) -> (Option<Question>, Vec<String>) {
+    let declared = here.as_deref();
     let made_from = setup_stock::effective_stock_entity(world, declared).and_then(|e| model::stock_def_of(world, &e));
     let source = match &made_from {
         Some(StockShape::FromModel { source }) => Some(source.as_str()),
         _ => None,
     };
-    let mine: Vec<(&Cut, crate::schema::Toolpath)> =
-        cuts.iter().filter(|c| c.here == *here).filter_map(|c| model::toolpath_of(world, &c.entity).map(|t| (c, t))).collect();
-    // Each path at each of its places. A copy that cannot be made is not judged.
-    let placed: Vec<(&Cut, Option<ClPath>)> = mine
-        .iter()
-        .flat_map(|(cut, tp)| {
-            cut.shifts.iter().map(move |shift| (*cut, if *shift == [0.0; 3] { Some(tp.path.clone()) } else { copies(&tp.path, &[*shift], 0.0).ok() }))
-        })
-        .collect();
-    let met: Vec<&Steel> = others
-        .into_iter()
-        .filter(|f| source != Some(f.name.as_str()))
-        .filter(|f| {
-            let body = Body::of(world, f);
-            let struck = |cut: &Cut, path: &ClPath| body.as_ref().is_none_or(|b| meets(world, cut, path, b, turns));
-            placed.iter().any(|(cut, path)| !is_on(&cut.op, &f.name) && path.as_ref().is_none_or(|p| struck(cut, p)))
-        })
-        .collect();
+    let mine: Vec<&Section> = all.iter().filter(|s| s.here == *here).collect();
+    let swings = mine.iter().any(|s| s.path.as_ref().is_ok_and(|p| p.moves.iter().any(|m| m.axis.is_some_and(|a| !is_vertical(&a)))));
+    let (mut met, mut open): (Vec<&Steel>, Vec<String>) = (Vec::new(), Vec::new());
+    for f in steel.iter().filter(|f| f.setup != *here && source != Some(f.name.as_str())) {
+        let body = Body::of(world, f);
+        let strikes = |s: &&Section| !is_on(&s.op, &f.name) && body.as_ref().is_none_or(|b| struck(world, s, b, turns));
+        let swung = || swings && posting::guest_strikes(world, &posting::Guest { here: declared, name: &f.name, entity: f.entity, still: is_still(world, f) });
+        if mine.iter().any(strikes) || swung() {
+            met.push(f);
+        } else if body.is_some_and(|b| mine.iter().any(|s| s.comes_from_nowhere(b.steel.max.z))) {
+            open.push(format!("'{}' ({})", f.name, f.setup.as_deref().unwrap_or_default()));
+        }
+    }
     if met.is_empty() {
-        return None;
+        return (None, open);
     }
     let stock = setup_stock::effective_stock_facets(world, declared).filter(|tris| !tris.is_empty());
     let state = state_of(world, &met, stock.as_deref(), &mine);
     let answered = declared.and_then(|s| setup::def_of(world, s)).is_some_and(|d| d.fixtures_off.as_ref() == Some(&state));
     let fixtures = met.into_iter().map(|f| Stands { fixture: f.name.clone(), setup: f.setup.clone().unwrap_or_default() }).collect();
-    Some(Question { setup: here.clone(), fixtures, state, answered })
+    (Some(Question { setup: here.clone(), fixtures, state, answered }), open)
 }
 
 /// The steel of a fixture as the laws read it.
@@ -228,8 +244,19 @@ fn is_on(op: &Operation, body: &str) -> bool {
     }
 }
 
-/// Does the path meet the fixture, by the laws that a setup has for its own fixtures?
-fn meets(world: &World, cut: &Cut, path: &ClPath, body: &Body, turns: &FirstTurns) -> bool {
+/// Does the section meet the fixture: with its path, or with a move that the post writes beside it?
+fn struck(world: &World, section: &Section, body: &Body, turns: &FirstTurns) -> bool {
+    // A copy that cannot be made counts, and so does a clearance height that cannot be read.
+    let (Ok(path), true) = (&section.path, section.clearance.is_finite()) else { return true };
+    let top = body.steel.max.z;
+    (section.turned && !(top <= section.clearance))
+        || meets(world, section, path, body)
+        || section.beside(top).iter().any(|way| meets(world, section, way, body))
+        || turns.meet(world, &section.name, &body.steel, body.mesh.as_ref(), body.still)
+}
+
+/// Does the path meet the fixture, by the laws that read the tool of a setup against its own fixtures?
+fn meets(world: &World, cut: &Section, path: &ClPath, body: &Body) -> bool {
     // Those laws find no hit for a tool that is not there.
     if model::find_by_name(world, &cut.op.tool).and_then(|t| model::tool_of(world, &t)).is_none() {
         return true;
@@ -240,24 +267,34 @@ fn meets(world: &World, cut: &Cut, path: &ClPath, body: &Body, turns: &FirstTurn
     let frames: &[_] = if body.still { &[(&[][..], one), (one, &[][..])] } else { &[(one, &[][..])] };
     let joints: &[bool] = if path.moves.iter().any(|m| m.axis.is_some()) { &[true, false] } else { &[true] };
     let hits = |steel, joints| op_hits_by(world, Some(&cut.entity), &cut.op, path, steel, meshes, joints).map_or(true, |hits| !hits.is_empty());
-    frames.iter().any(|steel| joints.iter().any(|j| hits(*steel, *j))) || turns.meet(world, &cut.name, &body.steel, body.mesh.as_ref(), body.still)
+    frames.iter().any(|steel| joints.iter().any(|j| hits(*steel, *j)))
 }
 
 /// The digest of what an answer is for. No name is in it, so a new name asks nothing. The numbers
 /// are on the lattice of the paths, so a saved and opened document has the same digest.
-fn state_of(world: &World, met: &[&Steel], stock: Option<&[Triangle]>, mine: &[(&Cut, crate::schema::Toolpath)]) -> String {
+fn state_of(world: &World, met: &[&Steel], stock: Option<&[Triangle]>, mine: &[&Section]) -> String {
     let mut bodies: Vec<String> = met.iter().map(|f| shape(model::world_facets(world, &f.entity).as_deref())).collect();
     bodies.sort_unstable();
     let mut all = Sha256::new();
-    all.update(b"camcraft-fixtures-off-v1");
+    all.update(b"camcraft-fixtures-off-v2");
     all.update(&(bodies.len() as u64).to_le_bytes());
     bodies.iter().for_each(|b| all.update(b.as_bytes()));
     all.update(shape(stock).as_bytes());
-    for (cut, tp) in mine {
-        all.update(&tp.path_sig().to_le_bytes());
-        all.update(&tp.pose_sig().to_le_bytes());
-        all.update(&(cut.shifts.len() as u64).to_le_bytes());
-        cut.shifts.iter().flatten().for_each(|v| put(&mut all, *v));
+    for section in mine {
+        // The sections are in the order of the program.
+        let tp = model::toolpath_of(world, &section.entity);
+        all.update(&tp.as_ref().map_or(0, crate::schema::Toolpath::path_sig).to_le_bytes());
+        all.update(&tp.as_ref().map_or(0, crate::schema::Toolpath::pose_sig).to_le_bytes());
+        all.update(&(section.offsets.len() as u64).to_le_bytes());
+        section.offsets.iter().flatten().for_each(|v| put(&mut all, *v));
+        put(&mut all, section.clearance);
+        // A section from an unknown place is judged on its way down only, at each post.
+        if let Start::At(p) = section.start {
+            all.update(&[1, u8::from(section.at_top)]);
+            [p.x, p.y, p.z].into_iter().for_each(|v| put(&mut all, v));
+        } else {
+            all.update(&[0]);
+        }
     }
     all.finish_hex()
 }

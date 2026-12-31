@@ -42,7 +42,7 @@ fn the_process_lane_needs_one_explicit_answer() {
         (code(&o), String::from_utf8_lossy(&o.stderr).into_owned())
     };
     let (end, why) = run(&[]);
-    assert!(end == 1 && why.contains(QUESTION) && !nc.exists(), "{end}: {why}");
+    assert!(end == 1 && why.contains(QUESTION) && why.contains("--fixtures-off <setup>") && !nc.exists(), "{end}: {why}");
     let (end, why) = run(&["--fixtures-off", "Setup2"]);
     assert!(end == 1 && why.contains("Setup2") && !nc.exists(), "an answer of another setup: {end}: {why}");
     let (end, why) = run(&["--fixtures-off"]);

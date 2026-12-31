@@ -421,6 +421,9 @@ pub use split_note::{posted_files_note, split_kind, SplitKind};
 #[path = "posting_pattern.rs"]
 pub(crate) mod pattern;
 pub(crate) use pattern::copied_members as pattern_copied_members;
+pub(crate) use swing_chain::{Guest, guest_strikes};
+#[path = "posting_sections.rs"]
+pub(crate) mod sections;
 #[path = "posting_program.rs"]
 mod program;
 pub use program::{
@@ -960,14 +963,14 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::ChipLoad, crate::chip_pair::problems(world));
     // #804: before a work-turning A indexes, the retracted tool tip
     // clears what the stock, parts and turning fixtures sweep about it.
-    gate.add(K::IndexSwing, index_swing::index_swing_problems(world));
+    gate.add(K::IndexSwing, index_swing::index_swing_problems(world, None));
     // #5455: a swing about a WCS origin nobody placed on the pivot: refused.
     gate.add(K::SwingPivot, swing_pivot::not_stated(world));
     // #9837: ... and a tilt about a pivot that the setup states elsewhere.
     gate.add(K::SwingPivot, pivot_line::problems(world, &|declared| voice(declared).tip_control));
     // #1107: ... and the work it sweeps clears the face the rotary
     // stands on and the fixed fixtures over its length.
-    let standing = swing_standing::standing_problems(world);
+    let standing = swing_standing::standing_problems(world, None);
     gate.add(K::SwingStanding, standing.problems);
     // #9876: a rapid of a rotary kind on the joint angles that the mounted post writes.
     let (turns, turn_ops) = operation::rotary_turn_law::problems(world);
@@ -984,7 +987,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::Fixture, fixture_problems(world, &joints));
     let in_work = crate::fixture_in_work::judge(world); // #9034: steel drawn inside the part or the whole block
     gate.add(K::FixtureInWork, in_work.problems);
-    gate.add(K::FixtureElsewhere, crate::fixture_elsewhere::problems(world)); // #10170: a fixture of another setup where this one cuts
+    let elsewhere = crate::fixture_elsewhere::judge(world); // #10170: a fixture of another setup where this one cuts
+    gate.add(K::FixtureElsewhere, elsewhere.problems);
     // #321: a carried setup's fixtures against the body it is entered
     // with - workholding modelled into material the program carries in.
     crate::posting_mesh_judged::carried_clause(world, &mut gate); // #8467: one scan gives the refusals and the mesh-judged warnings.
@@ -1024,6 +1028,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         crate::fixture_struck::housing_not_judged(world), // #5775 a spindle housing
         crate::operation::feed_rating::not_judged(world), // #2725 a hole op with no tool feed
         in_work.not_judged,                               // #9034 steel or work that is no closed mesh
+        elsewhere.not_judged,                             // #10170 a rapid from a place that no document has
     ]
     .into_iter()
     .flatten()

@@ -1,23 +1,26 @@
 //! #10170: random jobs with fixtures of another setup, against a judge of our own. No program
-//! posts with no word to the user while the tool goes through such a fixture. The default count is
-//! small; `cargo --config "env.CAMCRAFT_RANDOM_JOBS='1200'"` reads more, and it prints the counts.
-//! Provenance: the distance of the axis of an upright tool to each triangle, cut to the height of
-//! each band of the tool. Of the check and of the laws of the post the judge uses no code. The
-//! document gives it the path, the shape and the place of each body, and the sizes of the tool.
+//! posts with no question while the tool goes through such a fixture, and the question holds no
+//! clear program. The judge reads the posted program, with the moves between the cuts
+//! (`posted_moves`). The default count is small; `cargo --config "env.CAMCRAFT_RANDOM_JOBS='1600'"`
+//! reads more, and it prints the counts.
+//! Provenance: our own jobs, over the job of `turn_fixture_casting`.
+use super::between_cuts::{post, select};
 use super::import_into_casting::{source, typed_heights};
+use super::posted_moves::strikes;
 use super::turn_fixture_casting::casting;
 use super::version_into_casting::{import_over, insert_plate_in, insert_vise_in};
 use super::version_places_stock::block;
 use super::*;
 use camcraft_app::commands::{
-    CreatePatternFolder, DeleteEntity, ImportFixture, MarkOperationReviewed, MoveFixture, MoveModel, SetOperationSetup, SetStockSourceOnly, TagFixture,
+    ConfirmFixturesOff, CreatePatternFolder, DeleteEntity, ImportFixture, MarkOperationReviewed, MoveFixture, MoveModel, SetOperationSetup, SetStockSourceOnly, TagFixture,
 };
 use camcraft_app::commands::turn_places::review_notes;
+use camcraft_app::fixture_elsewhere::questions;
 use camcraft_app::schema::{PatternKind, PatternOrder};
 
 const QUESTION: &str = "Are they all off the machine";
-/// Less than this, mm, is no answer of the judge: the step along the path, and the laws round up.
-const NEAR: f64 = 0.25;
+/// The tools of the further cuts, with the width of a slot for each.
+const TOOLS: [(&str, f64); 2] = [("EM-0400-2FL", 6.0), ("EM-1000-4FL", 12.0)];
 
 struct Random(u64);
 
@@ -67,8 +70,50 @@ fn slot_to(world: &World, (a, b): ([f64; 2], [f64; 2]), floor: f64) {
     e.entity_view(world).set(op);
 }
 
+fn names(world: &World) -> Vec<String> {
+    camcraft_app::setup::operation_order(world).into_iter().map(|(name, _)| name).collect()
+}
+
+/// One or two further slots, and often a folder with copies of all the cuts. The middle of two cuts
+/// that follow each other, or None.
+fn more_cuts(r: &mut Random, world: &World, h: &mut History, first: (f64, f64), said: &mut String) -> Option<(f64, f64)> {
+    let clear = |r: &mut Random| r.from(18.0, 45.0);
+    let e = model::find_by_name(world, "Slot")?;
+    let mut op = model::operation_of(world, &e)?;
+    if let OpParams::Slot { clearance_z, retract_z, .. } = &mut op.params {
+        (*clearance_z, *retract_z) = (Height::fixed(clear(r)), Some(Height::fixed(12.0)));
+    }
+    let mut params = retype_params(&op.params, OpType::Slot as usize);
+    e.entity_view(world).set(op);
+    let (mut members, mut at, mut middle) = (vec!["Slot".to_owned()], first, None);
+    for i in 0..r.below(3) {
+        let (tool, wide) = TOOLS[r.below(2)];
+        if model::find_by_name(world, tool).is_none() {
+            let def = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t)?;
+            h.execute(world, AddTool::new(world, tool, def).ok()?);
+        }
+        let (x, y, high) = (r.from(-44.0, 44.0), r.from(-20.0, 20.0), clear(r));
+        let OpParams::Slot { a, b, width, top_z, bottom_z, clearance_z, retract_z, .. } = &mut params else { return None };
+        ((a.x, a.y), (b.x, b.y), *width) = ((x - 5.0, y), (x + 5.0, y), wide);
+        (*top_z, *bottom_z, *clearance_z, *retract_z) = (Height::fixed(10.0), Height::fixed(r.from(5.2, 9.0)), Height::fixed(high), Some(Height::fixed(12.0)));
+        let name = format!("Slot {}", i + 2);
+        h.execute(world, CreateOperation::new(world, &name, tool, SrcRef::Stock, params.clone()).ok()?);
+        *said += &format!(", {name} at {x:.2} {y:.2} with {tool}, clearance {high:.2}");
+        middle = Some((f64::midpoint(at.0, x), f64::midpoint(at.1, y)));
+        (at, members) = ((x, y), [members, vec![name]].concat());
+    }
+    if members.len() == 1 || r.below(2) == 0 {
+        let (order, spacing, count) = ([PatternOrder::ByTool, PatternOrder::ByPart][r.below(2)], r.from(24.0, 80.0), 2 + u32::from(r.below(3) == 0));
+        let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count, spacing };
+        *said += &format!(", {kind:?} {order:?}");
+        h.execute(world, CreatePatternFolder::new(world, &kind, order, &members).ok()?);
+        middle = middle.filter(|_| r.below(2) == 0).or(Some((at.0 + spacing / 2.0, at.1)));
+    }
+    middle
+}
+
 fn generated(world: &World, h: &mut History) -> bool {
-    GenerateOperation::new(world, "Slot").map(|cmd| h.execute(world, cmd)).is_ok()
+    names(world).iter().all(|name| GenerateOperation::new(world, name).map(|cmd| h.execute(world, cmd)).is_ok())
 }
 
 fn raw_stock_only(world: &World, h: &mut History) {
@@ -78,8 +123,8 @@ fn raw_stock_only(world: &World, h: &mut History) {
 }
 
 /// A job: the cut, one or two fixtures of Setup2, and the step that brings each one there. The text
-/// says what it is.
-fn job(r: &mut Random) -> Option<(World, History, String)> {
+/// says what it is, and the flag that a fixture stands between two cuts.
+fn job(r: &mut Random) -> Option<(World, History, String, bool)> {
     let (world, mut h) = casting();
     let mut said = String::new();
     let kind = [OpType::Slot, OpType::Slot, OpType::Slot, OpType::Face, OpType::Pocket, OpType::Contour][r.below(6)];
@@ -101,11 +146,11 @@ fn job(r: &mut Random) -> Option<(World, History, String)> {
         let deg = [90.0, 180.0, 37.0][r.below(3)];
         h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, deg]).ok()?);
         said += &format!(", Setup1 turned by {deg}");
-    } else if r.below(8) == 0 {
-        let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: r.from(10.0, 40.0) };
-        said += &format!(", {kind:?}");
-        h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Slot".into()]).ok()?);
     }
+    let middle = if r.below(2) == 0 { more_cuts(r, &world, &mut h, (cx, cy), &mut said) } else { None };
+    let name = ["Fanuc", "Haas", "LinuxCNC", "Mach4"][r.below(4)];
+    select(&world, &mut h, name);
+    said += &format!(", {name}");
     if r.below(3) == 0 {
         // The path is there before the fixture, and it can get old.
         raw_stock_only(&world, &mut h);
@@ -113,25 +158,27 @@ fn job(r: &mut Random) -> Option<(World, History, String)> {
         said += ", generated first";
     }
     for i in 0..1 + r.below(2) {
-        said += &format!("; {}", fixture(r, &world, &mut h, i, (cx, cy))?);
+        let between = middle.filter(|_| i == 0);
+        said += &format!("; {}", fixture(r, &world, &mut h, i, between.unwrap_or((cx, cy)), between.is_some())?);
     }
     if kind == OpType::Slot && r.below(5) == 0 {
         slot_to(&world, ends, floor - 0.2);
         said += "; then 0.2 mm deeper";
     }
-    Some((world, h, said))
+    Some((world, h, said, middle.is_some()))
 }
 
-/// One fixture of Setup2, by a random step. It is often near the cut.
-fn fixture(r: &mut Random, world: &World, h: &mut History, i: usize, (cx, cy): (f64, f64)) -> Option<String> {
+/// One fixture of Setup2, by a random step. It is often near this point; `high`: it can reach over
+/// the clearance height.
+fn fixture(r: &mut Random, world: &World, h: &mut History, i: usize, (cx, cy): (f64, f64), high: bool) -> Option<String> {
     let name = format!("Jaw {i}");
     let (dx, dy, dz) = (r.from(3.0, 24.0), r.from(3.0, 24.0), r.from(4.0, 20.0));
-    let top = if r.below(8) == 0 { r.from(30.0, 90.0) } else { r.from(4.0, 26.0) };
+    let top = if high { r.from(12.0, 60.0) } else if r.below(8) == 0 { r.from(30.0, 90.0) } else { r.from(4.0, 26.0) };
     let deg = [0.0, 0.0, r.from(0.0, 90.0)][r.below(3)];
-    let near = [6.0, 14.0, 30.0, 80.0][r.below(4)];
+    let near = if high { 6.0 } else { [6.0, 14.0, 30.0, 80.0][r.below(4)] };
     let mut x = cx + r.from(-near, near);
     let mut y = cy + r.from(-near, near);
-    if r.below(5) == 0 {
+    if !high && r.below(5) == 0 {
         // Against a side of the stock, and not in it.
         (x, y) = if r.below(2) == 0 { (50.0 + dx / 2.0, y) } else { (x, 30.0 + dy / 2.0) };
     }
@@ -207,163 +254,84 @@ fn fixture(r: &mut Random, world: &World, h: &mut History, i: usize, (cx, cy): (
     Some(format!("{name} ({what}): {dx:.2} x {dy:.2} x {dz:.2} at {:.2?}, turned by {deg:.1}", [place.x, place.y, place.z]))
 }
 
-/// The points of the path, 0.2 mm apart, at each copy of the pattern.
-fn points(world: &World) -> Vec<Point3> {
-    let e = model::find_by_name(world, "Slot").expect("the operation");
-    let Some(tp) = model::toolpath_of(world, &e) else { return Vec::new() };
-    let mut out = Vec::new();
-    for m in &tp.path.moves {
-        assert!(m.axis.is_none_or(|a| a[2] > 0.999_999), "the judge reads an upright tool");
-        let (a, b) = (m.from, m.to);
-        let mut put = |long: f64, at: &dyn Fn(f64) -> (f64, f64)| {
-            let steps = (long.hypot(b.z - a.z) / 0.2).ceil().max(1.0) as usize;
-            out.extend((0..=steps).map(|i| {
-                let t = i as f64 / steps as f64;
-                let (x, y) = at(t);
-                Point3::new(x, y, a.z + (b.z - a.z) * t)
-            }));
-        };
-        match m.arc {
-            None => put((b.x - a.x).hypot(b.y - a.y), &|t| (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)),
-            Some(arc) => {
-                let c = arc.center;
-                let (from, end) = ((a.y - c.y).atan2(a.x - c.x), (b.y - c.y).atan2(b.x - c.x));
-                let turn = std::f64::consts::TAU;
-                let sweep = if arc.ccw { (end - from).rem_euclid(turn) } else { -(from - end).rem_euclid(turn) };
-                let r = (a.x - c.x).hypot(a.y - c.y);
-                put(r * sweep.abs(), &|t| (c.x + r * (from + sweep * t).cos(), c.y + r * (from + sweep * t).sin()));
-            }
+/// The jobs by the judge (through a fixture, clear) and the first answer of the post: it posts, a
+/// question, a note only, another refusal.
+type Table = [[usize; 4]; 2];
+
+/// The person marks each note as read.
+fn read_the_notes(world: &World, h: &mut History) {
+    for name in names(world) {
+        if !review_notes(world, &model::find_by_name(world, &name).expect("the operation")).is_empty() {
+            h.execute(world, MarkOperationReviewed::new(world, &name).expect("review"));
         }
     }
-    let folders = camcraft_app::pattern_folder::folders(world).into_iter();
-    let copies: Vec<f64> = folders.filter_map(|(_, d)| if let PatternKind::Linear { spacing, .. } = d.kind { Some(spacing) } else { None }).collect();
-    let moved: Vec<Point3> = copies.iter().flat_map(|s| out.iter().map(move |p| Point3::new(p.x + s, p.y, p.z))).collect();
-    out.extend(moved);
-    out
 }
 
-/// The distance in XY from the axis at (x, y) to the triangle between two heights.
-fn apart(t: &[Point3; 3], x: f64, y: f64, lo: f64, hi: f64) -> f64 {
-    let mut poly: Vec<[f64; 3]> = t.iter().map(|p| [p.x - x, p.y - y, p.z]).collect();
-    for (sign, at) in [(1.0, lo), (-1.0, hi)] {
-        let mut cut = Vec::new();
-        for i in 0..poly.len() {
-            let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
-            let (dp, dq) = (sign * (p[2] - at), sign * (q[2] - at));
-            if dp >= 0.0 {
-                cut.push(p);
-            }
-            if dp * dq < 0.0 {
-                let k = dp / (dp - dq);
-                cut.push([p[0] + k * (q[0] - p[0]), p[1] + k * (q[1] - p[1]), at]);
-            }
-        }
-        poly = cut;
-        if poly.is_empty() {
-            return f64::INFINITY;
-        }
-    }
-    let (mut near, mut left, mut right) = (f64::INFINITY, false, false);
-    for i in 0..poly.len() {
-        let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
-        let d = [q[0] - p[0], q[1] - p[1]];
-        let long = d[0] * d[0] + d[1] * d[1];
-        let k = if long > 0.0 { (-(p[0] * d[0] + p[1] * d[1]) / long).clamp(0.0, 1.0) } else { 0.0 };
-        near = near.min((p[0] + k * d[0]).hypot(p[1] + k * d[1]));
-        let side = d[0] * -p[1] - d[1] * -p[0];
-        left |= side > 1e-12;
-        right |= side < -1e-12;
-    }
-    // The axis goes through a face, and not beside an upright one.
-    if left != right { 0.0 } else { near }
-}
-
-/// Does the tool go through a fixture of Setup2? None: too near to say.
-fn strikes(world: &World) -> Option<bool> {
-    let op = model::operation_of(world, &model::find_by_name(world, "Slot")?)?;
-    let tool = model::tool_of(world, &model::find_by_name(world, &op.tool)?)?;
-    let shank = tool.flute_len + tool.shank_len;
-    let bands = [(0.0, tool.flute_len, tool.diameter / 2.0), (tool.flute_len, shank, tool.shank_d / 2.0), (shank, shank + tool.holder_len, tool.holder_d / 2.0)];
-    let path = points(world);
-    let mut near = false;
-    for (_, e) in model::model_entities(world) {
-        if camcraft_app::fixture::def_of(world, &e).is_none_or(|d| d.setup.as_deref() != Some("Setup2")) {
-            continue;
-        }
-        // No step turns a fixture, so its place is a shift.
-        let at = model::transform_of(world, &e).unwrap_or_default();
-        assert!(at.rot[3].abs() > 0.999_999, "no fixture is turned");
-        let tris: Vec<[Point3; 3]> =
-            model::facets_of(world, &e)?.iter().map(|t| [t.a, t.b, t.c].map(|p| Point3::new(p.x + at.pos.x, p.y + at.pos.y, p.z + at.pos.z))).collect();
-        for t in &tris {
-            let side = |of: fn(&Point3) -> f64| t.iter().map(of).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
-            let (sx, sy, sz) = (side(|p| p.x), side(|p| p.y), side(|p| p.z));
-            for p in &path {
-                for (from, to, r) in bands {
-                    let wide = r + NEAR;
-                    let clear = p.x + wide < sx.0 || p.x - wide > sx.1 || p.y + wide < sy.0 || p.y - wide > sy.1;
-                    if r <= 0.0 || clear || p.z + from - NEAR > sz.1 || p.z + to + NEAR < sz.0 {
-                        continue;
-                    }
-                    if apart(t, p.x, p.y, p.z + from + 0.1, p.z + to - 0.1) < r - 0.1 {
-                        return Some(true);
-                    }
-                    near |= apart(t, p.x, p.y, p.z + from - NEAR, p.z + to + NEAR) < wide;
-                }
-            }
-        }
-    }
-    (!near).then_some(false)
+/// The person says yes to each question that waits. Was there one?
+fn yes_to_all(world: &World, h: &mut History) -> bool {
+    let waits: Vec<String> = questions(world).into_iter().filter(|q| !q.answered).filter_map(|q| q.setup).collect();
+    waits.iter().for_each(|setup| h.execute(world, ConfirmFixturesOff::yes(world, setup).expect("a question that waits")));
+    !waits.is_empty()
 }
 
 /// The counts, and the jobs that are not right.
 #[derive(Default)]
 struct Counts {
-    /// By the judge (through a fixture, clear), then: posts, a question, a note only, another refusal.
-    end: [[usize; 4]; 2],
-    /// The user confirms each note, and answers no question: the program posts through a fixture.
-    after_review: usize,
-    near: usize,
-    not_made: usize,
+    end: Table,
+    /// The same for the jobs with a fixture between two cuts or copies.
+    between: Table,
+    /// Too near to say; no job or no path; no program after each answer.
+    left_out: [usize; 3],
+    /// The program goes through a fixture, and it posts with no word, or after the notes only.
     wrong: Vec<String>,
+    /// The program is clear, and the question holds it.
     needless: Vec<String>,
+}
+
+fn add(to: &mut Table, more: Table) {
+    (0..2).for_each(|a| (0..4).for_each(|b| to[a][b] += more[a][b]));
 }
 
 fn read(seed: u64, all: &mut Counts) {
     let mut r = Random(seed);
-    let Some((world, mut h, said)) = job(&mut r) else {
-        all.not_made += 1;
+    let made = job(&mut r).and_then(|(world, mut h, said, between)| {
+        raw_stock_only(&world, &mut h);
+        generated(&world, &mut h).then_some((world, h, said, between))
+    });
+    let Some((world, mut h, said, between)) = made else {
+        all.left_out[1] += 1;
         return;
     };
-    raw_stock_only(&world, &mut h);
-    if !generated(&world, &mut h) {
-        all.not_made += 1;
-        return;
-    }
-    let post = |w: &World| posting::post_setup_unwritten(w).map(|p| p.program.len()).map_err(|e| e.to_string());
-    let end = post(&world);
-    let noted = !review_notes(&world, &model::find_by_name(&world, "Slot").expect("the operation")).is_empty();
-    let Some(hit) = strikes(&world) else {
-        all.near += 1;
+    let noted = names(&world).iter().any(|n| !review_notes(&world, &model::find_by_name(&world, n).expect("the operation")).is_empty());
+    let first = post(&world);
+    read_the_notes(&world, &mut h);
+    let after_notes = post(&world);
+    let waits = yes_to_all(&world, &mut h);
+    let Ok(program) = post(&world) else {
+        all.left_out[2] += 1;
         return;
     };
-    let how = match &end {
+    let Some(hit) = strikes(&world, &program) else {
+        all.left_out[0] += 1;
+        return;
+    };
+    let how = match &first {
         Ok(_) => 0,
         Err(why) if why.contains(QUESTION) => 1,
         Err(_) if noted => 2,
         Err(_) => 3,
     };
-    all.end[usize::from(!hit)][how] += 1;
-    let line = format!("job {seed}: {said}: {:?}", end.as_ref().map_err(|why| why.chars().take(300).collect::<String>()));
-    if hit && how == 0 {
-        all.wrong.push(line.clone());
+    let mut one = Table::default();
+    one[usize::from(!hit)][how] = 1;
+    add(&mut all.end, one);
+    if between {
+        add(&mut all.between, one);
     }
-    if !hit && how != 0 {
-        all.needless.push(line);
+    if hit && (first.is_ok() || after_notes.is_ok()) {
+        all.wrong.push(format!("job {seed}: {said}"));
     }
-    if noted {
-        h.execute(&world, MarkOperationReviewed::new(&world, "Slot").expect("review"));
-        all.after_review += usize::from(hit && post(&world).is_ok());
+    if !hit && waits {
+        all.needless.push(format!("job {seed}: {said}"));
     }
 }
 
@@ -381,17 +349,18 @@ fn no_random_job_posts_through_a_fixture_of_another_setup_with_no_word() {
         let lanes: Vec<_> = (0..LANES).map(|k| s.spawn(move || lane(k))).collect();
         for one in lanes {
             let one = one.join().expect("a lane");
-            (0..2).for_each(|a| (0..4).for_each(|b| all.end[a][b] += one.end[a][b]));
-            all.after_review += one.after_review;
-            all.near += one.near;
-            all.not_made += one.not_made;
+            add(&mut all.end, one.end);
+            add(&mut all.between, one.between);
+            (0..3).for_each(|i| all.left_out[i] += one.left_out[i]);
             all.wrong.extend(one.wrong);
             all.needless.extend(one.needless);
         }
     });
     println!("{jobs} jobs; [posts, question, note only, another refusal]: through a fixture {:?}, clear {:?}", all.end[0], all.end[1]);
-    println!("post through a fixture after the review of the notes: {}; too near to say {}; not made {}", all.after_review, all.near, all.not_made);
-    println!("needless: {}\n{}", all.needless.len(), all.needless.join("\n"));
-    assert!(all.end[0][1] + all.end[1][0] > 0, "the jobs say something");
-    assert!(all.wrong.is_empty() && all.after_review == 0, "{} post with no word:\n{}", all.wrong.len(), all.wrong.join("\n"));
+    println!("of these with a fixture between two cuts: through a fixture {:?}, clear {:?}", all.between[0], all.between[1]);
+    println!("too near to say, not made, no program after each answer: {:?}", all.left_out);
+    println!("through a fixture with no question: {}\n{}", all.wrong.len(), all.wrong.join("\n"));
+    println!("clear, and held by the question: {}\n{}", all.needless.len(), all.needless.join("\n"));
+    assert!(all.end[0][1] > 0 && all.end[1][0] > 0, "the jobs say something");
+    assert!(all.wrong.is_empty() && all.needless.is_empty(), "{} go through a fixture with no question, {} are held and clear", all.wrong.len(), all.needless.len());
 }
