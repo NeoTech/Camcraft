@@ -192,16 +192,12 @@ pub fn run_program_with<'a>(
     // #174: the operations already refused for want of onProbeGuard -
     // one named refusal per operation, not one per positioning move.
     let mut unguarded: Vec<String> = Vec::new();
-    // #671: the plasma header in force and the lit contour.
-    let mut torch = super::cnc_torch::TorchLaw::default();
-    // #1882: the waterjet header in force and the open contour.
-    let mut jet = super::cnc_jet::JetLaw::default();
+    let mut torch = super::cnc_torch::TorchLaw::default(); // #671: the plasma header in force and the lit contour
+    let mut jet = super::cnc_jet::JetLaw::default(); // #1882: the waterjet header in force and the open contour
     let mut taper = super::cnc_thread::TaperLaw::default(); // #5565: PARAM or THREAD TAPER
 
     let mut written = super::repeat_move::Written::new(super::units::asks_inch(options)?);
-    // #10121: the run after a rapid, for a script that asks for it.
-    let run_ahead = super::rotary_run::asked(&mut s)?;
-    let mut after_rapid = false;
+    let mut run_ahead = super::rotary_run::Ahead::of(&mut s)?; // #10121: the run after a rapid
     for (i, r) in records.iter().enumerate() {
         let before = s.at_record(i, records.len())?;
         let mut swallow = false;
@@ -430,13 +426,10 @@ pub fn run_program_with<'a>(
                 let mut at = pos;
                 for (k, piece) in pieces.iter().enumerate() {
                     let mut p = piece.props();
-                    // A chord must retain the complete move's Z change for
-                    // posts that refuse a non-planar cut before writing XY.
+                    // A chord keeps the complete move's Z change, for posts that refuse a non-planar cut before writing XY.
                     p.insert("OriginalZChange".into(), json!(m.z - pos.2));
                     super::trunnion_ik::extend(&mut p, &trunnion, i);
-                    if run_ahead && after_rapid && k == 0 {
-                        p.insert(super::rotary_run::PROP.into(), super::rotary_run::ahead(&records, i));
-                    }
+                    run_ahead.extend(&mut p, &records, i, k);
                     s.set_properties(&merged(&base, &p, at))?;
                     s.set_current(at.0, at.1, at.2)?;
                     let cmd = p.get("command").cloned().unwrap_or(Value::Null);
@@ -461,7 +454,7 @@ pub fn run_program_with<'a>(
                         let lines = s.out_len()?;
                         s.call(hook, "")?;
                         written.saw(piece, extra, s.out_len()? > lines);
-                        after_rapid = piece.kind == MoveKind::Rapid && piece.center.is_none();
+                        run_ahead.saw(piece);
                     }
                     at = (piece.x, piece.y, piece.z);
                 }

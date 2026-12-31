@@ -35,6 +35,7 @@ floatingTapping = true; // a floating-holder tap posts as G84 (LinuxCNC: not spi
 uprightReturn = true;   // #6743: on an A machine each section lifts Z and writes its A (A0 upright) before its first X/Y traverse (indexFor); pinned by upright_after_tilt.rs
 manualToolChange = ["manual"]; // #4548: on a manual machine it writes its own stop after each T<n> M6 (manualStop)
 manualLoadTools = true;   // #7144: a tool loaded by hand gets a load and an unload stop (MSG + M0), never T M6
+rotaryRunAhead = true;    // #10121: reads RunAhead (the A of the moves up to the next rapid) and takes whole turns off A at the safe Z before a run that does not fit the travel (unwindA); pinned by linuxcnc_rotary_a/unwind.rs
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before the program end when asked
 explains = "paren";       // LinuxCNC parenthesized comments; the shared helper keeps them inert
@@ -999,7 +1000,7 @@ function indexFor(p, what) {
     }
     var to = aSection + d, tw = ax.sign * to;
     if (ax.travel && (tw < ax.travel[0] - A_EPS || tw > ax.travel[1] + A_EPS)) {
-      return aRefuse("A" + fa(tw) + inOp() + " is beyond the A axis travel " + fa(ax.travel[0]) + ".." + fa(ax.travel[1]) + " degrees - A counts on through 360 (no WRAPPED_ROTARY), so the cut turns further between two rapids than the travel holds; state the [AXIS_A] MIN_LIMIT / MAX_LIMIT the machine really has");
+      return aRefuse("A" + fa(tw) + inOp() + " is beyond the A axis travel " + fa(ax.travel[0]) + ".." + fa(ax.travel[1]) + " degrees - A counts on through 360 (no WRAPPED_ROTARY), and the post found no rapid before this move where whole turns taken off A at the safe Z keep the cut inside the travel; state the [AXIS_A] MIN_LIMIT / MAX_LIMIT the machine really has");
     }
     aNext = { a: to, word: tw };
     return true;
@@ -1043,7 +1044,8 @@ function uprightFor(p, what) {
 //    G90 A10 from A350 turns back 340 degrees. So A is written
 //    cumulative - each target is the equivalent of the stream's angle
 //    nearest the held one (359 -> 361, never back through 0) - and the
-//    stated travel bounds the count (refused by name past it).
+//    stated travel bounds the count (unwindA takes whole turns off at a
+//    rapid where it can; past the travel the move is refused by name).
 // 2. G94 on a move with X Y Z and A: F is the X Y Z distance per minute
 //    and A follows in the same time; on an A-only move F is degrees per
 //    minute.
@@ -1086,14 +1088,15 @@ function motionFor(p, what) {
 // the same point. Whole turns leave the part as it stood. Of the turns that
 // fit, A takes the one that puts the run nearest the middle of the travel,
 // and of two as near, the one more turns away: rings that turn on the same
-// way then get the most room before the next unwind. One unwind is never
-// more than A_UNWIND_TURNS turns past the fewest that fit, so a wide travel
-// costs no minutes of turning in the air.
+// way then get the most room before the next unwind. One unwind is at most
+// A_UNWIND_TURNS turns past the fewest that fit, whatever the travel.
 // A run that fits where A stands is never unwound, so a program that posts
-// with no unwind is not changed. With no such rapid, no safe Z (Retract
-// None) or no turn that fits, nothing is written here and the travel refuses
-// the turn by name.
-var rotaryRunAhead = true;
+// with no unwind is not changed.
+// Limits: the run is read only on a straight move after a rapid, so a run
+// that starts with an arc, or with no rapid before it (the first angle of a
+// section is the index, written inside -180..180), is not unwound. With
+// Retract None the index of the section is refused before any run. Where
+// nothing is written here, the travel refuses the turn by name.
 var A_UNWIND_TURNS = 10;
 var airAt = null;        // the end of the last rapid; null after any other motion
 // The lowest and highest tool angle of the run `run` from the held angle,
@@ -1133,11 +1136,10 @@ function unwindA(p) {    // false: refused by name
   if (from >= lo - A_EPS && to <= hi + A_EPS) return true;
   var kLo = Math.ceil((lo - A_EPS - from) / 360), kHi = Math.floor((hi + A_EPS - to) / 360);
   if (kLo > kHi) return true;
-  // The fewest turns that fit are kLo or kHi (0 is not among them).
-  var few = kLo > 0 ? kLo : kHi, e = A_EPS / 360;
-  var want = ((lo + hi) - (from + to)) / 720;
-  want = Math.max(few - A_UNWIND_TURNS, Math.min(few + A_UNWIND_TURNS, want));
-  want = Math.max(kLo, Math.min(kHi, want));
+  // 0 is not among the turns that fit, so they are all up (the fewest is
+  // kLo) or all down (the fewest is kHi). `want` is the middle, in turns.
+  var want = ((lo + hi) - (from + to)) / 720, e = A_EPS / 360;
+  want = kLo > 0 ? Math.min(want, kLo + A_UNWIND_TURNS) : Math.max(want, kHi - A_UNWIND_TURNS);
   var down = Math.floor(want + e), up = Math.ceil(want - e);
   var turns = up - want < want - down - e ? up : want - down < up - want - e ? down : Math.abs(up) > Math.abs(down) ? up : down;
   var word = now + 360 * turns, a = ax.sign * word;

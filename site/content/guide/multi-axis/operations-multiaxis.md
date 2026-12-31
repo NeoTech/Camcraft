@@ -351,7 +351,11 @@ axial stations and the stock left there. The verify does not report a
 missing pass, so finish that stock with another operation. On such a part,
 lead, side tilt, a radial band, picked faces and Do not touch items are refused by
 name. Every closed ring turns A one whole turn the same way, so A winds on,
-ring after ring, and the next operation unwinds it. This costs cycle time: at
+ring after ring, and the next operation unwinds it. On a machine whose A
+travel is too short for all the rings, the LinuxCNC post unwinds A inside the
+operation: at a link between two rings it retracts to the safe height, turns A
+back by whole turns and returns to the same point. A post that does not unwind refuses such a
+program by name. The winding costs cycle time: at
 an A rate of 360 degrees a minute, each ring takes at least one minute. The
 program's note states the turns.
 

@@ -7,7 +7,8 @@
 //! post. No vendor material.
 //!
 //! Gate map (M4.4): covers assets/posts/linuxcnc.cps,
-//! assets/machines/linuxcnc-4axis.mch, camcraft_post::post::engine.
+//! assets/machines/linuxcnc-4axis.mch, camcraft_post::post::engine,
+//! camcraft_post::post::rotary_run.
 
 use super::refusals::{four_with, refused, TRAVEL};
 use super::{mirrored, on, post, section, words, FOUR, POST};
@@ -18,7 +19,7 @@ use serde_json::json;
 /// `n` whole-turn rings on a 10 mm radius, 1 mm apart, turning A by `way`
 /// (1 or -1). `lift`: linked as Rotary Contour links them, a feed out to a
 /// 30 mm radius, one rapid across and a feed in; else by a feed in the cut.
-fn rings(n: usize, way: f64, lift: bool) -> String {
+pub(super) fn rings(n: usize, way: f64, lift: bool) -> String {
     let mut moves = vec![on(MoveKind::Rapid, 0.0, 30.0, 0.0), on(MoveKind::Feed, 0.0, 10.0, 0.0)];
     for i in 0..n {
         let x = i as f64;
@@ -34,14 +35,14 @@ fn rings(n: usize, way: f64, lift: bool) -> String {
     cnc::serialize(&section("Rings", moves))
 }
 
-fn travel(lo: f64, hi: f64) -> serde_json::Value {
+pub(super) fn travel(lo: f64, hi: f64) -> serde_json::Value {
     four_with(TRAVEL, &format!(r#""travel": {{ "min": {lo:.1}, "max": {hi:.1} }}"#))
 }
 
 /// Every feed of a program as X Y Z and A inside one turn, read as a control
 /// reads modal words, and the largest A turned with Z off the safe height by
 /// one rapid.
-fn cuts(program: &str) -> (Vec<[f64; 4]>, f64) {
+pub(super) fn cuts(program: &str) -> (Vec<[f64; 4]>, f64) {
     let (mut at, mut out, mut safe, mut turned) = ([0.0_f64; 4], Vec::new(), false, 0.0_f64);
     for line in program.lines().filter(|l| !l.starts_with('(')) {
         let w: Vec<&str> = line.split_whitespace().collect();
@@ -162,20 +163,6 @@ fn a_first_run_that_does_not_fit_from_the_index_unwinds_before_the_first_cut() {
     assert!(words(&tight.program, 'A').iter().all(|w| w[1..].parse::<f64>().is_ok_and(|a| (0.0..=360.0).contains(&a))));
 }
 
-/// Of the turns that fit, A takes the one that puts the run nearest the
-/// middle of the travel, also when that middle is far from 0. On a very
-/// wide travel one unwind stops ten turns past the fewest that fit.
-#[test]
-fn the_unwind_goes_to_the_middle_of_the_travel_and_no_more_than_ten_turns_past_the_fewest() {
-    for (hi, word) in [(1800.0, "A1080"), (99999.0, "A3960")] {
-        let (wide, tight) = (post(&travel(-36000.0, 36000.0), &rings(1, -1.0, true)), post(&travel(0.0, hi), &rings(1, -1.0, true)));
-        assert!(tight.warnings.is_empty(), "{hi}: {:?}", tight.warnings);
-        assert_eq!(cuts(&wide.program).0, cuts(&tight.program).0, "{hi}");
-        assert_eq!(unwinds(&tight.program, "G53 G0 Z0"), 1, "{}", tight.program);
-        assert!(tight.program.lines().any(|l| l.split_whitespace().eq(["G0", word])), "{hi}: {}", tight.program);
-    }
-}
-
 /// The link of a ring as three rapids: the unwind stands at the end of the
 /// last of them, where the run that does not fit starts.
 #[test]
@@ -239,7 +226,7 @@ fn a_tool_that_stays_in_the_cut_or_has_no_safe_z_is_still_refused() {
     refused(&post(&travel(-720.0, 720.0), &rings(5, 1.0, false)), "A730 in operation Rings is beyond the A axis travel -720..720 degrees");
     let none = json!({"Units": "mm", "retractMode": "none"});
     let out = engine::run_with(POST, &travel(-720.0, 720.0), &rings(4, 1.0, true), &none).expect("the post runs");
-    assert!(!out.warnings.is_empty(), "{}", out.program);
+    assert!(out.warnings.iter().any(|w| w.contains("the Retract option None states no height; choose G53, G28 or G30")), "{:?}", out.warnings);
 }
 
 /// An indexed section holds one A: far from the middle of the travel it is
@@ -281,7 +268,7 @@ fn rings_from(from: f64, n: usize, lead: f64) -> String {
 
 /// Each unwind of a program: X Y Z before the lift are X Y Z after the
 /// way back down, and A turned whole turns. Returns how many there are.
-fn unwinds(program: &str, lift: &str) -> usize {
+pub(super) fn unwinds(program: &str, lift: &str) -> usize {
     let lines: Vec<&str> = program.lines().filter(|l| !l.starts_with('(')).collect();
     let word = |l: &str, c: char| l.split_whitespace().find_map(|w| w.strip_prefix(c)).and_then(|v| v.parse::<f64>().ok());
     let (mut at, mut n, mut i) = ([0.0_f64; 4], 0, 0);

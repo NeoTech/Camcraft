@@ -12,8 +12,9 @@
 //! before a section or tool record: no run crosses an index.
 
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
-use super::cnc::Record;
+use super::cnc::{MoveRec, Record};
 use super::js::Script;
 use super::js_host::is_true;
 use super::PostError;
@@ -24,16 +25,44 @@ pub const FLAG: &str = "rotaryRunAhead";
 /// The property that holds the run.
 pub const PROP: &str = "RunAhead";
 
-/// Whether the script declares [`FLAG`].
-pub(super) fn asked(script: &mut Script) -> Result<bool, PostError> {
+/// Whether the script declares [`FLAG`]: a stated `true` and nothing else.
+fn asked(script: &mut Script) -> Result<bool, PostError> {
     Ok(is_true(&script.eval_src(&format!("typeof {FLAG} !== 'undefined' && {FLAG} === true"))?))
 }
 
+/// The look-ahead of one program: whether its script asks for the run, and
+/// whether the last move that the script was given was a rapid.
+pub(super) struct Ahead {
+    on: bool,
+    after_rapid: bool,
+}
+
+impl Ahead {
+    pub(super) fn of(script: &mut Script) -> Result<Self, PostError> {
+        Ok(Self { on: asked(script)?, after_rapid: false })
+    }
+
+    /// Adds [`PROP`] to the properties of piece `k` of the move
+    /// `records[i]`, when that piece is the first that the script gets
+    /// after a rapid.
+    pub(super) fn extend(&self, p: &mut BTreeMap<String, Value>, records: &[Record], i: usize, k: usize) {
+        if self.on && self.after_rapid && k == 0 {
+            p.insert(PROP.into(), ahead(records, i));
+        }
+    }
+
+    /// The script was given `piece`. A move that the engine keeps from the
+    /// script (a repeat) is not told here, so it does not lose the run.
+    pub(super) fn saw(&mut self, piece: &MoveRec) {
+        self.after_rapid = piece.kind == MoveKind::Rapid && piece.center.is_none();
+    }
+}
+
 /// The run that starts at the move `records[from]`.
-pub(super) fn ahead(records: &[Record], from: usize) -> Value {
+fn ahead(records: &[Record], from: usize) -> Value {
     let mut run: Vec<Value> = Vec::new();
     let mut last: Option<Option<[f64; 3]>> = None;
-    for r in &records[from..] {
+    for r in records.iter().skip(from) {
         match r {
             Record::Move(m) => {
                 if last != Some(m.abc) {
@@ -54,7 +83,6 @@ pub(super) fn ahead(records: &[Record], from: usize) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::post::cnc::MoveRec;
 
     fn mv(kind: MoveKind, abc: Option<[f64; 3]>) -> Record {
         Record::Move(MoveRec { kind, x: 0.0, y: 0.0, z: 0.0, feed: None, center: None, ccw: false, plane: Default::default(), abc })
@@ -86,14 +114,58 @@ mod tests {
         assert_eq!(ahead(&records, 0), json!([[10.0, 0.0, 0.0]]));
     }
 
-    /// The LinuxCNC post reads a run of more poses than one script loop
-    /// may pass (1,000,000): the span is that of the whole run.
+    /// The LinuxCNC post reads a run of more poses than the loops of one
+    /// script call may pass (1,000,000). Each pose counts: the two ends of
+    /// the span stand on the last pose of a piece. A move that tilts off
+    /// the A axis gives no span.
     #[test]
     fn the_linuxcnc_post_reads_a_run_longer_than_one_script_loop() {
         let mut s = Script::load(include_str!("../../../../assets/posts/linuxcnc.cps")).expect("loads");
-        let span = s
-            .eval_src("aSection = 0; var long = []; function more() { for (var i = 0; i < 10000; i++) { long.push([i % 2 ? 90 : 0, 0, 0]); } } for (var c = 0; c < 101; c++) { more(); } long[1009999] = [-45, 0, 0]; JSON.stringify(runSpan(long))")
-            .expect("no loop limit");
-        assert_eq!(span.as_string().map(|t| t.to_std_string_escaped()).as_deref(), Some("[-45,90]"));
+        let build = "aSection = 0; var long = []; function more() { for (var i = 0; i < 10000; i++) { long.push([i % 2 ? 90 : 0, 0, 0]); } } for (var c = 0; c < 101; c++) { more(); } long[99999] = [135, 0, 0]; long[199999] = [-135, 0, 0]; long[1009999] = [-45, 0, 0];";
+        let text = |s: &mut Script, src: &str| s.eval_src(src).expect("no loop limit").as_string().map(|t| t.to_std_string_escaped());
+        assert_eq!(text(&mut s, &format!("{build} JSON.stringify(runSpan(long))")).as_deref(), Some("[-135,135]"));
+        assert_eq!(text(&mut s, "JSON.stringify(runSpan([[10, 0, 0], [20, 0, 30]]))").as_deref(), Some("null"));
+    }
+
+    /// Only a stated `true` asks for the run, and a script that does not
+    /// ask gets its properties unchanged.
+    #[test]
+    fn the_run_is_given_only_to_a_script_that_states_true() {
+        let records = vec![mv(MoveKind::Feed, Some([10.0, 0.0, 0.0]))];
+        for (text, want) in [
+            ("rotaryRunAhead = true;", true),
+            ("rotaryRunAhead = false;", false),
+            ("rotaryRunAhead = \"true\";", false),
+            ("rotaryRunAhead = 1;", false),
+            ("// rotaryRunAhead = true;\ncapabilities = 1;", false),
+        ] {
+            let mut a = Ahead::of(&mut Script::load(text).expect("loads")).expect("reads");
+            let Record::Move(rapid) = mv(MoveKind::Rapid, None) else { unreachable!() };
+            let mut p = BTreeMap::new();
+            a.extend(&mut p, &records, 0, 0);
+            assert!(p.is_empty(), "{text}: no run before a rapid");
+            a.saw(&rapid);
+            a.extend(&mut p, &records, 0, 1);
+            assert!(p.is_empty(), "{text}: no run on a later piece of the move");
+            a.extend(&mut p, &records, 0, 0);
+            assert_eq!(p.contains_key(PROP), want, "{text}");
+        }
+    }
+
+    /// Of the shipped posts, the LinuxCNC post alone asks for the run.
+    #[test]
+    fn of_the_shipped_posts_only_linuxcnc_asks_for_the_run() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/posts");
+        let mut asking = Vec::new();
+        for entry in std::fs::read_dir(dir).expect("the posts folder") {
+            let path = entry.expect("an entry").path();
+            if path.extension().is_some_and(|e| e == "cps") {
+                let text = std::fs::read_to_string(&path).expect("reads");
+                if asked(&mut Script::load(&text).expect("loads")).expect("reads the flag") {
+                    asking.push(path.file_name().expect("a name").to_string_lossy().into_owned());
+                }
+            }
+        }
+        assert_eq!(asking, ["linuxcnc.cps"]);
     }
 }
