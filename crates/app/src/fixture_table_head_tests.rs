@@ -246,7 +246,11 @@ fn a_pair_that_states_one_rotary_only_is_refused_by_name() {
         let why = said(|a, b| { a.turns_part = Some(keep); b.turns_part = None; }).expect_err("B is not stated");
         assert!(why.starts_with("a fixture that stands still is not judged") && why.contains("not for B"), "{why}");
     }
-    assert_eq!(said(|a, b| { a.turns_part = None; b.turns_part = None; }), Ok(false), "a job saved before #804 (#9702)");
+    // #9702 left this as no machine path. #10244: a lean then posts a clamp that stands still, so it is refused.
+    let why = said(|a, b| { a.turns_part = None; b.turns_part = None; }).expect_err("a job saved before #804");
+    assert!(why.contains("does not state whether its rotaries") && why.contains("load the machine again"), "{why}");
+    let why = said(|a, b| { a.turns_part = Some(true); b.turns_part = Some(true); }).expect_err("two tables");
+    assert!(why.contains("turns the part on both") && why.contains("is not judged"), "{why}");
     let mut m = endless_b_table();
     m.axes.iter_mut().find(|a| a.name == "A").expect("A").turns_part = None;
     assert!(on_machine(&m, &at_x0(), || [0.0; 3]).expect("no lean").is_none(), "an upright path turns nothing");

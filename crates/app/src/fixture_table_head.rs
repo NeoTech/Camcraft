@@ -13,6 +13,8 @@
 //! the part (#9929): there the tool goes round the part on the other side.
 //! The posted way of an A table under a B head is read by the joints
 //! ([`crate::pole_swing`]), and [`crate::fixture_posted_turn`] refuses what they cannot say (#9934).
+//! Two tables, and a pair that states nothing, have no such path: a lean is
+//! refused by name, never read as clear in the frame of the part (#10244).
 //!
 //! Provenance: rotation about a fixed line (J. J. Craig, "Introduction to
 //! Robotics", ch. 2-4) and RS-274 rotary letters, through our own joint
@@ -57,7 +59,7 @@ fn on_machine(m: &Machine, path: &Toolpath, pivot: impl FnOnce() -> [f64; 3]) ->
             m.model, a.name
         ));
     }
-    let Some((tilt, table)) = table_and_head(m) else { return Ok(None) };
+    let Some((tilt, table)) = table_and_head(m) else { return unmapped(m, path) };
     let [x, y, z] = pivot();
     read(m, tilt, table, path, Point3::new(x, y, z)).map_err(|why| {
         format!("a fixture that stands still is not judged: {why} ({} turns the table on {} and tilts the head)", m.model, table.name)
@@ -78,7 +80,8 @@ pub(crate) fn pair(m: &Machine) -> Option<(&AxisLimits, &AxisLimits)> {
 /// The rotary of the A/B pair that does not state what it turns, when the
 /// other one does. The post still writes a pose of one letter there, so the
 /// table can turn and nothing here says which way the steel stands. A pair
-/// that states nothing is a job saved before #804 (#9702).
+/// that states nothing is a job saved before #804 (#9702). A lean on that
+/// pair is refused in [`unmapped`] (#10244).
 fn half_stated(m: &Machine) -> Option<&AxisLimits> {
     let (a, b) = pair(m)?;
     match (a.turns_part, b.turns_part) {
@@ -86,6 +89,22 @@ fn half_stated(m: &Machine) -> Option<&AxisLimits> {
         (Some(_), None) => Some(b),
         _ => None,
     }
+}
+
+/// A lean on two tables, or on a pair that states nothing, is not the frame
+/// of the part. Steel that stands still is then not judged (#10244). An
+/// upright path, a lone rotary and two heads stay as they were.
+fn unmapped(m: &Machine, path: &Toolpath) -> Result<Option<Vec<MachinePath>>, String> {
+    if !leans(path) {
+        return Ok(None);
+    }
+    let Some((a, b)) = pair(m) else { return Ok(None) };
+    let why = match (a.turns_part, b.turns_part) {
+        (Some(true), Some(true)) => format!("turns the part on both {} and {}, and no head on A or B goes with them", a.name, b.name),
+        (None, None) => format!("does not state whether its rotaries {} and {} turn the part", a.name, b.name),
+        _ => return Ok(None),
+    };
+    Err(format!("a fixture that stands still is not judged: {} {why} - load the machine again", m.model))
 }
 
 /// The head letter and the table rotary of a mixed A/B pair.
