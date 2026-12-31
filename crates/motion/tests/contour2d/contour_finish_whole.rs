@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::geometry::{Point3, Triangle, cube};
+use camcraft_motion::geometry::{Point3, Triangle, cube, slice};
 use camcraft_motion::machining2d::{
     ContourFinish, ContourParams, GenError, Lead, Side, contour_finish_whole, contour_whole_bodies_with,
 };
@@ -166,6 +166,32 @@ fn final_depth_whole_keeps_each_geometry_floor_and_repeats_the_spring() {
     assert_eq!(ft, [SHOULDER + 0.2], "{ft:?}");
     assert_eq!(fb, [-6.0], "{fb:?}");
     assert!(fin.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z + 6.0).abs() < 1e-9).count() > 4);
+}
+
+#[test]
+fn final_depth_refuses_a_deeper_narrow_slot_even_when_upper_rough_rings_cover_its_xy() {
+    let mut p = params(0.0);
+    p.tool_diameter = 10.0;
+    p.bottom_z = -15.0;
+    p.stepdown = 5.0;
+    p.side = Side::Auto;
+    p.lead = Lead::None;
+    let f = ContourFinish { allowance: 0.3, passes: 1, spring_passes: 0, at_final_depth: true };
+    let slot = |lower| super::contour_whole::counterbore(40.0, 15.0, lower, 0.0, -5.0, -15.0);
+    let run = |part: &[Triangle], f: &ContourFinish| {
+        let top = slice::slice(part, -1e-3).expect("top slice");
+        contour_finish_whole(&top, part, &[], &p, f, Some(600.0), &mut Ok).map(|(path, _)| path)
+    };
+    let narrow = slot(5.2);
+    let off = ContourFinish { at_final_depth: false, ..f };
+    let plain = run(&narrow, &off).expect("feature off keeps the rough geometry");
+    let inner_rough: Vec<_> = plain.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.feed == Some(1000.0) && m.to.x.abs().max(m.to.y.abs()) < 20.0).collect();
+    assert!(!inner_rough.is_empty() && inner_rough.iter().all(|m| m.to.z >= -5.0 - 1e-6), "rough stops above the narrow slot");
+    let err = run(&narrow, &f).expect_err("upper rough XY must not cover the lower finishing Z").to_string();
+    assert!(err.contains("Finish at final depth: remaining material") && err.contains("not reached by the rough band"), "{err}");
+    let wide = slot(5.5);
+    let path = run(&wide, &f).expect("rough fits the wider lower slot at its final Z");
+    assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.feed == Some(600.0) && m.to.x.abs().max(m.to.y.abs()) < 20.0 && (m.to.z + 15.0).abs() < 1e-6), "lower final cut");
 }
 
 #[test]

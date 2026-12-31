@@ -97,6 +97,21 @@ fn final_depth_round_trips_steps_the_version_and_absent_is_off() {
 }
 
 #[test]
+fn final_depth_false_saves_the_old_version_and_downgraded_true_restores_its_barrier() {
+    let plain = with_contour(Some(ContourFinish::DEFAULT), None);
+    let text = project::save_text(&plain).expect("save false");
+    assert_eq!(version(&text), u64::from(CONTOUR_FINISH_PROJECT_VERSION));
+    assert!(!text.contains("at_final_depth"));
+    let active = with_contour(Some(ContourFinish { at_final_depth: true, ..ContourFinish::DEFAULT }), None);
+    let text = project::save_text(&active).expect("save true");
+    let mut doc: serde_json::Value = serde_json::from_str(&text).expect("json");
+    doc["version"] = project::OPEN_FEEDS_PROJECT_VERSION.into();
+    let back = new_world();
+    project::open(&back, &doc.to_string()).expect("current reader keeps known final depth");
+    assert_eq!(version(&project::save_text(&back).expect("save restored")), u64::from(project::CONTOUR_FINAL_DEPTH_PROJECT_VERSION));
+}
+
+#[test]
 fn an_older_reader_cannot_read_a_finish_file() {
     // The finish step stands above every version a reader without the
     // records accepts, including the unconditional project version.

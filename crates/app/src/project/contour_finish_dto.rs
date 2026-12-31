@@ -5,9 +5,13 @@
 use super::*;
 
 use crate::machining2d::ContourFinish;
+use super::file::PROJECT_VERSION;
+use super::open_feeds_version::OPEN_FEEDS_PROJECT_VERSION;
 
 /// The opt-in final-depth record must not be silently dropped by older readers.
 pub const CONTOUR_FINAL_DEPTH_PROJECT_VERSION: u32 = 117;
+const _: () = assert!(CONTOUR_FINAL_DEPTH_PROJECT_VERSION > OPEN_FEEDS_PROJECT_VERSION);
+const _: () = assert!(PROJECT_VERSION == 88);
 
 pub(super) fn holds(entities: &[EntityDto]) -> bool {
     entities.iter().filter_map(|e| e.operation.as_ref()).any(|op| {

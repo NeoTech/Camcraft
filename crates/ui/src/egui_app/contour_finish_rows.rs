@@ -27,7 +27,9 @@ pub(super) fn passes_rows(ui: &mut Ui, u: Unit, finish: &mut Option<ContourFinis
     if let Some(f) = finish && f.at_final_depth != depth {
         f.at_final_depth = depth;
     }
-    hint(ui, "Run finishing and spring passes once at the final cutting depth instead of repeating every stepdown. Roughing still follows Stepdown.");
+    if on {
+        hint(ui, "Run finishing and spring passes once at the final cutting depth instead of repeating every stepdown. Roughing still follows Stepdown.");
+    }
     if let Some(f) = finish {
         prop_row(ui, "Finish allowance", |ui| num(ui, u, &mut f.allowance));
         prop_row(ui, "Finishing passes", |ui| int_range_row(ui, &mut f.passes, 1..=MAX_FINISH_PASSES));

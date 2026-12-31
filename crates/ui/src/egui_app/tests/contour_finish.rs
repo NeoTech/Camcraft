@@ -15,6 +15,7 @@ use super::*;
 const OP: &str = "Contour1";
 const FINISH: &str = "Finish in this operation";
 const FINAL: &str = "Finish at final depth";
+const FINAL_HINT: &str = "Run finishing and spring passes once at the final cutting depth instead of repeating every stepdown. Roughing still follows Stepdown.";
 const OVERRIDE: &str = "Override finish feed";
 const FINISH_FIELDS: [&str; 3] = ["Finish allowance", "Finishing passes", "Spring passes"];
 /// The Feed of the seeded Contour1.
@@ -55,6 +56,10 @@ fn open_tab(h: &mut Shell, tab: &str) {
 
 fn checked(h: &Shell, label: &str) -> bool {
     h.get_by_role_and_label(Role::CheckBox, label).accesskit_node().toggled() == Some(Toggled::True)
+}
+
+fn final_hint(h: &Shell) -> Option<String> {
+    h.get_by_role_and_label(Role::Label, FINAL).accesskit_node().description().filter(|d| d.as_str() != FINAL).map(str::to_owned)
 }
 
 fn toggle(h: &mut Shell, label: &str) {
@@ -113,6 +118,7 @@ fn finish_sequence_defaults_visibility_and_count_limits() {
     assert!(!checked(&h, FINISH), "the finish sequence is off by default");
     assert!(!checked(&h, FINAL));
     assert!(h.get_by_role_and_label(Role::CheckBox, FINAL).accesskit_node().is_disabled());
+    assert_eq!(final_hint(&h), None, "disabled final depth has no hint");
     for field in FINISH_FIELDS {
         assert!(h.query_by_label(field).is_none(), "{field} is hidden while the sequence is off");
     }
@@ -120,6 +126,8 @@ fn finish_sequence_defaults_visibility_and_count_limits() {
 
     toggle(&mut h, FINISH);
     assert!(checked(&h, FINISH));
+    h.run_steps(2);
+    assert_eq!(final_hint(&h).as_deref(), Some(FINAL_HINT), "the enabled checkbox gives its hint");
     let on = ContourFinish { allowance: 0.25, passes: 1, spring_passes: 0, at_final_depth: false };
     assert_eq!(records(&draft(&h)), (Some(on), None), "enable seeds 0.25 mm, one pass, no spring pass");
     assert_eq!(records(&live(&h)), (None, None), "the switch edits the draft only");
@@ -145,6 +153,8 @@ fn finish_sequence_defaults_visibility_and_count_limits() {
 
     toggle(&mut h, FINISH);
     assert_eq!(records(&draft(&h)).0, None, "off holds no finish record");
+    h.run_steps(2);
+    assert_eq!(final_hint(&h), None, "turning finish off hides its final-depth hint");
     for field in FINISH_FIELDS {
         assert!(h.query_by_label(field).is_none(), "{field} hides again");
     }
