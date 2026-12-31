@@ -175,7 +175,7 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
     // #7697: no section per tool here. The document's tools are the tool
     // library window's (`tool_library_dialog`): it opens, edits and deletes
     // every one of them, so a 15-tool project cannot eat the Browser, and
-    // the Tools cell and the View menu's "Tool library…" stay its doors.
+    // the Tools cell and the Library menu's "Tools…" stay its doors.
     super::browser_live::mark_live(state, &mut rows, &leaves);
     mark_held(state, &mut rows, &leaves);
     (rows, leaves)

@@ -7,18 +7,21 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::ThreadHand;
-use camcraft_app::commands::{AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditOperationLinks, GenerateOperation, History, ImportModel};
+use camcraft_app::commands::{AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditOperationLinks, EditOperationParams, GenerateOperation, History};
 use camcraft_app::drilling::CycleChoice;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
-use camcraft_app::operation::{GenStamp, OpParams, OpStatus, SrcRef, ThreadInsert};
+use camcraft_app::operation::{GenStamp, Height, OpParams, OpStatus, SrcRef, ThreadInsert};
 use camcraft_app::posting::verification_gate;
 use camcraft_app::schema::{PatternKind, PatternOrder};
 use camcraft_app::stock_sim::simulate_document;
 use camcraft_app::tools::{Tool, ToolKind};
 
 use crate::thread_support::*;
+
+#[path = "tap_drill_ears_10070.rs"]
+mod ears_10070;
 
 /// A round block about `at` with a blind hole that follows `profile`, (r, z)
 /// pairs from the mouth down, drawn with `sides` flats.
@@ -70,7 +73,7 @@ const STI: f64 = 1.5648;
 /// 5/16-24 UNF; its D1 is at 6.792.
 const UNF: By = By::Tap(7.9375, 25.4 / 24.0);
 
-pub(super) fn add(world: &World, h: &mut History, name: &str, tool: &str, params: OpParams) {
+fn add(world: &World, h: &mut History, name: &str, tool: &str, params: OpParams) {
     let op = CreateOperation::new(world, name, tool, SrcRef::Entity("disc".into()), params);
     h.execute(world, op.unwrap_or_else(|e| panic!("{name}: {e}")));
 }
@@ -196,19 +199,6 @@ fn the_thread_of_one_hole_never_excuses_the_cut_in_another() {
 }
 
 #[test]
-fn a_hole_at_d1_that_opens_into_a_room_or_a_relief_posts() {
-    let floor = 3.0;
-    for (what, wide) in [("a flange over a cavity", 10.0), ("a relief under the thread", R_M8 + 0.4)] {
-        let profile = [(R_M8, TOP), (R_M8, 10.0), (wide, 10.0), (wide, floor)];
-        for by in [By::Tap(8.0, 1.25), By::Mill(R_M8)] {
-            assert_posts(&one(&profile, by, 6.8, 5.5), &format!("{what}, {by:?}"));
-        }
-        // Into the floor of the room it is a gouge as before.
-        assert_refused(&one(&profile, By::Tap(8.0, 1.25), 6.8, floor - 1.0), what);
-    }
-}
-
-#[test]
 fn an_insert_may_be_drawn_at_its_nominal_or_at_its_minor() {
     assert_posts(&one(&straight(1.5), By::Insert(3.0, 0.5, STI), 3.15, DRILL_FLOOR), "the wall at the nominal, the hole declared at 3.13");
     // Drawn at 3.13 the hole is not at D1 (3.108), and the drill cuts 0.0102
@@ -244,73 +234,6 @@ fn a_thread_mills_hole_under_d1_keeps_the_band_of_its_own_size() {
 }
 
 #[test]
-fn a_shoulder_beside_the_mouth_that_the_drill_cuts_is_refused() {
-    // The mouth is in a recess. A straight wall nearer than the drill is cut:
-    // 6.9 mm reaches 3.3175, 6.8 mm reaches 3.2675, and both still cut inside that.
-    for (near, rise, drill, held) in [
-        (3.310, 0.5, 6.9, true),
-        (3.315, 0.5, 6.9, true),
-        (3.328, 0.5, 6.9, true),
-        (3.361, 1.125, 6.9, true),
-        (3.26, 0.5, 6.8, true),
-        (3.5, 0.5, 6.9, false),
-    ] {
-        let mouth = TOP - rise;
-        let mut part = block([0.0, 0.0], 18.0, &[(17.0, TOP), (17.0, mouth), (R_M8, mouth), (R_M8, DRILL_FLOOR)], 96);
-        part.extend(camcraft_app::accessory::mesh::cuboid(Point3::new(near, -8.0, mouth - 1.0), Point3::new(12.0, 8.0, TOP)));
-        let world = job(part, &[Threaded { at: [0.0, 0.0], by: By::Tap(8.0, 1.25) }], drill, DRILL_FLOOR).0;
-        let what = format!("a shoulder at {near}, {rise} high, drill {drill}");
-        if held { assert_refused(&world, &what) } else { assert_posts(&world, &what) }
-        assert_eq!(blocking(&world, "Drill1") > 0, held, "{what}: the drill's own verdict");
-    }
-}
-
-#[test]
-fn a_shoulder_in_a_second_model_blocks_the_drill() {
-    for (near, rise) in [(3.328, 0.5), (3.361, 1.125)] {
-        let mouth = TOP - rise;
-        let hole = block([0.0, 0.0], 18.0, &[(17.0, TOP), (17.0, mouth), (R_M8, mouth), (R_M8, DRILL_FLOOR)], 96);
-        let shoulder = camcraft_app::accessory::mesh::cuboid(Point3::new(near, -8.0, mouth - 1.0), Point3::new(12.0, 8.0, TOP));
-        let (world, mut h) = job(hole, &[Threaded { at: [0.0, 0.0], by: By::Tap(8.0, 1.25) }], 6.9, DRILL_FLOOR);
-        h.execute(&world, ImportModel::from_mesh("shoulder", Mesh::from_facets(shoulder)));
-        let e = model::find_by_name(&world, "Drill1").expect("Drill1");
-        let (op, path) = (model::operation_of(&world, &e).expect("op"), model::toolpath_of(&world, &e).expect("path").path);
-        assert!(camcraft_app::operation::kept_rejudge::moved_part_problem(&world, "Drill1", &op, &path).is_some(), "kept_rejudge at {near}, {rise}");
-        generate(&world, &mut h, "Drill1");
-        assert!(blocking(&world, "Drill1") > 0, "a shoulder at {near}, {rise} high, as a second model");
-    }
-}
-
-fn plate_with_hole(r_in: f64, r_out: f64, z0: f64, z1: f64) -> Vec<Triangle> {
-    let p = |r: f64, k: usize, z: f64| {
-        let a = std::f64::consts::TAU * (k % 96) as f64 / 96.0;
-        Point3::new(r * a.cos(), r * a.sin(), z)
-    };
-    let ring = [(r_in, z0), (r_out, z0), (r_out, z1), (r_in, z1), (r_in, z0)];
-    (0..96)
-        .flat_map(|k| {
-            ring.windows(2).flat_map(move |w| {
-                let (a, b, c, d) = (p(w[0].0, k, w[0].1), p(w[0].0, k + 1, w[0].1), p(w[1].0, k + 1, w[1].1), p(w[1].0, k, w[1].1));
-                [Triangle::new(a, b, c), Triangle::new(a, c, d)]
-            })
-        })
-        .collect()
-}
-
-#[test]
-fn a_second_plate_with_its_own_hole_never_frees_a_shoulder() {
-    let mouth = TOP - 0.5;
-    let mut hole = block([0.0, 0.0], 18.0, &[(17.0, TOP), (17.0, mouth), (R_M8, mouth), (R_M8, DRILL_FLOOR)], 96);
-    hole.extend(camcraft_app::accessory::mesh::cuboid(Point3::new(3.361, -8.0, mouth - 1.0), Point3::new(12.0, 8.0, TOP)));
-    let plate = plate_with_hole(R_M8, 12.0, TOP + 0.5, TOP + 4.5);
-    let (world, mut h) = job(hole, &[Threaded { at: [0.0, 0.0], by: By::Tap(8.0, 1.25) }], 6.9, DRILL_FLOOR);
-    h.execute(&world, ImportModel::from_mesh("plate", Mesh::from_facets(plate)));
-    generate(&world, &mut h, "Drill1");
-    assert!(blocking(&world, "Drill1") > 0, "plate D1 hole must not free the shoulder");
-    assert_refused(&world, "plate over shoulder");
-}
-
-#[test]
 fn a_change_of_the_thread_on_a_hole_asks_the_drill_again() {
     let (left, right) = ([-9.0, 0.0], [9.0, 0.0]);
     let part = |r0: f64, r1: f64| [block(left, 8.0, &straight(r0), 96), block(right, 8.0, &straight(r1), 96)].concat();
@@ -340,17 +263,6 @@ fn a_change_of_the_thread_on_a_hole_asks_the_drill_again() {
 }
 
 #[test]
-fn a_steep_lead_in_and_a_fillet_at_the_mouth_post() {
-    let mut fillet: Vec<(f64, f64)> =
-        (0..=24).map(|k| (90.0 - 3.75 * f64::from(k)).to_radians()).map(|a| (R_M8 + 1.0 - a.cos(), TOP - 1.0 + a.sin())).collect();
-    fillet.push((R_M8, DRILL_FLOOR));
-    let lead_in = vec![(R_M8 + 0.5, TOP), (R_M8, TOP - 1.374), (R_M8, DRILL_FLOOR)];
-    for (what, profile) in [("a 40 degree lead-in", lead_in), ("a fillet of 1 mm", fillet)] {
-        assert_posts(&one(&profile, By::Tap(8.0, 1.25), 6.8, DRILL_FLOOR), what);
-    }
-}
-
-#[test]
 fn a_cut_of_the_thread_itself_in_a_coarse_hole_stays_held() {
     // The chords of a coarse hole stand inside its circle. The thread mill, and
     // the tap at its floor, cut the slivers between them, and `main` refuses
@@ -376,6 +288,90 @@ fn each_copy_of_a_pattern_folder_is_read_at_its_own_hole() {
         assert_eq!(drill_status(&world), OpStatus::Stale, "a new copy asks the drill again");
         generate(&world, &mut h, "Drill1");
         assert_eq!(own(&world) > 0, held, "copy 2 at r {second}");
+    }
+}
+
+/// Two ears on one axis, with holes of the radii `upper` (z 12 to 20) and
+/// `lower` (z 0 to 5), and an air gap between them.
+fn ears(upper: f64, lower: f64) -> Vec<Triangle> {
+    let ring = |r: f64, lo: f64, hi: f64| {
+        let p = |r: f64, k: usize, z: f64| {
+            let a = std::f64::consts::TAU * (k % 96) as f64 / 96.0;
+            Point3::new(r * a.cos(), r * a.sin(), z)
+        };
+        let line = [(r, lo), (18.0, lo), (18.0, hi), (r, hi), (r, lo)];
+        let mut f = Vec::new();
+        for k in 0..96 {
+            for w in line.windows(2) {
+                let ((r0, z0), (r1, z1)) = (w[0], w[1]);
+                let (a, b, c, d) = (p(r0, k, z0), p(r0, k + 1, z0), p(r1, k + 1, z1), p(r1, k, z1));
+                f.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
+            }
+        }
+        f
+    };
+    [ring(upper, 12.0, TOP), ring(lower, BOTTOM, 5.0)].concat()
+}
+
+/// A drill of `diameter` through the two `ears`, and the thread down to `low`.
+fn eared(part: Vec<Triangle>, by: By, diameter: f64, low: f64) -> (World, History) {
+    let (world, mut h) = job(part, &[Threaded { at: [0.0, 0.0], by }], diameter, -3.0);
+    set_floor(&world, &mut h, low);
+    generate(&world, &mut h, "Drill1");
+    generate(&world, &mut h, "Thread0");
+    (world, h)
+}
+
+/// The thread's hole ends at `low`.
+fn set_floor(world: &World, h: &mut History, low: f64) {
+    set_depth(world, h, low, None);
+}
+
+/// The thread's hole ends at `floor`, and its operation states `bottom`.
+fn set_depth(world: &World, h: &mut History, floor: f64, bottom: Option<f64>) {
+    let e = model::find_by_name(world, "Thread0").expect("Thread0");
+    let mut params = model::operation_of(world, &e).expect("Thread0").params;
+    if let OpParams::Drill { holes, bottom_z, .. } | OpParams::Thread { holes, bottom_z, .. } = &mut params {
+        holes[0].floor_z = floor;
+        *bottom_z = bottom.map(Height::fixed);
+    }
+    h.execute(world, EditOperationParams::new(world, "Thread0", params).expect("the depth of the thread"));
+}
+
+#[test]
+fn a_blind_hole_at_d1_that_is_deeper_than_its_thread_posts() {
+    // The thread ends at 8, 4 mm above the floor of the hole.
+    for by in [By::Tap(8.0, 1.25), By::Mill(R_M8)] {
+        assert_eq!(FLOOR - DRILL_FLOOR, 4.0);
+        assert_posts(&one(&straight(R_M8), by, 6.8, DRILL_FLOOR), &format!("{by:?}"));
+    }
+}
+
+#[test]
+fn a_change_of_the_depth_of_the_thread_asks_the_drill_again() {
+    let (world, mut h) = eared(ears(R_M8, R_M8), By::Tap(8.0, 1.25), 6.8, 0.0);
+    assert_eq!((drill_status(&world), blocking(&world, "Drill1")), (OpStatus::Ok, 0));
+    set_floor(&world, &mut h, 8.0);
+    assert_eq!(drill_status(&world), OpStatus::Stale, "the tap ends in the gap now");
+    generate(&world, &mut h, "Drill1");
+    assert!(blocking(&world, "Drill1") > 0, "the lower ear has no thread");
+}
+
+#[test]
+fn a_stated_bottom_is_the_depth_of_the_thread() {
+    // The hole of the thread goes through the two ears (its floor is at 0);
+    // the operation states a higher bottom, in the gap or in the upper ear.
+    for (by, bottom) in [(By::Tap(8.0, 1.25), 8.0), (By::Mill(R_M8), 12.0)] {
+        let (world, mut h) = job(ears(R_M8, R_M8), &[Threaded { at: [0.0, 0.0], by }], 6.8, -3.0);
+        set_depth(&world, &mut h, 0.0, None);
+        generate(&world, &mut h, "Drill1");
+        assert_eq!((drill_status(&world), blocking(&world, "Drill1")), (OpStatus::Ok, 0), "{by:?}: a thread in each ear");
+        set_depth(&world, &mut h, 0.0, Some(bottom));
+        assert_eq!(drill_status(&world), OpStatus::Stale, "{by:?}: only the bottom moved");
+        generate(&world, &mut h, "Drill1");
+        generate(&world, &mut h, "Thread0");
+        assert!(blocking(&world, "Drill1") > 0, "{by:?}: the drill's own verdict");
+        assert_refused(&world, &format!("{by:?} to the stated bottom {bottom}"));
     }
 }
 

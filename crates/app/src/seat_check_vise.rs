@@ -259,6 +259,7 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         what.push(format!("a jaw stands {into:.3} mm in the stock"));
     }
     f.what = what.join(", ");
+    f.in_jaw = in_jaw.iter().map(|(t, _)| t.steel.name.clone()).collect();
     f.up = if up.abs() > tol { up } else { 0.0 };
 
     // The word that the part hangs: a gap under it, and jaws that touch it

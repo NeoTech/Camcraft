@@ -145,8 +145,6 @@ mod tool_list;
 pub use tool_list::{HolderKind, ListBuilds, RowHolder, ToolHits, ToolListCache, ToolRow};
 #[path = "state_setup_mount.rs"]
 mod setup_mount;
-#[path = "state_guided_setup.rs"]
-pub(crate) mod guided_setup;
 #[path = "state_pockets.rs"]
 mod pockets;
 pub use pockets::PocketScan;
@@ -720,7 +718,8 @@ pub enum CommandKind {
     },
     /// "New setup": one more, also beside the unnamed one of an older project.
     AddSetup { carry: bool },
-    FinishGuidedSetup,
+    /// "New setup with this stock and work zero" of the named setup, in one step.
+    AddSetupFrom(String),
     DeleteSetup(String),
     /// Move the active-setup cursor. Inert for every stamp - it decides
     /// where NEW things join, never what already cuts.
@@ -1430,10 +1429,6 @@ pub struct State {
     /// #7382: "DEBUGGING V2 PATHS" - the path kernel (v2) plans the
     /// phase-1 kinds. A per-user preference, off (v1) by default.
     pub debug_v2_paths: bool,
-    /// #7534: "DEBUG Operation graph" - lists the Operation graph panel
-    /// under View > Panels. A per-user preference, off by default; while it
-    /// is off the panel is not built and its row is not listed.
-    pub debug_op_graph: bool,
     /// #853 Part 2: the interface language (`None` follows the system locale).
     /// View state: worn this session, written back on a deliberate pick.
     pub language: Option<camcraft_i18n::Lang>,
@@ -1471,11 +1466,11 @@ pub struct State {
     /// Where the saved arrangements are written back; `None` (every
     /// headless State) keeps them in memory only.
     pub panel_setups_store: Option<PathBuf>,
-    /// The Panel setups window's open flag - a frame fact like the doors.
+    /// The name dialog: its open flag (a frame fact like the doors), its name field as typed, the bar
+    /// menu that the command search asks to open (#9758: its key, `view`), its dock ask (`PanelSetupAsk`).
     pub panel_setups_open: bool,
-    /// The window's name field, as typed.
     pub setup_name_draft: String,
-    /// The window's pending dock ask (see [`PanelSetupAsk`]).
+    pub bar_menu_ask: Option<&'static str>,
     pub panel_setup_ask: Option<PanelSetupAsk>,
     /// The browser row whose menu was opened last (M9.1, #5952): the kit's
     /// Browser draws and closes the menu itself, so this is the target
@@ -2111,6 +2106,7 @@ impl State {
                             Some(crate::egui_app::machine_editor::MachineEditor {
                                 path,
                                 machine: m,
+                                setup: camcraft_app::setup::active(&self.world),
                             });
                     }
                     None => self.refuse(
@@ -2450,7 +2446,7 @@ impl State {
                 self.create_setup(name.as_deref(), datum_from.as_deref());
             }
             CommandKind::AddSetup { carry } => self.add_setup(carry),
-            CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
+            CommandKind::AddSetupFrom(on) => self.add_setup_from(&on),
             CommandKind::DeleteSetup(name) => self.delete_setup_named(&name),
             CommandKind::ActivateSetup(name) => {
                 match ActivateSetup::new(&self.world, name.as_deref()) {

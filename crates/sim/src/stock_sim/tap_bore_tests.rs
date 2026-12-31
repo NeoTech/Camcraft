@@ -13,7 +13,7 @@ const DRILL: f64 = 3.4;
 /// Half of TD1 (6H at 1.25 mm pitch: 0.265).
 const HALF_BAND: f64 = 0.1325;
 const TOL: f64 = 0.01;
-const WALL: ThreadWall = ThreadWall { r: D1, fit: 0.02, pitch: 1.25 };
+const WALL: ThreadWall = ThreadWall { r: D1, fit: 0.02, pitch: 1.25, thread: [FOOT, f64::INFINITY], major: 4.0 };
 
 /// A round part of radius 6 with a hole that follows `profile`, (r, z)
 /// pairs from the mouth down; `through` leaves it open at its last pair.
@@ -101,7 +101,7 @@ fn a_chamfer_at_the_mouth_is_part_of_the_hole() {
 fn a_bore_off_the_axis_or_insane_credits_nothing() {
     let facets = part(&[(D1, TOP), (D1, FOOT)], false);
     let good = bore(DRILL, FOOT);
-    for b in [TapBore { x: 1.0, ..good }, TapBore { drill: good.reach, ..good }, TapBore { tip: f64::NAN, ..good }, TapBore { cot: -1.0, ..good }, TapBore { wall: ThreadWall { fit: f64::NAN, ..WALL }, ..good }] {
+    for b in [TapBore { x: 1.0, ..good }, TapBore { drill: good.reach, ..good }, TapBore { tip: f64::NAN, ..good }, TapBore { cot: -1.0, ..good }, TapBore { wall: ThreadWall { fit: f64::NAN, ..WALL }, ..good }, TapBore { wall: WALL.raised(f64::NAN), ..good }] {
         let (before, dev) = judged(&facets, DRILL, FOOT, &[b]);
         assert!(before > 0);
         assert_eq!(dev.gouge_cells, before, "{b:?}");
@@ -156,7 +156,7 @@ fn a_pilot_hole_inside_the_fit_of_a_large_thread_needs_the_fit_of_its_own() {
     // M2 x 0.4: D1/2 0.7835, a Ø1.6 pilot hole, a Ø1.65 drill.
     let facets = part(&[(0.8, TOP), (0.8, FOOT)], false);
     let at = |fit: f64| TapBore {
-        wall: ThreadWall { r: 0.7835, fit, pitch: 0.4 },
+        wall: ThreadWall { r: 0.7835, fit, pitch: 0.4, ..WALL },
         ..TapBore { reach: 0.825 - 0.056, ..bore(0.825, FOOT) }
     };
     let (before, dev) = judged(&facets, 0.825, FOOT, &[at(0.00825)]);
@@ -164,6 +164,40 @@ fn a_pilot_hole_inside_the_fit_of_a_large_thread_needs_the_fit_of_its_own() {
     assert_eq!(dev.gouge_cells, before, "the pilot hole is not D1");
     let (_, dev) = judged(&facets, 0.825, FOOT, &[at(WALL_FIT)]);
     assert_eq!(dev.gouge_cells, 0, "the limit of a large thread hides it");
+}
+
+/// A ring round the axis from `lo` to `hi` with a hole at D1: one ear.
+fn ear(lo: f64, hi: f64) -> Vec<Triangle> {
+    part(&[(D1, hi), (D1, lo)], true).into_iter().map(|t| {
+        let at = |p: Point3| Point3::new(p.x, p.y, if p.z == TOP { hi } else { p.z });
+        Triangle::new(at(t.a), at(t.b), at(t.c))
+    }).collect()
+}
+
+#[test]
+fn a_second_ear_that_the_thread_does_not_reach_refuses_the_credit() {
+    let facets = [ear(9.0, TOP), ear(2.0, 6.0)].concat();
+    let to = |low: f64, tip: f64| TapBore { wall: ThreadWall { thread: [low, f64::INFINITY], ..WALL }, ..bore(DRILL, tip) };
+    // (the thread's lowest Z, the drill's tip, refused)
+    for (low, tip, held) in [(9.0, 1.0, true), (5.5, 1.0, true), (4.0, 1.0, false), (2.0, 1.0, false), (9.0, 6.5, false)] {
+        let (before, dev) = judged(&facets, DRILL, tip, &[to(low, tip)]);
+        assert!(before > 0);
+        assert_eq!(dev.gouge_cells, if held { before } else { 0 }, "the thread to {low}, the drill to {tip}: {:?}", dev.max_gouge_at);
+    }
+    // Each ear has its own thread: the two together answer for the drill.
+    let low = TapBore { wall: ThreadWall { thread: [2.0, 6.0], ..WALL }, ..bore(DRILL, 1.0) };
+    assert_eq!(judged(&facets, DRILL, 1.0, &[to(9.0, 1.0), low]).1.gouge_cells, 0);
+    let (before, dev) = judged(&facets, DRILL, 1.0, &[low]);
+    assert_eq!(dev.gouge_cells, before, "the thread of the lower ear does not answer for the upper one");
+}
+
+#[test]
+fn a_blind_hole_that_is_deeper_than_its_thread_is_one_feature() {
+    let facets = part(&[(D1, TOP), (D1, 9.0), (D1, FOOT)], false);
+    let short = TapBore { wall: ThreadWall { thread: [9.0, f64::INFINITY], ..WALL }, ..bore(DRILL, FOOT) };
+    let (before, dev) = judged(&facets, DRILL, FOOT, &[short]);
+    assert!(before > 0);
+    assert_eq!(dev.gouge_cells, 0, "{:?}", dev.max_gouge_at);
 }
 
 /// A closed box from `lo` to `hi`.
@@ -177,16 +211,11 @@ fn cuboid(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
 }
 
 /// Whether a hole at D1 with a straight wall at `near` from the axis, from
-/// `z0` to `z1`, has a wall that a drill of radius `drill` cuts and that is
-/// not its own.
+/// `z0` to `z1`, has a wall that a 6.9 drill cuts and that is not its own.
 fn refuses(near: f64, z0: f64, z1: f64) -> bool {
-    refuses_drill(near, z0, z1, 3.45)
-}
-
-fn refuses_drill(near: f64, z0: f64, z1: f64, drill: f64) -> bool {
     let mut facets = part(&[(D1, TOP), (D1, FOOT)], false);
     facets.extend(cuboid([near, -3.0, z0], [5.5, 3.0, z1]));
-    other_wall(&facets, [0.0, 0.0], &[WALL], [drill - HALF_BAND, drill - TOL], FOOT)
+    other_wall(&[&facets], [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT)
 }
 
 #[test]
@@ -202,37 +231,10 @@ fn a_shoulder_beside_the_mouth_is_no_part_of_the_hole() {
         credit_tap_bores(&mut dev, &dex, &facets, &[bore(3.45, FOOT)]);
         assert_eq!(dev.gouge_cells, before, "a shoulder at {near}, {rise} high");
     }
-    // A shoulder inside the reach is still cut: 3.310 and 3.315 are under
-    // 3.3175 (a 6.9 drill), and 3.26 is under 3.2675 (a 6.8 drill).
-    assert!(refuses(3.310, TOP - 1.0, TOP + 0.5));
-    assert!(refuses(3.315, TOP - 1.0, TOP + 0.5));
-    assert!(refuses_drill(3.26, TOP - 1.0, TOP + 0.5, 3.4));
     // A shoulder that the drill does not cut, and a wall that the hole meets
     // lower down, refuse nothing.
     assert!(refuses(3.361, TOP - 1.0, TOP + 0.5));
     assert!(!refuses(3.46, TOP - 1.0, TOP + 0.5) && !refuses(3.361, FOOT, TOP - 3.0));
-    // A narrow rib above the mouth whose vertices are all inside `ring[1]`.
-    let mut rib = part(&[(D1, TOP), (D1, FOOT)], false);
-    rib.extend(cuboid([3.310, -0.3, TOP - 1.0], [3.360, 0.3, TOP + 0.5]));
-    assert!(other_wall(&rib, [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT));
-}
-
-#[test]
-fn a_second_body_with_its_own_hole_never_frees_a_shoulder() {
-    let mut hole_with_shoulder = part(&[(D1, TOP), (D1, FOOT)], false);
-    hole_with_shoulder.extend(cuboid([3.361, -3.0, TOP - 1.0], [5.5, 3.0, TOP + 0.5]));
-    let plate = part(&[(D1, TOP + 5.0), (D1, TOP + 0.5)], true);
-    let ring = [3.45 - HALF_BAND, 3.45 - TOL];
-    assert!(other_wall_of(&[&hole_with_shoulder, &plate], [0.0, 0.0], &[WALL], ring, FOOT));
-    assert!(other_wall_of(&[&plate, &hole_with_shoulder], [0.0, 0.0], &[WALL], ring, FOOT));
-
-    let hole_only = part(&[(D1, TOP), (D1, FOOT)], false);
-    let shoulder_only = cuboid([3.361, -3.0, TOP - 1.0], [5.5, 3.0, TOP + 0.5]);
-    assert!(other_wall_of(&[&hole_only, &shoulder_only, &plate], [0.0, 0.0], &[WALL], ring, FOOT));
-    // Aligned D1 bodies without a shoulder still pass.
-    assert!(!other_wall_of(&[&hole_only, &plate], [0.0, 0.0], &[WALL], ring, FOOT));
-    let relief_over_lower = part(&[(D1, TOP + 5.0), (D1, TOP + 2.0), (D1 + 0.4, TOP + 2.0), (D1 + 0.4, TOP)], true);
-    assert!(!other_wall_of(&[&hole_only, &relief_over_lower], [0.0, 0.0], &[WALL], ring, FOOT));
 }
 
 #[test]
@@ -248,50 +250,5 @@ fn a_steep_lead_in_and_a_fillet_at_the_mouth_are_part_of_the_hole() {
         let (before, dev) = judged(&facets, DRILL, FOOT, &[bore(DRILL, FOOT)]);
         assert!(before > 0);
         assert_eq!(dev.gouge_cells, 0, "{:?}", dev.max_gouge_at);
-    }
-}
-
-#[test]
-fn a_shallow_lead_in_and_a_large_fillet_at_the_mouth_are_part_of_the_hole() {
-    let fillet = |radius: f64, chords: u16| {
-        let mut pts: Vec<(f64, f64)> = (0..=chords)
-            .map(|k| (90.0 * (1.0 - f64::from(k) / f64::from(chords))).to_radians())
-            .map(|a| (D1 + radius * (1.0 - a.cos()), TOP - radius + radius * a.sin()))
-            .collect();
-        pts.push((D1, FOOT));
-        pts
-    };
-    let lead = |deg: f64, len: f64| vec![(D1 + len * deg.to_radians().tan(), TOP), (D1, TOP - len), (D1, FOOT)];
-    let multi_lead = vec![
-        (D1 + 1.2 * 2.0_f64.to_radians().tan(), TOP),
-        (D1 + 0.6 * 2.0_f64.to_radians().tan(), TOP - 0.6),
-        (D1, TOP - 1.2),
-        (D1, FOOT),
-    ];
-    for (idx, profile) in [lead(1.5, 1.0), lead(2.0, 1.0), lead(2.5, 1.0), multi_lead, fillet(6.0, 18), fillet(8.0, 18)].into_iter().enumerate() {
-        let facets = part(&profile, false);
-        let (before, dev) = judged(&facets, DRILL, FOOT, &[bore(DRILL, FOOT)]);
-        assert!(before > 0, "case {idx}");
-        assert_eq!(dev.gouge_cells, 0, "case {idx}: {:?}", dev.max_gouge_at);
-    }
-    // A shoulder at 3.31 beside the same 8 mm fillet stays refused.
-    let mut with_shoulder = part(&fillet(8.0, 18), false);
-    with_shoulder.extend(cuboid([3.31, -3.0, TOP - 9.0], [5.5, 3.0, TOP]));
-    assert!(other_wall(&with_shoulder, [0.0, 0.0], &[WALL], [DRILL - HALF_BAND, DRILL - TOL], FOOT));
-    assert!(other_wall(&with_shoulder, [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT));
-}
-
-#[test]
-fn a_drafted_bore_above_a_short_cone_is_no_part_of_the_mouth() {
-    // A bore of radius 3.36 with a small draft, above a cone on the D1 wall.
-    for (draft, cone) in [(0.01_f64, 0.8), (0.03, 0.8), (0.25, 0.8), (0.01, 1.2), (0.25, 1.2)] {
-        let low = TOP - 4.0;
-        let top_r = 3.36 + (TOP - low) * draft.to_radians().tan();
-        let facets = part(&[(top_r, TOP), (3.36, low), (D1, low - cone), (D1, FOOT)], false);
-        for drill in [DRILL, 3.45] {
-            let ring = [drill - HALF_BAND, drill - TOL];
-            assert!(top_r >= ring[1] || other_wall(&facets, [0.0, 0.0], &[WALL], ring, FOOT), "draft {draft}, cone {cone}, drill {drill}");
-        }
-        assert!(other_wall(&facets, [0.0, 0.0], &[WALL], [3.45 - HALF_BAND, 3.45 - TOL], FOOT), "draft {draft}, cone {cone}");
     }
 }

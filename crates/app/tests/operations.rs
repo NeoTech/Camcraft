@@ -82,6 +82,8 @@ mod finish3d_boundary_pass;
 mod do_not_touch_support;
 #[path = "operations/thread_bore_exit.rs"]
 mod thread_bore_exit;
+#[path = "operations/thread_bore_lower_feature.rs"]
+mod thread_bore_lower_feature;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
 #[path = "operations/rotary_flow_exit.rs"]
@@ -98,6 +100,8 @@ mod circular_vault_helix;
 // #9318: lifted Circular ring links across the uncut centre core.
 #[path = "operations/circular_core_rapid.rs"]
 mod circular_core_rapid;
+#[path = "operations/lying_bar_core_9421.rs"]
+mod lying_bar_core_9421;
 #[path = "operations/circular_vault_neighbor_helix.rs"]
 mod circular_vault_neighbor_helix;
 #[path = "operations/pocket3d_keep_down_hop.rs"]
@@ -118,6 +122,12 @@ mod contour_picked_air_level;
 // #9038: the Arc transition under carried stock that no entry dives into.
 #[path = "operations/contour_carried_arc.rs"]
 mod contour_carried_arc;
+// #9114: the entry rapids of a tilted frame read the stock's own top.
+#[path = "operations/contour_tilted_entry_stock.rs"]
+mod contour_tilted_entry_stock;
+// #9114: the way round of the blocker job, split out under the 400-line rule.
+#[path = "operations/contour_tilted_way_round.rs"]
+mod contour_tilted_way_round;
 // #9115: the axial drop to the Arc entry in stock over Top Z.
 #[path = "operations/contour_arc_thin_dive.rs"]
 mod contour_arc_thin_dive;

@@ -158,7 +158,7 @@ pub(crate) fn carry_turn(world: &flecs_ecs::prelude::World, from: &str, to: &str
 }
 
 /// Decide how the program enters setup `to` from setup `from`, by the
-/// setup's stock source (#320; `setup_stock::between` - unpicked, the
+/// setup's stock source (#320; `setup_stock::entering` - unpicked, the
 /// #317 rule).
 ///
 /// # Errors
@@ -166,7 +166,7 @@ pub(crate) fn carry_turn(world: &flecs_ecs::prelude::World, from: &str, to: &str
 pub(crate) fn entry(world: &flecs_ecs::prelude::World, from: Option<&str>, to: Option<&str>) -> Result<Entry, String> {
     use crate::setup_stock::{self, StockSource};
     let (Some(from), Some(to)) = (from, to) else { return Ok(Entry::Clip) };
-    match setup_stock::between(world, from, to) {
+    match setup_stock::entering(world, from, to) {
         StockSource::FromPrevious => carry_turn(world, from, to).map(Entry::Carry),
         StockSource::Own if setup_stock::same_hold(world, from, to) => Ok(Entry::Clip),
         StockSource::Own => Ok(Entry::NewBlock),

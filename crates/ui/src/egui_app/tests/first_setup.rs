@@ -41,11 +41,12 @@ fn a_fresh_document_has_a_setup_and_reaches_its_page() {
     let (_, leaves) = panes::browser_rows(&harness.state().state);
     assert_eq!(leaves.first(), Some(&panes::Leaf::Setup("Setup1".into())), "the tree starts with it");
 
-    // The ribbon: a real click on Setup opens the page of the active setup.
+    // The ribbon: a real click on Setup adds the next setup and opens its page (#7698).
     harness.get_by_role_and_label(egui::accesskit::Role::Button, "Setup").click();
     harness.run_steps(2);
-    assert_eq!(harness.state().state.ui_target, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
-    // The Browser: so does the row of the setup.
+    assert_eq!(camcraft_app::setup::names(&harness.state().state.world).len(), 2, "the click made the next setup");
+    assert_eq!(harness.state().state.ui_target, UiTarget::SetupNode("Setup2".into(), crate::state::SetupPage::Settings));
+    // The Browser: the row of the first setup opens its page.
     crate::actions::target(&mut harness.state_mut().state, UiTarget::None);
     harness.get_by_label("Browser: Setup1").click();
     harness.run_steps(2);
@@ -57,8 +58,8 @@ fn a_fresh_document_has_a_setup_and_reaches_its_page() {
     harness.run_steps(3);
     harness.get_by_label("New setup").click();
     harness.run_steps(2);
-    assert_eq!(names(&harness), ["Setup1", "Setup2"]);
+    assert_eq!(names(&harness), ["Setup1", "Setup2", "Setup3"]);
     crate::actions::undo(&mut harness.state_mut().state);
     harness.run_steps(2);
-    assert_eq!(names(&harness), ["Setup1"], "undo takes the second setup and keeps the first");
+    assert_eq!(names(&harness), ["Setup1", "Setup2"], "undo takes the third setup and keeps the others");
 }

@@ -87,14 +87,14 @@ operations, and each operation carries its own index. See
    CamCraft reads its numbers as millimetres. The Stock page shows the model
    size: 1.5 x 0.75 x 0.75 in. The bar axis is the X axis. The free end
    is at X 0 and the axis goes through Y 0, Z 0.
-2. **Fit the stock.** Open the menu of the **Setup** group (click its name under the buttons) and choose {{ <icon name="tree-stock" /> }} **Stock**. Choose **Box** and **Around the model**, and
+2. **Fit the stock.** In the Browser, click {{ <icon name="tree-stock" /> }} **Stock** under the setup. Choose **Box** and **Around the model**, and
    set **Add sides**, **Add top** and **Add bottom** to 0. Each value applies when you leave its field. The stock is now the box that the
    round bar fits in: **Length (X)** 1.5, **Width (Y)** 0.75 and
    **Height (Z)** 0.75, with (under **Position and rotation**) **X center** -0.75, **Y center** 0 and
    **Z bottom** -0.375. A Cylinder stock always stands along Z, so it cannot
    be a bar along X. The box touches the bar on the four faces that the job
    cuts.
-3. **Check the work offset.** Click {{ <icon name="tree-wcs" /> }} **Origin**. Keep **X origin**,
+3. **Check the work offset.** In the Browser, click {{ <icon name="tree-wcs" /> }} **Work zero** under the setup. Keep **X origin**,
    **Y origin** and **Z origin** at 0. The work offset G54 is then at the
    free end of the bar, on the A centreline.
 
@@ -112,7 +112,7 @@ G54 Y0 and Z0 are on the line that the part turns about. On the machine:
 
 ## Tools
 
-Click {{ <icon name="tools" /> }} **Tools**, then **New...** and **New tool…**. The editor starts with an end mill.
+Open {{ <icon name="tools" /> }} **Library** > **Tools**, then **New...** and **New tool…**. The editor starts with an end mill.
 Make two tools:
 
 | Field | T1 | T2 |
@@ -195,7 +195,7 @@ pick a whole model instead". That is why this part uses typed slots.
 
 ## Check it
 
-Click {{ <icon name="act-show-paths" /> }} **Paths** and look at each toolpath: one pass along each of the
+Click {{ <icon name="act-show-paths" /> }} **All toolpaths** and look at each toolpath: one pass along each of the
 four faces, and one pass across the top.
 
 When you post, CamCraft runs these checks on the indexed program:
@@ -431,4 +431,4 @@ captured and checked:
 
 - The bar, the stock box and the work offset on the A centreline.
 - The Heights tab with **Tilted plane (3+2)** ticked for Flat A90.
-- The five toolpaths with **Paths** on.
+- The five toolpaths with **All toolpaths** on.

@@ -21,8 +21,10 @@ fn em() -> Named {
 /// the title and "Show move" carry them.
 #[test]
 fn every_finding_has_a_short_sentence_in_shop_words() {
-    for w in every_kind() {
-        let groups = group(std::slice::from_ref(&w), &[], &em(), Unit::Millimeters);
+    // The last one is on a rapid that turns by a half turn or more (#9823).
+    let all = every_kind().into_iter().map(|w| (w, &[][..])).chain([(shank(4), &[0][..])]);
+    for (w, turns) in all {
+        let groups = group(std::slice::from_ref(&w), turns, &em(), Unit::Millimeters);
         let [g] = groups.as_slice() else { panic!("{w:?}: {groups:?}") };
         assert!(!g.sentence.is_empty() && g.sentence.len() <= 90, "{w:?}: {}", g.sentence);
         assert!(!g.sentence.ends_with('.') && !g.remedy.ends_with('.'), "{w:?}: {}", g.sentence);
@@ -250,7 +252,7 @@ fn a_holder_in_stock_on_a_half_turn_points_to_the_clearance() {
     let groups = group(&list, &[1, 2], &em(), Unit::Millimeters);
     let told: Vec<_> = groups.iter().map(|g| (g.kind, g.count, g.first, g.field, g.stops)).collect();
     assert_eq!(told, [("shank stock", 1, 4, Some(TOOL_FIELD), true), ("shank stock", 2, 9, Some(CLEARANCE_FIELD), true)]);
-    assert_eq!(groups[1].sentence, "the shank or the holder of EM-0600-4FL goes into uncut stock on a turn of 180 degrees or more");
+    assert_eq!(groups[1].sentence, "the shank or the holder of EM-0600-4FL goes into uncut stock on a half turn or more");
     assert_eq!(groups[1].remedy, "raise the clearance height: the check reads both ways round of the turn");
     assert!(groups[1].shows_move());
 }
@@ -274,4 +276,23 @@ fn the_groups_follow_the_turns_of_the_path() {
     };
     assert_eq!(field(&state, [-1.0, 0.0, 0.0]), Some(CLEARANCE_FIELD), "a half turn");
     assert_eq!(field(&state, [0.0, 0.0, 1.0]), Some(TOOL_FIELD), "90 degrees");
+}
+
+/// #9847: a way up that was not read points to what helps, and not to the clearance.
+#[test]
+fn a_way_up_that_was_not_read_does_not_point_to_the_clearance() {
+    use camcraft_app::verify::InTheWay;
+    let told = |what, raise_clears| {
+        let groups = group(&[Warning::TiltedRetract { at: 3, what, tilt_deg: 120.0, raise_clears }], &[], &em(), Unit::Millimeters);
+        (groups[0].remedy.to_string(), groups[0].field)
+    };
+    for what in [InTheWay::Part, InTheWay::Stock, InTheWay::Fixture] {
+        assert_eq!(told(what, true), ("raise the clearance height".to_owned(), Some(CLEARANCE_FIELD)), "{what:?}");
+        let turn = "end the operation at a smaller head angle, or turn the part with a table";
+        assert_eq!(told(what, false), (turn.to_owned(), None), "{what:?}: near 180 degrees the clearance does not help");
+    }
+    assert_eq!(told(InTheWay::NotJudged, false), ("check the tool, the part, the stock and the fixtures".to_owned(), None));
+    assert_eq!(told(InTheWay::PoseNotRead, false), ("load the machine again, or correct its machine file".to_owned(), None));
+    let line = "give the operation a direction that the head reaches with the table at 0";
+    assert_eq!(told(InTheWay::LineNotRead, false), (line.to_owned(), None));
 }

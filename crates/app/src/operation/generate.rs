@@ -97,7 +97,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         spindle,
         fixtures,
         fixture_names,
-        unread_steel,
+        unread_steel, lifts,
         z_ceiling,
         z_stroke,
         workholding,
@@ -3958,8 +3958,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     if let Some(note) = drilling::r_plane_on_top_note(&t.cycles, &note_tops, unit) {
                         t.notes.push(note);
                     }
-                    // #7189: the spot law shortened a hole - say so.
-                    if let Some(note) = hl.bottom.is_none().then(|| drilling::spot_depth_note(&t.cycles, holes, unit)).flatten() {
+                    // #7189, #9467: the spot law shortened a hole - say so.
+                    if let Some(note) = hl.bottom.is_none().then(|| drilling::spot_depth_note(&t.cycles, holes, *cycle, unit)).flatten() {
                         t.notes.push(note);
                     }
                     // #5180, #4990: a tap cuts only the thread form, a pilot nothing - each hole must be drilled ahead, or refused by name.
@@ -4882,8 +4882,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         }
         _ => None,
     };
+    let lifts = (lifts && is_mill).then(|| super::lifted_links::Lifts::of(&tool, hl.clearance, stock_top_z));
     match &frame {
-        None => {
+        // #8946: all the laws of a finished path. A tilted path (below) keeps its links.
+        #[allow(clippy::needless_borrow)] // the cell is a borrow here only
+        None => super::lifted_links::judged(path, lifts.as_ref(), &mut verify_prior, |mut path, mut verify_prior| {
             // #9000: the stock beside a region that is less than it (a Slot off the stock).
             let outline = super::stock_top_law::outline(stock_region.as_ref(), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets));
             let ctx = VerifyContext {
@@ -5281,7 +5284,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // along every move against the part solid. The Section kinds
             // answer the same law inside `verify` (b2), real tip (M13.7).
             if depth_law == DepthLaw::Contain {
+                let start = warns.len();
                 contain_into(&mut warns, &path, &material.facets, &cutter, depth_law, stl, material.excess, material.file_tolerance, &params, &thread_bores);
+                super::thread_rims::note_thread_break_through_gouges(&params, hl.bottom.is_some(), &path, &mut warns[start..]);
             }
             // #1603: the pocket family keeps the part - its own mesh
             // for a whole-model source, the setup's parts for a stock one
@@ -5294,7 +5299,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #1631: a hole kind off the stock - the setup's parts by the
             // containment law, its declared holes' modelled walls excused.
             if parts_holed {
+                let start = warns.len();
                 contain_into(&mut warns, &path, &keep_parts, &cutter, DepthLaw::Contain, stl.max(0.0), material.excess, material.file_tolerance, &params, &thread_bores);
+                super::thread_rims::note_thread_break_through_gouges(&params, hl.bottom.is_some(), &path, &mut warns[start..]);
             }
             // #1595: an Engrave or Trace on the part may lower its
             // surface by the mark budget and no more (`mark_law`);
@@ -5326,20 +5333,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
             }
             // #266: a tap's cutting moves re-read at its thread's core.
-            // #10093: only pass finished parts, never raw/cored stock (`!part_solid`).
-            let tap_parts: Vec<&[crate::geometry::Triangle]> = if part_solid {
-                let bodies = if material.bodies.is_empty() {
-                    vec![&material.facets[..]]
-                } else {
-                    material.bodies.iter().filter_map(|r| material.facets.get(r.clone())).collect()
-                };
-                bodies.into_iter().chain(std::iter::once(&neighbour_parts[..])).collect()
-            } else if keep_bodies.is_empty() {
-                vec![&keep_parts[..]]
-            } else {
-                keep_bodies.iter().filter_map(|r| keep_parts.get(r.clone())).collect()
-            };
-            let own = super::tap_pair::on_path(tap_pair.as_ref(), &path, (&tool, &params), &tap_parts);
+            let metal = super::tap_metal::Metal { source: (&material.facets, &material.bodies), part_solid, kept: (&keep_parts, &keep_bodies), beside: &neighbour_parts };
+            let own = super::tap_metal::on_path(tap_pair.as_ref(), &path, (&tool, &params), &metal);
             super::tap_core::acquit(&mut warns, &tool, &params, own, |core| {
                 let g = core.geom();
                 let c = verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, body.as_ref()).with_neck(holder.neck.clone()));
@@ -5443,7 +5438,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 return Err(GenError::Invalid(why));
             }
             Ok((path, warns))
-        }
+        }),
         Some(f) => {
             // The split verdict (M5.1 B): the planar laws walk the
             // LOCAL path, because they are rigid-invariant - XY
@@ -5584,7 +5579,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // along every move against the part solid. The Section kinds
             // answer the same law inside `verify` (b2), real tip (M13.7).
             if depth_law == DepthLaw::Contain {
+                let start = warns.len();
                 contain_into(&mut warns, &path, &m_gen.facets, &cutter, depth_law, stl, material.excess, material.file_tolerance, &params, &thread_bores);
+                super::thread_rims::note_thread_break_through_gouges(&params, hl.bottom.is_some(), &path, &mut warns[start..]);
             }
             // #1603: the keep law in the plane's frame.
             let keep_local = (!keep_parts.is_empty()).then(|| f.local_facets(&keep_parts));
@@ -5595,7 +5592,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             // #1631: a hole kind off the stock, in the plane's frame.
             if let Some(kept) = keep_local.as_ref().filter(|_| parts_holed) {
+                let start = warns.len();
                 contain_into(&mut warns, &path, kept, &cutter, DepthLaw::Contain, stl.max(0.0), material.excess, material.file_tolerance, &params, &thread_bores);
+                super::thread_rims::note_thread_break_through_gouges(&params, hl.bottom.is_some(), &path, &mut warns[start..]);
             }
             // #1595: the mark law in the plane's frame - local path,
             // local part, the budget measured along the tool (#1607:
@@ -5603,6 +5602,27 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let mut path_world = path_world;
             path_world.notes.extend(clearance_note);
             path_world.notes.extend(table_note);
+            // #9114: a tilted frame reads the stock's own top along the
+            // tool axis - the cap the frame's stock reading measures. The
+            // world facets are not the frame's stock, and a declared box
+            // stock has no facets at all, so the note of the upright case
+            // reads the frame's cap here. The note names the engagement
+            // depth of the first level against the parameter stepdown, as
+            // the upright carried note does (#9114 review): only a Contour
+            // states one. It claims no rapid behaviour: an emitter that
+            // does not read the cap travels at the clearance top, and the
+            // move-level rapid law judges each entry (the pre-read of
+            // round 3).
+            if stock_aabb.is_some()
+                && lk.approach.rapid_at_stock_cap
+                && matches!(params.kind().info().section, Section::Mill2D | Section::Mill3D)
+            {
+                let stepdown = match &params {
+                    OpParams::Contour { stepdown, .. } => Some(*stepdown),
+                    _ => None,
+                };
+                super::top_stock::note_frame(&mut path_world, hl.face_top.or(hl.top), lk.approach.stock_top, stepdown);
+            }
             // #9441: the plane's thin-stock check could not judge this
             // job: a program ahead cannot be staged (or a proved hole
             // stands ahead), and the plane's verify reads no prior grid
@@ -5618,6 +5638,22 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             {
                 path_world.notes.push(String::from(
                     "the thin-stock plunge check did not run on this tilted plane: a cutting program stands ahead that cannot be staged, or a proved hole stands ahead, and the plane reads no prior grid, so the part metal above Top of Part is not judged",
+                ));
+            }
+            // #10008: a stock-outline Trace or Engrave on a tilted plane is judged
+            // on the declared stock, because the plane's verify reads no prior grid.
+            // A cutting program ahead - a Face that faced the side away, for one -
+            // therefore does not clear the neck, and the job is held even so. The
+            // hold stays (taking a refusal away needs a council vote); the note names
+            // the limit and the way through, as the #9441 note names the thin-stock
+            // limit.
+            if matches!(src, SrcRef::Stock)
+                && matches!(params.kind(), OpType::Trace | OpType::Engrave)
+                && doubted
+                && warns.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. }))
+            {
+                path_world.notes.push(String::from(
+                    "this tilted stock-outline operation is judged on the declared stock, not on what the operation ahead left: the plane reads no prior grid, so a cutting program ahead does not clear the neck, and such a job is lost on a tilted plane; a longer flute clears it, or run the outline upright",
                 ));
             }
             let mark_part = (depth_law == DepthLaw::Mark).then_some(&m_gen.facets).or(keep_local.as_ref().filter(|_| parts_marked));
@@ -5669,6 +5705,28 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 {
                     *at = world_at;
                 }
+            }
+            // #9114 review round 4, BLOCKER 1: a Ramp or Helix entry on a
+            // tilted frame feeds its dive across the levels below, the
+            // crossing law reads those feeds as Crossing, and the post
+            // refuses the job - with no way round named (the review's
+            // BLOCKER: a refusal of a job `main` posts is a dead end).
+            // The sanctioned route (coordinator comment 8212462995): the
+            // refusal names the Plunge entry. The note rides the toolpath,
+            // so the Issues card and the operation page carry it; the
+            // refusal window reads the findings only and does not show the
+            // note (the 2026-12-30 review's SHOULD-FIX; the refusal window
+            // is a follow-up). The condition is the refusal itself: a
+            // Crossing in `warns` is what blocks the post (it is not
+            // advisory).
+            let entry = super::indexable_gate::entry_of(&params);
+            if matches!(entry, Some(crate::machining3d::Entry3D::Ramp) | Some(crate::machining3d::Entry3D::Helix))
+                && warns.iter().any(|w| matches!(w, Warning::Crossing { .. }))
+            {
+                let kind = if matches!(entry, Some(crate::machining3d::Entry3D::Ramp)) { "Ramp" } else { "Helix" };
+                path_world.notes.push(format!(
+                    "{kind} entry on a tilted frame: the entry's feed moves cross at shared depth, so the post refuses this job. The way round for the crossing is the Plunge entry: set the entry to Plunge, then generate again."
+                ));
             }
             Ok((path_world, warns))
         }

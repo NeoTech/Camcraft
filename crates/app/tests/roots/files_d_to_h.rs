@@ -37,6 +37,8 @@ mod f0_docs_troubleshooting;
 mod f0_document_copy;
 #[path = "../doosan_dnm_a_state.rs"]
 mod f0_doosan_dnm_a_state;
+#[path = "../drill_opening_rapid.rs"]
+mod f0_drill_opening_rapid;
 #[path = "../drill_prior_kinds.rs"]
 mod f0_drill_prior_kinds;
 #[path = "../drill_reach.rs"]
@@ -45,6 +47,8 @@ mod f0_drill_reach;
 mod f0_drill_reach_fit;
 #[path = "../drill_rplane.rs"]
 mod f0_drill_rplane;
+#[path = "../drill_saved_before_9651.rs"]
+mod f0_drill_saved_before_9651;
 #[path = "../drill_undersize.rs"]
 mod f0_drill_undersize;
 #[path = "../drilling_axial.rs"]

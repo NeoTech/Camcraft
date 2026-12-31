@@ -134,6 +134,8 @@ mod true_bore;
 mod insert_bore;
 // #9909: a tap drill's ring past a wall that is drawn at the thread's D1.
 mod tap_bore;
+mod tap_mouth;
+mod tap_piece;
 mod wall_anchor;
 // #1595: the mark an Engrave or Trace declared.
 mod mark;
@@ -249,7 +251,8 @@ pub use wall_refine::{refine_walls, WALL_REFINE_REFUSAL};
 pub use corner_relief::credit_corner_reliefs;
 pub use true_bore::{credit_through_bores, ThroughBore, BORE_FIT_LIMIT, BORE_SAGITTA_LIMIT};
 pub use insert_bore::{credit_insert_bores, InsertBore};
-pub use tap_bore::{credit_tap_bores, other_wall, other_wall_of, TapBore, ThreadWall, WALL_FIT};
+pub use tap_bore::{credit_tap_bores, other_wall, TapBore, ThreadWall, WALL_FIT};
+pub use tap_piece::{unthreaded_wall, DrillCut};
 pub use wall_anchor::{models_a_bevel, on_walls};
 pub use mark::{credit_marks, Mark};
 // The floor a mark must leave on the part's underside (#1595).

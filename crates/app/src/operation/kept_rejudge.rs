@@ -78,29 +78,7 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     if job.keep_parts.is_empty() && job.neighbour_parts.is_empty() {
         return None;
     }
-    let mut parts = keep_law::kept_parts_named(world, op.setup.as_deref(), &op.params, &op.src, job.part_solid);
-    if let Some(f) = &job.frame {
-        for (_, facets) in &mut parts {
-            *facets = f.local_facets(facets);
-        }
-    }
-    let material_facets = if job.tap_pair.is_some() && job.part_solid {
-        job.frame.as_ref().map_or_else(|| job.material.facets.clone(), |f| f.local_facets(&job.material.facets))
-    } else {
-        Vec::new()
-    };
-    let all_parts: Vec<&[crate::geometry::Triangle]> = if job.tap_pair.is_some() {
-        let own_bodies: Vec<&[crate::geometry::Triangle]> = if !job.part_solid {
-            Vec::new()
-        } else if job.material.bodies.is_empty() {
-            vec![material_facets.as_slice()]
-        } else {
-            job.material.bodies.iter().filter_map(|r| material_facets.get(r.clone())).collect()
-        };
-        own_bodies.into_iter().chain(parts.iter().map(|(_, f)| f.as_slice())).collect()
-    } else {
-        Vec::new()
-    };
+    let parts = keep_law::kept_parts_named(world, op.setup.as_deref(), &op.params, &op.src, job.part_solid);
     let geom = job.tool.geom();
     let holder = crate::tool_body::stack(&geom, job.body.as_ref()).with_neck(job.neck.clone());
     let cutter = verify::Cutter::of(&job.tool).with_body(&geom, &holder);
@@ -133,28 +111,34 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
     // The laws run in the frame generation judged in: a 3+2 op's local one.
     let local = job.frame.as_ref().map(|f| local_path(f, path));
     let judged = local.as_ref().unwrap_or(path);
-    for (part, facets) in &parts {
+    // #266: a tap's fluted edge is read at its thread's core, as at generation
+    // (the core takes no thread grant there). #10070: a paired tap drill is
+    // read against all bodies together, as at generation.
+    let metal = super::tap_metal::Metal { source: (&job.material.facets, &job.material.bodies), part_solid: job.part_solid, kept: (&job.keep_parts, &job.keep_bodies), beside: &job.neighbour_parts };
+    let own = super::tap_metal::on_path(job.tap_pair.as_ref(), judged, (&job.tool, &job.params), &metal);
+    for (part, facets) in parts {
+        let facets = job.frame.as_ref().map_or(facets.clone(), |f| f.local_facets(&facets));
         let found = match law {
-            Law::Cross => cross_problem(judged, facets, &job, &cutter).map(|w| if local.is_none() { w } else { String::new() }),
+            Law::Cross => cross_problem(judged, &facets, &job, &cutter).map(|w| if local.is_none() { w } else { String::new() }),
             _ => {
                 let judge = |c: &verify::Cutter, bores: &[verify::ThreadBore]| {
                     let mut w = Vec::new();
                     match law {
                         Law::Mark => {
-                            mark_law::mark_into(&mut w, judged, facets, c, budget, excess, job.material.file_tolerance);
+                            mark_law::mark_into(&mut w, judged, &facets, c, budget, excess, job.material.file_tolerance);
                         }
-                        Law::Hole => contain_into(&mut w, judged, facets, c, DepthLaw::Contain, stl, excess, job.material.file_tolerance, &job.params, bores),
+                        Law::Hole => {
+                            contain_into(&mut w, judged, &facets, c, DepthLaw::Contain, stl, excess, job.material.file_tolerance, &job.params, bores);
+                            super::thread_rims::note_thread_break_through_gouges(&job.params, job.hs.bottom.is_some(), judged, &mut w);
+                        }
                         _ => {
-                            contain_into(&mut w, judged, facets, c, DepthLaw::Keep, stl, excess, job.material.file_tolerance, &job.params, &[]);
+                            contain_into(&mut w, judged, &facets, c, DepthLaw::Keep, stl, excess, job.material.file_tolerance, &job.params, &[]);
                             super::keep_law::note_stock_chamfer_gouges(&job.params, job.part_solid, &mut w);
                         }
                     }
                     w
                 };
                 let mut warns = judge(&cutter, &thread_bores);
-                // #266: a tap's fluted edge is read at its thread's core,
-                // as at generation (the core takes no thread grant there).
-                let own = super::tap_pair::on_path(job.tap_pair.as_ref(), judged, (&job.tool, &job.params), &all_parts);
                 super::tap_core::acquit(&mut warns, &job.tool, &job.params, own, |core| {
                     let g = core.geom();
                     judge(&verify::Cutter::of(core).with_body(&g, &crate::tool_body::stack(&g, job.body.as_ref()).with_neck(holder.neck.clone())), &[])
@@ -166,10 +150,12 @@ fn part_problem(world: &World, name: &str, op: &Operation, path: &Toolpath, know
                         "stock-source chamfer breaks into a part; chamfer with the part as source".to_owned()
                     } else if matches!(w, verify::Warning::StockDeburrGouge { .. }) {
                         "stock-source deburr breaks into a part; use the part as source".to_owned()
+                    } else if matches!(w, verify::Warning::ThreadBreakThroughGouge { .. }) {
+                        "through-hole break-through enters a feature below the exit; set Break-through to 0".to_owned()
                     } else {
                         String::new()
                     }
-                }).or_else(|| neighbour_cross_problem(judged, facets, &job, &cutter).map(|w| if local.is_none() { w } else { String::new() }))
+                }).or_else(|| neighbour_cross_problem(judged, &facets, &job, &cutter).map(|w| if local.is_none() { w } else { String::new() }))
             }
         };
         if let Some(w) = found {

@@ -90,6 +90,38 @@ pub fn seeded_for(tool: &Tool, material: Option<WorkMaterial>) -> Option<Tool> {
     Some(next)
 }
 
+/// #10046: `next` with the running numbers that an edit of the table loads,
+/// or `None` when it loads none. The speed and the feed are read apart, each
+/// only when the edit changed that number of the row in force. `typed` is
+/// the tool as the edit states it, before a hold to the machine's maximum:
+/// a row that only the hold moved is not an edited row. An edit that puts
+/// another row of the table in force without a new number for it (the row of
+/// the material is deleted) never raises a number the user had set by hand.
+#[must_use]
+pub fn loaded_by_edit(prev: &Tool, typed: &Tool, next: &Tool, material: Option<WorkMaterial>) -> Option<Tool> {
+    let was = row_in(prev, material);
+    let (asked, row) = (row_in(typed, material)?, row_in(next, material)?);
+    // The row now in force, as the table had it before the edit.
+    let stood = prev.cutting.iter().find(|r| r.material == asked.material && !r.is_recipe());
+    let load = |of: fn(&CuttingRow) -> f64, running: f64| {
+        let (before, now) = (was.as_ref().map(of), of(&row));
+        let changed = before != Some(of(&asked)) && before != Some(now);
+        let raises = stood.map(of) == Some(of(&asked)) && before != Some(running) && now > running;
+        (changed && !raises).then_some(now)
+    };
+    let rpm = load(|r| r.rpm, prev.rpm).unwrap_or(next.rpm);
+    let feed = load(|r| r.feed, prev.feed).unwrap_or(next.feed);
+    if rpm == next.rpm && feed == next.feed {
+        return None;
+    }
+    let mut loaded = next.clone();
+    rows::ensure_unknown_row(&mut loaded);
+    loaded.rpm = rpm;
+    loaded.feed = feed;
+    rows::canonical(&mut loaded);
+    Some(loaded)
+}
+
 /// #2015: an edit that moves the running rpm / feed but leaves the
 /// table alone, while the `Unknown` row is the row in force, moves that
 /// row with them - so the `Unknown` row stays what the tool runs when

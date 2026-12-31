@@ -430,3 +430,6 @@ mod open_side_json_contract;
 // #9574, #9580: a drawing whose outline is open or lost.
 #[path = "contour_dxf_sketch/broken_outline.rs"]
 mod broken_outline;
+// #10214: the entry of a closed chain stays clear of the other contours.
+#[path = "contour_dxf_sketch/clear_of_islands.rs"]
+mod clear_of_islands;

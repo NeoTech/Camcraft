@@ -112,7 +112,7 @@ fn all(world: &World) -> Vec<Finding> {
 }
 
 /// The blocks in the steel of each vise of a setup. The jaws are first: the seat has named
-/// blocks in a jaw only, and `in_a_jaw` reads those words.
+/// steel in a jaw only, and `in_a_jaw` reads which (`Finding::in_jaw`).
 fn in_steel(world: &World, declared: Option<&str>, from: &str, out: &mut Vec<Finding>) {
     in_a_jaw::judge(world, declared, from, out);
     bed::judge(world, declared, from, out);

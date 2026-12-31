@@ -682,6 +682,7 @@ function startPreamble() {
   sectionOpen = true;
   var secIdx = secStarted;
   secStarted += 1;
+  offsetSeen();              // #9963
   var tlo = optBool("writeToolLength", true);
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   // #574: a touch probe (a stated speed of 0) states its spindle
@@ -731,7 +732,7 @@ function startPreamble() {
     if (tlo || toolManual) block(["G43", "H" + ni(tNo)]);
     // #1596: Z up again before the section's first X/Y move - M6 (a
     // manual change, an ATC remap) may leave Z anywhere.
-    liftZ();
+    wcsLifted = liftZ() && retractMode() !== "none";  // #9963
     toolWait = false;
   }
   var touchProbe = spindleWait && !(sRpm > 0);
@@ -929,7 +930,7 @@ function upright(p) {
   if (!has(p.A) && !has(p.B) && !has(p.C)) return true;
   if (!tiltRefused) {
     tiltRefused = true;
-    msg("tilted move" + inOp() + " - the LinuxCNC post is 3-axis and writes no rotary words");
+    msg(headTilt(p, "LinuxCNC", inOp()) || "tilted move" + inOp() + " - the LinuxCNC post is 3-axis and writes no rotary words");
   }
   return false;
 }
@@ -956,6 +957,8 @@ var aNext = null;
 function indexFor(p, what) {
   aNext = null;
   if (missingEntryA) return false;
+  var head = headTilt(p, "LinuxCNC", inOp());  // #9864: tip() turns the positions with the part
+  if (head) return aRefuse(head);
   var ax = aRotary();
   var tilted = has(p.A) || has(p.B) || has(p.C);
   if (ax.wrapped) {
@@ -1191,6 +1194,22 @@ function turnMove(p, rapid) {
 // verified height to traverse at: refused by name, and the move (with
 // every later one while X/Y stay unknown) is not written.
 var xyUnknown = true;
+// #9963: the work offset changed since the last traverse. The clearance
+// height is a height of the new datum, and the tool still stands over the
+// part of the old one: down first can drive it into that part. So the
+// section lifts Z by the user's retract choice (liftZ), goes across at that
+// height and only then comes down (xyFirst). The option None writes no
+// lift: the program cannot know how the two datums lie to each other
+// (#10000).
+var wcsLast = "";             // the offset word of the section before
+var wcsNew = false;           // true until the first traverse in the new offset
+var wcsLifted = false;        // this section's preamble wrote the lift, after its last stop
+function offsetSeen() {
+  wcsLifted = false;
+  if (wcsLast !== "" && wcsLast !== wcsWord) wcsNew = true;
+  wcsLast = wcsWord;
+  if (wcsNew && retractMode() !== "none" && (retractMode() !== "g53" || safeZ() !== null)) xyUnknown = true;  // also with no TOOL record
+}
 function traverseZ(z) {
   var c = has(clearZ) ? clearZ : (has(hopZ) ? hopZ : null);
   if (c === null) return null;
@@ -1205,6 +1224,7 @@ function xyFirst(x, y, z) {
     if (!has(z)) return true;
     var q = tip(x, y, z);
     block(["G0", "X" + fu(q[0]), "Y" + fu(q[1])]);
+    wcsNew = false;
     xyUnknown = false;
     return true;
   }
@@ -1216,9 +1236,17 @@ function xyFirst(x, y, z) {
     }
     return false;
   }
-  block(["G0", wo("Z", tz, orgZ)]);
+  // #9963: across at the lift height, then down. A lift that is refused
+  // (it named itself) or that the option leaves out keeps the old order.
+  if (wcsNew && (wcsLifted || (retractMode() !== "none" && liftZ()))) {
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    block(["G0", wo("Z", tz, orgZ)]);
+  } else {
+    block(["G0", wo("Z", tz, orgZ)]);
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  }
   traversedAt = tz;
-  block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  wcsNew = false;
   xyUnknown = false;
   return true;
 }

@@ -137,8 +137,6 @@ mod agie_post;
 mod program_units;
 mod gcode_viewer;
 mod first_setup; mod setup_checklist;
-mod guided_setup;
-mod guided_setup_layout;
 mod work_envelope;
 // #2632: the operator-side arrow and text of the work envelope.
 mod operator_side;
@@ -217,6 +215,7 @@ mod setup_row_names;
 mod page_layout_tool_library;
 // #3893: the tool editor in the tool library window.
 mod tool_library_editor;
+mod tool_row_feed;
 // #7697: the tool editor's Delete of a document tool, after a named confirm.
 mod tool_library_delete_tool;
 // #4334: the frame (header and footer) of the tool library window.
@@ -467,7 +466,7 @@ mod menu_set;
 mod menu_shots;
 // #5959: each kind of app bar menu row, and the title hover switch.
 mod menu_acts;
-mod menu_ways; // the bar without the five menus: each command keeps another way in
+mod card_drag; mod owner_windows; mod owner_unnamed; mod owner_table; mod card_float_wish; mod view_switch_shots; mod toolpath_switch_places; mod view_menu; mod menu_ways; // #9758: the drag of a card, the View menu in the bar; the bar without the five menus: each command keeps another way in
 // #5232: the kit's application bar, its document tab and quick actions.
 mod app_bar;
 mod app_bar_caption;
@@ -725,12 +724,33 @@ fn wheel(h: &mut Harness<'static, ShellUi>, pos: egui::Pos2, dy: f32) {
     h.run_steps(2);
 }
 
-/// The browser header's View door: since the compact header the
-/// global switches live inside its popup, so a test that wants one opens
-/// the door first - a real click, not a state poke.
+/// A check row of the open Display menu by its label: other nodes may have the same words (the
+/// Browser's Machine group), so the row is the one with a check state.
+fn view_row<'a>(h: &'a Harness<'static, ShellUi>, label: &'a str) -> egui_kittest::Node<'a> {
+    try_view_row(h, label).unwrap_or_else(|| panic!("no check row {label:?} in the open Display menu"))
+}
+
+fn try_view_row<'a>(h: &'a Harness<'static, ShellUi>, label: &'a str) -> Option<egui_kittest::Node<'a>> {
+    use egui_kittest::kittest::NodeT;
+    h.query_all_by_label(label).find(|n| n.accesskit_node().toggled().is_some())
+}
+
+/// #9962: the view switches (the toolpaths, and the machine, its envelope and operator side)
+/// are rows of the Display menu of the bottom bar. A test that wants one opens the menu and
+/// the Show flyout first - real clicks, not a state poke. Opens only what is not open.
 fn open_view_menu(harness: &mut Harness<'static, ShellUi>) {
-    harness.get_by_label("View").click();
-    harness.run_steps(3);
+    use crate::egui_app::display_menu as dm;
+    if !harness.state().state.display_menu_open {
+        let p = hud(harness.state()).nav_rect(viewport_hud::Nav::Display).center();
+        click_viewport(harness, p);
+    }
+    if try_view_row(harness, dm::ENVELOPE).is_none() {
+        // In this small shell the rows below Look at scroll (#5497): bring the row into view.
+        harness.get_by_label(dm::GROUP_SHOW).scroll_to_me();
+        harness.run_steps(8);
+        harness.get_by_label(dm::GROUP_SHOW).click();
+        harness.run_steps(3);
+    }
 }
 
 /// Port of the spike's `click_toggles_view_state` (M-b's browser pane):
@@ -741,41 +761,19 @@ fn click_toggles_view_state() {
     let mut harness = shell_harness();
     open_view_menu(&mut harness);
     assert!(!harness.state().state.show_all_paths);
-    harness.get_by_label("Show all toolpaths").click();
+    harness.get_by_label(crate::egui_app::display_menu::TOOLPATHS).click();
     harness.run();
     assert!(harness.state().state.show_all_paths);
     // The display mode follows the same law through its own door since
     // #2818, the viewport's Display menu: a real pointer event, view state
     // (never a command, never the undo stack).
     assert_eq!(harness.state().state.display, crate::state::DisplayMode::ShadedEdges);
-    let p = hud(harness.state()).nav_rect(viewport_hud::Nav::Display).center();
-    click_viewport(&mut harness, p);
     display_mode_pick::pick_mode(&mut harness, crate::state::DisplayMode::Wireframe);
     assert_eq!(harness.state().state.display, crate::state::DisplayMode::Wireframe);
     assert!(harness.state().state.pending.is_empty(), "a view toggle queues nothing");
 }
 
-/// #434: the Projection radios flip the viewport's projection mode -
-/// view state on the same law as the Solids radios (never a command,
-/// never the undo stack), reached through a real pointer event.
-#[test]
-fn projection_radios_flip_the_viewport_mode() {
-    let mut harness = shell_harness();
-    assert_eq!(
-        harness.state().state.cam.projection,
-        crate::viewport::ProjectionMode::Perspective,
-        "the house default stays perspective"
-    );
-    open_view_menu(&mut harness);
-    harness.get_by_label("Ortho").click();
-    harness.run();
-    assert_eq!(harness.state().state.cam.projection, crate::viewport::ProjectionMode::Orthographic);
-    open_view_menu(&mut harness);
-    harness.get_by_label("Perspective").click();
-    harness.run();
-    assert_eq!(harness.state().state.cam.projection, crate::viewport::ProjectionMode::Perspective);
-    assert!(harness.state().state.pending.is_empty(), "a mode switch queues nothing");
-}
+// #434: the projection rows are in the Display menu (`tests/display_menu.rs` flips and pins them).
 
 #[test]
 fn browser_show_and_hide_all_toolpaths_update_operation_eyes() {
@@ -788,14 +786,14 @@ fn browser_show_and_hide_all_toolpaths_update_operation_eyes() {
     assert!(!operation_names.is_empty());
 
     open_view_menu(&mut harness);
-    harness.get_by_label("Show all toolpaths").click();
+    harness.get_by_label(crate::egui_app::display_menu::TOOLPATHS).click();
     harness.run();
     let state = &harness.state().state;
     assert!(state.show_all_paths);
     assert!(state.hidden_paths.is_empty());
 
     open_view_menu(&mut harness);
-    harness.get_by_label("Show all toolpaths").click();
+    harness.get_by_label(crate::egui_app::display_menu::TOOLPATHS).click();
     harness.run();
     let state = &harness.state().state;
     assert!(!state.show_all_paths);
@@ -2813,7 +2811,6 @@ fn the_workspace_tabs_switch_workspaces_and_ride_undo() {
     use camcraft_app::machine::Kind;
     use egui::accesskit::Role;
     let mut harness = shell_harness();
-    harness.state_mut().state.session_prefs.library.show_machine_type = true; // 43c: the button is a preference
     harness.run();
     // #5500: the modes are a list under the machine-mode button.
     let open_list = |harness: &mut Harness<'static, ShellUi>, caption: &str| {
@@ -2920,7 +2917,7 @@ fn tips_match_the_imgui_table() {
         (Cmd::Save, save.as_str()),
         (Cmd::SaveAs, save_as.as_str()),
         (Cmd::Post, post.as_str()),
-        (Cmd::Setups, "The page of the active setup: machine, stock, work zero, tools and workholding"),
+        (Cmd::Setups, "Add the next setup and open its page: machine, stock, work zero, tools and workholding"),
         (Cmd::Stock, "Stock definition"),
         (Cmd::Origin, "Work offset (WCS)"),
         (Cmd::Tools, "Tool library"),
@@ -2929,10 +2926,10 @@ fn tips_match_the_imgui_table() {
         (Cmd::Run, &run_tip),
         (Cmd::Delete, "Delete the selection\tDel"),
         (Cmd::Frame, "Frame all\tF"),
-        (Cmd::Paths, "Show every cached toolpath"),
+        (Cmd::Paths, "Show the path of every operation"),
         (Cmd::Simulate, &sim_tip),
         (Cmd::Deviate, "Judge the program's stock against the model (deviation map)"),
-        (Cmd::View, "Show or hide the panels, or reset the layout"),
+        (Cmd::View, "Open the View menu: the panels, the panel setups, reset the layout"),
         (Cmd::Theme, "Pick the theme and the colour-vision mode"),
     ];
     for (c, want) in rows {
@@ -2962,22 +2959,22 @@ fn tips_match_the_imgui_table() {
         let is_laser = camcraft_app::operation::KindInfo::ALL[i].family()
             == camcraft_app::operation::Family::Laser;
         let want = if is_turn {
-            "The document's machine is a mill - turning operations do not drive it; mount a lathe or a mill-turn (Setup > Machine)".to_owned()
+            "The document's machine is a mill - turning operations do not drive it; mount a lathe or a mill-turn (Library > Machines…)".to_owned()
         } else if is_wire {
             // #532: nor has the wire's work a mill-turn to fall back on.
-            "The document's machine is a mill - wire EDM operations do not drive it; mount a wire EDM (Setup > Machine)".to_owned()
+            "The document's machine is a mill - wire EDM operations do not drive it; mount a wire EDM (Library > Machines…)".to_owned()
         } else if is_plasma {
             // #670: the torch's work has no mill-turn to fall back on.
-            "The document's machine is a mill - plasma cutting operations do not drive it; mount a plasma table (Setup > Machine)".to_owned()
+            "The document's machine is a mill - plasma cutting operations do not drive it; mount a plasma table (Library > Machines…)".to_owned()
         } else if is_sinker {
             // #541: nor the electrode's.
-            "The document's machine is a mill - sinker EDM operations do not drive it; mount a sinker EDM (Setup > Machine)".to_owned()
+            "The document's machine is a mill - sinker EDM operations do not drive it; mount a sinker EDM (Library > Machines…)".to_owned()
         } else if is_waterjet {
             // #1883: nor the jet's.
-            "The document's machine is a mill - waterjet operations do not drive it; mount a waterjet (Setup > Machine)".to_owned()
+            "The document's machine is a mill - waterjet operations do not drive it; mount a waterjet (Library > Machines…)".to_owned()
         } else if is_laser {
             // #4081: nor the beam's.
-            "The document's machine is a mill - laser cutting operations do not drive it; mount a laser cutter (Setup > Machine)".to_owned()
+            "The document's machine is a mill - laser cutting operations do not drive it; mount a laser cutter (Library > Machines…)".to_owned()
         } else if let Some(reason) = tool_law {
             // M10.1 B: the demo's one flat end mill cannot cut every
             // mill kind - those cells say which tool kind is missing.

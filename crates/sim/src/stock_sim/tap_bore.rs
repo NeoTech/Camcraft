@@ -15,6 +15,9 @@
 //!   about the axis ([`ThreadWall`]), and no other wall that the drill cuts.
 //!   A hole that is drawn wider (a pilot hole at its real size) gets no
 //!   credit: a drill wider than that wall cuts the part;
+//! - each piece of metal that the drill cuts on that axis is the own piece of
+//!   a thread ([`unthreaded_wall`], #10070): a second ear under the threaded
+//!   one is a hole of its own;
 //! - the column's centre lies in the ring from `reach` to the drill;
 //! - the model's top there is the mouth of that wall (or the chamfer or
 //!   fillet round it, up to one pitch high), above the wall's foot.
@@ -30,6 +33,8 @@ use super::deviate::Deviation;
 use super::dexel::Dexel;
 use super::edge_break::credit_floors;
 use super::kernel::part_surface;
+use super::tap_mouth::only_lead_in;
+use super::tap_piece::{DrillCut, unthreaded_wall};
 
 use crate::geometry::{Point3, Triangle};
 
@@ -40,14 +45,18 @@ pub const WALL_FIT: f64 = super::true_bore::BORE_FIT_LIMIT;
 
 /// The steepness of a facet of the thread's wall: the most its unit normal
 /// may lean to Z.
-const WALL_LEAN: f64 = 0.2;
+pub(super) const WALL_LEAN: f64 = 0.2;
 
 /// The same for a wall that refuses the credit. It is less, so that the
 /// steep first facets of a fillet at the mouth are not a second hole.
-const OTHER_LEAN: f64 = 0.05;
+pub(super) const OTHER_LEAN: f64 = 0.05;
 
 /// Two crossings of one column nearer than this are one surface, mm.
 const SAME_Z: f64 = 1e-6;
+
+/// Two pieces of a wall nearer than this in Z are one piece, mm: more than
+/// the noise of an import, and less than a gap that a person draws.
+pub(super) const SAME_FEATURE: f64 = 1e-3;
 
 /// A radius the model may draw a thread's hole at.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,11 +70,22 @@ pub struct ThreadWall {
     /// The thread's pitch: the most the mouth (or the foot) of the hole may
     /// rise (or fall) from the wall inside the drill's ring.
     pub pitch: f64,
+    /// #10070: the lowest and the highest Z that the thread is cut at. The
+    /// top is `+inf` for a tap: it cuts all that it goes through.
+    pub thread: [f64; 2],
+    /// The thread's major radius: metal inside it is cut by the thread.
+    pub major: f64,
 }
 
 impl ThreadWall {
-    fn has(&self, r: f64) -> bool {
+    pub(super) fn has(&self, r: f64) -> bool {
         (r - self.r).abs() <= self.fit
+    }
+
+    /// The same wall in a frame that stands `dz` lower.
+    #[must_use]
+    pub fn raised(self, dz: f64) -> Self {
+        Self { thread: self.thread.map(|z| z + dz), ..self }
     }
 }
 
@@ -103,7 +123,8 @@ impl TapBore {
     #[must_use]
     pub fn is_sane(&self) -> bool {
         let w = self.wall;
-        [self.x, self.y, w.r, w.fit, w.pitch, self.drill, self.reach, self.cot, self.tip].iter().all(|v| v.is_finite())
+        [self.x, self.y, w.r, w.fit, w.pitch, w.thread[0], w.major, self.drill, self.reach, self.cot, self.tip].iter().all(|v| v.is_finite())
+            && w.thread[1] > w.thread[0]
             && w.r > 0.0
             && w.fit >= 0.0
             && w.pitch >= 0.0
@@ -114,9 +135,15 @@ impl TapBore {
 
     /// The model's wall at [`Self::wall`], or `None` when the model draws no
     /// such wall round at least half of the axis, or draws another wall that
-    /// this drill cuts.
-    fn drawn<'a>(&'a self, facets: &'a [Triangle], tol: f64) -> Option<Drawn<'a>> {
-        if other_wall(facets, [self.x, self.y], &[self.wall], [self.reach, self.drill - tol], self.tip) {
+    /// this drill cuts, or draws a piece that is not the own piece of
+    /// one of `threads` (the walls of the threads on this axis).
+    fn drawn<'a>(&'a self, facets: &'a [Triangle], threads: &[ThreadWall], tol: f64) -> Option<Drawn<'a>> {
+        // The reduced drill cuts a wall just inside `reach` by less than `tol`,
+        // and no other verdict names it: that wall is read here too.
+        let (at, ring) = ([self.x, self.y], [self.reach - tol, self.drill - tol]);
+        if other_wall(&[facets], at, &[self.wall], ring, self.tip)
+            || unthreaded_wall(&[facets], at, threads, DrillCut { r: self.drill, reach: ring[0], tip: self.tip, cot: self.cot, tol })
+        {
             return None;
         }
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
@@ -199,7 +226,7 @@ fn crossing(t: &Triangle, x: f64, y: f64) -> Option<(f64, bool)> {
 /// The distances of a steep facet's three vertices from the axis at
 /// `(x, y)`; `None` for a facet that leans more than `lean`, or is
 /// degenerate.
-fn steep_radii(t: &Triangle, x: f64, y: f64, lean: f64) -> Option<[f64; 3]> {
+pub(super) fn steep_radii(t: &Triangle, x: f64, y: f64, lean: f64) -> Option<[f64; 3]> {
     if !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) {
         return None;
     }
@@ -210,150 +237,54 @@ fn steep_radii(t: &Triangle, x: f64, y: f64, lean: f64) -> Option<[f64; 3]> {
     (len > 1e-12 && n[2].abs() <= lean * len).then(|| [t.a, t.b, t.c].map(|p| (p.x - x).hypot(p.y - y)))
 }
 
-/// Whether `facets` draw a steep wall about the axis `at` that stands
+/// Whether one of `bodies` draws a steep wall about the axis `at` that stands
 /// between the radii `ring` (what the credit starts at, and the drill), above
 /// the drill's `tip`, and that is none of the thread's own `walls`: the
 /// drill cuts a hole that is not drawn at its thread's minor diameter.
 ///
 /// The straight wall of a shoulder beside the mouth is such a wall too. Its
-/// vertices stand far from the axis, so its nearest distance is read. A
-/// shoulder inside the credit's start is still cut (#10093): the outer bound
-/// is the drill, and there is no inner bound. Only a wall that rises above
-/// the thread's own is asked: a bore or a room that crosses the hole lower
-/// down is part of what the thread goes through.
+/// vertices stand far from the axis, so its nearest distance is read, and it
+/// has no lower limit: a shoulder nearer than `ring` is cut more (#10093).
+/// Only a wall that rises above the thread's own is asked: a bore or a room
+/// that crosses the hole lower down is part of what the thread goes through.
+/// Each body has its own mouth. One that draws no wall at D1 takes the lowest
+/// mouth of the others, so that one more body never frees a wall.
+///
+/// The lead-in of the hole is no such wall ([`only_lead_in`]).
 #[must_use]
-pub fn other_wall(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64) -> bool {
-    other_against(facets, at, walls, ring, tip, own_mouth(facets, at, walls, tip))
-}
-
-/// Whether any body in `parts` draws a wall the drill cuts that is not the
-/// thread's own. Each body keeps its own D1 mouth, and a body without one
-/// reads the lowest D1 mouth of the others, so adding a body never frees a
-/// wall that fewer bodies refused (#10093).
-#[must_use]
-pub fn other_wall_of(parts: &[&[Triangle]], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64) -> bool {
-    let mouths: Vec<Option<f64>> = parts.iter().map(|part| own_mouth(part, at, walls, tip)).collect();
-    let known = mouths.iter().flatten().copied().reduce(f64::min);
-    parts.iter().zip(mouths).any(|(part, here)| other_against(part, at, walls, ring, tip, here.or(known)))
-}
-
-/// The highest top of a steep wall at the thread's own radius, above `tip`.
-fn own_mouth(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], tip: f64) -> Option<f64> {
-    if walls.is_empty() {
-        return None;
-    }
-    let top = |t: &Triangle| t.a.z.max(t.b.z).max(t.c.z);
-    let own = |r: &f64| walls.iter().any(|w| w.has(*r));
-    facets.iter().filter(|t| top(t) > tip).filter_map(|t| steep_radii(t, at[0], at[1], OTHER_LEAN).and_then(|r| r.iter().all(own).then_some(top(t)))).reduce(f64::max)
-}
-
-fn other_against(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64, mouth: Option<f64>) -> bool {
+pub fn other_wall(bodies: &[&[Triangle]], at: [f64; 2], walls: &[ThreadWall], ring: [f64; 2], tip: f64) -> bool {
     if walls.is_empty() {
         return false;
     }
-    let top = |t: &Triangle| t.a.z.max(t.b.z).max(t.c.z);
     let own = |r: &f64| walls.iter().any(|w| w.has(*r));
-    let slope = mouth.map(|m| mouth_slope(facets, at, walls, tip, m)).unwrap_or_default();
-    // A facet of the slope is free only if what it has above one pitch over
-    // the mouth is outside the drill: the limit of the credit itself. A
-    // drafted bore of another size goes on past it (#10093).
-    let rise = walls.iter().map(|w| w.pitch).fold(f64::INFINITY, f64::min);
-    let free = |idx: usize, t: &Triangle| {
-        slope.get(idx).copied().unwrap_or(false) && mouth.is_some_and(|m| top(t) <= m + rise + SAME_Z || nearest_above(t, at, m + rise) >= ring[1])
+    let steep = |t: &Triangle| (top(t) > tip).then(|| steep_radii(t, at[0], at[1], OTHER_LEAN)).flatten();
+    let mouth_of = |facets: &[Triangle]| facets.iter().filter(|t| steep(t).is_some_and(|r| r.iter().all(own))).map(top).reduce(f64::max);
+    let mut mouths: Vec<Option<f64>> = bodies.iter().map(|facets| mouth_of(facets)).collect();
+    let lowest = mouths.iter().flatten().copied().reduce(f64::min);
+    mouths.iter_mut().for_each(|mouth| *mouth = mouth.or(lowest));
+    let refuses = |t: &Triangle, mouth: Option<f64>| {
+        steep(t).filter(|r| !r.iter().all(own)).is_some_and(|r| {
+            r.iter().all(|r| *r > ring[0] && *r < ring[1] && !own(r))
+                || (mouth.is_some_and(|m| top(t) > m + SAME_Z) && nearest(t, at[0], at[1]) < ring[1])
+        })
     };
-    let steep = || {
-        facets
-            .iter()
-            .enumerate()
-            .filter(|(idx, t)| !free(*idx, t) && top(t) > tip)
-            .filter_map(|(_, t)| steep_radii(t, at[0], at[1], OTHER_LEAN).map(|r| (t, r)))
-    };
-    if steep().any(|(_, r)| r.iter().all(|r| *r > ring[0] && *r < ring[1] && !own(r))) {
-        return true;
-    }
-    let Some(mouth) = mouth else { return false };
-    steep().any(|(t, r)| !r.iter().all(own) && top(t) > mouth + SAME_Z && nearest(t, at[0], at[1]) < ring[1])
+    let refused = bodies.iter().zip(&mouths).any(|(facets, mouth)| facets.iter().any(|t| refuses(t, *mouth)));
+    refused && !only_lead_in(bodies, &mouths, at, walls, ring[1], tip)
 }
 
-/// Facets that form a shallow outward slope (lead-in or first fillet chord)
-/// starting at the thread's D1 wall at `mouth`: part of the mouth, not a
-/// shoulder (#10093).
-fn mouth_slope(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], tip: f64, mouth: f64) -> Vec<bool> {
-    let mut in_slope = vec![false; facets.len()];
-    let top = |t: &Triangle| t.a.z.max(t.b.z).max(t.c.z);
-    let own = |r: &f64| walls.iter().any(|w| w.has(*r));
-    let cands: Vec<_> = facets
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| top(t) > tip.max(mouth + SAME_Z))
-        .filter_map(|(i, t)| steep_radii(t, at[0], at[1], OTHER_LEAN).and_then(|r| is_flaring_radial(t, r, at).map(|z| (i, t, r, z))))
-        .collect();
-    let mut upper = Vec::new();
-    for &(i, t, r, z_lo) in &cands {
-        if (z_lo - mouth).abs() <= SAME_Z && [t.a, t.b, t.c].into_iter().zip(r).all(|(p, r_p)| p.z > z_lo + SAME_Z || own(&r_p)) {
-            in_slope[i] = true;
-            upper.extend([t.a, t.b, t.c].into_iter().filter(|p| p.z > z_lo + SAME_Z));
-        }
-    }
-    while cands.iter().fold(false, |mut added, &(i, t, _, z_lo)| {
-        if !in_slope[i]
-            && z_lo > mouth + SAME_Z
-            && [t.a, t.b, t.c]
-                .into_iter()
-                .all(|p| p.z > z_lo + SAME_Z || upper.iter().any(|q| (p.x - q.x).abs() <= 1e-6 && (p.y - q.y).abs() <= 1e-6 && (p.z - q.z).abs() <= 1e-6))
-        {
-            in_slope[i] = true;
-            upper.extend([t.a, t.b, t.c].into_iter().filter(|p| p.z > z_lo + SAME_Z));
-            added = true;
-        }
-        added
-    }) {}
-    in_slope
-}
-
-/// Minimum Z of `t` when `t` is non-vertical, faces radially about `at`, and
-/// flares outward as Z increases.
-fn is_flaring_radial(t: &Triangle, r: [f64; 3], at: [f64; 2]) -> Option<f64> {
-    let (u, v) = ([t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z], [t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z]);
-    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-    let (mx, my) = ((t.a.x + t.b.x + t.c.x) / 3.0 - at[0], (t.a.y + t.b.y + t.c.y) / 3.0 - at[1]);
-    let (rm, nm) = (mx.hypot(my), n[0].hypot(n[1]));
-    if !(len > 1e-12 && n[2].abs() > 1e-4 * len && rm > 1e-12 && nm > 1e-12 && (mx * n[0] + my * n[1]).abs() >= 0.7 * rm * nm) {
-        return None;
-    }
-    let (z_lo, z_hi) = (t.a.z.min(t.b.z).min(t.c.z), t.a.z.max(t.b.z).max(t.c.z));
-    if z_hi <= z_lo + SAME_Z {
-        return None;
-    }
-    let lo_max = [t.a, t.b, t.c].into_iter().zip(r).filter(|(p, _)| p.z <= z_lo + SAME_Z).map(|(_, rp)| rp).fold(f64::NEG_INFINITY, f64::max);
-    let outward = [t.a, t.b, t.c].into_iter().zip(r).all(|(p, rp)| p.z <= z_lo + SAME_Z || if p.z >= z_hi - SAME_Z { rp > lo_max + SAME_Z } else { rp >= lo_max - SAME_Z });
-    outward.then_some(z_lo)
+/// The highest Z of `t`.
+pub(super) fn top(t: &Triangle) -> f64 {
+    t.a.z.max(t.b.z).max(t.c.z)
 }
 
 /// The least distance in plan from the axis at `(x, y)` to the edges of `t`.
-fn nearest(t: &Triangle, x: f64, y: f64) -> f64 {
+pub(super) fn nearest(t: &Triangle, x: f64, y: f64) -> f64 {
     let edge = |a, b| edge_distance(a, b, x, y);
     edge(t.a, t.b).min(edge(t.b, t.c)).min(edge(t.c, t.a))
 }
 
-/// The same for the part of `t` at or above `z`; infinite when there is none.
-fn nearest_above(t: &Triangle, at: [f64; 2], z: f64) -> f64 {
-    let mut kept = Vec::with_capacity(4);
-    for (a, b) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
-        if a.z >= z {
-            kept.push(a);
-        }
-        if (a.z >= z) != (b.z >= z) {
-            let s = ((z - a.z) / (b.z - a.z)).clamp(0.0, 1.0);
-            kept.push(Point3::new(a.x + s * (b.x - a.x), a.y + s * (b.y - a.y), z));
-        }
-    }
-    kept.iter().zip(kept.iter().cycle().skip(1)).map(|(a, b)| edge_distance(*a, *b, at[0], at[1])).fold(f64::INFINITY, f64::min)
-}
-
-/// The distance in plan from `(x, y)` to the segment `a`-`b`.
-fn edge_distance(a: Point3, b: Point3, x: f64, y: f64) -> f64 {
+/// The distance in plan from `(x, y)` to the line from `a` to `b`.
+pub(super) fn edge_distance(a: Point3, b: Point3, x: f64, y: f64) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
     let s = if len2 > 0.0 { (((x - a.x) * dx + (y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
@@ -368,7 +299,11 @@ pub fn credit_tap_bores(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], b
     if dev.gouge_cells == 0 {
         return 0;
     }
-    let drawn: Vec<Drawn<'_>> = bores.iter().filter(|b| b.is_sane()).filter_map(|b| b.drawn(facets, dev.tol)).collect();
+    // Two threads on one axis can each have their own feature.
+    let on_axis = |b: &TapBore| -> Vec<ThreadWall> {
+        bores.iter().filter(|o| o.is_sane() && (o.x - b.x).hypot(o.y - b.y) <= dev.tol).map(|o| o.wall).collect()
+    };
+    let drawn: Vec<Drawn<'_>> = bores.iter().filter(|b| b.is_sane()).filter_map(|b| b.drawn(facets, &on_axis(b), dev.tol)).collect();
     if drawn.is_empty() {
         return 0;
     }

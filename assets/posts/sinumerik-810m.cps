@@ -93,6 +93,7 @@ var wcsFlip = "";
 var orgX = 0, orgY = 0, orgZ = 0;
 var xyUnknown = true;
 var frameChanged = false;     // #9793: a new offset, origin or setup, and no move in it yet
+var stopped = false;          // #9963: an operator stop, and no lift written since
 var dOff = false;             // #9793: a retract wrote D0 - the tool offset comes back before Z goes down
 var statedStart = {};         // #9793: which of StartX, StartY and StartZ this section states
 var sectionRefused = false;   // #9793: one refusal, and no move of the refused section
@@ -350,6 +351,7 @@ function retractSafeZ() {
   if (z === null) return;
   block(["G0", "G53", "Z" + fu(z), "D0"]);
   zAtSafe = true;
+  stopped = false;
   dOff = true;
   curZ = null;
 }
@@ -401,6 +403,15 @@ function resetModalPosition() {
 function changeFrame() {
   resetModalPosition();
   if (secStarted > 0) frameChanged = true;
+  if (stopped) zAtSafe = false;
+}
+
+// #9963: the operator can move Z at a stop. In a new offset, origin or setup
+// the lift is written again after it; in one frame the clearance comes first.
+function operatorStop(word) {
+  block([word]);
+  stopped = true;
+  if (frameChanged) zAtSafe = false;
 }
 
 function onParameter(name, value) {
@@ -481,7 +492,7 @@ function startPreamble() {
   if (toolWait) {
     if (idx > 0 && optBool("optionalStop", false)) {
       retractSafeZ();
-      block(["M1"]);
+      operatorStop("M1");
     }
     toolNote();
     retractSafeZ();
@@ -566,14 +577,14 @@ function afterOp() {
     curX = null; curY = null;
     if (next !== null) {
       note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
-      block(["M0"]);
+      operatorStop("M0");
     }
     homedAt = linesWritten();
     return;
   }
   if (next !== null) note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
-  if (ask === "optional-stop") block(["M1"]);
-  else if (ask === "stop") block(["M0"]);
+  if (ask === "optional-stop") operatorStop("M1");
+  else if (ask === "stop") operatorStop("M0");
   else msg("unknown AfterOperation ask: " + ask);
 }
 

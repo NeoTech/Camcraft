@@ -257,7 +257,7 @@ mod posed_steel;
 mod posed_dip;
 mod posed_erode;
 mod posed_gouge;
-mod prior; mod dive_proof; pub use dive_proof::{DiveProof, Place, RawMetal, acquit_dives_by_proof, own_cut}; // #9581: a rapid down under cuts that are proved
+mod prior; mod dive_proof; pub use dive_proof::{CutAhead, DiveProof, Place, RawMetal, acquit_dives_by_proof, own_cut}; // #9581: a rapid down under cuts that are proved
 // #7469: law (d4)'s acquittal of a non-centre-cutting feed plunge.
 mod prior_center_cut;
 mod prior_bound;
@@ -280,6 +280,7 @@ mod rapid_stack_lean_cuts;
 mod rapid_stack_lean_sweep;
 mod rapid_stack_lean_turn;
 mod rapids_posed;
+mod rapids_posed_bar; mod posed_cuts;
 mod rapids_radial;
 // #9289: the true circle of a round stock.
 mod round_stock;
@@ -313,6 +314,8 @@ mod sample_close;
 // #4816: the one guard of the stock-solid acquittal.
 mod solid_cap;
 mod rest;
+mod column_top;
+mod island_threshold;
 // #3831: the prismatic Z slabs a ramped path sections once.
 mod slab;
 #[cfg(test)]
@@ -324,6 +327,8 @@ mod slice_refusal_tests;
 mod rotary;
 // #6716: the radial field the rotary law reads, and the spots it names.
 mod rotary_field;
+mod rotary_first; // #9914: the turn from the upright tool to the first pose.
+mod rotary_first_steel; // #9993: that turn against a fixture.
 mod rotary_geom;
 mod rotary_turn; // #9876: a rapid's turn on the joints that the post writes.
 pub(crate) mod seat;
@@ -353,6 +358,8 @@ mod turn_hidden;
 mod turning_chain;
 // #9778: the path in the machine frame, a table turning under a tilting head.
 mod table_turn;
+// #9929: the other way round of that table, in the frame of the part.
+mod part_turn;
 mod types;
 mod warning;
 pub(crate) mod wall_sliver;
@@ -360,6 +367,8 @@ mod wall_sliver_run;
 #[cfg(test)]
 mod wall_sliver_tests;
 mod warning_text;
+mod way_out;
+pub use way_out::WayOut;
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
 pub use warning_fold::{first_move, fold_warnings_located, moves_named};
@@ -393,7 +402,7 @@ pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, Liv
 pub use nc_rapids::{PlungeChain, PlungeFault, PlungeTool, RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
-pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
+pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy, InTheWay};
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 #[doc(hidden)]
@@ -412,7 +421,7 @@ pub use ramp_limit::acquit_ramp_by_prior;
 pub use undercut::acquit_undercut_by_prior;
 pub use prior_traverse::{acquit_traverses_by_prior, part_band_ceiling, prior_band_ceiling, prior_capsule_top, wide_bands, Traverse, WideBand};
 pub use rapid_stack::{closed_solids, rapid_hits, rapid_stack_hits, rapid_stack_suspects, rapid_stack_unproved, rapid_suspects, rapid_unproved, Reads, StandingStock};
-pub use rapid_stack_lean::{leaning_stack_hits, leaning_stack_suspects};
+pub use rapid_stack_lean::{leaning_stack_hits, leaning_stack_hits_under, leaning_stack_suspects};
 pub use rapid_stack_lean_turn::turns_two_ways;
 pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
 pub use traverse_solids::acquit_traverses_by_solids;
@@ -430,8 +439,11 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, rotary_hits_in, RotaryAxis, RotaryLaw};
+pub use rotary_first::{turn_ways, FirstTurn, FirstTurnLaw, TurnWay};
+pub use rotary_first_steel::{FirstTurnSteel, TurnTable};
 pub use rotary_turn::{rapid_turn_hit, turns_off_the_letters, RapidTurn};
 pub use table_turn::{HeadTilt, MachinePath, TablePose, machine_path, other_ways};
+pub use part_turn::{PartTurn, part_turns};
 pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
 pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};

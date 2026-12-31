@@ -525,7 +525,10 @@ function endPreamble() {
         }
         block([ask === "optional-stop" ? "M01" : "M00"]);
       }
-      if (setupNext !== null) resetModalPosition(true);
+      if (setupNext !== null) {
+        resetModalPosition(true);
+        zAtSafe = false;  // #9963: the operator can have moved Z at the stop
+      }
     }
   }
   sectionOpen = false;

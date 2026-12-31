@@ -30,8 +30,8 @@
 //!   no": what is further off has its number and is held. One word, one cause.
 //! - **A spare vise holds nothing.** With no stock over its jaw opening at
 //!   any height it is noted, not held.
-//! - **A block in the bed or in a jaw of a vise is held** (`bed`, `in_a_jaw`), in each vise
-//!   and whatever carries the part: it cannot stand there on a machine (#9674, #10009).
+//! - **A block or a bar in the bed or in a jaw of a vise is held** (`bed`, `in_a_jaw`), in each
+//!   vise: it cannot stand there on a machine (#9674, #10009, #10057, #10061).
 //! - **An imported fixture says nothing about its seat**: a warning.
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
@@ -132,6 +132,8 @@ pub struct Finding {
     pub refusal: Option<String>,
     /// The word that lets the part hang at this height, where one is enough.
     pub hang: Option<Hang>,
+    /// The blocks and the parallels that the seat named in a jaw: `in_a_jaw` names the others.
+    in_jaw: Vec<String>,
 }
 
 impl Finding {
@@ -226,6 +228,7 @@ fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static 
         steps: Vec::new(),
         refusal: None,
         hang: None,
+        in_jaw: Vec::new(),
     }
 }
 

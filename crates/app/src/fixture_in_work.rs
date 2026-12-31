@@ -104,7 +104,7 @@ fn steel_of(world: &World, e: &Entity, bar: Option<f64>) -> Option<Vec<Triangle>
 }
 
 /// The diameter of the bar that setup `here` stands on, when it is one.
-fn bar_of(world: &World, here: Option<&str>) -> Option<f64> {
+pub(crate) fn bar_of(world: &World, here: Option<&str>) -> Option<f64> {
     match model::stock_def_of(world, &setup_stock::effective_stock_entity(world, here)?)? {
         StockShape::Cylinder { diameter, .. } => Some(diameter),
         _ => None,

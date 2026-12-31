@@ -6,6 +6,8 @@
 
 use super::super::rapid_stack_lean_sweep::READS;
 use super::super::tilt_band::line_span;
+use super::super::midpose;
+use super::super::probe::Cutter;
 use super::*;
 use crate::cl::{ArcMove, ArcPlane, Move, angles_to_axis};
 use crate::tools::ToolGeom;
@@ -14,9 +16,14 @@ const TOOL: ToolGeom =
     ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 20.0, shank_radius: 3.0, shank_len: 2.0, holder_radius: 4.0, holder_len: 4.0 };
 
 fn cuts_of(moves: Vec<Move>, cutter: Option<Cutter>, gouge_tol: f64) -> LeaningCuts {
+    cuts_with(moves, cutter, gouge_tol, 0.0, 0.0)
+}
+
+/// [`cuts_of`] under a model excess, each cut read together with the `round` mm about it.
+fn cuts_with(moves: Vec<Move>, cutter: Option<Cutter>, gouge_tol: f64, model_excess: f64, round: f64) -> LeaningCuts {
     let path = Toolpath::new(moves);
-    let cx = VerifyContext { tool: &TOOL, cutter, mode: Mode::Boundary, stock_top_z: 30.0, gouge_tol, z_tol: 1e-3, ..Default::default() };
-    LeaningCuts::new(&path, &midpose::poses(&path), &cx, 0.0)
+    let cx = VerifyContext { tool: &TOOL, cutter, mode: Mode::Boundary, stock_top_z: 30.0, gouge_tol, z_tol: 1e-3, model_excess, ..Default::default() };
+    LeaningCuts::new(&path, &midpose::poses(&path), &cx, round)
 }
 
 fn b(deg: f64) -> [f64; 3] {
@@ -227,4 +234,46 @@ fn a_diagonal_cut_is_in_the_cells_along_it_alone() {
             }
         }
     }
+}
+
+/// #9395 on the index of #9812: a bull nose and a point reach under their cylinder, and a
+/// reader can grow a cut by the model excess. No cell that it touches so is left out.
+#[test]
+fn the_index_holds_the_tip_and_the_model_excess() {
+    // The radius at the tip: a flat of 2 mm, and a point 8.2 mm under its cylinder.
+    let bull = (Cutter { corner_r: 1.0, ..Cutter::flat(&TOOL) }, 2.0);
+    let point = (Cutter { tip_angle: 40.0, ..Cutter::flat(&TOOL) }, 0.0);
+    let excess = 1.5;
+    let axes = [[0.0, 45.0, 0.0], [40.0, 0.0, 0.0], [-30.0, 60.0, 0.0]].map(|abc| angles_to_axis(abc).expect("axis"));
+    for ((cutter, tip_r), axis) in [bull, point].into_iter().flat_map(|c| axes.map(|a| (c, a))) {
+        for to in [(300.0, 300.0), (300.0, 40.0), (15.0, 300.0)] {
+            let cuts = cuts_with(vec![feed((0.0, 0.0, 10.0), (to.0, to.1, 10.0), axis)], Some(cutter), 0.01, excess, 0.0);
+            assert!(!cuts.is_empty());
+            let [ax, ay, az] = axis;
+            let h = ax.hypot(ay);
+            let (u, v) = ((-ay / h, ax / h), (-az * ax / h, -az * ay / h));
+            for (t, k) in (0..=600).flat_map(|t| (0..24).map(move |k| (f64::from(t) / 600.0, k))) {
+                let (sin, cos) = (std::f64::consts::TAU * f64::from(k) / 24.0).sin_cos();
+                for (s, r) in [(0.0, tip_r + excess), (TOOL.flute_len, TOOL.radius + excess)] {
+                    let r = r * (1.0 - 1e-9);
+                    let q = Point2::new(t * to.0 + s * ax + r * (cos * u.0 + sin * v.0), t * to.1 + s * ay + r * (cos * u.1 + sin * v.1));
+                    assert!(cuts.at(q).contains(&0), "{q:?} is under the cut to {to:?}, {axis:?}");
+                }
+            }
+        }
+    }
+}
+
+/// #9395 with the half cell of #9812: a cut that must hold the metal round a point too gives
+/// no credit for the tip of a bull nose, which is read whole.
+#[test]
+fn a_cut_with_a_round_gives_no_credit_at_its_skin_under_a_bull_nose() {
+    let bull = Cutter { corner_r: 1.0, ..Cutter::flat(&TOOL) };
+    let a = b(45.0);
+    // On the axis of the tool, `s` mm up from its tip.
+    let on = |s: f64| (s * a[0], 0.0, 10.0 + s * a[2]);
+    let cuts = |round: f64| cuts_with(vec![feed((0.0, -10.0, 10.0), (0.0, 10.0, 10.0), a)], Some(bull), 0.01, 0.0, round);
+    assert!(clears(&cuts(0.0), on(0.2)), "the bull nose cut it");
+    assert!(!clears(&cuts(0.5), on(0.2)), "metal stands 0.2 mm under it");
+    assert!(clears(&cuts(0.5), on(5.0)), "far from the skin");
 }
