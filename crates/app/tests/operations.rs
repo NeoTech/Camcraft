@@ -106,6 +106,8 @@ mod lying_bar_core_9421;
 mod circular_vault_neighbor_helix;
 #[path = "operations/pocket3d_keep_down_hop.rs"]
 mod pocket3d_keep_down_hop;
+#[path = "operations/pocket3d_reentry_stock_top.rs"]
+mod pocket3d_reentry_stock_top;
 #[path = "operations/circular_vault_over_stock.rs"]
 mod circular_vault_over_stock;
 #[path = "operations/contour_dive_carried.rs"]

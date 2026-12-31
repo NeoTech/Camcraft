@@ -7,7 +7,7 @@
 //! crate's own geometry. No vendor material.
 
 use super::coarse_cross;
-use super::descent::{Ask, descend, fallback, feed_down, mat_top, push_zig3, zig_fallback};
+use super::descent::{Ask, descend, fallback, feed_down, push_zig3, solid_top, zig_fallback};
 use super::level_ctx::{LevelCtx, feed_leg};
 use super::params::Entry3D;
 use super::rest_standing::{deep_bite, rest_top};
@@ -91,7 +91,7 @@ fn open_side(moves: &[Move], lvl: &LevelCtx, s: Point2, tip: f64) -> Option<Poin
 /// start)`: posted.
 pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry3D, coarse: &[Move]) -> Option<Option<Point2>> {
     const WHY: &str = "a pass start inside the level";
-    let (top, tip) = (mat_top(lvl, a), lvl.tip(a.entry, 0.0));
+    let (top, tip) = (solid_top(lvl, a), lvl.tip(a.entry, 0.0));
     if !disc_into_solid(b.moves(), a.entry, tip, rest_top(lvl, a.entry, tip, top)) {
         return None;
     }

@@ -77,6 +77,18 @@ impl Pocket3DParams {
         self.links.approach.entry_top(self.top_z)
     }
 
+    /// Highest stock ceiling over the region (#10236): `material_top()`,
+    /// raised to the setup `stock_top` when that stands higher, even if
+    /// no rapid dived below `stock_top` to activate `material_top`.
+    #[must_use]
+    pub fn stock_ceiling(&self) -> f64 {
+        let top = self.material_top();
+        match self.links.approach.stock_top {
+            Some(s) if s.is_finite() => top.max(s),
+            _ => top,
+        }
+    }
+
     pub(super) fn validate(&self) -> Result<(), GenError> {
         let mut finite = [
             self.tool_diameter,

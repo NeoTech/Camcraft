@@ -86,6 +86,13 @@ pub(super) fn mat_top(lvl: &LevelCtx, a: &Ask) -> f64 {
     }
 }
 
+pub(super) fn solid_top(lvl: &LevelCtx, a: &Ask) -> f64 {
+    match (lvl.field, a.prev_cut) {
+        (None, Some(pz)) => pz,
+        _ => lvl.p.stock_ceiling(),
+    }
+}
+
 /// The axial feed onto `(xy, z_tip)`: a rapid to the plunge height over
 /// the material first (held under the retract plane), then the feed. Stock
 /// that stands higher there now lifts the rapid over it, and the feed takes
@@ -105,7 +112,7 @@ pub(super) fn feed_down(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, xy: Point2
         b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z_tip), Some(feed));
         return;
     }
-    plunge_law::guard(b, ap.center_cutting, lvl.p.tool_diameter * 0.5, xy, z_tip, rest_top(lvl, xy, z_tip, top), "a plunge");
+    plunge_law::guard(b, ap.center_cutting, lvl.p.tool_diameter * 0.5, xy, z_tip, rest_top(lvl, xy, z_tip, solid_top(lvl, a)), "a plunge");
     feed_axial(b, lvl, xy, z_tip, feed);
 }
 
@@ -342,7 +349,7 @@ pub(super) fn descend(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask) -> Option<Po
         Entry3D::Arc => match arc(lvl, a) {
             // A sweep-capped arc under the material's top ends in an
             // axial drop: not for a tool that may not plunge.
-            Ok(l) if !ap.center_cutting && l.top < from(lvl, a, false) - 1e-6 && l.top < mat_top(lvl, a) - 1e-6 => {
+            Ok(l) if !ap.center_cutting && l.top < from(lvl, a, false) - 1e-6 && l.top < solid_top(lvl, a) - 1e-6 => {
                 fallback(b, lvl, a, "the arc's capped sweep ends in an axial drop", false)
             }
             Ok(l) => {

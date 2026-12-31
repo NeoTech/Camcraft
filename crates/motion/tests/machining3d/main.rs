@@ -21,6 +21,7 @@ mod pocket3d_carried_top;
 mod pocket3d_hsm;
 mod pocket3d_mask_edge;
 mod pocket3d_pass_start;
+mod pocket3d_reentry_stock_top;
 mod pocket3d_short_flute;
 mod pocket3d_side_reentry;
 mod pocket3d_stock_to_leave;
