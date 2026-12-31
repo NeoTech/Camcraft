@@ -276,8 +276,10 @@ fn with_no_answer_no_file_is_written() {
 #[test]
 fn a_change_of_the_state_asks_again_and_another_change_does_not() {
     type Change = fn(&World, &mut History);
-    let rows: [(&str, Change, bool); 6] = [
+    let rows: [(&str, Change, bool); 7] = [
         ("a deeper cut", |w, _| floor(w, 5.5), true),
+        // The same number of moves at another place.
+        ("a cut 1 mm beside the old one", |w, _| slot_at(w, -29.0, 0.0), true),
         ("another shape of the jaw", |w, h| update(w, h, JAW, at(-30.0, 0.0, block(9.0, 8.0, 14.0))), true),
         ("another stock", |w, h| casting_of(w, h, 104.0), true),
         ("a second jaw in the slot", |w, h| h.execute(w, ImportFixture::new(w, ImportModel::from_mesh("More", Mesh::from_facets(jaw(-26.0))), Some("Setup2")).expect("a jaw")), true),
