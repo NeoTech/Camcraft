@@ -111,19 +111,31 @@ fn a_boss_that_a_taper_cut_still_counts() {
 #[test]
 fn a_strip_between_two_ramps_is_held() {
     for (deg, shift) in SEAMS {
-        assert_eq!(over_a_strip(deg, shift, 29.0), HELD, "{deg} degrees, shifted by {shift}");
-        assert_eq!(over_a_strip(deg, shift, 30.05), POSTS, "{deg} degrees, over the strip");
+        assert_eq!(over_a_strip((deg, shift), 33.0, 0.05, 29.0), HELD, "{deg} degrees, shifted by {shift}");
+        assert_eq!(over_a_strip((deg, shift), 33.0, 0.05, 30.05), POSTS, "{deg} degrees, over the strip");
     }
 }
-/// The turn, and a shift of the job along Y of the model. The rapid posted at each of these
-/// while the record with the later cuts was asked at points.
+
+/// Two level passes prove the air over all that they cut. So here it is the strip alone that
+/// holds the rapid: with passes that overlap by 0.05 mm it posts.
+#[test]
+fn a_strip_between_two_level_passes_is_held() {
+    for (deg, shift) in SEAMS {
+        assert_eq!(over_a_strip((deg, shift), 20.0, 0.05, 29.0), HELD, "{deg} degrees, shifted by {shift}");
+        assert_eq!(over_a_strip((deg, shift), 20.0, -0.05, 29.0), POSTS, "{deg} degrees, no strip");
+    }
+}
+
+/// The turn, and a shift of the job along Y of the model. The rapid between two ramps
+/// posted at each of these while the record with the later cuts was asked at points.
 const SEAMS: [(f64, f64); 4] = [(30.0, -2.145), (30.0, -1.774), (-47.0, -2.145), (-47.0, -0.661)];
 
-fn over_a_strip(deg: f64, shift: f64, z: f64) -> (bool, bool) {
-    // 24 mm wide passes, from Z33 off the boss at X-38 to Z27 at its end.
+/// Two passes, 24 mm wide, from the height `start` off the boss at X-38 down to Z20 at X38, with
+/// `gap` between them. The drill hops along the middle of the gap at `z`.
+fn over_a_strip((deg, shift): (f64, f64), start: f64, gap: f64, z: f64) -> (bool, bool) {
     let tool = Tool { diameter: 24.0, shank_d: 24.0, ..mill(ToolKind::EndMill, 0.0) };
-    let (first, strip) = (shift - 6.0, shift + 6.025);
-    let ramp = |y: f64| [Point3::new(-38.0, y, 33.0), Point3::new(38.0, y, 20.0)];
+    let (first, strip) = (shift - 6.0, shift + 6.0 + gap / 2.0);
+    let pass = |y: f64| [Point3::new(-38.0, y, start), Point3::new(38.0, y, 20.0)];
     let on = [[8.0, 33.0, first - 9.0, first + 9.0, 30.0], [10.0, 13.0, strip - 3.67, strip + 6.33, 30.0]];
-    after(&on, &tool, &[ramp(first), ramp(strip + 12.025)], deg, (strip, z))
+    after(&on, &tool, &[pass(first), pass(strip + gap / 2.0 + 12.0)], deg, (strip, z))
 }

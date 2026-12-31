@@ -17,11 +17,14 @@ from the second record, and not from those columns.
 later cuts, to the last digit. The second record is not asked at points for the answer: points
 can miss a thin strip between two passes, and the raw boss held the box up there before. So
 these still count the raw boss as stock: a boss that a taper, a drill point or an arc that is
-not level cut away, and a boss of which a strip is left.
+not level cut away, and a boss of which a strip is left. A ramp of a flat end mill proves the
+air only over its higher end, and a ramp of a ball or a bull mill proves nothing. So a boss
+that only such a ramp cut away, from a start over the boss, still counts too.
 
 **Why this is safe.** The turn is rigid, so the cut that is turned back takes off the same
 metal. The record only gets true cuts, and each one that is in doubt is left out: a tool that
-leans in that frame or comes from below, an operation with a leaning or a rotary move, an arc
+leans in that frame or comes from below, an operation with a leaning or a rotary move and all
+that come after it in its setup (the next one need not state its pose), an arc
 out of XY, and an arc that the rounding of the turn could make a full circle. The cuts of the
 setup that asks are not in it, as before: the box is the stock that comes in.
 

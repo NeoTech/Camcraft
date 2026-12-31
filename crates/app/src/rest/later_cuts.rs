@@ -8,8 +8,8 @@
 //! The turn is rigid. So a later cut is turned back into the frame of the record and
 //! made there, on the same closed mesh. That holds where the tool stands upright in that
 //! frame: always, when the turns are about Z. A cut that leans there, or that comes from
-//! below, is left out. So is an operation with a leaning or a rotary move (a pose can
-//! hold for the moves after it) and an arc out of XY. What only such a cut took off still
+//! below, is left out. So is an operation with a leaning or a rotary move, with all that
+//! come after it in its setup (a pose can hold for the moves after it), and an arc out of XY. What only such a cut took off still
 //! counts as stock, which is the safe side.
 //!
 //! The cuts of the setup that asks are not made: the box is the stock that comes in.
@@ -84,10 +84,11 @@ pub(super) fn up_to(chain: &Chain, n: usize, cuts_too: bool) -> Chain {
     if !cuts_too {
         return Chain { segments };
     }
-    let upright = |a: &&Ahead| a.cut && a.moves.iter().all(|m| m.rotary.is_none() && m.axis.is_none_or(|a| is_vertical(&a)));
+    let upright = |a: &&Ahead| a.moves.iter().all(|m| m.rotary.is_none() && m.axis.is_none_or(|a| is_vertical(&a)));
     let cuts = later(chain, n).flat_map(|(s, turns)| {
         let turn = |a: &Ahead| Ahead { moves: a.moves.iter().filter_map(|m| turned_back(m, &turns)).collect(), ..a.clone() };
-        s.ops.iter().filter(upright).map(turn).collect::<Vec<_>>()
+        // A pose at the end of one operation can hold for the next one, which need not state it.
+        s.ops.iter().take_while(upright).filter(|a| a.cut).map(turn).collect::<Vec<_>>()
     });
     if let Some(record) = segments.last_mut() {
         record.ops.extend(cuts);

@@ -31,9 +31,9 @@ Setup1 cut lower, and it does not hold a rib that Setup1 cut away.
   well as a rib, still counts as stock. A clear rapid through that place is refused,
   on the safe side. The way round is a rapid over the raw top of the stock. The
   coordinator chose to keep this refusal in this change
-  (https://github.com/NeoTech/Camcraft/pull/9384#issuecomment-8115552663), and
-  `a_cut_of_a_turned_setup_still_counts_as_stock` pins it. The repair, a second record
-  from the turned mesh with the cuts after the turn, is #9398.
+  (https://github.com/NeoTech/Camcraft/pull/9384#issuecomment-8115552663). Since #9398 the
+  top of the box comes down where a second record proves that these cuts left nothing over
+  it: `9398-later-cuts-in-the-record.md`.
 - A stock whose mesh is not closed has no record. Its facets count as not cut where
   no column has them, which is the safe side too.
 - What a cut leaves of a facet inside one cell, and a facet with a slope:

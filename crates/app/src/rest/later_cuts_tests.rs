@@ -47,9 +47,12 @@ fn chain(turns: &[CarryTurn], moves: &[Move]) -> Chain {
 
 /// The operations in the record, with that of the first setup.
 fn count(turns: &[CarryTurn], moves: &[Move]) -> usize {
-    let c = chain(turns, moves);
-    let n = first_tilt(&c).expect("an angled turn");
-    up_to(&c, n, true).segments.iter().map(|s| s.ops.len()).sum()
+    in_record(&chain(turns, moves))
+}
+
+fn in_record(c: &Chain) -> usize {
+    let n = first_tilt(c).expect("an angled turn");
+    up_to(c, n, true).segments.iter().map(|s| s.ops.len()).sum()
 }
 
 fn near(a: Point3, b: Point3) -> bool {
@@ -114,4 +117,20 @@ fn only_an_upright_cut_comes_into_the_record() {
     let posed = Move { axis: Some([0.6, 0.0, 0.8]), ..level[0] };
     assert_eq!(count(&[turn(0.0, 30.0), flat], &[level[0], posed]), 1, "a leaning move");
     assert_eq!(count(&[turn(0.0, 30.0), flat], &[Move { rotary: Some(20.0), ..level[0] }]), 1, "a rotary move");
+}
+
+/// The lean at the end of one operation can hold for the next one, which states no axis. So
+/// the operations after it in that setup are left out too, and the ones before it are not.
+#[test]
+fn a_lean_holds_for_the_operations_after_it() {
+    let level = feed([0.0, 0.0, 4.0], [9.0, 0.0, 4.0]);
+    let away = Move { axis: Some([0.6, 0.0, 0.8]), ..Move::new(MoveKind::Rapid, level.to, Point3::new(9.0, 0.0, 50.0), None) };
+    let of = |ops: &[&[Move]]| {
+        let mut c = chain(&[turn(0.0, 30.0), turn(0.0, 0.0)], &[level]);
+        c.segments[1].ops = ops.iter().map(|m| cut(m.to_vec())).collect();
+        in_record(&c)
+    };
+    assert_eq!(of(&[&[level], &[level]]), 3, "no lean");
+    assert_eq!(of(&[&[level], &[level, away]]), 2, "the lean comes last");
+    assert_eq!(of(&[&[level, away], &[level]]), 1, "the lean comes first");
 }
