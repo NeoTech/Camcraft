@@ -256,6 +256,29 @@ fn a_pair_that_states_one_rotary_only_is_refused_by_name() {
     assert!(on_machine(&m, &at_x0(), || [0.0; 3]).expect("no lean").is_none(), "an upright path turns nothing");
 }
 
+/// #8225: B -180 then B 180 is one direction and two letters. Two tables
+/// still judge that sweep in the frame of the part.
+#[test]
+fn a_sweep_across_the_b_seam_is_still_judged() {
+    let mut m = endless_b_table();
+    for a in m.axes.iter_mut().filter(|a| a.rotary) {
+        a.turns_part = Some(true);
+    }
+    let path = at_x10(&[[12.0, -180.0], [12.0, 180.0]]);
+    assert!(on_machine(&m, &path, || [0.0; 3]).expect("a sweep is judged").is_none());
+}
+
+/// #9702: a tilting head that states nothing reads as a head. A held lean
+/// is judged, not refused.
+#[test]
+fn a_held_lean_on_an_unstated_head_is_still_judged() {
+    let mut m = parse_mch(include_str!("../../../assets/machines/tilthead.mch")).expect("tilthead");
+    for a in m.axes.iter_mut().filter(|a| a.rotary) {
+        a.turns_part = None;
+    }
+    assert!(on_machine(&m, &at_x10(&[[80.0, 0.0]]), || [0.0; 3]).expect("a head is judged").is_none());
+}
+
 /// Each line of the table that the reading does not know is a refusal, never a clear verdict.
 #[test]
 fn a_table_line_that_cannot_be_read_is_refused_by_name() {
