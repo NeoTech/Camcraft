@@ -28,6 +28,11 @@ const PAST: f64 = 10.0;
 /// A line this near to another one (mm) is that line drawn again.
 const LAP: f64 = 0.05;
 
+/// The place and the fault that the chainer names for lost pieces.
+type Fault<'a> = (Point2, &'a ChainError);
+/// The two ends of a gap.
+type Bridge = (Point2, Point2);
+
 /// One line between two joints, or a bridge over a gap.
 struct Step {
     joints: [usize; 2],
@@ -132,12 +137,12 @@ impl<'a> Near<'a> {
 #[derive(Default)]
 pub(super) struct Graph<'a> {
     /// Each part with its layer, and with the place and the fault that the chainer names.
-    parts: Vec<(&'a str, Option<(Point2, &'a ChainError)>, Part)>,
+    parts: Vec<(&'a str, Option<Fault<'a>>, Part)>,
     steps: Vec<Step>,
 }
 
 impl<'a> Graph<'a> {
-    pub fn add(&mut self, layer: &'a str, error: Option<(Point2, &'a ChainError)>, part: Part) -> Result<(), ChainError> {
+    pub fn add(&mut self, layer: &'a str, error: Option<Fault<'a>>, part: Part) -> Result<(), ChainError> {
         for walk in &part.walks {
             let pieces = walk.iter().map(|s| Piece::from_primitive(s.primitive, &s.curve)).collect::<Result<Vec<_>, _>>()?;
             let length = chain_length(walk);
@@ -169,7 +174,7 @@ impl<'a> Graph<'a> {
         for step in in_loop() {
             sets.union(step.joints[0], step.joints[1]);
         }
-        let mut outlines: BTreeMap<usize, (BTreeSet<usize>, Vec<(Point2, Point2)>)> = BTreeMap::new();
+        let mut outlines: BTreeMap<usize, (BTreeSet<usize>, Vec<Bridge>)> = BTreeMap::new();
         for step in in_loop() {
             let (parts, bridges) = outlines.entry(sets.find(step.joints[0])).or_default();
             match step.part {
@@ -274,10 +279,10 @@ impl<'a> Graph<'a> {
         strokes == 2 && straight && p.joints.iter().any(|joint| q.joints.contains(joint))
     }
 
-    fn outline(&self, parts: &[usize], bridges: Vec<(Point2, Point2)>) -> Option<BrokenOutline> {
+    fn outline(&self, parts: &[usize], bridges: Vec<Bridge>) -> Option<BrokenOutline> {
         let of = || parts.iter().map(|&p| &self.parts[p]);
         let &(layer, _, ref part) = of().next()?;
-        let wide = |(a, b): &(Point2, Point2)| dist(*a, *b);
+        let wide = |(a, b): &Bridge| dist(*a, *b);
         let lost = of().find_map(|(_, error, _)| *error);
         let (at, by) = match (lost, bridges.iter().max_by(|p, q| wide(p).total_cmp(&wide(q)))) {
             (Some((at, error)), _) => (at, BrokenBy::Lost(error.clone())),
