@@ -30,7 +30,17 @@ use crate::verify::{HeadTilt, TablePose, other_ways};
 /// # Errors
 /// By name. A turn of one letter alone needs no such reading, and a line that no move uses is not read.
 pub(crate) fn readable(m: &Machine, path: &Toolpath, swings: Option<&Swings>, joints: bool) -> Result<(), String> {
-    let Some((a, b)) = pair(m).filter(|_| leans(path)) else { return Ok(()) };
+    if !leans(path) {
+        return Ok(());
+    }
+    let table = table_and_head(m).filter(|(tilt, _)| *tilt == HeadTilt::B).map(|(_, table)| table);
+    let wrap = |why: String| {
+        let chain = table.map_or_else(String::new, |t| format!(" turns the table on {} and tilts the head", t.name));
+        format!("a fixture that rides the part is not judged: {why} ({}{chain})", m.model)
+    };
+    let Some((a, b)) = pair(m) else {
+        return poses_read(m, path, joints).map_err(wrap);
+    };
     let has_pair = tilt_chain::JointTrack::new(m).has_pair();
     let open = left_open(a, b);
     if let Some(open) = &open {
@@ -40,7 +50,6 @@ pub(crate) fn readable(m: &Machine, path: &Toolpath, swings: Option<&Swings>, jo
             return Err(format!("a fixture that rides the part is not judged: {} {open} - load the machine again", m.model));
         }
     }
-    let table = table_and_head(m).filter(|(tilt, _)| *tilt == HeadTilt::B).map(|(_, table)| table);
     let read = if open.is_some() {
         Ok(()) // the letters are right on each chain
     } else if has_pair {
@@ -51,10 +60,7 @@ pub(crate) fn readable(m: &Machine, path: &Toolpath, swings: Option<&Swings>, jo
     } else {
         Ok(())
     };
-    read.and_then(|()| poses_read(m, path, joints)).map_err(|why| {
-        let chain = table.map_or_else(String::new, |t| format!(" turns the table on {} and tilts the head", t.name));
-        format!("a fixture that rides the part is not judged: {why} ({}{chain})", m.model)
-    })
+    read.and_then(|()| poses_read(m, path, joints)).map_err(wrap)
 }
 
 /// What the record does not say about the two rotaries: whether each one turns the part. None when it says
