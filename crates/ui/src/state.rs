@@ -1228,6 +1228,8 @@ pub struct State {
     pub operation_clipboard: Option<OperationClipboard>,
     /// #3393: the menu asked for the cut recipe list. Ephemeral.
     pub cut_recipe_apply: bool,
+    /// #10065: true while a Cut recipes window is open (synced from egui temp data).
+    pub cut_recipe_open: bool,
     /// Open and closed Browser rows by key (#5952). View state, never a command.
     pub browser_folds: solidcraft_ui_kit::browser::FoldMemory,
 

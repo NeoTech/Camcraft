@@ -30,8 +30,9 @@
 //!   no": what is further off has its number and is held. One word, one cause.
 //! - **A spare vise holds nothing.** With no stock over its jaw opening at
 //!   any height it is noted, not held.
-//! - **A block or a bar in the bed or in a jaw of a vise is held** (`bed`, `in_a_jaw`), in each
-//!   vise: it cannot stand there on a machine (#9674, #10009, #10057, #10061).
+//! - **A block or a bar in the bed, the screw housing or a jaw of a vise is held** (`bed`,
+//!   `housing`, `in_a_jaw`), in each vise: it cannot stand there on a machine (#9674, #10009,
+//!   #10034, #10057, #10061).
 //! - **An imported fixture says nothing about its seat**: a warning.
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
@@ -64,6 +65,8 @@ mod beside;
 mod carriers;
 #[path = "seat_check_facts.rs"]
 pub mod facts;
+#[path = "seat_check_housing.rs"]
+mod housing;
 #[path = "seat_check_in_a_jaw.rs"]
 mod in_a_jaw;
 #[path = "seat_check_inside.rs"]
