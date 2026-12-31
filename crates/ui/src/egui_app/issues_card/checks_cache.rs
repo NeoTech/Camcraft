@@ -94,6 +94,8 @@ pub(crate) struct ChecksCache {
     pub(crate) stock: super::stock_reasons::StockReasons,
     /// #8329: the gaps between fixtures, read once per change.
     pub(crate) gaps: super::gap_rows::GapRows,
+    /// #10170: the fixtures of other setups where a setup cuts, read once per change.
+    pub(crate) off: super::off_rows::OffRows,
     /// #8305: the fixtures that do not stand at the machined stock, once per change.
     pub(crate) seats: super::seat_rows::SeatRows,
     /// #9357: the paths at the block of a setup with no operation, once per change.

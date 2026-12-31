@@ -1,0 +1,59 @@
+//! #10170: a fixture of another setup where a setup cuts has one row in Issues, the Fixture
+//! check does not pass, and the row's button says yes in one undo step.
+//! Gate map: covers ui::egui_app::issues_card (off_rows, checks, rows).
+//! Provenance: our own tests over our own UI; no HSMWorks material.
+
+use camcraft_app::accessory::Accessory;
+use camcraft_app::commands::{AccessoryPlacement, ActivateSetup, CreateSetup, InsertAccessory};
+use camcraft_app::geometry::Point3;
+use camcraft_app::schema::Location;
+
+use super::gap_rows::{fixture, job};
+use crate::egui_app::issues_card::checks::Verdict;
+use crate::egui_app::issues_card::rows::{self, Fix, Level};
+use crate::state::State;
+
+/// The faced block of `gap_rows` on its plate, and a post of Setup2 up through it at X`x`.
+fn with_a_post(x: f64) -> State {
+    let mut st = job(-3.0);
+    let (w, h) = (&st.world, &mut st.history);
+    for name in ["Setup1", "Setup2"] {
+        if camcraft_app::setup::def_of(w, name).is_none() {
+            h.execute(w, CreateSetup::new(w, Some(name), None).expect(name));
+        }
+    }
+    h.execute(w, ActivateSetup::new(w, Some("Setup1")).expect("activate"));
+    let block = Accessory::Block { length: 10.0, width: 10.0, height: 20.0 };
+    let place = AccessoryPlacement::At(Location { pos: Point3::new(x, 0.0, 0.0), ..Default::default() });
+    h.execute(w, InsertAccessory::new(w, &block, Some("Setup2"), place).expect("the post"));
+    st.doc_version += 1;
+    st
+}
+
+fn off_rows(st: &State) -> Vec<rows::IssueRow> {
+    rows::collect(st).into_iter().filter(|r| matches!(r.fix, Fix::FixturesOff(_))).collect()
+}
+
+#[test]
+fn the_question_has_one_row_and_its_button_is_one_undo_step() {
+    let mut st = with_a_post(0.0);
+    let found = off_rows(&st);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].level == Level::Failed && found[0].cause.contains("stand where Setup1 cuts"), "{found:?}");
+    assert_eq!(fixture(&st), Verdict::Failed);
+    let gate = camcraft_app::posting::verification_gate(&st.world);
+    assert_eq!(gate.iter().filter(|p| p.starts_with(found[0].cause.as_str())).count(), 1, "the post says the same: {gate:?}");
+
+    crate::egui_app::issues_card::apply(&mut st, found[0].fix.clone());
+    assert!(off_rows(&st).is_empty());
+    assert_ne!(fixture(&st), Verdict::Failed);
+    let (w, h) = (&st.world, &mut st.history);
+    h.undo(w);
+    st.doc_version += 1;
+    assert_eq!(off_rows(&st).len(), 1);
+}
+
+#[test]
+fn a_fixture_beside_the_stock_has_no_row() {
+    assert!(off_rows(&with_a_post(200.0)).is_empty());
+}

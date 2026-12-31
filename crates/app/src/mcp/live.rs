@@ -96,6 +96,8 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
         // #3592: the trunnion mount moves every posted coordinate.
         | "set_setup_trunnion"
         | "set_sheet_job"
+        // #10170: the answer that lets a held program post.
+        | "confirm_fixtures_off"
         | "set_part_in_spindle"
         | "set_table_station" => Some(GateKind::LimitEdit),
         "save_project"

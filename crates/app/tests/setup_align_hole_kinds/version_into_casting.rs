@@ -137,7 +137,7 @@ pub(super) fn move_to(world: &World, h: &mut History, body: &str, x: f64, y: f64
 }
 
 /// The project after a save and a load, with its own undo steps.
-fn reopened(world: &World) -> (World, History) {
+pub(super) fn reopened(world: &World) -> (World, History) {
     let read = new_world();
     project::open(&read, &project::save_text(world).expect("save")).expect("open");
     (read, History::default())

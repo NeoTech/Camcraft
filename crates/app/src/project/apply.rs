@@ -1035,6 +1035,8 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     work_datum: sdto.work_datum,
                     // #5455: absent in every earlier file - states none.
                     wcs_from_pivot: sdto.wcs_from_pivot,
+                    // #10170: absent - nobody answered, and the post asks.
+                    fixtures_off: sdto.fixtures_off,
                     // #3447: absent in every earlier file - name order.
                     order: sdto.order,
                 });

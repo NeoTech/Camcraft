@@ -59,6 +59,7 @@ mod fixture_carried_mesh;
 // #561: locate the part in a fixture (or the fixture on the part) by mates.
 pub mod fixture_clash;
 pub mod fixture_housing;
+pub mod fixture_elsewhere; // #10170: a fixture of another setup where this one cuts
 pub mod fixture_in_work;
 pub mod fixture_locate;
 // #9840: the B that the post writes where the tool lies along Y.

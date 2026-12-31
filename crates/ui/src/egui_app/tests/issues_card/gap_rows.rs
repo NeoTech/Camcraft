@@ -29,7 +29,7 @@ fn at(x: f64, y: f64, z: f64) -> Location {
 
 /// A faced 60 x 48 x 12 block on a 3 mm block, over a plate with its top at
 /// `plate`.
-fn job(plate: f64) -> State {
+pub(super) fn job(plate: f64) -> State {
     let mut st = State::new();
     let (w, h) = (&st.world, &mut st.history);
     let axis = |name: &str| AxisLimits { name: name.into(), travel: Some((-1000.0, 1000.0)), ..Default::default() };
@@ -67,7 +67,7 @@ fn gap_rows(st: &State) -> Vec<rows::IssueRow> {
     rows::collect(st).into_iter().filter(|r| matches!(r.fix, Fix::ConfirmGap(_))).collect()
 }
 
-fn fixture(st: &State) -> Verdict {
+pub(super) fn fixture(st: &State) -> Verdict {
     checks::collect(st).into_iter().find(|r| r.check == Check::Fixture).map(|r| r.verdict).expect("a Fixture row")
 }
 

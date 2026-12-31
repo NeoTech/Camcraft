@@ -16,6 +16,7 @@ pub(crate) fn process_script(
     cps: Option<&str>,
     post_options: &Map<String, Value>,
     planner: Option<&str>,
+    fixtures_off: &[String],
 ) -> String {
     let mut opts = json!({ "to": out.map(|p| p.display().to_string()) });
     if let Some(c) = cps {
@@ -30,6 +31,10 @@ pub(crate) fn process_script(
         s.push_str(&format!("cam.call(\"set_planner\", {});\n", json!({ "planner": p })));
     }
     s.push_str("cam.generate();\n");
+    // #10170: the answers of the user, for the paths that would post.
+    for setup in fixtures_off {
+        s.push_str(&format!("cam.call(\"confirm_fixtures_off\", {});\n", json!({ "setup": setup, "off": true })));
+    }
     if out.is_some() {
         // #5859: the answer is verify's report, and the findings of the
         // written post ride it under their own key.

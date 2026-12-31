@@ -179,7 +179,7 @@ impl CreateSetup {
                 part_in_spindle: None,
                 trunnion_pivot: None,
                 work_datum: None,
-                wcs_from_pivot: None,
+                wcs_from_pivot: None, fixtures_off: None,
                 // #3447: the program order is the creation order.
                 order: Some(order),
             }
@@ -223,7 +223,7 @@ impl CreateSetup {
                 trunnion_pivot: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.trunnion_pivot),
                 work_datum: datum_from.and_then(|f| setup::def_of(world, f)).and_then(|d| d.work_datum),
                 // #5455: a new clamping states its own WCS-from-pivot figure.
-                wcs_from_pivot: None,
+                wcs_from_pivot: None, fixtures_off: None,
                 // #3447: a setup added later posts later, whatever its name.
                 order: Some(order),
             }

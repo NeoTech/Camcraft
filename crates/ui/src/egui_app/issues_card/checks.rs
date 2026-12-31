@@ -313,6 +313,7 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
     };
     let fixture = super::seat_rows::judged(state, fixture); // #8305
     let fixture = super::gap_rows::judged(state, fixture); // #8329
+    let fixture = super::off_rows::judged(state, fixture); // #10170
     (vec![collision, travel, fixture], cover)
 }
 

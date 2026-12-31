@@ -984,6 +984,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::Fixture, fixture_problems(world, &joints));
     let in_work = crate::fixture_in_work::judge(world); // #9034: steel drawn inside the part or the whole block
     gate.add(K::FixtureInWork, in_work.problems);
+    gate.add(K::FixtureElsewhere, crate::fixture_elsewhere::problems(world)); // #10170: a fixture of another setup where this one cuts
     // #321: a carried setup's fixtures against the body it is entered
     // with - workholding modelled into material the program carries in.
     crate::posting_mesh_judged::carried_clause(world, &mut gate); // #8467: one scan gives the refusals and the mesh-judged warnings.

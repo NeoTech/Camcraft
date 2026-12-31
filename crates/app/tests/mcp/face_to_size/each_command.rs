@@ -238,7 +238,7 @@ const BESIDE: &[&str] = &[
     "activate_document", "add_accessory", "add_builtin_vise", "add_fixture", "add_fixture_plate", "add_hole_pattern",
     "add_mod_vise_pair", "add_picked_hole", "add_program_entry", "add_quick_op", "add_sketch_recipe", "add_tool",
     "align_model_to_z_plane", "align_part_cylinder", "attach_tool_body_piece", "clear_tool_body", "close_document",
-    "confirm_fixture_gap", "convert_tool_step_to_profile", "convert_tools_to_components", "create_agie_inspection",
+    "confirm_fixture_gap", "confirm_fixtures_off", "convert_tool_step_to_profile", "convert_tools_to_components", "create_agie_inspection",
     "create_indexable_mill", "create_model_group", "create_shared_geometry", "delete_cut_recipe",
     "delete_library_component", "delete_model", "delete_model_group", "delete_pattern_folder", "delete_profile",
     "delete_setup", "delete_shared_geometry", "delete_tool", "delete_tool_component", "derive_fixture_profile",

@@ -79,7 +79,7 @@ Exit: 0 stood, 1 refused, 2 usage.
 ";
 
 const PROCESS_USAGE: &str = "\
-camcraft-cli process <job.cc> [-o <out.nc>] [--cps <name|file.cps>] [--post-option <k=v>]... [--planner <v1|v2>]
+camcraft-cli process <job.cc> [-o <out.nc>] [--cps <name|file.cps>] [--post-option <k=v>]... [--fixtures-off <setup>]... [--planner <v1|v2>]
 
     headless project processing: load, generate, and - with -o - post;
     verify's verdict is the exit code. The JSON answer is verify's
@@ -93,6 +93,8 @@ OPTIONS:
     -o, --out <out.nc>          post the program to this file
     --cps <name|file.cps>       the post to use (takes effect with -o)
     --post-option <k=v>         override a post script option (repeatable; with -o)
+    --fixtures-off <setup>      you state that each fixture of another setup that stands where
+                                this setup cuts is off the machine (repeatable; no default)
     --planner <v1|v2>           the planner of this run (default v1; v2: DEBUGGING V2 PATHS)
     -h, --help                  print this usage and exit 0
 
@@ -233,6 +235,7 @@ fn lane_process(args: &[String]) -> i32 {
     let mut out: Option<PathBuf> = None;
     let mut cps: Option<String> = None;
     let mut post_opt_specs: Vec<String> = Vec::new();
+    let mut fixtures_off: Vec<String> = Vec::new();
     let mut planner: Option<&str> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -262,6 +265,13 @@ fn lane_process(args: &[String]) -> i32 {
                 }
                 post_opt_specs.push(spec.clone());
             }
+            "--fixtures-off" => match it.next().filter(|s| !s.starts_with('-')) {
+                Some(setup) => fixtures_off.push(setup.clone()),
+                None => {
+                    eprintln!("camcraft-cli: --fixtures-off needs the name of a setup");
+                    return 2;
+                }
+            },
             "--planner" => match it.next().map(String::as_str) {
                 Some(p @ ("v1" | "v2")) => planner = Some(p),
                 _ => {
@@ -301,7 +311,7 @@ fn lane_process(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let source = process_script(&path, out.as_deref(), cps.as_deref(), &post_options, planner);
+    let source = process_script(&path, out.as_deref(), cps.as_deref(), &post_options, planner, &fixtures_off);
     report(&script::run(&source), out.is_some())
 }
 
