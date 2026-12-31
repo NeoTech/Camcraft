@@ -2,7 +2,7 @@
 //! jaw when the jaw changes. Here the casting moves, gets a larger version, or turns with its
 //! setup, and an operation with its places on the part cuts it all the same.
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
-use super::at_the_post::{asked, right_in_the_stock, settled_post, slot_at};
+use super::at_the_post::{asked, right_in_the_stock, settled_post, slot_at, slot_beside};
 use super::import_into_casting::{JAW, jaw_of_setup2, plain_jaw, source, tag_for, typed_heights};
 use super::into_casting_round_part::in_the_part;
 use super::turn_casting::{floor, reviewed};
@@ -41,8 +41,7 @@ fn wrong(world: &World, h: &mut History, step: Step, by: &[&str], clear: &str) -
     let said = own_notes(world, "Slot");
     raw_stock_only(world, h);
     let end = program(world, h);
-    let posts_clear = end.as_deref().map_or(!by.is_empty(), |p| p == clear);
-    let right = posts_clear && if by.is_empty() { said.is_empty() } else { right_in_the_stock(world, &said, &end, by) };
+    let right = end.as_deref().map_or(true, |p| p == clear) && right_in_the_stock(world, &said, &end, by);
     // The path, the mark, then the step.
     let undone = h.undo(world) && h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == first;
     step(world, h);
@@ -164,7 +163,7 @@ fn a_turn_of_the_setup_that_puts_the_casting_on_a_jaw_asks() {
         reviewed(&world, &mut h);
         turn(&world, &mut h, if carries { "Setup2" } else { "Setup1" }, angle);
         let said = own_notes(&world, "Slot");
-        slot_at(&world, 0.0, y);
+        if asks { slot_at(&world, 0.0, y) } else { slot_beside(&world, 0.0, y) }
         let names = asked(&world, &mut h);
         if !said.is_empty() || names.is_empty() == asks {
             bad.push(format!("{what}, carried={carries}: {said:?}, {names:?}"));
@@ -187,7 +186,7 @@ fn a_half_turn_that_puts_the_casting_on_a_jaw_asks() {
         turn(&world, &mut h, "Setup1", 180.0);
         let said = own_notes(&world, "Slot");
         raw_stock_only(&world, &mut h);
-        slot_at(&world, x, 0.0);
+        if asks { slot_at(&world, x, 0.0) } else { slot_beside(&world, x, 0.0) }
         assert!(said.is_empty(), "{src} X{x}: {said:?}");
         assert_eq!(asked(&world, &mut h).len(), usize::from(asks), "{src} X{x}");
     }
@@ -258,7 +257,7 @@ fn a_box_that_changes_below_a_setup_that_stands_still_asks() {
         let before = program(&world, &mut h);
         step(&world, &mut h);
         let said = own_notes(&world, "Slot");
-        slot_at(&world, jx, jy);
+        if asks { slot_at(&world, jx, jy) } else { slot_beside(&world, jx, jy) }
         let names = asked(&world, &mut h);
         if !said.is_empty() || names.is_empty() == asks || before.is_err() {
             bad.push(format!("{what}: {said:?}, {names:?}, before: {:?}", before.err()));
@@ -295,7 +294,7 @@ fn a_carried_casting_is_read_as_the_setup_of_the_operation_holds_it() {
         for (step, note) in [(casting_to as fn(&World, &mut History, f64), LOOSE), (casting_of, VERSION)] {
             step(&world, &mut h, if note == LOOSE { -40.0 } else { 180.0 });
             let said = own_notes(&world, "Slot");
-            slot_at(&world, x, y);
+            if asks { slot_at(&world, x, y) } else { slot_beside(&world, x, y) }
             let names = asked(&world, &mut h);
             if !said.is_empty() || names.is_empty() == asks {
                 bad.push(format!("{what}, {note}: {said:?}, {names:?}"));

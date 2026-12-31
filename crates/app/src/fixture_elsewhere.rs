@@ -10,12 +10,14 @@
 //!
 //! - **The state at the post, no command.** It does not matter which step brought the fixture,
 //!   the stock or the operation there, or if the file came from an older version.
-//! - **A pair** is a fixture of another setup that is in the stock as this setup holds it, and
-//!   that a path of this setup meets (each copy of a pattern folder too). Contact is no overlap.
+//! - **A pair** is a fixture of another setup that a path of this setup meets (each copy of a
+//!   pattern folder and the first turn of a rotary operation too). It counts in the stock, against
+//!   the stock and beside it: a cut that runs out into a jaw strikes it in each place. A fixture that
+//!   no path meets is no pair, also when it stands in the stock.
 //! - **Each steel body counts**, a vise and a plate of CamCraft as well.
-//! - **What cannot be judged counts**: a body that is no closed solid is read by its box, one with
-//!   no shape always counts, and so does a path that the laws refuse. With no stock to read, the
-//!   path alone decides.
+//! - **What cannot be judged counts**: a body that is no closed solid is read by its box, and a flat
+//!   one has no end on the axis where it is flat (#10199). One with no shape, or with a number that is
+//!   not finite, always counts, and so does a path that the laws refuse, or one with no tool to read.
 //! - **An operation on the fixture itself**, or on a stock that is made from it, cuts it on purpose.
 //! - **The answer is for one state** ([`Question::state`]): the named bodies with their shape and
 //!   place, the stock, and the paths of the setup. A change of one of them asks again.
@@ -26,18 +28,19 @@ use camcraft_geometry::solidcraft::Sha256;
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::cl::{Toolpath as ClPath, lattice, transform::copies};
+use crate::fixture::{FixtureBox, MAX_FIXTURE_DIM, MeshedFixture};
 use crate::fixture_clash::{PENETRATION_MM, Solid};
 use crate::fixture_struck::op_hits_by;
 use crate::geometry::Triangle;
-use crate::operation::SrcRef;
+use crate::operation::{SrcRef, rotary_first_law::FirstTurns};
 use crate::schema::Operation;
 use crate::stock::StockShape;
-use crate::{fixture, fixture_in_work, model, posting, setup, setup_stock};
+use crate::{fixture, model, posting, setup, setup_stock};
 
 /// What the post says after a question that nobody answered with yes.
 pub const NO_ANSWER: &str = "there is no program before a person says yes (Issues: 'All are off'; MCP: confirm_fixtures_off)";
 
-/// A fixture of another setup that a path of the setup meets in its stock.
+/// A fixture of another setup that a path of the setup meets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stands {
     pub fixture: String,
@@ -88,6 +91,7 @@ fn fixtures(world: &World) -> Vec<Steel> {
 
 /// An operation of the program, with the shifts of the copies that it cuts.
 struct Cut {
+    name: String,
     entity: Entity,
     op: Operation,
     here: Option<String>,
@@ -96,13 +100,13 @@ struct Cut {
 
 fn cuts(world: &World, ops: &[(String, Entity)]) -> Vec<Cut> {
     let mut out: Vec<Cut> = Vec::new();
-    for (_, entity, shifts) in posting::pattern::placed_sections(world, ops) {
+    for (name, entity, shifts) in posting::pattern::placed_sections(world, ops) {
         // A folder that goes part by part has the operation one time for each part.
         if let Some(cut) = out.iter_mut().find(|c| c.entity == entity) {
             cut.shifts.extend(shifts);
         } else if let Some(op) = model::operation_of(world, &entity) {
             let here = setup::effective(world, op.setup.as_deref());
-            out.push(Cut { entity, op, here, shifts });
+            out.push(Cut { name, entity, op, here, shifts });
         }
     }
     out
@@ -125,7 +129,8 @@ pub fn questions(world: &World) -> Vec<Question> {
             setups.push(&cut.here);
         }
     }
-    setups.into_iter().filter_map(|here| question_of(world, here, &steel, &cuts)).collect()
+    let turns = FirstTurns::read(world);
+    setups.into_iter().filter_map(|here| question_of(world, here, &steel, &cuts, &turns)).collect()
 }
 
 /// What the post gate says: one problem for each question that has no yes.
@@ -134,16 +139,10 @@ pub fn problems(world: &World) -> Vec<String> {
     questions(world).iter().filter(|q| !q.answered).map(|q| format!("{} - {NO_ANSWER}", q.text())).collect()
 }
 
-fn question_of(world: &World, here: &Option<String>, steel: &[Steel], cuts: &[Cut]) -> Option<Question> {
+fn question_of(world: &World, here: &Option<String>, steel: &[Steel], cuts: &[Cut], turns: &FirstTurns) -> Option<Question> {
     let declared = here.as_deref();
     let others: Vec<&Steel> = steel.iter().filter(|f| f.setup != *here).collect();
     if others.is_empty() {
-        return None;
-    }
-    let stock = setup_stock::effective_stock_facets(world, declared).filter(|tris| !tris.is_empty());
-    let block = stock.as_deref().map(Solid::new);
-    let near: Vec<(&Steel, bool)> = others.into_iter().filter_map(|f| in_stock(world, f, block.as_ref()).map(|closed| (f, closed))).collect();
-    if near.is_empty() {
         return None;
     }
     let made_from = setup_stock::effective_stock_entity(world, declared).and_then(|e| model::stock_def_of(world, &e));
@@ -160,31 +159,64 @@ fn question_of(world: &World, here: &Option<String>, steel: &[Steel], cuts: &[Cu
             cut.shifts.iter().map(move |shift| (*cut, if *shift == [0.0; 3] { Some(tp.path.clone()) } else { copies(&tp.path, &[*shift], 0.0).ok() }))
         })
         .collect();
-    let met: Vec<&Steel> = near
+    let met: Vec<&Steel> = others
         .into_iter()
-        .filter(|(f, closed)| {
-            source != Some(f.name.as_str())
-                && placed.iter().any(|(cut, path)| !is_on(&cut.op, &f.name) && path.as_ref().is_none_or(|p| meets(world, cut, p, f, *closed)))
+        .filter(|f| source != Some(f.name.as_str()))
+        .filter(|f| {
+            let body = Body::of(world, f);
+            let struck = |cut: &Cut, path: &ClPath| body.as_ref().is_none_or(|b| meets(world, cut, path, b, turns));
+            placed.iter().any(|(cut, path)| !is_on(&cut.op, &f.name) && path.as_ref().is_none_or(|p| struck(cut, p)))
         })
-        .map(|(f, _)| f)
         .collect();
     if met.is_empty() {
         return None;
     }
+    let stock = setup_stock::effective_stock_facets(world, declared).filter(|tris| !tris.is_empty());
     let state = state_of(world, &met, stock.as_deref(), &mine);
     let answered = declared.and_then(|s| setup::def_of(world, s)).is_some_and(|d| d.fixtures_off.as_ref() == Some(&state));
     let fixtures = met.into_iter().map(|f| Stands { fixture: f.name.clone(), setup: f.setup.clone().unwrap_or_default() }).collect();
     Some(Question { setup: here.clone(), fixtures, state, answered })
 }
 
-/// Is the fixture in the stock, or can nobody say so? Then: is it a closed solid? A chuck is read
-/// with the bar of its own setup, as `fixture_in_work` reads it.
-fn in_stock(world: &World, f: &Steel, block: Option<&Solid<'_>>) -> Option<bool> {
-    let bar = fixture_in_work::bar_of(world, f.setup.as_deref());
-    let tris = fixture_in_work::steel_of(world, &f.entity, bar).unwrap_or_default();
-    let solid = Solid::new(&tris);
-    let is_in = tris.is_empty() || block.is_none_or(|b| b.unread(&solid, PENETRATION_MM) || b.clash(&solid, PENETRATION_MM).is_some());
-    is_in.then(|| solid.sure())
+/// The steel of a fixture as the laws read it.
+struct Body {
+    steel: FixtureBox,
+    /// None: the box is the steel. The mesh of a body that is no closed solid acquits nothing.
+    mesh: Option<MeshedFixture>,
+    /// The mark "stands still" of its own setup.
+    still: bool,
+}
+
+impl Body {
+    /// None: the fixture has no shape that can be read.
+    fn of(world: &World, f: &Steel) -> Option<Self> {
+        let tris = model::world_facets(world, &f.entity)?;
+        if tris.is_empty() || !tris.iter().all(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) {
+            return None;
+        }
+        let steel = fixture::steel_box(world, &f.entity)?;
+        if !Solid::new(&tris).sure() {
+            return Some(Self { steel: with_no_flat_side(steel), mesh: None, still: is_still(world, f) });
+        }
+        Some(Self { steel, mesh: fixture::mesh_of(world, f.name.clone(), &f.entity), still: is_still(world, f) })
+    }
+}
+
+fn is_still(world: &World, f: &Steel) -> bool {
+    fixture::def_of(world, &f.entity).is_some_and(|d| d.fixed)
+}
+
+/// The box of an open shape. A flat one does not say how thick the steel is on that axis.
+fn with_no_flat_side(mut b: FixtureBox) -> FixtureBox {
+    let open = |lo: &mut f64, hi: &mut f64| {
+        if *hi - *lo <= PENETRATION_MM {
+            (*lo, *hi) = (*lo - MAX_FIXTURE_DIM, *hi + MAX_FIXTURE_DIM);
+        }
+    };
+    open(&mut b.min.x, &mut b.max.x);
+    open(&mut b.min.y, &mut b.max.y);
+    open(&mut b.min.z, &mut b.max.z);
+    b
 }
 
 /// Does each source of the operation name this body? Then the operation cuts it on purpose.
@@ -196,20 +228,19 @@ fn is_on(op: &Operation, body: &str) -> bool {
     }
 }
 
-/// Does the path meet the fixture, by the laws that a setup has for its own fixtures? The mesh of
-/// a body that is no closed solid acquits nothing: its box is the steel.
-fn meets(world: &World, cut: &Cut, path: &ClPath, f: &Steel, closed: bool) -> bool {
-    let Some(b) = fixture::steel_box(world, &f.entity) else { return true };
-    let mesh = Some(()).filter(|()| closed).and_then(|()| fixture::mesh_of(world, f.name.clone(), &f.entity));
-    let meshes = mesh.as_slice();
-    let one = slice::from_ref(&b);
+/// Does the path meet the fixture, by the laws that a setup has for its own fixtures?
+fn meets(world: &World, cut: &Cut, path: &ClPath, body: &Body, turns: &FirstTurns) -> bool {
+    // Those laws find no hit for a tool that is not there.
+    if model::find_by_name(world, &cut.op.tool).and_then(|t| model::tool_of(world, &t)).is_none() {
+        return true;
+    }
+    let (meshes, one) = (body.mesh.as_slice(), slice::from_ref(&body.steel));
     // The mark "stands still" is about the own setup of the fixture, and the post can write the
     // joints of the solver or not: a hit in one of the readings counts.
-    let still = fixture::def_of(world, &f.entity).is_some_and(|d| d.fixed);
-    let frames: &[_] = if still { &[(&[][..], one), (one, &[][..])] } else { &[(one, &[][..])] };
+    let frames: &[_] = if body.still { &[(&[][..], one), (one, &[][..])] } else { &[(one, &[][..])] };
     let joints: &[bool] = if path.moves.iter().any(|m| m.axis.is_some()) { &[true, false] } else { &[true] };
     let hits = |steel, joints| op_hits_by(world, Some(&cut.entity), &cut.op, path, steel, meshes, joints).map_or(true, |hits| !hits.is_empty());
-    frames.iter().any(|steel| joints.iter().any(|j| hits(*steel, *j)))
+    frames.iter().any(|steel| joints.iter().any(|j| hits(*steel, *j))) || turns.meet(world, &cut.name, &body.steel, body.mesh.as_ref(), body.still)
 }
 
 /// The digest of what an answer is for. No name is in it, so a new name asks nothing. The numbers

@@ -31,6 +31,12 @@ pub(super) fn slot_at(world: &World, x: f64, y: f64) {
     e.entity_view(world).set(op);
 }
 
+/// The slot 20 mm beside a jaw at this point, so that no cut meets the jaw. A cut that does meet it
+/// asks beside the stock too (`one_question`).
+pub(super) fn slot_beside(world: &World, x: f64, y: f64) {
+    slot_at(world, x + 20.0, y);
+}
+
 /// The post of a new path, where the user says yes to a question that waits. The notes stay.
 pub(super) fn with_a_yes(world: &World, h: &mut History) -> Result<String, String> {
     let first = program(world, h);
@@ -52,6 +58,12 @@ pub(super) fn settled_post(world: &World, h: &mut History) -> Result<String, Str
 
 /// The fixtures of other setups whose box the tool of the Slot goes through.
 pub(super) fn met(world: &World) -> Vec<String> {
+    nearer_than(world, -0.05)
+}
+
+/// The fixtures of other setups whose box is nearer to the tool of the Slot than `gap_to` in mm.
+/// Below zero: that deep in the box.
+fn nearer_than(world: &World, gap_to: f64) -> Vec<String> {
     let e = model::find_by_name(world, "Slot").expect("the operation");
     let op = model::operation_of(world, &e).expect("params");
     let tool = model::tool_of(world, &model::find_by_name(world, &op.tool).expect("the tool")).expect("a tool");
@@ -75,7 +87,7 @@ pub(super) fn met(world: &World) -> Vec<String> {
         let side = |of: fn(&Point3) -> f64| corners().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(of(&p)), hi.max(of(&p))));
         let (x, y, z) = (side(|p| p.x), side(|p| p.y), side(|p| p.z));
         let gap = |v: f64, (lo, hi): (f64, f64)| (lo - v).max(v - hi).max(0.0);
-        points.iter().any(|p| p.z < z.1 - 0.05 && gap(p.x, x).hypot(gap(p.y, y)) < r - 0.05)
+        points.iter().any(|p| p.z < z.1 + gap_to && gap(p.x, x).hypot(gap(p.y, y)) < r + gap_to)
     };
     model::model_entities(world)
         .into_iter()
@@ -86,14 +98,14 @@ pub(super) fn met(world: &World) -> Vec<String> {
 }
 
 /// Is the end of the post right for a fixture in the stock? A note of `by` can hold it, and the
-/// question does where a cut meets the fixture. Without the two, no cut may meet one. The new
-/// path must be there.
+/// question does where a cut meets the fixture, and only there: a cut along its face, with no gap,
+/// meets it. Without the two, no cut may meet one. The new path must be there.
 pub(super) fn right_in_the_stock(world: &World, said: &[String], end: &Result<String, String>, by: &[&str]) -> bool {
     let noted = !said.is_empty();
     let held_by_note = end.as_ref().is_err_and(|why| why.contains("Slot") && by.iter().any(|note| why.contains(note)));
     let waits = !waiting(world).is_empty();
     said.iter().all(|note| by.contains(&note.as_str()))
         && (!noted || held_by_note)
-        && (!waits || end.is_err())
+        && (!waits || (end.is_err() && !nearer_than(world, 0.05).is_empty()))
         && (noted || waits || (end.is_ok() && met(world).is_empty()))
 }

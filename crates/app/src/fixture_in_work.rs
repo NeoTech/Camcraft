@@ -94,7 +94,7 @@ fn replaced(world: &World, e: &Entity, a: &Accessory) -> bool {
 /// The steel of fixture `e` in the frame of its setup. A built-in chuck is
 /// read with its round faces clear of the work that it closes on. Where
 /// another shape is in the place of the chuck, that shape is the steel.
-pub(crate) fn steel_of(world: &World, e: &Entity, bar: Option<f64>) -> Option<Vec<Triangle>> {
+fn steel_of(world: &World, e: &Entity, bar: Option<f64>) -> Option<Vec<Triangle>> {
     let chuck = fixture::def_of(world, e).and_then(|d| d.accessory).filter(|a| !replaced(world, e, a));
     let open = chuck.and_then(|a| chuck::open_shells(&a, bar));
     match open.zip(model::transform_of(world, e)) {

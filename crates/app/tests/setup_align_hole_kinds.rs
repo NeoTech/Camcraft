@@ -320,6 +320,10 @@ mod casting_round_a_jaw;
 mod at_the_post;
 #[path = "setup_align_hole_kinds/one_question.rs"]
 mod one_question;
+#[path = "setup_align_hole_kinds/other_ways.rs"]
+mod other_ways;
+#[path = "setup_align_hole_kinds/random_jobs.rs"]
+mod random_jobs;
 #[path = "setup_align_hole_kinds/import_over_fixture.rs"]
 mod import_over_fixture;
 #[path = "setup_align_hole_kinds/insert_into_casting.rs"]

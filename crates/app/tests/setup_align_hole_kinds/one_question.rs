@@ -21,14 +21,14 @@ use camcraft_app::vise;
 const FAR: Point3 = Point3 { x: 400.0, y: 400.0, z: 0.0 };
 
 /// The job with the tool down to Z6. The top of a jaw is at Z7, and the slot is at X-30.
-fn job() -> (World, History) {
+pub(super) fn job() -> (World, History) {
     let (world, h) = casting();
     floor(&world, 6.0);
     (world, h)
 }
 
 /// The notes of the steps are answered, so only the question can hold the post.
-fn settled(world: &World, h: &mut History) {
+pub(super) fn settled(world: &World, h: &mut History) {
     reviewed(world, h);
     // A box is made from no model, and needs no mark.
     if let Ok(mark) = SetStockSourceOnly::new(world, true) {
@@ -36,12 +36,12 @@ fn settled(world: &World, h: &mut History) {
     }
 }
 
-fn yes(world: &World, h: &mut History, setup: &str) {
+pub(super) fn yes(world: &World, h: &mut History, setup: &str) {
     h.execute(world, ConfirmFixturesOff::yes(world, setup).expect("a question that waits"));
 }
 
 /// Is the post held by the question about this fixture of Setup2?
-fn held(world: &World, h: &mut History, body: &str) -> bool {
+pub(super) fn held(world: &World, h: &mut History, body: &str) -> bool {
     program(world, h).is_err_and(|why| why.contains(&format!("where Setup1 cuts: '{body}' (Setup2)")) && why.contains(NO_ANSWER)) && waiting(world) == [[body.to_owned()]]
 }
 
@@ -152,6 +152,33 @@ fn rows() -> Vec<(&'static str, Brings)> {
             h.execute(w, MoveModel::new(w, "part", to).expect("move the part"));
             JAW.into()
         }),
+        // The two ways to a program through a fixture in the pre-read of #10208. The old path (Z9)
+        // is clear of the plate, whose top is at Z8, and the new one (Z6) is not.
+        ("an old path that is clear when the plate comes (#10171)", |w, h| {
+            boxed(w, h, 100.0);
+            h.execute(w, DeleteEntity::new(w, "blank").expect("no casting"));
+            settled(w, h);
+            floor(w, 9.0);
+            program(w, h).expect("posts with no fixture");
+            floor(w, 6.0);
+            let body = insert_plate_in(w, h, "Setup2", FAR);
+            let pos = ends_at(w, &body, -25.0, 8.0);
+            stand(w, h, &body, pos);
+            assert!(waiting(w).is_empty() && posting::post_setup_unwritten(w).is_err(), "the old path has its own refusal");
+            body
+        }),
+        // The slot runs out of the stock, whose side is at X-50, into a jaw that only touches it.
+        ("a jaw against the stock (#10171)", |w, h| { slot_at(w, -52.0, 0.0); jaw_of_setup2(w, h, -54.0); JAW.into() }),
+        ("an import of another shape over a jaw of Setup1 against the stock (#10171)", |w, h| {
+            slot_at(w, -52.0, 0.0);
+            plain_jaw(w, h, -54.0);
+            tag_for(w, h, "Setup1");
+            assert!(program(w, h).is_err() && waiting(w).is_empty(), "the strike check of Setup1");
+            let import = ImportModel::from_mesh(JAW, Mesh::from_facets(at(-54.0, 0.0, block(8.0, 9.0, 14.0))));
+            h.execute(w, ImportFixture::new(w, import, Some("Setup2")).expect("the import"));
+            JAW.into()
+        }),
+        ("a jaw 1 mm beside the stock", |w, h| { slot_at(w, -52.0, 0.0); jaw_of_setup2(w, h, -55.0); JAW.into() }),
         ("a copy of a pattern", |w, h| {
             slot_at(w, 0.0, 0.0);
             let kind = PatternKind::Linear { dir: [-1.0, 0.0, 0.0], count: 2, spacing: 30.0 };
@@ -305,13 +332,12 @@ fn a_change_of_the_state_asks_again_and_another_change_does_not() {
 
 /// Jobs that ask nothing: the program is the one of the same job with no fixture.
 #[test]
-fn a_fixture_that_no_cut_meets_in_the_stock_asks_nothing() {
+fn a_fixture_that_no_cut_meets_asks_nothing() {
     let rows: [(&str, Brings); 6] = [
         ("one setup, with its own jaw", |w, h| { plain_jaw(w, h, -80.0); tag_for(w, h, "Setup1"); JAW.into() }),
         ("a jaw in the stock beside the cut", |w, h| { jaw_of_setup2(w, h, 0.0); JAW.into() }),
         ("a jaw beside the stock", |w, h| { jaw_of_setup2(w, h, -80.0); JAW.into() }),
-        // The cut runs out of the stock into it: contact is no overlap.
-        ("a jaw that only touches the stock", |w, h| { jaw_of_setup2(w, h, -54.0); JAW.into() }),
+        ("a jaw that only touches the stock, and no cut goes there", |w, h| { jaw_of_setup2(w, h, -54.0); JAW.into() }),
         ("a vise of the next setup below the cut", |w, h| {
             let body = insert_vise_in(w, h, "Setup2", FAR);
             let pos = ends_at(w, &body, 60.0, 5.0);
@@ -327,17 +353,9 @@ fn a_fixture_that_no_cut_meets_in_the_stock_asks_nothing() {
     ];
     let mut bad = Vec::new();
     for (what, brings) in rows {
-        let touches = what.contains("touches");
-        let start = || {
-            let (world, h) = job();
-            if touches {
-                slot_at(&world, -52.0, 0.0);
-            }
-            (world, h)
-        };
-        let (world, mut h) = start();
+        let (world, mut h) = job();
         let clear = program(&world, &mut h).expect("posts with no fixture");
-        let (world, mut h) = start();
+        let (world, mut h) = job();
         brings(&world, &mut h);
         settled(&world, &mut h);
         let end = program(&world, &mut h);
