@@ -85,3 +85,69 @@ fn picked_open_3d_edge_run_supports_wear_and_control_compensation() {
         }
     }
 }
+
+#[test]
+fn mixed_picked_closed_rings_and_open_run_unify_to_one_wear_limit_note() {
+    // Kills generate.rs:982 (unify_wear_limit_notes across rings + open runs):
+    // two 20 x 20 blocks 10.5 mm apart with a 10 mm mill yield closed-ring wear limit ~0.247 mm,
+    // while a separate block's picked open edge yields ~0.997 mm. Both cut in one Wear Arc
+    // operation must emit ONE single wear-limit note carrying the tighter ~0.247 mm bound.
+    let mut facets = cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(-5.0, -5.0, 10.0)).facets.to_vec();
+    facets.extend(cube(Point3::new(5.5, -25.0, 0.0), Point3::new(25.5, -5.0, 10.0)).facets.iter().cloned());
+    facets.extend(cube(Point3::new(-15.0, 15.0, 0.0), Point3::new(15.0, 25.0, 10.0)).facets.iter().cloned());
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", camcraft_app::geometry::Mesh::from_facets(facets)));
+    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 10.0 }, loc).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+
+    let e = model::find_by_name(&world, "part").expect("part");
+    let feats = model::features_of(&world, &e).expect("features");
+    let mut picks: Vec<GeoSel> = feats
+        .faces
+        .iter()
+        .filter(|face| face.normal[2] > 0.99)
+        .filter(|face| {
+            face.loops.iter().find(|l| l.kind == feature::LoopKind::Outer).is_some_and(|l| {
+                let pts: Vec<[f64; 3]> = l.verts.iter().filter_map(|&v| feats.verts.get(v as usize).copied()).collect();
+                !pts.is_empty() && pts.iter().all(|p| (p[2] - 10.0).abs() < 1e-6 && p[1] < 0.0)
+            })
+        })
+        .map(|face| GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) })
+        .collect();
+    assert_eq!(picks.len(), 2, "two close block top faces");
+    let open_edge = feature::chains(&feats)
+        .into_iter()
+        .find(|c| {
+            !c.closed && {
+                let pts = feature::chain_points(&feats, c);
+                pts.len() >= 2 && pts.iter().all(|q| (q[2] - 10.0).abs() < 1e-6 && (q[1] - 25.0).abs() < 1e-6)
+            }
+        })
+        .map(|c| GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) })
+        .expect("north rim edge of third block");
+    picks.push(open_edge);
+
+    let mut p = comp_contour(10.0, 5.0, Lead::Arc { radius: 1.0 }, 1.0, Compensation::Wear);
+    if let OpParams::Contour { side, .. } = &mut p {
+        *side = Side::Outside;
+    }
+    let (t, warns) = run(&world, &op(SrcRef::Selection(picks), p, AreaControls::default()))
+        .expect("mixed closed rings + open run with wear arc leads");
+    assert_eq!(warns, 0, "{:?}", t.notes);
+    let wear_notes: Vec<&String> = t
+        .notes
+        .iter()
+        .filter(|n| n.contains("wear compensation: leads, stands, wall gaps, and arcs hold up to"))
+        .collect();
+    assert_eq!(wear_notes.len(), 1, "must unify closed + open wear limits into 1 note: {:?}", t.notes);
+    let lim: f64 = wear_notes[0]
+        .split("hold up to ")
+        .nth(1)
+        .and_then(|s| s.split(" mm").next())
+        .and_then(|s| s.parse().ok())
+        .expect("wear limit value");
+    assert!((0.240..=0.250).contains(&lim), "tighter 10.5 mm block gap (~0.247 mm) must win over 0.997 mm open run, got {lim}");
+}

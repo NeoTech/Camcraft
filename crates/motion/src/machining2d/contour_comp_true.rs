@@ -165,18 +165,21 @@ fn lead_circle(lead: (V, f64, bool), wall: &Block, s: V) -> Option<(V, f64, bool
 /// it came.
 pub(super) fn true_up(moves: &[Move], tol: f64, arcs: (bool, bool)) -> Vec<Move> {
     let near = 1.5 * tol + 1e-4;
+    let min_moves = 3 + usize::from(arcs.0) + usize::from(arcs.1);
     let (w0, w1) = (if arcs.0 { 2 } else { 1 }, moves.len().saturating_sub(if arcs.1 { 2 } else { 1 }));
-    if moves.len() < 5 || w0 >= w1 {
+    if moves.len() < min_moves || w0 >= w1 {
         return moves.to_vec();
     }
-    let min_blocks = 1 + usize::from(arcs.0) + usize::from(arcs.1);
     let clean = |m: &[Move]| {
-        if m.len() < 5 || m.len() < min_blocks + 2 {
+        if m.len() < min_moves {
             return m.to_vec();
         }
-        // Include any flanking lead arcs (`m[1]` / `m[n-2]`) as pinned ends so
-        // wall slivers beside a lead arc are candidates too (#9911).
-        [&m[..1], &super::contour_comp_clean::without_slivers_min(&m[1..m.len() - 1], near, min_blocks), &m[m.len() - 1..]].concat()
+        // Pin the two flanking lead blocks (lead arc when present, otherwise
+        // the straight G41/G40 block itself) so wall slivers beside either a
+        // lead arc or a mixed Perpendicular lead are candidates (#9911).
+        let s0 = usize::from(arcs.0);
+        let s1 = m.len() - usize::from(arcs.1);
+        [&m[..s0], &super::contour_comp_clean::without_slivers_min(&m[s0..s1], near, 3), &m[s1..]].concat()
     };
     // Setting a join on its tangent point can shorten the block beside it to
     // a sliver, so the pair runs twice.
@@ -186,7 +189,7 @@ pub(super) fn true_up(moves: &[Move], tol: f64, arcs: (bool, bool)) -> Vec<Move>
 
 fn on_tangents(moves: &[Move], near: f64, arcs: (bool, bool)) -> Vec<Move> {
     let n = moves.len();
-    if n < 5 {
+    if n < 3 + usize::from(arcs.0) + usize::from(arcs.1) {
         return moves.to_vec();
     }
     let xy = |q: crate::geometry::Point3| Point2::new(q.x, q.y);

@@ -60,6 +60,7 @@ mod contour_whole_strip;
 mod control_comp;
 mod lead_room;
 mod open_comp;
+mod open_comp_wear;
 mod seam_arc_lead;
 mod wear_comp;
 mod wear_comp_clear;

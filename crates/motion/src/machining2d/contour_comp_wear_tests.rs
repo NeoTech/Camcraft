@@ -301,3 +301,66 @@ fn wear_limit_note_floors_reserves_inch_margin_and_unifies_multiple_notes() {
         assert!(notes.contains(&"other: keep me".to_string()));
     }
 }
+
+#[test]
+fn uncompensated_xy_arc_subtracts_chord_sag_and_open_wall_arcs_bound_stand() {
+    // Kills contour_comp_wear_clear.rs:118 (XY arc chord sag = 0.001 mm).
+    // `wide_air` keeps X < 5.0 as legal Outside air; an uncompensated XY quarter-arc
+    // in pass_at..first ending at (4.7495, 10.0) stands 0.2505 mm from X = 5.0 ->
+    // subtracting 0.001 mm chord sag gives 0.2495 < 0.250 (refused), while 4.7475 passes.
+    let wide_air = Region::new(vec![Loop::new(vec![
+        Point2::new(5.0, -5.0), Point2::new(20.0, -5.0), Point2::new(20.0, 25.0), Point2::new(5.0, 25.0),
+    ]).unwrap()]).unwrap();
+    let p = wear_params(6.0, Side::Outside, 0.4, 0.3);
+    let build_with_arc = |x_end: f64| {
+        let z = -1.0;
+        let mut b = PathBuilder::new(Point3::new(x_end - 2.0, 8.0, 5.0));
+        let pass_at = b.moves_len();
+        b.push(MoveKind::Plunge, Point3::new(x_end - 2.0, 8.0, z), Some(100.0));
+        b.push_arc(MoveKind::Feed, Point3::new(x_end, 10.0, z), Some(500.0), Point2::new(x_end - 2.0, 10.0), true);
+        b.push(MoveKind::Feed, Point3::new(-0.3, -0.4, z), Some(500.0));
+        let lead_at = b.moves_len();
+        b.push(MoveKind::Feed, Point3::new(0.0, -0.4, z), Some(500.0));
+        b.push_arc(MoveKind::Feed, Point3::new(0.4, 0.0, z), Some(500.0), Point2::new(0.0, 0.0), true);
+        let walk_at = b.moves_len();
+        b.push(MoveKind::Feed, Point3::new(0.4, 20.0, z), Some(500.0));
+        let out_at = b.moves_len();
+        b.push_arc(MoveKind::Feed, Point3::new(0.0, 20.4, z), Some(500.0), Point2::new(0.0, 20.0), true);
+        b.push(MoveKind::Feed, Point3::new(-0.3, 20.4, z), Some(500.0));
+        (b, PassSlice { pass_at, lead_at, walk_at, out_at })
+    };
+    let mut lim = None;
+    let (mut b_tight, s_tight) = build_with_arc(4.7495);
+    let err = push_wear_arcs(&mut b_tight, &wide_air, &p, s_tight, &mut lim).unwrap().unwrap_err().to_string();
+    assert!(err.contains("wall clearance on the uncompensated entry or lead move before G41/G42"), "{err}");
+    let (mut b_ok, s_ok) = build_with_arc(4.7475);
+    assert!(push_wear_arcs(&mut b_ok, &wide_air, &p, s_ok, &mut lim).unwrap().is_ok());
+
+    // Kills contour_comp_wear_clear.rs:233 (wall arcs in open stand):
+    // open walk = 180 deg CCW bore arc (r_c = 0.50 -> wall R = 3.50) + straight leg X = -0.50 (wall X = -3.50).
+    // Plunge at (-0.20, 0.40) stands 0.324 mm from the straight wall (>= 0.25) but only 0.053 mm from the wall arc (< 0.25).
+    let z = -1.0;
+    let p_open = wear_params(6.0, Side::Auto, 0.4, 0.3);
+    let mut bo = PathBuilder::new(Point3::new(-0.20, 0.40, 5.0));
+    bo.push(MoveKind::Plunge, Point3::new(-0.20, 0.40, z), Some(100.0));
+    let lead_at = bo.moves_len();
+    bo.push(MoveKind::Feed, Point3::new(0.10, 0.40, z), Some(500.0));
+    bo.push_arc(MoveKind::Feed, Point3::new(0.50, 0.0, z), Some(500.0), Point2::new(0.10, 0.0), false);
+    let walk_at = bo.moves_len();
+    bo.push_arc(MoveKind::Feed, Point3::new(-0.50, 0.0, z), Some(500.0), Point2::new(0.0, 0.0), true);
+    bo.push(MoveKind::Feed, Point3::new(-0.50, -10.0, z), Some(500.0));
+    let out_at = bo.moves_len();
+    bo.push_arc(MoveKind::Feed, Point3::new(-0.10, -10.40, z), Some(500.0), Point2::new(-0.10, -10.0), true);
+    bo.push(MoveKind::Feed, Point3::new(0.20, -10.40, z), Some(500.0));
+    let out_end = bo.moves_len();
+    let stand = super::super::contour_comp_wear_clear::open_g40_stand(
+        Point2::new(-0.20, 0.40), None, &bo.moves()[walk_at..out_at], 3.0, true,
+    );
+    assert!((0.048..=0.058).contains(&stand), "wall arc stand must be ~0.053 mm, got {stand}");
+    let mut lim_o = None;
+    let err_o = super::super::contour_comp_wear_clear::check_open_wear_short_span(
+        bo.moves(), &p_open, None, lead_at, lead_at, walk_at, out_at, out_end - 1, out_end,
+        (true, true), (0.25, 0.25), &mut lim_o,
+    ).unwrap_err().to_string();
+    assert!(err_o.contains("wall clearance at the uncompensated plunge before G41/G42"), "{err_o}");
+}

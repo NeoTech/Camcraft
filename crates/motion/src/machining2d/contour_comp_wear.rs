@@ -30,7 +30,7 @@ const WEAR_LEAD_MIN: f64 = 0.25;
 
 /// Margin reserved for 4-decimal inch G-code word rounding (1 ULP = 0.00254 mm)
 /// so a stated wear-register limit never exceeds the posted inch geometry (#9911).
-const POST_ROUND_MARGIN: f64 = 0.0026;
+pub(super) const POST_ROUND_MARGIN: f64 = 0.0026;
 
 /// Tolerance for post-CL-lattice arc radius comparisons: `Move::with_arc` snaps
 /// arc centres to the 1 um (`1e-6 mm`) lattice, which can shift `dist(from, center)`
@@ -148,8 +148,17 @@ pub(super) fn tighten_wear_limit(slot: &mut Option<f64>, limit: f64) {
 
 fn format_wear_note(lim: f64) -> String {
     format!(
-        "{WEAR_NOTE_PREFIX}{lim:.3} mm of wear register (keep |D| strictly below {lim:.3} mm; check clearance to separate chains or fixtures)"
+        "{WEAR_NOTE_PREFIX}{lim:.3} mm of wear register (keep |D| strictly below {lim:.3} mm; check clearance to fixtures or unselected geometry)"
     )
+}
+
+/// Extract the current stated wear-register limit from `notes`, if any (#9911).
+pub(super) fn parse_wear_limit_note(notes: &[String]) -> Option<f64> {
+    notes.iter().find_map(|n| {
+        let rest = n.strip_prefix(WEAR_NOTE_PREFIX)?;
+        let v: f64 = rest.split(" mm").next()?.parse().ok()?;
+        v.is_finite().then_some(v)
+    })
 }
 
 /// Format the single operation-wide wear-register limit note, reserving
@@ -316,7 +325,7 @@ pub(super) fn push_wear_arcs(
             (arc_in, arc_out),
             p.climb,
             span_limit,
-            WallBound::Closed { center, inside: p.side == Side::Inside },
+            WallBound::Closed { center, inside: p.side == Side::Inside, tol: p.tolerance },
         );
         tighten_wear_limit(wear_limit, span_limit);
         push_wear_text(b, p, first, last, s_c, programmed)
@@ -329,13 +338,17 @@ pub(super) fn push_wear_arcs(
 /// or regressed arc radius accuracy.
 pub(super) fn true_up_wear(raw: &[Move], tol: f64, arcs: (bool, bool), need: (f64, f64), arc_need: f64) -> Vec<Move> {
     let cand = super::contour_comp_true::true_up(raw, tol, arcs);
-    let straight_ok = |m: Option<&Move>, min_len: f64| m.is_some_and(|m| m.arc.is_none() && move_len(m) + 1e-9 >= min_len);
+    let near = 1.5 * tol + 1e-4;
+    let straight_ok = |has_arc: bool, m: Option<&Move>, min_len: f64| {
+        let floor = if has_arc { min_len } else { (min_len - near).max(arc_need) };
+        m.is_some_and(|m| m.arc.is_none() && move_len(m) + 1e-9 >= floor)
+    };
     let arc_ok = |has: bool, m: Option<&Move>| {
         !has || m.and_then(arc_radius).is_some_and(|r| r.is_finite() && r + LATTICE_EPS >= arc_need)
     };
     let n = cand.len();
-    let ends_ok = straight_ok(cand.first(), need.0)
-        && straight_ok(cand.last(), need.1)
+    let ends_ok = straight_ok(arcs.0, cand.first(), need.0)
+        && straight_ok(arcs.1, cand.last(), need.1)
         && arc_ok(arcs.0, cand.get(1))
         && arc_ok(arcs.1, n.checked_sub(2).and_then(|i| cand.get(i)))
         && max_arc_err(&cand) <= max_arc_err(raw).max(1e-4);

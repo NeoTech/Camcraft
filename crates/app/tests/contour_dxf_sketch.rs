@@ -425,6 +425,8 @@ mod closed_chain_overrides;
 mod open_chain_side;
 #[path = "contour_dxf_sketch/open_chain_comp.rs"]
 mod open_chain_comp;
+#[path = "contour_dxf_sketch/wear_multi_chain.rs"]
+mod wear_multi_chain;
 #[path = "contour_dxf_sketch/open_side_json_contract.rs"]
 mod open_side_json_contract;
 // #9574, #9580: a drawing whose outline is open or lost.

@@ -471,10 +471,11 @@ of at least `min(0.25 mm, tool radius)`, and at least that same wall
 clearance at every uncompensated pass move (the plunge, any Arc entry or
 pre-G41 extension, the G40 cancel end, and any post-G40 extension). One
 operation note states the tightest floored wear register limit across
-leads, uncompensated stands, opposing-wall gaps, corner steps, and path
-arcs (with a `0.0026 mm` margin for 4-decimal inch rounding); keep `|D|`
-strictly below that limit and check clearance to separate chains or
-fixtures. Closed contours under **Wear** also allow **Overlap past the
+leads (including G41/G40 straight blocks and lead arcs), uncompensated
+stands, opposing-wall gaps (including other selected sketch chains),
+corner steps, and path arcs (with a `0.0026 mm` margin for 4-decimal
+inch rounding); keep `|D|` strictly below that limit and check clearance
+to fixtures or unselected geometry. Closed contours under **Wear** also allow **Overlap past the
 start** when both ends use wear Arc leads with extensions.
 
 **In control** and **Wear** also work on an open contour whose material

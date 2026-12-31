@@ -10,6 +10,7 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Approach, Compensation, Links};
 use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
+use camcraft_motion::path_picks::PathPick;
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
     Loop::new(vec![
@@ -194,4 +195,81 @@ fn closed_wear_limit_reads_opposing_wall_free_width_and_inch_rounding_margin() {
     let (cm, lm) = wear_limit(&sq.notes);
     assert_eq!(cm, 1);
     assert!((0.245..=0.248).contains(&lm), "inch rounding margin must hold limit <= 0.248 mm, got {lm}");
+}
+
+#[test]
+fn closed_wear_limit_checks_g41_g40_lead_straights_and_arcs_against_ribs_and_islands() {
+    // BLOCKER (#9911): 60 x 40 pocket with 10 x 1.5 rib (X15.97..25.97, Y4..5.5), 6 mm mill,
+    // Wear, Arc 1.0, ext 3.0, start picked at (30, 0), climb. The G41 straight from (29, 7) to
+    // (29 + D, 4) passes 0.030 mm from the rib corner at D = 0, so max safe wear D is ~0.060 mm
+    // (note <= 0.062 mm, not 0.364 mm).
+    let pocket_rib = Region::new(vec![rect(0.0, 0.0, 60.0, 40.0), rect(15.97, 4.0, 25.97, 5.5)]).unwrap();
+    let mut p = wear_params(6.0, Side::Inside, Lead::Arc { radius: 1.0 }, 3.0, None, 3.0);
+    p.tolerance = 0.01;
+    p.picks.start = vec![PathPick::xy(Point2::new(30.0, 0.0))];
+    let rib_path = contour(&pocket_rib, &p).expect("pocket with rib beside G41");
+    let (cr, lr) = wear_limit(&rib_path.notes);
+    assert_eq!(cr, 1);
+    assert!((0.035..=0.065).contains(&lr), "G41 rib must bound wear limit to ~0.057 mm, got {lr}");
+
+    // Control: shifting the rib 1 mm farther away removes the G41 bottleneck and restores
+    // the wall-geometry limit (~0.364 mm, matching the pre-fix wall-only bound; > 5x higher).
+    let pocket_far = Region::new(vec![rect(0.0, 0.0, 60.0, 40.0), rect(14.97, 4.0, 24.97, 5.5)]).unwrap();
+    let far_path = contour(&pocket_far, &p).expect("pocket with rib 1 mm farther");
+    let (cf, lf) = wear_limit(&far_path.notes);
+    assert_eq!(cf, 1);
+    assert!((0.340..=0.380).contains(&lf) && lf > 5.0 * lr, "far rib control must restore ~0.364 mm wall limit, got {lf} vs {lr}");
+
+    // G40 cancel straight beside a 0.6 x 0.6 island (X33.28..33.88, Y4.30..4.90) with Arc 0.25, ext 3.0:
+    // p1 = (30.25, 6.25) clears the island by 0.317 mm (>= 0.25), while the G40 straight from
+    // (30.25 - D, 3.25) to (30.25, 6.25) tightens safe wear well below 0.247 mm.
+    let pocket_g40 = Region::new(vec![rect(0.0, 0.0, 60.0, 40.0), rect(33.28, 4.30, 33.88, 4.90)]).unwrap();
+    let mut p_g40 = wear_params(6.0, Side::Inside, Lead::Arc { radius: 0.25 }, 3.0, None, 3.0);
+    p_g40.tolerance = 0.01;
+    p_g40.picks.start = vec![PathPick::xy(Point2::new(30.0, 0.0))];
+    let g40_path = contour(&pocket_g40, &p_g40).expect("pocket with island beside G40");
+    let (cg, lg) = wear_limit(&g40_path.notes);
+    assert_eq!(cg, 1);
+    assert!((0.030..=0.085).contains(&lg), "G40 island must bound wear limit well below 0.247 mm, got {lg}");
+    // Control: shifting the G40 island 1 mm right restores the full 0.247 mm Arc 0.25 limit.
+    let pocket_g40_far = Region::new(vec![rect(0.0, 0.0, 60.0, 40.0), rect(34.28, 4.30, 34.88, 4.90)]).unwrap();
+    let g40_far_path = contour(&pocket_g40_far, &p_g40).expect("pocket with G40 island 1 mm farther");
+    let (cgf, lgf) = wear_limit(&g40_far_path.notes);
+    assert_eq!(cgf, 1);
+    assert!((0.245..=0.248).contains(&lgf), "far G40 island control must keep 0.247 mm, got {lgf}");
+}
+
+#[test]
+fn closed_mixed_arc_perpendicular_picked_corner_leaves_no_micron_stub() {
+    // SHOULD-FIX 3 (#9911): 50 x 50 L-shape (arms 13.2), Outside, 12 mm mill, stock 0.2,
+    // tol 0.01, start picked at (0, 0), mixed Arc 3 ext 1 / Perpendicular 6 ext 8.
+    // Sliver cleanup must pin the flanking Perpendicular G40/G41 block so no 1.4 um stub remains.
+    let l_shape = Region::new(vec![Loop::new(vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(50.0, 0.0),
+        Point2::new(50.0, 13.2),
+        Point2::new(13.2, 13.2),
+        Point2::new(13.2, 50.0),
+        Point2::new(0.0, 50.0),
+    ]).unwrap()]).unwrap();
+
+    for (tag, lead_in, ext_in, lead_out, ext_out) in [
+        ("arc-in-perp-out", Lead::Arc { radius: 3.0 }, 1.0, Lead::Perpendicular { length: 6.0 }, 8.0),
+        ("perp-in-arc-out", Lead::Perpendicular { length: 6.0 }, 8.0, Lead::Arc { radius: 3.0 }, 1.0),
+    ] {
+        let mut p = wear_params(12.0, Side::Outside, lead_in, ext_in, Some(lead_out), ext_out);
+        p.stock_to_leave = 0.2;
+        p.tolerance = 0.01;
+        p.picks.start = vec![PathPick::xy(Point2::new(0.0, 0.0))];
+        let path = contour(&l_shape, &p).expect(tag);
+        assert_eq!(path.comps.len(), 1, "{tag}: expected 1 wear span");
+        let span = &path.comps[0];
+        assert!(span.is_sane(&path.moves), "{tag}: span sane");
+        let min_move = span
+            .programmed
+            .iter()
+            .map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y))
+            .fold(f64::INFINITY, f64::min);
+        assert!(min_move > 0.05, "{tag}: micron stub survived in programmed span (min len = {min_move} mm): {:?}", span.programmed);
+    }
 }

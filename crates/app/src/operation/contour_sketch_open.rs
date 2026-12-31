@@ -68,13 +68,16 @@ pub(super) fn override_refusal(world: &World, src: &SrcRef, params: &OpParams) -
     super::contour_chain_rows::generation_refusal(world, src, params)
 }
 
-/// The walls of one operation. Both lists are empty when no open chain has
-/// a side, so an operation without one does no wall work at all.
+/// The walls of one operation. `all` and `open` are empty when no open chain
+/// has a side; `wear` holds every selected wall when multi-chain wear
+/// compensation needs cross-chain limit tightening (#9911).
 pub(super) struct SidedWalls {
     /// Sided open chains and closed chains: what a sided path must clear.
     all: Vec<SidedWall>,
     /// Sided open chains alone: what closed and unset paths must clear.
     open: Vec<SidedWall>,
+    /// All closed and sided open chains when wear compensation cuts > 1 chain.
+    wear: Vec<SidedWall>,
 }
 
 // The sampler drops a point within 1e-9 mm of the one before it, and a closed
@@ -87,9 +90,14 @@ fn wall_of(item: &ResolvedSketchChain) -> SidedWall {
     SidedWall { label: item.label.clone(), pts, error: item.sample_error + DROPPED_POINT }
 }
 
-pub(super) fn sided_walls(items: &[ResolvedSketchChain], distance: f64) -> Result<SidedWalls, GenError> {
+pub(super) fn sided_walls(items: &[ResolvedSketchChain], distance: f64, wear: bool) -> Result<SidedWalls, GenError> {
     let open: Vec<_> = items.iter().filter(|item| !item.closed && item.open_side.is_some()).map(wall_of).collect();
-    if open.is_empty() { return Ok(SidedWalls { all: Vec::new(), open }) }
+    let wear_walls: Vec<_> = if wear && items.len() > 1 {
+        items.iter().filter(|item| item.closed || item.open_side.is_some()).map(wall_of).collect()
+    } else {
+        Vec::new()
+    };
+    if open.is_empty() { return Ok(SidedWalls { all: Vec::new(), open, wear: wear_walls }) }
     let all: Vec<_> = items.iter().filter(|item| item.closed || item.open_side.is_some()).map(wall_of).collect();
     // Only a sided chain's own ride must be provable at `distance`. A closed
     // wall keeps its full error, so only a cut that comes near it refuses.
@@ -102,7 +110,7 @@ pub(super) fn sided_walls(items: &[ResolvedSketchChain], distance: f64) -> Resul
             wall.label, wall.error
         )));
     }
-    Ok(SidedWalls { all, open })
+    Ok(SidedWalls { all, open, wear: wear_walls })
 }
 
 /// Only sided open chains impose the added wall constraint on other passes.
@@ -118,6 +126,28 @@ pub(super) fn check_closed_path(
             Some(chain) => format!("{}: {message}", chain.label),
             None => format!("closed sketch loops cut as one group: {message}"),
         }))
+}
+
+/// Tighten any stated wear-register limit on `sub` against other selected walls,
+/// adopt or stitch `sub` into `path`, and unify wear-limit notes (#9911).
+pub(super) fn adopt_closed(
+    walls: &SidedWalls, closed: Option<&ResolvedSketchChain>,
+    path: Toolpath, mut sub: Toolpath, params: &ContourParams, notes: Vec<String>,
+) -> Toolpath {
+    sub.notes = notes;
+    let dist = params.tool_diameter * 0.5 + params.stock_to_leave;
+    let top = params.links.approach.entry_top(params.top_z);
+    match closed {
+        Some(chain) => machining2d::tighten_wear_limit_against_walls(&mut sub, &walls.wear, Some(&chain.label), dist, top),
+        None => machining2d::tighten_wear_limit_against_walls(&mut sub, &walls.open, None, dist, top),
+    }
+    let notes = std::mem::take(&mut sub.notes);
+    let mut out = if path.moves.is_empty() { sub } else { super::stitch(path, sub) };
+    for n in notes {
+        if !out.notes.contains(&n) { out.notes.push(n); }
+    }
+    machining2d::unify_wear_limit_notes(&mut out.notes);
+    out
 }
 
 /// Preserve a centerline's moves, but do not let a mixed operation cut a
@@ -235,8 +265,10 @@ pub(super) fn generate(
             if item.reverse { "against its drawn direction (reversed)" } else { "in its drawn direction" }));
     }
     if let Some(side) = item.open_side {
-        machining2d::sided_chain_path_clear(&path, &walls.all, distance, cp.links.approach.entry_top(cp.top_z))
+        let top = cp.links.approach.entry_top(cp.top_z);
+        machining2d::sided_chain_path_clear(&path, &walls.all, distance, top)
             .map_err(|error| error.map_msg(|message| format!("{}: {message}", item.label)))?;
+        machining2d::tighten_wear_limit_against_walls(&mut path, &walls.all, Some(&item.label), distance, top);
         path.notes.push(format!("{}: {} of the authored chain after reversal, offset {:.3} mm (cutter radius plus wall stock)",
             item.label, side.word(), cp.tool_diameter * 0.5 + cp.stock_to_leave));
     }
@@ -256,7 +288,7 @@ pub(super) fn preview(world: &World, op: &Operation) -> Result<Vec<Vec<Point2>>,
     let tool = model::find_by_name(world, &op.tool).and_then(|entity| model::tool_of(world, &entity))
         .ok_or_else(|| GenError::Invalid(format!("no tool named '{}'", op.tool)))?;
     let distance = tool.diameter * 0.5 + stock_to_leave;
-    let walls = sided_walls(&plan.items, distance)?;
+    let walls = sided_walls(&plan.items, distance, false)?;
     // Preview is the nominal ride, not the clipped cut. Resolve the same
     // protected items as generation; surviving cutting moves are checked there.
     let check_nominal = if op.area.do_not_touch.is_default() { true } else {
