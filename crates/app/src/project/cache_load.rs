@@ -150,7 +150,7 @@ mod tests {
         }
         let mut dto = one_feed_path();
         dto.moves = [0.0, 10.0, 20.0].map(|x| feed_move([x, 0.0, 0.0], [x + 10.0, 0.0, 0.0])).to_vec();
-        let mut far = dto.moves[1].clone();
+        let mut far = dto.moves[1];
         far.arc = Some(serde_json::from_value(json!({"center": [5.0, 2.0e14], "ccw": true})).expect("arc dto"));
         let span = json!({"side": "left", "radius": 3.0, "first": 0, "last": 2, "programmed": [&dto.moves[0], far, &dto.moves[2]]});
         dto.comps = vec![serde_json::from_value(span).expect("span")];
