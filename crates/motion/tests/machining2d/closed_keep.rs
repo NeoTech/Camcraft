@@ -200,3 +200,62 @@ fn the_leads_of_an_island_do_not_cross_the_entry_of_its_window() {
     let keep = KeepClear { walls: &hole, own: None };
     assert_eq!(clear_of_cuts(alone.clone(), &region(&island), &p, None, keep, &first.moves).expect("kept"), alone);
 }
+
+/// The lines of a square with a side of `2 * r` round the origin, open by `gap` at one corner.
+fn open_square(r: f64, gap: f64) -> Vec<Vec<Point2>> {
+    let at = Point2::new;
+    vec![vec![at(-r, -r), at(r, -r), at(r, r), at(-r, r), at(-r, -r + gap)], vec![at(-r, -r + gap), at(-r, -r)]]
+}
+
+fn broken(lines: Vec<Vec<Point2>>) -> [KeepWall; 1] {
+    [KeepWall::broken("the broken one".into(), lines, 0.0)]
+}
+
+#[test]
+fn a_cut_stays_clear_of_the_lines_of_a_broken_outline() {
+    let window = circle(0.0, 0.0, 14.0);
+    for lines in [open_square(5.0, 0.5), vec![rect(-5.0, -5.0, 5.0, 5.0), vec![Point2::new(-5.0, -5.0), Point2::new(5.0, 5.0)], vec![Point2::new(-5.0, 5.0), Point2::new(-5.0, -5.0)]]] {
+        let far = far_item();
+        for avoid in [None, Some(&far)] {
+            let path = cut(&window, &cp(Side::Inside, Lead::None), avoid, &broken(lines.clone())).expect("there is room");
+            for line in &lines {
+                for w in line.windows(2) {
+                    let near = gap(&path, w);
+                    assert!(near >= RADIUS - GRAZE, "the tool axis comes to {near:.3} mm of a line");
+                }
+            }
+        }
+    }
+    let why = cut(&window, &cp(Side::Inside, Lead::None), None, &broken(open_square(9.0, 0.5))).expect_err("no room").to_string();
+    assert!(why.contains("the broken one") && why.contains("repair that outline"), "{why}");
+}
+
+#[test]
+fn only_the_stretch_of_a_broken_outline_in_the_air_is_a_wall() {
+    // The window is drawn again with a gap, and one line of it goes away from the window.
+    let (window, p) = (rect(-14.0, -14.0, 14.0, 14.0), cp(Side::Inside, Lead::None));
+    let mut lines = open_square(14.0, 0.5);
+    lines.push(vec![Point2::new(14.0, 14.0), Point2::new(30.0, 14.0)]);
+    let alone = closed_contour(&region(&window), &p, None).expect("alone");
+    assert_eq!(cut(&window, &p, None, &broken(lines.clone())).expect("no wall"), alone);
+    // A line across the window is one.
+    lines.push(vec![Point2::new(-14.0, 0.0), Point2::new(14.0, 0.0)]);
+    assert!(cut(&window, &p, None, &broken(lines)).is_err());
+    // A line in the kept part of an outside cut is no wall, and one out of it is.
+    let (part, p) = (rect(-10.0, -10.0, 10.0, 10.0), cp(Side::Outside, Lead::None));
+    let alone = closed_contour(&region(&part), &p, None).expect("alone");
+    assert_eq!(cut(&part, &p, None, &broken(open_square(9.5, 0.5))).expect("no wall"), alone);
+    assert!(cut(&part, &p, None, &broken(open_square(11.0, 0.5))).is_err());
+}
+
+#[test]
+fn an_outside_cut_keeps_its_leads_in_a_broken_frame() {
+    let (part, lead) = (circle(0.0, 0.0, 5.0), Lead::Linear { length: 12.0 });
+    let frame = open_square(12.0, 0.5);
+    let near = |path: &Toolpath| frame.iter().flat_map(|l| l.windows(2)).map(|w| gap(path, w)).fold(f64::INFINITY, f64::min);
+    let p = cp(Side::Outside, lead);
+    assert!(near(&closed_contour(&region(&part), &p, None).expect("alone")) < RADIUS - 0.1, "the case shows nothing");
+    let path = cut(&part, &p, None, &broken(frame.clone())).expect("room in the frame");
+    assert!(near(&path) >= RADIUS - GRAZE);
+    assert!(feeds(&path).iter().all(|m| m.to.x.abs() < 12.0 && m.to.y.abs() < 12.0), "the cut stays in the frame");
+}

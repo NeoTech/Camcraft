@@ -20,7 +20,7 @@ use std::sync::Arc;
 use flecs_ecs::prelude::World;
 
 use crate::geo2d::Point2;
-use crate::geometry::sketch_chains::{outline_faults, ChainError, ChainId, LeftOut, OutlineFault, Unsure};
+use crate::geometry::sketch_chains::{outline_faults, BrokenBy, BrokenOutline, ChainError, ChainId, LeftOut, OutlineFault, Unsure};
 use crate::machining2d::{GenError, Side};
 use crate::script::dxf::unit_word;
 use crate::sketch_data::SketchData;
@@ -144,6 +144,20 @@ pub(super) fn open_ends(world: &World, name: &str, id: ChainId) -> Option<String
         }
         _ => None,
     })
+}
+
+/// The name of a broken outline that is not picked, with its fault and the place (#10249).
+pub(super) fn broken_label(data: &SketchData, name: &str, outline: &BrokenOutline) -> String {
+    let place = Place::of(data);
+    let fault = match &outline.by {
+        BrokenBy::Gap(a, b) => format!("it is open at {}, by a gap of {:.3} mm", place.at(outline.at), (a.x - b.x).hypot(a.y - b.y)),
+        BrokenBy::Layers => format!("at {} its lines go on on a different layer", place.at(outline.at)),
+        BrokenBy::Lost(error) => format!("at {} {}", place.at(outline.at), why(error)),
+    };
+    format!(
+        "the broken outline on layer '{}' of DXF profile '{name}' that is not picked ({fault}; drawing coordinates, {})",
+        outline.layer, place.unit
+    )
 }
 
 /// What to do about an unsure side, for an operation with a side on each chain.

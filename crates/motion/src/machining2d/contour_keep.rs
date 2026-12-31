@@ -10,7 +10,7 @@
 use camcraft_sim::verify::AvoidSpec;
 
 use crate::cl::{Move, MoveKind, Toolpath};
-use crate::geo2d::{Loop, Point2, Region, segments_cross};
+use crate::geo2d::{Loop, Point2, Region, overlap::bounds, segments_cross};
 use crate::geometry::Point3;
 
 use super::contour::{ContourParams, PreparedBand, Side};
@@ -28,10 +28,12 @@ const SAME_WALL: f64 = 0.05;
 /// The chords of an arc where two feeds are read for a crossing (mm).
 const CHORD: f64 = 0.005;
 
-/// One other closed contour of the drawing: its closed walk and its box.
+/// One other contour of the drawing: its closed walk, or its lines when it is broken, and its box.
 #[derive(Clone, Debug)]
 pub struct KeepWall {
     wall: SidedWall,
+    /// The lines of a broken outline (#10249); its `wall` has no points then.
+    pub(super) broken: Option<Vec<Vec<Point2>>>,
     lo: Point2,
     hi: Point2,
 }
@@ -46,15 +48,24 @@ impl KeepWall {
         {
             pts.push(first);
         }
-        let (lo, hi) = pts.iter().fold(
-            (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY)),
-            |(lo, hi), p| (Point2::new(lo.x.min(p.x), lo.y.min(p.y)), Point2::new(hi.x.max(p.x), hi.y.max(p.y))),
-        );
-        Self { wall: SidedWall { label, pts, error }, lo, hi }
+        let (lo, hi) = bounds(&pts);
+        Self { wall: SidedWall { label, pts, error }, broken: None, lo, hi }
+    }
+
+    /// The wall of an outline that is not one closed walk: each of its `lines` is a wall.
+    #[must_use]
+    pub fn broken(label: String, lines: Vec<Vec<Point2>>, error: f64) -> Self {
+        let (lo, hi) = bounds(&lines.concat());
+        Self { wall: SidedWall { label, pts: Vec::new(), error }, broken: Some(lines), lo, hi }
     }
 
     fn region(&self) -> Result<Region, GenError> {
         Ok(Region::new(vec![Loop::new(self.wall.pts.clone())?])?)
+    }
+
+    /// Does a cut of `path` come nearer than `d` to the box of the wall?
+    fn is_near(&self, path: &Toolpath, d: f64) -> bool {
+        path.moves.iter().any(|m| m.kind != MoveKind::Rapid && self.near(m, d))
     }
 
     /// Does the box of `m` come nearer than `d` to the box of the wall?
@@ -122,9 +133,10 @@ pub fn clear_of_cuts(
     if !crosses_any(&path, &cuts) {
         return Ok(path);
     }
+    let edge = air_edge(region, p.side)?;
     let mut beside = false;
     for wall in keep.others() {
-        beside = beside || in_the_air(region, p.side, wall)?;
+        beside = beside || in_the_air(&edge, p.side, wall)?;
     }
     if !beside {
         return Ok(path);
@@ -149,9 +161,9 @@ fn plan_again(
     cuts: Vec<(Point2, Point2)>,
 ) -> Result<Toolpath, GenError> {
     let mut fence = Fence { walls: Vec::new(), cuts };
+    let edge = air_edge(region, p.side)?;
     for wall in keep.others() {
-        let near = path.moves.iter().any(|m| m.kind != MoveKind::Rapid && wall.near(m, 2.0 * p.tool_diameter));
-        if near && in_the_air(region, p.side, wall)? {
+        if wall.is_near(path, 2.0 * p.tool_diameter) && in_the_air(&edge, p.side, wall)? {
             fence.walls.push(wall);
         }
     }
@@ -167,11 +179,31 @@ fn plan_again(
 
 /// The refusal for the first wall that `path` enters.
 fn entered(path: &Toolpath, region: &Region, p: &ContourParams, keep: KeepClear<'_>) -> Result<Option<GenError>, GenError> {
-    for wall in keep.others() {
-        if let Some(error) = enters(path, wall, p)
-            && in_the_air(region, p.side, wall)?
-        {
-            return Ok(Some(error));
+    let mut edge = None;
+    for wall in keep.others().filter(|wall| wall.is_near(path, p.tool_diameter * 0.5)) {
+        let edge = match &edge {
+            Some(edge) => edge,
+            None => edge.insert(air_edge(region, p.side)?),
+        };
+        let lines = lines_in_the_air(edge, p.side, wall)?;
+        if lines.is_empty() {
+            continue;
+        }
+        let error = match enters(path, wall, &lines, p) {
+            Some(error) => Some(error),
+            // A contour round some of the parts of one cut has a good side for each of them.
+            None if parts_apart(wall, region, p.side)? => None,
+            None => dives(path, &taken(wall, &lines, 0.0, region, p)?, p),
+        };
+        if let Some(error) = error {
+            let repair = if wall.broken.is_some() { "repair that outline in the drawing, " } else { "" };
+            return Ok(Some(error.without_ghost().map_msg(|_| {
+                format!(
+                    "the cut has no room beside {}: the entry, a lead, a link or the pass itself would cut into that contour - \
+                     {repair}use a smaller tool, a shorter lead or a different entry, or take that contour out of the drawing if nothing stays there",
+                    wall.wall.label
+                )
+            }).with_ghost_moves(&path.moves)));
         }
     }
     Ok(None)
@@ -195,57 +227,100 @@ fn crosses_any(path: &Toolpath, cuts: &[(Point3, Point3)]) -> bool {
     })
 }
 
-/// The refusal of a path that comes nearer to `wall` than the tool radius, in
-/// the material.
-fn enters(path: &Toolpath, wall: &KeepWall, p: &ContourParams) -> Option<GenError> {
+/// The refusal of a path that comes nearer to `lines`, the lines of `wall`, than
+/// the tool radius, in the material.
+fn enters(path: &Toolpath, wall: &KeepWall, lines: &[Vec<Point2>], p: &ContourParams) -> Option<GenError> {
     let distance = p.tool_diameter * 0.5;
-    let near: Vec<Move> = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && wall.near(m, distance)).cloned().collect();
-    if near.is_empty() {
-        return None;
-    }
-    let top = p.links.approach.entry_top(p.top_z);
-    let error = sided_chain_path_clear(&Toolpath::new(near), std::slice::from_ref(&wall.wall), distance, top).err()?;
-    Some(error.without_ghost().map_msg(|_| {
-        format!(
-            "the cut has no room beside {}: the entry, a lead, a link or the pass itself would cut into that contour - \
-             use a smaller tool, a shorter lead or a different entry, or take that contour out of the drawing if nothing stays there",
-            wall.wall.label
-        )
-    }).with_ghost_moves(&path.moves))
+    let near = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && wall.near(m, distance)).cloned().collect();
+    let walls: Vec<SidedWall> = lines.iter().map(|pts| SidedWall { pts: pts.clone(), ..wall.wall.clone() }).collect();
+    sided_chain_path_clear(&Toolpath::new(near), &walls, distance, p.links.approach.entry_top(p.top_z)).err()
 }
 
-/// Does `wall` stand in the air of a cut of `region`, where its entry and its
-/// leads go? A hole of the kept part does not, and neither does the cut's own
-/// wall drawn a second time.
-fn in_the_air(region: &Region, side: Side, wall: &KeepWall) -> Result<bool, GenError> {
-    let other = wall.region()?;
-    if side == Side::Inside {
-        let air = region.offset(-SAME_WALL)?;
-        // A contour round all of the air has no wall in it.
-        return Ok(!air.intersect(&other)?.is_empty() && !air.difference(&other)?.is_empty());
+/// The refusal of a path that is clear of the lines of a contour and still cuts
+/// in it: a plunge in the middle of a large island, that goes up again (#10249).
+fn dives(path: &Toolpath, taken: &Region, p: &ContourParams) -> Option<GenError> {
+    let top = p.links.approach.entry_top(p.top_z);
+    let cuts = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).flat_map(|m| [m.from, m.to]);
+    let at = cuts.filter(|at| at.z <= top).find(|at| taken.contains(Point2::new(at.x, at.y)))?;
+    Some(GenError::invalid_at(String::new(), at))
+}
+
+/// The edge that parts the air of a cut of `region` from the rest, a little into
+/// the air. What stands on the cut's own wall is not in the air: the same wall
+/// drawn a second time.
+fn air_edge(region: &Region, side: Side) -> Result<Region, GenError> {
+    Ok(region.offset(if side == Side::Inside { -SAME_WALL } else { SAME_WALL })?)
+}
+
+/// Does `wall` stand in the air of a cut, where its entry and its leads go? A
+/// hole of the kept part does not. `edge` is the [`air_edge`] of the cut.
+fn in_the_air(edge: &Region, side: Side, wall: &KeepWall) -> Result<bool, GenError> {
+    Ok(!lines_in_the_air(edge, side, wall)?.is_empty())
+}
+
+/// The lines of `wall` that stand in the air: all of a closed contour or none of
+/// it, and the stretches of a broken outline.
+fn lines_in_the_air(edge: &Region, side: Side, wall: &KeepWall) -> Result<Vec<Vec<Point2>>, GenError> {
+    let Some(lines) = &wall.broken else {
+        let other = wall.region()?;
+        let is_in = if side == Side::Inside {
+            // A contour round all of the air has no wall in it.
+            !edge.intersect(&other)?.is_empty() && !edge.difference(&other)?.is_empty()
+        } else {
+            !other.difference(edge)?.is_empty()
+        };
+        return Ok(if is_in { vec![wall.wall.pts.clone()] } else { Vec::new() });
+    };
+    let mut out = Vec::new();
+    for line in lines {
+        out.extend(edge.clip_polyline(line, side == Side::Inside)?);
     }
-    Ok(!other.difference(&region.offset(SAME_WALL)?)?.is_empty())
+    Ok(out)
+}
+
+/// Where the axis of the tool may not be for `wall`: in it and nearer to it than
+/// `d`. When the cut stands in the contour, for example in a window, that is all
+/// outside of it. `lines` are its [`lines_in_the_air`]; `kept` is what the cut
+/// goes round.
+fn taken(wall: &KeepWall, lines: &[Vec<Point2>], d: f64, kept: &Region, p: &ContourParams) -> Result<Region, GenError> {
+    if wall.broken.is_none() {
+        let solid = wall.region()?;
+        return if p.side != Side::Inside && surrounds(&solid, kept) {
+            outside_of(&solid.offset(-d)?, wall, p)
+        } else {
+            Ok(solid.offset(d)?)
+        };
+    }
+    // The lines have no inside of their own: it is what stands between them.
+    let mut solid = Region::sweep(lines, d.max(FENCE_PAD))?;
+    for hollow in solid.clone().loops().iter().filter(|l| !l.is_ccw()) {
+        let hollow = Region::new(vec![hollow.clone()])?;
+        solid = if p.side != Side::Inside && surrounds(&hollow, kept) {
+            solid.union(&outside_of(&hollow, wall, p)?)?
+        } else {
+            solid.union(&hollow)?
+        };
+    }
+    Ok(solid)
 }
 
 /// Take the tool radius round each wall, and each feed of `fence`, out of the air of `band`: out of the
 /// region that the inside cut stays in, or into the region that the outside
 /// cut stays out of. The rings of the band stay as they are.
-pub(super) fn fence_band(band: &mut PreparedBand, p: &ContourParams, fence: &Fence<'_>) -> Result<(), GenError> {
+pub(super) fn fence_band(band: &mut PreparedBand, region: &Region, p: &ContourParams, fence: &Fence<'_>) -> Result<(), GenError> {
     let d = p.tool_diameter * 0.5 + FENCE_PAD;
-    for wall in &fence.walls {
-        let solid = wall.region()?;
-        if p.side == Side::Inside {
-            band.center = band.center.difference(&solid.offset(d)?)?;
-        } else if surrounds(&solid, &band.center) {
-            // The cut stands in this contour, for example in a window.
-            band.center = band.center.union(&outside_of(&solid.offset(-d)?, wall, p)?)?;
-        } else {
-            band.center = band.center.union(&solid.offset(d)?)?;
+    let mut fenced = Vec::new();
+    if !fence.walls.is_empty() {
+        let edge = air_edge(region, p.side)?;
+        for wall in &fence.walls {
+            fenced.push(taken(wall, &lines_in_the_air(&edge, p.side, wall)?, d, &band.center, p)?);
         }
     }
     for &(a, b) in &fence.cuts {
-        let strip = strip(a, b)?;
-        band.center = if p.side == Side::Inside { band.center.difference(&strip)? } else { band.center.union(&strip)? };
+        fenced.push(strip(a, b)?);
+    }
+    for solid in &fenced {
+        band.center = if p.side == Side::Inside { band.center.difference(solid)? } else { band.center.union(solid)? };
     }
     Ok(())
 }
@@ -258,6 +333,21 @@ fn strip(a: Point2, b: Point2) -> Result<Region, GenError> {
     Ok(Region::new(vec![Loop::new(vec![at(a, -1.0, -1.0), at(b, 1.0, -1.0), at(b, 1.0, 1.0), at(a, -1.0, 1.0)])?])?)
 }
 
+/// Does `wall` go round some of the kept parts of an outside cut, and not round the others?
+fn parts_apart(wall: &KeepWall, kept: &Region, side: Side) -> Result<bool, GenError> {
+    let outers: Vec<&Loop> = kept.loops().iter().filter(|l| l.is_ccw()).collect();
+    if side == Side::Inside || outers.len() < 2 {
+        return Ok(false);
+    }
+    // The box of a broken outline is enough to say that it is round none of them, or round all.
+    let solid = match &wall.broken {
+        Some(_) => box_round(wall, SAME_WALL)?,
+        None => wall.region()?,
+    };
+    let within = outers.iter().filter(|l| l.points().iter().filter(|p| solid.contains(**p)).count() * 2 > l.points().len()).count();
+    Ok(within > 0 && within < outers.len())
+}
+
 /// Does `solid` go round the kept region `center`, which the tool radius grew?
 fn surrounds(solid: &Region, center: &Region) -> bool {
     center.loops().iter().max_by(|a, b| a.area().total_cmp(&b.area()))
@@ -267,7 +357,11 @@ fn surrounds(solid: &Region, center: &Region) -> bool {
 /// All that is not `room`, in a box that no lead of the cut leaves.
 fn outside_of(room: &Region, wall: &KeepWall, p: &ContourParams) -> Result<Region, GenError> {
     let far = 100.0 * p.tool_diameter + (wall.hi.x - wall.lo.x).max(wall.hi.y - wall.lo.y);
+    Ok(box_round(wall, far)?.difference(room)?)
+}
+
+/// The box of `wall`, and `far` more on each side.
+fn box_round(wall: &KeepWall, far: f64) -> Result<Region, GenError> {
     let (a, b) = (Point2::new(wall.lo.x - far, wall.lo.y - far), Point2::new(wall.hi.x + far, wall.hi.y + far));
-    let all = Region::new(vec![Loop::new(vec![a, Point2::new(b.x, a.y), b, Point2::new(a.x, b.y)])?])?;
-    Ok(all.difference(room)?)
+    Ok(Region::new(vec![Loop::new(vec![a, Point2::new(b.x, a.y), b, Point2::new(a.x, b.y)])?])?)
 }

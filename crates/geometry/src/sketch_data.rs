@@ -18,8 +18,8 @@ use crate::drawing::{
 };
 use crate::geo2d::Point2;
 use crate::sketch_chains::{
-    ChainError, ChainOptions, DEFAULT_JOIN_TOLERANCE, SketchChains, UnsureRoles, chain,
-    unsure_roles,
+    BrokenOutline, ChainError, ChainOptions, DEFAULT_JOIN_TOLERANCE, SketchChains, UnsureRoles,
+    broken_outlines, chain, unsure_roles,
 };
 use std::collections::BTreeSet;
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -89,6 +89,7 @@ pub struct SketchData {
     join_tolerance: f64,
     chains: SketchChains,
     unsure: UnsureRoles,
+    broken: Result<Vec<BrokenOutline>, ChainError>,
     summary: ImportSummary,
     skipped_total: usize,
 }
@@ -157,6 +158,7 @@ impl SketchData {
         Ok(SketchData {
             primitive_signature: primitive_signature(&primitives),
             unsure: unsure_roles(&primitives, &chains, join_tolerance),
+            broken: broken_outlines(&primitives, &chains, join_tolerance),
             primitives,
             layers: names.into_iter().collect(),
             units,
@@ -199,6 +201,11 @@ impl SketchData {
     /// The closed chains whose nesting is not sure, read once with the chains (#9580).
     pub fn unsure_roles(&self) -> &UnsureRoles {
         &self.unsure
+    }
+
+    /// The outlines with a gap, a branch or a crossing, read once with the chains (#10249).
+    pub fn broken_outlines(&self) -> Result<&[BrokenOutline], &ChainError> {
+        self.broken.as_deref()
     }
 
     pub fn summary(&self) -> &ImportSummary {
@@ -366,16 +373,10 @@ mod signature_tests {
             SketchData::from_parts(
                 vec![LayeredPrimitive {
                     layer: "outline".into(),
-                    primitive: Primitive::Circle {
-                        center: Point2::default(),
-                        radius: r,
-                    },
+                    primitive: Primitive::Circle { center: Point2::default(), radius: r },
                 }],
                 vec![],
-                SourceUnits {
-                    stated: Units::Known(Unit::Millimeters),
-                    applied: Unit::Millimeters,
-                },
+                SourceUnits { stated: Units::Known(Unit::Millimeters), applied: Unit::Millimeters },
                 None,
                 ImportSummary::default(),
             )

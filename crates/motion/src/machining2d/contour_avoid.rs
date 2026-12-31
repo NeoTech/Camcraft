@@ -113,7 +113,7 @@ fn contour_impl_avoid(
     contour_comp::door(p)?;
     super::contour_tab_at::not_here(p, "beside 'Do not touch' items")?; // #7882: slice 2
     let mut band = prepare_band(region, p)?;
-    fence_band(&mut band, p, fence)?;
+    fence_band(&mut band, region, p, fence)?;
     let refs: Vec<&Loop> = band.loops.iter().collect();
     let pick = contour_start::pick_ring(&refs, p)?.transpose()?;
     let exit = contour_start::pick_exit(&refs, p)?.transpose()?;

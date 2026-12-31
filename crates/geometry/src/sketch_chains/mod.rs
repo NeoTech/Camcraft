@@ -14,6 +14,8 @@
 //! repaired. Nesting is read over all closed chains passed in, whatever their layers: filter the
 //! primitives first to nest a subset. This module has no file I/O and no application state.
 
+mod broken;
+mod broken_graph;
 mod clearance;
 pub use clearance::ChainClearance;
 mod connect;
@@ -34,6 +36,7 @@ use crossing::{Sealed, Search};
 use curve::{Key, Piece, Shape};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+pub use broken::{BrokenBy, BrokenOutline, broken_outlines};
 pub use faults::{LeftOut, OutlineFault, outline_faults};
 pub use sample::{
     SketchChainRef, chain_bounds, chain_length, dist_to_primitive, nearest_point_on_primitive,
