@@ -2,6 +2,8 @@
 //! program that is not CamCraft gets no region and no plan, and CamCraft
 //! gets them when it selects the V2 planner.
 //!
+//! Gate map: covers app::operation (planner_choice), pathkernel::host.
+//!
 //! One test in a target of its own: the flag belongs to the process, and
 //! each other test that starts the V2 planner sets it.
 
