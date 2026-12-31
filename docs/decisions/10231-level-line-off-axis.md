@@ -3,7 +3,7 @@
 **What was decided.** A machine has an A and a B rotary, and the stated line of
 one of them is level and up to about 2.6 degrees off X or Y. The solver takes
 such a line as if it were exact. A job with a fixture is now refused by name when
-that rotary is used: "the line of its B rotary is not along Y, so the tool does
+that rotary is used: "the line of its B rotary is not along +Y, so the tool does
 not stand where the path says". This holds for a fixture that rides the part and
 for one that stands still, in the post gate and in the clearance report.
 
@@ -23,7 +23,9 @@ when its stated line and the exact one hold the tool on one axis to 0.001 degree
 program, and the limit of #10211. So these jobs keep their verdict:
 
 - the rotary stays at zero, or at a whole turn;
-- a head on a level line is held at B180: half a turn stands the tool on its head;
+- a head on a level line is held at B180: half a turn stands the tool on its head.
+  A table at half a turn is refused. It takes the part with it, and a point 42 mm
+  from the origin was 3.4 mm beside the place that the program has;
 - the line is so near to X or Y that the error is under the step of the program.
 
 **Checked.** The random run of #10211, with its own kinematics, on level lines
@@ -51,9 +53,11 @@ such a line. The way out is to state the exact line, when the machine has it.
 - To refuse the line in the solver or in the machine check. That covers the program
   without a fixture too, but it changes what each post accepts. It is a change of its
   own.
-- To refuse a line along -X or -Y in the same step. A line that is exact and only
-  points the other way keeps its verdict. The posts give the word its sign or refuse
-  the line by name.
+- To keep the verdict of a line along -X or -Y on each post. Only a post that writes
+  A alone gives the word its sign, so there an A along -X keeps its verdict. A post
+  that writes the joints gives no sign. With a travel that sends the rotary through
+  half a turn, the machine goes the other way round from the one that is read (the
+  review of #10277). So a rotary that such a post uses has to stand on +X or +Y.
 
 **Limits that stay.**
 

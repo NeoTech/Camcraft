@@ -90,12 +90,27 @@ impl Real {
         if self.a_outside { turned(turned(up, self.lines[1], b), self.lines[0], a) } else { turned(turned(up, self.lines[0], a), self.lines[1], b) }
     }
 
-    /// The tip and the tool in the frame of the steel: the part, or the machine, where the table carries the tip
-    /// about the origin.
+    /// `v` of the part, where the tables on `lines` take it.
+    fn taken(&self, mut v: V, lines: [V; 2], joints: [f64; 2]) -> V {
+        for k in if self.a_outside { [0, 1] } else { [1, 0] } {
+            if self.table[k] { v = turned(v, lines[k], -joints[k]) }
+        }
+        v
+    }
+
+    /// `v` of the machine, on the part that the tables hold: the inverse of [`Real::taken`] on the stated lines.
+    fn back(&self, mut v: V, joints: [f64; 2]) -> V {
+        for k in if self.a_outside { [1, 0] } else { [0, 1] } {
+            if self.table[k] { v = turned(v, self.lines[k], joints[k]) }
+        }
+        v
+    }
+
+    /// The tip and the tool in the frame of the steel: the part, or the machine. The program has the place of the
+    /// tip for the exact X and Y, through the origin, and the tables hold the part on their stated lines.
     fn place(&self, tip: V, joints: [f64; 2], stands: bool) -> (V, V) {
-        let tool = self.on_part(joints);
-        let Some(k) = (0..2).find(|k| stands && self.table[*k]) else { return (tip, tool) };
-        [tip, tool].map(|v| turned(v, self.lines[k], -joints[k])).into()
+        let (tip, tool) = (self.taken(tip, [X, Y], joints), self.on_part(joints));
+        if stands { (tip, self.taken(tool, self.lines, joints)) } else { (self.back(tip, joints), tool) }
     }
 }
 
