@@ -18,7 +18,7 @@ use camcraft_motion::path_picks::{PathPick, PathPicks};
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
-fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
+pub(super) fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     Region::new(vec![
         Loop::new(vec![
             Point2::new(x0, y0),
@@ -31,7 +31,7 @@ fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     .unwrap()
 }
 
-fn contour_params(entry: Entry3D, level: Link, transition: Option<Entry3D>) -> ContourParams {
+pub(super) fn contour_params(entry: Entry3D, level: Link, transition: Option<Entry3D>) -> ContourParams {
     ContourParams {
         tool_diameter: 6.0,
         stock_to_leave: 0.0,
@@ -157,7 +157,7 @@ fn assert_within_stepdown_after_first_level(label: &str, t: &Toolpath, top_z: f6
     );
 }
 
-fn assert_within_stepdown(label: &str, t: &Toolpath, p: &ContourParams) {
+pub(super) fn assert_within_stepdown(label: &str, t: &Toolpath, p: &ContourParams) {
     assert!(t.is_chained() && t.all_finite(), "{label}: path must chain cleanly");
     let (bite, idx, pz, kind) = max_axial_engagement_from(t, p.top_z, p.tool_diameter * 0.5, 0.5, 0);
     assert!(
@@ -271,6 +271,8 @@ fn non_centre_cutting_ramp_with_arc_transition_refuses_by_name() {
     let part = square(0.0, 0.0, 60.0, 60.0);
     let mut p = contour_params(Entry3D::Ramp, Link::Clearance, Some(Entry3D::Arc));
     p.links.approach.center_cutting = false;
+    // From a corner arc of the ring the arc goes down beside the cut above. On a straight side (#8273) it is over the end of that cut.
+    let p = super::contour_arc_start_side::from_the_old_start(&part, &p);
     let err = contour(&part, &p).expect_err("non-centre-cutting plunge at arc start must refuse").to_string();
     assert!(err.contains(CENTER_CUT_REFUSAL), "{err}");
 }

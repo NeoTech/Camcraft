@@ -175,8 +175,22 @@ fn no_leads(p: &ContourParams) -> bool {
     p.lead == Lead::None && p.lead_out_shape() == Lead::None
 }
 
+/// A closed ring with its polyline from the start back to it, and its fitted walk.
+pub(super) struct Walked {
+    pub pts: Vec<Point2>,
+    pub poly: Vec<Point2>,
+    pub walk: Vec<Seg>,
+}
+
+pub(super) fn walked(pts: Vec<Point2>, p: &ContourParams, legal: &Legal) -> Walked {
+    let ring = Ring::new(pts.clone());
+    let poly = ring.arc_between(0.0, ring.len);
+    let walk = fit_arcs_sided(&poly, p.tolerance, legal.air_left);
+    Walked { pts, poly, walk }
+}
+
 /// Does the lead `p` asks for, scaled by `f`, fit both ends of `walk`?
-fn both_fit(walk: &[Seg], poly: &[Point2], p: &ContourParams, f: f64, legal: &Legal) -> bool {
+pub(super) fn both_fit(walk: &[Seg], poly: &[Point2], p: &ContourParams, f: f64, legal: &Legal) -> bool {
     let n = poly.len();
     if n < 2 {
         return true;
@@ -208,16 +222,10 @@ pub(super) fn reseat(
     if no_leads(p) || pts.len() < 3 {
         return None;
     }
-    let walked = |v: Vec<Point2>| {
-        let ring = Ring::new(v.clone());
-        let poly = ring.arc_between(0.0, ring.len);
-        let walk = fit_arcs_sided(&poly, p.tolerance, legal.air_left);
-        (v, poly, walk)
-    };
     let n = pts.len();
     let mut edges: Vec<(usize, f64)> = (0..n).map(|i| (i, dist(pts[i], pts[(i + 1) % n]))).collect();
     edges.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let (_, poly0, walk0) = walked(pts.to_vec());
+    let Walked { poly: poly0, walk: walk0, .. } = walked(pts.to_vec(), p, legal);
     if (0..=LEAD_SHRINKS).any(|k| both_fit(&walk0, &poly0, p, 0.5f64.powi(k as i32), legal)) {
         return None;
     }
@@ -230,11 +238,11 @@ pub(super) fn reseat(
         let mut v = Vec::with_capacity(n + 1);
         v.push(Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5));
         v.extend((1..=n).map(|k| pts[(i + k) % n]));
-        starts.push(walked(v));
+        starts.push(walked(v, p, legal));
     }
     for k in 0..=LEAD_SHRINKS {
         let f = 0.5f64.powi(k as i32);
-        for (v, poly, walk) in &starts {
+        for Walked { pts: v, poly, walk } in &starts {
             if !both_fit(walk, poly, p, f, legal) {
                 continue;
             }
