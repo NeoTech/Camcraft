@@ -59,6 +59,8 @@ mod f0_carvera_machines;
 mod f0_carvera_post;
 #[path = "../center_cut_owed.rs"]
 mod f0_center_cut_owed;
+#[path = "../centroid_same_tool_10259.rs"]
+mod f0_centroid_same_tool_10259;
 #[path = "../centre_pick.rs"]
 mod f0_centre_pick;
 #[path = "../chamfer_minimum_radius.rs"]
