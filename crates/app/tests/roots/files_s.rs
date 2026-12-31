@@ -234,5 +234,7 @@ mod f0_stock_stamp;
 mod f0_stock_view;
 #[path = "../strategy_fallback.rs"]
 mod f0_strategy_fallback;
+#[path = "../support_under_a_grip_step.rs"]
+mod f0_support_under_a_grip_step;
 #[path = "../suppressed_rest.rs"]
 mod f0_suppressed_rest;

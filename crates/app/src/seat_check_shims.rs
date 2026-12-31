@@ -11,6 +11,9 @@ use crate::held_stock::{Foot, Held, Plan, Range, TOL};
 use crate::vise::ViseParams;
 use crate::vise_grip::{self, Rails, around};
 
+#[path = "seat_check_on_the_step.rs"]
+pub(super) mod on_the_step;
+
 /// Parallels or a block between the jaws of a vise.
 pub(super) struct Shim<'a> {
     pub(super) steel: &'a Steel,
