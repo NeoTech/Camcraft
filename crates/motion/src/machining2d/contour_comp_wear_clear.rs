@@ -14,7 +14,7 @@ use crate::geometry::Point3;
 use super::contour::{ContourParams, Lead, Side, air_side};
 use super::contour_comp::{closest, refused_as};
 use super::contour_comp_wear::{
-    fmt_short, min_arc_radius, move_len, tighten_wear_limit, true_up_wear, wear_lead_min,
+    LATTICE_EPS, fmt_short, min_arc_radius, move_len, tighten_wear_limit, true_up_wear, wear_lead_min,
 };
 use super::contour_comp_wear_gap::{WallBound, wear_path_gap_limit};
 use super::face::GenError;
@@ -269,7 +269,7 @@ pub(super) fn check_open_wear_short_span(
             continue;
         }
         let rad = moves.get(idx).and_then(|m| m.arc.map(|a| dist(xy(m.from), a.center)));
-        if rad.is_none_or(|rad| !rad.is_finite() || rad + 1e-9 < arc_need) {
+        if rad.is_none_or(|rad| !rad.is_finite() || rad + LATTICE_EPS < arc_need) {
             return Err(refused_as(
                 p,
                 format!(

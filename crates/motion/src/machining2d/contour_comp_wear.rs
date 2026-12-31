@@ -32,6 +32,11 @@ const WEAR_LEAD_MIN: f64 = 0.25;
 /// so a stated wear-register limit never exceeds the posted inch geometry (#9911).
 const POST_ROUND_MARGIN: f64 = 0.0026;
 
+/// Tolerance for post-CL-lattice arc radius comparisons: `Move::with_arc` snaps
+/// arc centres to the 1 um (`1e-6 mm`) lattice, which can shift `dist(from, center)`
+/// by up to `0.71 um` on a rotated `0.250 mm` lead arc (#9911).
+pub(super) const LATTICE_EPS: f64 = 2e-6;
+
 /// Prefix shared by the single operation-wide wear-register limit note (#9911).
 const WEAR_NOTE_PREFIX: &str = "wear compensation: leads, stands, wall gaps, and arcs hold up to ";
 
@@ -281,7 +286,7 @@ pub(super) fn push_wear_arcs(
             let Some(rad) = arc_radius(m) else {
                 return Err(refused_as(p, format!("needs an arc lead-{end} beside its straight extension")));
             };
-            if !rad.is_finite() || rad + 1e-9 < min_ext {
+            if !rad.is_finite() || rad + LATTICE_EPS < min_ext {
                 return Err(refused_as(
                     p,
                     format!(
@@ -326,7 +331,7 @@ pub(super) fn true_up_wear(raw: &[Move], tol: f64, arcs: (bool, bool), need: (f6
     let cand = super::contour_comp_true::true_up(raw, tol, arcs);
     let straight_ok = |m: Option<&Move>, min_len: f64| m.is_some_and(|m| m.arc.is_none() && move_len(m) + 1e-9 >= min_len);
     let arc_ok = |has: bool, m: Option<&Move>| {
-        !has || m.and_then(arc_radius).is_some_and(|r| r.is_finite() && r + 1e-9 >= arc_need)
+        !has || m.and_then(arc_radius).is_some_and(|r| r.is_finite() && r + LATTICE_EPS >= arc_need)
     };
     let n = cand.len();
     let ends_ok = straight_ok(cand.first(), need.0)

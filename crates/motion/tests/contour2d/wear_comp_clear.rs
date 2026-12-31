@@ -122,6 +122,7 @@ fn closed_arc_entry_checks_uncompensated_descent_wall_clearance_and_bounds_limit
     p.bottom_z = -4.0;
     p.stepdown = 4.0;
     p.entry = Entry3D::Arc;
+    p.links.approach.plunge_height = 0.0;
     let err = contour(&slot20, &p).expect_err("60x20 slot Arc entry touches opposite wall").to_string();
     assert!(err.contains("wall clearance on the uncompensated entry or lead move before G41/G42"), "{err}");
 
