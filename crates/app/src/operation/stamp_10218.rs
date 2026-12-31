@@ -69,7 +69,14 @@ mod tests {
         };
         let under = seed_params(OpType::SlotUndercut.ordinal());
         assert!(stamp(&SrcRef::Stock, &under), "SlotUndercut on SrcRef::Stock must be salted");
-        assert!(!stamp(&SrcRef::Entity("Part".into()), &under), "SlotUndercut on SrcRef::Entity keeps its stamp");
         assert!(!stamp(&SrcRef::Stock, &seed_params(OpType::Slot.ordinal())), "Slot keeps its stamp");
+        // The world has no model, so the salt itself is read for a model source.
+        let salted = |src: &SrcRef| {
+            let mut h = std::hash::DefaultHasher::new();
+            write(src, &under, &mut h);
+            h.finish() != std::hash::DefaultHasher::new().finish()
+        };
+        assert!(salted(&SrcRef::Stock), "the salt is written for the stock");
+        assert!(!salted(&SrcRef::Entity("Part".into())), "SlotUndercut on SrcRef::Entity keeps its stamp");
     }
 }
