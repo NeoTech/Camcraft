@@ -251,6 +251,7 @@ pub(super) fn emit_band_avoid(
                 }
             }
 
+            let pass_at = b.moves_len();
             let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior };
             let use_inside = inside && center_avoid.contains(e2);
             let above = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
@@ -367,7 +368,8 @@ pub(super) fn emit_band_avoid(
                     )
                     .with_ghost_moves(b.moves()));
                 }
-                super::contour_comp_wear::push_wear_arcs(b, &band.center, p, lead_at, walk_at, out_at, &mut wear_limit)
+                let slice = super::contour_comp_wear_clear::PassSlice { pass_at, lead_at, walk_at, out_at };
+                super::contour_comp_wear::push_wear_arcs(b, &band.center, p, slice, &mut wear_limit)
                     .unwrap_or_else(|| contour_comp::push_span(b, &SpanCtx { prog, p, picked }, walk_at - 1, out_at))
                     .map_err(|e| e.with_ghost_moves(b.moves()))?;
             }

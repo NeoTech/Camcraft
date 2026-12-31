@@ -468,12 +468,14 @@ both ends; **Wear** also accepts an Arc lead paired with a **Before
 lead-in** or **After lead-out** extension (**Lead in / Lead out >
 Extensions**) of at least `min(0.25 mm, tool radius)`, an arc lead radius
 of at least `min(0.25 mm, tool radius)`, and at least that same wall
-clearance at the uncompensated plunge and G40 cancel end (one operation
-note states the tightest floored wear register limit across leads, G40
-stands, and path arcs; keep `|D|` strictly below that limit, and note that
-short wall steps between sharp corners can limit `D` further). Closed
-contours under **Wear** also allow **Overlap past the start** when both
-ends use wear Arc leads with extensions.
+clearance at every uncompensated pass move (the plunge, any Arc entry or
+pre-G41 extension, the G40 cancel end, and any post-G40 extension). One
+operation note states the tightest floored wear register limit across
+leads, uncompensated stands, opposing-wall gaps, corner steps, and path
+arcs (with a `0.0026 mm` margin for 4-decimal inch rounding); keep `|D|`
+strictly below that limit and check clearance to separate chains or
+fixtures. Closed contours under **Wear** also allow **Overlap past the
+start** when both ends use wear Arc leads with extensions.
 
 **In control** and **Wear** also work on an open contour whose material
 side is known: a sketch chain set to Left or Right, an open boundary with
@@ -487,14 +489,14 @@ extensions of at least the tool radius each; with an Arc lead, extensions
 must be at least the tool radius under **In control**, or under **Wear**
 either at least the tool radius (existing full-radius law) or a short
 extension of at least `min(0.25 mm, tool radius)` paired with an arc lead
-radius and uncompensated G40 wall stand of at least `min(0.25 mm, tool
-radius)`. A Linear lead extends past the open ends in air, so a narrow
-open slot can still enter and leave on parallel lanes. Tabs, corner blends,
-**Overlap past the start** (except closed contours with wear Arc leads on
-both ends), keep-down links, Ramp and Helix entries and tilted (3+2)
-setups stay refused under control or wear compensation, as do a trim by
-**Do not touch** and an inside corner or arc too tight for the cutter in
-control mode.
+radius and uncompensated-move wall clearance of at least
+`min(0.25 mm, tool radius)`. A Linear lead extends past the open ends in
+air, so a narrow open slot can still enter and leave on parallel lanes.
+Tabs, corner blends, **Overlap past the start** (except closed contours
+with wear Arc leads on both ends), keep-down links, Ramp and Helix entries
+and tilted (3+2) setups stay refused under control or wear compensation, as
+do a trim by **Do not touch** and an inside corner or arc too tight for the
+cutter in control mode.
 
 <div class="guide-pair">
 

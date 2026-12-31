@@ -193,6 +193,7 @@ pub(super) fn emit_band(
                 push_lead_out(b, poly.last().copied(), &lead_off, z, p.feed, stay_out);
                 continue;
             }
+            let pass_at = b.moves_len();
             // The level change's motion: the entry on the path's first
             // engagement, the user's transition after it.
             // #9037: a later band's leads are cut down to one stepdown first,
@@ -305,7 +306,8 @@ pub(super) fn emit_band(
                     .with_ghost_moves(b.moves()));
                 }
                 // #871: a part-way refusal hands back the rings so far.
-                super::contour_comp_wear::push_wear_arcs(b, &band.center, p, lead_at, walk_at, out_at, &mut wear_limit)
+                let slice = super::contour_comp_wear_clear::PassSlice { pass_at, lead_at, walk_at, out_at };
+                super::contour_comp_wear::push_wear_arcs(b, &band.center, p, slice, &mut wear_limit)
                     .unwrap_or_else(|| contour_comp::push_span(b, &SpanCtx { prog, p, picked }, walk_at - 1, out_at))
                     .map_err(|e| e.with_ghost_moves(b.moves()))?;
             }

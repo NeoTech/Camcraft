@@ -332,4 +332,28 @@ fn short_wear_arc_g40_stand_must_clear_separate_selected_walls_by_wear_margin() 
     assert!(err.contains("wear compensation needs at least 0.250 mm wall clearance"), "{err}");
     let wide = [wall(vec![p(0.0, 0.0), p(20.0, 0.0)], 0.0), wall(vec![p(0.0, 12.0), p(20.0, 12.0)], 0.0)];
     assert!(sided_chain_path_clear(&path, &wide, 3.0, 0.0).is_ok());
+
+    // BLOCKER Job A multi-chain: uncompensated extension after a Perpendicular G40 block
+    // (outside `span.first..=span.last`) runs within 0.25 mm of another wall -> refused by name.
+    let mixed = vec![
+        feed(z(-0.4, 3.7), z(-0.4, 3.4)),
+        feed(z(-0.4, 3.4), z(0.0, 3.0)).with_arc_in(p(0.0, 3.4), true, ArcPlane::Xy),
+        feed(z(0.0, 3.0), z(20.0, 3.0)),
+        feed(z(20.0, 3.0), z(20.0, 6.0)), // G40 Perpendicular 3.0 mm
+        feed(z(20.0, 6.0), z(20.0, 7.0)), // uncompensated 1.0 mm ext -> touches Y=10 wall!
+    ];
+    let mut path_mixed = Toolpath::new(mixed.clone());
+    path_mixed.comps.push(CompSpan {
+        side: CompSide::Left,
+        radius: 3.0,
+        wear: true,
+        first: 0,
+        last: 3,
+        programmed: mixed[0..=3].to_vec(),
+    });
+    let slot10 = [wall(vec![p(0.0, 0.0), p(20.0, 0.0)], 0.0), wall(vec![p(0.0, 10.0), p(20.0, 10.0)], 0.0)];
+    let err_ext = sided_chain_path_clear(&path_mixed, &slot10, 3.0, 0.0)
+        .expect_err("uncompensated post-G40 extension enters wear margin")
+        .to_string();
+    assert!(err_ext.contains("wall clearance on the uncompensated move"), "{err_ext}");
 }

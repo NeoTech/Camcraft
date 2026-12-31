@@ -243,47 +243,20 @@ pub(super) fn push_span(
         let a = &p.links.approach;
         let (short_in, short_out) = (short_arc(p.lead, a.ext_in), short_arc(p.lead_out_shape(), a.ext_out));
         let programmed = if short_in || short_out {
-            let arc_need = super::contour_comp_wear::wear_lead_min(p);
-            let mut span_limit = dist(xy(m_in.from), xy(m_in.to)).min(dist(xy(m_out.from), xy(m_out.to)));
-            for (end, short, idx) in [("in", short_in, first + 1), ("out", short_out, last - 1)] {
-                if !short {
-                    continue;
-                }
-                let rad = moves.get(idx).and_then(|m| m.arc.map(|a| dist(xy(m.from), a.center)));
-                if rad.is_none_or(|rad| !rad.is_finite() || rad + 1e-9 < arc_need) {
-                    return Err(refused_as(
-                        p,
-                        format!(
-                            "needs an arc lead-{end} radius of at least {arc_need:.3} mm at ({:.3}, {:.3}) - got {} mm",
-                            s_c.x, s_c.y, super::contour_comp_wear::fmt_short(rad.unwrap_or(0.0), arc_need)
-                        ),
-                    ));
-                }
-                span_limit = span_limit.min(rad.unwrap_or(0.0));
-            }
-            for (what, pt) in [("plunge before G41/G42", m_in.from), ("cancel end after G40", m_out.to)] {
-                let q = xy(pt);
-                let stand = super::contour_comp_wear::open_g40_stand(q, wall, &moves[walk_at..out_at], r, p.climb);
-                if stand + 1e-9 < arc_need {
-                    return Err(refused_as(
-                        p,
-                        format!(
-                            "needs at least {arc_need:.3} mm wall clearance at the uncompensated {what} ({:.3}, {:.3}) - only {} mm is clear, so a positive wear value would cut the wall",
-                            q.x, q.y, super::contour_comp_wear::fmt_short(stand, arc_need)
-                        ),
-                    ));
-                }
-                span_limit = span_limit.min(stand);
-            }
-            let has_arc = |lead: Lead| matches!(lead, Lead::Arc { .. } | Lead::Tangential { .. });
-            let arcs = (has_arc(p.lead), has_arc(p.lead_out_shape()));
-            let prog = super::contour_comp_wear::true_up_wear(&moves[first..=last], p.tolerance, arcs, (need_in, need_out), arc_need);
-            if let (Some(p0), Some(p1)) = (prog.first(), prog.last()) {
-                span_limit = span_limit.min(dist(xy(p0.from), xy(p0.to))).min(dist(xy(p1.from), xy(p1.to)));
-            }
-            span_limit = span_limit.min(super::contour_comp_wear::min_arc_radius(&prog));
-            super::contour_comp_wear::tighten_wear_limit(wear_limit, span_limit);
-            prog
+            super::contour_comp_wear_clear::check_open_wear_short_span(
+                moves,
+                p,
+                wall,
+                lead_at,
+                first,
+                walk_at,
+                out_at,
+                last,
+                out_end,
+                (short_in, short_out),
+                (need_in, need_out),
+                wear_limit,
+            )?
         } else {
             moves[first..=last].to_vec()
         };

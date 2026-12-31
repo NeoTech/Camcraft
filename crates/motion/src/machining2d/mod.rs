@@ -90,6 +90,8 @@ mod contour_comp_pick;
 mod contour_comp_room;
 mod contour_comp_true;
 mod contour_comp_wear;
+mod contour_comp_wear_clear;
+mod contour_comp_wear_gap;
 mod contour_depth;
 mod contour_dive_open;
 mod contour_entry;
@@ -318,6 +320,7 @@ pub use contour_finish::{
 pub use contour_auto::{auto_side, AutoSide, AUTO_BAND, AUTO_PROBE_DZ};
 pub use contour_chain::{contour_along_chain, contour_along_sided_chain};
 pub use contour_comp_open::open_wall_at_leave;
+pub use contour_comp_wear::unify_wear_limit_notes;
 pub use contour_chain_room::{
     SidedWall, sided_chain_path_clear, sided_chain_ride_clear, sided_chain_simple, sided_wall_resolves,
 };

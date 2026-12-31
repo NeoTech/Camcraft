@@ -292,3 +292,75 @@ fn open_wall_with_tangent_arc_leads_and_straight_extensions_posts_and_expands_cl
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[test]
+fn multi_chain_open_dxf_wear_unifies_to_one_tightest_wear_limit_note() {
+    // SHOULD-FIX 2 (#9911): two sided open sketch chains in one operation (one open
+    // straight wall holding ~0.997 mm, one narrow-throat 6.5 mm U-slot holding <= 0.250 mm)
+    // must emit ONE single operation-wide wear-limit note with the tightest bound.
+    let dxf_text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\
+        0\nSECTION\n2\nENTITIES\n\
+        0\nLWPOLYLINE\n8\n0\n90\n2\n70\n0\n\
+        10\n10\n20\n80\n\
+        10\n60\n20\n80\n\
+        0\nLWPOLYLINE\n8\n0\n90\n8\n70\n0\n\
+        10\n10\n20\n10\n\
+        10\n25\n20\n10\n\
+        10\n30\n20\n14.75\n\
+        10\n50\n20\n14.75\n\
+        10\n50\n20\n21.25\n\
+        10\n30\n20\n21.25\n\
+        10\n25\n20\n26\n\
+        10\n10\n20\n26\n\
+        0\nENDSEC\n0\nEOF\n";
+    let dir = tmp_dir("multi-open-wear-note");
+    let world = new_world();
+    let mut history = History::default();
+    let shape = StockShape::Box { dx: 160.0, dy: 100.0, dz: 20.0 };
+    run(&world, &mut history, SetStock::new(&world, shape, Location::default()), "stock");
+    let (_, tool) = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("6 mm tool");
+    run(&world, &mut history, AddTool::new(&world, "EM6", tool), "tool");
+    let dxf = write_dxf(&dir, "two_open.dxf", dxf_text);
+    run(&world, &mut history, ImportDxf::new(&world, None, &dxf, &DxfOptions::default()), "import dxf");
+    let (_, sk) = sketch::find(&world, "two_open").expect("sketch");
+    let chains: Vec<ChainId> = sk.data.chains().all().map(|c| c.id()).collect();
+    assert_eq!(chains.len(), 2, "expected 2 open chains");
+
+    let mut params = stock_contour_params();
+    if let OpParams::Contour { top_z, bottom_z, stepdown, lead, links, chain_overrides, .. } = &mut params {
+        *top_z = Height::fixed(20.0);
+        *bottom_z = Height::fixed(18.0);
+        *stepdown = 2.0;
+        *lead = Lead::Arc { radius: 1.0 };
+        links.approach.ext_in = 1.0;
+        links.approach.ext_out = 1.0;
+        links.approach.compensation = Compensation::Wear;
+        *chain_overrides = chains
+            .iter()
+            .map(|&chain| ChainOverride { entity: "two_open".into(), chain, side: Some(ChainSide::Left), reverse: false })
+            .collect();
+    }
+    let picks: Vec<GeoSel> = chains
+        .iter()
+        .map(|&chain| GeoSel { entity: "two_open".into(), feature: FeatureSel::SketchChain(chain) })
+        .collect();
+    run(&world, &mut history, CreateOperation::new(&world, "TwoOpen", "EM6", SrcRef::Selection(picks), params), "create");
+    run(&world, &mut history, GenerateOperation::new(&world, "TwoOpen"), "gen");
+    let op_e = model::find_by_name(&world, "TwoOpen").expect("op");
+    let cache = model::toolpath_of(&world, &op_e).expect("cache");
+    let wear_notes: Vec<&String> = cache
+        .path
+        .notes
+        .iter()
+        .filter(|n| n.contains("wear compensation: leads, stands, wall gaps, and arcs hold up to"))
+        .collect();
+    assert_eq!(wear_notes.len(), 1, "two open chains must unify to one wear-limit note: {:?}", cache.path.notes);
+    let lim: f64 = wear_notes[0]
+        .split("hold up to ")
+        .nth(1)
+        .and_then(|s| s.split(" mm").next())
+        .and_then(|s| s.parse().ok())
+        .expect("wear limit");
+    assert!(lim <= 0.250 && lim >= 0.240, "tightest chain (6.5 mm throat) must win, got {lim}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

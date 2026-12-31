@@ -200,6 +200,7 @@ fn append_notes(dst: &mut Vec<String>, src: Vec<String>) {
             dst.push(n);
         }
     }
+    machining2d::unify_wear_limit_notes(dst);
 }
 
 // A skip that comes before the first generated path must outlive its adoption:

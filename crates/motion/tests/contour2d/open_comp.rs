@@ -352,6 +352,47 @@ fn open_wear_short_arc_enforces_g40_wall_stand_on_narrow_u_slot() {
     let wide_ride = offset_climb(&wide_src, 3.0, true);
     let wide = contour_along_sided_chain(&wide_ride, None, &p_tight).expect("12 mm U-slot accepted");
     assert_eq!(wide.comps.len(), 2);
-    let notes: Vec<&String> = wide.notes.iter().filter(|n| n.contains("wear compensation: leads and arcs hold up to")).collect();
+    let notes: Vec<&String> = wide.notes.iter().filter(|n| n.contains("wear compensation: leads, stands, wall gaps, and arcs hold up to")).collect();
     assert_eq!(notes.len(), 1, "one wear-limit note across levels: {:?}", wide.notes);
+
+    // BLOCKER Job A (open): 10 mm U-slot with mixed Arc + Perpendicular and ext = 1.0 on the Perpendicular end
+    // sends an uncompensated extension to the opposite wall -> refused in both directions; ext = 0 accepted.
+    let u10 = offset_climb(&[pt(0.0, 0.0), pt(40.0, 0.0), pt(40.0, 10.0), pt(0.0, 10.0)], 3.0, true);
+    let mut p_mix_out = base_params(6.0, Lead::Arc { radius: 0.4 }, 0.3, true, Compensation::Wear);
+    p_mix_out.links.approach.lead_out = Some(Lead::Perpendicular { length: 3.0 });
+    p_mix_out.links.approach.ext_out = 1.0;
+    let e_out = contour_along_sided_chain(&u10, None, &p_mix_out).expect_err("open post-G40 ext hits wall").to_string();
+    assert!(e_out.contains("wall clearance on the uncompensated move after G40"), "{e_out}");
+    p_mix_out.links.approach.ext_out = 0.0;
+    assert!(contour_along_sided_chain(&u10, None, &p_mix_out).is_ok(), "open mixed with ext_out=0 is safe");
+
+    let mut p_mix_in = base_params(6.0, Lead::Perpendicular { length: 3.0 }, 1.0, true, Compensation::Wear);
+    p_mix_in.links.approach.lead_out = Some(Lead::Arc { radius: 0.4 });
+    p_mix_in.links.approach.ext_out = 0.3;
+    let e_in = contour_along_sided_chain(&u10, None, &p_mix_in).expect_err("open pre-G41 ext hits wall").to_string();
+    assert!(e_in.contains("wall clearance on the uncompensated move before G41/G42"), "{e_in}");
+
+    // SHOULD-FIX 1 (open): stepped U-slot (16 mm mouth -> 6.5 mm throat) bounds wear limit to <= 0.250 mm.
+    let funnel = [pt(0.0, 0.0), pt(15.0, 0.0), pt(20.0, 4.75), pt(40.0, 4.75), pt(40.0, 11.25), pt(20.0, 11.25), pt(15.0, 16.0), pt(0.0, 16.0)];
+    let funnel_ride = offset_climb(&funnel, 3.0, true);
+    let p_fun = base_params(6.0, Lead::Arc { radius: 1.0 }, 1.0, true, Compensation::Wear);
+    let tf = contour_along_sided_chain(&funnel_ride, None, &p_fun).expect("funnel U-slot");
+    let lim_f: f64 = tf.notes.iter()
+        .find(|n| n.contains("wear compensation: leads, stands, wall gaps, and arcs hold up to"))
+        .and_then(|n| n.split("hold up to ").nth(1))
+        .and_then(|s| s.split(" mm").next())
+        .and_then(|s| s.parse().ok())
+        .expect("funnel wear limit note");
+    assert!(lim_f <= 0.250 && lim_f >= 0.240, "6.5 mm throat must bound open wear limit <= 0.250 mm, got {lim_f}");
+
+    // N6 (open): 7.1 mm U-slot with Arc 0.4, ext 0.4 -> plunge/cancel stand (~0.324 mm) strictly tightens limit.
+    let u71 = offset_climb(&[pt(0.0, 0.0), pt(40.0, 0.0), pt(40.0, 7.1), pt(0.0, 7.1)], 3.0, true);
+    let t71 = contour_along_sided_chain(&u71, None, &base_params(6.0, Lead::Arc { radius: 0.4 }, 0.4, true, Compensation::Wear)).expect("7.1 mm U-slot");
+    let lim_71: f64 = t71.notes.iter()
+        .find(|n| n.contains("wear compensation: leads, stands, wall gaps, and arcs hold up to"))
+        .and_then(|n| n.split("hold up to ").nth(1))
+        .and_then(|s| s.split(" mm").next())
+        .and_then(|s| s.parse().ok())
+        .expect("7.1 mm U-slot wear limit note");
+    assert!(lim_71 <= 0.335 && lim_71 >= 0.300, "open stand (~0.324 mm) must bound limit, got {lim_71}");
 }

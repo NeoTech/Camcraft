@@ -62,6 +62,7 @@ mod lead_room;
 mod open_comp;
 mod seam_arc_lead;
 mod wear_comp;
+mod wear_comp_clear;
 mod contour_transition_core;
 mod contour_transition_pockets;
 mod contour_transition_rise;

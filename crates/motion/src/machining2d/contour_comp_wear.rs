@@ -11,16 +11,15 @@
 //! the wear register's margin (`min(0.25 mm, tool_radius)`). Clean-room
 //! model; no vendor material consulted.
 
-use std::f64::consts::TAU;
-
 use crate::cl::{CompSpan, Move, MoveKind, PathBuilder};
 use crate::geo2d::{Point2, Region};
 
-use super::contour::{ContourParams, Lead, Side, air_side};
-use super::contour_comp::{closest, refused_as, side_of, wear};
+use super::contour::{ContourParams, Lead, Side};
+use super::contour_comp::{refused_as, side_of, wear};
+use super::contour_comp_wear_clear::{PassSlice, check_closed_uncomp_moves};
+use super::contour_comp_wear_gap::{WallBound, wear_path_gap_limit};
 use super::contour_entry::say;
 use super::face::GenError;
-use super::ring::dist;
 
 /// The shortest straight extension, lead arc radius, and uncompensated
 /// G40 wall stand, mm (about 0.010 in), under wear compensation on Arc
@@ -28,6 +27,13 @@ use super::ring::dist;
 /// margin (capped by tool radius), so wear deltas strictly below it run
 /// without alarm or wall contact at the uncompensated plunge / cancel.
 const WEAR_LEAD_MIN: f64 = 0.25;
+
+/// Margin reserved for 4-decimal inch G-code word rounding (1 ULP = 0.00254 mm)
+/// so a stated wear-register limit never exceeds the posted inch geometry (#9911).
+const POST_ROUND_MARGIN: f64 = 0.0026;
+
+/// Prefix shared by the single operation-wide wear-register limit note (#9911).
+const WEAR_NOTE_PREFIX: &str = "wear compensation: leads, stands, wall gaps, and arcs hold up to ";
 
 /// The shortest straight extension, arc lead radius, and G40 wall stand
 /// under wear compensation: capped by the tool radius so micro end mills
@@ -102,17 +108,7 @@ pub(super) fn check_wear_arc(p: &ContourParams, end: &str, lead: Lead, ext: f64)
     Ok(())
 }
 
-/// Distance, mm, the uncompensated cutter edge at `q` stands clear of
-/// the cut wall (`center` is the part contour offset by `r + leave`).
-/// Returns `0.0` when `q` is not strictly on the legal air side.
-fn g40_stand(center: &Region, inside: bool, q: Point2) -> f64 {
-    if !(q.x.is_finite() && q.y.is_finite()) || center.contains(q) != inside {
-        return 0.0;
-    }
-    closest(center, q).map_or(0.0, |(_, _, _, d)| d)
-}
-
-fn move_len(m: &Move) -> f64 {
+pub(super) fn move_len(m: &Move) -> f64 {
     (m.to.x - m.from.x).hypot(m.to.y - m.from.y)
 }
 
@@ -145,18 +141,70 @@ pub(super) fn tighten_wear_limit(slot: &mut Option<f64>, limit: f64) {
     }
 }
 
-/// Format the single operation-wide wear-register limit note, rounded down.
-pub(super) fn wear_limit_note(limit: Option<f64>) -> Option<String> {
-    let lim = floor_mm3(limit?);
-    Some(format!(
-        "wear compensation: leads and arcs hold up to {lim:.3} mm of wear register (keep |D| strictly below {lim:.3} mm; short wall steps can limit D further)"
-    ))
+fn format_wear_note(lim: f64) -> String {
+    format!(
+        "{WEAR_NOTE_PREFIX}{lim:.3} mm of wear register (keep |D| strictly below {lim:.3} mm; check clearance to separate chains or fixtures)"
+    )
 }
 
-/// Push the single operation-wide wear-register limit note when recorded.
+/// Format the single operation-wide wear-register limit note, reserving
+/// [`POST_ROUND_MARGIN`] for 4-decimal inch output and rounding down.
+pub(super) fn wear_limit_note(limit: Option<f64>) -> Option<String> {
+    let raw = limit?;
+    let lim = floor_mm3((raw - POST_ROUND_MARGIN).max(0.0));
+    Some(format_wear_note(lim))
+}
+
+/// Fold any multiple wear-register limit notes in `notes` into one single
+/// operation-wide note carrying the tightest (minimum) bound (#9911).
+pub fn unify_wear_limit_notes(notes: &mut Vec<String>) {
+    let mut first_idx = None;
+    let mut min_lim = f64::INFINITY;
+    let mut count = 0usize;
+    for (i, n) in notes.iter().enumerate() {
+        if let Some(rest) = n.strip_prefix(WEAR_NOTE_PREFIX)
+            && let Some(num) = rest.split(" mm").next()
+            && let Ok(v) = num.parse::<f64>()
+            && v.is_finite()
+        {
+            first_idx.get_or_insert(i);
+            min_lim = min_lim.min(v);
+            count += 1;
+        }
+    }
+    if count <= 1 {
+        return;
+    }
+    if let Some(idx) = first_idx {
+        let mut seen = false;
+        let unified = format_wear_note(min_lim);
+        let mut i = 0usize;
+        notes.retain(|n| {
+            let keep = if n.starts_with(WEAR_NOTE_PREFIX) {
+                if !seen && i == idx {
+                    seen = true;
+                    true
+                } else {
+                    false
+                }
+            } else {
+                true
+            };
+            i += 1;
+            keep
+        });
+        if let Some(slot) = notes.iter_mut().find(|n| n.starts_with(WEAR_NOTE_PREFIX)) {
+            *slot = unified;
+        }
+    }
+}
+
+/// Push the single operation-wide wear-register limit note when recorded,
+/// unifying with any prior band's wear-limit note to keep one tightest bound.
 pub(super) fn note_wear_limit(notes: &mut Vec<String>, limit: Option<f64>) {
     if let Some(msg) = wear_limit_note(limit) {
         say(notes, msg);
+        unify_wear_limit_notes(notes);
     }
 }
 
@@ -165,82 +213,22 @@ pub(super) fn min_arc_radius(moves: &[Move]) -> f64 {
     moves.iter().filter_map(arc_radius).filter(|r| r.is_finite()).fold(f64::INFINITY, f64::min)
 }
 
-fn point_seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let len2 = dx * dx + dy * dy;
-    let t = if len2 > 1e-18 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
-    dist(q, Point2::new(a.x + dx * t, a.y + dy * t))
-}
-
-/// Distance, mm, an uncompensated G40 stand point `q` on an open contour
-/// clears the cut wall (measured from `wall` when supplied, otherwise from
-/// the wall reconstructed `r` to the material side of `walk`) (#9911).
-pub(super) fn open_g40_stand(q: Point2, wall: Option<&[Point2]>, walk: &[Move], r: f64, climb: bool) -> f64 {
-    if !(q.x.is_finite() && q.y.is_finite()) {
-        return 0.0;
-    }
-    if let Some(pts) = wall
-        && pts.len() >= 2
-    {
-        let d = pts.windows(2).map(|w| point_seg_dist(q, w[0], w[1])).fold(f64::INFINITY, f64::min);
-        return (d - r).max(0.0);
-    }
-    let mut best = f64::INFINITY;
-    for m in walk {
-        let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
-        if let Some(arc) = m.arc {
-            let (c, r_c) = (arc.center, dist(a, arc.center));
-            if !(r_c.is_finite() && r_c > 1e-9) {
-                continue;
-            }
-            let outward = arc.ccw == climb;
-            let r_w = if outward { r_c + r } else { (r_c - r).max(0.0) };
-            let (ua, ub) = (Point2::new((a.x - c.x) / r_c, (a.y - c.y) / r_c), Point2::new((b.x - c.x) / r_c, (b.y - c.y) / r_c));
-            let (wa, wb) = (Point2::new(c.x + ua.x * r_w, c.y + ua.y * r_w), Point2::new(c.x + ub.x * r_w, c.y + ub.y * r_w));
-            let mut d = dist(q, wa).min(dist(q, wb));
-            let (a0, a1, aq) = ((a.y - c.y).atan2(a.x - c.x), (b.y - c.y).atan2(b.x - c.x), (q.y - c.y).atan2(q.x - c.x));
-            let sweep = if arc.ccw { (a1 - a0).rem_euclid(TAU) } else { (a0 - a1).rem_euclid(TAU) };
-            let rel = if arc.ccw { (aq - a0).rem_euclid(TAU) } else { (a0 - aq).rem_euclid(TAU) };
-            if rel <= sweep {
-                let dq = dist(q, c);
-                if outward && dq > r_w {
-                    return 0.0;
-                }
-                d = d.min((dq - r_w).abs());
-            }
-            best = best.min(d);
-        } else {
-            let l = dist(a, b);
-            if l <= 1e-9 {
-                continue;
-            }
-            let air = air_side(Point2::new((b.x - a.x) / l, (b.y - a.y) / l), climb);
-            let (wa, wb) = (Point2::new(a.x - air.x * r, a.y - air.y * r), Point2::new(b.x - air.x * r, b.y - air.y * r));
-            best = best.min(point_seg_dist(q, wa, wb));
-        }
-    }
-    if best.is_finite() { (best - r).max(0.0) } else { 0.0 }
-}
-
 /// The wear span of a ring entered or left by an arc: G41/G42 rides the
 /// straight before the lead-in arc and G40 the straight after the
-/// lead-out arc. `moves[lead_at..walk_at]` are the lead-in,
-/// `walk_at..out_at` the ring and `out_at..` the lead-out. `center` is
-/// the cut-wall cutter-centre region used to prove uncompensated G40
-/// plunge/cancel wall clearance. Updates `wear_limit` with the tightest
-/// safe wear bound across leads, G40 stands, and programmed arcs.
+/// lead-out arc. `slice` marks the pass entry, lead-in, ring walk, and
+/// lead-out. `center` is the cut-wall cutter-centre region used to prove
+/// uncompensated wall clearance across the whole pass and opposing-wall
+/// free width. Updates `wear_limit` with the tightest safe wear bound.
 /// Returns `None` when neither end is a wear arc (`push_span` handles
 /// straight leads).
-#[allow(clippy::too_many_arguments)]
 pub(super) fn push_wear_arcs(
     b: &mut PathBuilder,
     center: &Region,
     p: &ContourParams,
-    lead_at: usize,
-    walk_at: usize,
-    out_at: usize,
+    slice: PassSlice,
     wear_limit: &mut Option<f64>,
 ) -> Option<Result<(), GenError>> {
+    let PassSlice { pass_at, lead_at, walk_at, out_at } = slice;
     let (arc_in, arc_out) = wear_arcs(p);
     (arc_in || arc_out).then(|| {
         let len_all = b.moves_len();
@@ -304,22 +292,9 @@ pub(super) fn push_wear_arcs(
             }
             span_limit = span_limit.min(rad);
         }
-        let inside = p.side == Side::Inside;
-        for (what, pt) in [("plunge before G41/G42", m_in.from), ("cancel end after G40", m_out.to)] {
-            let q = Point2::new(pt.x, pt.y);
-            let stand = g40_stand(center, inside, q);
-            if stand + 1e-9 < min_ext {
-                return Err(refused_as(
-                    p,
-                    format!(
-                        "needs at least {min_ext:.3} mm wall clearance at the uncompensated {what} ({:.3}, {:.3}) - only {} mm is clear, so a positive wear value would cut the wall",
-                        q.x, q.y, fmt_short(stand, min_ext)
-                    ),
-                ));
-            }
-            span_limit = span_limit.min(stand);
-        }
-        let z = m_in.to.z;
+        let stand = check_closed_uncomp_moves(moves, center, p, pass_at, first, last, min_ext)?;
+        span_limit = span_limit.min(stand);
+        let z = f.from.z;
         if moves[first..=last]
             .iter()
             .any(|m| (m.from.z - z).abs() > 1e-9 || (m.to.z - z).abs() > 1e-9 || m.kind != MoveKind::Feed)
@@ -331,6 +306,13 @@ pub(super) fn push_wear_arcs(
             span_limit = span_limit.min(move_len(p0)).min(move_len(p1));
         }
         span_limit = span_limit.min(min_arc_radius(&programmed));
+        span_limit = wear_path_gap_limit(
+            &programmed,
+            (arc_in, arc_out),
+            p.climb,
+            span_limit,
+            WallBound::Closed { center, inside: p.side == Side::Inside },
+        );
         tighten_wear_limit(wear_limit, span_limit);
         push_wear_text(b, p, first, last, s_c, programmed)
     })
