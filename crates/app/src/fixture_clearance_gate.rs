@@ -40,7 +40,11 @@ pub(super) fn chain_not_checked(world: &World, e: &Entity, op: &Operation, path:
     match crate::fixture::turning_chain_at(world, Some(e), op, path) {
         Ok(None) if crate::fixture::workholding_for(world, op.setup.as_deref()).1.is_empty() => None,
         Ok(None) => match crate::fixture_table_head::machine_path_of(world, op, path) {
-            Ok(None) => crate::fixture_lone_table::not_measured(world, op, path).map(|why| format!("{label}: {why}")), // #9833
+            Ok(None) => {
+                // #10244 is applied after the distances: a strike stays a collision,
+                // and only a measured pass is refused.
+                crate::fixture_lone_table::not_measured(world, op, path).map(|why| format!("{label}: {why}")) // #9833
+            }
             Ok(Some(_)) => Some(format!("{label}: clearance under a turning table and a tilting head is not computed (the post gate judges the fixtures that stand still on each way that the table can turn)")),
             Err(why) => Some(format!("{label}: {why}")),
         },

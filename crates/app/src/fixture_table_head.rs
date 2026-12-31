@@ -13,10 +13,10 @@
 //! the part (#9929): there the tool goes round the part on the other side.
 //! The posted way of an A table under a B head is read by the joints
 //! ([`crate::pole_swing`]), and [`crate::fixture_posted_turn`] refuses what they cannot say (#9934).
-//! Two tables, and a pair that states nothing, have no path for a tilt the
-//! operation holds: that lean is refused by name (#10244). A lean whose
-//! letters change, and a head whose two rotaries state nothing, stay in
-//! the frame of the part.
+//! Two tables, and a pair that states nothing, have no path in the frame of
+//! the machine for a lean. When the frame of the part would call the steel
+//! that stands still clear, the post refuses by name (#10244). A strike
+//! already found in that frame stays a strike (#8225, #9702).
 //!
 //! Provenance: rotation about a fixed line (J. J. Craig, "Introduction to
 //! Robotics", ch. 2-4) and RS-274 rotary letters, through our own joint
@@ -61,7 +61,7 @@ fn on_machine(m: &Machine, path: &Toolpath, pivot: impl FnOnce() -> [f64; 3]) ->
             m.model, a.name
         ));
     }
-    let Some((tilt, table)) = table_and_head(m) else { return unmapped(m, path) };
+    let Some((tilt, table)) = table_and_head(m) else { return Ok(None) };
     let [x, y, z] = pivot();
     read(m, tilt, table, path, Point3::new(x, y, z)).map_err(|why| {
         format!("a fixture that stands still is not judged: {why} ({} turns the table on {} and tilts the head)", m.model, table.name)
@@ -82,8 +82,9 @@ pub(crate) fn pair(m: &Machine) -> Option<(&AxisLimits, &AxisLimits)> {
 /// The rotary of the A/B pair that does not state what it turns, when the
 /// other one does. The post still writes a pose of one letter there, so the
 /// table can turn and nothing here says which way the steel stands. A pair
-/// that states nothing is a job saved before #804 (#9702). A held lean on
-/// that pair is refused in [`unmapped`] when the pair is not a tilting head.
+/// that states nothing is a job saved before #804 (#9702). That pair, and
+/// two tables, are refused in [`standing_not_proved`] when the part frame
+/// would call the steel clear.
 fn half_stated(m: &Machine) -> Option<&AxisLimits> {
     let (a, b) = pair(m)?;
     match (a.turns_part, b.turns_part) {
@@ -93,46 +94,25 @@ fn half_stated(m: &Machine) -> Option<&AxisLimits> {
     }
 }
 
-/// A tilt the operation holds on two tables, or on a pair that states
-/// nothing and is not a tilting head, is not the frame of the part. Steel
-/// that stands still is then not judged (#10244). A sweep changes its
-/// letters, so the seam stays in the frame of the part (#8225). An upright
-/// path, a lone rotary and two heads stay as they were.
-fn unmapped(m: &Machine, path: &Toolpath) -> Result<Option<Vec<MachinePath>>, String> {
-    if !held_lean(path) {
-        return Ok(None);
+/// Why a leaning path has no machine-frame reading of steel that stands
+/// still (#10244), or None. Two tables, and an A/B pair that states nothing,
+/// have no such path. A stated tilting head, one table under one head, an
+/// upright path and a lone rotary do. The post uses this only when the frame
+/// of the part found no strike: a strike stays a strike.
+pub(crate) fn standing_not_proved(m: &Machine, path: &Toolpath) -> Option<String> {
+    if !leans(path) {
+        return None;
     }
-    let Some((a, b)) = pair(m) else { return Ok(None) };
+    let (a, b) = pair(m)?;
+    if table_and_head(m).is_some() {
+        return None;
+    }
     let why = match (a.turns_part, b.turns_part) {
         (Some(true), Some(true)) => format!("turns the part on both {} and {}, and no head on A or B goes with them", a.name, b.name),
-        (None, None) if !head_nest(a, b) => format!("does not state whether its rotaries {} and {} turn the part", a.name, b.name),
-        _ => return Ok(None),
+        (None, None) => format!("does not state whether its rotaries {} and {} turn the part - load the machine again", a.name, b.name),
+        _ => return None,
     };
-    Err(format!("a fixture that stands still is not judged: {} {why} - load the machine again", m.model))
-}
-
-/// The leaned letters stay put. A seam that reads B -180 then B 180 is one
-/// direction and two letters: that long way is still judged (#8225).
-fn held_lean(path: &Toolpath) -> bool {
-    let mut held: Option<[f64; 2]> = None;
-    for mv in &path.moves {
-        let Some(axis) = mv.axis.filter(|a| !crate::cl::is_vertical(a)) else { continue };
-        let [a, b, _] = crate::cl::axis_to_angles(axis);
-        match held {
-            None => held = Some([a, b]),
-            Some([ha, hb]) if (a - ha).abs() <= 1e-4 && (b - hb).abs() <= 1e-4 => {}
-            Some(_) => return false,
-        }
-    }
-    held.is_some()
-}
-
-/// A and B, one inside the other, and neither states a work length. That is
-/// a tilting head whose `turns_part` was not saved (#9702). A table states
-/// `nose_to_axis` or `axis_to_table`, or it stands on its own branch.
-fn head_nest(a: &AxisLimits, b: &AxisLimits) -> bool {
-    let nested = a.parent.as_deref() == Some(b.name.as_str()) || b.parent.as_deref() == Some(a.name.as_str());
-    nested && [a, b].iter().all(|r| r.nose_to_axis.is_none() && r.axis_to_table.is_none())
+    Some(format!("a fixture that stands still is not judged: {} {why}", m.model))
 }
 
 /// The head letter and the table rotary of a mixed A/B pair.
