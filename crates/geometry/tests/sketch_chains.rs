@@ -8,6 +8,9 @@ mod faults;
 // #9580: the closed chains inside a broken outline.
 #[path = "sketch_chains/surround.rs"]
 mod surround;
+// #10249: the outlines with a gap, a branch or a crossing.
+#[path = "sketch_chains/broken.rs"]
+mod broken;
 
 use camcraft_geometry::drawing::{Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::geo2d::Point2;

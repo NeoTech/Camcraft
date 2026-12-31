@@ -92,18 +92,23 @@ impl<'a> SketchChainRef<'a> {
     /// zero; endpoint suppression, placement and numeric grids are separate.
     #[must_use]
     pub fn chord_error(self, tol: f64) -> f64 {
-        let sag = requested_sagitta(tol);
-        self.segments().iter().map(|seg| {
-            let (radius, sweep, minimum) = match seg.curve {
-                Primitive::Line { .. } => return 0.0,
-                Primitive::Arc { radius, sweep_angle, .. } => (radius, sweep_angle.abs(), 4),
-                Primitive::Circle { radius, .. } => (radius, TAU, 24),
-            };
-            let steps = arc_steps(radius, sweep, sag, minimum);
-            // r(1-cos(theta/(2n))), without cancellation for small angles.
-            2.0 * radius * (sweep / (4.0 * steps as f64)).sin().powi(2)
-        }).fold(0.0, f64::max)
+        chord_error(self.segments().iter(), tol)
     }
+}
+
+/// [`SketchChainRef::chord_error`] of any segments.
+pub(super) fn chord_error<'a>(segments: impl Iterator<Item = &'a ChainSegment>, tol: f64) -> f64 {
+    let sag = requested_sagitta(tol);
+    segments.map(|seg| {
+        let (radius, sweep, minimum) = match seg.curve {
+            Primitive::Line { .. } => return 0.0,
+            Primitive::Arc { radius, sweep_angle, .. } => (radius, sweep_angle.abs(), 4),
+            Primitive::Circle { radius, .. } => (radius, TAU, 24),
+        };
+        let steps = arc_steps(radius, sweep, sag, minimum);
+        // r(1-cos(theta/(2n))), without cancellation for small angles.
+        2.0 * radius * (sweep / (4.0 * steps as f64)).sin().powi(2)
+    }).fold(0.0, f64::max)
 }
 
 impl SketchChains {

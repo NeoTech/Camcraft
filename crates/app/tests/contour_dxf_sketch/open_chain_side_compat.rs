@@ -55,10 +55,11 @@ fn legacy_cache_stamps_and_programs_reopen_current() {
         // (the operation's side is Auto in all three), and at the #9318 one, and at the
         // #9581 one (the two that have a cut ahead), and at the #10214 one (LegacyInside:
         // the holes that it does not pick stand in the air of its cut; LegacyOutside has no
-        // salt of its own, and moves because LegacyInside is the cut ahead of it).
+        // salt of its own, and moves because LegacyInside is the cut ahead of it), and at the #10249 one, which is
+        // a new word in the place of the #10214 one.
         let baseline = match name {
             "LegacyOpen" => 8_966_498_125_949_510_349,
-            "LegacyInside" => 126_280_322_619_066_416,
+            "LegacyInside" => 14_316_109_365_794_253_891,
             "LegacyOutside" => 3_782_281_559_068_965_024,
             _ => unreachable!("the fixture lists only the three legacy cases"),
         };

@@ -14,6 +14,10 @@ use camcraft_app::commands::ImportModel;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::geometry::{Point3, cube};
 
+// #10249: an island with a gap, a branch or a crossing.
+#[path = "broken_islands.rs"]
+mod broken_islands;
+
 const SMALL: &str = "EM-0300-2FL";
 const RADIUS: f64 = 1.5;
 const TOP: f64 = 6.0;
@@ -217,22 +221,27 @@ fn two_rings_that_are_both_cut_inside_keep_their_moves() {
 #[test]
 fn the_window_stays_clear_beside_a_do_not_touch_item() {
     let (_, world, mut h) = sheet("avoid", &mixed(ISLAND[2]));
-    run(&world, &mut h, CreateOperation::new(&world, "Cut", SMALL, layers(&["holes"]), contour(Side::Inside)), "operation");
-    // The item stands far away: it is here for the emitter that keeps clear of such items.
-    h.execute(&world, ImportModel::from_mesh("guard", cube(Point3::new(300.0, 300.0, 0.0), Point3::new(310.0, 310.0, TOP))));
-    let guard = model::find_by_name(&world, "guard").expect("guard");
-    let features = model::features_of(&world, &guard).expect("guard faces");
-    let picks = features.faces.iter().map(|f| GeoSel { entity: "guard".into(), feature: FeatureSel::Face(f.id) }).collect();
-    run(&world, &mut h, SetOperationDoNotTouch::new(&world, "Cut", operation::DoNotTouch { clearance: 0.5, picks }), "protect");
-    run(&world, &mut h, GenerateOperation::new(&world, "Cut"), "generate");
+    guarded(&world, &mut h);
     let op = model::find_by_name(&world, "Cut").expect("op");
     stays_clear("avoid", &model::toolpath_of(&world, &op).expect("toolpath").path, ISLAND[2]);
+}
+
+/// Cuts the holes inside, beside a "Do not touch" item that stands far away.
+fn guarded(world: &World, h: &mut History) {
+    run(world, h, CreateOperation::new(world, "Cut", SMALL, layers(&["holes"]), contour(Side::Inside)), "operation");
+    // The item stands far away: it is here for the emitter that keeps clear of such items.
+    h.execute(world, ImportModel::from_mesh("guard", cube(Point3::new(300.0, 300.0, 0.0), Point3::new(310.0, 310.0, TOP))));
+    let guard = model::find_by_name(world, "guard").expect("guard");
+    let features = model::features_of(world, &guard).expect("guard faces");
+    let picks = features.faces.iter().map(|f| GeoSel { entity: "guard".into(), feature: FeatureSel::Face(f.id) }).collect();
+    run(world, h, SetOperationDoNotTouch::new(world, "Cut", operation::DoNotTouch { clearance: 0.5, picks }), "protect");
+    run(world, h, GenerateOperation::new(world, "Cut"), "generate");
 }
 
 /// Projects saved with their paths on the code of 8e7b87d082, before #10214: the window with
 /// its entry through the island, and the hole of radius 8 beside it. Never record them again.
 fn saved(name: &str) -> World {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/clear_of_islands_8e7b87d_{name}.camproj"));
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/clear_of_islands_{name}.camproj"));
     let world = new_world();
     project::open(&world, &std::fs::read_to_string(file).expect("the recorded project")).expect("opens");
     world
@@ -240,14 +249,14 @@ fn saved(name: &str) -> World {
 
 #[test]
 fn a_saved_path_through_the_island_reads_stale_and_a_saved_hole_beside_it_stays() {
-    let world = saved("window");
+    let world = saved("8e7b87d_window");
     let op = model::find_by_name(&world, "Cut").expect("op");
     assert!(nearest(&model::toolpath_of(&world, &op).expect("the old cache").path, ISLAND) < 1.0, "the old path goes through the island");
     assert_eq!(operation::status_of(&world, &op), OpStatus::Stale);
     let why = posting::post_setup_unwritten(&world).expect_err("an old path never posts");
     assert!(why.contains("regenerate before posting"), "{why}");
 
-    let world = saved("hole");
+    let world = saved("8e7b87d_hole");
     let op = model::find_by_name(&world, "Cut").expect("op");
     assert_eq!(operation::status_of(&world, &op), OpStatus::Ok, "no contour is in the way of this hole");
 }

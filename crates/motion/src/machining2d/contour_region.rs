@@ -93,7 +93,7 @@ pub(super) fn contour_kept(region: &Region, p: &ContourParams, fence: &Fence<'_>
     p.validate()?;
     contour_comp::door(p)?;
     let (mut planned, mut lead_notes) = plan_ring_band(region, p, None, p.stock_to_leave)?;
-    fence_band(&mut planned.band, p, fence)?;
+    fence_band(&mut planned.band, region, p, fence)?;
     super::contour_part_gap::say_part_gaps(&mut lead_notes, std::slice::from_ref(region), p);
     emit_planned(&planned, p, lead_notes)
 }
