@@ -6,13 +6,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use camcraft_sim::cl::Move;
+use camcraft_sim::cl::{Move, MoveKind};
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::{SimOp, Stock};
 
 use super::args::ToolSpec;
 use super::posed::ring_scan;
-use super::program::Program;
+use super::program::{Program, Section};
 use super::report::Report;
 
 /// The note on the drill T`n`: how the stock check reads its point.
@@ -45,16 +45,30 @@ pub(super) fn end_notes(program: &Program, tools: &BTreeMap<u32, ToolSpec>, repo
     for (n, tool) in used.iter().filter_map(|n| tools.get(n).map(|t| (*n, t))) {
         if let Some(angle) = tool.point {
             report.note(&point_note(n, angle));
+        } else if tool.form {
+            report.note(&format!(
+                "T{n}: a form tool (form), which cuts no stock here: all the material that it removes stays in the stock model, so a finding on it or on a later move can be in material that is gone (it can only over-report)"
+            ));
         } else if !tool.end_stated() && !tool.probe {
             unstated.push(format!("T{n}"));
         }
     }
     if !unstated.is_empty() {
         report.note(&format!(
-            "--tools states no cutter end (flat, ball, corner= or point=) for {}: cut as a flat end mill. A drill or a bull nose leaves more material than that, and a move into it is read as a move in air",
+            "--tools states no cutter end (flat, ball, corner=, point= or form) for {}: cut as a flat end mill. A drill or a bull nose leaves more material than that, and a move into it is read as a move in air",
             unstated.join(", ")
         ));
     }
+}
+
+/// Name the feeds of the `form` tool T`n` in the section `s` as not judged by `check` (#9577).
+/// `false`: the section has no feed that the run knows.
+pub(super) fn uncut_feeds(s: &Section, n: u32, check: &str, report: &mut Report) -> bool {
+    let feeds = || s.moves.iter().zip(&s.lines).zip(&s.skip).filter(|((mv, _), skip)| !**skip && mv.kind != MoveKind::Rapid).map(|((_, line), _)| *line);
+    let (Some(first), Some(last)) = (feeds().min(), feeds().max()) else { return false };
+    let at = if first == last { format!("line {first}") } else { format!("lines {first}-{last}") };
+    report.not_judged(check, &format!("{at}: T{n} is stated as a form tool (form), so what its feeds cut is not known: they are not judged, and no material is removed"));
+    true
 }
 
 /// The bands over the flute: (name, radius, height of the band bottom

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use flecs_ecs::prelude::World;
 
-use super::bodies::can_cut;
+use super::bodies::{Stocks, can_cut};
 use super::lays::Lays;
 use crate::geo2d::{Point2, point_segment_distance};
 use crate::geometry::feature::{self, Features};
@@ -45,7 +45,7 @@ impl Ground {
             }
             Some(Shape::Body(model::geometry_signature(world, &e), model::features_of(world, &e)?, model::facets_of(world, &e)?))
         };
-        Self(can_cut(world, op).into_iter().filter_map(|n| shape(&n).map(|s| (n, s))).collect())
+        Self(can_cut(world, op, Stocks::Own).into_iter().filter_map(|n| shape(&n).map(|s| (n, s))).collect())
     }
 
     /// Whether a body or a drawing that is in both has other outlines.

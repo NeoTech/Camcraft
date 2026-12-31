@@ -233,6 +233,18 @@ fn a_path_stored_before_the_cusp_repair_reads_stale() {
     stored_before(&SKIP_CUSP_SALT);
 }
 
+/// The same for a path from before the reads of thin metal and steep flanks (#9670).
+#[test]
+fn a_path_stored_before_the_thin_metal_repair_reads_stale() {
+    stored_before(&SKIP_THIN_SALT);
+}
+
+/// The same for a path from before the side of a ball ramp (#9887).
+#[test]
+fn a_path_stored_before_the_ball_ramp_repair_reads_stale() {
+    stored_before(&SKIP_RAMP_SALT);
+}
+
 fn stored_before(salt: &'static std::thread::LocalKey<std::cell::Cell<bool>>) {
     let (w, _) = faced(plate(), 12.0, Some(28.0), &[EDGE]);
     let mut h = History::default();

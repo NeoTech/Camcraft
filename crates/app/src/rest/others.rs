@@ -14,7 +14,7 @@ use flecs_ecs::prelude::{EntityViewGet, World};
 use super::across::{Chain, chain_of};
 use super::ahead::Ahead;
 use super::copies::{MOST_COPIES, Placing, V, back, near, sub, turned, turns_after};
-use super::on_the_table::cut_behind;
+use super::on_the_table::{cut_behind, cuts_behind, narrowed};
 use super::plate::{Rect, a_step_short, in_one_block};
 use crate::stock_sim::CarryTurn;
 use crate::stock_sim::carry::{Entry, entry, one_machine};
@@ -23,7 +23,8 @@ use crate::stock_sim::carry::{Entry, entry, one_machine};
 /// goes over two places at the end did so at the start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Proof {
-    /// As [`Proof::Part`]. The box that the setup declares holds the place too, so [`places_of_others`] leaves it out.
+    /// As [`Proof::Part`]. The box that the setup declares holds the place too. It is only here where a setup before the chain cut the part, and
+    /// for the readers of [`blocks_of_others_at`] where that can have made it narrower: else the uncut box is the proof.
     OwnBox,
     /// The part as the setups before left it ([`super::OnTheTable`]).
     Part,
@@ -58,7 +59,11 @@ pub(super) fn cut_ahead(p: &Placing, chain: &Chain, turns: &[Vec<CarryTurn>], ta
 /// # Errors
 /// As [`chain_of`].
 pub(crate) fn blocks_of_others_at(world: &World, name: &str, setup: Option<&str>) -> Result<Vec<(V, Proof)>, String> {
-    blocks_at(world, name, setup, false)
+    let mut all = blocks_at(world, name, setup, false)?;
+    if all.iter().any(|(_, proof)| *proof == Proof::OwnBox) && !cuts_behind(world, name, setup) {
+        all.retain(|(_, proof)| *proof != Proof::OwnBox);
+    }
+    Ok(all)
 }
 
 /// [`blocks_of_others_at`], and the other copies of `name` itself. A copy of its own shows a block as each other place does: it is no
@@ -104,7 +109,17 @@ fn own_box(world: &World, own: Option<&str>, chain: &Chain) -> Option<(Rect, Rec
 pub(super) fn a_step_under_the_width(world: &World, p: &Placing, name: &str, setup: Option<&str>, chain: &Chain) -> bool {
     let Some((block, _)) = own_box(world, crate::setup::effective(world, setup).as_deref(), chain) else { return true };
     let behind = super::BehindClip::of(world, name, setup);
-    let short = |v: V| a_step_short(v, block, p.stretch) || behind.a_step_short(v);
+    a_shift_is(world, p, name, chain, |v| a_step_short(v, block, p.rounding.stretch) || behind.a_step_short(v))
+}
+
+/// The same for the steps of a grid with two directions along one axis, where the factor of #9402 can be too short (#9871).
+pub(super) fn a_grid_step_under_the_width(world: &World, p: &Placing, name: &str, setup: Option<&str>, chain: &Chain) -> bool {
+    p.rounding.has_grids()
+        && own_box(world, crate::setup::effective(world, setup).as_deref(), chain).is_none_or(|(block, _)| a_shift_is(world, p, name, chain, |v| p.rounding.a_grid_decides(v, block)))
+}
+
+/// Is one of the shifts `short` that the readers of `name` ask for: between two of its copies, or to a block of another folder?
+fn a_shift_is(world: &World, p: &Placing, name: &str, chain: &Chain, short: impl Fn(V) -> bool) -> bool {
     let own: Vec<V> = std::iter::once([0.0; 3]).chain(p.own.iter().map(|(_, c)| *c)).collect();
     // More copies than that are not read one by one, and what is not read is held. Copy 1 does not count when it is off.
     let read = if p.own.len() - usize::from(p.first_off) > MOST_COPIES { &[] } else { own.as_slice() };
@@ -121,14 +136,25 @@ pub(super) fn a_step_under_the_width(world: &World, p: &Placing, name: &str, set
 /// yet. It needs no path: the folder has its places already, and a program is not posted while one of its operations has no path.
 ///
 /// Where the stock is a box of the setup's own, a place on the first block is known and left out here, for each reader and each stamp:
-/// so a later folder on one plate makes no operation out of date. For each other stock the reader has the proof. That box can be
+/// so a later folder on one plate makes no operation out of date. Not so where a setup before the chain can have made the part narrower (#9809). For each other stock the reader has the proof. That box can be
 /// larger than the block that stands there, so the blocks behind it must agree (#9445).
 pub(super) fn shown_outside(world: &World, p: &Placing, name: &str, chain: &Chain) -> Vec<V> {
     if p.no_others() {
         return Vec::new();
     }
-    let places = outside(world, p, name, chain, false).0;
+    let (mut places, on_own_box) = outside(world, p, name, chain, false);
+    if narrowed(world, name, chain) {
+        places.extend(on_own_box);
+    }
     elsewhere(p, places.into_iter().map(|v| (v, Proof::Part)).collect(), false).into_iter().map(|(v, _)| v).collect()
+}
+
+/// No place that the readings of `name` take is higher or lower than the first one, on the box of the setup or not. For a `chain` of one setup.
+pub(super) fn all_level(world: &World, name: &str, chain: &Chain) -> bool {
+    let p = Placing::of_each(world, name);
+    let (places, on_own_box) = outside(world, &p, name, chain, true);
+    let ahead = cut_ahead(&p, chain, &turns_after(chain), |_| true).into_iter().map(|(v, _)| v);
+    places.into_iter().chain(on_own_box).chain(ahead).all(|v| level(v[2]) == 0.0)
 }
 
 /// The places of [`shown_outside`], and the ones that it leaves out because they are on the box of the setup's own. Each one as it is
@@ -168,7 +194,7 @@ fn outside(world: &World, p: &Placing, name: &str, chain: &Chain, with_own: bool
     // Two boxes that are not one stand at least one box apart along an axis. A turned setup can have its copies along Z of this one, and a
     // pitch can be the height of the block, rounded (#9402).
     let behind = super::BehindClip::of(world, name, own.as_deref());
-    let on_the_first = |v: &V| behind.one_block(*v) && plate.is_some_and(|(xy, z)| in_one_block(*v, xy, p.stretch) && in_one_block([v[2], 0.0, 0.0], z, p.stretch));
+    let on_the_first = |v: &V| behind.one_block(*v) && plate.is_some_and(|(xy, z)| p.rounding.in_one_block(*v, xy) && in_one_block([v[2], 0.0, 0.0], z, p.rounding.stretch));
     let (on_own_box, places) = places.into_iter().partition(on_the_first);
     (places, on_own_box)
 }
@@ -228,12 +254,12 @@ fn one_each(mut places: Vec<(V, Proof)>) -> Vec<(V, Proof)> {
     places
 }
 
-/// The places of [`blocks_of_others_at`] alone, less those on the box of the setup's own.
+/// The places of [`blocks_of_others_at`] alone.
 ///
 /// # Errors
 /// As [`chain_of`].
 pub(crate) fn places_of_others(world: &World, name: &str, setup: Option<&str>) -> Result<Vec<V>, String> {
-    Ok(blocks_of_others_at(world, name, setup)?.into_iter().filter(|(_, proof)| *proof != Proof::OwnBox).map(|(v, _)| v).collect())
+    Ok(blocks_of_others_at(world, name, setup)?.into_iter().map(|(v, _)| v).collect())
 }
 
 #[cfg(test)]

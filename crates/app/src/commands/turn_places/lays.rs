@@ -4,7 +4,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::bodies::{Part, can_cut};
+use super::bodies::{Part, Stocks, can_cut};
 use super::frame::{plane_pose, upright_pose};
 use super::source_profiles;
 use crate::model;
@@ -31,7 +31,7 @@ impl Lays {
             Part::One(name) => vec![name.clone()],
             // A drawing lies on a stock, and the bodies in it are no source.
             Part::Unknown(_) if !source_profiles(world, &op.src).is_empty() => super::bodies::picked(op),
-            Part::Unknown(_) => can_cut(world, op),
+            Part::Unknown(_) => can_cut(world, op, Stocks::Own),
         };
         names.sort_unstable();
         names.dedup();

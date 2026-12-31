@@ -235,6 +235,7 @@ The engine applies declared WCS and machine-axis transforms before hooks.
 record. `program` contains `{number, numbered, comment}`; `programNumber`
 is the same number. Default number is 1; default comment is empty.
 `programTools` is an array of `{number, name, diameter, kind}` for headers.
+A tool that is loaded by hand also has `manual: true`.
 `postOptions` contains host choices and resolved declared options.
 Use `postOptions.Units` (`mm` by default) for the program's unit.
 For inch output, divide lengths and feeds by 25.4 and write the unit mode

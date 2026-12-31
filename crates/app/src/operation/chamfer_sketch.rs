@@ -9,7 +9,7 @@ use crate::machining2d::{self, ChamferParams, GenError, Side};
 
 use super::contour_sketch::{SketchContourPlan, can_group_natural};
 use super::contour_sketch_pick::collect_chains;
-use super::{AreaCtx, FeatureSel, OpParams, SrcRef, apply_area_controls, dxf_outline, stitch};
+use super::{AreaCtx, FeatureSel, OpParams, SrcRef, apply_area_controls, dxf_outline, dxf_way_out, stitch};
 
 // Depth budget in mm; geo2d's lattice unit is 1e-6 mm. See the #4649 decision.
 const PAIR_GRID_DEPTH: f64 = 16e-6;
@@ -45,13 +45,14 @@ pub(super) fn resolve_plan(
             // sketch chamfer gets no edge-break credit to judge it by.
             // Name the two selections that do cut an open edge, and the ends
             // of the chain: an outline with a small gap looks closed (#9574).
-            let ends = dxf_outline::open_ends(world, &item.entity, item.chain_id).map(|s| format!(". {s}")).unwrap_or_default();
+            let ends = dxf_outline::open_ends(world, &item.entity, item.chain_id).map(|s| format!(" {s}")).unwrap_or_default();
             return Err(GenError::Invalid(format!(
                 "{} is an open sketch chain - 2D Chamfer cuts a drawn chain only when it is closed, \
                  because an open drawing gives no material side; to chamfer an open edge of the part, \
                  pick that edge on the model (an open model edge takes its side from the wall under it), \
-                 or close the drawn chain{ends}",
-                item.label
+                 or close the drawn chain.{ends} {}",
+                item.label,
+                dxf_way_out::FRAME
             )));
         }
         region_loops.push(Loop::new(item.pts.clone())?);
@@ -154,13 +155,11 @@ pub(super) fn resolve_plan(
     let mut inside = 0usize;
     for item in &items {
         let Some(side) = item.eff_side else {
-            let why = item.auto_role_err.as_deref().unwrap_or("the chain has no unambiguous material side");
-            return Err(GenError::Invalid(format!(
-                "{}: {}",
-                item.label,
-                why.replace(dxf_outline::SIDE_WAY_OUT, "repair the outline in the drawing, or set the Side of the operation to Inside or Outside")
-                    .replace("set a per-chain side override", "correct the drawing or select unambiguous closed chains")
-            )));
+            // The reason starts with the name of the chain.
+            let why = item.auto_role_err.clone().unwrap_or_else(|| format!("{}: the chain has no unambiguous material side", item.label));
+            return Err(GenError::Invalid(
+                why.replace(dxf_way_out::CONTOUR, dxf_way_out::CHAMFER).replace(dxf_way_out::CROSSING, dxf_way_out::CROSSING_CHAMFER),
+            ));
         };
         inside += usize::from(side == Side::Inside);
     }
@@ -168,7 +167,7 @@ pub(super) fn resolve_plan(
         "DXF sketch chamfer: {} outside, {inside} inside closed chains",
         items.len().saturating_sub(inside)
     )];
-    Ok(SketchContourPlan { items, region_loops, notes })
+    Ok(SketchContourPlan { items, region_loops, notes, others: Vec::new() })
 }
 
 // Use exactly the Boolean bridge's monotone quantizer on the normalized

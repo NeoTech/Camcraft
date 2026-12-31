@@ -4,6 +4,8 @@
 
 mod axis_door;
 mod leaning_holder;
+mod cycle_cut;
+mod engrave_in_stock;
 mod envelope_lateral_rapid;
 mod envelope_rapid_depth;
 mod flute_reach;
@@ -15,6 +17,7 @@ mod midmove_pose;
 mod midturn_hidden_backstop;
 mod midturn_swept_band;
 mod open_ground;
+mod open_mesh;
 mod overhang_laws;
 mod plunge_depth;
 mod posed_rapids;

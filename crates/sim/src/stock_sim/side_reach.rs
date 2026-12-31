@@ -65,7 +65,7 @@ pub(super) fn middle(from: f64, to: f64) -> Option<f64> {
 pub(super) struct Side<'a> {
     pub(super) history: &'a History,
     pub(super) along_x: bool,
-    sign: f64,
+    pub(super) sign: f64,
     /// The outermost column centre with metal, and the side of the blank.
     pub(super) inner: f64,
     /// One cell inside `inner`. Between two reads that end here, no metal of a
@@ -77,6 +77,8 @@ pub(super) struct Side<'a> {
     pub(super) step: f64,
     /// The places along the side where a cut can leave a flank, joined and in order.
     flanks: Vec<(f64, f64)>,
+    /// Intervals along the side where cuts can exceed `side_search::STEEP`.
+    steep_cuts: Vec<(f64, f64, super::side_cross::SteepKind)>,
     /// What the cuts alone leave.
     pub(super) caps: Caps,
     /// The steps of work that are done.
@@ -96,6 +98,19 @@ impl Side<'_> {
             let outermost = if self.sign > 0.0 { r[2 * out + 1] } else { -r[2 * out] };
             if outermost >= self.low {
                 self.flanks.extend(cut.flanks(at));
+                if let Some(kind) = super::side_cross::cut_steep(cut, self.along_x, self.sign) {
+                    let (a0, a1) = (r[2 * at], r[2 * at + 1]);
+                    if let Some(last) = self.steep_cuts.last_mut()
+                        && last.2 == kind
+                        && a0 <= last.1 + 1e-6
+                        && a1 >= last.0 - 1e-6
+                    {
+                        last.0 = last.0.min(a0);
+                        last.1 = last.1.max(a1);
+                    } else {
+                        self.steep_cuts.push((a0, a1, kind));
+                    }
+                }
             }
         }
         if h.mesh.is_some() {
@@ -132,6 +147,28 @@ impl Side<'_> {
     pub(super) fn flank_in(&self, (from, to): (f64, f64)) -> bool {
         let next = self.flanks.partition_point(|f| f.1 < from);
         self.flanks.get(next).is_some_and(|f| f.0 <= to)
+    }
+
+    /// Maximum outward flank slope that any cut touching `[from, to]` can leave below `cap` (#9670).
+    pub(super) fn steep_in(&self, (from, to): (f64, f64), cap: f64) -> f64 {
+        use super::side_cross::SteepKind;
+        let mut steep = super::side_search::STEEP;
+        for &(a, b, kind) in &self.steep_cuts {
+            if a <= to && b >= from {
+                match kind {
+                    SteepKind::Fixed(s) => steep = steep.max(s),
+                    SteepKind::Round { cr, floor } => {
+                        let h = (cap - floor).clamp(0.0, cr);
+                        if h > 0.75 * cr {
+                            let y = (cr - h).max(0.03 * cr);
+                            let slope = ((2.0 * cr * h - h * h).max(0.0).sqrt() / y).min(32.0);
+                            steep = steep.max(slope);
+                        }
+                    }
+                }
+            }
+        }
+        steep
     }
 
     /// Does metal stand `out` along the side, at the place `at`? A ray that cannot
@@ -194,6 +231,12 @@ impl Side<'_> {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many sides were searched, for the pin of #9670.
+    pub(super) static SEARCHES: Cell<usize> = const { Cell::new(0) };
+}
+
 impl Body {
     /// The metal on the line at (`x`, `y`): the exact read, and where that is refused the
     /// coarse one. The coarse read holds all the metal: a piece that it cannot settle stays
@@ -221,11 +264,21 @@ impl Body {
     /// other body, and where only films stand. The heights are those of the columns.
     #[must_use]
     pub fn side_reach(&self) -> Option<(Point3, Point3)> {
-        self.side_reach_counted().map(|(side, _)| side)
+        self.side_reach_inner(true).map(|(side, _)| side)
+    }
+
+    /// The exact ray-measured extents without the `+CLOSE` gap envelope (#9670).
+    pub(super) fn side_reach_solid(&self) -> Option<(Point3, Point3)> {
+        self.side_reach_inner(false).map(|(side, _)| side)
     }
 
     /// The same, with the most steps of work and floors that one of the four sides read.
+    #[cfg(test)]
     pub(super) fn side_reach_counted(&self) -> Option<((Point3, Point3), (usize, usize))> {
+        self.side_reach_inner(true)
+    }
+
+    fn side_reach_inner(&self, with_margin: bool) -> Option<((Point3, Point3), (usize, usize))> {
         let history = self.dex.history.as_ref().filter(|h| h.record)?;
         let (b0, b1) = self.continuous_bounds()?;
         let d = &self.dex;
@@ -251,11 +304,17 @@ impl Body {
             // Not past the other side of a thin blank: there is no metal to stand on.
             let other = if along_x { b0.x + b1.x } else { b0.y + b1.y } * sign - rim;
             let low = (inner - d.cell).max(other + INSIDE).min(inner);
-            let side = Side { history, along_x, sign, inner, low, rim, half, step, flanks: Vec::new(), caps: Caps::new(history, along_x, sign, (from, to), (b0.z, b1.z)), work: Cell::new(0), looks: Vec::new() }.survey();
-            let out = sign * side.reach((from + INSIDE, to - INSIDE));
+            let start = [f64::from(u8::from(along_x)), sign, inner, low, rim, half, step, from, to, b0.z, b1.z];
+            let ((solid, reach), spent) = history.reach_cache.side(history, start, || {
+                #[cfg(test)]
+                SEARCHES.with(|n| n.set(n.get() + 1));
+                let side = Side { history, along_x, sign, inner, low, rim, half, step, flanks: Vec::new(), steep_cuts: Vec::new(), caps: Caps::new(history, along_x, sign, (from, to), (b0.z, b1.z)), work: Cell::new(0), looks: Vec::new() }.survey();
+                let both = side.reach_both((from + INSIDE, to - INSIDE));
+                (both, (side.work.get(), side.caps.read()))
+            });
             let (work, floors) = most.get();
-            most.set((work.max(side.work.get()), floors.max(side.caps.read())));
-            out
+            most.set((work.max(spent.0), floors.max(spent.1)));
+            sign * if with_margin { reach } else { solid }
         };
         let sides = (
             Point3::new(side(true, -1.0, lo.x, b0.x), side(false, -1.0, lo.y, b0.y), lo.z),

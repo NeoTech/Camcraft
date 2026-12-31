@@ -8,7 +8,8 @@
 //!
 //! `Body::side_reach` finds that face from the exact record of the cuts, also where
 //! it is no level face: the top of a cusp or a slope can stand between two grid
-//! lines (#9392). Each side of the box moves out to it. Where the body has no
+//! lines (#9392), and so can a tooth between two walls or a ridge with steep flanks
+//! (#9670). Each side of the box moves out to it. Where the body has no
 //! record, or only a film stands there, the side moves by the half cell. No side
 //! moves in, and none moves past the uncut stock. The top of a face that a turn
 //! leans still reads as its columns do between two rows (#9351).
@@ -77,6 +78,14 @@ pub(super) fn write_salt(chain: &Chain, h: &mut impl std::hash::Hasher) {
         h.write(b"carried-cut-side-9365");
         if !skip_cusp_salt() {
             h.write(b"carried-cut-side-9392");
+            if !skip_thin_salt() {
+                h.write(b"carried-cut-side-9670");
+                if !skip_ramp_salt() {
+                    // The side of a ball or a bull-nose ramp, and a skin at the side of
+                    // the blank (#9887).
+                    h.write(b"carried-cut-side-9887");
+                }
+            }
         }
     }
 }
@@ -87,6 +96,30 @@ thread_local! {
     static SKIP_SIDE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The same for the salt of #9392 alone.
     static SKIP_CUSP_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #9670 alone.
+    static SKIP_THIN_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #9887 alone.
+    static SKIP_RAMP_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_ramp_salt() -> bool {
+    SKIP_RAMP_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_ramp_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_thin_salt() -> bool {
+    SKIP_THIN_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_thin_salt() -> bool {
+    false
 }
 
 #[cfg(test)]
