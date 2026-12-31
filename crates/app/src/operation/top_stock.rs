@@ -147,29 +147,29 @@ pub(super) fn dives_into(
             continue;
         }
         let q = Point2::new(mv.to.x, mv.to.y);
-        // The raw stock under the disc; a disc the stock does not reach
-        // stands in air, one that cannot be read is the region's top.
-        let raw = match disc(q, tool_r).map(|d| raw_top(&d, stock)) {
-            Some(Ok(Some(z))) => z.min(m),
-            Some(Ok(None)) => continue,
-            _ => m,
-        };
-        // #7212: the rapid and plunge laws read the column that holds
-        // each sample of the disc, so a wall or an island whose cells
-        // stand within half a cell diagonal of the disc convicts the
-        // dive. Read the prior over the same reach, never a narrower one.
-        let under = prior
-            .and_then(|d| {
-                let cols = Columns::of_grid(d);
-                let reach = tool_r + law_pad(cols.cell());
-                crate::verify::prior_surface(&cols, q, reach)
-            })
-            .map_or(raw, |p| p.min(raw));
-        if mv.to.z < under - Z_TOL {
+        if under_disc(q, m, stock, prior, tool_r).is_some_and(|under| mv.to.z < under - Z_TOL) {
             return true;
         }
     }
     false
+}
+
+/// The top of the material under the tool's disc at `q`, never over `m`.
+/// `None`: the stock does not reach the disc, which stands in air. A disc
+/// that cannot be read has the region's top.
+fn under_disc(q: Point2, m: f64, stock: &[Triangle], prior: Option<&crate::stock_sim::Dexel>, tool_r: f64) -> Option<f64> {
+    let raw = match disc(q, tool_r).map(|d| raw_top(&d, stock)) {
+        Some(Ok(z)) => z?.min(m),
+        _ => m,
+    };
+    // #7212: the rapid and plunge laws read the column that holds each sample of the
+    // disc, so a wall or an island whose cells stand within half a cell diagonal of the
+    // disc convicts the dive. Read the prior over the same reach, never a narrower one.
+    let under = prior.and_then(|d| {
+        let cols = Columns::of_grid(d);
+        crate::verify::prior_surface(&cols, q, tool_r + law_pad(cols.cell()))
+    });
+    Some(under.map_or(raw, |p| p.min(raw)))
 }
 
 /// #7212: half a cell diagonal of the prior grid - how far past the

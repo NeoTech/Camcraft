@@ -1859,7 +1859,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // and feeds down. A path whose entries stay in air keeps its
             // moves byte for byte.
             if let Ok(path) = &generated
-                && let Some(m) = ls.carry_need(&region, path, &mut verify_prior)
+                && let Some(m) = ls.carry_need_3d(&region, path, &mut verify_prior) // #10236: a feed too
             {
                 pp.links.approach.material_top = Some(m);
                 lk.approach.material_top = Some(m);
@@ -2819,7 +2819,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )?;
             // #1950: Multi-Axis Rough keeps the old band (an open choice).
             let (region, beside) = super::open_side::open_footprint(region, source_built, frame.is_some(), &src, &neighbour_parts, stock_region.as_ref(), d * 0.5, false, 0.0)?;
-            let pp = Pocket3DParams {
+            let mut pp = Pocket3DParams {
                 links: lk,
                 tool_diameter: d,
                 stepover: *stepover,
@@ -2852,14 +2852,19 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // Same opt-in law as the twins' arm above: off, the ladder
             // stamps exactly as stage E3 shipped it.
             let shank = (*shank_avoid).then(|| shank_of(&tool));
-            let path = match crate::multiaxis::multiaxis_rough_prev(
-                &material.facets,
-                &region,
-                &pp,
-                &axis,
-                mask,
-                shank.as_ref(),
-            ) {
+            let ladder = |pp: &Pocket3DParams| {
+                crate::multiaxis::multiaxis_rough_prev(&material.facets, &region, pp, &axis, mask, shank.as_ref())
+            };
+            let mut generated = ladder(&pp);
+            // #10236: the carried top of the 3D Pocket arm (#4749).
+            if let Ok(path) = &generated
+                && let Some(m) = ls.carry_need_3d(&region, path, &mut verify_prior)
+            {
+                pp.links.approach.material_top = Some(m);
+                lk.approach.material_top = Some(m);
+                generated = ladder(&pp);
+            }
+            let path = match generated {
                 Ok(path) => super::open_side::uncut_beside(path, beside)?, // #6124
                 // The pocket arm's Empty remap, verbatim: with a mask
                 // the truer sentence names the program, not the model.
