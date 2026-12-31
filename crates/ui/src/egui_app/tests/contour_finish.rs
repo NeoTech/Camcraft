@@ -170,6 +170,42 @@ fn final_depth_checkbox_is_disabled_until_finish_and_applies_with_undo() {
     assert_eq!(live(&h), before);
 }
 
+/// Opt-in PR evidence; no snapshot goldens and no output from the regular gate.
+#[test]
+#[ignore = "evidence generator: opt-in with CAMCRAFT_10240_SHOTS_OUT"]
+fn capture_final_depth_checkbox_evidence_10240() {
+    let Some(out) = std::env::var_os("CAMCRAFT_10240_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
+    let tag = std::env::var("CAMCRAFT_10240_SHOTS_TAG").unwrap_or_else(|_| "after".into());
+    let _gpu = crate::headless_gpu::gpu_guard();
+    std::fs::create_dir_all(&out).expect("create screenshot directory");
+    let capture = |h: &mut Shell, state: &str| {
+        // Keep the two adjacent checkboxes in view and crop to the operation pane.
+        h.get_by_role_and_label(Role::CheckBox, FINISH).scroll_to_me();
+        h.run_steps(3);
+        let pane = super::layout::leaf_rect(&h.state().dock, &Tab::Properties).expect("Properties pane");
+        let img = h.render().expect("render Contour Properties");
+        let frame = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(img.width() as f32, img.height() as f32));
+        let r = pane.intersect(frame);
+        let crop = image::imageops::crop_imm(&img, r.min.x as u32, r.min.y as u32, r.width() as u32, r.height() as u32).to_image();
+        crop.save(out.join(format!("{tag}-final-depth-{state}.png"))).expect("save Contour screenshot");
+    };
+    let mut h = shell_harness();
+    open_tab(&mut h, "Passes");
+    assert!(!checked(&h, FINISH));
+    assert!(h.get_by_role_and_label(Role::CheckBox, FINAL).accesskit_node().is_disabled());
+    capture(&mut h, "disabled");
+
+    toggle(&mut h, FINISH);
+    assert!(checked(&h, FINISH));
+    assert!(!h.get_by_role_and_label(Role::CheckBox, FINAL).accesskit_node().is_disabled());
+    assert!(!checked(&h, FINAL));
+    capture(&mut h, "unchecked");
+
+    toggle(&mut h, FINAL);
+    assert!(checked(&h, FINAL));
+    capture(&mut h, "checked");
+}
+
 #[test]
 fn finish_feed_override_copies_the_feed_and_inherits_when_off() {
     let mut h = shell_harness();
