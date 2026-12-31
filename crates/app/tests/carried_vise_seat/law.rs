@@ -119,17 +119,17 @@ fn asked(world: &World, h: &mut History) -> Vec<&'static str> {
     names
 }
 
-/// The same once an operation of the first setup cut the stock. A block that is inserted asks
-/// first (#10163), as its import does: `Back` reads it in the raw block turned over, which is 2 mm
-/// deeper than the faced part, and `Top` when it stands in the raw block of Setup1.
+/// The same once an operation of the first setup cut the stock. A block that is inserted
+/// for Setup2 asks first at `Back` (#10163), which reads it in the raw block turned over, 2 mm
+/// deeper than the faced part. `Top` of Setup1 has no note: the post asks there (#10170).
 #[test]
 fn steel_all_inside_a_cut_stock_is_held_too() {
-    for (z, held, asks) in [(-20.0, false, vec!["Back"]), (3.0, true, vec!["Top", "Back"])] {
+    for (z, held) in [(-20.0, false), (3.0, true)] {
         let (world, mut h) = job(false, Some(AlignPreset::FlipX));
         op(&world, &mut h, "Back", SrcRef::Stock, face(27.0));
         put(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(16.0, 0.0, -20.0));
         put(&world, &mut h, &Accessory::Block { length: 20.0, width: 40.0, height: 20.0 }, at(-16.0, 0.0, z));
-        assert_eq!(asked(&world, &mut h), asks, "{z}");
+        assert_eq!(asked(&world, &mut h), ["Back"], "{z}");
         assert_eq!(refused(&world), held, "{z}: {:?}", posting::verification_gate(&world));
     }
 }

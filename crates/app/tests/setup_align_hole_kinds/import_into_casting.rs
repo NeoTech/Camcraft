@@ -3,6 +3,7 @@
 //! can give the tag with the shape, or bring a jaw that was not there. An operation with
 //! typed heights stores no place, and the tool goes into the jaw all the same.
 //! Provenance: the steps of the two issues, over the job of `turn_fixture_casting`.
+use super::at_the_post::{asked, settled_post, slot_at};
 use super::turn_casting::{floor, reviewed};
 use super::turn_fixture_casting::{casting, program};
 use super::turn_into_casting::carried;
@@ -14,7 +15,8 @@ use camcraft_app::commands::turn_places::{LOOSE, VERSION};
 use camcraft_app::commands::{DeleteFixture, ImportFixture, MoveModel, SetStockSourceOnly, TagFixture};
 
 /// The job of `casting` with Setup1 turned, and the middle of the casting as it holds it.
-/// The casting is away from the axis of the turn, so no two angles put it at one place.
+/// The casting is away from the axis of the turn, so no two angles put it at one place. The slot
+/// goes through that middle.
 pub(super) fn turned_casting(angle: f64) -> (World, History, Point3) {
     let (world, mut h) = casting();
     floor(&world, 6.0);
@@ -25,7 +27,9 @@ pub(super) fn turned_casting(angle: f64) -> (World, History, Point3) {
     }
     h.execute(&world, SetStockSourceOnly::new(&world, true).expect("raw stock only"));
     let b = model::stock_world_aabb_for(&world, Some("Setup1")).expect("the casting");
-    (world, h, Point3::new(f64::midpoint(b.min.x, b.max.x), f64::midpoint(b.min.y, b.max.y), 0.0))
+    let middle = Point3::new(f64::midpoint(b.min.x, b.max.x), f64::midpoint(b.min.y, b.max.y), 0.0);
+    slot_at(&world, middle.x, middle.y);
+    (world, h, middle)
 }
 
 /// #10015: a setup turns a body with no tag, and a fixture stands still. So the new shape was
@@ -137,8 +141,7 @@ fn asks_when_the_solid_of_a_jaw_comes_in(kind: OpType) {
         let (world, mut h) = casting();
         typed_heights(&world, kind);
         before(&world, &mut h);
-        reviewed(&world, &mut h);
-        program(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}, {what}: posts before: {why}"));
+        settled_post(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}, {what}: posts before: {why}"));
         if let Some(why) = wrong_after(&world, &mut h, step, !by.is_empty(), by) {
             bad.push(format!("{kind:?}, {what}: {why}"));
         }
@@ -314,7 +317,8 @@ fn a_tag_in_a_turned_setup_reads_the_jaw_where_the_fixture_stands() {
 
 /// The only body in a box stock is what the setup cuts, as a soft jaw. Its tag for that setup
 /// asks nothing: the strike check reads it from then on. A tag for the next setup takes it
-/// away from each check of this one, so it asks. A second body in the box asks at each tag.
+/// away from each check of this one, so the post asks (#10170). A second body in the box gives a
+/// note at the tag of this setup.
 #[test]
 fn the_only_body_in_a_box_asks_at_the_tag_of_another_setup_only() {
     for (second, setup, asks) in [(false, "Setup1", false), (false, "Setup2", true), (true, "Setup1", true), (true, "Setup2", true)] {
@@ -332,7 +336,9 @@ fn the_only_body_in_a_box_asks_at_the_tag_of_another_setup_only() {
         reviewed(&world, &mut h);
         tag_for(&world, &mut h, setup);
         let said = super::version_places::own_notes(&world, "Slot");
-        assert_eq!(said, vec![LOOSE; usize::from(asks)], "second body={second}, {setup}");
+        assert_eq!(said, vec![LOOSE; usize::from(asks && setup == "Setup1")], "second body={second}, {setup}");
+        assert_eq!(asked(&world, &mut h).len(), usize::from(setup == "Setup2"), "second body={second}, {setup}: the question");
+        assert!(h.undo(&world), "the path, second body={second}, {setup}");
         assert!(h.undo(&world) && super::version_places::own_notes(&world, "Slot").is_empty(), "undo, second body={second}, {setup}");
     }
 }

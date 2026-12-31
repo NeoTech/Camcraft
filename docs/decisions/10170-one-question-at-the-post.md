@@ -22,6 +22,9 @@ These points were open, and the writer took them:
 - **An operation on the fixture itself**, or on a stock that is made from it, makes no question.
 - **The review notes that had only this reason go.** A note stays when the body stood in the stock
   before the step (it can be the part), when places are stored, and for a fixture of the same setup.
+- **The note that stays at the insert or the first import of a fixture names it** (`came_in`). It
+  said that the part was moved, and no part moved there. A tag keeps its text: that body stood in
+  the stock and can be the part.
 
 **Why.** The notes were written by each command that could bring the pair there, and each new
 command was a new gap: eight were repaired one by one, and seven were open. The state at the post

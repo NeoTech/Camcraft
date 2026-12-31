@@ -316,6 +316,8 @@ mod import_into_casting;
 mod into_casting_round_part;
 #[path = "setup_align_hole_kinds/casting_round_a_jaw.rs"]
 mod casting_round_a_jaw;
+#[path = "setup_align_hole_kinds/at_the_post.rs"]
+mod at_the_post;
 #[path = "setup_align_hole_kinds/one_question.rs"]
 mod one_question;
 #[path = "setup_align_hole_kinds/import_over_fixture.rs"]

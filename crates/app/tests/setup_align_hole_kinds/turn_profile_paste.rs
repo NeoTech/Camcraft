@@ -3,8 +3,9 @@
 //! into the box, or a part that is not in it any more.
 //! Provenance: the job of the review of the pull request, over the plate of the parent
 //! suite.
+use super::at_the_post::with_a_yes;
 use super::turn_casting::{floor, reviewed};
-use super::turn_fixture_casting::{casting, program};
+use super::turn_fixture_casting::casting;
 use super::turn_profile_casting::on_the_line;
 use super::version_into_casting::insert_vise_in;
 use super::version_places::{own_notes, update};
@@ -58,7 +59,8 @@ fn takes_over(world: &World, h: &mut History) {
     h.execute(world, SetSetupStockSource::new(world, "Setup2", StockSource::FromPrevious).expect("the stock of Setup1"));
 }
 
-/// The notes of the paste, and the end of the post with the copy in the place of the Slot.
+/// The notes of the paste, and the end of the post with the copy in the place of the Slot. The
+/// question about the jaw is answered (#10170), so only the note can hold it.
 fn pasted(profile: bool, change: Step) -> (Vec<String>, Result<String, String>) {
     pasted_after(profile, |_, _| (), change)
 }
@@ -83,7 +85,7 @@ fn paste_over(world: &World, h: &mut History, change: Step) -> (Vec<String>, Res
     meta.needs_review.clone_from(&notes);
     slot.entity_view(world).set(copy).set(meta);
     assert_eq!(own_notes(world, "Slot"), notes);
-    (notes, program(world, h))
+    (notes, with_a_yes(world, h))
 }
 
 /// The jaw of Setup2 in the job of `casting`, `long` mm along X with its middle at `x`.

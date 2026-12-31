@@ -201,7 +201,7 @@ fn is_on(op: &Operation, body: &str) -> bool {
 fn meets(world: &World, cut: &Cut, path: &ClPath, f: &Steel, closed: bool) -> bool {
     let Some(b) = fixture::steel_box(world, &f.entity) else { return true };
     let mesh = Some(()).filter(|()| closed).and_then(|()| fixture::mesh_of(world, f.name.clone(), &f.entity));
-    let meshes = mesh.as_ref().map_or(&[][..], slice::from_ref);
+    let meshes = mesh.as_slice();
     let one = slice::from_ref(&b);
     // The mark "stands still" is about the own setup of the fixture, and the post can write the
     // joints of the solver or not: a hit in one of the readings counts.

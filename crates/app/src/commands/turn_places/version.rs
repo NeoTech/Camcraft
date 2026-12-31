@@ -9,7 +9,7 @@
 use flecs_ecs::prelude::{Entity, World};
 
 use super::in_block::Moved;
-use super::{LOOSE, bodies, castings, finds_its_target, holds_place, round};
+use super::{LOOSE, bodies, castings, finds_its_target, holds_place};
 use crate::fixture_clash::place;
 use crate::geometry::{Triangle, revision};
 use crate::schema::{Location, Operation};
@@ -18,6 +18,14 @@ use crate::{model, setup};
 /// The review note of the operation. Only the user can clear it
 /// (`MarkOperationReviewed`): an edit of the list can keep the old place.
 pub const VERSION: &str = "a new version of the part came after the places were given: check the places, and pick them again if they are wrong";
+
+/// The review note for a new fixture that an insert or an import brings into the stock of an
+/// operation of its own setup. No part moved, so it names the fixture. A tag has [`LOOSE`]: that
+/// body stood there, and it can be the part.
+#[must_use]
+pub fn came_in(fixture: &str) -> String {
+    format!("the fixture '{fixture}' came into the stock that this operation cuts: check the path, then confirm the review")
+}
 
 /// Operations that get the note: key, and the notes before.
 pub(crate) type Placed = Vec<(String, Vec<String>)>;
@@ -56,38 +64,35 @@ pub(crate) fn placed_at(world: &World, name: &str, new: &[Triangle], to: Locatio
 /// a body with no tag and no fixture, so the update reads the new shape where the fixture
 /// never stands. The same shape again is a tag only ([`tagged_in`]), and it makes a vise or a
 /// plate steel of the user, so that one is read as each other fixture (#10060). Another shape
-/// of a fixture is read by the update, with the tag that it has before: so the import asks with
-/// the new one, and only for the solid that comes in (#10111).
-pub(crate) fn tagged_on(world: &World, name: &str, new: &[Triangle], setup: Option<&str>) -> (Placed, &'static str) {
+/// of a fixture is read by the update.
+pub(crate) fn tagged_on(world: &World, name: &str, new: &[Triangle], setup: Option<&str>) -> (Placed, String) {
     let Some(e) = model::find_by_name(world, name) else {
-        return (rows(world, |op| meets(world, op, name, &[new.to_vec()], setup)), LOOSE);
+        return (rows(world, |op| meets(world, op, name, &[new.to_vec()], setup)), came_in(name));
     };
     if model::geometry_signature(world, &e) == Some(revision::signature(&model::features_of_local(new))) {
-        return (tagged_as(world, name, setup, Moved::Shape(new, None)), LOOSE);
+        return (tagged_as(world, name, setup, Moved::Shape(new, None)), LOOSE.to_owned());
     }
     let to = Moved::Shape(new, None);
     if model::is_fixture(world, &e) {
-        let comes = comes_to(world, name, &e, to);
-        return (rows(world, |op| castings::cuts_unread(world, op, name, setup, &comes)), VERSION);
+        return (Placed::new(), VERSION.to_owned());
     }
-    let solids = solids_of(world, name, &e, to);
-    (rows(world, |op| meets(world, op, name, &solids, setup)), VERSION)
+    let (stands, comes) = (stands(world, name, &e), comes_to(world, name, &e, to));
+    (rows(world, |op| castings::cuts_solid(world, op, name, &stands) || meets(world, op, name, &comes, setup)), VERSION.to_owned())
 }
 
-/// Whether the operation cuts a stock with one of the `solids` of the fixture `name` of `setup`
-/// in it. An operation with its places on the part cuts the stock too (#10060): it counts when
-/// the fixture is of another setup ([`castings::cuts_unread`]).
+/// Whether the operation of `setup` cuts a stock with one of the `solids` of the fixture `name` of
+/// that setup in it. The post asks for a fixture of another setup, whatever brought it there
+/// (`crate::fixture_elsewhere`, #10170).
 fn meets(world: &World, op: &Operation, name: &str, solids: &[Vec<Triangle>], setup: Option<&str>) -> bool {
-    castings::cuts_solid(world, op, name, solids) || castings::cuts_unread(world, op, name, setup, solids)
+    setup::effective(world, op.setup.as_deref()) == setup::effective(world, setup) && castings::cuts_solid(world, op, name, solids)
 }
 
 /// The operations that ask because the body `name` gets the fixture tag of `setup` where it
 /// stands (#10060). The gouge check reads a body with no tag, and the strike check of a setup
-/// reads the fixtures of that setup only. So the tag, or a tag of another setup, can take the
-/// body away from the check that held the post. It asks each operation that cuts a stock with
-/// the solid in it ([`meets`]), as a move of the fixture to that place does. An operation of
-/// `setup` that has only this body in its stock cuts the body itself, and the strike check reads
-/// it from now on: it asks nothing. The tag that the body has already changes nothing.
+/// reads the fixtures of that setup only. So the tag asks each operation of `setup` that cuts a
+/// stock with the solid in it ([`meets`]). One that has only this body in its stock cuts the body
+/// itself, and the strike check reads it from now on: it asks nothing. The tag that the body has
+/// already changes nothing. The other setups have the question of the post (#10170).
 pub(crate) fn tagged_in(world: &World, name: &str, setup: Option<&str>) -> Placed {
     tagged_as(world, name, setup, Moved::Nothing)
 }
@@ -100,7 +105,7 @@ fn tagged_as(world: &World, name: &str, setup: Option<&str>, step: Moved) -> Pla
     if crate::fixture::def_of(world, &e).is_some_and(|def| is_to(def.setup.as_deref())) {
         return Placed::new();
     }
-    let solids = solids_of(world, name, &e, step);
+    let solids: Vec<_> = stands(world, name, &e).into_iter().chain(comes_to(world, name, &e, step)).collect();
     let cuts_it = |op: &Operation| {
         let from = bodies::sources(world, op, bodies::Stocks::All);
         from.iter().filter(|n| bodies::stock_at(world, n).is_some()).all(|n| bodies::part_in(world, n) == bodies::Part::One(name.to_owned()))
@@ -111,39 +116,27 @@ fn tagged_as(world: &World, name: &str, setup: Option<&str>, step: Moved) -> Pla
 /// A part with no tag asks each operation that stores a place: the others read the new
 /// shape at their next generation. A fixture has no such reader in the setup that cuts it, and
 /// a typed height stays. So it asks each operation that cuts a stock with its solid in it,
-/// as its move does (#10018). An operation on the fixture itself reads its new shape. One with
-/// its places on the part cuts the stock too, and no check of another setup reads the fixture:
-/// it asks when the new solid is in the stock ([`castings::cuts_unread`], #10111). A stock that
-/// is made from the body gets the shape too, and can come round a fixture ([`round`], #10144).
+/// as its move does (#10018). A solid that only comes in asks the setup of the fixture: the post
+/// asks for each other setup (#10170). An operation on the fixture itself reads its new shape.
 fn asked_by(world: &World, name: &str, e: &Entity, new: Moved) -> Placed {
-    let left = round::reshaped(world, name, new);
     if !model::is_fixture(world, e) {
-        return rows(world, |op| (holds_place(&op.params) && bodies::places_from(world, op, name, new)) || round::comes_round(world, op, &left));
+        return rows(world, |op| holds_place(&op.params) && bodies::places_from(world, op, name, new));
     }
-    let (stocks, solids) = (castings::stocks_of(world, name, new), solids_of(world, name, e, new));
+    let (stocks, stands) = (castings::stocks_of(world, name, new), stands(world, name, e));
     let places = |op: &Operation| bodies::cuts(world, op, name, &stocks) || castings::in_carried_stock(world, op, name, new);
     let (tag, comes) = (tag_of(world, e), comes_to(world, name, e, new));
-    rows(world, |op| (holds_place(&op.params) && places(op)) || castings::cuts_solid(world, op, name, &solids) || castings::cuts_unread(world, op, name, tag.as_deref(), &comes) || round::comes_round(world, op, &left))
+    rows(world, |op| (holds_place(&op.params) && places(op)) || castings::cuts_solid(world, op, name, &stands) || meets(world, op, name, &comes, tag.as_deref()))
 }
 
 /// The setup that the fixture is tagged for, as it is declared.
-pub(super) fn tag_of(world: &World, e: &Entity) -> Option<String> {
+fn tag_of(world: &World, e: &Entity) -> Option<String> {
     crate::fixture::def_of(world, e).and_then(|def| def.setup)
 }
 
-/// Whether the move of the fixture `name` to `to` brings it into the stock round the part of an
-/// operation that no check holds ([`castings::cuts_unread`]). Only the new place is read: a
-/// fixture that goes out of the stock is not in the way of a tool on the part any more.
-pub(super) fn moves_in<'a>(world: &'a World, name: &'a str, to: Location) -> impl Fn(&Operation) -> bool + 'a {
-    let found = std::cell::LazyCell::new(move || model::find_by_name(world, name).map(|e| (tag_of(world, &e), comes_to(world, name, &e, Moved::Body(to)))));
-    move |op| found.as_ref().is_some_and(|(tag, comes)| castings::cuts_unread(world, op, name, tag.as_deref(), comes))
-}
-
-/// The solid of the fixture as it stands, and as it stands after the change `to`. A vise or a
-/// plate of CamCraft is no part before the change ([`bodies::is_workholding`]).
-fn solids_of(world: &World, name: &str, e: &Entity, to: Moved) -> Vec<Vec<Triangle>> {
-    let stands = comes_to(world, name, e, Moved::Body(model::transform_of(world, e).unwrap_or_default()));
-    stands.into_iter().chain(comes_to(world, name, e, to)).collect()
+/// The solid of the body as it stands before the change. A vise or a plate of CamCraft is no
+/// part then ([`bodies::is_workholding`]).
+fn stands(world: &World, name: &str, e: &Entity) -> Vec<Vec<Triangle>> {
+    comes_to(world, name, e, Moved::Body(model::transform_of(world, e).unwrap_or_default()))
 }
 
 /// The solid of the fixture where the change `to` puts it, or none. A vise or a plate of

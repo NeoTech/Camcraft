@@ -2,6 +2,7 @@
 //! when the setup turns the casting, and a jaw in the casting stands still. So an
 //! operation on that profile asks for a review, as one on the casting itself does.
 //! Provenance: the job of the issue, over the job of `turn_fixture_casting`.
+use super::at_the_post::settled_post;
 use super::turn_casting::{HALF, floor, reviewed, tag};
 use super::turn_fixture_casting::{SHIFT, casting, program, vise};
 use super::version_places::{own_notes, turned, update};
@@ -58,8 +59,7 @@ fn a_change_beside_a_jaw_holds_the_operation_on_a_profile_on_the_casting() {
     for (what, change) in rows {
         let (world, mut h) = job();
         tag(&world, &mut h);
-        reviewed(&world, &mut h);
-        let first = program(&world, &mut h).expect("posts before");
+        let first = settled_post(&world, &mut h).expect("posts before");
         h.mark_clean();
         change(&world, &mut h);
         let said = own_notes(&world, "Slot");

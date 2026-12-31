@@ -2,6 +2,7 @@
 //! jaw when the jaw changes. Here the casting moves, gets a larger version, or turns with its
 //! setup, and an operation with its places on the part cuts it all the same.
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
+use super::at_the_post::{asked, right_in_the_stock, settled_post, slot_at};
 use super::import_into_casting::{JAW, jaw_of_setup2, plain_jaw, source, tag_for, typed_heights};
 use super::into_casting_round_part::in_the_part;
 use super::turn_casting::{floor, reviewed};
@@ -31,24 +32,23 @@ pub(super) fn raw_stock_only(world: &World, h: &mut History) {
 }
 
 /// The step ends the mark "raw stock only", and the gouge check holds the post then. The user
-/// sets the mark again, and only the review note can hold the program. With no note the post
-/// gives the `clear` program: the one after the same step in the job with no jaw.
+/// sets the mark again, and only the review note or the question of the post (#10170) can hold
+/// the program. Without the two the post gives the `clear` program: the one after the same step
+/// in the job with no jaw.
 fn wrong(world: &World, h: &mut History, step: Step, by: &[&str], clear: &str) -> Option<String> {
-    reviewed(world, h);
-    let first = program(world, h);
+    let first = settled_post(world, h);
     step(world, h);
     let said = own_notes(world, "Slot");
     raw_stock_only(world, h);
     let end = program(world, h);
-    let held = end.as_ref().is_err_and(|why| why.contains("Slot") && by.iter().any(|note| why.contains(note)));
-    let right = said == by && if by.is_empty() { end.as_deref() == Ok(clear) } else { held };
+    let posts_clear = end.as_deref().map_or(!by.is_empty(), |p| p == clear);
+    let right = posts_clear && if by.is_empty() { said.is_empty() } else { right_in_the_stock(world, &said, &end, by) };
     // The path, the mark, then the step.
     let undone = h.undo(world) && h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == first;
     step(world, h);
-    let redone = h.undo(world) && h.redo(world) && own_notes(world, "Slot") == by;
-    reviewed(world, h);
+    let redone = h.undo(world) && h.redo(world) && own_notes(world, "Slot") == said;
     raw_stock_only(world, h);
-    let after = program(world, h);
+    let after = settled_post(world, h);
     let posts = after.as_deref() == Ok(clear);
     (!right || !undone || !redone || !posts).then(|| format!("{said:?}, {}, undo={undone}, redo={redone}, after the review: {:?}", end.err().unwrap_or_else(|| "it posts".into()), after.err()))
 }
@@ -85,8 +85,7 @@ fn asks_when_the_casting_comes_round_a_jaw(kind: OpType) {
         let clear = program(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}, {what}: posts with no jaw: {why}"));
         let (world, mut h) = job(kind);
         before(&world, &mut h);
-        reviewed(&world, &mut h);
-        program(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}, {what}: posts before: {why}"));
+        settled_post(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}, {what}: posts before: {why}"));
         if let Some(why) = wrong(&world, &mut h, step, by, &clear) {
             bad.push(format!("{kind:?}, {what}: {why}"));
         }
@@ -165,10 +164,10 @@ fn a_turn_of_the_setup_that_puts_the_casting_on_a_jaw_asks() {
         reviewed(&world, &mut h);
         turn(&world, &mut h, if carries { "Setup2" } else { "Setup1" }, angle);
         let said = own_notes(&world, "Slot");
-        let by: &[&str] = if asks { &[LOOSE] } else { &[] };
-        let back = h.undo(&world) && own_notes(&world, "Slot").is_empty() && h.redo(&world) && own_notes(&world, "Slot") == by;
-        if said != by || !back {
-            bad.push(format!("{what}, carried={carries}: {said:?}, undo and redo={back}"));
+        slot_at(&world, 0.0, y);
+        let names = asked(&world, &mut h);
+        if !said.is_empty() || names.is_empty() == asks {
+            bad.push(format!("{what}, carried={carries}: {said:?}, {names:?}"));
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
@@ -188,12 +187,9 @@ fn a_half_turn_that_puts_the_casting_on_a_jaw_asks() {
         turn(&world, &mut h, "Setup1", 180.0);
         let said = own_notes(&world, "Slot");
         raw_stock_only(&world, &mut h);
-        let end = program(&world, &mut h);
-        println!("P6f {src} X{x}: notes={said:?} post={:?}", end.as_ref().map(String::len));
-        assert_eq!(said, if asks { vec![LOOSE.to_owned()] } else { Vec::new() }, "{src} X{x}");
-        if asks {
-            assert!(end.is_err_and(|why| why.contains(LOOSE)), "{src} X{x}: held by the note");
-        }
+        slot_at(&world, x, 0.0);
+        assert!(said.is_empty(), "{src} X{x}: {said:?}");
+        assert_eq!(asked(&world, &mut h).len(), usize::from(asks), "{src} X{x}");
     }
 }
 
@@ -262,12 +258,10 @@ fn a_box_that_changes_below_a_setup_that_stands_still_asks() {
         let before = program(&world, &mut h);
         step(&world, &mut h);
         let said = own_notes(&world, "Slot");
-        let by: &[&str] = if asks { &[LOOSE] } else { &[] };
-        let back = h.undo(&world) && own_notes(&world, "Slot").is_empty() && h.redo(&world) && own_notes(&world, "Slot") == by;
-        let end = program(&world, &mut h);
-        let held = end.as_ref().is_err_and(|why| why.contains("Slot") && why.contains(LOOSE));
-        if said != by || !back || held != asks || before.is_err() || end.is_ok() == asks {
-            bad.push(format!("{what}: {said:?}, undo and redo={back}, before: {:?}, after: {:?}", before.err(), end.err()));
+        slot_at(&world, jx, jy);
+        let names = asked(&world, &mut h);
+        if !said.is_empty() || names.is_empty() == asks || before.is_err() {
+            bad.push(format!("{what}: {said:?}, {names:?}, before: {:?}", before.err()));
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
@@ -301,10 +295,13 @@ fn a_carried_casting_is_read_as_the_setup_of_the_operation_holds_it() {
         for (step, note) in [(casting_to as fn(&World, &mut History, f64), LOOSE), (casting_of, VERSION)] {
             step(&world, &mut h, if note == LOOSE { -40.0 } else { 180.0 });
             let said = own_notes(&world, "Slot");
-            if said != if asks { vec![note.to_owned()] } else { Vec::new() } {
-                bad.push(format!("{what}, {note}: {said:?}"));
+            slot_at(&world, x, y);
+            let names = asked(&world, &mut h);
+            if !said.is_empty() || names.is_empty() == asks {
+                bad.push(format!("{what}, {note}: {said:?}, {names:?}"));
             }
-            assert!(h.undo(&world) && own_notes(&world, "Slot").is_empty(), "{what}: undo");
+            // The path, then the step.
+            assert!(h.undo(&world) && h.undo(&world), "{what}: undo");
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));

@@ -2,6 +2,7 @@
 //! that setup cuts. The check reads the state at the post, so each step that can bring the pair
 //! there is one row: the rows are the reproductions of the issues that each closed one step.
 //! Provenance: the decision on the issue, over the job of `turn_fixture_casting`.
+use super::at_the_post::{slot_at, waiting};
 use super::casting_round_a_jaw::{casting_of, casting_to, jaw_at, turn};
 use super::import_into_casting::{JAW, jaw, jaw_of_setup2, plain_jaw, source, tag_for};
 use super::turn_casting::{floor, reviewed};
@@ -18,15 +19,6 @@ use camcraft_app::schema::{PatternKind, PatternOrder};
 use camcraft_app::vise;
 
 const FAR: Point3 = Point3 { x: 400.0, y: 400.0, z: 0.0 };
-
-/// The slot, 8 mm long along X, with its middle at this point.
-fn slot_at(world: &World, x: f64, y: f64) {
-    let e = model::find_by_name(world, "Slot").expect("the slot");
-    let mut op = model::operation_of(world, &e).expect("params");
-    let OpParams::Slot { a, b, .. } = &mut op.params else { panic!("expected Slot") };
-    ((a.x, a.y), (b.x, b.y)) = ((x - 4.0, y), (x + 4.0, y));
-    e.entity_view(world).set(op);
-}
 
 /// The job with the tool down to Z6. The top of a jaw is at Z7, and the slot is at X-30.
 fn job() -> (World, History) {
@@ -46,11 +38,6 @@ fn settled(world: &World, h: &mut History) {
 
 fn yes(world: &World, h: &mut History, setup: &str) {
     h.execute(world, ConfirmFixturesOff::yes(world, setup).expect("a question that waits"));
-}
-
-/// The fixtures of each question that waits for its answer.
-fn waiting(world: &World) -> Vec<Vec<String>> {
-    questions(world).into_iter().filter(|q| !q.answered).map(|q| q.fixtures.into_iter().map(|f| f.fixture).collect()).collect()
 }
 
 /// Is the post held by the question about this fixture of Setup2?

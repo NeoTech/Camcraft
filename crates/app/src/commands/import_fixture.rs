@@ -40,7 +40,7 @@ pub struct ImportFixture {
     /// #10015, #10018, #10060: the operations that ask for a check, because the solid of the
     /// new fixture is in a stock that they cut, and their note. An update that gives a marked
     /// model another shape asks by itself.
-    asked: (Placed, &'static str),
+    asked: (Placed, String),
 }
 
 impl ImportFixture {
@@ -150,11 +150,11 @@ impl Command for ImportFixture {
             entity.entity_view(world).set(self.next.clone());
         }
         self.riders.write(world, true);
-        write_note(world, &self.asked.0, self.asked.1, true);
+        write_note(world, &self.asked.0, &self.asked.1, true);
     }
 
     fn invert(&self, world: &World) {
-        write_note(world, &self.asked.0, self.asked.1, false);
+        write_note(world, &self.asked.0, &self.asked.1, false);
         self.riders.write(world, false);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             match &self.prev {

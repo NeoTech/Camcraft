@@ -3,7 +3,7 @@
 //! Provenance: our own tests over our own command line and tools.
 
 use camcraft_app::accessory::Accessory;
-use camcraft_app::commands::{AccessoryPlacement, ActivateSetup, CreateSetup, GenerateOperation, InsertAccessory, MarkOperationReviewed};
+use camcraft_app::commands::{AccessoryPlacement, ActivateSetup, CreateSetup, GenerateOperation, InsertAccessory};
 use camcraft_app::geometry::Point3;
 use camcraft_app::mcp::Server;
 use camcraft_app::schema::Location;
@@ -24,7 +24,6 @@ fn job(tag: &str) -> PathBuf {
     let block = Accessory::Block { length: 10.0, width: 10.0, height: 25.0 };
     let place = AccessoryPlacement::At(Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() });
     h.execute(&world, InsertAccessory::new(&world, &block, Some("Setup2"), place).expect("the block"));
-    h.execute(&world, MarkOperationReviewed::new(&world, "Face1").expect("the review of the insert"));
     h.execute(&world, GenerateOperation::new(&world, "Face1").expect("the path"));
     let path = tmp(tag, "camproj");
     std::fs::write(&path, project::save_text(&world).expect("save")).expect("write");

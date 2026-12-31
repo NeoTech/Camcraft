@@ -15,7 +15,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::commands::fixture::check_location;
-use crate::commands::turn_places::{LOOSE, Placed, tagged_on, write_note};
+use crate::commands::turn_places::{Placed, came_in, tagged_on, write_note};
 use crate::commands::{Command, CommandError};
 use crate::fixture::MACHINE_TABLE;
 use crate::fixture_clash::place;
@@ -200,11 +200,11 @@ impl Command for InsertFixture {
         model::set_transform(world, &entity, self.location);
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         entity.entity_view(world).set(self.def.clone());
-        write_note(world, &self.asked, LOOSE, true);
+        write_note(world, &self.asked, &came_in(&self.name), true);
     }
 
     fn invert(&self, world: &World) {
-        write_note(world, &self.asked, LOOSE, false);
+        write_note(world, &self.asked, &came_in(&self.name), false);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::remove(world, &entity);
         }

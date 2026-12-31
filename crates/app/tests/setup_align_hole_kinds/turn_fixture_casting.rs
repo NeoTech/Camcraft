@@ -3,6 +3,7 @@
 //! raw stock only. So neither the strike check nor the gouge check reads the jaw,
 //! and only the review note holds the post when the jaw changes under the program.
 //! Provenance: the job of the issue, over the plate of the parent suite.
+use super::at_the_post::with_a_yes;
 use super::version_places::{own_notes, turned, update};
 use super::version_places_stock::{block, stock_from};
 use super::*;
@@ -51,10 +52,10 @@ fn a_change_of_a_soft_jaw_holds_the_setup_that_cuts_it_out_of_a_casting() {
     for (what, note) in [("version", VERSION), ("move", LOOSE), ("turn", LOOSE)] {
         let (world, mut h) = casting();
         h.execute(&world, TagFixture::new(&world, "part", Some("Setup2")).expect("the jaw of Setup2"));
-        // #10060: the slot cuts a casting with the jaw in it, so the tag asks one time.
-        assert_eq!(own_notes(&world, "Slot"), [LOOSE], "{what}: the tag");
-        h.execute(&world, MarkOperationReviewed::new(&world, "Slot").expect("review of the tag"));
-        let before = program(&world, &mut h).expect("posts before");
+        // The slot cuts a casting with the jaw in it, so the post asks one time (#10170).
+        assert!(own_notes(&world, "Slot").is_empty(), "{what}: the tag gives no note");
+        program(&world, &mut h).expect_err("the question");
+        let before = with_a_yes(&world, &mut h).expect("posts before");
         match what {
             "version" => update(&world, &mut h, "part", turned(180.0)),
             "move" => h.execute(&world, MoveFixture::new(&world, "part", SHIFT).expect("move")),
@@ -64,7 +65,8 @@ fn a_change_of_a_soft_jaw_holds_the_setup_that_cuts_it_out_of_a_casting() {
         let why = program(&world, &mut h).expect_err("the slot can be at a wrong place");
         assert!(why.contains("Slot") && why.contains(note), "{what}: {why}");
         h.execute(&world, MarkOperationReviewed::new(&world, "Slot").expect("review"));
-        assert_eq!(program(&world, &mut h).expect("posts after the review"), before, "{what}: the places stay");
+        program(&world, &mut h).expect_err("the yes was for the jaw before the change");
+        assert_eq!(with_a_yes(&world, &mut h).expect("posts after the review and the yes"), before, "{what}: the places stay");
         assert!(own_notes(&world, "Slot").is_empty(), "{what}: the review clears the note");
     }
 }
@@ -75,7 +77,6 @@ fn an_undo_of_the_change_of_the_jaw_ends_the_hold() {
     for version in [true, false] {
         let (world, mut h) = casting();
         h.execute(&world, TagFixture::new(&world, "part", Some("Setup2")).expect("the jaw of Setup2"));
-        h.execute(&world, MarkOperationReviewed::new(&world, "Slot").expect("review of the tag"));
         if version {
             update(&world, &mut h, "part", turned(180.0));
         } else {

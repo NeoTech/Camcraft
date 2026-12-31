@@ -98,7 +98,7 @@ fn ride_of(stock: &Option<(String, StockState, StockState)>, prev: Option<Locati
 }
 
 /// The stock where the change leaves it (setup frame).
-fn left_of(stock: &Option<(String, StockState, StockState)>) -> Option<super::turn_places::Left> {
+fn left_of(stock: &Option<(String, StockState, StockState)>) -> Option<(String, Vec<Triangle>)> {
     let (name, _, (_, at, mesh)) = stock.as_ref()?;
     Some((name.clone(), mesh.iter().map(|t| crate::fixture_clash::place(*t, *at)).collect()))
 }
@@ -154,15 +154,12 @@ impl AlignPartToSetup {
             let stock = following_stock(world, &child, c_prev, c_next, false).map_err(|e| follow(&child, e))?;
             children.push((child, c_prev, c_next, stock));
         }
-        // Each stock that goes along, before any operation is asked: a setup can cut the
-        // stock of another one that turns (#10144).
-        let left: Vec<_> = std::iter::once(&stock).chain(children.iter().map(|(.., s)| s)).filter_map(left_of).collect();
         let mut carried = Vec::new();
         for (child, c_prev, c_next, stock) in children {
-            let places = super::turn_places::Changes::setup(world, &child, &change, ride_of(&stock, c_prev, c_next), &left).map_err(|e| follow(&child, e))?;
+            let places = super::turn_places::Changes::setup(world, &child, &change, ride_of(&stock, c_prev, c_next)).map_err(|e| follow(&child, e))?;
             carried.push(Step { places, setup: child, prev: c_prev, next: c_next, stock });
         }
-        let places = super::turn_places::Changes::setup(world, setup, &change, ride_of(&stock, prev, next), &left)?;
+        let places = super::turn_places::Changes::setup(world, setup, &change, ride_of(&stock, prev, next))?;
         let main = Step { places, setup: setup.to_string(), prev, next, stock };
         let steps = || std::iter::once(&main).chain(&carried);
         let rehold = crate::setup_rehold::Rehold {

@@ -6,7 +6,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::fixture::{check_location, require_writable};
 use crate::commands::insert_fixture::{asked_by_insert, free_name};
-use crate::commands::turn_places::{LOOSE, Placed, write_note};
+use crate::commands::turn_places::{Placed, came_in, write_note};
 use crate::commands::{Command, CommandError, UpdateModel};
 use crate::fixture::{self, MACHINE_TABLE};
 use crate::fixture_profile::{ExtrudeAxis, FixtureProfile};
@@ -124,11 +124,11 @@ impl Command for InsertProfileFixture {
         model::set_rev(world, &entity, 1);
         model::set_transform(world, &entity, self.location);
         entity.entity_view(world).set(self.def.clone());
-        write_note(world, &self.asked, LOOSE, true);
+        write_note(world, &self.asked, &came_in(&self.name), true);
     }
 
     fn invert(&self, world: &World) {
-        write_note(world, &self.asked, LOOSE, false);
+        write_note(world, &self.asked, &came_in(&self.name), false);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             model::remove(world, &entity);
         }

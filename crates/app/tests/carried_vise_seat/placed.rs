@@ -24,10 +24,13 @@ fn a_vise_on_the_raw_block_holds_the_post_and_one_command_seats_it() {
     h.execute(&world, cmd);
     let p = pose(&world, &name);
     assert!(near(p.z, 0.0) && near(p.y, 24.0) && near(opening(&world, &name), 48.0), "{p:?}");
+    // #10170: its jaws stand in the block that Setup1 mills, so the post asks if it is off the machine there.
+    fixtures_off::confirm(&world, &mut h, "Setup1", &name);
     let gate = posting::verification_report(&world);
     assert!(gate.problems.is_empty() && gate.warnings.is_empty(), "{:?} {:?}", gate.problems, gate.warnings);
     let why = SeatFixture::new(&world, &name).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(why.contains("stands at its stock already"), "{why}");
+    assert!(h.undo(&world), "the answer");
     assert!(h.undo(&world));
     assert!(near(pose(&world, &name).z, -2.0) && near(opening(&world, &name), 53.72), "one undo step");
     assert_eq!(held_lines(&world), lines);
