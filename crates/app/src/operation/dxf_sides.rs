@@ -17,7 +17,7 @@ use crate::geometry::sketch_chains::{turned, ChainId, SketchChains, Taken, Turne
 use crate::sketch_data::SketchData;
 
 use super::dxf_outline::{unsure_role, Place};
-use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED};
+use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED, STATE_SIDE};
 use super::{FeatureSel, SrcRef};
 
 /// Asks for each chain that `src` takes if its Auto side is sure. It keeps the answers for the last
@@ -77,15 +77,17 @@ impl<'a> AutoSides<'a> {
         if let Some(why) = self.open(world, name) {
             return Some((why, CONTOUR));
         }
-        Some((self.turned(world, name, id)?, CONTOUR_TURNED))
+        let (why, state) = self.turned(world, name, id)?;
+        Some((why, if state { STATE_SIDE } else { CONTOUR_TURNED }))
     }
 
-    /// Why a contour round the chain `id` can turn its side round, and what to do in the drawing or
-    /// with the picks; `None` when each contour round it is sure.
-    pub(super) fn turned(&mut self, world: &World, name: &str, id: ChainId) -> Option<String> {
+    /// Why a contour round the chain `id` can turn its side round; `None` when each contour round it is
+    /// sure. True: the contour is not cut, so the person says if the chain is a hole or a part. False:
+    /// the text says what to do in the drawing or with the picks.
+    pub(super) fn turned(&mut self, world: &World, name: &str, id: ChainId) -> Option<(String, bool)> {
         let why = *self.read(world, name)?.turned.get(&id)?;
         let (_, sketch) = crate::sketch::find(world, name)?;
-        Some(text(&sketch.data, why))
+        Some((text(&sketch.data, why), matches!(why, Turned::NotTaken { .. })))
     }
 }
 
@@ -104,7 +106,7 @@ fn contour(data: &SketchData, id: ChainId) -> String {
 }
 
 /// The words must not lead to a frame that is picked: then each contour round the chain is cut, and
-/// its side is the turned one.
+/// its side is the turned one. The way out for a contour that is not cut is in `dxf_way_out`.
 fn text(data: &SketchData, why: Turned) -> String {
     match why {
         Turned::Twice { outer, inner } => format!(
@@ -118,12 +120,7 @@ fn text(data: &SketchData, why: Turned) -> String {
                 1 => " One more contour round it is not cut.".to_owned(),
                 n => format!(" {n} more contours round it are not cut."),
             };
-            format!(
-                "a contour that this operation does not cut stands round it: {}.{more} If that contour is a frame, take each line of it \
-                 out of the drawing. Do not pick a frame: it turns the sides round. If it is an outline of the part that this operation cuts \
-                 too, pick it also.",
-                contour(data, outer)
-            )
+            format!("a contour that this operation does not cut stands round it: {}.{more}", contour(data, outer))
         }
         Turned::Whole { outer } => format!(
             "the operation takes the whole drawing, and the outermost contour can be a frame: {}. If it is a frame, take each line \

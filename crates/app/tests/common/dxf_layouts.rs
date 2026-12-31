@@ -9,6 +9,10 @@
 
 use super::open_contours::{circle, drawing, lines, sides};
 use camcraft_app::cl::{Move, MoveKind};
+use camcraft_app::posting::Posted;
+
+/// The first words of each text for picks that a contour which is not cut stands round (#10159).
+pub const HOLES_OR_PARTS: &str = "CamCraft cannot know if these contours are holes or parts. ";
 
 #[derive(Clone, Copy, Debug)]
 pub enum Form {
@@ -200,4 +204,39 @@ pub fn the_measure_finds_a_bad_cut() {
     assert_eq!(faults(&[round(12.0).to_vec(), vec![plunge]].concat(), &shapes[1..], &[], 2.0, 6.0).len(), 1);
     let outside = faults(&round(16.0), &shapes, &["holes"], 2.0, 2.0);
     assert!(outside.len() == 1 && outside[0].contains("right side"), "{outside:?}");
+}
+
+/// What is wrong with the posted program of a cut of the contours on the layers `cut` (#10159): each
+/// place that an X or Y word of it writes at the depth of the cut, `r` from a contour, is on the right side of
+/// that contour. The X and Y words of the lines are the same places, off by one work offset. `at` is
+/// where the drawing lies on the stock.
+pub fn posted_faults(posted: &Posted, shapes: &[Shape], cut: &[&str], r: f64, at: [f64; 2]) -> Vec<String> {
+    let word = |line: &str, axis: char| line.split_whitespace().find_map(|w| w.strip_prefix(axis)?.parse::<f64>().ok());
+    let mut wrong = Vec::new();
+    let low = posted.line_pos.iter().flatten().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+    let (mut says, mut offset) = ([None; 2], None);
+    let mut places = Vec::new();
+    for (line, pos) in posted.program.lines().zip(&posted.line_pos) {
+        let Some([x, y, z]) = *pos else { continue };
+        let own = ['X', 'Y'].map(|axis| word(line, axis));
+        says = [own[0].or(says[0]), own[1].or(says[1])];
+        // A comment, a feed or a beam word has the place of the move that it stands with.
+        if z > low + 0.01 || own == [None; 2] {
+            continue;
+        }
+        let [Some(u), Some(v)] = says else { continue };
+        let [a, b] = *offset.get_or_insert([u - x, v - y]);
+        if (u - x - a).abs().max((v - y - b).abs()) > 0.003 {
+            wrong.push(format!("'{line}' is not the place {x:.3} {y:.3}"));
+        }
+        places.push([x - at[0], y - at[1]]);
+    }
+    for s in shapes.iter().filter(|s| cut.contains(&s.layer)) {
+        let near: Vec<f64> = places.iter().map(|p| s.off(*p)).filter(|d| d.abs() < r + 0.05).collect();
+        let good = near.iter().filter(|d| (**d > 0.0) != (s.layer == "holes") && d.abs() > r - 0.05).count();
+        if near.len() < 2 || good < near.len() {
+            wrong.push(format!("the program has {} places beside {s:?}, and {good} of them are right", near.len()));
+        }
+    }
+    wrong
 }

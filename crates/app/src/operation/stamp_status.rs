@@ -69,6 +69,10 @@ pub fn stale_reason(
     if let Some(why) = super::stamp_stale::source_stale_reason(world, op.setup.as_deref(), &op.src) {
         return Some(why);
     }
+    // #10159: a program from before the cut asked for the side. The question is the reason.
+    if let Some(why) = super::super::dxf_question::of(world, &op) {
+        return Some(why);
+    }
     for h in collect_heights(&op.params) {
         if let Some(missing) =
             missing_source(world, op.setup.as_deref(), Some(&op.src), h.reference)

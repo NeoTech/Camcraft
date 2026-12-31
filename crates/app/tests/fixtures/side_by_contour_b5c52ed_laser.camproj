@@ -1,0 +1,594 @@
+{
+  "version": 88,
+  "machine": {
+    "path": "built-in: Grbl laser cutter (template)",
+    "machine": {
+      "model": "Grbl laser cutter",
+      "vendor": "Camcraft",
+      "spindle_min": null,
+      "spindle_max": null,
+      "axes": [
+        {
+          "name": "X",
+          "feed": null,
+          "rapid": null,
+          "travel": null
+        },
+        {
+          "name": "Y",
+          "feed": null,
+          "rapid": null,
+          "travel": null
+        }
+      ],
+      "max_tool_length": null,
+      "max_tool_diameter": null,
+      "spindle_d": null,
+      "spindle_len": null,
+      "kind": "laser",
+      "tool_count": 1,
+      "post": "Grbl 1.1 Laser"
+    }
+  },
+  "post": {
+    "named": "Grbl 1.1 Laser"
+  },
+  "entities": [
+    {
+      "name": "Cut",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "operation",
+      "operation": {
+        "order": 0,
+        "tool": "LZ-KERF-020",
+        "src": {
+          "selection": {
+            "items": [
+              {
+                "entity": "plate",
+                "feature": {
+                  "sketch_layer": {
+                    "layer": "holes"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "params": {
+          "laser_profile": {
+            "clearance_z": {
+              "reference": "fixed",
+              "offset": 25.0
+            },
+            "top_z": {
+              "reference": "fixed",
+              "offset": 3.0
+            },
+            "bottom_z": {
+              "reference": "fixed",
+              "offset": 0.0
+            },
+            "control_comp": false,
+            "reversed": false,
+            "lead": "arc",
+            "lead_in": 1.0,
+            "lead_out": 1.0,
+            "open_side": "center",
+            "feed": 600.0,
+            "power": 50.0,
+            "pierce_time": 0.5
+          }
+        },
+        "stamp": 6400568497029601833,
+        "cache": {
+          "moves": [
+            {
+              "kind": "rapid",
+              "from": [
+                126.86178778465569,
+                53.063282984067214,
+                25.0
+              ],
+              "to": [
+                126.86178778465569,
+                53.063282984067214,
+                3.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                126.86178778465569,
+                53.063282984067214,
+                3.0
+              ],
+              "to": [
+                125.963722,
+                53.1269015,
+                3.0
+              ],
+              "feed": 600.0,
+              "arc": {
+                "center": [
+                  126.380946,
+                  52.646059
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                125.963722,
+                53.1269015,
+                3.0
+              ],
+              "to": [
+                113.685659,
+                66.55279,
+                3.0
+              ],
+              "feed": 600.0,
+              "arc": {
+                "center": [
+                  120.001544,
+                  60.001579
+                ],
+                "ccw": false
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                113.685659,
+                66.55279,
+                3.0
+              ],
+              "to": [
+                126.692166,
+                53.83357,
+                3.0
+              ],
+              "feed": 600.0,
+              "arc": {
+                "center": [
+                  120.001544,
+                  60.001579
+                ],
+                "ccw": false
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                126.692166,
+                53.83357,
+                3.0
+              ],
+              "to": [
+                125.963722,
+                53.1269015,
+                3.0
+              ],
+              "feed": 600.0,
+              "arc": {
+                "center": [
+                  120.060287,
+                  59.941026
+                ],
+                "ccw": false
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                125.963722,
+                53.1269015,
+                3.0
+              ],
+              "to": [
+                125.90010348406715,
+                52.22883571534433,
+                3.0
+              ],
+              "feed": 600.0,
+              "arc": {
+                "center": [
+                  126.380946,
+                  52.646059
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "rapid",
+              "from": [
+                125.90010348406715,
+                52.22883571534433,
+                3.0
+              ],
+              "to": [
+                125.90010348406715,
+                52.22883571534433,
+                25.0
+              ]
+            },
+            {
+              "kind": "rapid",
+              "from": [
+                125.90010348406715,
+                52.22883571534433,
+                25.0
+              ],
+              "to": [
+                45.32522096966692,
+                66.95496225719145,
+                25.0
+              ]
+            },
+            {
+              "kind": "rapid",
+              "from": [
+                45.32522096966692,
+                66.95496225719145,
+                25.0
+              ],
+              "to": [
+                45.32522096966692,
+                66.95496225719145,
+                3.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                45.32522096966692,
+                66.95496225719145,
+                3.0
+              ],
+              "to": [
+                45.3784865,
+                66.056223,
+                3.0
+              ],
+              "feed": 600.0,
+              "arc": {
+                "center": [
+                  45.801223,
+                  66.532225
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                45.3784865,
+                66.056223,
+                3.0
+              ],
+              "to": [
+                34.963411,
+                53.656284,
+                3.0
+              ],
+              "feed": 600.0,
+              "arc": {
+                "center": [
+                  39.998073,
+                  60.001457
+                ],
+                "ccw": false
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                34.963411,
+                53.656284,
+                3.0
+              ],
+              "to": [
+                44.730611,
+                66.57505,
+                3.0
+              ],
+              "feed": 600.0,
+              "arc": {
+                "center": [
+                  39.998073,
+                  60.001457
+                ],
+                "ccw": false
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                44.730611,
+                66.57505,
+                3.0
+              ],
+              "to": [
+                45.3784865,
+                66.056223,
+                3.0
+              ],
+              "feed": 600.0,
+              "arc": {
+                "center": [
+                  40.052209,
+                  60.069059
+                ],
+                "ccw": false
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                45.3784865,
+                66.056223,
+                3.0
+              ],
+              "to": [
+                46.27722575719145,
+                66.1094885303331,
+                3.0
+              ],
+              "feed": 600.0,
+              "arc": {
+                "center": [
+                  45.801223,
+                  66.532225
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "rapid",
+              "from": [
+                46.27722575719145,
+                66.1094885303331,
+                3.0
+              ],
+              "to": [
+                46.27722575719145,
+                66.1094885303331,
+                25.0
+              ]
+            }
+          ],
+          "warnings": [],
+          "notes": [
+            "laser: 2 contour(s) cut inner first (0 hole(s), 0 tab(s)), 2 pierce(s), kerf 0.200 mm offset in the computer",
+            "laser: outer contours clockwise, holes counter-clockwise",
+            "laser: requested pierce time 0.50 s at each pierce",
+            "laser: no part silhouette given - the part is read from the closed contours by nesting, and the leads and the kerf law are judged against it",
+            "laser: requested power 50.0 % of the source's maximum at 600 mm/min"
+          ]
+        }
+      }
+    },
+    {
+      "name": "LZ-KERF-020",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "tool",
+      "tool": {
+        "kind": "laser",
+        "diameter": 0.2,
+        "corner_r": 0.0,
+        "tip_angle": 0.0,
+        "pitch": 0.0,
+        "nose_radius": 0.0,
+        "width": 0.0,
+        "flute_len": 10.0,
+        "shank_d": 30.0,
+        "shank_len": 100.0,
+        "holder_d": 0.0,
+        "holder_len": 0.0,
+        "material_group": "",
+        "rpm": 0.0,
+        "feed": 2500.0,
+        "center_cutting": false,
+        "number": 1
+      }
+    },
+    {
+      "name": "Stock",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rev": 1,
+      "kind": "stock",
+      "stock": {
+        "box": {
+          "dx": 160.0,
+          "dy": 120.0,
+          "dz": 3.0
+        }
+      }
+    },
+    {
+      "name": "plate",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "sketch",
+      "sketch": {
+        "insunits": 4,
+        "unit": 4,
+        "join_tolerance": 0.01,
+        "layers": [
+          "cut",
+          "frame",
+          "holes"
+        ],
+        "primitives": [
+          {
+            "line": {
+              "layer": 0,
+              "a": [
+                20.0,
+                20.0
+              ],
+              "b": [
+                140.0,
+                20.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 0,
+              "a": [
+                140.0,
+                20.0
+              ],
+              "b": [
+                140.0,
+                100.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 0,
+              "a": [
+                140.0,
+                100.0
+              ],
+              "b": [
+                20.0,
+                100.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 0,
+              "a": [
+                20.0,
+                100.0
+              ],
+              "b": [
+                20.0,
+                20.0
+              ]
+            }
+          },
+          {
+            "circle": {
+              "layer": 2,
+              "c": [
+                40.0,
+                60.0
+              ],
+              "r": 8.0
+            }
+          },
+          {
+            "circle": {
+              "layer": 2,
+              "c": [
+                120.0,
+                60.0
+              ],
+              "r": 9.0
+            }
+          },
+          {
+            "line": {
+              "layer": 1,
+              "a": [
+                4.0,
+                4.0
+              ],
+              "b": [
+                156.0,
+                4.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 1,
+              "a": [
+                156.0,
+                4.0
+              ],
+              "b": [
+                156.0,
+                116.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 1,
+              "a": [
+                156.0,
+                116.0
+              ],
+              "b": [
+                4.0,
+                116.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 1,
+              "a": [
+                4.0,
+                116.0
+              ],
+              "b": [
+                4.0,
+                4.0
+              ]
+            }
+          }
+        ],
+        "entities": 10,
+        "vertices": 0
+      }
+    }
+  ]
+}

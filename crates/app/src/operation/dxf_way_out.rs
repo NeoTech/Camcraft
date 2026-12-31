@@ -66,9 +66,37 @@ pub(super) const CHAMFER: &str = concat!(
     frame!()
 );
 
-/// For a side that a contour round the chain can turn round (#10159), after the text of `dxf_sides`,
-/// which says what to do in the drawing. For a 2D Contour and a Plasma Profile; the second one is for
-/// a 2D Chamfer.
+macro_rules! holes_or_parts {
+    () => {
+        "CamCraft cannot know if these contours are holes or parts. "
+    };
+}
+/// For picks that a contour which is not cut stands round (#10159): the lines do not say if it is a
+/// plate or a frame, so the person says it. For a 2D Contour, which keeps clear of each closed contour
+/// of the drawing (#10214), and for a 2D Chamfer, which has no lead. It does not say to pick the
+/// contour too: then it is cut.
+pub(super) const STATE_SIDE: &str = concat!(
+    holes_or_parts!(),
+    "If they are holes, set Side to Inside. If they are parts, set Side to Outside. If there are both, use two operations, one for each Side."
+);
+/// A Plasma Profile has a side for each chain only, and it keeps clear of the picked contours only.
+pub(super) const STATE_SIDE_PLASMA: &str = concat!(
+    holes_or_parts!(),
+    "In Per-chain overrides, if they are holes, set each Side to Inside. If they are parts, set each Side to Outside. \
+     The torch keeps clear only of the contours that are picked with them: if an island stands in a hole, pick it too, with Outside. \
+     Look at each lead beside a contour that is not picked."
+);
+/// A Laser Profile has no side to state: it reads the side from the rings that it cuts.
+pub(super) const STATE_SIDE_LASER: &str = concat!(
+    holes_or_parts!(),
+    "A Laser Profile has no Side: it reads the side from the contours that it cuts. If they are holes, pick each contour of the part \
+     round them too: the outline is then cut last. Holes alone cannot be cut here. If they are parts, take each contour round them \
+     out of the drawing. Do not pick a frame: it turns the sides round."
+);
+
+/// For the other sides that a contour round the chain can turn round (#10159), after the text of
+/// `dxf_sides`, which says what to do in the drawing. For a 2D Contour and a Plasma Profile; the
+/// second one is for a 2D Chamfer.
 pub(super) const CONTOUR_TURNED: &str = "Then pick each closed contour of the part in one operation, with the side on Auto \
      and no side or Reverse for a single chain.";
 pub(super) const CHAMFER_TURNED: &str = "Or pick the outlines and the holes in two operations \

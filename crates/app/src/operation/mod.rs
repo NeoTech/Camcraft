@@ -307,6 +307,7 @@ mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
 mod dxf_outline;
+pub(crate) mod dxf_question;
 mod dxf_sides;
 mod dxf_way_out;
 pub(crate) use dxf_outline::unsure_role;

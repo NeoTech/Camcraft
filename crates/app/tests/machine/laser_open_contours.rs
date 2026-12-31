@@ -10,7 +10,7 @@ mod open_contours;
 mod layouts;
 
 use super::*;
-use layouts::{faults, layouts, PART};
+use layouts::{faults, layouts, posted_faults, Layout, HOLES_OR_PARTS, PART};
 use open_contours::{beside_a_large_sheet, broken, good_with_lines, met_corners, mixed, stands, FRAME};
 
 const ASKS: [&str; 5] = [
@@ -61,7 +61,7 @@ fn the_texts_lead_to_a_drawing_without_the_lines_and_without_the_frame() {
         for text in ["take the whole profile", "Pick also each closed outline that", "per-chain", "Inside or Outside"] {
             assert!(!why.contains(text), "'{text}' is in: {why}");
         }
-        assert!(why.contains(FRAME) || why.contains("If that contour is a frame, take each line of it out of the drawing"), "{why}");
+        assert!(why.contains(FRAME) || why.contains("If they are parts, take each contour round them out of the drawing. Do not pick a frame"), "{why}");
     };
     // The whole drawing with the line, then the picks, then the drawing without the line.
     let (world, _) = doc_of(&mixed(true, true));
@@ -90,7 +90,7 @@ fn a_frame_refuses_each_pick_in_it_and_the_whole_drawing() {
     for picks in [&["cut"][..], &["holes"], &["holes", "stays"], &["cut", "holes", "stays"]] {
         let (world, mut h) = doc_of(&framed);
         let why = cut_picks(&world, &mut h, picks.iter().map(|l| layer(l)).collect()).expect_err("a frame that is not cut");
-        assert!(why.contains("on layer 'frame'") && why.contains("take each line of it out of the drawing"), "{picks:?}: {why}");
+        assert!(why.contains("on layer 'frame'") && why.contains(HOLES_OR_PARTS), "{picks:?}: {why}");
         assert!(!why.contains("Inside or Outside") && !why.contains("two operations"), "a laser has no side: {why}");
     }
     let why = whole(&framed).expect_err("the whole drawing with the frame");
@@ -109,22 +109,59 @@ fn the_way_out_of_a_laser_text_cuts_each_contour_right_and_posts() {
             let (world, mut h) = doc_of(&l.dxf(true, frames));
             refuses(l.tag, cut_picks(&world, &mut h, picks()));
         }
-        let (world, mut h) = doc_of(&l.dxf(false, 0));
-        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 260.0, dy: 200.0, dz: 3.0 }, Location::default()).expect("stock"));
-        let p = cut_picks(&world, &mut h, picks()).unwrap_or_else(|e| panic!("{}: {e}", l.tag));
-        let back = |mut m: camcraft_app::cl::Move| {
-            for q in [&mut m.from, &mut m.to] {
-                (q.x, q.y) = (q.x - AT.0, q.y - AT.1);
+        assert_eq!(wrong_with(&l.dxf(false, 0), &l, &PART), Vec::<String>::new(), "{}", l.tag);
+    }
+}
+
+/// What is wrong with a cut of the layers `of` in `dxf`, a drawing of `l`: its cuts, and its post.
+fn wrong_with(dxf: &str, l: &Layout, of: &[&'static str]) -> Vec<String> {
+    let (world, mut h) = doc_of(dxf);
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 260.0, dy: 200.0, dz: 3.0 }, Location::default()).expect("stock"));
+    let p = match cut_picks(&world, &mut h, l.layers(of).into_iter().map(layer).collect()) {
+        Ok(p) => p,
+        Err(e) => return vec![e],
+    };
+    let back = |mut m: camcraft_app::cl::Move| {
+        for q in [&mut m.from, &mut m.to] {
+            (q.x, q.y) = (q.x - AT.0, q.y - AT.1);
+        }
+        if let Some(arc) = &mut m.arc {
+            (arc.center.x, arc.center.y) = (arc.center.x - AT.0, arc.center.y - AT.1);
+        }
+        m
+    };
+    let moves: Vec<_> = p.moves.iter().copied().map(back).collect();
+    let mut wrong = faults(&moves, &l.shapes, of, 0.1, 0.1);
+    h.execute(&world, SelectPost::new(&world, PostRef::Named(POST.into())).expect("select the laser post"));
+    match posting::post_setup_unwritten(&world) {
+        Ok(posted) => wrong.extend(posted_faults(&posted, &l.shapes, of, 0.1, [AT.0, AT.1])),
+        Err(e) => wrong.push(format!("it does not post: {e}")),
+    }
+    wrong
+}
+
+/// #10159: a laser has no side to state, so its text says what is safe, and why. For holes alone in a
+/// plate: each contour of the part with them. For parts alone in a frame: the drawing without the
+/// frame. Each one is followed up to the post.
+#[test]
+fn the_way_out_of_holes_alone_and_of_parts_alone_is_right_up_to_the_post() {
+    for l in layouts() {
+        let asks = |frames, of: &[&'static str]| {
+            let (world, mut h) = doc_of(&l.dxf(false, frames));
+            let why = cut_picks(&world, &mut h, l.layers(of).into_iter().map(layer).collect()).expect_err("a contour that is not cut");
+            for says in [HOLES_OR_PARTS, "stands round it", "A Laser Profile has no Side: it reads the side from the contours that it cuts",
+                "If they are holes, pick each contour of the part round them too: the outline is then cut last. Holes alone cannot be cut here.",
+                "If they are parts, take each contour round them out of the drawing. Do not pick a frame"] {
+                assert!(why.contains(says), "{}: '{says}' is not in: {why}", l.tag);
             }
-            if let Some(arc) = &mut m.arc {
-                (arc.center.x, arc.center.y) = (arc.center.x - AT.0, arc.center.y - AT.1);
-            }
-            m
+            assert!(!why.contains("set Side") && !why.contains("overrides"), "a laser has no side: {why}");
         };
-        let moves: Vec<_> = p.moves.iter().copied().map(back).collect();
-        assert_eq!(faults(&moves, &l.shapes, &PART, 0.1, 0.1), Vec::<String>::new(), "{}", l.tag);
-        h.execute(&world, SelectPost::new(&world, PostRef::Named(POST.into())).expect("select the laser post"));
-        posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("{}: {e}", l.tag));
+        asks(0, &["holes"]);
+        assert_eq!(wrong_with(&l.dxf(false, 0), &l, &PART), Vec::<String>::new(), "{}: the holes with the part", l.tag);
+        for frames in 1..3 {
+            asks(frames, &["cut"]);
+        }
+        assert_eq!(wrong_with(&l.dxf(false, 0), &l, &["cut"]), Vec::<String>::new(), "{}: the parts without the frame", l.tag);
     }
 }
 

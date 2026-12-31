@@ -183,7 +183,7 @@ pub(crate) fn unsure_role(data: &SketchData) -> Option<String> {
 }
 
 /// Whether an operation reads the Auto side of a chain that has no sure one.
-fn has_unsure_side(world: &World, src: &SrcRef, params: &OpParams) -> bool {
+pub(super) fn has_unsure_side(world: &World, src: &SrcRef, params: &OpParams) -> bool {
     let rows: &[ChainOverride] = match params {
         OpParams::PlasmaProfile(op) => &op.chain_overrides,
         OpParams::Contour { side: Side::Auto, chain_overrides, .. } => chain_overrides,

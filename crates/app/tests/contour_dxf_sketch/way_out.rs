@@ -8,13 +8,13 @@
 //! Provenance: our own tests over our own made-up drawings.
 
 use super::broken_outline::{chamfer, cut, sheet, CONE};
-use super::layouts::{faults, layouts, the_measure_finds_a_bad_cut, Form, Layout, Shape, PART};
+use super::layouts::{faults, layouts, posted_faults, the_measure_finds_a_bad_cut, Form, Layout, Shape, PART};
 use super::open_contours::{circle, drawing, lines, mixed, sides, stands, FRAME, RINGS};
 use super::*;
 use camcraft_app::cl::Toolpath;
 
 /// The operations of one job: the layers, the Side of the operation, and if each chain has its own side.
-type Ops = Vec<(Vec<&'static str>, Side, bool)>;
+pub(super) type Ops = Vec<(Vec<&'static str>, Side, bool)>;
 
 pub(super) fn layers(names: &[&str]) -> SrcRef {
     SrcRef::Selection(names.iter().map(|n| GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer((*n).into()) }).collect())
@@ -47,13 +47,13 @@ pub(super) fn right_side(i: usize) -> Side {
     if RINGS.get(i).is_some_and(|r| r.2) { Side::Inside } else { Side::Outside }
 }
 
-fn post(world: &World) -> Result<(), String> {
+fn post(world: &World) -> Result<posting::Posted, String> {
     posting::post_set(world, &camcraft_app::schema::PostRef::Named("Haas".into()));
-    posting::post_setup_unwritten(world).map(|_| ())
+    posting::post_setup_unwritten(world)
 }
 
 /// What is wrong with the job `ops` in `dxf`: with its cuts, with their status, and with its post.
-fn wrong_with(tag: &str, dxf: &str, l: &Layout, contour: bool, ops: &Ops) -> Vec<String> {
+pub(super) fn wrong_with(tag: &str, dxf: &str, l: &Layout, contour: bool, ops: &Ops) -> Vec<String> {
     let (dir, world, mut h) = sheet(tag, dxf);
     let _ = std::fs::remove_dir_all(&dir);
     let mut wrong = Vec::new();
@@ -79,17 +79,23 @@ fn wrong_with(tag: &str, dxf: &str, l: &Layout, contour: bool, ops: &Ops) -> Vec
             wrong.push(format!("{name} is {status:?}"));
         }
     }
-    wrong.extend(post(&world).err().map(|e| format!("it does not post: {e}")));
+    match post(&world) {
+        Ok(posted) => {
+            let of: Vec<_> = ops.iter().flat_map(|(of, ..)| of.iter().copied()).collect();
+            wrong.extend(posted_faults(&posted, &l.shapes, &of, if contour { 2.0 } else { 0.6 }, [0.0; 2]));
+        }
+        Err(e) => wrong.push(format!("it does not post: {e}")),
+    }
     wrong
 }
 
 /// The holes with Inside, and each other contour with Outside.
-fn two_operations(l: &Layout) -> Ops {
+pub(super) fn two_operations(l: &Layout) -> Ops {
     vec![(l.layers(&["holes"]), Side::Inside, false), (l.layers(&["cut", "stays"]), Side::Outside, false)]
 }
 
 /// Follow each way out that `text` names, and give what is wrong with it.
-pub(super) fn follow(tag: &str, text: &str, l: &Layout, contour: bool, frames: usize) -> Vec<String> {
+fn follow(tag: &str, text: &str, l: &Layout, contour: bool, frames: usize) -> Vec<String> {
     let all = l.layers(&PART);
     // The drawing, without the line and without each line of the frames, and all contours in one operation.
     let mut ways: Vec<(&str, String, Ops)> = vec![("the drawing", l.dxf(false, 0), vec![(all.clone(), Side::Auto, false)])];

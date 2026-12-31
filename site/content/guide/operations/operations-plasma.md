@@ -97,11 +97,31 @@ side of a chain, look at each pierce and each lead before you post.
 A small hole is entered at its centre. When an island stands there, the operation
 refuses: this hole cannot be cut with the small-hole rule.
 
-**A closed frame round the part turns the sides round:** a sheet frame, or an
-outline that is drawn twice. Auto asks where a contour round a chain is not cut by
-the operation, where two contours lie on each other, and where the whole drawing has
-contours that stand in each other three deep. Take each line of the frame out of the
-drawing: a border is often two rectangles. See
+**A job that cuts only the holes asks for the side one time.** A closed contour round
+the picks that is not cut can be the edge of a plate or a frame on the sheet. The lines
+are the same, so the operation asks, and the text names the contour. State the side of
+each chain in **Per-chain overrides**:
+
+- The picks are **holes**: set each one to **Inside**. If an island stands in a hole,
+  pick it too, with **Outside**: the torch keeps clear only of the contours that are
+  picked with the hole, and without the island in the picks it can go through it.
+- The picks are **parts**: set each one to **Outside**. When they stand in the window of
+  a plate that stays, look at each lead: it does not keep clear of that window.
+
+A program from before this rule reads Stale, also when it was right, and the reason is
+the same text.
+
+Auto also asks where two contours lie on each other (0.5 mm or less), and where the
+whole drawing has contours that stand in each other three deep.
+
+**Two limits stay: here a frame turns the sides round, and no text says so.**
+
+- **A frame that you pick** is an outline for the program. Do not pick a frame.
+- **A whole drawing with a frame round parts that have no holes** is the same drawing as
+  a plate with holes: each part is cut inside its line. Take each line of the frame out
+  of the drawing.
+
+See
 [DXF profiles](@/guide/operations/operations-2d.md#dxf-profiles).
 
 | Tab | Setting | Default |

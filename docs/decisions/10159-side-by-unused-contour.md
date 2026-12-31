@@ -20,11 +20,26 @@ one time. If not, the job asks, and the text names the contour, its layer and it
 5. The rows of the page and the side arrows of a chamfer show no side where the job asks. So a DXF
    hole that is picked alone has no arrow. `list_features` has no job, so it says only the case of the
    double contour.
-6. The text names the ways out in the drawing and with the picks. For a 2D Contour and a Plasma Profile
-   it does not offer a stated side: in a Plasma Profile the lead of a chain with a stated side can go
-   through a contour that the job does not know
-   (https://github.com/NeoTech/Camcraft/pull/9707#pullrequestreview-6566180687). A 2D Chamfer has no
-   lead, so there two operations stay a way out.
+6. A job that cuts only the holes asks for the side one time. This is decided in
+   https://github.com/NeoTech/Camcraft/pull/10377#issuecomment-8258468063 and recorded in
+   https://github.com/NeoTech/Camcraft/pull/10377#issuecomment-8258618795, and so is its condition: the
+   text gives the answer in one step. "CamCraft cannot know if these contours are holes or parts. If
+   they are holes, set Side to Inside. If they are parts, set Side to Outside." It does not say to pick
+   the outline too, because the outline is then cut. What is safe is not the same in each operation:
+   - **2D Contour** keeps clear of each closed contour of the drawing (#10214), and a **2D Chamfer** has no
+     lead. Their text is the one above, with two operations when there are both.
+   - **Plasma Profile** has a side for each chain only, so the text names Per-chain overrides. The torch
+     keeps clear only of the contours that are picked with it
+     (https://github.com/NeoTech/Camcraft/pull/9707#pullrequestreview-6566180687). With the holes alone
+     it goes through an island in a hole. So the text says to pick the island too, with Outside, and to
+     look at each lead beside a contour that is not picked.
+   - **Laser Profile** has no side at all. The text says so. For holes it says to pick each contour of the
+     part round them, and that the holes alone cannot be cut there. For parts it says to take the
+     frame out of the drawing.
+7. The Stale reason of an old program is the text that a new generation gives, for each unsure Auto side
+   of a drawing, also beside an open contour (#9675). The post adds it to its own line.
+8. The texts for a contour that is drawn twice and for a whole drawing stay: there the answer is in the
+   drawing or in the picks.
 
 **Why.** A plate in a closed frame was cut 2 mm too small with its holes 2 mm too large, on `main`
 and after #9675, with no word. A Laser Profile did it too, for the holes alone, for the holes and an
@@ -40,12 +55,15 @@ Its check `same_sides` compares the picks with the drawing, and both are turned.
 - To ask for two circles with one centre (a counterbore). Rings that are nested in the window of a
   larger ring, to save sheet, are the same circles, and all are picked. The issue wants those to
   stay without a question, and a Laser Profile would have no way out for them.
+- To offer a warning in place of the question. The decision above takes the safe answer first; a softer
+  one is one switch later.
+- To give a Laser Profile a side for each ring. It is a new setting, and not this repair.
 - To ask when a whole drawing is two deep. A frame round parts without holes is then cut wrong with no
   word. But the same lines are a closed plate with holes, which the issue wants without a question.
 
 **What this gives up.** Holes that are picked without their outline ask now. `main` had them right in
-each drawing without a frame. The way out is one more pick. A whole drawing with
-an island asks too. In 10,000 random drawings (`side_judge.rs`), of the jobs in a drawing with no frame
+each drawing without a frame. The way out is one setting. A Laser Profile refused them on `main` too. A
+whole drawing with an island asks too. In 10,000 random drawings (`side_judge.rs`), of the jobs in a drawing with no frame
 and no double line that `main` had right, these ask now: each job of holes alone (2430 of 2430), 1626
 of 2655 of one contour, 1747 of 2474 of some contours, and 1699 of 2655 of the whole drawing. Each job
 that picks all of the part (2655) is cut as before. Two frames, which turn each side twice, ask too.

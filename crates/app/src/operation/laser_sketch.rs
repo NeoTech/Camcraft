@@ -22,7 +22,7 @@ use crate::sheet::{nest, Voice};
 use super::contour_sketch_pick::{transform_chain_pts, visit_src_chains};
 use super::dxf_outline::{refuse_broken_outline, Cut};
 use super::dxf_sides::AutoSides;
-use super::dxf_way_out::FRAME;
+use super::dxf_way_out::{FRAME, STATE_SIDE_LASER};
 use super::selection::SelectionGeometry;
 use super::{FeatureSel, OpParams, SrcRef};
 
@@ -72,8 +72,8 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
             roles.push((label.clone(), role));
         }
         // #10159: a contour round this one can turn its side round, also in the whole drawing.
-        if let Some(why) = sides.turned(world, name, chain.id()) {
-            return Err(no_side(why));
+        if let Some((why, state)) = sides.turned(world, name, chain.id()) {
+            return Err(no_side(if state { format!("{why} {STATE_SIDE_LASER}") } else { why }));
         }
         if pts.len() > 1 && pts.first() == pts.last() {
             pts.pop();

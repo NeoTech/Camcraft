@@ -74,16 +74,30 @@ ring from a drawing without the open lines. This includes a part that has holes
 and slits, or holes and bend lines, in one drawing. Take out only lines that are no
 part of an outline.
 
-**A closed frame round the part turns the sides round:** a sheet frame, or an
-outline that is drawn twice. The outline would then be cut inside and the holes
-outside, and the part would be too small. The job is refused by name when a contour
-that is not cut stands round a ring, when two contours lie on each other (0.5 mm or
-less), and when the whole profile has contours that stand in each other three deep.
-Take each line of the frame out of the drawing: a border is often two rectangles. If
-the outermost contour is a part, pick the layers or the chains, and not the whole
-profile. Do not pick a frame: then it is a part for the program. A frame round
-parts without holes is the same drawing as a plate with holes: the whole profile then
-cuts each part inside its line, and no text says so. See
+**A job that cuts only the holes asks, and a laser profile has no side to state.** A
+closed contour round the picks that is not cut can be the edge of a plate or a frame on
+the sheet. The lines are the same, so the job is refused, and the text names the
+contour. A laser profile reads the side from the rings that it cuts. Thus:
+
+- The picks are **holes**: pick each contour of the part round them too. The outline is
+  then cut last. The holes alone cannot be cut in this operation.
+- The picks are **parts**: take each contour round them out of the drawing. A border is
+  often two rectangles.
+
+A program from before this rule reads Stale, and the reason is the same text.
+
+The job is also refused when two contours lie on each other (0.5 mm or less), and when
+the whole profile has contours that stand in each other three deep. If the outermost
+contour is a part, pick the layers or the chains, and not the whole profile.
+
+**Two limits stay: here a frame turns the sides round, and no text says so.** The part
+is then too small and its holes are too large.
+
+- **A frame that you pick** is a part for the program. Do not pick a frame.
+- **The whole profile with a frame round parts that have no holes** is the same drawing
+  as a plate with holes: each part is cut inside its line. Take the frame out.
+
+See
 [DXF profiles](@/guide/operations/operations-2d.md#dxf-profiles).
 
 | Tab | Setting | Default |

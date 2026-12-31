@@ -6,9 +6,9 @@
 //! Provenance: our own tests over our own made-up drawings.
 
 use super::broken_outline::cut;
-use super::layouts::{layouts, PART};
+use super::layouts::{layouts, HOLES_OR_PARTS, PART};
 use super::open_contours::{drawing, mixed, sides, PLATE, RINGS};
-use super::way_out::{follow, layers, off, right_side, why, with_side};
+use super::way_out::{layers, off, right_side, two_operations, why, with_side, wrong_with, Ops};
 use super::*;
 use camcraft_app::commands::ImportSvg;
 
@@ -41,6 +41,19 @@ fn asks(tag: &str, text: &str, contour: bool, says: &[&str]) {
     }
     let not: &[&str] = if contour { &["two operations", "per-chain", "Inside or Outside"] } else { &["one operation", "per-chain"] };
     for not in not {
+        assert!(!text.contains(not), "{tag}: '{not}' is in: {text}");
+    }
+    assert_eq!(text.matches("Closed loop").count(), 1, "{tag}: the chain is named one time: {text}");
+}
+
+/// The text for picks that a contour which is not cut stands round: the answer in one step. It does not
+/// send the person to pick that contour too, which would cut it.
+fn asks_the_side(tag: &str, text: &str, says: &[&str]) {
+    let answer = format!("{HOLES_OR_PARTS}If they are holes, set Side to Inside. If they are parts, set Side to Outside. If there are both, use two operations");
+    for says in says.iter().chain(&["cannot determine inside vs outside automatically", "stands round it", answer.as_str()]) {
+        assert!(text.contains(says), "{tag}: '{says}' is not in: {text}");
+    }
+    for not in ["pick it also", "in one operation", "Auto.", "out of the drawing", "per-chain", "Per-chain"] {
         assert!(!text.contains(not), "{tag}: '{not}' is in: {text}");
     }
     assert_eq!(text.matches("Closed loop").count(), 1, "{tag}: the chain is named one time: {text}");
@@ -80,53 +93,86 @@ fn a_frame_that_the_job_does_not_cut_asks_and_a_stated_side_is_right() {
         for picks in [&ALL[..], &["cut"], &["holes"]] {
             let tag = format!("frame-{contour}-{picks:?}");
             let made = cut("turned-frame", &mixed(false, true), |_| (layers(picks), plain(contour, Side::Auto)));
-            asks(&tag, &why(made, &tag), contour, &["on layer 'frame'", "X2.000 Y2.000 to X290.000 Y230.000", "take each line of it out of the drawing", "Do not pick a frame"]);
+            asks_the_side(&tag, &why(made, &tag), &["on layer 'frame'", "X2.000 Y2.000 to X290.000 Y230.000"]);
         }
         let flat = plate(true);
         let stated = |picks: &[&str], side| cut("turned-stated", &flat, |_| (layers(picks), plain(contour, side))).expect("a stated side");
         all_right("outside", off(&stated(&["cut"], Side::Outside)), &[4]);
         all_right("inside", off(&stated(&["holes"], Side::Inside)), &[0, 1, 2]);
         let good = cut("turned-good", &mixed(false, false), |_| (layers(&ALL), plain(contour, Side::Auto))).expect("each contour is picked");
-        all_right("the way out of the text", off(&good), &[0, 1, 2, 3, 4]);
+        all_right("without the frame", off(&good), &[0, 1, 2, 3, 4]);
         let clear = if contour { 2.0 } else { 0.0 };
         assert!(nearest(&good, 3) > clear - 0.02, "the island stays: {}", nearest(&good, 3));
     }
 }
 
-/// Each layout with a frame of one or two rectangles and no open line: the text asks, and each way out
-/// that it names cuts each contour right and posts, with the lead that a new operation has.
+/// The way out of the text, followed up to the post with the lead that a new operation has: holes alone
+/// in a plate with Inside, parts alone in a frame with Outside, and both in two operations. Each job
+/// is in the drawing that asked: no line is taken out, and nothing more is picked.
 #[test]
-fn each_way_out_of_a_frame_text_cuts_each_contour_right_and_posts() {
+fn the_stated_side_of_holes_alone_and_of_parts_alone_is_right_up_to_the_post() {
     for contour in [true, false] {
         let mut wrong = Vec::new();
         for l in layouts() {
-            for frames in 1..3 {
-                let tag = format!("framed-{contour}-{}-{frames}", l.tag);
-                let auto = cut(&tag, &l.dxf(false, frames), |_| (layers(&l.layers(&PART)), with_side(contour, Side::Auto)));
-                let text = why(auto, &tag);
-                asks(&tag, &text, contour, &["stands round it"]);
-                wrong.extend(follow(&tag, &text, &l, contour, frames));
+            for frames in 0..3 {
+                let one = |of: &[&'static str], side| -> (Vec<&'static str>, Ops) { (l.layers(of), vec![(l.layers(of), side, false)]) };
+                let mut jobs = vec![("holes", one(&["holes"], Side::Inside))];
+                if frames > 0 {
+                    jobs.push(("parts", one(&["cut"], Side::Outside)));
+                    jobs.push(("parts and islands", one(&["cut", "stays"], Side::Outside)));
+                    jobs.push(("both", (l.layers(&PART), two_operations(&l))));
+                }
+                for (what, (picks, ops)) in jobs {
+                    let (tag, dxf) = (format!("alone-{contour}-{}-{frames}", l.tag), l.dxf(false, frames));
+                    let auto = cut(&tag, &dxf, |_| (layers(&picks), with_side(contour, Side::Auto)));
+                    asks_the_side(&tag, &why(auto, &tag), &[if frames > 0 { "on layer 'frame'" } else { "on layer 'cut'" }]);
+                    wrong.extend(wrong_with(&tag, &dxf, &l, contour, &ops).into_iter().map(|w| format!("{tag}, {what}: {w}")));
+                }
             }
         }
-        assert!(wrong.is_empty(), "a text names a bad way out:\n{}", wrong.join("\n"));
+        assert!(wrong.is_empty(), "the text names a bad way out:\n{}", wrong.join("\n"));
     }
 }
 
-/// The holes alone: the plate round them is a frame or an outline, and the lines do not say which.
-/// The text says to pick the outline too, and that is right.
+/// With the outline picked too, Auto is sure. The text does not say it, because the outline is then
+/// cut, but the guide does. An island that nobody picks stays.
 #[test]
-fn holes_without_their_outline_ask_and_the_outline_is_the_way_out() {
+fn holes_with_their_outline_are_cut_right_on_auto() {
     for contour in [true, false] {
         for (dxf, deep) in [(plate(false), false), (mixed(false, false), true)] {
-            let made = |picks: &[&str]| cut("turned-holes", &dxf, |_| (layers(picks), plain(contour, Side::Auto)));
-            asks("holes", &why(made(&["holes"]), "holes"), contour, &["on layer 'cut'", "pick it also"]);
-            let path = made(&["cut", "holes"]).expect("the outline is cut too");
+            let path = cut("turned-holes", &dxf, |_| (layers(&["cut", "holes"]), plain(contour, Side::Auto))).expect("the outline is cut too");
             if deep {
                 assert!(nearest(&path, 3) > -0.02, "{contour}: the island that is not picked stays: {}", nearest(&path, 3));
             } else {
                 all_right("with the outline", off(&path), &[0, 1, 2, 4]);
             }
         }
+    }
+}
+
+/// Programs of the holes alone on Auto, made and saved with `camcraft-cli mcp` on the code of
+/// b5c52ed210, before the rule. Never record them again. The first three are a plate and were right.
+/// The laser one is a plate in a frame, because it refused the plate alone, and it cut the holes
+/// outside. Each reads Stale with the text that a new generation gives, and so does the post.
+#[test]
+fn an_old_program_of_the_holes_alone_reads_stale_with_the_question() {
+    for (name, right) in [("contour", true), ("chamfer", true), ("plasma", true), ("laser", false)] {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/side_by_contour_b5c52ed_{name}.camproj"));
+        let world = new_world();
+        project::open(&world, &std::fs::read_to_string(file).expect("the recorded project")).expect("opens");
+        let op = model::find_by_name(&world, "Cut").expect("op");
+        let path = model::toolpath_of(&world, &op).expect("the old cache").path;
+        let feeds = path.moves.iter().filter(|m| m.kind == MoveKind::Feed);
+        let off = |m: &camcraft_app::cl::Move| ((m.to.x - 40.0).hypot(m.to.y - 60.0) - 8.0).min((m.to.x - 120.0).hypot(m.to.y - 60.0) - 9.0);
+        let far = feeds.map(off).fold(f64::NEG_INFINITY, f64::max);
+        assert_eq!(far < 0.0, right, "{name}: the old cache goes {far} outside of the holes");
+        assert_eq!(operation::status_of(&world, &op), OpStatus::Stale, "{name}");
+        let text = operation::stale_reason(&world, &op).expect("a reason");
+        assert!(text.contains(HOLES_OR_PARTS) && text.contains("f they are holes, "), "{name}: {text}");
+        let again = GenerateOperation::new(&world, "Cut").err().expect("it asks").to_string();
+        assert!(again.ends_with(&text), "{name}: the reason is the text of the cut:\n{text}\n{again}");
+        let post = posting::post_setup_unwritten(&world).map(|_| ()).expect_err("never posts");
+        assert!(post.contains("Cut: inputs moved since generation - regenerate before posting: ") && post.contains(&text), "{name}: {post}");
     }
 }
 
@@ -195,7 +241,7 @@ fn an_svg_with_a_page_rectangle_asks_and_without_it_is_cut() {
         Ok::<_, String>(path.moves.iter().filter(|m| m.kind == MoveKind::Feed && from(m) < 20.0).map(from).fold(0.0, f64::max))
     };
     let text = made(r#"<rect x="0" y="0" width="100" height="80"/>"#).expect_err("the page is a frame");
-    assert!(text.contains("a contour that this operation does not cut stands round it"), "{text}");
+    asks_the_side("page", &text, &[]);
     let radius = made("").expect("the plate and its hole");
     assert!(radius < 10.0, "the hole is cut inside: {radius}");
 }
