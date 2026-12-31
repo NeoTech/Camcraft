@@ -17,7 +17,7 @@ use crate::geo2d::{Point2, Region};
 use super::contour::{ContourParams, Lead, Side};
 use super::contour_comp::{refused_as, side_of, wear};
 use super::contour_comp_wear_clear::{PassSlice, check_closed_uncomp_moves};
-use super::contour_comp_wear_gap::{WallBound, wear_path_gap_limit};
+use super::contour_comp_wear_gap::{WallBound, closed_seam_inward_turn, wear_path_gap_limit};
 use super::contour_entry::say;
 use super::face::GenError;
 
@@ -316,6 +316,15 @@ pub(super) fn push_wear_arcs(
             return Err(refused_as(p, "needs one planar feed walk between its leads"));
         }
         let programmed = true_up_wear(&moves[first..=last], p.tolerance, (arc_in, arc_out), (need_in, need_out), min_ext);
+        if (!arc_in || !arc_out) && closed_seam_inward_turn(&programmed, (arc_in, arc_out), p.climb) > 0.03 {
+            return Err(refused_as(
+                p,
+                format!(
+                    "cannot engage or cancel with a Perpendicular lead at the inside corner ({:.3}, {:.3}) - a positive wear value would cut the neighbouring wall; move the start point onto a straight run or use Arc leads on both ends",
+                    s_c.x, s_c.y
+                ),
+            ));
+        }
         if let (Some(p0), Some(p1)) = (programmed.first(), programmed.last()) {
             span_limit = span_limit.min(move_len(p0)).min(move_len(p1));
         }

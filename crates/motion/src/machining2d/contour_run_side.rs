@@ -86,9 +86,13 @@ pub(super) fn open_run_ride(
     let mut ride = side.ride;
     ride.reverse();
     clear_of_part(&ride, p.tool_diameter * 0.5, &levels)?;
-    let wall = (contour_comp::wanted(p) && !contour_comp::wear(p))
-        .then(|| open_wall_at_leave(&run, p.stock_to_leave, tool_left))
-        .transpose()?;
+    let wall = if contour_comp::wanted(p) && !contour_comp::wear(p) {
+        Some(open_wall_at_leave(&run, p.stock_to_leave, tool_left)?)
+    } else if contour_comp::wear(p) {
+        open_wall_at_leave(&run, p.stock_to_leave, tool_left).ok()
+    } else {
+        None
+    };
     let mut notes = vec![format!(
         "contour: the open run is cut on its air side - the tool centre {d:.3} mm off it (tool radius plus stock to leave); Side applies to closed rings only"
     )];

@@ -293,7 +293,6 @@ pub(super) fn check_open_wear_short_span(
                 ),
             ));
         }
-        span_limit = span_limit.min(stand);
     }
     let before = moves.get(lead_at..first).unwrap_or(&[]);
     let after = moves.get(last + 1..out_end).unwrap_or(&[]);

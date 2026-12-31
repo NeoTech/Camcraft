@@ -162,3 +162,149 @@ fn closed_dxf_outside_loop_with_rib_beside_lead_tightens_wear_limit() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[test]
+fn open_outside_corner_dxf_keeps_full_wear_limit() {
+    // SHOULD-FIX 1 (#9911): open chains rolling round 90 deg and 120 deg outside corners,
+    // 6 mm mill, Wear, Arc 1.0, ext 1.0. Both polygonal chords (tol = 0.005) and fitted
+    // corner arcs (tol = 0.01) keep ~0.997 mm (never 0.000 mm) on outside and inside sides.
+    let corner90 = "0\nLWPOLYLINE\n8\n0\n90\n3\n70\n0\n10\n30\n20\n60\n10\n30\n20\n30\n10\n80\n20\n30\n";
+    let corner120 = "0\nLWPOLYLINE\n8\n0\n90\n3\n70\n0\n10\n30\n20\n60\n10\n30\n20\n30\n10\n55.98\n20\n45\n";
+    for (tag, ents, side, tol) in [
+        ("outside-90-chords", corner90, ChainSide::Right, 0.005),
+        ("outside-90-arc", corner90, ChainSide::Right, 0.01),
+        ("inside-90", corner90, ChainSide::Left, 0.005),
+        ("outside-120-chords", corner120, ChainSide::Right, 0.005),
+        ("outside-120-arc", corner120, ChainSide::Right, 0.01),
+    ] {
+        let dir = tmp_dir(&format!("wear-open-corner-{tag}"));
+        let world = new_world();
+        let mut history = History::default();
+        let shape = StockShape::Box { dx: 120.0, dy: 100.0, dz: 20.0 };
+        run(&world, &mut history, SetStock::new(&world, shape, Location::default()), "stock");
+        let (_, tool) = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("6 mm tool");
+        run(&world, &mut history, AddTool::new(&world, "EM6", tool), "tool");
+        let dxf = write_dxf(&dir, "corner.dxf", &dxf_wrap(ents));
+        run(&world, &mut history, ImportDxf::new(&world, None, &dxf, &DxfOptions::default()), "import");
+        let (_, sk) = sketch::find(&world, "corner").expect("sketch");
+        let chain = sk.data.chains().all().next().expect("open chain").id();
+        let mut params = stock_contour_params();
+        if let OpParams::Contour { top_z, bottom_z, stepdown, lead, tolerance, links, chain_overrides, .. } = &mut params {
+            *top_z = Height::fixed(20.0);
+            *bottom_z = Height::fixed(18.0);
+            *stepdown = 2.0;
+            *lead = Lead::Arc { radius: 1.0 };
+            *tolerance = tol;
+            links.approach.ext_in = 1.0;
+            links.approach.ext_out = 1.0;
+            links.approach.compensation = Compensation::Wear;
+            *chain_overrides = vec![ChainOverride { entity: "corner".into(), chain, side: Some(side), reverse: false }];
+        }
+        let picks = vec![GeoSel { entity: "corner".into(), feature: FeatureSel::SketchChain(chain) }];
+        run(&world, &mut history, CreateOperation::new(&world, "Corner", "EM6", SrcRef::Selection(picks), params), "create");
+        run(&world, &mut history, GenerateOperation::new(&world, "Corner"), "gen");
+        let op_e = model::find_by_name(&world, "Corner").expect("op");
+        let cache = model::toolpath_of(&world, &op_e).expect("cache");
+        let lims = wear_limit_notes(&cache.path.notes);
+        assert_eq!(lims.len(), 1, "{tag}: expected 1 wear note: {:?}", cache.path.notes);
+        assert!((0.990..=1.000).contains(&lims[0]), "{tag}: expected ~0.997 mm, got {}", lims[0]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn grouped_closed_dxf_tightens_against_open_wall_and_ungrouped_closed_unifies_notes() {
+    // 1. Kills contour_sketch_open.rs:142 (grouped closed loops tightened against open walls):
+    //    two naturally grouped 20 x 20 squares (X10..30 and X60..80, Y10..30, Auto -> Outside)
+    //    plus an open chain at y = 36.2 (X10..30) sided Left (+Y, away from squares -> 0.997 mm).
+    //    Only tightening the grouped closed path against walls.open drops the limit to ~0.097 mm.
+    let grp_ents = "\
+        0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n10\n10\n20\n10\n10\n30\n20\n10\n10\n30\n20\n30\n10\n10\n20\n30\n\
+        0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n10\n60\n20\n10\n10\n80\n20\n10\n10\n80\n20\n30\n10\n60\n20\n30\n\
+        0\nLWPOLYLINE\n8\n0\n90\n2\n70\n0\n10\n10\n20\n36.2\n10\n30\n20\n36.2\n";
+    let dir = tmp_dir("wear-grp-closed-vs-open");
+    let world = new_world();
+    let mut history = History::default();
+    let shape = StockShape::Box { dx: 120.0, dy: 100.0, dz: 20.0 };
+    run(&world, &mut history, SetStock::new(&world, shape.clone(), Location::default()), "stock");
+    let (_, tool) = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("6 mm tool");
+    run(&world, &mut history, AddTool::new(&world, "EM6", tool.clone()), "tool");
+    let dxf = write_dxf(&dir, "grp.dxf", &dxf_wrap(grp_ents));
+    run(&world, &mut history, ImportDxf::new(&world, None, &dxf, &DxfOptions::default()), "import");
+    let (_, sk) = sketch::find(&world, "grp").expect("sketch");
+    let open_id = sk.data.chains().all().find(|c| !c.is_closed()).expect("open").id();
+    let picks: Vec<GeoSel> = sk
+        .data
+        .chains()
+        .all()
+        .map(|c| GeoSel { entity: "grp".into(), feature: FeatureSel::SketchChain(c.id()) })
+        .collect();
+    let mut params = stock_contour_params();
+    if let OpParams::Contour { top_z, bottom_z, stepdown, lead, links, chain_overrides, .. } = &mut params {
+        *top_z = Height::fixed(20.0);
+        *bottom_z = Height::fixed(18.0);
+        *stepdown = 2.0;
+        *lead = Lead::Arc { radius: 1.0 };
+        links.approach.ext_in = 1.0;
+        links.approach.ext_out = 1.0;
+        links.approach.compensation = Compensation::Wear;
+        *chain_overrides = vec![ChainOverride { entity: "grp".into(), chain: open_id, side: Some(ChainSide::Left), reverse: false }];
+    }
+    run(&world, &mut history, CreateOperation::new(&world, "Grp", "EM6", SrcRef::Selection(picks), params), "create");
+    run(&world, &mut history, GenerateOperation::new(&world, "Grp"), "gen");
+    let op_e = model::find_by_name(&world, "Grp").expect("op");
+    let cache = model::toolpath_of(&world, &op_e).expect("cache");
+    let lims = wear_limit_notes(&cache.path.notes);
+    assert_eq!(lims.len(), 1, "grouped closed + open must unify to 1 note: {:?}", cache.path.notes);
+    assert!((0.090..=0.100).contains(&lims[0]), "grouped closed loops must tighten against open chain to ~0.097 mm, got {}", lims[0]);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // 2. Kills contour_sketch_open.rs:149 (adopt_closed note unification with zero open chains):
+    //    two ungrouped closed chains (20 x 20 Outside -> 0.397 mm; 7.5 mm bore Inside -> ~0.344 mm)
+    //    with Arc 0.4, ext 0.4 must emit ONE unified wear-limit note carrying ~0.344 mm.
+    let uni_ents = "\
+        0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n10\n10\n20\n10\n10\n30\n20\n10\n10\n30\n20\n30\n10\n10\n20\n30\n\
+        0\nCIRCLE\n8\n0\n10\n80\n20\n30\n40\n3.75\n";
+    let dir2 = tmp_dir("wear-ungrouped-closed-unify");
+    let world2 = new_world();
+    let mut history2 = History::default();
+    run(&world2, &mut history2, SetStock::new(&world2, shape, Location::default()), "stock");
+    run(&world2, &mut history2, AddTool::new(&world2, "EM6", tool), "tool");
+    let dxf2 = write_dxf(&dir2, "uni.dxf", &dxf_wrap(uni_ents));
+    run(&world2, &mut history2, ImportDxf::new(&world2, None, &dxf2, &DxfOptions::default()), "import");
+    let (_, sk2) = sketch::find(&world2, "uni").expect("sketch");
+    let mut closed: Vec<(ChainId, f64)> = sk2
+        .data
+        .chains()
+        .all()
+        .map(|c| (c.id(), c.sample(0.1).first().map(|p| p.x).unwrap_or(0.0)))
+        .collect();
+    closed.sort_by(|a, b| a.1.total_cmp(&b.1));
+    assert_eq!(closed.len(), 2);
+    let picks2: Vec<GeoSel> = closed
+        .iter()
+        .map(|&(id, _)| GeoSel { entity: "uni".into(), feature: FeatureSel::SketchChain(id) })
+        .collect();
+    let mut params2 = stock_contour_params();
+    if let OpParams::Contour { top_z, bottom_z, stepdown, lead, links, chain_overrides, .. } = &mut params2 {
+        *top_z = Height::fixed(20.0);
+        *bottom_z = Height::fixed(18.0);
+        *stepdown = 2.0;
+        *lead = Lead::Arc { radius: 0.4 };
+        links.approach.ext_in = 0.4;
+        links.approach.ext_out = 0.4;
+        links.approach.compensation = Compensation::Wear;
+        *chain_overrides = vec![
+            ChainOverride { entity: "uni".into(), chain: closed[0].0, side: Some(ChainSide::Outside), reverse: false },
+            ChainOverride { entity: "uni".into(), chain: closed[1].0, side: Some(ChainSide::Inside), reverse: false },
+        ];
+    }
+    run(&world2, &mut history2, CreateOperation::new(&world2, "Uni", "EM6", SrcRef::Selection(picks2), params2), "create");
+    run(&world2, &mut history2, GenerateOperation::new(&world2, "Uni"), "gen");
+    let op_e2 = model::find_by_name(&world2, "Uni").expect("op");
+    let cache2 = model::toolpath_of(&world2, &op_e2).expect("cache");
+    let lims2 = wear_limit_notes(&cache2.path.notes);
+    assert_eq!(lims2.len(), 1, "two ungrouped closed chains must unify to 1 note: {:?}", cache2.path.notes);
+    assert!((0.330..=0.355).contains(&lims2[0]), "7.5 mm bore (~0.344 mm) must win over 0.397 mm square, got {}", lims2[0]);
+    let _ = std::fs::remove_dir_all(&dir2);
+}

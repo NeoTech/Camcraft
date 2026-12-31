@@ -174,7 +174,7 @@ fn ride(
     walls: &[SidedWall],
     distance: f64,
     leave: f64,
-    want_wall: bool,
+    wall_mode: Option<bool>,
     check_nominal: bool,
 ) -> Result<(Vec<Point2>, Option<Vec<Point2>>), GenError> {
     let Some(side) = item.open_side else { return Ok((item.pts.clone(), None)) };
@@ -204,10 +204,14 @@ fn ride(
         machining2d::sided_chain_ride_clear(&run, walls, distance)
             .map_err(|error| error.map_msg(|message| format!("{}: {message}", item.label)))?;
     }
-    let wall = want_wall
-        .then(|| machining2d::open_wall_at_leave(&source, leave, left)
-            .map_err(|error| error.map_msg(|message| format!("{}: {message}", item.label))))
-        .transpose()?;
+    let wall = match wall_mode {
+        Some(true) => Some(
+            machining2d::open_wall_at_leave(&source, leave, left)
+                .map_err(|error| error.map_msg(|message| format!("{}: {message}", item.label)))?,
+        ),
+        Some(false) => machining2d::open_wall_at_leave(&source, leave, left).ok(),
+        None => None,
+    };
     Ok((run, wall))
 }
 
@@ -241,8 +245,12 @@ pub(super) fn generate(
     }
     let distance = cp.tool_diameter * 0.5 + cp.stock_to_leave;
     let check_nominal = avoid.is_none_or(|spec| spec.is_empty());
-    let want_wall = item.open_side.is_some() && cp.links.approach.compensation == Compensation::Control;
-    let (run, wall) = ride(item, &walls.all, distance, cp.stock_to_leave, want_wall, check_nominal)?;
+    let wall_mode = match (item.open_side.is_some(), cp.links.approach.compensation) {
+        (true, Compensation::Control) => Some(true),
+        (true, Compensation::Wear) => Some(false),
+        _ => None,
+    };
+    let (run, wall) = ride(item, &walls.all, distance, cp.stock_to_leave, wall_mode, check_nominal)?;
     let path = match (item.open_side.is_some(), avoid) {
         (true, Some(spec)) => machining2d::contour_along_sided_chain_avoid(&run, wall.as_deref(), &cp, spec),
         (true, None) => machining2d::contour_along_sided_chain(&run, wall.as_deref(), &cp),
@@ -295,5 +303,5 @@ pub(super) fn preview(world: &World, op: &Operation) -> Result<Vec<Vec<Point2>>,
         super::avoid::collect_items(world, op.setup.as_deref(), &op.area.do_not_touch, None)?.is_empty()
     };
     plan.items.iter().filter(|item| !item.closed)
-        .map(|item| ride(item, &walls.all, distance, *stock_to_leave, false, check_nominal).map(|(run, _)| run)).collect()
+        .map(|item| ride(item, &walls.all, distance, *stock_to_leave, None, check_nominal).map(|(run, _)| run)).collect()
 }
