@@ -17,7 +17,7 @@ use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::tools::{TaperTip, Tool, ToolKind};
 use flecs_ecs::prelude::World;
 
-use super::carried_rib_9373::{HELD, Job, LAND, On, POSTS};
+use super::carried_rib_9373::{HELD, Job, On, POSTS};
 use super::low_hop_beside_9001::long_mill;
 
 /// The operation "Boss" with `tool`. Its path is a plunge, a feed and a rapid up for each of

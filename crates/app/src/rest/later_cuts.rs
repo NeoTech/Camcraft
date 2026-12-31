@@ -9,8 +9,8 @@
 //! made there, on the same closed mesh. That holds where the tool stands upright in that
 //! frame: always, when the turns are about Z. A cut that leans there, or that comes from
 //! below, is left out. So is an operation with a leaning or a rotary move, with all that
-//! come after it in its setup (a pose can hold for the moves after it), and an arc out of XY. What only such a cut took off still
-//! counts as stock, which is the safe side.
+//! come after it in its setup (a pose can hold for the moves after it), and an arc out of
+//! XY. What only such a cut took off still counts as stock, which is the safe side.
 //!
 //! The cuts of the setup that asks are not made: the box is the stock that comes in.
 //!
