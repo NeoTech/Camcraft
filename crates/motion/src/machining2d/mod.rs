@@ -82,6 +82,7 @@ mod contour_bore_helix;
 mod contour_band_column;
 mod contour_chain;
 mod contour_chain_room;
+mod contour_keep;
 mod contour_comp;
 mod contour_comp_open;
 mod contour_comp_open_geom;
@@ -305,6 +306,7 @@ pub use contour_avoid_open::{
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
 pub use contour_tab_ride::TAB_RIDE_LIFT;
 pub use contour_tab_at::{door as tab_positions_refusal, not_here as tab_positions_not_here};
+pub use contour_keep::{KeepClear, KeepWall, clear_of_cuts, closed_contour_clear};
 pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;

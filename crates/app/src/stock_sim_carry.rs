@@ -158,7 +158,7 @@ pub(crate) fn carry_turn(world: &flecs_ecs::prelude::World, from: &str, to: &str
 }
 
 /// Decide how the program enters setup `to` from setup `from`, by the
-/// setup's stock source (#320; `setup_stock::between` - unpicked, the
+/// setup's stock source (#320; `setup_stock::entering` - unpicked, the
 /// #317 rule).
 ///
 /// # Errors
@@ -166,7 +166,7 @@ pub(crate) fn carry_turn(world: &flecs_ecs::prelude::World, from: &str, to: &str
 pub(crate) fn entry(world: &flecs_ecs::prelude::World, from: Option<&str>, to: Option<&str>) -> Result<Entry, String> {
     use crate::setup_stock::{self, StockSource};
     let (Some(from), Some(to)) = (from, to) else { return Ok(Entry::Clip) };
-    match setup_stock::between(world, from, to) {
+    match setup_stock::entering(world, from, to) {
         StockSource::FromPrevious => carry_turn(world, from, to).map(Entry::Carry),
         StockSource::Own if setup_stock::same_hold(world, from, to) => Ok(Entry::Clip),
         StockSource::Own => Ok(Entry::NewBlock),
@@ -382,17 +382,15 @@ pub fn incoming_body(world: &flecs_ecs::prelude::World, setup: &str) -> Result<B
 /// the new block, no column may stand above that block's top; outside,
 /// what the previous setup left stands untouched - the conservative
 /// clip for two setups that hold the part alike, not the carry (#317). A setup with no stock entity yet clips
-/// nothing; a rotated or from-model stock refuses, per the same law.
+/// nothing; a rotated or from-model stock refuses, per the same law (`grid::clip_refusal`).
 pub(crate) fn clip_to_setup_stock(
     held: &mut Held, world: &flecs_ecs::prelude::World, setup: Option<&str>, tool_r: f64,
 ) -> Result<(), String> {
-    use crate::model;
-    use crate::stock::StockShape;
-    let Some(entity) = crate::setup::stock_entity(world, setup) else {
+    if crate::setup::stock_entity(world, setup).is_none() {
         return Ok(());
-    };
-    if matches!(model::stock_def_of(world, &entity), Some(StockShape::FromModel { .. })) {
-        return Err("the program sim cannot clip to a later setup's from-model stock - choose what the setup before it leaves behind as its stock so the machined stock is carried instead".into());
+    }
+    if let Some(why) = super::clip_refusal(world, setup) {
+        return Err(why);
     }
     // The column law (`clip_columns_under`); on the field arm the same
     // law as a solid (`FieldBody::clip_under`, #637).

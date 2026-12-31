@@ -40,6 +40,6 @@
 - To run the mark law against the raw stock over a part. It does not read what the levels before cut away, so it refuses levels of 5 mm that are clear.
 - To salt each Trace and each Engrave. A part with no stock, a sketch, and a mark whose flutes reach over the stock would be made again for nothing.
 
-**Limits:** On a tilted plane no operation reads what the program ahead cut, so a neck is held there after a Face too, as that of a 2D Chamfer is. No tilted Trace or Engrave that posted before is lost under such stock: its rapid to 2 mm over Top was held already.
+**Limits:** On a tilted plane no operation reads what the program ahead cut, so a neck is held there after a Face too, as that of a 2D Chamfer is. A tilted Trace or Engrave of the stock outline is judged on the declared stock, so a Face that faced the side away does not clear the neck and such a job is held even after that Face - it is lost on a tilted plane; the path note names this limit, and a longer flute or running the outline upright is the way through (#10008).
 
 **Cost to change later:** one condition in `generate.rs` and one in the stamp. No stored field and no file format changes.

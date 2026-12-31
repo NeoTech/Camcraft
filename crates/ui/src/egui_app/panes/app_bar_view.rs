@@ -1,9 +1,9 @@
 //! The text menus of the application bar beside the kit's File button
-//! (#9758): View today. Each is one entry of `MENUS` (its key, its text, its
+//! (#9758, #9761): View and Library. Each is one entry of `MENUS` (its key, its text, its
 //! AccessKit name and its rows), drawn with the kit's own control
 //! (`Control::File`) and opening the kit's menu popup, as File does. A menu
 //! is always there: with the ribbon open or folded, and with every card
-//! closed. A third menu is one more entry. The rows are in `view_menus`; a
+//! closed. A further menu is one more entry. The rows are in `view_menus`; a
 //! pick only files a layout request or opens a window.
 //! Provenance: our own host code over SolidCraft's public kit API (used
 //! with the maintainers' permission, decision 655); no vendor material.
@@ -31,7 +31,10 @@ struct BarMenu {
 }
 
 /// The menus right of File, in bar order.
-const MENUS: [BarMenu; 1] = [BarMenu { key: "view", label: "View", name: VIEW_MENU, rows: menu_items_of_view }];
+const MENUS: [BarMenu; 2] = [
+    BarMenu { key: "view", label: "View", name: VIEW_MENU, rows: menu_items_of_view },
+    BarMenu { key: "library", label: "Library", name: super::library_menu::LIBRARY_MENU, rows: super::library_menu::items },
+];
 
 /// The keys of the menus in the bar (the guard of the visible places reads them).
 #[cfg(test)]
@@ -49,11 +52,17 @@ pub(super) fn menu_buttons(ui: &mut Ui, state: &mut State, file: Rect) -> f32 {
         let size = control_size(&ctx, control);
         let rect = Rect::from_min_size(pos2(right + GAP, file.center().y - size.y / 2.0), vec2(size.x, size.y));
         let id = super::app_bar::menu_popup_id(ui, menu.key);
+        // A way in that is no click (the command search) asks the menu to open.
+        let asked = state.bar_menu_ask == Some(menu.key);
+        if asked {
+            state.bar_menu_ask = None;
+            ctx.data_mut(|d| d.insert_temp(id.with("open"), true));
+        }
         let open = super::app_bar::bar_menu_open(&ctx, id);
         let resp = ui.interact(rect, ui.scope_id().with(("ab", menu.key)), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, menu.name));
         paint_item(ui, rect, Control::File { label: menu.label, enabled: true, open }, &resp, item_opacity(&ctx, menu.key), menu.key);
-        super::app_bar::bar_menu(ui, state, id, rect, resp.clicked(), |rows, state| (menu.rows)(rows, state));
+        super::app_bar::bar_menu(ui, state, id, (rect, resp.clicked(), asked), |rows, state| (menu.rows)(rows, state));
         right = rect.right();
     }
     right

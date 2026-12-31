@@ -159,7 +159,10 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         report: Report { label: FEEDBACK, tip: FEEDBACK_TIP, icon_only: true },
         pills,
         // The command search stands in the bar (key S).
-        search: true,
+        // Under 800 points the command search field leaves the bar (key S still opens it): the
+        // View and Library menus take its room, so that the tabs keep theirs.
+        // While the search is open its field stands in the bar at each width: key S, Escape.
+        search: rect.width() >= 800.0 || state.ribbon_view.search_open,
         search_shortcut: Some(super::ribbon_search_ui::SEARCH_KEY),
         assistant: false,
         version: None,
@@ -249,7 +252,7 @@ pub(super) fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
 /// menus. A press on the button toggles it.
 fn file_menu(ui: &Ui, state: &mut State, anchor: Rect, toggle: bool) {
     let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
-    bar_menu(ui, state, file_popup_id(ui), anchor, toggle, |rows, state| menu_items(rows, state, Menu::File, machine));
+    bar_menu(ui, state, file_popup_id(ui), (anchor, toggle, false), |rows, state| menu_items(rows, state, Menu::File, machine));
 }
 
 /// The Help menu under the kit's Help button: the Tips window of #3030
@@ -266,14 +269,14 @@ fn help_menu(ui: &Ui, state: &mut State, bar: Rect, at: Option<f32>) {
         None => ui.ctx().data(|d| d.get_temp::<f32>(key)).unwrap_or(bar.right()),
     };
     let anchor = Rect::from_min_max(pos2(x, bar.top()), pos2(x + 1.0, bar.bottom()));
-    bar_menu(ui, state, id, anchor, at.is_some(), |rows, _| help_items(rows));
+    bar_menu(ui, state, id, (anchor, at.is_some(), false), |rows, _| help_items(rows));
 }
 
 /// One of the kit bar's menus (File, Help): the kit's popup at `anchor`
 /// while it is open, its pick run by `Rows::run`. `toggle` is the press of
 /// its button this frame; the popup closes on a pick, Escape or a press
 /// outside it.
-pub(super) fn bar_menu(ui: &Ui, state: &mut State, id: Id, anchor: Rect, toggle: bool, build: impl FnOnce(&mut Rows, &State) -> Vec<solidcraft_ui_kit::Item>) {
+pub(super) fn bar_menu(ui: &Ui, state: &mut State, id: Id, (anchor, toggle, asked): (Rect, bool, bool), build: impl FnOnce(&mut Rows, &State) -> Vec<solidcraft_ui_kit::Item>) {
     let ctx = ui.ctx();
     let open = bar_menu_open(ctx, id) != toggle;
     ctx.data_mut(|d| d.insert_temp(id.with("open"), open));
@@ -283,7 +286,7 @@ pub(super) fn bar_menu(ui: &Ui, state: &mut State, id: Id, anchor: Rect, toggle:
     }
     let mut rows = Rows::default();
     let items = build(&mut rows, state);
-    let out = KitMenu::popup(ctx, id, MenuAnchor::Rect(anchor), &items, toggle);
+    let out = KitMenu::popup(ctx, id, MenuAnchor::Rect(anchor), &items, toggle || asked);
     rows.run(ui, state, &out);
     if out.close {
         ctx.data_mut(|d| d.insert_temp(id.with("open"), false));

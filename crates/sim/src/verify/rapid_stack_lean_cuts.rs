@@ -31,7 +31,7 @@ use super::rapid_stack_lean_sweep::Reading;
 use super::types::{Mode, VerifyContext};
 use super::upright::is_upright;
 
-use crate::cl::{MoveKind, Toolpath, normalize_axis};
+use crate::cl::{Move, MoveKind, Toolpath, normalize_axis};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -47,6 +47,12 @@ fn pose_is_upright(p: Pose) -> bool {
     p.is_none_or(|v| normalize_axis(v).is_some_and(|a| is_upright(&a)))
 }
 
+/// The first cut of `path` that leans.
+pub(super) fn first_leaning_cut(path: &Toolpath, poses: &[(Pose, Pose)]) -> Option<usize> {
+    let leans = |(m, &(p0, p1)): (&Move, &(Pose, Pose))| m.kind != MoveKind::Rapid && (!pose_is_upright(p0) || !pose_is_upright(p1));
+    path.moves.iter().zip(poses).position(leans)
+}
+
 /// Returns a copy of `path` whose leaning cutting moves are marked `Rapid`
 /// so `Rest` keeps only upright cuts (preserving move indices and `bodies`).
 /// Returns `None` when no leaning cuts exist or in `Mode::Undercut`.
@@ -54,14 +60,7 @@ pub(super) fn upright_only_path(path: &Toolpath, poses: &[(Pose, Pose)], mode: M
     if mode == Mode::Undercut {
         return None;
     }
-    let has_leaning = path
-        .moves
-        .iter()
-        .zip(poses)
-        .any(|(m, &(p0, p1))| m.kind != MoveKind::Rapid && (!pose_is_upright(p0) || !pose_is_upright(p1)));
-    if !has_leaning {
-        return None;
-    }
+    first_leaning_cut(path, poses)?;
     let mut copy = path.clone();
     for (m, &(p0, p1)) in copy.moves.iter_mut().zip(poses) {
         if m.kind != MoveKind::Rapid && (!pose_is_upright(p0) || !pose_is_upright(p1)) {

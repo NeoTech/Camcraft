@@ -150,7 +150,8 @@ fn each_shipped_post_that_turns_a_about_y0_z0_is_refused() {
 #[test]
 fn a_rotary_that_does_not_state_what_it_turns_is_read_as_a_table() {
     // A project saved before #804 embeds a machine with no `turns_part`:
-    // the scripts index its A all the same.
+    // the gate reads its A as a table. The scripts ask what it turns before
+    // they write a tilt (#9864), and post when the machine is loaded again.
     let dir = tmp_dir("pivot_off_line_unstated");
     let nc = dir.join("out.nc");
     let mut wrong = Vec::new();
@@ -173,15 +174,28 @@ fn a_rotary_that_does_not_state_what_it_turns_is_read_as_a_table() {
         if !err || nc.exists() || !["is not judged", "does not state its WCS origin", "load the machine again"].iter().all(|t| why.contains(t)) {
             wrong.push(format!("{post}, no figure: {why}"));
         }
-        // On the line, and along it: the same program.
-        let on = posted(&mut c, &nc, post, [0.0; 3]).expect("on the line: posts");
-        assert!(on.contains("A90") || on.contains("A-90"), "{post}: the flat is cut at A90:\n{on}");
-        if posted(&mut c, &nc, post, [5.0, 0.0, 0.0]).as_ref() != Ok(&on) {
-            wrong.push(format!("{post}: a figure along the line changes the answer"));
+        // On the line, and along it: the gate has no objection, and the script asks (#9864).
+        for pivot in [[0.0; 3], [5.0, 0.0, 0.0]] {
+            match posted(&mut c, &nc, post, pivot) {
+                Err(why) if why.contains("does not state whether its rotary A turns the part or tilts the head") && !why.contains(OFF_LINE) => {}
+                got => wrong.push(format!("{post}, {pivot:?}: {got:?}")),
+            }
         }
         match posted(&mut c, &nc, post, [5.0, 0.0, 10.0]) {
             Err(why) if why.contains(OFF_LINE) && why.contains("load the machine again") => {}
             got => wrong.push(format!("{post}, off the line: {got:?}")),
+        }
+        // The way out: load the machine again. On the line, and along it, the
+        // old job posts the program of a job that was never saved.
+        let fresh = posted(&mut job(machine(&dir, stem, |_| {}), 90.0), &nc, post, [0.0; 3]).expect("the control posts");
+        assert!(fresh.contains("A90") || fresh.contains("A-90"), "{post}: the flat is cut at A90:\n{fresh}");
+        c.ok("load_machine", machine(&dir, stem, |_| {}));
+        c.ok("generate", json!({}));
+        for pivot in [[0.0; 3], [5.0, 0.0, 0.0]] {
+            let got = posted(&mut c, &nc, post, pivot);
+            if got.as_ref() != Ok(&fresh) {
+                wrong.push(format!("{post}, loaded again, {pivot:?}: {got:?}"));
+            }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

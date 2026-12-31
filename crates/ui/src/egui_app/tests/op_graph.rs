@@ -41,15 +41,20 @@ fn the_panel_is_a_row_of_the_panels_list() {
     assert!(workspace::closeable(&Tab::OperationGraph), "a normal panel: it closes, floats and folds");
 }
 
+fn checked_or_listed(h: &Harness<'static, ShellUi>, label: &str) -> bool {
+    h.query_all_by_role_and_label(Role::CheckBox, label).count() > 0
+}
+
 #[test]
 fn closed_by_default_the_panel_is_not_built_and_is_listed() {
     let mut h = shell_harness();
     h.run_steps(2);
     assert!(!operation_graph::built(&h.state().state));
     assert!(h.query_by_label(operation_graph::NOTE).is_none(), "no panel body");
-    super::menu_acts::in_panel_setups(&mut h, |h| {
-        assert!(h.query_by_role_and_label(Role::CheckBox, ROW).is_some(), "the window lists the card at all times");
-    });
+    super::view_menu::open(&mut h);
+    assert!(checked_or_listed(&h, ROW), "the View menu lists the card at all times");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
 }
 
 #[test]

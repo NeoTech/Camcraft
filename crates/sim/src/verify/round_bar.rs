@@ -190,6 +190,13 @@ impl RoundBar {
         (lo < hi).then_some(self.start.z + hi)
     }
 
+    /// The bar mirrored in the plane Z0: its top there is the underside here, less
+    /// the sign.
+    pub(super) fn upside_down(&self) -> Self {
+        let turn = |p: Point3| Point3::new(p.x, p.y, -p.z);
+        Self { start: turn(self.start), axis: turn(self.axis), ..*self }
+    }
+
     /// The direction of the axis seen from +Z, and how far `c` is on its left.
     fn aside(&self, c: Point2) -> Option<((f64, f64), f64)> {
         let h = self.lying();
@@ -221,6 +228,36 @@ impl RoundBar {
             let t = (end - from) / (to - from);
             (0.0..=1.0).contains(&t).then(|| Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
         })
+    }
+
+    /// The box around the bar, seen from +Z.
+    pub(super) fn shadow(&self) -> (Point2, Point2) {
+        let end = along(self.start, self.axis, self.length);
+        let wide = |axis: f64| self.radius * (1.0 - axis * axis).max(0.0).sqrt();
+        let (x, y) = (wide(self.axis.x), wide(self.axis.y));
+        (
+            Point2::new(self.start.x.min(end.x) - x, self.start.y.min(end.y) - y),
+            Point2::new(self.start.x.max(end.x) + x, self.start.y.max(end.y) + y),
+        )
+    }
+
+    /// An upper bound of [`Self::top_at`] for each point nearer to `q` than `r`,
+    /// on a bar in any place (#9421). `None` where the bar has no metal there.
+    pub(super) fn top_near(&self, q: Point2, r: f64) -> Option<f64> {
+        let (dx, dy) = (q.x - self.start.x, q.y - self.start.y);
+        let Some(((ux, uy), aside)) = self.aside(q) else {
+            return (dx.hypot(dy) - r < self.radius).then(|| self.top()); // it stands
+        };
+        let near = (aside.abs() - r).max(0.0);
+        let half = (near < self.radius).then(|| (self.radius * self.radius - near * near).sqrt())?;
+        // Along the bar, seen from +Z: an end face that leans reaches out by `out`.
+        let (t, flat) = (dx * ux + dy * uy, self.lying());
+        let out = half * self.axis.z.abs();
+        if t + r < -out || t - r > self.length * flat + out {
+            return None;
+        }
+        let slope = self.axis.z / flat;
+        Some((self.start.z + t * slope + r * slope.abs() + half / flat).min(self.top()))
     }
 
     /// A closed solid of many sides that holds the bar, for the re-reads that
@@ -269,3 +306,7 @@ impl RoundBar {
 #[cfg(test)]
 #[path = "round_bar_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "bar_core_tests.rs"]
+mod core_tests;

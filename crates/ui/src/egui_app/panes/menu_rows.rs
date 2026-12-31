@@ -31,6 +31,8 @@ pub(in crate::egui_app) enum Act {
     PanelSetups,
     /// View > a saved setup: load it by its name.
     LoadSetup(String),
+    /// Library > a library: open its window (#9761).
+    Library(super::library_menu::Library),
     /// View > Delete setup > a name.
     DeleteSetup(String),
     /// View > Open as at the last close: switch the automatic load.
@@ -100,6 +102,9 @@ impl Rows {
             Some(Act::Run(c)) => run_cmd(c, state),
             Some(Act::Layout(r)) => state.layout_request = Some(r),
             Some(Act::PanelSetups) => state.panel_setups_open = true,
+            Some(Act::Library(l)) => {
+                super::library_menu::open(ui.ctx(), state, l);
+            }
             Some(Act::DeleteSetup(name)) => state.panel_setup_ask = Some(crate::state::PanelSetupAsk::Delete(name)),
             Some(Act::AutoLoad) => state.set_setup_auto_load(!state.panel_setups.auto_load),
             Some(Act::LoadSetup(name)) => state.panel_setup_ask = Some(crate::state::PanelSetupAsk::Load(name)),

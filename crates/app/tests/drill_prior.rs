@@ -100,6 +100,9 @@ mod cusped_side_9392;
 // #9670: steep flanks, thin crossing teeth, fine cusps, and non-quarter thin posts.
 #[path = "drill_prior/edge_cases_9670.rs"]
 mod edge_cases_9670;
+// #9887: a thin skin at the side of the blank after a small turn.
+#[path = "drill_prior/blank_skin_9887.rs"]
+mod blank_skin_9887;
 // #9373: a low rapid through a rib of a carried model that no grid column shows.
 #[path = "drill_prior/carried_rib_9373.rs"]
 mod carried_rib_9373;
@@ -162,6 +165,14 @@ mod standing_round_9404;
 // #9418: a leaned contour leaves round the stock that the operations ahead left.
 #[path = "drill_prior/leaning_leave_9418.rs"]
 mod leaning_leave_9418;
+// #10002: a leaning link through the metal beside a cut that leaned the other way.
+#[path = "drill_prior/leaning_cross_10002.rs"]
+mod leaning_cross_10002;
+// #10187: the first rapid of a Multi-Axis Contour, from the clearance height down.
+#[path = "drill_prior/first_rapid_10187.rs"]
+mod first_rapid_10187;
+#[path = "drill_prior/leaning_floor_10002.rs"]
+mod leaning_floor_10002;
 mod thread_support;
 
 use flecs_ecs::prelude::World;

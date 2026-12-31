@@ -18,6 +18,7 @@ use flecs_ecs::prelude::World;
 use crate::cl::Toolpath;
 use crate::machine::tilt_chain::JointTrack;
 use crate::model;
+use crate::post::dialect::solves_joints;
 use crate::schema::Operation;
 use crate::verify;
 
@@ -28,16 +29,6 @@ use super::stock_top_law;
 /// The gate's problems and, for each, the operation that it names, in
 /// the shape of `GateReport::add_named`.
 pub(crate) type Named = (Vec<String>, Vec<(usize, Vec<String>)>);
-
-/// The prelude call that a script writes joint angles with.
-const SOLVER_CALL: &str = "chainAngles";
-
-/// Whether a post script writes the joints of the chain. A post that does
-/// not (Haas, Tormach, LinuxCNC) writes A alone and counts on through
-/// 180. The name in a comment counts too: that is the strict reading.
-pub(super) fn solves_joints(text: &str) -> bool {
-    text.contains(SOLVER_CALL)
-}
 
 /// Each operation of the program with a rapid that strikes the work on
 /// the turn that its mounted post writes. The turn to the first pose

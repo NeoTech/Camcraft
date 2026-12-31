@@ -1082,7 +1082,9 @@ var aNext = null;
 function indexFor(p, what) {
   aNext = null;
   if (missingEntryA) return false;
-  var tilted = has(p.A);
+  var head = headTilt(p, "Tormach PathPilot", inOp());  // #9864: tip() turns the positions with the part
+  if (head) return aRefuse(head);
+  var tilted = has(p.A) || has(p.B) || has(p.C);
   var ax = aRotary();
   if (!ax) {
     if (!tilted) return true;
@@ -1090,7 +1092,7 @@ function indexFor(p, what) {
   }
   var a = 0;
   if (tilted) {
-    var a0 = Number(p.A), b0 = has(p.B) ? Number(p.B) : 0, c0 = has(p.C) ? Number(p.C) : 0;
+    var a0 = has(p.A) ? Number(p.A) : 0, b0 = has(p.B) ? Number(p.B) : 0, c0 = has(p.C) ? Number(p.C) : 0;
     var t = toolAngle(a0, b0, c0);
     if (t === null) {
       return aRefuse("tilt A" + fa(a0) + " B" + fa(b0) + " C" + fa(c0) + inOp() + " - the A axis about X cannot reach it; " + mName() + " indexes A only");

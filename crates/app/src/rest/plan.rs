@@ -53,6 +53,23 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
     }
 }
 
+/// #9847: [`prior_plan`] for a reader that judges the program that posts, and not the path that was planned.
+///
+/// The rule for the two: a cut that is not in the program clears nothing. [`prior_plan`] keeps the cut of a suppressed
+/// operation, because the path was planned with it. That is safe only where the post gate names that cut
+/// (`active_program::suppressed_dependencies`), and the gate does not name it for each operation: a tilted one is planned
+/// without the cuts of its own setup. So a reader at the post asks here. A deleted, a moved and a not generated operation is
+/// not in the chain, which is read from the document as it is now.
+///
+/// # Errors
+/// As [`prior_plan`], and by name for a suppressed operation ahead that has a cut on record.
+pub fn posted_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Result<Option<PriorPlan>, String> {
+    if let Some(gone) = super::suppressed_cuts_ahead(world, name, setup).first() {
+        return Err(format!("the cut of suppressed {gone} is not in the program"));
+    }
+    prior_plan(world, name, setup, tool_r)
+}
+
 /// The operations ahead in the setup of a path that cut each place of it in the same way (#9212).
 pub(crate) struct SharedCuts(Vec<Ahead>);
 

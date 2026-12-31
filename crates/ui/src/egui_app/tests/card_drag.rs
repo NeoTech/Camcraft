@@ -235,7 +235,9 @@ fn arr_of(h: &H, tab: &str) -> Option<workspace::PaneSnapshot> {
 
 /// A window that gets smaller and large again: a free float stays a free card (it is not
 /// swallowed into the zone below the view), is stored where it is drawn, and comes back.
-/// Red when `keep_drawn` runs after `settle`, or is off (the stored rect then differs).
+/// Red when `keep_drawn` runs after `settle`, or is off (the stored rect then differs). While the
+/// window is small the stored rect is the drawn one; the rect that the user gave is kept apart
+/// and comes back (`card_float_wish`).
 #[test]
 fn a_free_float_stays_a_free_card_when_the_window_shrinks_and_grows() {
     for (small, label) in [(Vec2::new(1280.0, 480.0), "short"), (Vec2::new(640.0, 480.0), "small")] {
@@ -262,7 +264,7 @@ fn a_free_float_stays_a_free_card_when_the_window_shrinks_and_grows() {
 }
 
 /// A saved arrangement with a float, loaded in a smaller window, keeps its float free and stored
-/// where it is drawn; the window then grows.
+/// where it is drawn; the window then grows. (The user's rect is in the file: `card_float_wish`.)
 #[test]
 fn a_setup_with_a_float_loaded_in_a_smaller_window_stays_whole() {
     let mut h = Harness::builder().with_size(Vec2::new(1280.0, 768.0)).build_ui_state(frame, ShellUi::seeded());

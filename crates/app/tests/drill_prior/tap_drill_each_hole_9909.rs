@@ -7,18 +7,21 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::ThreadHand;
-use camcraft_app::commands::{AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditOperationLinks, GenerateOperation, History};
+use camcraft_app::commands::{AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditOperationLinks, EditOperationParams, GenerateOperation, History};
 use camcraft_app::drilling::CycleChoice;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
-use camcraft_app::operation::{GenStamp, OpParams, OpStatus, SrcRef, ThreadInsert};
+use camcraft_app::operation::{GenStamp, Height, OpParams, OpStatus, SrcRef, ThreadInsert};
 use camcraft_app::posting::verification_gate;
 use camcraft_app::schema::{PatternKind, PatternOrder};
 use camcraft_app::stock_sim::simulate_document;
 use camcraft_app::tools::{Tool, ToolKind};
 
 use crate::thread_support::*;
+
+#[path = "tap_drill_ears_10070.rs"]
+mod ears_10070;
 
 /// A round block about `at` with a blind hole that follows `profile`, (r, z)
 /// pairs from the mouth down, drawn with `sides` flats.
@@ -324,6 +327,90 @@ fn each_copy_of_a_pattern_folder_is_read_at_its_own_hole() {
         assert_eq!(drill_status(&world), OpStatus::Stale, "a new copy asks the drill again");
         generate(&world, &mut h, "Drill1");
         assert_eq!(own(&world) > 0, held, "copy 2 at r {second}");
+    }
+}
+
+/// Two ears on one axis, with holes of the radii `upper` (z 12 to 20) and
+/// `lower` (z 0 to 5), and an air gap between them.
+fn ears(upper: f64, lower: f64) -> Vec<Triangle> {
+    let ring = |r: f64, lo: f64, hi: f64| {
+        let p = |r: f64, k: usize, z: f64| {
+            let a = std::f64::consts::TAU * (k % 96) as f64 / 96.0;
+            Point3::new(r * a.cos(), r * a.sin(), z)
+        };
+        let line = [(r, lo), (18.0, lo), (18.0, hi), (r, hi), (r, lo)];
+        let mut f = Vec::new();
+        for k in 0..96 {
+            for w in line.windows(2) {
+                let ((r0, z0), (r1, z1)) = (w[0], w[1]);
+                let (a, b, c, d) = (p(r0, k, z0), p(r0, k + 1, z0), p(r1, k + 1, z1), p(r1, k, z1));
+                f.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
+            }
+        }
+        f
+    };
+    [ring(upper, 12.0, TOP), ring(lower, BOTTOM, 5.0)].concat()
+}
+
+/// A drill of `diameter` through the two `ears`, and the thread down to `low`.
+fn eared(part: Vec<Triangle>, by: By, diameter: f64, low: f64) -> (World, History) {
+    let (world, mut h) = job(part, &[Threaded { at: [0.0, 0.0], by }], diameter, -3.0);
+    set_floor(&world, &mut h, low);
+    generate(&world, &mut h, "Drill1");
+    generate(&world, &mut h, "Thread0");
+    (world, h)
+}
+
+/// The thread's hole ends at `low`.
+fn set_floor(world: &World, h: &mut History, low: f64) {
+    set_depth(world, h, low, None);
+}
+
+/// The thread's hole ends at `floor`, and its operation states `bottom`.
+fn set_depth(world: &World, h: &mut History, floor: f64, bottom: Option<f64>) {
+    let e = model::find_by_name(world, "Thread0").expect("Thread0");
+    let mut params = model::operation_of(world, &e).expect("Thread0").params;
+    if let OpParams::Drill { holes, bottom_z, .. } | OpParams::Thread { holes, bottom_z, .. } = &mut params {
+        holes[0].floor_z = floor;
+        *bottom_z = bottom.map(Height::fixed);
+    }
+    h.execute(world, EditOperationParams::new(world, "Thread0", params).expect("the depth of the thread"));
+}
+
+#[test]
+fn a_blind_hole_at_d1_that_is_deeper_than_its_thread_posts() {
+    // The thread ends at 8, 4 mm above the floor of the hole.
+    for by in [By::Tap(8.0, 1.25), By::Mill(R_M8)] {
+        assert_eq!(FLOOR - DRILL_FLOOR, 4.0);
+        assert_posts(&one(&straight(R_M8), by, 6.8, DRILL_FLOOR), &format!("{by:?}"));
+    }
+}
+
+#[test]
+fn a_change_of_the_depth_of_the_thread_asks_the_drill_again() {
+    let (world, mut h) = eared(ears(R_M8, R_M8), By::Tap(8.0, 1.25), 6.8, 0.0);
+    assert_eq!((drill_status(&world), blocking(&world, "Drill1")), (OpStatus::Ok, 0));
+    set_floor(&world, &mut h, 8.0);
+    assert_eq!(drill_status(&world), OpStatus::Stale, "the tap ends in the gap now");
+    generate(&world, &mut h, "Drill1");
+    assert!(blocking(&world, "Drill1") > 0, "the lower ear has no thread");
+}
+
+#[test]
+fn a_stated_bottom_is_the_depth_of_the_thread() {
+    // The hole of the thread goes through the two ears (its floor is at 0);
+    // the operation states a higher bottom, in the gap or in the upper ear.
+    for (by, bottom) in [(By::Tap(8.0, 1.25), 8.0), (By::Mill(R_M8), 12.0)] {
+        let (world, mut h) = job(ears(R_M8, R_M8), &[Threaded { at: [0.0, 0.0], by }], 6.8, -3.0);
+        set_depth(&world, &mut h, 0.0, None);
+        generate(&world, &mut h, "Drill1");
+        assert_eq!((drill_status(&world), blocking(&world, "Drill1")), (OpStatus::Ok, 0), "{by:?}: a thread in each ear");
+        set_depth(&world, &mut h, 0.0, Some(bottom));
+        assert_eq!(drill_status(&world), OpStatus::Stale, "{by:?}: only the bottom moved");
+        generate(&world, &mut h, "Drill1");
+        generate(&world, &mut h, "Thread0");
+        assert!(blocking(&world, "Drill1") > 0, "{by:?}: the drill's own verdict");
+        assert_refused(&world, &format!("{by:?} to the stated bottom {bottom}"));
     }
 }
 

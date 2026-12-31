@@ -15,8 +15,8 @@ passing post is not a guarantee; read the program and dry-run it
 The recipes use one sample part: `testdata/models/Milling-test.step` in the
 repository, a small STEP model. Any STEP part of your own works the same.
 
-All recipes start the same way: **File > Import model…** to import the part, {{ <icon name="tree-stock" /> }} **Stock** to
-describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work offset, {{ <icon name="tools" /> }} **Tools** >
+All recipes start the same way: **File > Import model…** to import the part, {{ <icon name="tree-stock" /> }} **Stock** (a row of the setup in the Browser) to
+describe the block, {{ <icon name="tree-wcs" /> }} **Work zero** (the next row) to place the work offset, {{ <icon name="tools" /> }} **Library > Tools…** >
 **New...** > **New tool…** to make the cutters
 ([First run](@/guide/getting-started/first-run.md)).
 

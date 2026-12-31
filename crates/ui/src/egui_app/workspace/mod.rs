@@ -108,6 +108,8 @@ pub(crate) struct Workspace {
     issues_pill: solidcraft_ui_kit::StatusPresentation,
     /// The card below the view (#7534): frame memory, never saved.
     zone: below_view::BelowView,
+    /// What the user gave each free card (`float_room`): frame memory, never saved as it is.
+    wish: float_room::Wish,
 }
 
 impl Workspace {
@@ -121,6 +123,7 @@ impl Workspace {
                 None
             }
         };
+        let wish = engine.as_ref().map(|e| float_room::Wish::of(e.layout())).unwrap_or_default();
         Self {
             engine,
             folds: Vec::new(),
@@ -129,6 +132,7 @@ impl Workspace {
             refusal,
             on_simulate: false,
             issues_pill: Default::default(),
+            wish,
             zone: Default::default(),
         }
     }
@@ -171,6 +175,7 @@ impl Workspace {
     fn replace(&mut self, layout: Layout) -> Result<(), String> {
         self.folds.clear();
         self.zone.forget();
+        self.wish = float_room::Wish::of(&layout);
         match self.engine.as_mut() {
             Some(e) => e.replace(layout),
             None => {
@@ -184,6 +189,7 @@ impl Workspace {
     fn reset(&mut self) {
         self.folds.clear();
         self.zone.forget();
+        self.wish = Default::default();
         let result = places::default_layout().and_then(|l| match self.engine.as_mut() {
             Some(e) => e.replace(l),
             None => Err(String::from("no panel engine")),
@@ -364,7 +370,7 @@ impl Workspace {
             body.draw(ui, &Tab::Viewport);
             return;
         };
-        let (room, painted) = cards::show(ui, engine, pal, body, &mut self.zone);
+        let (room, painted) = cards::show(ui, engine, pal, body, &mut self.zone, &mut self.wish);
         self.view = room;
         self.note(painted);
     }

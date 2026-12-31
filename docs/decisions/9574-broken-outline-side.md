@@ -19,7 +19,8 @@ a broken outline has no sure `Side::Auto`, so it is refused too.
   reads the side from the rings that it cuts. So a picked ring is refused when
   the picks give it a different side than the drawing does (a hole without the
   outline round it), and when its nesting is not sure.
-- **The side (#9580).** The nesting counts closed chains only. Now
+- **The side (#9580).** (Replaced by `9675-broken-outline-far-and-lost.md`: this item and
+  the next one no longer hold, and `unsure_roles` is gone.) The nesting counts closed chains only. Now
   `unsure_roles` in `camcraft-geometry` reads the broken pieces too: a closed
   chain is unsure when, from most of its points, they cover more than half of
   all directions. A plasma cut, a 2D Contour and a 2D Chamfer then refuse the
@@ -94,6 +95,6 @@ in a round plate of two arcs that lost the upper one, a hole in the upper half
 reads as an outside. So does a hole beside two sides of an outline that lost its
 other two.
 
-**Cost to change later.** Small. The refusal is one call in each operation
+**Cost to change later.** Small. (`surround.rs`, named below, is gone since #9675.) The refusal is one call in each operation
 (`operation/dxf_outline.rs`), the side is one question in `collect_chains`, and
 the tests are in `faults.rs` and `surround.rs` of `sketch_chains`.

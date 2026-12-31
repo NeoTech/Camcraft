@@ -66,6 +66,7 @@ pub(super) fn show<B: PaneBody + ?Sized>(
     pal: &Tokens,
     body: &mut B,
     zone: &mut BelowView,
+    wish: &mut float_room::Wish,
 ) -> (Rect, Result<(), String>) {
     // The ground fills the whole central panel, its margin included: the
     // viewport colour, then the 3D view over it (#5354). Painted only, so
@@ -82,7 +83,7 @@ pub(super) fn show<B: PaneBody + ?Sized>(
             // #9759: a float is stored where it is drawn, once the pointer is up. This comes
             // BEFORE `settle`: after it, a clamp of a float on a window resize looked like a
             // move by the user, and the card was swallowed into the zone below the view.
-            if !ui.input(|i| i.pointer.any_down()) && float_room::keep_drawn(engine)? {
+            if !ui.input(|i| i.pointer.any_down()) && float_room::keep_drawn(engine, wish, ui.ctx(), area, CARD_GAP)? {
                 engine.prepare(ui.ctx(), area, CARD_GAP)?;
             }
             Ok(())

@@ -4,6 +4,7 @@
 
 mod axis_door;
 mod leaning_holder;
+mod cycle_cut;
 mod engrave_in_stock;
 mod envelope_lateral_rapid;
 mod envelope_rapid_depth;

@@ -11,6 +11,7 @@
 //! lift), camcraft_post::post::engine.
 
 mod openings; // stops, AICC, no stated start, G43.4, G68, three parts, a probe first
+mod pins; // #10130: one row for each line that keeps the tool up
 
 use super::work_offset_modal_reset::{has_val, line_tokens, machine_for, mv, opts_for, read, section_params};
 use camcraft_post::cl::{CycleKind, MoveKind};

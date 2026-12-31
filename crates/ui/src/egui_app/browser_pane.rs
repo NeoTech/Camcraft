@@ -1,5 +1,5 @@
-//! The browser pane (#343, split from `panes`): the global view toggles,
-//! then the tree, drawn by the SolidCraft kit's Browser (#5952,
+//! The browser pane (#343, split from `panes`): the header with Expand all and
+//! Collapse all, then the tree, drawn by the SolidCraft kit's Browser (#5952,
 //! `browser_kit`), with its click law here. A setup node's radio queues
 //! `ActivateSetup`, and so do the rows of its stock, work zero, tools and
 //! fixtures: their groups of the page edit the active setup. The row of the
@@ -14,14 +14,11 @@ use egui::Ui;
 use camcraft_app::{model, setup};
 
 use crate::state::{CommandKind, SetupPage, State, UiTarget};
-use crate::viewport::ProjectionMode;
 
 use super::browser_kit::{self, Act};
 use super::browser_tree::{Leaf, browser_rows};
 use super::icons::IconSet;
-use super::layout::{
-    Look, Seg, button, checkbox, choice_line, kit_checkbox, kit_menu_compact, kit_segments, shelf_popup,
-};
+use super::layout::shelf_popup;
 use super::theme::{Tokens, clamp};
 
 #[path = "cut_recipe_dialog.rs"]
@@ -30,10 +27,7 @@ pub(super) mod cut_recipe_dialog;
 /// The browser pane.
 pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
     shelf_popup::sync(ui.ctx(), state);
-    // One compact chrome row: the view
-    // switches behind a door, and the two whole-tree gestures beside
-    // it. The tree starts right under it instead of under five rows
-    // of checkboxes.
+    // One compact chrome row: the two whole-tree gestures. The tree starts right under it.
     egui::Frame::NONE
         .fill(pal.strip_fill())
         .inner_margin(egui::Margin::symmetric(
@@ -46,11 +40,11 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
             fit_to_pane(ui);
             ui.horizontal_wrapped(|ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                // #6302: View, Expand all and Collapse all stay on one row at
-                // the default pane width: a short door and a small gap.
+                // #6302: Expand all and Collapse all stay on one row at the default pane
+                // width: a small gap. (#9962: the View drop-down is gone: what changes the 3D
+                // view is in the bottom bar of the view.)
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.spacing_mut().button_padding.x = 3.0;
-                let _ = kit_menu_compact(ui, "browser_view_door", "View", |ui| view_menu(ui, state));
                 if solidcraft_ui_kit::button(ui, "Expand all", solidcraft_ui_kit::Button::Normal)
                     .on_hover_text("Open each setup and the models")
                     .clicked()
@@ -173,84 +167,6 @@ pub(super) fn focus(state: &mut State, name: &str) {
         return;
     }
     state.pending.push_back(CommandKind::ActivateSetup(Some(name.to_owned())));
-}
-
-/// The View door's contents: the same switches the inline block used to
-/// show, now one click behind the header.
-fn view_menu(ui: &mut Ui, state: &mut State) {
-    if button(ui, "Tool library…").clicked() {
-        state.show(UiTarget::Tool(String::new()));
-        close_view_door(ui);
-    }
-    // #6570: machine selection and setup are in their own window.
-    if button(ui, "Machines…").clicked() {
-        let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
-        state.open_machines_window(&setup);
-        close_view_door(ui);
-    }
-    ui.separator();
-    checkbox(ui, &mut state.show_world_axes, "Show world origin axes");
-    // #4494: "Show origin names" (#645) is a per-user setting now, in the
-    // Settings window's Graphics section; the door links to it.
-    if super::settings_moved::link(ui, state, super::settings_moved::LINK_ORIGIN_NAMES, super::settings_window::Section::Graphics) {
-        close_view_door(ui);
-    }
-    let mut show_all_paths = state.show_all_paths;
-    if checkbox(ui, &mut show_all_paths, "Show all toolpaths").changed() {
-        if show_all_paths {
-            state.show_all_toolpaths();
-        } else {
-            state.hide_all_toolpaths();
-        }
-    }
-    // #6571: post selection and setup are in their own window.
-    if button(ui, "Post process…").clicked() {
-        let setup = camcraft_app::setup::active(&state.world).unwrap_or_default();
-        state.open_post_window(&setup);
-        close_view_door(ui);
-    }
-    // #1567: the machine's work envelope. Enabled only with a machine
-    // mounted; the tooltip says why nothing is drawn when its travel
-    // figures are missing. View state, never a command.
-    let mounted = crate::work_envelope::machine_mounted(state);
-    let tip = if mounted {
-        crate::work_envelope::tooltip(state)
-    } else {
-        "Mount a machine on the active setup to show its work envelope.".to_owned()
-    };
-    ui.add_enabled_ui(mounted, |ui| kit_checkbox(ui, &mut state.show_work_envelope, "Show work envelope")).inner
-        .on_hover_text(tip)
-        .on_disabled_hover_text("Mount a machine on the active setup to show its work envelope.");
-    // #2632: the operator-side arrow of the envelope. View state too.
-    let envelope_on = mounted && state.show_work_envelope;
-    ui.add_enabled_ui(envelope_on, |ui| kit_checkbox(ui, &mut state.show_operator_side, crate::operator_side::SWITCH)).inner
-        .on_hover_text(crate::operator_side::TIP)
-        .on_disabled_hover_text(crate::operator_side::TIP_OFF);
-    // #6868: the generated model of the mounted 3-axis mill. View state
-    // too; a machine with no picture disables the box and names why.
-    let (can_show, tip) = crate::machine_view::switch(state);
-    ui.add_enabled_ui(can_show, |ui| kit_checkbox(ui, &mut state.show_machine, crate::machine_view::LABEL)).inner
-        .on_hover_text(&tip)
-        .on_disabled_hover_text(tip);
-    // The display mode moved to the viewport's Display menu (#2818).
-    // Projection is view state the same way (#434): orthographic keeps
-    // a side view straight - parallel edges, no converging - which is
-    // what CAM eyeballing wants most of the time.
-    choice_line(ui, false, |ui| {
-        ui.label("Projection");
-        let opts = [Seg::new(ProjectionMode::Perspective, "Perspective"), Seg::new(ProjectionMode::Orthographic, "Ortho")];
-        // A nested dropdown would replace the View popup. Give the
-        // segments their full width at the current theme's font size.
-        let padding = solidcraft_theme::Tokens::get().space_16;
-        let width = opts.iter().map(|o| solidcraft_ui_kit::ContentWidth::name(ui, o.label) + padding).sum();
-        ui.set_min_width(width);
-        kit_segments(ui, "Projection", &mut state.cam.projection, &opts, Look::Inline);
-    });
-}
-
-fn close_view_door(ui: &mut Ui) {
-    ui.close();
-    ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
 }
 
 pub(super) fn eye(state: &mut State, leaf: &Leaf) {

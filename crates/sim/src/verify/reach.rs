@@ -100,7 +100,8 @@ fn band_reach_with(
 /// the cycle can establish. A wider band must stay at or above the
 /// mouth, even when law (c) has no boundary samples in its annulus.
 /// Keep the full assembly limit when all bands fit. Report the part
-/// collision at the cycle's first move, without repeating the same hit.
+/// collision at the cycle's cut (#9651: past an opening rapid of no
+/// length), without repeating the same hit.
 ///
 /// The band limit applies only to a cycle whose cutter makes its own
 /// bore (`cuts_its_own_bore`). A tap, bore or ream runs in a hole that
@@ -138,7 +139,8 @@ pub(super) fn cycle_reach(path: &Toolpath, cx: &VerifyContext, warns: &mut Vec<W
         let limit = if cuts_its_own_bore(c.kind) { reach } else { full };
         if !dimensions_valid || !depth.is_finite() || depth > limit {
             let hit = Warning::ShankHit {
-                at: c.first_move,
+                // #9651: the cut, past an opening rapid of no length.
+                at: c.cut(&path.moves).unwrap_or(c.first_move),
                 part: true,
                 // #6716: an axial depth reading; no radial spot to name.
                 point: None,

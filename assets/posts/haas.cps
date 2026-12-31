@@ -600,7 +600,9 @@ function toolAngle(a0, b0, c0) {
 function indexFor(p, what) {
   aNext = null;
   if (trunnion()) return trunFor(p, what);  // an A carrying a B: the setup's part turn indexes it
-  var tilted = has(p.A);
+  var head = headTilt(p, "Haas", inOp());  // #9864: tip() turns the positions with the part
+  if (head) return aRefuse(head);
+  var tilted = has(p.A) || has(p.B) || has(p.C);
   var ax = aRotary();
   if (!ax) {
     if (!tilted) return true;
@@ -608,7 +610,7 @@ function indexFor(p, what) {
   }
   var a = 0;
   if (tilted) {
-    var a0 = Number(p.A), b0 = has(p.B) ? Number(p.B) : 0, c0 = has(p.C) ? Number(p.C) : 0;
+    var a0 = has(p.A) ? Number(p.A) : 0, b0 = has(p.B) ? Number(p.B) : 0, c0 = has(p.C) ? Number(p.C) : 0;
     var t = toolAngle(a0, b0, c0);
     if (t === null) {
       return aRefuse("tilt A" + fa(a0) + " B" + fa(b0) + " C" + fa(c0) + inOp() + " - the A axis about X cannot reach it; " + mName() + " indexes A only");
@@ -1008,6 +1010,8 @@ function trunFor(p, what) {
   }
   if (mode === "index") {
     if (turned) {
+      var unstated = turnUnstated("A") || turnUnstated("B");  // #9864
+      if (unstated) return aRefuse("the part turn" + inOp() + " - " + unstated);
       var sol = trunWords(R);
       if (typeof sol === "string") return aRefuse("part turn" + inOp() + " - " + sol);
       words = sol;
@@ -1113,6 +1117,8 @@ function solvedMove(p) {
   // lift, the turn and the approach, never a check of the setup the section is solved in.
   if (!tSection) {
     if (tTurn === "bad") throw new Error(who + "the part turn is unreadable (PartTurn / PartShift) - refused rather than solved unturned");
+    var unstated = turnUnstated("A") || turnUnstated("B");  // #9864
+    if (unstated) throw new Error(who + unstated);
     var I = [1, 0, 0, 0, 1, 0, 0, 0, 1], R = tTurn || I, turned = false;
     for (var i = 0; i < 9; i++) if (Math.abs(R[i] - I[i]) > 1e-9) turned = true;
     if (turned && optStr("trunnionSetups", "refuse") !== "index") {

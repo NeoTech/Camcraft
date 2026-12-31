@@ -220,6 +220,7 @@ fn file_and_edit_menus_list_their_groups_in_order() {
             vec!["inspect.frame", "view.projection", "view.measure"],
             vec!["view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom", "view.iso"],
             vec!["view.orbit", "view.pan", "view.zoom", "view.wireframe"],
+            vec!["inspect.paths"],
         ]
     );
     // The section submenus sit between group 0 and Generate (menu_body).
@@ -228,7 +229,7 @@ fn file_and_edit_menus_list_their_groups_in_order() {
         vec![
             vec!["setup.setups", "setup.stock", "setup.origin"],
             vec!["operation.run", "operation.regenerate_stale", "operation.regenerate_all", "operation.apply_cut_recipe"],
-            vec!["inspect.simulate", "inspect.paths", "inspect.deviate"],
+            vec!["inspect.simulate", "inspect.deviate"],
         ]
     );
     assert_eq!(groups(panes::Menu::Window), vec![vec!["setup.tools"]]);
@@ -279,7 +280,7 @@ fn layout_window_menu_bar() {
         );
     }
     let bottom = bar.bottom();
-    for cell in ["Setup", "Tools", "Face", "Post"] {
+    for cell in ["Setup", "Face", "Post"] {
         let r = h.get_by_role_and_label(Role::Button, cell).rect();
         assert!(r.top() >= bottom, "ribbon cell {cell} {r:?} must sit under the menu bar");
     }

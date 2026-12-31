@@ -18,13 +18,13 @@ use camcraft_post::post::machine;
 use camcraft_post::post::probe_rec::{GuardRec, TouchRec};
 
 const FANUC_KIND: [&str; 2] = ["fanuc", "doosan-dnm"];
-const DATUMS: [f64; 3] = [-20.0, 0.0, 20.0];
+pub(super) const DATUMS: [f64; 3] = [-20.0, 0.0, 20.0];
 
 fn cps(stem: &str) -> String {
     read(&format!("assets/posts/{stem}.cps"))
 }
 
-fn post(stem: &str, machine: &Value, recs: &[Record], opts: &Value) -> engine::PostOutput {
+pub(super) fn post(stem: &str, machine: &Value, recs: &[Record], opts: &Value) -> engine::PostOutput {
     engine::run_with(&cps(stem), machine, &cnc::serialize(recs), opts).unwrap_or_else(|e| panic!("{stem}: {e}"))
 }
 
@@ -35,11 +35,11 @@ fn goes_across_first(tag: &str, program: &str) {
 }
 
 /// The lines from the `G55` word on.
-fn in_g55(program: &str) -> Vec<&str> {
+pub(super) fn in_g55(program: &str) -> Vec<&str> {
     program.lines().skip_while(|l| !has_val(&line_tokens(l), 'G', 55.0)).collect()
 }
 
-fn at(lines: &[&str], what: &str, want: impl Fn(&str) -> bool) -> usize {
+pub(super) fn at(lines: &[&str], what: &str, want: impl Fn(&str) -> bool) -> usize {
     lines.iter().position(|l| want(l)).unwrap_or_else(|| panic!("no {what} in:\n{}", lines.join("\n")))
 }
 

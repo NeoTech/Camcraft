@@ -111,7 +111,7 @@ fn list_features_gives_no_role_in_a_broken_outline() {
         let hole = chains.iter().find(|c| c["layer"] == json!("holes")).expect("the hole");
         assert_eq!(hole["nesting"], role, "{tag}");
         let why = hole["nesting_error"].as_str().unwrap_or_default();
-        assert_eq!(why.contains("broken outline on layer 'outer'"), tag == "gap", "{tag}: {why}");
+        assert_eq!(why.contains("not closed: on layer 'outer'"), tag == "gap", "{tag}: {why}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

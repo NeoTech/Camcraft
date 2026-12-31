@@ -309,7 +309,7 @@ fn a_number_typed_for_a_fixture_never_lands_in_the_one_that_takes_its_row() {
 
 fn open_machine(h: &mut H, path: &str) {
     let m = camcraft_app::machine::of(&h.state().state.world).1.unwrap_or_else(|| panic!("a mounted machine"));
-    h.state_mut().state.machine_editor = Some(crate::egui_app::machine_editor::MachineEditor { path: path.to_owned(), machine: m });
+    h.state_mut().state.machine_editor = Some(crate::egui_app::machine_editor::MachineEditor { path: path.to_owned(), machine: m, setup: None });
     h.run_steps(4);
 }
 
