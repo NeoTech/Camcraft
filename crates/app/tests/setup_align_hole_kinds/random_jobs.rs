@@ -1,18 +1,18 @@
 //! #10170: random jobs with fixtures of another setup, against a judge of our own. No program
 //! posts with no word to the user while the tool goes through such a fixture. The default count is
-//! small; `cargo --config env.CAMCRAFT_RANDOM_JOBS='1200'` reads more, and it prints the counts.
+//! small; `cargo --config "env.CAMCRAFT_RANDOM_JOBS='1200'"` reads more, and it prints the counts.
 //! Provenance: the distance of the axis of an upright tool to each triangle, cut to the height of
 //! each band of the tool. Of the check and of the laws of the post the judge uses no code. The
 //! document gives it the path, the shape and the place of each body, and the sizes of the tool.
 use super::import_into_casting::{source, typed_heights};
 use super::turn_fixture_casting::casting;
 use super::version_into_casting::{import_over, insert_plate_in, insert_vise_in};
-use super::version_places::own_notes;
 use super::version_places_stock::block;
 use super::*;
 use camcraft_app::commands::{
     CreatePatternFolder, DeleteEntity, ImportFixture, MarkOperationReviewed, MoveFixture, MoveModel, SetOperationSetup, SetStockSourceOnly, TagFixture,
 };
+use camcraft_app::commands::turn_places::review_notes;
 use camcraft_app::schema::{PatternKind, PatternOrder};
 
 const QUESTION: &str = "Are they all off the machine";
@@ -342,7 +342,7 @@ fn read(seed: u64, all: &mut Counts) {
     }
     let post = |w: &World| posting::post_setup_unwritten(w).map(|p| p.program.len()).map_err(|e| e.to_string());
     let end = post(&world);
-    let noted = !own_notes(&world, "Slot").is_empty();
+    let noted = !review_notes(&world, &model::find_by_name(&world, "Slot").expect("the operation")).is_empty();
     let Some(hit) = strikes(&world) else {
         all.near += 1;
         return;
@@ -358,7 +358,7 @@ fn read(seed: u64, all: &mut Counts) {
     if hit && how == 0 {
         all.wrong.push(line.clone());
     }
-    if !hit && (how == 1 || how == 2) {
+    if !hit && how != 0 {
         all.needless.push(line);
     }
     if noted {
