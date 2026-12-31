@@ -241,3 +241,51 @@ fn a_hole_at_d1_that_opens_into_a_room_or_a_relief_posts() {
         assert_refused(&one(&profile, By::Tap(8.0, 1.25), 6.8, floor - 1.0), what);
     }
 }
+
+/// A prism of 16 mm along Y about the outline `line`, (x, z) pairs.
+fn prism(line: &[(f64, f64)]) -> Vec<Triangle> {
+    let p = |(x, z): (f64, f64), y: f64| Point3::new(x, y, z);
+    let next = || line.iter().zip(line.iter().cycle().skip(1));
+    let sides = next().flat_map(|(a, b)| {
+        [Triangle::new(p(*a, -8.0), p(*b, -8.0), p(*b, 8.0)), Triangle::new(p(*a, -8.0), p(*b, 8.0), p(*a, 8.0))]
+    });
+    let ends = line[1..].windows(2).flat_map(|w| {
+        [Triangle::new(p(line[0], -8.0), p(w[1], -8.0), p(w[0], -8.0)), Triangle::new(p(line[0], 8.0), p(w[0], 8.0), p(w[1], 8.0))]
+    });
+    sides.chain(ends).collect()
+}
+
+#[test]
+fn a_leaning_face_beside_a_slim_lead_in_is_refused() {
+    // Review 6571600403: a face of 45 degrees is no floor of the hole, in a
+    // second model and as a ridge of the part under the thread. `main` holds
+    // each of these drills; the cut is 0.04 to 0.08 mm.
+    for (major, pitch, drill_d, degrees, high, near) in
+        [(12.0, 1.75, 10.2, 2.6_f64, 1.2, 5.056), (12.0, 1.75, 10.28, 2.8, 1.7, 5.056), (10.0, 1.5, 8.5, 2.6, 1.3, 4.191), (6.0, 1.0, 5.0, 2.6, 0.9, 2.462)]
+    {
+        let (d1, floor) = (0.5 * major - 0.54125 * pitch, TOP - 1.0);
+        // A lead-in in a recess 1 mm deep, and a relief under the thread.
+        let part = || {
+            let lead = d1 + high * degrees.to_radians().tan();
+            block([0.0, 0.0], 18.0, &[(17.0, TOP), (17.0, floor), (lead, floor), (d1, floor - high), (d1, 10.0), (d1 + 0.6, 10.0), (d1 + 0.6, 3.0)], 96)
+        };
+        let made = |part: Vec<Triangle>, second: Option<Vec<Triangle>>| {
+            let (world, mut h) = job(part, &[Threaded { at: [0.0, 0.0], by: By::Tap(major, pitch) }], drill_d, DRILL_FLOOR);
+            if let Some(second) = second {
+                h.execute(&world, ImportModel::from_mesh("face", Mesh::from_facets(second)));
+                generate(&world, &mut h, "Drill1");
+            }
+            (blocking(&world, "Drill1"), later_check(&world))
+        };
+        let what = format!("M{major}, drill {drill_d}");
+        assert_eq!(made(part(), None), (0, None), "{what}: the lead-in alone");
+        let toe = prism(&[(near, floor), (12.0, floor), (12.0, TOP), (near + 1.0, TOP)]);
+        let nose = prism(&[(near + 1.0, floor), (12.0, floor), (12.0, TOP), (near, TOP)]);
+        let ridge = || prism(&[(near, 8.6), (near + 1.0, 7.6), (near + 1.0, 9.6)]);
+        for (kind, second) in [("toe down", toe), ("nose up", nose), ("a ridge", ridge())] {
+            let (warnings, later) = made(part(), Some(second));
+            assert!(warnings > 0 && later.is_some(), "{what}: {kind} in a second model: {warnings}, {later:?}");
+        }
+        assert!(made([part(), ridge()].concat(), None).0 > 0, "{what}: a ridge of the part");
+    }
+}

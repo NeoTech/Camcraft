@@ -18,36 +18,103 @@
 //! A shoulder on one side fails the second test, whatever its draft is.
 //!
 //! The lead-in is free only where it is all that the drill cuts beside the wall
-//! at D1 ([`only_lead_in`]). A hole with a second wall inside the drill, also
-//! one that no other test reads, stays refused.
+//! at D1 ([`only_lead_in`]). A hole with a second face inside the drill, also
+//! one that no other test reads, stays refused. A leaning face is the floor of
+//! the hole only at the foot of the wall at D1 of its own body ([`floor`]), and
+//! a body with no wall at D1 has no floor: each of its faces is metal.
 
 use super::tap_bore::{SAME_FEATURE, ThreadWall, edge_distance, nearest, steep_radii, top};
 use crate::geometry::{Point3, Triangle};
 
-/// A facet under the wall at D1 that leans more is the floor of the hole or a
-/// chamfer at its foot, and no wall: the points of drills lean 0.7 and more.
+/// A facet at the foot of the wall at D1 that leans more is the floor of the
+/// hole or a chamfer, and no wall: the points of drills lean 0.7 and more.
 const FLOOR_LEAN: f64 = 0.6;
+
+/// A facet that leans more is level, if it is not higher than [`SAME_FEATURE`].
+const LEVEL_LEAN: f64 = 0.99;
+
+/// The rise of the point of a drill for each mm of radius: 0.601 at 118
+/// degrees. With a sharper point a cone at the foot is no floor here.
+const POINT_RISE: f64 = 0.62;
 
 /// A gap between two facets of a band that is no gap, radians.
 const SAME_ANGLE: f64 = 1e-3;
 
 /// Whether the drill of radius `drill` cuts, above its `tip`, only the thread's
 /// own `walls` about the axis `at` and the lead-in of each hole. `mouths` has
-/// the top of the wall at D1 of each of `bodies`.
+/// the top of the wall at D1 of each of `bodies`, or `None` for a body that
+/// draws no such wall: each face of that body is metal that is no hole.
 pub(super) fn only_lead_in(bodies: &[&[Triangle]], mouths: &[Option<f64>], at: [f64; 2], walls: &[ThreadWall], drill: f64, tip: f64) -> bool {
-    let has = |r: f64| walls.iter().any(|w| w.has(r));
-    // A facet of the wall itself. The chord of a coarse one stands inside it.
-    let own = |t: &Triangle, near: f64| steep_radii(t, at[0], at[1], 1.0).is_some_and(|r| r.into_iter().all(has)) && has(near);
     bodies.iter().zip(mouths).all(|(facets, mouth)| {
-        let free = mouth.map_or_else(Vec::new, |m| lead_in(facets, at, walls, m, drill));
-        let foot = facets.iter().filter(|t| own(t, nearest(t, at[0], at[1]))).map(low).fold(f64::INFINITY, f64::min);
-        facets.iter().enumerate().all(|(i, t)| {
-            let near = nearest(t, at[0], at[1]);
-            let level = top(t) - low(t) <= SAME_FEATURE;
-            let floor = top(t) <= foot + SAME_FEATURE && steep_radii(t, at[0], at[1], FLOOR_LEAN).is_none();
-            near >= drill || top(t) <= tip || level || floor || own(t, near) || free.get(i).copied().unwrap_or(false)
-        })
+        let mut cut = facets.iter().enumerate().filter(|(_, t)| reach_in(t, at, tip) < drill).peekable();
+        if cut.peek().is_none() {
+            return true;
+        }
+        let Some(mouth) = *mouth else { return false };
+        let free = lead_in(facets, at, walls, mouth, drill);
+        let wall: Vec<&Triangle> = facets.iter().filter(|t| own(t, at, walls)).collect();
+        let foot = wall.iter().map(|t| low(t)).fold(f64::INFINITY, f64::min);
+        // A piece at D1 on one side is no wall of a hole.
+        goes_round(&wall, at) && cut.all(|(i, t)| own(t, at, walls) || level(t) || floor(t, at, walls, [foot, tip]) || free.get(i).copied().unwrap_or(false))
     })
+}
+
+/// Whether `t` is a facet of the wall at D1. The chord of a coarse one stands
+/// inside the wall.
+fn own(t: &Triangle, at: [f64; 2], walls: &[ThreadWall]) -> bool {
+    let has = |r: f64| walls.iter().any(|w| w.has(r));
+    steep_radii(t, at[0], at[1], 1.0).is_some_and(|r| r.into_iter().all(has)) && has(nearest(t, at[0], at[1]))
+}
+
+/// Whether `t` is level: what stands over or under it has sides, and each of
+/// them is asked.
+fn level(t: &Triangle) -> bool {
+    t.a.is_finite() && t.b.is_finite() && t.c.is_finite() && top(t) - low(t) <= SAME_FEATURE && steep_radii(t, 0.0, 0.0, LEVEL_LEAN).is_none()
+}
+
+/// Whether `t` is the floor of the hole, or the chamfer at its open end. It
+/// starts at the `foot` of the wall at D1 of its own body: its high edge is
+/// there. From there it goes at least half of the way to the axis, or outward.
+/// One that turns back sooner is a ridge, and the drill cuts it. It also cuts
+/// one that goes in higher than its own point does, with its lowest at `tip`.
+///
+/// The lean alone never makes a floor.
+fn floor(t: &Triangle, at: [f64; 2], walls: &[ThreadWall], [foot, tip]: [f64; 2]) -> bool {
+    let Some(r) = steep_radii(t, at[0], at[1], 1.0) else { return false };
+    let has = |r: f64| walls.iter().any(|w| w.has(r));
+    let mut inward = f64::NEG_INFINITY;
+    let starts = [t.a.z, t.b.z, t.c.z].into_iter().zip(r).all(|(z, r)| {
+        let high = same(z, foot);
+        if !high {
+            inward = inward.max(r);
+        }
+        !high || has(r)
+    });
+    let least = walls.iter().map(|w| w.r - w.fit).fold(f64::INFINITY, f64::min);
+    let goes = (inward <= 0.5 * least && foot <= tip + POINT_RISE * least) || nearest(t, at[0], at[1]) >= least;
+    same(top(t), foot) && starts && goes && steep_radii(t, at[0], at[1], FLOOR_LEAN).is_none()
+}
+
+/// How near to the axis `at` the part of `t` over the `tip` of the drill comes:
+/// 0 for a facet that the axis goes through, and for one that is not finite.
+fn reach_in(t: &Triangle, at: [f64; 2], tip: f64) -> f64 {
+    if !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) {
+        return 0.0;
+    }
+    // One with no area is no surface: its neighbours are asked.
+    if top(t) <= tip || steep_radii(t, at[0], at[1], 1.0).is_none() {
+        return f64::INFINITY;
+    }
+    let side = |a: Point3, b: Point3| (b.x - a.x) * (at[1] - a.y) - (b.y - a.y) * (at[0] - a.x);
+    let (u, v, w) = (side(t.a, t.b), side(t.b, t.c), side(t.c, t.a));
+    if (u > 0.0 && v > 0.0 && w > 0.0) || (u < 0.0 && v < 0.0 && w < 0.0) {
+        // The height of the facet where the axis goes through it.
+        let z = (v * t.a.z + w * t.b.z + u * t.c.z) / (u + v + w);
+        if z > tip {
+            return 0.0;
+        }
+    }
+    nearest_above(t, at, tip)
 }
 
 /// The lowest Z of `t`.
@@ -83,7 +150,7 @@ fn lead_in(facets: &[Triangle], at: [f64; 2], walls: &[ThreadWall], mouth: f64, 
             let band: Vec<&Strip<'_>> = next.iter().copied().filter(|s| (0..2).all(|i| same(s.low[i], seed.low[i]) && same(s.high[i], seed.high[i]))).collect();
             let rise = seed.high[0] - seed.low[0];
             let wider = seed.high[1] - seed.low[1];
-            (wider > 0.0 && wider >= opens * rise - SAME_FEATURE && band.iter().all(|s| is_low(s)) && goes_round(&band, at)).then_some((band, wider / rise))
+            (wider > 0.0 && wider >= opens * rise - SAME_FEATURE && band.iter().all(|s| is_low(s)) && goes_round(&band.iter().map(|s| s.facet).collect::<Vec<_>>(), at)).then_some((band, wider / rise))
         });
         let Some((band, slope)) = band else { return free };
         // Each band ends higher than it starts, so the loop ends.
@@ -114,15 +181,15 @@ fn strip<'a>(index: usize, t: &'a Triangle, at: [f64; 2], mouth: f64, drill: f64
     (n + m == 3).then_some(Strip { index, facet: t, low, high })
 }
 
-/// Whether the facets of `band` close the full circle about the axis `at`.
-fn goes_round(band: &[&Strip<'_>], at: [f64; 2]) -> bool {
+/// Whether `facets` close the full circle about the axis `at`.
+fn goes_round(facets: &[&Triangle], at: [f64; 2]) -> bool {
     use std::f64::consts::{PI, TAU};
-    let mut spans = Vec::with_capacity(band.len());
-    for s in band {
+    let mut spans = Vec::with_capacity(facets.len());
+    for t in facets {
         let angle = |p: Point3| (p.y - at[1]).atan2(p.x - at[0]);
-        let first = angle(s.facet.a);
+        let first = angle(t.a);
         let turn = |p: Point3| (angle(p) - first + PI).rem_euclid(TAU) - PI;
-        let (b, c) = (turn(s.facet.b), turn(s.facet.c));
+        let (b, c) = (turn(t.b), turn(t.c));
         let (lo, hi) = (b.min(c).min(0.0), b.max(c).max(0.0));
         if hi - lo >= PI {
             return false;

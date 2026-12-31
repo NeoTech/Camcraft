@@ -259,16 +259,15 @@ pub fn other_wall(bodies: &[&[Triangle]], at: [f64; 2], walls: &[ThreadWall], ri
     let own = |r: &f64| walls.iter().any(|w| w.has(*r));
     let steep = |t: &Triangle| (top(t) > tip).then(|| steep_radii(t, at[0], at[1], OTHER_LEAN)).flatten();
     let mouth_of = |facets: &[Triangle]| facets.iter().filter(|t| steep(t).is_some_and(|r| r.iter().all(own))).map(top).reduce(f64::max);
-    let mut mouths: Vec<Option<f64>> = bodies.iter().map(|facets| mouth_of(facets)).collect();
+    let mouths: Vec<Option<f64>> = bodies.iter().map(|facets| mouth_of(facets)).collect();
     let lowest = mouths.iter().flatten().copied().reduce(f64::min);
-    mouths.iter_mut().for_each(|mouth| *mouth = mouth.or(lowest));
     let refuses = |t: &Triangle, mouth: Option<f64>| {
         steep(t).filter(|r| !r.iter().all(own)).is_some_and(|r| {
             r.iter().all(|r| *r > ring[0] && *r < ring[1] && !own(r))
                 || (mouth.is_some_and(|m| top(t) > m + SAME_Z) && nearest(t, at[0], at[1]) < ring[1])
         })
     };
-    let refused = bodies.iter().zip(&mouths).any(|(facets, mouth)| facets.iter().any(|t| refuses(t, *mouth)));
+    let refused = bodies.iter().zip(&mouths).any(|(facets, mouth)| facets.iter().any(|t| refuses(t, mouth.or(lowest))));
     refused && !only_lead_in(bodies, &mouths, at, walls, ring[1], tip)
 }
 

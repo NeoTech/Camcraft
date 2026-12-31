@@ -6,22 +6,22 @@
 use super::*;
 
 /// Major diameter and pitch: M6, M8, M10, M12, 1/4-20 and 3/8-16.
-const SIZES: [(f64, f64); 6] = [(6.0, 1.0), (8.0, 1.25), (10.0, 1.5), (12.0, 1.75), (6.35, 1.27), (9.525, 1.5875)];
+pub(super) const SIZES: [(f64, f64); 6] = [(6.0, 1.0), (8.0, 1.25), (10.0, 1.5), (12.0, 1.75), (6.35, 1.27), (9.525, 1.5875)];
 
 /// A thread by the code's own table (ISO 724, ISO 965-1, ISO 2306).
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Size {
     /// Half of D1, and how far a wall may stand off it.
     pub d1: f64,
-    fit: f64,
-    pitch: f64,
+    pub fit: f64,
+    pub pitch: f64,
     /// Half of TD1 (6H): what the credit starts at under the drill.
-    half_band: f64,
+    pub half_band: f64,
     /// The radii of its tap drill and of a drill at the top of the band.
-    drills: [f64; 2],
+    pub drills: [f64; 2],
 }
 
-fn size_of((major, pitch): (f64, f64)) -> Size {
+pub(super) fn size_of((major, pitch): (f64, f64)) -> Size {
     use camcraft_tools::thread_table::{ThreadHand, ThreadSpec, basic_minor, tap_drill, td1_6h};
     let spec = ThreadSpec::custom(major, pitch, ThreadHand::Right);
     let (d1, pilot, band) = (basic_minor(&spec), tap_drill(&spec).expect("a drill"), td1_6h(pitch).expect("a band"));
@@ -211,7 +211,7 @@ fn around(line: &[(f64, f64)], share: f64, off: f64) -> Vec<Triangle> {
 }
 
 /// The next number from 0 to 1 (a xorshift of our own; the same each run).
-fn roll(state: &mut u64) -> f64 {
+pub(super) fn roll(state: &mut u64) -> f64 {
     *state ^= *state << 13;
     *state ^= *state >> 7;
     *state ^= *state << 17;
