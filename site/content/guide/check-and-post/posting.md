@@ -106,14 +106,24 @@ path in the label. Check this path when two scripts have similar names.
   offsets (never `G54`-`G59` as work offsets and never `H0`), `G56 Z.. H<n>`
   for Z tool length offset, `G53` cancel followed by `G15 H0` and
   `G00 Z<safe_retract>` (or optional `G30 Pn`), `G71 Z<clearance>` with
-  `M53`/`M54` fixed-cycle returns, `G284`/`G274` synchronized tapping, and
-  uppercase comments. Machine Z0 is builder-defined on Okuma OSP: set your
-  real machine's `safe_retract` Z in machine coordinates (do not rely on the
-  generic `vmc.mch` `0.0` value on a physical mill); if using `G30`, verify
-  the stored home position moves Z up first before any X/Y travel. Before the
-  first air cut, confirm that the control's decimal-point input mode, dwell
-  `INPUT UNIT SYSTEM` (seconds), and `G284`/`G274` feed unit (`G94` vs `G95`)
-  match the posted program. Probing and multi-axis work are refused.
+  `M53`/`M54` fixed-cycle returns, `G284`/`G274` synchronized tapping (`G94`
+  writes pitch times speed; `G95` writes pitch per revolution), and uppercase
+  comments. Machine Z0 is set per machine on Okuma OSP: set your real
+  machine's `safe_retract` Z in machine coordinates (the post writes an
+  in-program warning comment when the generic `vmc.mch` template is posted
+  with `G15 H0`; do not rely on its `0.0` value on a physical mill). If using
+  `G30`, check both hazards on the control: home-position order `0` skips
+  moving that axis (which can leave Z low before X/Y travel), and `G30` can
+  move past axis travel limits; verify the stored home moves Z up first within
+  limits. When through-spindle coolant (`M51`) is used, the post writes an
+  in-program warning comment because OSP mills require machine-specific
+  cleaning air (such as `M339` for at least 15 s) before `M06` so coolant does
+  not reach the spindle taper. Default air blast is `M59`, while many OSP-P300M
+  mills use `M12`: state your machine's coolant M-codes in the machine file
+  (`coolants`) to match the control. Before the first air cut, confirm that the
+  control's decimal-point input mode, dwell `INPUT UNIT SYSTEM` (seconds), and
+  installed synchronized-tapping option match the posted program. Probing and
+  multi-axis work are refused.
 
   | Control variant | Option value | Status | Notes |
   |---|---|---|---|

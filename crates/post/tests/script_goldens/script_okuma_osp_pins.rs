@@ -85,7 +85,18 @@ fn okuma_inch_taps_post_in_g94_and_pitch_error_refuses_with_hint() {
             ];
             let out = run(&vmc(), &recs, &json!({ "Units": "inch" }));
             assert!(out.warnings.is_empty(), "pitch={pitch} rpm={rpm}: {:?}", out.warnings);
-            assert!(out.program.contains("G284 "), "pitch={pitch} rpm={rpm}:\n{}", out.program);
+            let tap_line = out.program.lines().find(|l| l.starts_with("G284 ")).unwrap_or_else(|| {
+                panic!("pitch={pitch} rpm={rpm}: missing G284:\n{}", out.program)
+            });
+            let raw_f = format!("{:.4}", (pitch * rpm) / 25.4);
+            let want_f = format!("F{}", raw_f.trim_end_matches('0'));
+            assert!(
+                tap_line.split_whitespace().any(|w| w == want_f),
+                "pitch={pitch} rpm={rpm}: expected exact {want_f} on `{tap_line}`"
+            );
+            if (pitch - 0.5).abs() < 1e-9 && (rpm - 500.0).abs() < 1e-9 {
+                assert!(tap_line.contains(" F9.8425 "), "M3x0.5@500rpm must write 4-decimal F9.8425: `{tap_line}`");
+            }
         }
     }
 
@@ -185,4 +196,69 @@ fn okuma_refuses_stopped_spindle_cut_rapid_under_comp_and_relifts_after_stop_in_
         let xy = after_stop.find("G00 X40. Y10.").unwrap_or_else(|| panic!("{ask}: no Op2 XY:\n{}", out.program));
         assert!(lift < xy, "{ask}: G15 H0 / G00 Z0. must precede Op2 XY:\n{}", out.program);
     }
+}
+
+#[test]
+fn okuma_warns_on_m51_and_generic_vmc_and_uses_method_b_guard_labels() {
+    let section = |op: &str, tool: u32, coolant: &str| {
+        vec![
+            p("OperationName", json!(op)),
+            p("Coolant", json!(coolant)),
+            p("ClearancePlane", json!(20.0)),
+            p("SpindleSpeed", json!(4000.0)),
+            Record::Tool { number: tool, name: "T".into() },
+            Record::Section { begin: true },
+            mv(MoveKind::Rapid, 10.0, 10.0, 20.0, None),
+            mv(MoveKind::Feed, 20.0, 10.0, -1.0, Some(400.0)),
+            Record::Section { begin: false },
+        ]
+    };
+
+    // Generic VMC template warns in G15H0 mode, stays silent in G30 mode and on real named machines.
+    let vmc_out = run(&vmc(), &section("VmcOp", 1, "flood"), &Value::Null);
+    assert!(vmc_out.warnings.is_empty(), "{:?}", vmc_out.warnings);
+    assert!(
+        vmc_out.program.contains("(WARNING GENERIC VMC SAFE_RETRACT Z0 - MACHINE ZERO IS PER MACHINE, SET REAL SAFE_RETRACT BEFORE RUNNING)"),
+        "generic VMC must carry safe_retract Z0 warning comment:\n{}",
+        vmc_out.program
+    );
+    let vmc_g30 = run(&vmc(), &section("VmcG30", 1, "flood"), &json!({ "safeRetract": "G30" }));
+    assert!(vmc_g30.warnings.is_empty() && !vmc_g30.program.contains("GENERIC VMC SAFE_RETRACT"), "{}", vmc_g30.program);
+
+    let real_mch = json!({
+        "name": "OKUMA MILL",
+        "safeRetractZ": 0.0,
+        "controller": { "identity": { "model": "OSP-P300M", "nc_software": "1.0", "installed_options": ["User Task 2"] } }
+    });
+    let real_flood = run(&real_mch, &section("RealFlood", 1, "flood"), &Value::Null);
+    assert!(real_flood.warnings.is_empty(), "{:?}", real_flood.warnings);
+    assert!(!real_flood.program.contains("GENERIC VMC SAFE_RETRACT"), "{}", real_flood.program);
+    assert!(!real_flood.program.contains("THROUGH-SPINDLE COOLANT"), "{}", real_flood.program);
+
+    // Through-spindle coolant emits one taper-cleaning warning before M51, even across two sections.
+    let mut two_tsc = section("Tsc1", 4, "through-tool");
+    two_tsc.extend(section("Tsc2", 7, "through-tool"));
+    let tsc_out = run(&real_mch, &two_tsc, &json!({ "sameToolGuard": true }));
+    assert!(tsc_out.warnings.is_empty(), "{:?}", tsc_out.warnings);
+    let warn_line = "(WARNING M51 THROUGH-SPINDLE COOLANT - RUN CLEANING AIR SUCH AS M339 FOR 15 S BEFORE M06 TO PROTECT TAPER)";
+    assert_eq!(tsc_out.program.matches(warn_line).count(), 1, "warn once for M51:\n{}", tsc_out.program);
+    let warn_pos = tsc_out.program.find(warn_line).expect("M51 warning");
+    let m51_pos = tsc_out.program.find("\nM51\n").expect("M51 code");
+    assert!(warn_pos < m51_pos, "M51 warning must precede M51:\n{}", tsc_out.program);
+
+    // Same-tool guard uses letter-prefixed Method-B compatible labels (NS1, NS2, <= 4 chars after N).
+    assert!(
+        tsc_out.program.contains("IF [VTLCN EQ 4] NS1\nT4 M06\nNS1 G17 G40 G80 G90 G94")
+            && tsc_out.program.contains("IF [VTLCN EQ 7] NS2\nT7 M06\nNS2 G17 G40 G80 G90 G94")
+            && !tsc_out.program.contains("N9001"),
+        "Method-B letter-prefixed guard labels expected:\n{}",
+        tsc_out.program
+    );
+
+    // G30 option text warns about both axis order 0 and travel limits.
+    let script = okuma_cps();
+    assert!(
+        script.contains("order 0 skips") && script.contains("move past travel limits"),
+        "G30 option descriptions must state both axis-order-0 and travel-limit hazards"
+    );
 }

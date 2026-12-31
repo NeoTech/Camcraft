@@ -211,6 +211,7 @@ fn okuma_length_offset_g56_safe_retract_no_g53_z_and_missing_safe_retract_refusa
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert!(out.program.contains("G00 G56 Z20. H3") && out.program.contains("\nG53\n"), "{}", out.program);
     assert!(out.program.contains("G15 H0\nG00 Z-5."), "honors machine.safeRetractZ:\n{}", out.program);
+    assert!(!out.program.contains("GENERIC VMC SAFE_RETRACT"), "real named machine has no generic-VMC warning:\n{}", out.program);
     for line in out.program.lines() {
         let ws: Vec<&str> = line.split_whitespace().collect();
         assert!(!(ws.contains(&"G53") && ws.iter().any(|w| w.starts_with('Z'))), "never emit G53 Z on one block: {line}");
@@ -222,7 +223,11 @@ fn okuma_length_offset_g56_safe_retract_no_g53_z_and_missing_safe_retract_refusa
 
     // Unnamed / absent machine is also refused (machine Z0 is builder-defined on OSP).
     let no_mch = run(&Value::Null, &simple_cut_recs("NoMch", 3, json!(1), 500.0), &Value::Null);
-    assert!(no_mch.warnings.iter().any(|w| w.contains("does not state its safe Z retract")), "{:?}", no_mch.warnings);
+    assert!(
+        no_mch.warnings.iter().any(|w| w.contains("no safe Z retract is stated") && !w.contains("machine no machine")),
+        "{:?}",
+        no_mch.warnings
+    );
 
     // G30 lifts to ClearancePlane first when below it, then cancels length and calls G30 Pn.
     let mut deep_end = simple_cut_recs("G30Home", 3, json!(1), 500.0);
@@ -256,7 +261,7 @@ fn okuma_same_tool_dedup_vtlcn_guard_and_coolant_defaults() {
     let mut ut2_mch = vmc();
     ut2_mch["controller"] = json!({ "identity": { "model": "OSP-P300M", "nc_software": "1.0", "installed_options": ["User Task 2"] } });
     let guarded = run(&ut2_mch, &two_same, &json!({ "sameToolGuard": true }));
-    assert!(guarded.warnings.is_empty() && guarded.program.contains("IF [VTLCN EQ 4] N9001\nT4 M06\nN9001 "), "{}", guarded.program);
+    assert!(guarded.warnings.is_empty() && guarded.program.contains("IF [VTLCN EQ 4] NS1\nT4 M06\nNS1 "), "{}", guarded.program);
 
     let unknown_ut2 = run(&vmc(), &two_same, &json!({ "sameToolGuard": true }));
     assert!(unknown_ut2.warnings.iter().any(|w| w.contains("User Task 2")), "{:?}", unknown_ut2.warnings);

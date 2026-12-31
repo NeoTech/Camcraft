@@ -12,6 +12,8 @@
 //   - P300-AL:  OSP-P300S / P300L Alarm and Error List, LE37-006-R1
 //   - 5020M-ST: OSP5020M publication ME51-021-R4 (synchronized tapping facts;
 //               printed cover title unconfirmed)
+//   - P300M manual cross-check (PR #10131): ME12-022-R15, ME12-031-R5,
+//     ME12-014-R12, ME32-125-R17, ME33-022-R7, ME32-128-R14.
 //
 // Status: drafted. Not yet verified on a physical Okuma OSP control.
 // Determinism law: no timestamps or randomness; identical inputs post to
@@ -111,10 +113,10 @@ declaredOptions = {
     type: "enum",
     title: "Safe Z retract method",
     group: "Behavior",
-    description: "Machine-coordinate retract after G53 length cancel (never G53 Z): G15 H0 + G00 Z uses the real machine's safe_retract Z (machine Z0 is builder-defined on OSP; set safe_retract for your machine), or G30 Pn (axis order is builder-defined; verify the stored home moves Z up first before X/Y)",
+    description: "Machine-coordinate retract after G53 length cancel (never G53 Z): G15 H0 + G00 Z uses the real machine's safe_retract Z (machine Z0 is builder-defined on OSP; set safe_retract for your machine), or G30 Pn (home-position order 0 skips moving that axis, which can leave Z low before X/Y, and G30 can move past travel limits; verify the stored home moves Z up first within limits)",
     choices: [
       { id: "G15H0", title: "G15 H0 + G00 Z (machine safe_retract)" },
-      { id: "G30", title: "G30 Pn (builder stored home - must move Z first)" },
+      { id: "G30", title: "G30 Pn (builder stored home - check Z-first order and travel limits)" },
     ],
     default: "G15H0",
   },
@@ -122,7 +124,7 @@ declaredOptions = {
     type: "integer",
     title: "Home position register (G30 Pn)",
     group: "Behavior",
-    description: "Stored OSP home position index when safeRetract is G30 (1-32, P200M p. 35; axis order is builder-defined - verify Z moves up first)",
+    description: "Stored OSP home position index when safeRetract is G30 (1-32, P200M p. 35; home-position order 0 skips that axis and can leave Z low before X/Y, and G30 can move past travel limits - verify Z moves up first within limits)",
     min: 1,
     max: 32,
     default: 1,
@@ -131,7 +133,7 @@ declaredOptions = {
     type: "boolean",
     title: "VTLCN same-tool guard",
     group: "Behavior",
-    description: "Emit IF [VTLCN EQ <n>] N<label> before T<n> M06 (requires User Task 2; off in Method S; P200M p. 24, p. 200, p. 226)",
+    description: "Emit IF [VTLCN EQ <n>] NS<label> before T<n> M06 (letter-prefixed label works in Methods A and B; requires User Task 2; off in Method S; P200M p. 24, p. 200, p. 226; ME33-022-R7 p. 197)",
     default: false,
   },
   operationMethod: {
@@ -233,6 +235,7 @@ var kindProbe = false;
 
 var coolant = "";
 var coolantAsk = "flood";
+var tscWarned = false;
 var afterAsk = "";
 var setupNext = null;
 var homedAt = -1;
@@ -272,7 +275,7 @@ var coolantOp = "";
 var seqNum = 0;
 var seqNextForce = false;
 var usedBlockNumbers = {};
-var guardLabelSeq = 9000;
+var guardLabelSeq = 0;
 
 // ------------------------------------------------------------ option & variant helpers
 function has(v) { return v !== null && v !== undefined && typeof v === "number" && isFinite(v); }
@@ -539,16 +542,16 @@ function nextSeq() {
   }
   return "N" + seqNum;
 }
+// ME33-022-R7 p. 197: Method B jumps require a letter-prefixed sequence name
+// (at most 4 chars after N); NS1..NS999 works in both Methods A and B and never
+// collides with numeric N block numbers.
 function nextGuardLabel() {
-  do {
-    guardLabelSeq += 1;
-  } while (usedBlockNumbers[guardLabelSeq]);
-  if (guardLabelSeq > MAX_N) {
-    refuse("same-tool guard label exceeds Okuma OSP 5-digit limit N99999 (P200M p. 17)");
+  guardLabelSeq += 1;
+  if (guardLabelSeq > 999) {
+    refuse("same-tool guard label exceeds Okuma OSP 4-character sequence name limit NS999 (ME33-022-R7 p. 197)");
     return "";
   }
-  usedBlockNumbers[guardLabelSeq] = true;
-  return "N" + guardLabelSeq;
+  return "NS" + guardLabelSeq;
 }
 function blockWithLabel(label, words) {
   var a = [];
@@ -693,6 +696,15 @@ function checkWorkOffset(idx) {
 // and machine Z0 is builder-defined. Never emit `G53 Z...` and never assume 0 when
 // safeRetractZ is unstated: cancel length with `G53`, then move in `G15 H0` to
 // `machine.safeRetractZ` (default), or lift to clearance and move via `G30 Pn`.
+// Generic VMC template detection (vmc.mch / 3axis-vmc.mch set safe_retract 0.0;
+// machine Z0 is set per machine on OSP, ME33-022-R7 p. 14).
+function isGenericVmcZeroSafeZ() {
+  var m = typeof machine !== "undefined" ? machine : null;
+  if (!m || !has(m.safeRetractZ) || Math.abs(Number(m.safeRetractZ)) > EPS) return false;
+  var nm = String(m.name || m.model || "").trim().toUpperCase();
+  return nm === "VMC 3-AXIS" || nm === "GENERIC 3-AXIS VMC";
+}
+
 function safeZ() {
   if (safeZDone) return safeZVal;
   safeZDone = true;
@@ -702,9 +714,10 @@ function safeZ() {
     safeZVal = Number(stated);
     return safeZVal;
   }
-  var nm = (m && (m.name || m.model)) || "no machine";
+  var nm = (m && (m.name || m.model)) ? String(m.name || m.model).trim() : "";
+  var subject = nm ? ("machine " + nm + " does not state its safe Z retract") : "no safe Z retract is stated";
   fatalRefused = true;
-  msg("machine " + nm + " does not state its safe Z retract - Okuma OSP G53 cancels tool length only and machine Z0 is builder-defined; state the Z axis's safe_retract (machine coordinates) in your machine file or select G30 with a verified Z-first homePosition");
+  msg(subject + " - Okuma OSP G53 cancels tool length only and machine Z0 is builder-defined; state the Z axis's safe_retract (machine coordinates) in your machine file or select G30 with a verified Z-first homePosition");
   return safeZVal;
 }
 
@@ -755,10 +768,15 @@ function retractHome() {
 // #1964 & P200M p. 280-281: read M-codes from machine.coolants first;
 // when machine.coolants is absent/empty, use OSP documented defaults
 // (Flood M08, Mist M07, Through-tool M51, Air M59, off M09).
+// Note: several OSP-P300M mills use M12 for air blast (ME12-022-R15 p. 127,
+// ME12-031-R5 p. 122, ME12-014-R12 p. 150); state air in machine.coolants to override.
 var COOLANT_KINDS = ["flood", "mist", "air", "air-blast", "through-spindle", "through-tool"];
+function normCoolant(ask) {
+  return String(ask || "flood").trim().toLowerCase().replace(/[\s_]+/g, "-");
+}
 function coolantFor(ask) {
   if (ask === "off" || ask === "none") return "";
-  var norm = String(ask || "flood").trim().toLowerCase().replace(/[\s_]+/g, "-");
+  var norm = normCoolant(ask);
   var want = [];
   if (!norm || norm === "flood") want = ["flood"];
   else if (norm === "mist") want = ["mist"];
@@ -928,8 +946,17 @@ function ensureApproach(x, y, z, descend) {
   zKnown = true;
 
   // 4. Coolant ON (single M-code per block, P200M p. 64).
+  // ME12-022-R15 p. 197-198, ME12-031-R5 p. 186, ME12-014-R12 p. 276: through-spindle
+  // coolant requires machine-specific cleaning air (e.g. M339 >= 15 s) before M06.
   coolant = coolantFor(coolantAsk);
-  if (coolant) block([coolant]);
+  if (coolant) {
+    var askNorm = normCoolant(coolantAsk);
+    if ((coolant === "M51" || askNorm === "through-spindle" || askNorm === "through-tool") && !tscWarned) {
+      note("WARNING " + coolant + " THROUGH-SPINDLE COOLANT - RUN CLEANING AIR SUCH AS M339 FOR 15 S BEFORE M06 TO PROTECT TAPER");
+      tscWarned = true;
+    }
+    block([coolant]);
+  }
 
   approached = true;
   if (descend && has(z) && Number(z) < tz - EPS) {
@@ -956,6 +983,9 @@ function onOpen() {
   var nm = typeof machine !== "undefined" && machine && machine.name ? clean(machine.name) : "";
   if (pComment) note(pComment);
   else if (nm) note(nm);
+  if (optStr("safeRetract", "G15H0") === "G15H0" && isGenericVmcZeroSafeZ()) {
+    note("WARNING GENERIC VMC SAFE_RETRACT Z0 - MACHINE ZERO IS PER MACHINE, SET REAL SAFE_RETRACT BEFORE RUNNING");
+  }
   invertedNotes();
 
   // P200M p. 57: G20/G21 check the control's unit parameter (optional function).

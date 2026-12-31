@@ -7,7 +7,10 @@ publication numbers (`ME33-018-R10`, `ME33-015-R5`, `ME33-012-R2`,
 `ME30-004-R1`, `LE37-006-R1`, and `ME51-021-R4`, whose printed cover title is
 unconfirmed) and manual page citations referenced in `assets/posts/okuma-osp.cps`
 and below come from the `#1964` dialect sheet (not from vendor posts or
-directly verified PDFs).
+directly verified PDFs). Additional OSP-P300M manual cross-check citations
+(`ME12-022-R15`, `ME12-031-R5`, `ME12-014-R12`, `ME32-125-R17`, `ME33-022-R7`,
+`ME32-128-R14`) come from the PR `#10131` manual comparison comment
+(`#issuecomment-8246677149`).
 
 **What was decided.**
 
@@ -26,19 +29,29 @@ directly verified PDFs).
    1..20 are standard; offsets above 20 require `controller.work_offset_max`
    in the machine file (up to 200 on P200M/P300M/E100M, up to 100 on U100M).
    `H0` is never emitted as a work offset.
-3. **Tool length offsets, safe retract, and `#9963` post-stop/M06 re-lift.**
-   `G56 Z.. H<n>` sets Z tool length offset; `G53` cancels length only and is
-   never paired with `Z`. Machine Z0 is builder-defined on OSP, so default
-   `safeRetract = "G15H0"` refuses every machine (including an unnamed or
-   absent machine) that omits `safe_retract` (following `linuxcnc.cps`,
-   `#2303`). Optional `safeRetract = "G30"` lifts to `ClearancePlane` when
-   below it before `G53` + `G30 P<1..32>` and states in both the option and
-   guide that the stored home position must move Z up first because `G30` axis
-   order is builder-defined (`P200M p. 35`). After any operator stop (`M00`,
-   `M01`) or tool change (`T.. M06`, since public sources do not confirm Z
-   height after `M06`), `zHome` resets so the post writes `G15 H0` / `G00 Z..`
-   again before the next section's `G15 H<n>` and X/Y traverse (`#9963`).
-   `G28` and `G43` are never emitted.
+3. **Tool length offsets, safe retract, generic `vmc.mch` warning, and `#9963`
+   post-stop/`M06` re-lift.** `G56 Z.. H<n>` sets Z tool length offset; `G53`
+   cancels length only and is never paired with `Z`. Machine Z0 is set per
+   machine on OSP (`ME33-022-R7 p. 14`), so default `safeRetract = "G15H0"`
+   refuses every machine (including an unnamed or absent machine) that omits
+   `safe_retract` (following `linuxcnc.cps`, `#2303`). When the generic
+   `vmc.mch` / `3axis-vmc.mch` template (`VMC 3-AXIS`, `safe_retract: 0.0`) is
+   posted in `G15H0` mode, the post also writes a non-blocking in-program
+   `WARNING GENERIC VMC SAFE_RETRACT Z0` header comment (using `note(...)`,
+   not blocking `message(...)`, matching `sodick-wire.cps`) so the operator
+   replaces the placeholder before cutting. Before `M06`, default `G15H0`
+   lifts Z only rather than writing `G30 Pn` because `G30` carries two
+   builder-dependent hazards: home-position order `0` skips moving that axis
+   (which can leave Z low before X/Y, `ME32-125-R17 p. 236, 238`) and `G30`
+   can move past travel limits (`ME33-022-R7 p. 24`), whereas `M06` moves to
+   the tool-change position by itself (`ME12-022-R15 p. 189`, `ME12-031-R5
+   p. 180`, `ME12-014-R12 p. 223`). Optional `safeRetract = "G30"` lifts to
+   `ClearancePlane` when below it before `G53` + `G30 P<1..32>` and states
+   both `G30` hazards in the option descriptions and guide. Because the
+   manuals do not state where Z stands after `M06` (and after operator stops
+   `M00`/`M01`), `zHome` resets after `M00`, `M01`, and `M06` so the post
+   writes `G15 H0` / `G00 Z..` again before the next section's `G15 H<n>` and
+   X/Y traverse (`#9963`). `G28` and `G43` are never emitted.
 4. **Units (`G20`/`G21` checks, `writeUnitCode`, `endUnits = "note"`).** The
    program unit comes from the document (`postOptions.Units`, never reading
    machine units). `writeUnitCode` defaults to `true` so `G21`/`G20` alarms on
@@ -58,15 +71,26 @@ directly verified PDFs).
    when `machine.rigidTapping === false`.
 6. **Dialect-sheet refusal items handled via drafted status / options rather
    than default refusals:**
-   - **Tap `F` unit (`G94` vs `G95`) and synchronized-tapping option:** the
-     sheet notes the `G284`/`G274` `F` unit (`5020M-ST p. 282`; `P300-PB
-     p. 123`) is unconfirmed until verified on a real control and that
-     synchronized tapping is an OSP option. Because CamCraft's `.mch` schema
+   - **Tap `F` unit (`G94` vs `G95`) and synchronized-tapping option:** OSP-P300M
+     manuals confirm both modes (`ME32-128-R14 p. 42`: `G94` = pitch times
+     speed, `G95` = pitch per revolution). Because CamCraft's `.mch` schema
      tracks rigid tapping via `spindle.rigid_tapping` (and `conformance.rs`
      `tap_plate.nc` requires posting tapping on `vmc.mch`), the post defaults
      to `tapFeedMode = "G94"`, refuses when `spindle.rigid_tapping: false`,
-     and flags the `F` unit for confirmation during the first air-cut report
-     before the post moves from `drafted` to `supported`.
+     and notes that the installed synchronized-tapping option must be confirmed
+     during the first air-cut report before the post moves from `drafted` to
+     `supported`.
+   - **Through-spindle coolant cleaning air (`M51`) and air blast (`M12` vs
+     `M59`):** OSP-P300M machine manuals ask for machine-specific cleaning air
+     (such as `M339` for at least 15 s) before `M06` so through-spindle
+     coolant does not reach the taper (`ME12-022-R15 p. 197-198`, `ME12-031-R5
+     p. 186`, `ME12-014-R12 p. 276`). Because the cleaning-air M-code is
+     machine-specific, the post does not hardcode `M339`; instead it writes an
+     in-program `WARNING <M-code> THROUGH-SPINDLE COOLANT` comment before
+     enabling through-spindle coolant (`M51` or a machine-defined code). For
+     air blast, `M59` stays the fallback default when `machine.coolants` is
+     absent, while `machine.coolants` overrides it for machines that use `M12`
+     (`ME12-022-R15 p. 127`, `ME12-031-R5 p. 122`, `ME12-014-R12 p. 150`).
    - **Helical interpolation option (`P200M p. 52`):** CamCraft's conformance
      and recorded suites (`arcs.nc`) post `<360` deg helical moves on generic
      machines without `installed_options`; the post defaults to
@@ -80,8 +104,10 @@ directly verified PDFs).
      match before the first air cut.
 7. **Same-tool skip and optional VTLCN guard.** Consecutive operations on the
    same tool omit duplicate `T<n> M06` while re-applying `G15 H<n>` and
-   `G56 Z.. H<n>`. The optional `IF [VTLCN EQ <n>] N<label>` guard defaults to
-   off, is refused in `operationMethod = "S"`, and requires explicit
+   `G56 Z.. H<n>`. The optional `IF [VTLCN EQ <n>] NS<label>` guard defaults to
+   off, emits letter-prefixed sequence names (`NS1`..`NS999`, at most 4 chars
+   after `N`, so jumps work in both Method A and Method B per `ME33-022-R7
+   p. 197`), is refused in `operationMethod = "S"`, and requires explicit
    `User Task 2` in `controller.identity.installed_options` (refused whenever
    `installed_options` is absent, unknown, or omits User Task 2).
 8. **Scope boundaries.** 4th/5th-axis rotary and tilted moves, probing
