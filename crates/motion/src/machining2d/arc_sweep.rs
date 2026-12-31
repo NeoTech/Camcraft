@@ -16,6 +16,23 @@ use super::ring::dist;
 /// and 2000x below `ARC_FIT_TOL` (#5309).
 pub(super) const ARC_MICRO_BACKSTEP: f64 = 5e-6;
 
+/// The largest radius (mm) of a fitted arc (#10285). A program states the
+/// centre with three decimals, and a control works with about seven digits:
+/// seven digits hold 9999.999. The run keeps its own points past that, so
+/// nothing of the shape is lost: it only posts as more moves.
+pub(super) const ARC_FIT_R_MAX: f64 = 10_000.0;
+
+/// True when the farthest vertex `pivot` of a run from `a` to `b` leaves the
+/// end chord only along it (#10285): the walk went past one end by more than
+/// `tol` and came back, and the vertex stands within `tol` of the line of the
+/// chord. Three such points name a circle of any size, or none.
+pub(super) fn past_the_end(pivot: Point2, a: Point2, b: Point2, tol: f64) -> bool {
+    let (dx, dy, px, py) = (b.x - a.x, b.y - a.y, pivot.x - a.x, pivot.y - a.y);
+    let along = px * dx + py * dy;
+    let beyond = along < 0.0 || along > dx * dx + dy * dy;
+    beyond && (dx * py - dy * px).abs() <= tol * dx.hypot(dy)
+}
+
 /// Verified net angular sweep of `run` around `(c, r)` in direction `ccw`,
 /// or `None` when any chord exceeds the sagitta bound `tol` or retreats past
 /// the sub-lattice micro-backstep allowance.
@@ -105,4 +122,25 @@ pub(super) fn pieces_advance(
         from = to;
     }
     (sum - total).abs() <= tol / r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::arcs::{Over, arc_over};
+    use super::*;
+
+    /// #10285: a run that goes past its end and comes back ends there. It is
+    /// not "too straight yet": no longer window makes an arc of it.
+    #[test]
+    fn a_run_with_its_farthest_vertex_past_an_end_is_no_arc() {
+        let p = |x: f64| Point2::new(x, x);
+        for run in [[p(0.0), p(2.0), p(1.9)], [p(0.0), p(-0.1), p(2.0)]] {
+            assert!(past_the_end(run[1], run[0], run[2], 0.01));
+        }
+        let run = [Point2::new(1.173, 1.395), Point2::new(2.419, 2.641), Point2::new(2.409, 2.631)];
+        assert!(matches!(arc_over(&run, 0.01, None), Over::Fail));
+        let (a, b) = (Point2::new(0.0, 0.0), Point2::new(2.0, 0.0));
+        assert!(!past_the_end(Point2::new(1.0, 0.005), a, b, 0.01), "beside the chord");
+        assert!(!past_the_end(Point2::new(2.5, 0.5), a, b, 0.01), "an arc of over half a turn stands past its ends");
+    }
 }

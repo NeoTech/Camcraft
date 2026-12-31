@@ -22,6 +22,7 @@
 //! path is a chain, no gaps); generators build through [`PathBuilder`],
 //! which maintains it by construction.
 
+mod arc_ceiling;
 mod arc_floor;
 mod comp;
 mod cycle;
@@ -48,6 +49,7 @@ mod torch_dwell;
 mod torch_signal;
 mod touch;
 
+pub use arc_ceiling::{arc_refusal, move_refusal, ARC_RADIUS_MAX};
 pub use arc_floor::{arc_under_floor, move_under_floor, short_arc_on_lattice, ARC_FLOOR_CHORD};
 pub use comp::{CompSide, CompSpan};
 pub use cycle::{opening_rapid, Cycle, CycleKind};
@@ -75,6 +77,8 @@ pub use pose::{angles_to_axis, axis_to_angles, is_vertical, normalize_axis, tilt
 mod tests;
 #[cfg(test)]
 mod plane_tests;
+#[cfg(test)]
+mod arc_ceiling_tests;
 #[cfg(test)]
 mod arc_floor_tests;
 #[cfg(test)]

@@ -226,8 +226,9 @@ pub(super) enum Over {
     /// A circle within `tol`, both directions: (center, ccw, total
     /// sweep).
     Fit(Point2, bool, f64),
-    /// Flatter than `tol` end to end - the window cannot tell arc from
-    /// line yet, and the run's next, longer window might.
+    /// Flatter than `tol` end to end, or on a circle over the largest radius
+    /// (#10285) - the window cannot tell arc from line yet, and the run's
+    /// next, longer window might.
     Straight,
     /// Not one circle within `tol`.
     Fail,
@@ -270,6 +271,10 @@ pub(super) fn arc_over(run: &[Point2], tol: f64, air_left: Option<bool>) -> Over
     // seam is a few ULP shy of exact: the end triple there is a
     // near-degenerate circle (#689), so it takes the anchor branch.
     let closing = dist(a, b) <= tol;
+    // #10285: a step back along a straight is no bow.
+    if !closing && arc_sweep::past_the_end(pivot, a, b, tol) {
+        return Over::Fail;
+    }
     let (c, r, ccw) = match (closing, circle3(a, pivot, b)) {
         (false, Some((c, r))) => (
             c,
@@ -336,6 +341,11 @@ pub(super) fn arc_over(run: &[Point2], tol: f64, air_left: Option<bool>) -> Over
     // vertices on the circle within the slack.
     if air_left.is_some() && !arc_side::splits_on_circle(run, c, r, split_count(total)) {
         return Over::Fail;
+    }
+    // #10285: a circle that no program should state. The run keeps its points,
+    // and a longer window can still hold a smaller one.
+    if r > arc_sweep::ARC_FIT_R_MAX {
+        return Over::Straight;
     }
     Over::Fit(c, ccw, total)
 }

@@ -222,6 +222,10 @@ impl MachineCheck {
                     say(self, format!("{name}: {msg}"));
                 }
             }
+            // #10285: an arc so large that no program word states its centre.
+            if let Some(why) = crate::cl::move_refusal(mv) {
+                say(self, format!("{name}: move {i} is an arc too large to state: {why}; use straight moves there"));
+            }
             // Feed: only stated feeds check against stated ceilings, each
             // axis against its own share of the feed (#6981, `feed_share`).
             if let Some(msg) = super::feed_problem_in(machine, i, mv, slowest) {

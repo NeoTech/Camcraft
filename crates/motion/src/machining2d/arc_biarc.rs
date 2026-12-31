@@ -41,7 +41,7 @@ const MAX_DEPTH: usize = 12;
 
 /// The largest radius an arc of a biarc may carry: past it the piece is
 /// a straight the chords already say exactly.
-const R_MAX: f64 = 1.0e4;
+const R_MAX: f64 = super::arc_sweep::ARC_FIT_R_MAX;
 
 /// The largest radius ratio between the two arcs of a biarc (round 2).
 /// The plan's curvature changes continuously; a pair past it bunches the

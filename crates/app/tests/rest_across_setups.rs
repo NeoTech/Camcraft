@@ -367,5 +367,7 @@ fn a_same_held_setup_picked_what_setup1_leaves_reads_its_cuts() {
 }
 
 // #6387: a carried setup's rest term never reads "check to rerun".
+#[path = "rest_across_setups/arc_radius.rs"]
+mod arc_radius;
 #[path = "rest_across_setups/edit_state.rs"]
 mod edit_state;
