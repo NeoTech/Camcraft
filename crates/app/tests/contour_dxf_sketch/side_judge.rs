@@ -3,8 +3,8 @@
 //! reads no nesting. A side that the job does not ask about must be the side of the judge.
 //!
 //! Two kinds are counted apart, because the lines alone cannot say what they are. A frame that is
-//! picked is an outline that the job cuts. A frame round one contour, with the whole drawing taken,
-//! is the same drawing as a plate with one hole.
+//! picked is an outline that the job cuts. A frame round outlines with nothing in them, with the whole
+//! drawing taken, is the same drawing as a plate with holes.
 //! Gate map: covers app::operation (dxf_sides, contour_sketch_pick), geometry::sketch_chains (turned).
 //! Provenance: our own tests over our own made-up drawings.
 
@@ -23,6 +23,14 @@ enum Shape {
 }
 
 impl Shape {
+    /// The least X and Y.
+    fn low(self) -> [f64; 2] {
+        match self {
+            Self::Circle([x, y, r]) => [x - r, y - r],
+            Self::Box([x, y, ..]) | Self::Ell([x, y, ..]) => [x, y],
+        }
+    }
+
     fn grown(self, d: f64) -> Self {
         let wide = |[x, y, u, v]: [f64; 4]| [x - d, y - d, u + d, v + d];
         match self {
@@ -55,6 +63,19 @@ struct Contour {
 struct Sheet {
     all: Vec<Contour>,
     kind: String,
+}
+
+impl Sheet {
+    /// The contours in the one frame, when each of them is an outline: then no line tells that frame
+    /// from a plate with holes.
+    fn like_a_plate(&self) -> Option<Vec<usize>> {
+        let mut frames = self.all.iter().filter(|c| c.outside.is_none());
+        let (Some(Contour { shape: Shape::Box([_, _, u, v]), .. }), None) = (frames.next(), frames.next()) else { return None };
+        let held: Vec<usize> = (0..self.all.len())
+            .filter(|&i| self.all[i].outside.is_some() && self.all[i].shape.low()[0] < *u && self.all[i].shape.low()[1] < *v)
+            .collect();
+        held.iter().all(|&i| self.all[i].outside == Some(true)).then_some(held)
+    }
 }
 
 struct Dice(u64);
@@ -204,10 +225,9 @@ fn run_judge(seed: u64, rounds: usize) {
                 continue;
             }
             row.wrong += 1;
-            let frame = sheet.all.iter().any(|c| c.outside.is_none());
-            let stated = job == "the frames too";
-            let like_a_hole = job == "the whole drawing" && !sheet.kind.contains("two frames");
-            assert!(frame && (stated || like_a_hole), "round {round}, {}, {job}: {wrong:?} on the wrong side with no word\n{dxf}", sheet.kind);
+            let held = sheet.like_a_plate().filter(|_| job == "the whole drawing").unwrap_or_default();
+            let like_a_hole = wrong.iter().all(|layer| held.iter().any(|i| *layer == format!("c{i}")));
+            assert!(job == "the frames too" || like_a_hole, "round {round}, {}, {job}: {wrong:?} on the wrong side with no word\n{dxf}", sheet.kind);
         }
     }
     println!("{rounds} drawings, seed {seed}");

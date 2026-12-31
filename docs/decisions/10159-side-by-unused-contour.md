@@ -40,7 +40,8 @@ Its check `same_sides` compares the picks with the drawing, and both are turned.
 - To ask for two circles with one centre (a counterbore). Rings that are nested in the window of a
   larger ring, to save sheet, are the same circles, and all are picked. The issue wants those to
   stay without a question, and a Laser Profile would have no way out for them.
-- To ask for a frame round one contour. It is a plate with one hole.
+- To ask when a whole drawing is two deep. A frame round parts without holes is then cut wrong with no
+  word. But the same lines are a closed plate with holes, which the issue wants without a question.
 
 **What this gives up.** Holes that are picked without their outline ask now. `main` had them right in
 each drawing without a frame. The way out is one more pick. A whole drawing with
@@ -50,8 +51,8 @@ of 2655 of one contour, 1747 of 2474 of some contours, and 1699 of 2655 of the w
 that picks all of the part (2655) is cut as before. Two frames, which turn each side twice, ask too.
 
 **Known limits.** This closes the first two of `9675-broken-outline-far-and-lost.md`. What stays: the
-two circles and the frame round one contour, as above. A frame that is picked is an outline that the
-job cuts. An outline that is only a `HATCH` is not in the drawing (#10168).
+two circles, and the whole drawing with a frame round parts without holes, as above. A frame that is
+picked is an outline that the job cuts. An outline that is only a `HATCH` is not in the drawing (#10168).
 
 **Cost to change later.** Small. The rule is `turned` in `sketch_chains/turned.rs`, with the 0.5 mm.
 Its use and its text are in `operation/dxf_sides.rs`, the ways out in `operation/dxf_way_out.rs`.

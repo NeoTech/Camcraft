@@ -81,8 +81,9 @@ that is not cut stands round a ring, when two contours lie on each other (0.5 mm
 less), and when the whole profile has contours that stand in each other three deep.
 Take each line of the frame out of the drawing: a border is often two rectangles. If
 the outermost contour is a part, pick the layers or the chains, and not the whole
-profile. Do not pick a frame: then it is a part for the program. A frame round one
-contour only is the same drawing as a plate with one hole, so that one is cut. See
+profile. Do not pick a frame: then it is a part for the program. A frame round
+parts without holes is the same drawing as a plate with holes: the whole profile then
+cuts each part inside its line, and no text says so. See
 [DXF profiles](@/guide/operations/operations-2d.md#dxf-profiles).
 
 | Tab | Setting | Default |

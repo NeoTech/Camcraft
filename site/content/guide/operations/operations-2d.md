@@ -119,8 +119,9 @@ A program from before this rule that read such a side reads Stale. Look for a fr
 after you take open lines out too: a title block that is gone can leave its frame.
 Three cases stay that Auto cannot see:
 
-- A frame round **one** closed contour is the same drawing as a plate with one
-  hole. With the whole drawing taken, or with the frame picked, it is cut so.
+- A frame round outlines that have no holes is the same drawing as a plate with
+  holes. With the whole drawing taken, it is cut so: each part inside its line. A
+  frame that you pick is always cut as an outline.
 - Of two circles with one centre in a plate, such as a counterbore, Auto cuts the
   inner one on its outside, as a ring in a hole. Take the circle that you do not cut
   out of the drawing.
