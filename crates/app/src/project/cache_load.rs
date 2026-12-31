@@ -94,7 +94,7 @@ pub(super) fn load(dto: &PathDto, op_name: &str) -> LoadedCache {
     }
     // #10285: a path saved before the fit had a largest radius can hold an
     // arc that no program can state. Only that path reads Stale.
-    if let Some(why) = path.moves.iter().find_map(crate::cl::move_refusal) {
+    if let Some((_, why)) = crate::cl::refused_arcs(&path).next() {
         said.push(format!("the saved path has an arc that can not post ({why})"));
     }
     let note = (!said.is_empty())
@@ -148,7 +148,16 @@ mod tests {
         for kept in [None, Some([5.0, 3000.0]), Some([5.0, 99_000.0])] {
             assert_eq!(loaded(kept).note, None, "{kept:?}");
         }
+        let mut dto = one_feed_path();
+        dto.moves = [0.0, 10.0, 20.0].map(|x| feed_move([x, 0.0, 0.0], [x + 10.0, 0.0, 0.0])).to_vec();
+        let mut far = dto.moves[1].clone();
+        far.arc = Some(serde_json::from_value(json!({"center": [5.0, 2.0e14], "ccw": true})).expect("arc dto"));
+        let span = json!({"side": "left", "radius": 3.0, "first": 0, "last": 2, "programmed": [&dto.moves[0], far, &dto.moves[2]]});
+        dto.comps = vec![serde_json::from_value(span).expect("span")];
+        let comp = load(&dto, "Rest1");
+        assert_eq!(comp.cache.path.comps.len(), 1);
         let far = loaded(Some([5.0, 2.0e14]));
+        assert_eq!(comp.note, far.note, "the compensated span posts in place of the walk");
         assert_eq!(far.cache.path.moves.len(), 1);
         assert_eq!(
             far.note.as_deref(),

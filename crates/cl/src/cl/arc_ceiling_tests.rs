@@ -48,22 +48,46 @@ fn an_arc_up_to_the_ceiling_stays_an_arc() {
     }
 }
 
-/// R150 m over 200 mm has a bow of 0.033 mm: one straight move would lose it.
+/// Just at the ceiling the rounding of the centre decides nothing: what the
+/// builder gives is never refused, on the grid of the path and on that of a
+/// saved stream (one micrometre).
 #[test]
-fn an_arc_over_the_ceiling_is_chords_within_one_micrometre() {
+fn an_arc_of_100_m_give_or_take_a_grid_step_is_never_refused() {
+    let (mut arcs, mut chords) = (0, 0);
+    for step in [-1.0, 0.0, 1.0] {
+        for k in 0..2000 {
+            let k = f64::from(k);
+            let (t, _) = built(ARC_RADIUS_MAX + step * 1e-6, 1.0 + 0.013_7 * k, k % 2.0 == 0.0);
+            for m in &t.moves {
+                assert_eq!(move_refusal(m), None, "{m:?}");
+                let Some(a) = m.arc else { continue };
+                let um = |v: f64| (v * 1e3).round() / 1e3;
+                let (from, to) = (p(um(m.from.x), um(m.from.y), 0.0), p(um(m.to.x), um(m.to.y), 0.0));
+                assert_eq!(arc_refusal(from, to, Point2::new(um(a.center.x), um(a.center.y)), a.plane), None, "{m:?}");
+            }
+            *(if t.arc_count() == 1 { &mut arcs } else { &mut chords }) += 1;
+        }
+    }
+    assert!(arcs > 2000 && chords > 2000, "both sides are read: {arcs} arcs, {chords} rows of chords");
+}
+
+/// R150 m over 200 mm has a bow of 0.033 mm: one straight move would lose it.
+/// 5 m of it is no flat arc any more: a parabola would stand 0.003 mm off.
+#[test]
+fn an_arc_over_the_ceiling_is_chords_with_a_bow_of_five_nanometres() {
     let r = 150_000.0;
-    for ccw in [true, false] {
-        let (t, c) = built(r, 200.0, ccw);
+    for (len, ccw) in [(200.0, true), (200.0, false), (5000.0, true), (5000.0, false)] {
+        let (t, c) = built(r, len, ccw);
         assert_eq!(t.arc_count(), 0);
         assert!(t.is_chained());
-        assert_eq!(t.moves.len(), 6, "sqrt(0.0333 / 0.001) chords: {:?}", t.moves);
-        assert_eq!(t.moves.last().map(|m| m.to), Some(p(200.0, 0.0, 1.0)), "the end stays exact");
+        assert_eq!(t.moves.len(), if len < 201.0 { 82 } else { 2042 }, "one chord for each 2.45 mm");
+        assert_eq!(t.moves.last().map(|m| m.to), Some(p(len, 0.0, 1.0)), "the end stays exact");
         for m in &t.moves {
             let off = |x: f64, y: f64| (x - c.x).hypot(y - c.y) - r;
             assert!(off(m.to.x, m.to.y).abs() < 1e-6, "a joint is on the circle: {}", off(m.to.x, m.to.y));
             let mid = off(0.5 * (m.from.x + m.to.x), 0.5 * (m.from.y + m.to.y));
-            assert!((-ARC_FLOOR_CHORD..=0.0).contains(&mid), "the chord hugs it: {mid}");
-            assert!((m.to.z - m.to.x / 200.0).abs() < 1e-12, "a helix keeps its rise");
+            assert!((-2.0 * ARC_CEILING_BOW..=1e-6).contains(&mid), "the kerf law of the wire holds: {mid}");
+            assert!((m.to.z - m.to.x / len).abs() < 1.1e-6, "a helix keeps its rise");
             assert_eq!((m.kind, m.feed), (MoveKind::Feed, Some(500.0)));
         }
         let bows_right = t.moves[2].to.y < 0.0;
@@ -82,7 +106,7 @@ fn a_vertical_arc_over_the_ceiling_is_chords_too() {
         // Seen from +Y the short way under a centre in +Z is clockwise by G18.
         if t.arc_count() == 0 {
             assert!(!ccw, "the short way only");
-            assert_eq!(t.moves.len(), 6);
+            assert_eq!(t.moves.len(), 82);
             assert!(t.moves[2].to.z < 0.0, "it bows away from the centre: {:?}", t.moves[2].to);
             assert!(t.moves.iter().all(|m| m.to.y == 7.0));
         } else {
@@ -112,4 +136,18 @@ fn a_centre_that_is_no_number_is_refused_and_a_straight_move_never() {
         let why = move_refusal(&m.with_arc(Point2::new(c, 0.0), true)).unwrap_or_default();
         assert!(why.contains("is no number"), "{why}");
     }
+}
+
+/// The programmed moves of a compensated span post in place of the walk.
+#[test]
+fn an_arc_in_a_compensated_span_counts_at_the_first_move_of_the_span() {
+    let feed = |a: f64, b: f64| Move::new(MoveKind::Feed, p(a, 0.0, 0.0), p(b, 0.0, 0.0), Some(500.0));
+    let mut t = Toolpath::new(vec![feed(0.0, 1.0), feed(1.0, 2.0), feed(2.0, 3.0)]);
+    let far = feed(1.0, 2.0).with_arc(Point2::new(1.5, 2.0e14), true);
+    t.comps = vec![CompSpan { side: CompSide::Left, radius: 3.0, wear: false, first: 1, last: 2, programmed: vec![far, feed(2.0, 3.0)] }];
+    let named: Vec<usize> = refused_arcs(&t).map(|(i, _)| i).collect();
+    assert_eq!(named, [1]);
+    t.moves[2] = feed(2.0, 3.0).with_arc(Point2::new(2.5, 2.0e14), true);
+    let named: Vec<usize> = refused_arcs(&t).map(|(i, _)| i).collect();
+    assert_eq!(named, [2, 1], "the walk and the span");
 }

@@ -7,7 +7,7 @@
 
 use std::process::Command;
 
-use camcraft_post::cl::{Move, MoveKind, Toolpath};
+use camcraft_post::cl::{CompSide, CompSpan, Move, MoveKind, Toolpath};
 use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
 use camcraft_post::machine::{Machine, MachineCheck, SourceLocation};
@@ -72,4 +72,10 @@ fn the_machine_check_names_the_operation_and_the_move() {
     );
     assert!(said(feed(100.0).with_arc(Point2::new(50.0, 2999.583), true)).is_empty(), "R3000 is a right arc");
     assert!(said(feed(100.0)).is_empty());
+    let mut comp = Toolpath::new(vec![feed(1.7)]);
+    let programmed = vec![feed(1.7).with_arc(Point2::new(0.85, 2e14), true)];
+    comp.comps = vec![CompSpan { side: CompSide::Left, radius: 3.0, wear: false, first: 0, last: 0, programmed }];
+    let mut c = MachineCheck::default();
+    c.check_path(&Machine::default(), Some(SourceLocation::Operation("Rest")), &comp, [0.0; 3], [false; 3], false);
+    assert_eq!(c.problems, far, "the compensated span posts in place of the walk");
 }

@@ -161,6 +161,16 @@ impl MachineCheck {
         }
     }
 
+    /// The arcs that no program word can state (#10285), by operation and
+    /// move. It asks nothing of the machine, so each kind of machine, and a
+    /// setup with none, reads it.
+    pub fn check_arcs(&mut self, source: Option<SourceLocation<'_>>, path: &Toolpath) {
+        let name = source_name(source);
+        for (i, why) in crate::cl::refused_arcs(path) {
+            say(self, format!("{name}: move {i} is an arc too large to state: {why}; use straight moves there"));
+        }
+    }
+
     /// Judge pose, feed and program-coordinate travel in millimeters.
     /// Set `check_travel` false only when the caller separately judges the
     /// posted lathe slide path. Pose and feed are still checked.
@@ -192,6 +202,7 @@ impl MachineCheck {
         flip: [bool; 3],
         check_travel: bool,
     ) {
+        self.check_arcs(source, path);
         let name = source_name(source);
         let lathe = kind(Some(machine)) == Kind::Lathe;
         // #4417: the held angles of this path, as the post keeps them.
@@ -221,10 +232,6 @@ impl MachineCheck {
                 for msg in pose_problems(machine, i, a, &mut track, mv) {
                     say(self, format!("{name}: {msg}"));
                 }
-            }
-            // #10285: an arc so large that no program word states its centre.
-            if let Some(why) = crate::cl::move_refusal(mv) {
-                say(self, format!("{name}: move {i} is an arc too large to state: {why}; use straight moves there"));
             }
             // Feed: only stated feeds check against stated ceilings, each
             // axis against its own share of the feed (#6981, `feed_share`).

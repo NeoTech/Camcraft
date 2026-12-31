@@ -49,7 +49,7 @@ mod torch_dwell;
 mod torch_signal;
 mod touch;
 
-pub use arc_ceiling::{arc_refusal, move_refusal, ARC_RADIUS_MAX};
+pub use arc_ceiling::{arc_refusal, move_refusal, refused_arcs, ARC_CEILING_BOW, ARC_RADIUS_MAX};
 pub use arc_floor::{arc_under_floor, move_under_floor, short_arc_on_lattice, ARC_FLOOR_CHORD};
 pub use comp::{CompSide, CompSpan};
 pub use cycle::{opening_rapid, Cycle, CycleKind};

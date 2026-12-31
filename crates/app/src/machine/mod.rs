@@ -149,20 +149,29 @@ pub fn check_document(world: &World, machine: &Machine) -> Result<MachineCheck, 
     check_ops(world, machine, &posting::program_ops(world)?)
 }
 
+/// The arcs that no program can state (#10285), for the walks that do not
+/// call `MachineCheck::check_path_on`.
+pub(crate) fn check_arcs(world: &World, program: &[(String, flecs_ecs::prelude::Entity)], out: &mut MachineCheck) {
+    for (name, e) in program {
+        if let Some(cache) = model::toolpath_of(world, e) {
+            out.check_arcs(Some(SourceLocation::Operation(name)), &cache.path);
+        }
+    }
+}
+
 /// [`check_document`] over a slice of the program (#388): the ops one
 /// machine runs, when setups mount different machines.
 pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs::prelude::Entity)]) -> Result<MachineCheck, String> {
-    if kind(Some(machine)) == Kind::Waterjet {
-        return waterjet::check_waterjet_ops(world, machine, program);
-    }
-    if kind(Some(machine)) == Kind::Laser {
-        return laser::check_laser_ops(world, machine, program);
-    }
-    if kind(Some(machine)) == Kind::Plasma {
-        return plasma::check_plasma_ops(world, machine, program);
-    }
-    if kind(Some(machine)) == Kind::WireEdm {
-        return wire_edm::check_wire_ops(world, machine, program);
+    let own_walk = match kind(Some(machine)) {
+        Kind::Waterjet => Some(waterjet::check_waterjet_ops(world, machine, program)?),
+        Kind::Laser => Some(laser::check_laser_ops(world, machine, program)?),
+        Kind::Plasma => Some(plasma::check_plasma_ops(world, machine, program)?),
+        Kind::WireEdm => Some(wire_edm::check_wire_ops(world, machine, program)?),
+        _ => None,
+    };
+    if let Some(mut out) = own_walk {
+        check_arcs(world, program, &mut out);
+        return Ok(out);
     }
     let ops = program.to_vec();
     let mut out = MachineCheck::default();

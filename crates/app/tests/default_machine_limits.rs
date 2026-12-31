@@ -10,10 +10,12 @@
 //! read from our own shipped `3axis-vmc.mch`.
 //!
 //! Gate map: covers app::posting (default_limits, machine_problems,
-//! verification_report, post_setup, post_mounts).
+//! verification_report, post_setup, post_mounts), app::machine (check_ops).
 
 use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetSetupMachine, SetStock};
-use camcraft_app::machine::Machine;
+use camcraft_app::geo2d::Point2;
+use camcraft_app::machine::{Machine, check_ops};
+use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::stock::StockShape;
@@ -173,4 +175,25 @@ fn the_default_limits_are_read_from_the_post_grammar() {
     let m = posting::default_limits(&zeros);
     assert_eq!((m.spindle_min, m.spindle_max), (None, None));
     assert_eq!((m.axes[0].feed, m.axes[0].rapid), (None, None));
+}
+
+/// #10285: a path with an arc that no program can state is named by
+/// operation and move with no machine, and on each kind of machine.
+#[test]
+fn an_arc_that_no_program_can_state_is_named_with_and_without_a_machine() {
+    let world = doc(8000.0, false, &[("Face1", 1200.0, None)]);
+    let e = model::find_by_name(&world, "Face1").expect("the operation");
+    let mut path = model::toolpath_of(&world, &e).expect("a path").path;
+    let k = path.moves.iter().position(|m| m.from.x != m.to.x && m.from.z == m.to.z).expect("a level move");
+    path.moves[k] = path.moves[k].with_arc(Point2::new(0.0, 2.0e14), true);
+    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(path, Vec::new()));
+    let named = format!("Face1: move {k} is an arc too large to state: the radius of the arc is 200000000000 m");
+    let bare = posting::verification_report(&world).problems.join("; ");
+    assert!(bare.contains(&named), "no machine: {bare}");
+    let program = posting::program_ops(&world).expect("the program");
+    for kind in ["mill", "lathe", "laser", "waterjet", "plasma", "wire_edm"] {
+        let machine = Machine { model: kind.into(), kind: Some(kind.into()), ..Default::default() };
+        let said = check_ops(&world, &machine, &program).expect("judged").problems;
+        assert_eq!(said.iter().filter(|s| s.contains(&named)).count(), 1, "{kind}: {said:?}");
+    }
 }

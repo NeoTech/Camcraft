@@ -8,6 +8,7 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use super::arc_span::Span;
 use super::*;
 use crate::cl::MoveKind;
+use crate::links::Compensation;
 
 const K: f64 = 0.165;
 
@@ -331,6 +332,39 @@ fn the_waste_ring_lies_on_the_waste_side_of_every_arc() {
             if q.x > 17.0 && q.y < 3.0 {
                 assert!(if outside { r >= 3.0 - 1e-12 } else { r <= 3.0 + 1e-12 }, "{side:?} {q:?} {r}");
                 assert!((r - 3.0).abs() <= 2.5e-5 + 1e-12);
+            }
+        }
+    }
+}
+
+/// #10285: a plate with one drawn side of `r` that bulges out (`ccw`) or in.
+fn bowed(r: f64, ccw: bool) -> ArcChain {
+    let (a, b) = (p(-30.0, -20.0), p(30.0, -20.0));
+    let h = (r * r - 900.0).sqrt();
+    let c = p(0.0, if ccw { -20.0 + h } else { -20.0 - h });
+    let arc = Span::Arc { c, r, a, b, ccw, sweep: 2.0 * (30.0 / r).asin() };
+    ArcChain::new(vec![arc, line((30.0, -20.0), (30.0, 20.0)), line((30.0, 20.0), (-30.0, 20.0)), line((-30.0, 20.0), (-30.0, -20.0))]).unwrap()
+}
+
+/// An arc over 100 m is chords in the path (#10285). They stand inside the
+/// arc, so on a side where the product holds the centre they come nearer to
+/// it. The kerf law of 10 nm holds on both sides, for a punch and for a die.
+#[test]
+fn a_drawn_side_over_100_m_is_cut_on_both_sides() {
+    for r in [50_000.0, 100_000.0, 200_000.0, 1_000_000.0] {
+        for ccw in [true, false] {
+            for (side, start) in [(WireSide::Punch, (-37.0, 0.0)), (WireSide::Die, (0.0, 0.0))] {
+                let mut prm = params(side, start);
+                prm.sharp_corners = side == WireSide::Die;
+                let mut path = wire_contour_arcs(&bowed(r, ccw), &prm).unwrap_or_else(|e| panic!("R{r} {side:?} ccw {ccw}: {e}"));
+                // A die with a drawn arc at a corner has no control offset, at any radius.
+                if side == WireSide::Punch {
+                    wire_comp_spans(&mut path, side, Compensation::Control, &[K]).unwrap_or_else(|e| panic!("R{r} ccw {ccw}: {e}"));
+                }
+                assert_eq!(crate::cl::refused_arcs(&path).count(), 0, "R{r} {side:?} ccw {ccw}");
+                let large = path.moves.iter().filter_map(|m| m.arc.map(|a| (a.center.x - m.from.x).hypot(a.center.y - m.from.y))).filter(|q| *q > 1.0).count();
+                assert!(r > 99_000.0 || large > 0, "R{r}: the drawn arc stays");
+                assert!(path.moves.len() < 50, "R{r} {side:?}: {} moves", path.moves.len());
             }
         }
     }
