@@ -1,13 +1,14 @@
 //! #9675: the ways out that a refused Auto side names, in each drawing of `common/dxf_layouts.rs`, with
 //! an engraving line and with closed frames. The pins read the ways out in the text and follow each one
-//! up to the post, with the lead that a new operation has. The measure reads each plunge and each feed:
-//! a stated side cuts a chain without the other contours, so its lead can go through an island
-//! (reviews 6566180687 and 5103135411 of #9707). A text must not name such a way out.
+//! up to the post, with the lead that a new operation has. The measure reads each plunge and each feed.
+//! A stated side of a 2D Contour keeps clear of the closed contours (#10214), but not of an open one
+//! (#10249), and the text speaks of a drawing that has one. So it must not name a side as the way out
+//! (reviews 6566180687 and 5103135411 of #9707); the guide does, for a line that is no part of an outline.
 //! Gate map: covers app::operation (dxf_way_out, dxf_outline, contour_sketch_pick, chamfer_sketch).
 //! Provenance: our own tests over our own made-up drawings.
 
 use super::broken_outline::{chamfer, cut, sheet, CONE};
-use super::layouts::{faults, layouts, the_measure_finds_a_bad_cut, Layout, PART};
+use super::layouts::{faults, layouts, the_measure_finds_a_bad_cut, Form, Layout, Shape, PART};
 use super::open_contours::{circle, drawing, lines, mixed, sides, stands, FRAME, RINGS};
 use super::*;
 use camcraft_app::cl::Toolpath;
@@ -82,14 +83,18 @@ fn wrong_with(tag: &str, dxf: &str, l: &Layout, contour: bool, ops: &Ops) -> Vec
     wrong
 }
 
+/// The holes with Inside, and each other contour with Outside.
+fn two_operations(l: &Layout) -> Ops {
+    vec![(l.layers(&["holes"]), Side::Inside, false), (l.layers(&["cut", "stays"]), Side::Outside, false)]
+}
+
 /// Follow each way out that `text` names, and give what is wrong with it.
 pub(super) fn follow(tag: &str, text: &str, l: &Layout, contour: bool, frames: usize) -> Vec<String> {
     let all = l.layers(&PART);
     // The drawing, without the line and without each line of the frames, and all contours in one operation.
     let mut ways: Vec<(&str, String, Ops)> = vec![("the drawing", l.dxf(false, 0), vec![(all.clone(), Side::Auto, false)])];
     if text.contains("in two operations") {
-        let ops = vec![(l.layers(&["holes"]), Side::Inside, false), (l.layers(&["cut", "stays"]), Side::Outside, false)];
-        ways.push(("two operations", l.dxf(true, frames), ops));
+        ways.push(("two operations", l.dxf(true, frames), two_operations(l)));
     }
     if text.contains("(per-chain side)") {
         ways.push(("a side on each chain", l.dxf(true, frames), vec![(all, Side::Auto, true)]));
@@ -119,14 +124,57 @@ fn each_way_out_of_a_text_cuts_each_contour_right_and_posts() {
     }
 }
 
+/// What the guide says of a 2D Contour. Beside a line that is no part of an outline, and in closed
+/// frames, two operations and a side on each chain are right. In a closed drawing the holes alone
+/// are right with Inside. On Auto they ask (#10159).
+#[test]
+fn a_stated_side_is_right_when_each_outline_is_closed() {
+    let mut wrong = Vec::new();
+    for l in layouts() {
+        let each = vec![(l.layers(&PART), Side::Auto, true)];
+        let mut jobs = vec![("holes in", false, 0, vec![(vec!["holes"], Side::Inside, false)])];
+        for (mark, frames) in [(false, 0), (true, 0), (true, 1), (true, 2)] {
+            jobs.push(("two operations", mark, frames, two_operations(&l)));
+            jobs.push(("a side on each chain", mark, frames, each.clone()));
+        }
+        for (way, mark, frames, ops) in &jobs {
+            let tag = format!("own-{}-{frames}", l.tag);
+            wrong.extend(wrong_with(&tag, &l.dxf(*mark, *frames), &l, true, ops).into_iter().map(|w| format!("{tag}, {way}, line {mark}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "the guide names a bad way out:\n{}", wrong.join("\n"));
+}
+
+/// A part in a window that has a gap. A stated side cuts the part, and its lead can go through the
+/// wall of the window with no word (#10249). While it does, the text must say that a side is not safe.
+#[test]
+fn a_text_offers_no_side_beside_a_window_with_a_gap() {
+    let (outer, window) = ([20.0, 20.0, 180.0, 140.0], [50.0, 40.0, 150.0, 120.0]);
+    for room in [3.0, 6.0] {
+        let part = [50.0 + room, 40.0 + room, 150.0 - room, 120.0 - room];
+        let shape = |layer, r| Shape { layer, form: Form::Rect(r) };
+        let l = Layout { tag: "gap", shapes: vec![shape("cut", outer), shape("stays", part), shape("window", window)] };
+        let dxf = drawing(&(sides("cut", outer, 0.0) + &sides("stays", part, 0.0) + &sides("window", window, 0.025)));
+        let of = l.layers(&["cut", "stays"]);
+        let text = why(cut("gap", &dxf, |_| (layers(&of), with_side(true, Side::Auto))), "gap");
+        for ops in [vec![(of.clone(), Side::Outside, false)], vec![(of.clone(), Side::Auto, true)]] {
+            let wrong = wrong_with("gap-side", &dxf, &l, true, &ops);
+            assert!(wrong.is_empty() || text.contains("is no safe way out while a contour is open"), "{room}: {wrong:?}: {text}");
+        }
+        assert!(!text.contains("in two operations") && !text.contains("(per-chain side)"), "{room}: {text}");
+    }
+}
+
 #[test]
 fn a_text_says_what_to_change_in_the_drawing_and_offers_no_unsafe_side() {
     let text = |contour| why(cut("words", &mixed(true, true), |_| (layers(&PART), with_side(contour, Side::Auto))), "words");
     let (contour, chamfer) = (text(true), text(false));
-    for says in ["Close the gap in the drawing. ", "no part of an outline", "each closed contour of the part in one operation", "is no safe way out", FRAME] {
+    for says in ["Close the gap in the drawing. ", "no part of an outline", "each closed contour of the part in one operation",
+        "is no safe way out while a contour is open: the cut keeps clear of the closed contours of the drawing, but it can go through an open one", FRAME] {
         assert!(contour.contains(says), "'{says}' is not in: {contour}");
     }
-    for not in ["two operations", "per-chain", "Inside or Outside", "set the Side"] {
+    // The words of a Plasma Profile: this cut does keep clear of a closed contour that is not picked.
+    for not in ["does not keep clear of the other contours", "two operations", "per-chain", "Inside or Outside", "set the Side"] {
         assert!(!contour.contains(not), "'{not}' is in: {contour}");
     }
     for says in ["Close the gap in the drawing, or", "in two operations", "the outlines and the islands that stay", "no part of an outline", FRAME] {
@@ -157,7 +205,7 @@ fn a_run_is_offered_as_a_pick_only_when_nothing_else_is_in_the_drawing() {
     assert!(whole(&mixed(true, false)).contains("each closed contour of the part in one operation"));
 }
 
-/// Two holes that cross. With a stated side, one of them is cut through the other one, and it posts.
+/// Two holes that cross. With Inside for the two, one of them is cut through the other one. Outside refuses (#10214).
 #[test]
 fn holes_that_cross_are_a_fault_of_the_drawing() {
     let holes = circle("holes", [80.0, 70.0, 15.0]) + &circle("holes", [100.0, 70.0, 14.0]);
@@ -166,7 +214,7 @@ fn holes_that_cross_are_a_fault_of_the_drawing() {
     for says in ["crosses or touches a loop", "Correct the drawing there", FRAME] {
         assert!(text.contains(says), "'{says}' is not in: {text}");
     }
-    assert!(!text.contains("per-chain"), "{text}");
+    assert!(!text.contains("per-chain") && !text.contains("A side that you choose"), "{text}");
 }
 
 /// What the text of a 2D Chamfer said before: one Side for the whole job is wrong for a part of it.

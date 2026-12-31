@@ -26,7 +26,7 @@ use crate::script::dxf::unit_word;
 use crate::sketch_data::SketchData;
 
 use super::dxf_sides::AutoSides;
-use super::dxf_way_out::{FRAME, NO_OUTLINE, TOGETHER};
+use super::dxf_way_out::{FRAME, NO_OUTLINE, TOGETHER, TOGETHER_PLASMA};
 use super::{ChainOverride, ChainSide, FeatureSel, OpParams, SrcRef};
 
 /// An operation that cuts the outlines of a drawing, with what decides if it
@@ -130,8 +130,10 @@ pub(super) fn refuse_broken_outline(world: &World, src: &SrcRef, cut: Cut) -> Re
         };
         let text = Place::of(data).text(data, &name, fault, how, cut);
         // With the gap closed, the picks of the operation decide what the cut keeps clear of.
+        let with_others = how == How::Drawing && !data.chains().closed.is_empty();
         let together = match cut {
-            Cut::Plasma | Cut::Contour(_) if how == How::Drawing && !data.chains().closed.is_empty() => format!(" {TOGETHER}"),
+            Cut::Plasma if with_others => format!(" {TOGETHER_PLASMA}"),
+            Cut::Contour(_) if with_others => format!(" {TOGETHER}"),
             _ => String::new(),
         };
         return Err(GenError::Invalid(format!("{}: {text}{more}{together} {FRAME}.", cut.word())));

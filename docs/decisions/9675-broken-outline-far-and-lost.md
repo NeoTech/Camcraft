@@ -39,9 +39,10 @@ two frames (`common/dxf_layouts.rs`).
 | Way out | 2D Contour | 2D Chamfer | Plasma | Laser |
 |---|---|---|---|---|
 | No open line and no frame; all contours in one operation on Auto | good | good | good, or it asks | good |
-| Two operations, each with its Side | goes through the island, into the window, or is held | good | has no Side | has no Side |
-| A side on each chain | is held, or goes into a contour | has none | goes into a window with a gap | has none |
-| No open line; the holes alone on Auto | goes through the island | good | goes through an island in a small hole | asks |
+| Two operations, each with its Side; the open line is a mark | good | good | has no Side | has no Side |
+| A side on each chain; the open line is a mark | good | has none | good, or it asks | has none |
+| A stated side; the open contour is a window round the cut | goes through its wall and posts (#10249) | not followed | goes into it and posts | has none |
+| No open line; the holes alone on Auto | good | good | goes through an island in a small hole | asks |
 | The open run picked by itself | crosses an outline beside it | is refused | crosses an outline that it meets | good inside a part without holes |
 
 A Waterjet Profile makes no toolpath from a DXF profile yet. It refuses with that word and
@@ -49,10 +50,16 @@ names no way out.
 
 - 2D Contour and Plasma Profile name the drawing only: close the gap, take out the lines
   that are no outline and each line of a frame, then pick each closed contour in one
-  operation on Auto. They also say that a side of one's own is no safe way out. A chain with
-  a stated side is cut by itself, and its entry and its leads do not know the other
-  contours. That job can post with no word (#10214). When #10214 holds such a job, the text
-  can offer the side again.
+  operation on Auto. They also say that a side of one's own is no safe way out, each for
+  its own reason.
+- 2D Contour keeps clear of the closed contours of the drawing, picked or not (#10214). It
+  does not know an open one: beside a window with a gap, the lead of a part with a stated
+  side goes through the wall of the window, and the job posts (#10249). The refusal comes
+  only when a contour is open, and the program cannot tell a mark from an outline. So the
+  refusal does not offer the side. The guide does, with its condition: each open line is no
+  part of an outline. When #10249 is repaired, the refusal can offer it too.
+- Plasma Profile keeps clear of the contours that are picked with their own only (#10293,
+  #10294).
 - 2D Chamfer keeps the two operations. It has no leads, and its cone rides at the edge that
   it breaks. Contours that stand nearer to each other than the chamfer reaches are both
   touched, as they are by one operation.
@@ -66,6 +73,9 @@ names no way out.
   the sides, so the text says "each line of it".
 - The laser text for a ring that the picks turn round no longer says "take the whole
   profile": with a frame, that cuts each side wrong.
+
+Dropped: a refusal of a 2D Contour that offers a side "if no open line is part of an
+outline". A person who misses the condition gets a cut through an outline with no word.
 
 Dropped: a text that offers the side only when no contour stands near. The open contour can
 be the window round the part, and no reading of it says so.
@@ -91,8 +101,9 @@ Chamfer, Plasma Profile and Laser Profile (`common/open_contours.rs`).
 - A good drawing with centre marks, bend lines, dimensions, text drawn in lines, or a cut
   line beside the part asks for the side of each closed chain on Auto. #9675 and #9642
   wanted some of these to stay sure. That is given up.
-- 2D Contour and Plasma Profile need a drawing without the lines. A 2D Chamfer can also take
-  two operations, each with its Side. A stated side still makes a toolpath, as on `main`.
+- A Plasma Profile needs a drawing without the lines. So does a 2D Contour on Auto; when the
+  lines are only marks, it can also take two operations or a side on each chain. A 2D Chamfer
+  can take two operations. A stated side still makes a toolpath, as on `main`.
 - A laser part with holes and slits, or holes and bend lines, in one drawing has no way out
   but the drawing. A side for each chain of a Laser Profile would be a new setting in the
   project file and on the page; it is not in this change.
@@ -119,7 +130,7 @@ on `main` before. The refusals and the guide name the frame. Issue #10159 has th
   its outside. The guide says so.
 - A small hole with an island at its centre has no way out in a Plasma Profile: the torch
   enters such a hole at its centre. With both picked it refuses. With the hole alone it is
-  cut through the island and posts, as on `main`.
+  cut through the island and posts, as on `main` (#10294).
 
 **Cost to change later.** Small. The rule is `unsure_role` in `operation/dxf_outline.rs`;
 the laser case is `holds_the_picked_runs` in `operation/laser_sketch.rs`; the words are in

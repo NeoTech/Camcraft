@@ -80,18 +80,28 @@ The way out is the drawing:
 3. **Take each closed frame out of the drawing**, each line of it. A border is often
    two rectangles, one in the other: take out both.
 4. In 2D Contour, **pick each closed contour of the part in one operation**, with the
-   side on Auto, and set no side and no Reverse for a single chain. The cut then keeps
-   clear of the contours that are picked with it. Do not pick only the holes when an
-   island stands in one of them. When the tool does not fit between two contours, the
-   notes of the operation say that stock stays there.
+   side on Auto. When the tool does not fit between two contours, the notes of the
+   operation say that stock stays there.
 
-**In 2D Contour, a side that you choose is no safe way out.** With a stated side, for
-the operation or for a chain, each chain is cut by itself. Its entry and its leads do
-not keep clear of the other contours. They can go through an island that stays in a
-hole, through the wall of a window round a part, or into a part beside it, and the job
-can post with no word. The same holds when you pick an open run by itself: the run and
-its leads can cross an outline. When you state a side or pick a run, look at the entry
-and at each lead before you post.
+**In 2D Contour, choose a side only when each outline is closed.** The cut of a closed
+chain keeps clear of each other closed contour of its drawing, picked or not. When it
+has no room, the operation refuses and names the contour. Two rings that are both cut
+**Inside**, such as a counterbore, do not keep clear of each other: what stands between
+them is waste. The cut does not keep clear of an outline that has a gap, a branch or a
+crossing. It can go through the wall of such a window, or through such an island, and
+the job posts with no word. Close these outlines first.
+
+When each open line of the drawing is only a centre mark, a bend line or the like, you
+can keep the drawing in 2D Contour and choose the sides in one of two ways. A closed
+frame can stay too:
+
+- **Two operations:** pick the outlines and the islands that stay in one with the side
+  **Outside**, and the holes in a second one with **Inside**.
+- **A side for each chain:** pick all closed contours of the part in one operation, and
+  set **Outside** or **Inside** in the row of each chain.
+
+An open run that you pick by itself is cut on its line. The run and its leads can cross
+an outline: look at each of them before you post.
 
 **In 2D Chamfer** you can also keep the drawing and use two operations: pick the
 outlines and the islands that stay in one with the side **Outside**, and the holes in
