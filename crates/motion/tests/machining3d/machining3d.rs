@@ -196,7 +196,7 @@ fn a_surface_between_levels_leaves_a_staircase_not_a_lie() {
     // The part tops out at z = -7.5, between the -5.0 and -10.0 levels:
     // the ladder floors those columns at -5.0 - at most one stepdown of
     // rest material, exactly what M2.1's simulation is for.
-    let f = box_facets([-20.0, -20.0, -20.0], [20.0, 20.0, -7.5]);
+    let f = super::deep_floors::no_flat_top(); // a flat one is cut (#10284)
     // Pocket to -10 around it: deeper than the part anywhere = nothing
     // below -7.5 to cut, so the -10 level's target must come out empty.
     let region = rect(-15.0, -15.0, 15.0, 15.0);
@@ -468,7 +468,7 @@ fn the_rest_pass_closes_the_staircase_it_inherited() {
     // witness: rest gone, nothing gouged, and the coarse ladder still
     // leads the path move for move (the rest is an appendix, never a
     // rewrite - the same runs, then the closing levels).
-    let f = box_facets([-20.0, -20.0, -20.0], [20.0, 20.0, -7.5]);
+    let f = super::deep_floors::no_flat_top(); // a flat one is cut (#10284)
     let region = rect(-15.0, -15.0, 15.0, 15.0);
     let pp = Pocket3DParams {
         bottom_z: -10.0,

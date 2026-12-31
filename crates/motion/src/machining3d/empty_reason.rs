@@ -4,6 +4,7 @@
 
 use camcraft_sim::verify::AvoidSpec;
 
+use crate::cl::PathBuilder;
 use crate::machining2d::GenError;
 
 use super::params::Pocket3DParams;
@@ -32,6 +33,17 @@ pub fn masked_empty(e: GenError, masked: bool) -> GenError {
     match e {
         GenError::Empty(why) if masked && !why.contains(TOO_NARROW) && !why.contains(THIN_REST) => GenError::Empty(MACHINED_AHEAD.into()),
         e => e,
+    }
+}
+
+/// Name the levels that a protected 'Do not touch' body blocked, on a run
+/// that cut others (moved from `ladder.rs` unchanged, the 400-line law).
+pub(super) fn say_blocked(b: &mut PathBuilder, avoid: Option<&AvoidSpec>, avoid_blocked: usize) {
+    if avoid_blocked > 0 && let Some(av) = avoid.filter(|a| !a.is_empty()) {
+        b.note(format!(
+            "Do not touch ({}) blocked {avoid_blocked} cut level(s); remaining levels stayed clear",
+            av.names_list()
+        ));
     }
 }
 

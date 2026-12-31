@@ -99,7 +99,7 @@ fn roof(x: f64, y: f64, d: f64, tol: f64) -> Option<f64> {
 
 /// The first tool position inside the block's solid, sampled along every
 /// move (arcs flattened), or None.
-fn first_gouge(t: &camcraft_motion::cl::Toolpath, d: f64) -> Option<(usize, Point3)> {
+pub(super) fn first_gouge(t: &camcraft_motion::cl::Toolpath, d: f64) -> Option<(usize, Point3)> {
     const TOL: f64 = 1e-3;
     for (i, m) in t.moves.iter().enumerate() {
         for (a, b) in m.segments3(0.005) {
@@ -128,7 +128,7 @@ pub(super) fn tool() -> ToolGeom {
     }
 }
 
-fn silent(facets: &[Triangle], region: &Region, t: &camcraft_motion::cl::Toolpath) -> Vec<Warning> {
+pub(super) fn silent(facets: &[Triangle], region: &Region, t: &camcraft_motion::cl::Toolpath) -> Vec<Warning> {
     let tool = tool();
     let cx = VerifyContext {
         region,

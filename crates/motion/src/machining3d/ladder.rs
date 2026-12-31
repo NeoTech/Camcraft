@@ -117,7 +117,7 @@ pub(super) fn ladder(
     };
 
     let mut b = PathBuilder::new(start);
-    let now = StockNow::new(); // #8610: `rest` or `mask`, less this run's cuts
+    let mut now = StockNow::new(); // #8610: `rest` or `mask`, less this run's cuts
     // The last level that actually cut: its plane and center area, the
     // most crowded the entry motions of the next level can meet (a
     // deeper level's target only grows). None until one has cut.
@@ -145,10 +145,12 @@ pub(super) fn ladder(
     let plan_stock = band.filter(|s| s.offset(r).and_then(|g| g.difference(footprint)).is_ok_and(|d| d.is_empty()));
     level_seam::say_z(&mut b, picks);
     // #5446: a flat level cuts its band; a shell level (dips under its plane) keeps it whole.
-    let flats = super::floor_levels::FlatPlan::new((facets, footprint), p, (zs, step.filter(|_| !shell)), r, [band, clear])?;
+    let flats = super::floor_levels::FlatPlan::new((facets, footprint), p, (zs, step, shell), r, [band, clear])?;
+    let mut trial = super::deep_floors::Trial::default(); // #10284: a deep floor's level is taken back where it is refused
     crate::progress::expect(zs.len()); // #4444: one progress step per level
     for &z in zs {
         crate::cancel::check()?; // #3035: a cancelled job stops at the next level
+        trial.settle(&mut b, &mut narrow, &mut lifted, &mut tr, &mut last_z, &mut now);
         if tr.on() {
             prev_state = None;
             prev_passes.clear();
@@ -178,11 +180,11 @@ pub(super) fn ladder(
         // the lattice's, and rings for it would cross the level's own
         // passes, so the rest target is eroded as it always was.
         // #4739: by the tool's true tip where the flat law finds no room.
-        let between = rest.is_some() && !coarse_planes.iter().any(|c| (c - z).abs() < 1e-6);
+        let between = rest.is_some() && !limited.deep && !coarse_planes.iter().any(|c| (c - z).abs() < 1e-6);
         let center = tool_fit::center(facets, footprint, p, z, axial_leave, if between { &full } else { &target })?;
         let center = limited.hold_back(center)?;
         if center.is_empty() {
-            narrow.level(z);
+            narrow.level(z, limited.deep);
             continue; // narrower than the tool at this level: named in
                       // the path's note, never a silent skip (#4739)
         }
@@ -227,13 +229,14 @@ pub(super) fn ladder(
         // The level's plan: the strategy's tiling, or the HSM plan
         // (M11.4, `hsm`) - whose entry bore the level's params carry.
         // #871: a part-way refusal hands back the levels so far.
+        trial.begin(limited.deep, z, p, (&mut b, &narrow, &lifted, &tr, last_z));
         if narrow.cut_if(tr.level(&mut b, &center, p, z, hop_z).map_err(|e| e.with_ghost_moves(b.moves()))?) {
             continue;
         }
-        let mut lp = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, plan_stock, band)
-            .map_err(|e| e.with_ghost_moves(b.moves()))?;
+        let planned = hsm::plan_level(&mut b, &center, p, z, hop_z, rest.is_some(), shell, seam, plan_stock, band);
+        let Some(mut lp) = trial.plan(planned).map_err(|e| e.with_ghost_moves(b.moves()))? else { continue };
         // #3329: the picks seat the plan's own passes (`level_seam`).
-        let moved = picks.map_or(Ok(Vec::new()), |sm| level_seam::seat_plan(sm, &mut lp, p, z))?;
+        let Some(moved) = trial.plan(picks.map_or(Ok(Vec::new()), |sm| level_seam::seat_plan(sm, &mut lp, p, z)))? else { continue };
         // #5445: a plain ring level's rings start where they are entered
         // from the side, beside the stock (no picks, rest, shell or wrap).
         let lead_st = clear.filter(|_| !lp.hsm && rest.is_none() && !shell && seam.is_none() && picks.is_none());
@@ -381,8 +384,8 @@ pub(super) fn ladder(
         let dove = predrilled::descend(&mut b, &lvl, &ask, hole);
         developed_entry::name_level(&mut b, mark, seam, p, z); // #7479: the level is named
         if let Some(sm) = picks {
-            sm.descent(dove, z, p.tool_diameter)?;
-            level_seam::columns(&[moved.as_slice(), dove.as_slice()].concat(), |q| lvl.tip(q, 0.0), r, p.clearance_z, facets)?;
+            let columns = |()| level_seam::columns(&[moved.as_slice(), dove.as_slice()].concat(), |q| lvl.tip(q, 0.0), r, p.clearance_z, facets);
+            let Some(()) = trial.plan(sm.descent(dove, z, p.tool_diameter).and_then(columns))? else { continue };
         }
         last_z = Some(narrow.cut_at(z)); // #6124: a level that cut
         lvl.tz = p.clearance_z;
@@ -518,6 +521,7 @@ pub(super) fn ladder(
             walk_pass(&mut b, pass, &lvl, pi, /*skip_first=*/ true);
         }
         level_exit::close(&mut b, &lvl, hop_z, seam); // #7479: the level end's lead-out
+        trial.check(|| picks.map_or(Ok(()), |sm| sm.exit_at(b.at(), last_z, p.tool_diameter)))?;
         // A whole-region level bounds every plane a descent from here
         // crosses; a flat band left stock standing (#5446).
         if limited.whole {
@@ -527,10 +531,12 @@ pub(super) fn ladder(
             prev_state = Some((z, center));
         }
     }
+    trial.settle(&mut b, &mut narrow, &mut lifted, &mut tr, &mut last_z, &mut now); // a guard: the last level is Bottom Z, no floor's own
     lifted.say(&mut b, "level/pass");
     tr.say(&mut b);
     if rest.is_none() {
         narrow.say(&mut b, p); // a rest leg's report is the sim's verdict
+        trial.say(&mut b, &flats.deep, &flats.regular, p.top_z);
     }
     thin.say(&mut b);
     if let Some(n) = p.links.approach.engagement_note()
@@ -539,15 +545,8 @@ pub(super) fn ladder(
         b.note_once(&n);
     }
     let cur = b.at();
-    if let Some(sm) = picks {
-        sm.exit_at(cur, last_z, p.tool_diameter)?;
-    }
-    if avoid_blocked > 0 && let Some(av) = avoid.filter(|a| !a.is_empty()) {
-        b.note(format!(
-            "Do not touch ({}) blocked {avoid_blocked} cut level(s); remaining levels stayed clear",
-            av.names_list()
-        ));
-    }
+    picks.map_or(Ok(()), |sm| sm.exit_at(cur, last_z, p.tool_diameter))?;
+    super::empty_reason::say_blocked(&mut b, avoid, avoid_blocked);
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
     let mut path = b.finish();
     if path.comps.is_empty() {
