@@ -171,7 +171,7 @@ impl Band<'_> {
 /// is uncovered and one was skipped says so in a second note
 /// ([`NO_LEVEL_ON_MODEL`]), which the caller that knows the stock beside
 /// the model refuses on.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Skipped {
     zs: Vec<f64>,
     /// The footprint's area: a level whose target is smaller meets the model.
@@ -202,9 +202,11 @@ impl Skipped {
         full
     }
 
-    pub(super) fn level(&mut self, z: f64) {
+    /// The level at `z` is too narrow. `own`: it is there for one floor
+    /// only (#10284), so it never makes the run one that misses the model.
+    pub(super) fn level(&mut self, z: f64, own: bool) {
         self.zs.push(z);
-        self.on_model |= self.meets;
+        self.on_model |= self.meets && !own;
     }
 
     /// `covered` (the level was cleared by the program ahead, or the
@@ -255,7 +257,7 @@ impl Skipped {
 }
 
 /// A level's Z to the micron, with no trailing zeros.
-fn mm(z: f64) -> String {
+pub(super) fn mm(z: f64) -> String {
     let s = format!("{z:.3}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
     if s == "-0" { "0".into() } else { s.into() }
@@ -291,7 +293,7 @@ mod tests {
                 _ => false,
             };
             s.read(square(5.0)); // beside it, too narrow
-            s.level(-10.0);
+            s.level(-10.0, false);
             s.uncut()
         };
         assert!(run(0), "a level only read covers nothing");

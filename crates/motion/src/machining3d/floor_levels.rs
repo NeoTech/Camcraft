@@ -1,6 +1,7 @@
 //! Provenance: our own flat-floor discovery over the public triangle mesh and depth ladder (#2088).
 //! #5446 keeps each of those levels on the face that asked for it.
 
+use super::deep_floors::{self, Floors, MICRON};
 use super::params::Pocket3DParams;
 use crate::geo2d::{GeoError, Loop, Point2, Region};
 use crate::geometry::Triangle;
@@ -18,16 +19,11 @@ fn close(a: f64, b: f64) -> bool {
 /// rounding only (#5795). A real slope is far steeper.
 const FLAT_SPREAD: f64 = 1e-6;
 
-/// How far (mm) over Bottom Z a flat floor still gets its own level when
-/// `stock_to_leave == 0`: Bottom Z typed to three decimals just under a
-/// floor must clear that floor, not stop one stepdown over it (#5795).
-const NEAR_BOTTOM: f64 = 1e-3;
-
-/// Keep the regular ladder and include flat floors above its first lower
-/// plane, and a flat floor within [`NEAR_BOTTOM`] over Bottom Z (or
-/// across `[bottom_z, top_z)` when `stock_to_leave > 0`, so deeper floors
-/// also receive their allowance level). The existing per-level material
-/// checks still decide where to cut.
+/// Keep the regular ladder and include the flat floors across
+/// `[bottom_z, top_z)`, each at its height plus the stock to leave. With
+/// a stock to leave of 0 the floors under the first lower plane come from
+/// [`deep_floors::find`] (#10284); they never make a list too long. The
+/// existing per-level material checks still decide where to cut.
 pub(super) fn cut_levels(
     facets: &[Triangle],
     p: &Pocket3DParams,
@@ -36,6 +32,7 @@ pub(super) fn cut_levels(
     let mut zs = cut_levels_under(p.top_z, p.links.approach.stock_top, p.bottom_z, stepdown)?;
     // An existing Top Z stock pass can already add one to the regular budget.
     let limit = zs.len().max(MAX_PASSES as usize);
+    let deep = deep_floors::find(facets, p, &zs);
     let Some(first) = zs.iter().copied().find(|z| *z < p.top_z) else {
         return Ok(zs);
     };
@@ -54,6 +51,8 @@ pub(super) fn cut_levels(
             "shallow floor levels need more than {limit} passes - simplify the model"
         )));
     }
+    zs.extend(deep.zs);
+    zs.sort_by(|a, b| b.total_cmp(a));
     Ok(zs)
 }
 
@@ -71,6 +70,7 @@ pub(super) fn coarse_step(p: &Pocket3DParams) -> f64 {
 pub(super) struct FlatBand {
     pub z: f64,
     pub cover: Region,
+    faces: Region,
 }
 
 /// The regular ladder planes of the step that [`cut_levels`] was given.
@@ -86,15 +86,25 @@ fn regular_planes(p: &Pocket3DParams, step: Option<f64>) -> Result<Vec<f64>, Gen
     }
 }
 
+/// The planes of `zs` that a coarse leg of that `step` cut whole. A deep
+/// floor's level cut its band only (#10284), so a rest leg with a plane of
+/// its own at that height does not read it as cut.
+pub(super) fn whole_planes(facets: &[Triangle], p: &Pocket3DParams, zs: &[f64], step: f64) -> Result<Vec<f64>, GenError> {
+    let deep = deep_floors::find(facets, p, &regular_planes(p, Some(step))?);
+    Ok(zs.iter().copied().filter(|z| !deep.holds(*z)).collect())
+}
+
 /// Flats [`cut_levels`] would add, each as one band. The first-plane
 /// test uses the coarse step: with a positive allowance the test does
 /// not read it, and with none the coarse plane is the deeper of the two
 /// ladders, so every flat either ladder posts is here. A band no level
-/// list contains is unused.
-pub(super) fn flat_bands(
+/// list contains is unused. A facet of a `deep` floor joins the band of
+/// that floor's level.
+fn flat_bands(
     facets: &[Triangle],
     p: &Pocket3DParams,
     radius: f64,
+    deep: &Floors,
 ) -> Result<Vec<FlatBand>, GenError> {
     let ladder = cut_levels_under(
         p.top_z,
@@ -111,7 +121,7 @@ pub(super) fn flat_bands(
     }
     let mut groups: Vec<(f64, Vec<Loop>)> = Vec::new();
     for t in facets {
-        let Some(z) = flat_cut_z(t, p, first) else {
+        let Some(z) = flat_top(t).and_then(|z| deep.level_of(z)).or_else(|| flat_cut_z(t, p, first)) else {
             continue;
         };
         let Some(face) = face_loop(t)? else { continue };
@@ -129,12 +139,10 @@ pub(super) fn flat_bands(
     }
     let mut bands = Vec::with_capacity(groups.len());
     for (z, faces) in groups {
-        let cover = Region::union_all(faces)
-            .map_err(GenError::Geo)?
-            .offset(reach)
-            .map_err(GenError::Geo)?;
+        let faces = Region::union_all(faces).map_err(GenError::Geo)?;
+        let cover = faces.offset(reach).map_err(GenError::Geo)?;
         if !cover.is_empty() {
-            bands.push(FlatBand { z, cover });
+            bands.push(FlatBand { z, cover, faces });
         }
     }
     Ok(bands)
@@ -145,7 +153,15 @@ pub(super) fn flat_bands(
 /// split, which does not discover flats) or whose planes are all regular
 /// gets no bands, so it pays nothing and changes nothing.
 pub(super) struct FlatPlan {
-    regular: Vec<f64>,
+    /// The ladder's own planes, top down.
+    pub regular: Vec<f64>,
+    /// The levels of [`deep_floors`] in this ladder.
+    pub deep: Floors,
+    /// An offset shell: its levels dip under their planes, so each one
+    /// but a deep floor's stays whole (#5446).
+    shell: bool,
+    /// The tool radius.
+    radius: f64,
     bands: Vec<FlatBand>,
     /// The footprint outside every stock outline the run knows: the air
     /// band a ring level is entered from and restarts in (#1950, #5445).
@@ -158,14 +174,15 @@ impl FlatPlan {
     pub(super) fn new(
         (facets, footprint): (&[Triangle], &Region),
         p: &Pocket3DParams,
-        (zs, step): (&[f64], Option<f64>),
+        (zs, step, shell): (&[f64], Option<f64>, bool),
         radius: f64,
         outlines: [Option<&Region>; 2],
     ) -> Result<Self, GenError> {
         let regular = regular_planes(p, step)?;
-        let off_ladder = zs.iter().any(|z| regular.iter().all(|q| (q - z).abs() > super::rest::EPS));
-        let bands = if !regular.is_empty() && off_ladder {
-            flat_bands(facets, p, radius)?
+        let deep = deep_floors::find(facets, p, &regular);
+        let off_ladder = !shell && zs.iter().any(|z| regular.iter().all(|q| (q - z).abs() > super::rest::EPS));
+        let bands = if !regular.is_empty() && (off_ladder || !deep.zs.is_empty()) {
+            flat_bands(facets, p, radius, &deep)?
         } else {
             Vec::new()
         };
@@ -173,13 +190,24 @@ impl FlatPlan {
         for o in outlines.into_iter().flatten() {
             air = Some(air.as_ref().unwrap_or(footprint).difference(o)?);
         }
-        Ok(Self { regular, bands, air })
+        Ok(Self { regular, deep, shell, radius, bands, air })
     }
 
     /// [`limit_flats`] for one level: after the rest mask, before the
     /// empty skip.
     pub(super) fn limit(&self, target: Region, z: f64, leave: f64) -> Result<FlatLimit, GenError> {
-        limit_flats(target, z, leave, &self.bands, &self.regular, self.air.as_ref())
+        if self.deep.holds(z) {
+            // A deep floor a hair over a plane still cuts its band only.
+            let mut own = Region::empty();
+            for b in self.bands.iter().filter(|b| (b.z - z).abs() <= 1e-9) {
+                let (area, narrow) = deep_floors::area(&target, &b.faces, &b.cover, self.radius)?;
+                own = own.union(&area)?;
+                self.deep.narrow.borrow_mut().extend(narrow.then_some(z));
+            }
+            return Ok(FlatLimit { target: own, withhold: None, whole: false, deep: true });
+        }
+        let plane = self.shell || self.regular.iter().any(|q| close(*q, z));
+        limit_flats(target, z, leave, &self.bands, plane, self.air.as_ref())
     }
 }
 
@@ -196,6 +224,8 @@ pub(super) struct FlatLimit {
     /// previous whole-region cleared plane, so a deeper entry does not
     /// rapid through stock this level left standing.
     pub whole: bool,
+    /// The level is there for one deep floor (#10284).
+    pub deep: bool,
 }
 
 impl FlatLimit {
@@ -219,12 +249,12 @@ impl FlatLimit {
 /// plane within one axial allowance under a flat gives that band up and
 /// keeps the rest of the region. Leave 0 does not replace a plane. A
 /// flat that lands on a plane stays that full level.
-pub(super) fn limit_flats(
+fn limit_flats(
     target: Region,
     z: f64,
     leave: f64,
     bands: &[FlatBand],
-    regular: &[f64],
+    plane: bool,
     air: Option<&Region>,
 ) -> Result<FlatLimit, GenError> {
     if bands.is_empty() || target.is_empty() {
@@ -232,9 +262,10 @@ pub(super) fn limit_flats(
             target,
             withhold: None,
             whole: true,
+            deep: false,
         });
     }
-    if !regular.iter().any(|q| close(*q, z)) {
+    if !plane {
         let mut cover: Option<Region> = None;
         for b in bands {
             if close(b.z, z) {
@@ -249,6 +280,7 @@ pub(super) fn limit_flats(
                 target: Region::empty(),
                 withhold: None,
                 whole: false,
+                deep: false,
             });
         };
         // Only the band: stock past the part and the floor round a raised
@@ -262,6 +294,7 @@ pub(super) fn limit_flats(
             target: target.intersect(&cover)?,
             withhold: None,
             whole: false,
+            deep: false,
         });
     }
     if leave <= 0.0 {
@@ -269,6 +302,7 @@ pub(super) fn limit_flats(
             target,
             withhold: None,
             whole: true,
+            deep: false,
         });
     }
     let mut withhold: Option<Region> = None;
@@ -286,30 +320,29 @@ pub(super) fn limit_flats(
         target,
         withhold,
         whole,
+        deep: false,
     })
 }
 
-/// The cut height of one up-facing flat face, or none when [`cut_levels`]
-/// would not push it. Same predicate, so the Z list and the bands cannot
-/// disagree. A face counts when its corner Zs differ by at most
-/// [`FLAT_SPREAD`] (#5795). The level is the highest corner plus the stock
-/// to leave, so it never goes under a corner of the floor.
-fn flat_cut_z(t: &Triangle, p: &Pocket3DParams, first: f64) -> Option<f64> {
+/// The highest corner of an up-facing flat face. A face counts when its
+/// corner Zs differ by at most [`FLAT_SPREAD`] (#5795). A level at that
+/// height never goes under a corner of the floor.
+pub(super) fn flat_top(t: &Triangle) -> Option<f64> {
     let high = t.a.z.max(t.b.z).max(t.c.z);
     let low = t.a.z.min(t.b.z).min(t.c.z);
     // `f64::max`/`min` pass over a NaN corner, and `Triangle::normal`
     // returns `Point3::ZERO` when `len2 > 0.0` is false, so `normal().z`
     // is `0.0` and does not compare above 0. A NaN triangle is skipped.
     let facing_up = t.normal().z.partial_cmp(&0.0) == Some(std::cmp::Ordering::Greater);
-    if high - low > FLAT_SPREAD || !facing_up {
-        return None;
-    }
-    let z = high + p.stock_to_leave;
-    let in_band = if p.stock_to_leave > 0.0 {
-        z >= p.bottom_z
-    } else {
-        z > first || (z >= p.bottom_z && z <= p.bottom_z + NEAR_BOTTOM)
-    };
+    (high - low <= FLAT_SPREAD && facing_up).then_some(high)
+}
+
+/// The cut height of one up-facing flat face, or none when [`cut_levels`]
+/// would not push it. Same predicate, so the Z list and the bands cannot
+/// disagree.
+fn flat_cut_z(t: &Triangle, p: &Pocket3DParams, first: f64) -> Option<f64> {
+    let z = flat_top(t)? + p.stock_to_leave;
+    let in_band = if p.stock_to_leave > 0.0 { z >= p.bottom_z } else { z > first + MICRON };
     // These finite bounds also exclude NaN and overflowing sums.
     if in_band && z < p.top_z {
         Some(z)

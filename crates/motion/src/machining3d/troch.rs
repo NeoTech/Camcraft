@@ -65,6 +65,7 @@ pub fn pocket3d_trochoidal(
 }
 
 /// One ladder run's trochoidal state.
+#[derive(Clone)]
 pub(super) struct Run {
     on: bool,
     /// Each trochoidal level's plane and the area it swept clear, top down.

@@ -6,7 +6,7 @@ use super::params::Pocket3DParams;
 use super::rest::EPS;
 use super::thin_rest::THIN_REST;
 use super::feed::{guard_input, home, sim_of, subtract_upright};
-use super::floor_levels::{coarse_step, cut_levels};
+use super::floor_levels::{coarse_step, cut_levels, whole_planes};
 use super::hsm::Seam;
 use super::ladder::ladder;
 use super::open_side::OpenStock;
@@ -366,7 +366,7 @@ pub(super) fn run_rest_with(
     // The rest ladder: same laws, half the step, rest-shaped targets.
     // #2012: half the step of the coarse ladder's own mode, so the rest
     // planes fall on and between the coarse planes in either mode.
-    let zs_r = cut_levels(facets, p, step * 0.5)?;
+    let (zs, zs_r) = (whole_planes(facets, p, &zs, step)?, cut_levels(facets, p, step * 0.5)?);
     let start = coarse.moves.last().map_or_else(|| home(p), |m| m.to);
     let mut moves = coarse.moves;
     // The coarse leg's notes join the rest leg's below, in program

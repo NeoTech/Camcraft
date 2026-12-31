@@ -12,7 +12,8 @@
 //! - A flute of 1 mm: the arc ends 1 mm over the tip, and the body of radius 5 stands from Z1 up.
 //!   It passes the shelves (Z1.05 to Z1.30) only with |x| + 5 <= 4. No centre fits: Z0 is skipped.
 //!
-//! Level Z1.5 has its tip over the shelves and cuts with each tool.
+//! Level Z1.5 has its tip over the shelves and cuts with each tool, and so does the level of the
+//! shelves' own tops (#10284).
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
@@ -127,7 +128,7 @@ fn a_ball_with_a_flute_under_its_radius_skips_the_level_its_body_cannot_enter() 
         let low = feeds_at(&t, 0.0);
         assert!(low.is_empty(), "flute {flute}: level Z0 puts the body (radius 5) into the shelves: {} moves", low.len());
         for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-            assert!(m.to.z >= 1.5 - EPS, "flute {flute}: no feed goes under Z1.5: {:?}", m.to);
+            assert!(m.to.z >= 1.30 - EPS, "flute {flute}: no feed goes under the shelf tops: {:?}", m.to);
         }
         let notes = skip_notes(&t);
         assert_eq!(notes.len(), 1, "flute {flute}: one note names the skipped level: {:?}", t.notes);
@@ -199,7 +200,7 @@ fn a_bull_nose_with_a_short_flute_uses_its_arc_only_up_to_the_flute() {
         let low = feeds_at(&t, 0.0);
         assert!(low.is_empty(), "flute {flute}: level Z0 puts the body (radius 5) into the shelves: {} moves", low.len());
         for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-            assert!(m.to.z >= 1.5 - EPS, "flute {flute}: no feed goes under Z1.5: {:?}", m.to);
+            assert!(m.to.z >= 0.75 - EPS, "flute {flute}: no feed goes under the shelf tops: {:?}", m.to);
         }
         let notes = skip_notes(&t);
         assert_eq!(notes.len(), 1, "flute {flute}: one note names the skipped level: {:?}", t.notes);

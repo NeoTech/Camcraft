@@ -30,7 +30,8 @@
 //! M2.1's simulation work, is what reads that staircase later; a flat
 //! floor at `bottom_z` comes out exact, the last level snapped there by
 //! the same `cut_levels` law the 2.5-D pockets use). A flat up-facing face
-//! adds its own level at `face + stock_to_leave` (#2088). That level cuts
+//! adds its own level at `face + stock_to_leave` (#2088), with a stock to
+//! leave of 0 too (#10284). That level cuts
 //! only the face plus the tool's radial reach, and the air outside the
 //! stock outlines, where it is entered from (#5446). A ladder plane within
 //! one axial allowance under the flat gives that band
@@ -101,6 +102,7 @@
 
 
 mod coarse_cross;
+mod deep_floors;
 mod descent;
 mod ring_feed3d;
 mod descent_place;
@@ -137,6 +139,7 @@ use {entry::*, feed::*, ladder::*, params::*, rest::*};
 #[cfg(test)]
 mod tests;
 
+pub use deep_floors::{FLOORS_LEFT, FLOORS_OVER, LEDGES_LEFT};
 pub use empty_reason::{masked_empty, MACHINED_AHEAD};
 pub use entry::{
     pocket3d, pocket3d_air_split, pocket3d_avoid, pocket3d_offset, pocket3d_offset_prev,

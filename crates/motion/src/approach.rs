@@ -303,7 +303,12 @@ pub const HELIX_TURNS_REFUSAL: &str =
 /// The refusal a ladder raises for an unsafe entry or return.
 #[must_use]
 pub fn refusal(path: &crate::cl::Toolpath) -> Option<String> {
-    path.notes
+    refusal_in(&path.notes)
+}
+
+/// [`refusal`] of some of a path's notes (#10284: those of one level).
+pub(crate) fn refusal_in(notes: &[String]) -> Option<String> {
+    notes
         .iter()
         .find(|n| {
             [

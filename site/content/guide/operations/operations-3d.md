@@ -70,6 +70,16 @@ it over 2D Pocket when the part is a 3D shape, and leave stock for a
 of it in the program count: it only cuts where their material is still
 standing.
 
+Each flat floor of the model gets a level of its own, at its height plus the
+**Stock to leave**, also where it lies between two stepdowns. This level cuts
+the floor only, not the full area. A floor that the tool has no permitted way
+down to keeps its stock, and a note on the path names it: "flat floors not cut
+to height, because the tool has no permitted entry there: Z-8 (up to 3 mm can
+stay)". With no stock to leave, at most 100 floor heights under the first
+stepdown get such a level, the largest ones first; a note counts the others.
+A ledge beside a wall that is narrower than a sixth of the tool diameter is
+left out too, and named.
+
 A whole-model roughing path clears out to the stock outline, including
 stock far outside the model's silhouette. At an open-sided notch it runs
 past the open edge so it does not leave a tool-radius ridge. Other parts
