@@ -103,7 +103,7 @@ fn a_wedge_with_strips_thinner_than_the_tolerance_reads_as_open() {
 
 /// A cup with a skin of 0.0009 mm. Each of its edges has two facets, and its corners are
 /// more than the tolerance apart. It has no edge in common with the two blocks that
-/// touch, so only the whole mesh shows it.
+/// touch, so it is in the part of the other bodies.
 #[test]
 fn a_skin_beside_two_blocks_that_touch_is_open() {
     let skin = 0.0009;
@@ -120,4 +120,25 @@ fn a_skin_beside_two_blocks_that_touch_is_open() {
     let blocks = [block([30.0, 0.0, 0.0], [40.0, 10.0, 10.0]), block([40.0, 0.0, 0.0], [50.0, 10.0, 10.0])].concat();
     assert_eq!(open_at(&blocks, TOL), None);
     assert!(open_at(&[blocks, cup].concat(), TOL).is_some());
+}
+
+/// Two tapers of 0.05 degrees on a block, all with the edge at X0 Z0. The top of the block
+/// has a low facet there that is close to each wall of the tapers. The mesh is closed, and
+/// the order of its facets does not change the answer (#9687).
+#[test]
+fn sharp_tapers_on_a_block_are_closed_in_each_order() {
+    let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let rim = [at(0.0, 0.0), at(20.0, 0.0), at(20.0, 10.0), at(0.0, 10.0)];
+    let top = (0..4).map(|i| Triangle::new(rim[i], rim[(i + 1) % 4], at(0.05, 5.0)));
+    let mut facets: Vec<Triangle> = block([0.0, 0.0, -5.0], [20.0, 10.0, 0.0]);
+    facets.retain(|t| [t.a, t.b, t.c].iter().any(|p| p.z != 0.0));
+    facets.extend(top);
+    for degrees in [0.05_f64, 0.045] {
+        facets.extend(bar(&[[0.0, 0.0], [20.0, 0.0], [20.0, 20.0 * degrees.to_radians().tan()]]));
+    }
+    for step in 1..facets.len() {
+        assert_eq!(open_at(&facets, TOL), None, "order {step}");
+        facets.rotate_left(step);
+        facets.swap(0, step);
+    }
 }

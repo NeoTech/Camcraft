@@ -11,9 +11,7 @@
 //! validated finite before it reaches a mesh. Facet/vertex counts are
 //! capped before any bulk allocation, so a corrupt header cannot OOM us.
 
-// #9477: how many closed bodies can hold a place.
 pub mod closed_count;
-// #9687: the sides of the facets on one edge.
 pub mod edge_sides;
 pub mod feature;
 mod mesh_solids;

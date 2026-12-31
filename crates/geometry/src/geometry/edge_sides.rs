@@ -4,8 +4,8 @@
 //!
 //! - **Not more than half of the facets on an edge are on one side of it**
 //!   ([`crowded_edge`]). A closed body that has facets on an edge has an even
-//!   number of them there, and no two on one side: two would be a body that is not
-//!   thicker than the tolerance. So each facet has a partner of its own body on a different side.
+//!   number of them there, and no two at one place: two would be a body that has no
+//!   thickness beside the edge. So each facet has a partner of its own body on a different side.
 //!   At the rim of an open sheet with two sides, against a closed block, three of
 //!   four facets go down: the two sides of the sheet and the wall of the block. The
 //!   facets on the edge show it, so no body over, below or about the gap hides it.
@@ -34,6 +34,14 @@ pub type Edge = (Key, Key);
 /// side of it (a sine, 0.06 degrees).
 const SAME_SIDE: f64 = 1e-3;
 
+/// The part of the tolerance that two facets at one place can be apart: only rounding.
+/// The weld has put the corners of the sheet and of the wall beside it on the same points,
+/// and a sharp taper is often less than the whole tolerance thick where a low facet ends.
+const ROUNDING: f64 = 0.1;
+
+/// An edge with more facets is not judged: each of them is read with each other one.
+const MOST_ON_EDGE: usize = 64;
+
 /// A zero has one key: -0.0 and 0.0 are one place.
 #[must_use]
 pub fn key(p: Point3) -> Key {
@@ -48,11 +56,12 @@ pub fn corners(t: &Triangle) -> [Key; 3] {
     corners
 }
 
-/// The three edges of `t`, each with its side ([`side_of`]).
+/// The three edges of `t`, each with its side ([`side_of`]). The side is read from the
+/// lower end, so it is the same for each order of the corners.
 pub fn edges_of(t: &Triangle) -> impl Iterator<Item = (Edge, Option<Point3>)> {
     [(t.a, t.b, t.c), (t.b, t.c, t.a), (t.c, t.a, t.b)].into_iter().map(|(p, q, far)| {
         let (k, l) = (key(p), key(q));
-        ((k.min(l), k.max(l)), side_of(p, q, far))
+        if k <= l { ((k, l), side_of(p, q, far)) } else { ((l, k), side_of(q, p, far)) }
     })
 }
 
@@ -80,15 +89,15 @@ pub fn is_needle(t: &Triangle, tol: f64) -> bool {
 #[must_use]
 pub fn same_side(a: Point3, b: Point3) -> bool {
     let off = a.cross(b);
-    a.dot(b) > 0.0 && off.dot(off) < SAME_SIDE * SAME_SIDE * a.dot(a) * b.dot(b)
+    a.dot(b) > 0.0 && off.dot(off) < SAME_SIDE * SAME_SIDE * (a.dot(a) * b.dot(b))
 }
 
-/// Are the facets on the sides `a` and `b` also not more than `tol` apart, where the
-/// lower one ends? The two walls of a sharp wedge are on one side, but its solid is
-/// between them.
+/// Are the facets on the sides `a` and `b` also less than the rounding (`ROUNDING`)
+/// apart, where the lower one ends? The two walls of a sharp wedge are on one side, but
+/// its solid is between them.
 fn at_one_place(a: Point3, b: Point3, tol: f64) -> bool {
-    let off = a.cross(b);
-    same_side(a, b) && off.dot(off) <= tol * tol * a.dot(a).max(b.dot(b))
+    let (off, apart) = (a.cross(b), ROUNDING * tol);
+    same_side(a, b) && off.dot(off) <= apart * apart * a.dot(a).max(b.dot(b))
 }
 
 /// The middle of the edge `e`.
@@ -98,8 +107,8 @@ pub fn middle((p, q): &Edge) -> Point3 {
     Point3::new(half(0), half(1), half(2))
 }
 
-/// The edges of `busy` that have more than half of their facets on one side, not more
-/// than `tol` apart. A needle (up to `tol`) can be on each side, so it counts as a
+/// The edges of `busy` that have more than half of their facets on one side, at one place
+/// (`at_one_place`). A needle (up to `tol`) can be on each side, so it counts as a
 /// partner only.
 #[must_use]
 pub fn crowded_edges(facets: &[Triangle], busy: &HashSet<Edge>, tol: f64) -> Vec<Edge> {
@@ -111,24 +120,27 @@ pub fn crowded_edges(facets: &[Triangle], busy: &HashSet<Edge>, tol: f64) -> Vec
             sides.entry(edge).or_default().push(side);
         }
     }
-    let at_a = |a: Option<Point3>, b: Option<Point3>| a.zip(b).is_some_and(|(a, b)| at_one_place(a, b, tol));
-    let crowded = |on: &[Option<Point3>]| {
-        // Only the side that wins this count can have more than half (a majority vote).
-        let (mut most, mut votes) = (None, 0_usize);
-        for side in on {
-            match votes {
-                0 => (most, votes) = (*side, 1),
-                _ if at_a(most, *side) => votes += 1,
-                _ => votes -= 1,
-            }
-        }
-        2 * on.iter().filter(|side| at_a(most, **side)).count() > on.len()
-    };
-    sides.into_iter().filter(|(_, on)| crowded(on)).map(|(edge, _)| edge).collect()
+    sides.into_iter().filter(|(_, on)| is_crowded(on, tol)).map(|(edge, _)| edge).collect()
 }
 
-/// The facets in groups that edges link, only the groups with an edge of `busy`. The
-/// groups and their facets have the order of `facets`.
+/// Are more than half of the facets on one edge at one place, each with each other? One
+/// facet can be at one place with two that are not at one place with each other, as at the
+/// edge of two sharp tapers. That is a doubt, and it says nothing. A body has no two of its
+/// facets in such a set if it is thicker than the rounding where the lower one ends, so
+/// closed bodies give it only with a thinner one. The order of the facets changes nothing.
+fn is_crowded(on: &[Option<Point3>], tol: f64) -> bool {
+    let sides: Vec<Point3> = on.iter().flatten().copied().collect();
+    on.len() <= MOST_ON_EDGE
+        && sides.iter().any(|a| {
+            let with: Vec<Point3> = sides.iter().filter(|b| at_one_place(*a, **b, tol)).copied().collect();
+            let each = |(i, b): (usize, &Point3)| with.iter().skip(i + 1).all(|c| at_one_place(*b, *c, tol));
+            2 * with.len() > on.len() && with.iter().enumerate().all(each)
+        })
+}
+
+/// `facets` in parts, each facet in one part: a part for each group with an edge of
+/// `busy` that edges link, and then all other facets as one part. The groups and their
+/// facets have the order of `facets`.
 #[must_use]
 pub fn linked(facets: &[Triangle], busy: &HashSet<Edge>) -> Vec<Vec<Triangle>> {
     let mut parent: Vec<usize> = (0..facets.len()).collect();
@@ -144,12 +156,11 @@ pub fn linked(facets: &[Triangle], busy: &HashSet<Edge>) -> Vec<Vec<Triangle>> {
     }
     let mut groups: BTreeMap<usize, Vec<Triangle>> =
         busy.iter().filter_map(|edge| first.get(edge)).map(|i| (root(&mut parent, *i), Vec::new())).collect();
+    let mut others = Vec::new();
     for (i, t) in facets.iter().enumerate() {
-        if let Some(group) = groups.get_mut(&root(&mut parent, i)) {
-            group.push(*t);
-        }
+        groups.get_mut(&root(&mut parent, i)).unwrap_or(&mut others).push(*t);
     }
-    groups.into_values().collect()
+    groups.into_values().chain([others]).filter(|part| !part.is_empty()).collect()
 }
 
 /// The lowest facet of the group of `i`, with the way to it made shorter.

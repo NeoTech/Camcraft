@@ -122,8 +122,8 @@ fn a_cover_over_two_storeys_does_not_hide_the_sheet() {
 }
 
 /// The limit: a cover with the outline of the gap, on its rim. These are the facets of
-/// two closed blocks, one Z0 to Z12 and one Z0 to Z16. No law on facets can tell them
-/// apart, and two blocks that overlap are a right stock.
+/// two closed blocks, one Z0 to Z12 and one Z0 to Z16. No law on facets without their
+/// direction can tell them apart, and two blocks that overlap are a right stock.
 #[test]
 fn a_cover_with_the_outline_of_the_gap_is_two_closed_blocks() {
     let cup = |top: f64| -> Vec<Triangle> { gap(0.0, top).into_iter().filter(|t| [t.a, t.b, t.c].iter().any(|p| p.z != top)).collect() };

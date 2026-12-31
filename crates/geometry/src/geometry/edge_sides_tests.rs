@@ -19,7 +19,7 @@ fn on_edge(far: &[Point3]) -> Vec<Triangle> {
     far.iter().map(|far| Triangle::new(p(0.0, 0.0, 0.0), p(10.0, 0.0, 0.0), *far)).collect()
 }
 
-fn is_crowded(far: &[Point3]) -> bool {
+fn is_crowded_edge(far: &[Point3]) -> bool {
     let edge = (key(p(0.0, 0.0, 0.0)), key(p(10.0, 0.0, 0.0)));
     !crowded_edges(&on_edge(far), &HashSet::from([edge]), TOL).is_empty()
 }
@@ -35,17 +35,17 @@ fn more_than_half_of_the_facets_on_one_side_is_too_many() {
         ("with one more block beside it", vec![down, down, down_too, out, down, out, down, out], true),
         ("a block two times beside the sheet", vec![down, out, down, down, down_too, out], true),
     ] {
-        assert_eq!(is_crowded(&far), crowded, "{what}");
+        assert_eq!(is_crowded_edge(&far), crowded, "{what}");
     }
 }
 
 /// The two walls of a sharp wedge are on one side of its edge. They are more than the
-/// tolerance apart at their ends, so there is a body between them.
+/// rounding apart at their ends, so there is a body between them.
 #[test]
 fn a_sharp_wedge_beside_a_block_is_a_body() {
     let (down, out) = (p(5.0, 0.0, -9.0), p(5.0, 20.0, 0.0));
-    for (up, crowded) in [(0.02, false), (0.0011, false), (0.0009, true), (0.0, true)] {
-        assert_eq!(is_crowded(&[down, out, out, p(5.0, 20.0, up)]), crowded, "{up} mm thick");
+    for (up, crowded) in [(0.02, false), (0.0011, false), (0.000_11, false), (0.000_09, true), (0.0, true)] {
+        assert_eq!(is_crowded_edge(&[down, out, out, p(5.0, 20.0, up)]), crowded, "{up} mm thick");
     }
 }
 
@@ -53,9 +53,47 @@ fn a_sharp_wedge_beside_a_block_is_a_body() {
 /// facet that would be more than the tolerance, but the two are on one wall.
 #[test]
 fn a_low_and_a_tall_facet_on_one_wall_are_on_one_side() {
-    let (low, tall, out) = (p(5.0, 0.0004, -1.0), p(5.0, 0.0, -100.0), p(5.0, 9.0, 0.0));
-    assert!(is_crowded(&[low, tall, tall, out]));
-    assert!(is_crowded(&[low, low, tall, out]));
+    let (low, tall, out) = (p(5.0, 0.000_04, -1.0), p(5.0, 0.0, -100.0), p(5.0, 9.0, 0.0));
+    assert!(is_crowded_edge(&[low, tall, tall, out]));
+    assert!(is_crowded_edge(&[low, low, tall, out]));
+}
+
+/// Each order of `far`.
+fn orders(far: &[Point3]) -> Vec<Vec<Point3>> {
+    if far.len() < 2 {
+        return vec![far.to_vec()];
+    }
+    let first = |i: usize| {
+        let mut rest = far.to_vec();
+        let one = rest.remove(i);
+        orders(&rest).into_iter().map(move |rest| [vec![one], rest].concat())
+    };
+    (0..far.len()).flat_map(first).collect()
+}
+
+/// A low facet is at one place with two tall ones that are not at one place with each
+/// other: two tapers of 0.06 degrees on a block. The order of the facets changes nothing.
+#[test]
+fn a_low_facet_between_two_tapers_is_a_doubt_in_each_order() {
+    let at = |y: f64, z: f64| p(5.0, y, z);
+    let (low, tall, taper, down) = (at(0.1, 0.000_05), at(5.0, 0.0), at(5.0, 0.0049), at(0.0, -5.0));
+    for (what, far, crowded) in [
+        ("tapers", vec![low, low, tall, taper, down, down], false),
+        ("tapers and one block", vec![low, tall, taper, down], false),
+        ("one wall", vec![low, low, tall, tall, down, down], true),
+    ] {
+        for order in orders(&far) {
+            assert_eq!(is_crowded_edge(&order), crowded, "{what}: {order:?}");
+        }
+    }
+}
+
+/// The limit of the facets on one edge: more of them say nothing.
+#[test]
+fn an_edge_with_very_many_facets_is_not_judged() {
+    let down = p(5.0, 0.0, -9.0);
+    assert!(is_crowded_edge(&[down; MOST_ON_EDGE]));
+    assert!(!is_crowded_edge(&[down; MOST_ON_EDGE + 1]));
 }
 
 /// The side of a needle is only rounding, so it can be the partner of each facet.
@@ -63,12 +101,13 @@ fn a_low_and_a_tall_facet_on_one_wall_are_on_one_side() {
 fn a_needle_is_a_partner_only() {
     let (down, out) = (p(5.0, 0.0, -9.0), p(5.0, 9.0, 0.0));
     let needle = p(5.0, 0.0, -0.0009);
-    assert!(!is_crowded(&[down, down, needle, out]));
-    assert!(!is_crowded(&[needle, needle, needle, out]));
-    assert!(is_crowded(&[down, down, down, needle]));
+    assert!(!is_crowded_edge(&[down, down, needle, out]));
+    assert!(!is_crowded_edge(&[needle, needle, needle, out]));
+    assert!(is_crowded_edge(&[down, down, down, needle]));
 }
 
-/// The groups have the order of the facets, so the answer is the same in each run.
+/// The parts have the order of the facets, so the answer is the same in each run. Each
+/// facet is in one part.
 #[test]
 fn only_bodies_with_a_shared_edge_are_one_group() {
     let (one, east) = (block(p(0.0, 0.0, 0.0), p(5.0, 5.0, 5.0)), block(p(5.0, 0.0, 0.0), p(9.0, 5.0, 5.0)));
@@ -76,13 +115,13 @@ fn only_bodies_with_a_shared_edge_are_one_group() {
     let far = |t: &Triangle| Triangle::new(p(t.a.x + 20.0, t.a.y, t.a.z), p(t.b.x + 20.0, t.b.y, t.b.z), p(t.c.x + 20.0, t.c.y, t.c.z));
     let pair = [one, east].concat();
     let pair_far: Vec<Triangle> = pair.iter().map(far).collect();
-    let all = [cover, pair_far.clone(), pair.clone()].concat();
+    let all = [cover.clone(), pair_far.clone(), pair.clone()].concat();
     let mut uses: HashMap<Edge, usize> = HashMap::new();
     for (edge, _) in all.iter().flat_map(edges_of) {
         *uses.entry(edge).or_default() += 1;
     }
     let busy = uses.into_iter().filter(|(_, n)| *n > 2).map(|(edge, _)| edge).collect();
     for _ in 0..8 {
-        assert_eq!(linked(&all, &busy), [pair_far.clone(), pair.clone()]);
+        assert_eq!(linked(&all, &busy), [pair_far.clone(), pair.clone(), cover.clone()]);
     }
 }

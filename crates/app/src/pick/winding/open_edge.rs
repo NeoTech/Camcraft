@@ -116,14 +116,9 @@ fn read(tris: &[Triangle], tol: f64) -> Option<Point3> {
         return Some(rim);
     }
     // Bodies that no edge links are closed each alone, so a body that only stands
-    // near the sheet does not count. Then the whole mesh: a thin skin has no such edge.
-    let groups = linked(&facets, &busy);
-    let is_whole = matches!(&groups[..], [one] if one.len() == facets.len());
-    let alone = groups.into_iter().find_map(|group| sheet::free_on_both_sides(group, tol));
-    if alone.is_some() || is_whole {
-        return alone;
-    }
-    sheet::free_on_both_sides(facets, tol)
+    // near the sheet does not count. Each facet is asked one time: the last part has the
+    // bodies with no such edge, where a thin skin can be.
+    linked(&facets, &busy).into_iter().find_map(|part| sheet::free_on_both_sides(part, tol))
 }
 
 #[cfg(test)]
