@@ -218,3 +218,38 @@ fn a_double_refusal_names_the_drafts_boundary() {
     assert!(why.contains("Boundary settings"), "{why}");
     assert!(!why.contains("Parallel") && !why.contains("ball-nose"), "{why}");
 }
+
+/// A double refusal whose only Boundary fault is Do not touch (a clearance past
+/// 10 m) names Do not touch first, as the cut door does, not the distances and
+/// the extension.
+#[test]
+fn a_double_refusal_names_do_not_touch_when_it_is_the_only_boundary_fault() {
+    use crate::finishing3d::FinishPattern;
+    const BALL: &str = "BN-0600";
+    const FLAT: &str = "EM-0600-4FL";
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(&world, ImportModel::from_mesh("part", crate::geometry::cube(crate::geometry::Point3::new(0.0, 0.0, 0.0), crate::geometry::Point3::new(20.0, 20.0, 8.0))));
+    for name in [BALL, FLAT] {
+        let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
+        history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+    }
+    let mut stored = seed_params(OpType::Finish3D.ordinal());
+    if let OpParams::Finish3D { pattern, stock_to_leave, .. } = &mut stored {
+        (*pattern, *stock_to_leave) = (FinishPattern::Parallel, 0.0);
+    }
+    history.execute(&world, CreateOperation::new(&world, "F", BALL, SrcRef::Entity("part".into()), stored.clone()).expect("create"));
+    let mut drafted = stored;
+    if let OpParams::Finish3D { pattern, stepdown, .. } = &mut drafted {
+        (*pattern, *stepdown) = (FinishPattern::Waterline, Some(1.0));
+    }
+    let area = crate::operation::AreaControls {
+        do_not_touch: crate::operation::DoNotTouch { clearance: 20000.0, ..Default::default() },
+        ..Default::default()
+    };
+    let edit = PageEdit { tool: Some(FLAT.into()), params: Some(drafted), area: Some(area), ..PageEdit::default() };
+    let why = EditOperationPage::new(&world, "F", &edit).err().expect("a Do not touch clearance past 10 m is refused").to_string();
+    assert!(why.contains("Do not touch"), "{why}");
+    assert!(!why.contains("Boundary settings") && !why.contains("extension"), "{why}");
+    assert!(!why.contains("Parallel") && !why.contains("ball-nose"), "{why}");
+}

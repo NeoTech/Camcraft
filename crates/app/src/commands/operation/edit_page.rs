@@ -111,6 +111,13 @@ impl EditOperationPage {
                 }
                 let kind = edit.params.as_ref().unwrap_or(&prev.params);
                 if let Some(area) = edit.area.as_ref().filter(|area| !area.is_sane_for(kind)) {
+                    // Do not touch is named first, as the cut door does
+                    // (`EditOperationParams`): by its own check, before the
+                    // distances and the extension.
+                    if !area.do_not_touch.is_default() {
+                        let src = edit.src.as_ref().unwrap_or(&prev.src);
+                        super::do_not_touch::validate_do_not_touch(world, kind.kind(), &area.do_not_touch, Some(src), area)?;
+                    }
                     return Err(CommandError::Invalid(match crate::operation::area_unsupported(kind.kind()) {
                         None => super::field_refusal::unusable_area(area),
                         Some(why) => format!("{why}; its Boundary settings stay at their defaults"),
