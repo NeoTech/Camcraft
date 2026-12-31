@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 
 #[path = "tilted_way_out_ahead.rs"]
 mod ahead;
+#[path = "tilted_way_out_nose.rs"]
+mod nose;
 #[path = "tilted_way_out_words.rs"]
 mod words;
 
@@ -264,9 +266,17 @@ fn write_table(path: &Path, on_table: &str) {
 
 /// The job of the issue on [`write_table`].
 fn on_table(tag: &str, letters: &str) -> Job {
+    on_table_with(tag, letters, |_| {})
+}
+
+/// [`on_table`], with the text of the machine file changed by `edit`.
+fn on_table_with(tag: &str, letters: &str, edit: impl FnOnce(&mut Value)) -> Job {
     let dir = tmp_dir(&format!("tilted_way_out_mch_{tag}"));
     let mch = dir.join("table.mch");
     write_table(&mch, letters);
+    let mut m: Value = serde_json::from_str(&std::fs::read_to_string(&mch).expect("mch")).expect("JSON");
+    edit(&mut m);
+    std::fs::write(&mch, m.to_string()).expect("write mch");
     let mut job = Job::new(tag, json!({ "path": mch.display().to_string() }), ISSUE);
     let _ = std::fs::remove_dir_all(&dir);
     job.c.ok("add_setup", json!({ "name": "Setup1" }));

@@ -144,6 +144,7 @@ pub(in crate::egui_app) fn window(ctx: &Context, state: &mut State) {
     let Some(mut draft) =
         ctx.data_mut(|data| data.remove_temp::<Option<Dialog>>(draft_id()).flatten())
     else {
+        state.cut_recipe_open = false;
         return;
     };
     let _span = crate::frame_cost::span("browser/cut_recipe_dialog");
@@ -178,6 +179,7 @@ pub(in crate::egui_app) fn window(ctx: &Context, state: &mut State) {
         }
         _ => {}
     }
+    state.cut_recipe_open = !close;
     if !close {
         ctx.data_mut(|data| data.insert_temp(draft_id(), Some(draft)));
     }
@@ -389,11 +391,7 @@ fn draw_list(ui: &mut Ui, draft: &mut ApplyDraft) {
         }
     });
     match &draft.pick {
-        Some((_, label)) => {
-            ui.label(format!("Current pick is {label}"));
-        }
-        None => {
-            ui.label("Apply to Current Pick needs a pick: pick a model or operation geometry and reopen this list.");
-        }
-    }
+        Some((_, label)) => ui.label(format!("Current pick is {label}")),
+        None => ui.label("Apply to Current Pick needs a pick: pick a model or operation geometry and reopen this list."),
+    };
 }

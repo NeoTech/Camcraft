@@ -25,7 +25,7 @@ pub(super) fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpa
     }
     // #9847: the way out that the post writes is no move of the path. It is read on
     // its own, so a live read that cannot complete does not hide it.
-    let up = super::super::tilted_retract::judge(world, op_name, op, path, script);
+    let up = super::super::tilted_retract::judge(world, op_name, op, path, script, &first.warnings);
     first.warnings.extend(up);
     first
 }
@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn of_two_reads_of_the_turn_the_higher_clear_height_stays() {
         let hit = |fixture, clear_mm| Warning::HeadTurnHit { at: 0, height_mm: 43.0, fixture, clear_mm };
-        let low = Warning::FirstTraverseLow { at: 0, height_mm: 43.0, top_mm: 60.0, fixture: false, tilted: false };
+        let low = Warning::FirstTraverseLow { at: 0, height_mm: 43.0, top_mm: 60.0, fixture: false, tilted: false, lathe: false };
         for (one, two, want) in [(Some(47.0), Some(90.0), Some(90.0)), (Some(90.0), Some(47.0), Some(90.0)), (Some(47.0), None, None), (None, Some(47.0), None)] {
             let mut all = vec![low, hit(false, one)];
             add(&mut all, vec![low, hit(false, two), hit(true, Some(50.0))]);

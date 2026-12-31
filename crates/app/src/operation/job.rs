@@ -122,6 +122,9 @@ pub struct GenJob {
     /// kind down the spindle axis, and the rotary kinds read their
     /// letter off the machine's rotary inventory.
     pub(super) machine_kind: crate::machine::Kind,
+    /// The kind of the mounted machine: a mill also where the setup holds
+    /// the part in its spindle (`machine_kind` is then a lathe's, #9950).
+    pub(super) mounted_kind: crate::machine::Kind,
     /// The mounted machine's rotary inventory, `(model, axes)` - None
     /// when no machine is mounted, which checks nothing (the
     /// unstated-limit law).
@@ -694,6 +697,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params), copy_gap: crate::rest::copy_gap(world, op_name, setup), alone: None, leave_ahead: crate::rest::leave_ahead(world, op_name, setup),
         is_mill,
         machine_kind,
+        mounted_kind: crate::machine::kind_of_setup(world, setup),
         machine_rotaries,
         spindle,
         fixtures,

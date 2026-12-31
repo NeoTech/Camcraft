@@ -36,6 +36,8 @@ use camcraft_app::{fixture, held_stock, model, model_fidelity, modvise, plate, p
 mod fixtures_off;
 #[path = "carried_vise_seat/any_order.rs"]
 mod any_order;
+#[path = "carried_vise_seat/behind_clip.rs"]
+mod behind_clip;
 #[path = "carried_vise_seat/carriers.rs"]
 mod carriers;
 #[path = "carried_vise_seat/one_rule.rs"]

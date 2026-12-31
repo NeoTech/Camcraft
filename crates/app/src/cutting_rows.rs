@@ -174,6 +174,18 @@ pub fn with_row_speed(tool: &Tool, material: Option<WorkMaterial>, rpm: f64, fee
     next
 }
 
+/// `tool` with the speed `rpm` and the feed `feed` in its row for `material`, as the tool library writes a row: a
+/// new one where the tool has none, and the steps of one that is there stay.
+#[must_use]
+pub fn with_row(tool: &Tool, material: WorkMaterial, rpm: f64, feed: f64) -> Tool {
+    let mut next = tool.clone();
+    match next.cutting.iter_mut().find(|r| r.material == Some(material) && !r.is_recipe()) {
+        Some(row) => (row.rpm, row.feed) = (rpm, feed),
+        None => next.cutting.push(CuttingRow::plain(Some(material), rpm, feed)),
+    }
+    next
+}
+
 /// #8143: where the speed of `tool` for `material` comes from, in words.
 #[must_use]
 pub fn speed_source(tool: &Tool, material: Option<WorkMaterial>) -> String {

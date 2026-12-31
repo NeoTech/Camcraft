@@ -2,9 +2,10 @@
 //! whose head tilts. Between two operations and at the program end each
 //! shipped post but one sends Z home (`G28`, `G53` or its own word) while the
 //! head still has the angle of the operation, and only then turns the head
-//! back. No move of the toolpath shows it. So the whole tool is moved
-//! straight up from the last position here, against the part, the stock that
-//! stands and the fixtures, and what it meets holds the post.
+//! back. No move of the toolpath shows it. So the whole tool, with the
+//! spindle nose where the machine states one (#10026), is moved straight up
+//! from the last position here, against the part, the stock that stands and
+//! the fixtures, and what it meets holds the post.
 //!
 //! The read is live, never kept with the path: an edit, an undo, a loaded
 //! file and a path from before this law all go through it. The Klartext post
@@ -24,6 +25,7 @@ use super::material::GOUGE_TOL;
 use super::{Operation, SrcRef};
 use crate::cl::Toolpath;
 use crate::geometry::{Point3, Triangle};
+use crate::machine::Machine;
 use crate::model;
 use crate::stock_sim::Columns;
 use crate::verify::{Cutter, InTheWay, Warning, WayOut};
@@ -35,36 +37,23 @@ const ALONG_ITSELF: f64 = 1.0 - 1e-9;
 
 /// What the posted way out of `op` meets: at most one finding for the part or
 /// the stock, and one for the fixtures. `script` is the text of the post when
-/// the caller posts through a given one.
-pub(super) fn judge(world: &World, op_name: &str, op: &Operation, path: &Toolpath, script: Option<&str>) -> Vec<Warning> {
-    let setup = op.setup.as_deref();
-    let Some((tip, axis)) = last_position(path) else { return Vec::new() };
-    if crate::part_in_spindle::work_kind(world, setup) != crate::machine::Kind::Mill
-        || super::first_traverse_entry::at_axis_top(world, setup, script)
-    {
-        return Vec::new();
-    }
-    let machine = crate::machine::of_setup(world, setup).1;
-    // Only a stated proof that the work tilts, and no head, clears a machine:
-    // there the tool is upright on the machine and Z goes along it.
-    if machine.as_ref().is_some_and(|m| super::first_traverse_table::work_tilts(&m.axes)) {
-        return Vec::new();
-    }
-    let at = path.len() - 1;
-    let up = match machine.as_ref().map_or(Ok(UP), |m| crate::fixture_table_head::up_at_end(m, path)) {
-        Ok(up) => up,
-        Err((what, why)) => {
-            let from_z = WayOut { tip, axis, up: UP }.tilt_deg();
-            return vec![unread(op_name, at, what, from_z, &why)];
-        }
+/// the caller posts through a given one. `found` is what the live read of the
+/// path has already.
+pub(super) fn judge(world: &World, op_name: &str, op: &Operation, path: &Toolpath, script: Option<&str>, found: &[Warning]) -> Vec<Warning> {
+    let machine = crate::machine::of_setup(world, op.setup.as_deref()).1;
+    let at = path.len().saturating_sub(1);
+    let way = match way_of(world, op, machine.as_ref(), path, script) {
+        None => return Vec::new(),
+        Some(Ok(way)) => way,
+        Some(Err((what, from_z, why))) => return vec![unread(op_name, at, what, from_z, &why)],
     };
-    let way = WayOut { tip, axis, up };
-    if axis.iter().zip(up).map(|(a, u)| a * u).sum::<f64>() >= ALONG_ITSELF {
-        return Vec::new();
-    }
+    // The first traverse holds the post already for a copy that a cut ahead takes the proof of one part from, and its text has the way
+    // out. A higher clearance is none there, so this law does not add it. It speaks when that finding is gone.
+    let said = std::cell::LazyCell::new(|| found.iter().any(|w| w.blocks_post() && super::blocks_unread::text(world, op_name, op, w).is_some()));
+    let said: &dyn Fn() -> bool = &|| *said;
     let mut met = Vec::new();
     let mut why_not = None;
-    match in_metal(world, op_name, op, &way) {
+    match in_metal(world, op_name, op, &way, said) {
         Ok(what) => met.extend(what),
         Err(why) => why_not = Some(why),
     }
@@ -77,7 +66,7 @@ pub(super) fn judge(world: &World, op_name: &str, op: &Operation, path: &Toolpat
     if !met.is_empty() && machine.as_ref().is_some_and(crate::fixture_table_head::unstated) {
         return vec![unread(op_name, at, InTheWay::PoseNotRead, way.tilt_deg(), "a rotary does not state what it turns, and it is read as a head")];
     }
-    let raise_clears = !met.is_empty() && raise_clears(world, op_name, op, path, &way);
+    let raise_clears = !met.is_empty() && raise_clears(world, op_name, op, path, &way, said);
     let mut out: Vec<Warning> = met.into_iter().map(|what| Warning::TiltedRetract { at, what, tilt_deg: way.tilt_deg(), raise_clears }).collect();
     if let Some(why) = why_not {
         out.push(unread(op_name, at, InTheWay::NotJudged, way.tilt_deg(), &why));
@@ -85,9 +74,37 @@ pub(super) fn judge(world: &World, op_name: &str, op: &Operation, path: &Toolpat
     out
 }
 
+/// The way up of `op` with the head tilted. `None`: the post makes no such way, or the tool leaves along itself. `Err`: the pose of the
+/// head is not known; what is not read, the angle from Z and the reason.
+fn way_of(world: &World, op: &Operation, machine: Option<&Machine>, path: &Toolpath, script: Option<&str>) -> Option<Result<WayOut, (InTheWay, f64, String)>> {
+    let setup = op.setup.as_deref();
+    let (tip, axis) = last_position(path)?;
+    if crate::part_in_spindle::work_kind(world, setup) != crate::machine::Kind::Mill || super::first_traverse_entry::at_axis_top(world, setup, script) {
+        return None;
+    }
+    // Only a stated proof that the work tilts, and no head, clears a machine:
+    // there the tool is upright on the machine and Z goes along it.
+    if machine.is_some_and(|m| super::first_traverse_table::work_tilts(&m.axes)) {
+        return None;
+    }
+    let up = match machine.map_or(Ok(UP), |m| crate::fixture_table_head::up_at_end(m, path)) {
+        Ok(up) => up,
+        Err((what, why)) => return Some(Err((what, WayOut { tip, axis, up: UP, nose: None }.tilt_deg(), why))),
+    };
+    let along = axis.iter().zip(up).map(|(a, u)| a * u).sum::<f64>() >= ALONG_ITSELF;
+    let nose = crate::fixture_struck::housing_of(machine);
+    (!along).then_some(Ok(WayOut { tip, axis, up, nose }))
+}
+
+/// Does this law read a way up of `op` with the head tilted? The coverage line names the nose that is not read for such a one only (#10026).
+pub(crate) fn reads_way_up(world: &World, op: &Operation, path: &Toolpath) -> bool {
+    let machine = crate::machine::of_setup(world, op.setup.as_deref()).1;
+    matches!(way_of(world, op, machine.as_ref(), path, None), Some(Ok(_)))
+}
+
 /// Is a larger clearance height a way round? The same way up is read from further out along the tool, by up to the size of the
 /// work. The tool goes out from under it by the sine of its angle: near 180 degrees that is almost nothing, and it goes down.
-fn raise_clears(world: &World, op_name: &str, op: &Operation, path: &Toolpath, way: &WayOut) -> bool {
+fn raise_clears(world: &World, op_name: &str, op: &Operation, path: &Toolpath, way: &WayOut, said: &dyn Fn() -> bool) -> bool {
     let setup = op.setup.as_deref();
     let stock = crate::setup_stock::effective_stock_facets(world, setup).unwrap_or_default();
     let part = finished_part(world, op).unwrap_or_default();
@@ -95,7 +112,7 @@ fn raise_clears(world: &World, op_name: &str, op: &Operation, path: &Toolpath, w
     let size = (b.max.x - b.min.x).hypot(b.max.y - b.min.y).hypot(b.max.z - b.min.z);
     [0.25, 0.5, 1.0].iter().map(|k| way.axis.map(|a| a * k * size)).any(|out| {
         let from = WayOut { tip: moved(way.tip, out), ..*way };
-        in_metal(world, op_name, op, &from) == Ok(None) && in_fixture(world, op_name, op, path, &from) == Ok(false)
+        in_metal(world, op_name, op, &from, said) == Ok(None) && in_fixture(world, op_name, op, path, &from) == Ok(false)
     })
 }
 
@@ -129,8 +146,8 @@ fn cutter_of(world: &World, op: &Operation) -> Result<Cutter, String> {
     Ok(Cutter::judged(&geom, Some(Cutter::of(&tool).with_body(&geom, &stack))))
 }
 
-/// The part or the stock that the way up meets.
-fn in_metal(world: &World, op_name: &str, op: &Operation, way: &WayOut) -> Result<Option<InTheWay>, String> {
+/// The part or the stock that the way up meets. `said`: the post is held already for a block that only a copy shows.
+fn in_metal(world: &World, op_name: &str, op: &Operation, way: &WayOut, said: &dyn Fn() -> bool) -> Result<Option<InTheWay>, String> {
     const NO_READ: &str = "the shape of the part or of the stock cannot be read";
     let setup = op.setup.as_deref();
     let cutter = cutter_of(world, op)?;
@@ -141,7 +158,8 @@ fn in_metal(world: &World, op_name: &str, op: &Operation, way: &WayOut) -> Resul
         return Ok(Some(InTheWay::Part));
     }
     let carried = super::carried_stock::judged(world, op_name, setup, cutter.radius).map_err(|e| e.to_string())?;
-    let blocks = crate::rest::blocks_past_the_first(world, op_name, setup)?;
+    // The copies of a folder on one plate show no second plate, as for the first traverse.
+    let blocks = super::blocks_beside::apart(world, op_name, setup, carried.stock.as_ref())?;
     let own = match carried.stock {
         Some((facets, _)) => Some(facets),
         None => crate::setup_stock::effective_stock_facets(world, setup),
@@ -149,15 +167,19 @@ fn in_metal(world: &World, op_name: &str, op: &Operation, way: &WayOut) -> Resul
     let own = own.map(|mesh| super::round_top::declared(world, setup, Some(&mesh), &op.src, &[]).map_or(mesh, |bar| bar.solid()));
     // Each place of a pattern folder leaves its own block, and can meet each other one.
     let places = crate::rest::places(world, op_name);
-    let mut raw = false;
-    if let Some(own) = &own {
+    let on = |at: &[[f64; 3]]| -> Result<bool, String> {
+        let Some(own) = &own else { return Ok(false) };
         for p in &places {
-            for b in std::iter::once([0.0; 3]).chain(blocks.iter().map(|(b, _)| *b)) {
+            for b in at {
                 let from = WayOut { tip: moved(way.tip, [p[0] - b[0], p[1] - b[1], p[2] - b[2]]), ..*way };
-                raw = raw || in_stock(&from, own, &cutter, allow).ok_or(NO_READ)?;
+                if in_stock(&from, own, &cutter, allow).ok_or(NO_READ)? {
+                    return Ok(true);
+                }
             }
         }
-    }
+        Ok(false)
+    };
+    let raw = on(&[[0.0; 3]])? || (on(&blocks)? && !said());
     let floor = lowest(own.iter().flatten().flat_map(|t| [t.a, t.b, t.c]));
     let alone = blocks.is_empty() && places == [[0.0; 3]];
     if raw && !(alone && !carried.distrust_prior && cut_away(world, op_name, setup, way, (&cutter, allow, floor))) {
@@ -181,9 +203,14 @@ fn in_metal(world: &World, op_name: &str, op: &Operation, way: &WayOut) -> Resul
 /// leaves that place to the laws of the path. They hold it also where stock
 /// stands over the tool: `first_traverse_low` where a 3+2 clearance is under the
 /// stock top along the tool, and `rapid_in_stock` where a rapid is in the stock
-/// (pinned in `tilted_way_out`).
+/// (pinned in `tilted_way_out`). No law of the path reads the spindle nose against
+/// the stock, so the nose is always read here.
 fn in_stock(way: &WayOut, stock: &[Triangle], cutter: &Cutter, allow: f64) -> Option<bool> {
-    if !way.meets(stock, cutter, allow)? {
+    if way.nose_meets(stock, cutter, allow)? {
+        return Some(true);
+    }
+    // The nose is clear: only the tool is left to read.
+    if !(WayOut { nose: None, ..*way }).meets(stock, cutter, allow)? {
         return Some(false);
     }
     Some(way.tilt_deg() > 90.0 + 1e-6 || !way.stands_in(stock, cutter, allow)?)
@@ -271,3 +298,7 @@ fn box_round(points: &[Point3]) -> Option<Vec<Triangle>> {
     });
     Some(crate::geometry::cube(lo, hi).facets.to_vec())
 }
+
+#[cfg(test)]
+#[path = "tilted_retract_tests.rs"]
+mod tests;

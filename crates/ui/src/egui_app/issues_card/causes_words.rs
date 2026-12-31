@@ -264,18 +264,28 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
         Warning::RapidInStock { .. } => say("rapid stock", "a rapid move goes through the stock", "raise the clearance or the retract height", CLEARANCE),
         Warning::RapidInPart { .. } => say("rapid part", "the tool meets the part on a rapid move", "raise the clearance or the retract height", CLEARANCE),
         Warning::RapidNotJudged { .. } => say("rapid unjudged", "a rapid move was not checked", "", None),
-        Warning::FirstTraverseLow { fixture, height_mm, top_mm, tilted, .. } => {
+        Warning::FirstTraverseLow { fixture, height_mm, top_mm, tilted, lathe, .. } => {
             let what = if *fixture { "fixture" } else { "stock" };
-            let along = if *tilted { " (along the tool axis)" } else { "" };
             // #9272: on the top, the same height again is no remedy.
             let on = verify::is_on_top(*height_mm, *top_mm);
             let (place, clear) = if on { ("on", *top_mm + verify::STEP_OVER_TOP) } else { ("under", *top_mm) };
-            say(
-                if *fixture { "first fixture" } else { "first stock" },
-                format!("the first rapid comes in at {}, {place} the {what} top at {}{along}", length(*height_mm, u), length(*top_mm, u)),
-                format!("raise the clearance height to {} or over", at_least(clear, u)),
-                CLEARANCE,
-            )
+            if *lathe {
+                // A cause of its own: its remedy is the R plane, not the clearance.
+                say(
+                    if *fixture { "first r fixture" } else { "first r stock" },
+                    format!("the first rapid goes straight to X0 with Z at {}, {place} the {what} top at {}", length(*height_mm, u), length(*top_mm, u)),
+                    format!("raise the R plane to {} or over", at_least(clear, u)),
+                    None,
+                )
+            } else {
+                let along = if *tilted { " (along the tool axis)" } else { "" };
+                say(
+                    if *fixture { "first fixture" } else { "first stock" },
+                    format!("the first rapid comes in at {}, {place} the {what} top at {}{along}", length(*height_mm, u), length(*top_mm, u)),
+                    format!("raise the clearance height to {} or over", at_least(clear, u)),
+                    CLEARANCE,
+                )
+            }
         }
         Warning::FirstTraverseUnderTable { height_mm, limit_mm, .. } => say(
             "first table",

@@ -75,6 +75,8 @@ mod f0_block_in_plain_vise;
 mod f0_block_in_soft_jaw;
 #[path = "../block_in_the_bed.rs"]
 mod f0_block_in_the_bed;
+#[path = "../block_in_the_screw_housing.rs"]
+mod f0_block_in_the_screw_housing;
 #[path = "../block_under_a_grip_step.rs"]
 mod f0_block_under_a_grip_step;
 #[path = "../bore_core.rs"]

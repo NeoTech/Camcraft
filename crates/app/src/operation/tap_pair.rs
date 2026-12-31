@@ -24,7 +24,8 @@
 //! stock simulation sweeps the drill at its true radius, and the verdict
 //! credits the ring past the drawn wall ([`tap_bores`]). Each hole is judged
 //! alone, against the walls of its own threads: the thread of one hole never
-//! excuses the cut in a different hole.
+//! excuses the cut in a different hole. #10070: nor the thread of one feature
+//! the cut in a second feature under it, on the same axis.
 
 use flecs_ecs::prelude::World;
 
@@ -36,7 +37,7 @@ use crate::geo2d::Point2;
 use crate::model;
 use crate::operation::{OpParams, STI_MINOR_RISE_PER_PITCH};
 use crate::tools::{Tool, ToolKind};
-use camcraft_sim::stock_sim::{TapBore, ThreadWall, WALL_FIT, other_wall};
+use camcraft_sim::stock_sim::{DrillCut, TapBore, ThreadWall, WALL_FIT, other_wall, unthreaded_wall};
 
 /// How far a drilled hole's axis may stand from a thread's axis and
 /// still be the same hole, mm. Recognised holes share one lattice point;
@@ -64,6 +65,9 @@ struct Thread {
     /// The minor diameter was read from the operation's hole (a thread
     /// mill), and not from the size of a tap.
     from_hole: bool,
+    /// #10070: the lowest and the highest Z of the thread that is asked for
+    /// (the run-out past a through hole is no thread of the next feature).
+    z: [f64; 2],
 }
 
 impl Thread {
@@ -122,9 +126,10 @@ impl Thread {
             Ok(pilot) => half_step(pilot, d1),
             Err(_) => td1_6h(self.pitch).map_or(LEAST_FIT, |t| (0.125 * t).clamp(LEAST_FIT, WALL_FIT)),
         };
-        let mut walls = vec![ThreadWall { r: 0.5 * d1, fit, pitch: self.pitch }];
+        let own = ThreadWall { r: 0.5 * d1, fit, pitch: self.pitch, thread: self.z, major: 0.5 * d1 + crate::machining2d::THREAD_DEPTH_PER_PITCH * self.pitch };
+        let mut walls = vec![own];
         if let Some(n) = self.insert {
-            walls.push(ThreadWall { r: 0.5 * n, fit: half_step(d1.max(n), d1.min(n)), pitch: self.pitch });
+            walls.push(ThreadWall { r: 0.5 * n, fit: half_step(d1.max(n), d1.min(n)), ..own });
         }
         walls
     }
@@ -178,14 +183,16 @@ fn taps(tool: &Tool, params: &OpParams) -> bool {
 /// The internal threads `params` with `tool` cuts. Empty for anything
 /// that is not a tap or an internal thread mill, or whose pitch does not
 /// resolve. A Thread op's hole is its modelled minor wall: its nominal is
-/// that wall plus twice the thread depth.
-fn threads_of(tool: &Tool, params: &OpParams) -> Vec<Thread> {
+/// that wall plus twice the thread depth. `low` is the operation's own
+/// bottom, which takes the place of the floor of each hole.
+fn threads_of(tool: &Tool, params: &OpParams, low: Option<f64>) -> Vec<Thread> {
     if params.tilt().is_some() {
         return Vec::new();
     }
     match params {
         OpParams::Drill { holes, .. } if taps(tool, params) => {
-            holes.iter().map(|h| Thread { xy: h.xy, major: tool.diameter, pitch: tool.pitch, insert: None, from_hole: false }).collect()
+            let z = |h: &crate::drilling::Hole| [low.unwrap_or(h.floor_z), f64::INFINITY];
+            holes.iter().map(|h| Thread { xy: h.xy, major: tool.diameter, pitch: tool.pitch, insert: None, from_hole: false, z: z(h) }).collect()
         }
         OpParams::Thread { holes, pitch, external: false, insert, .. } if form::is_thread_mill(tool.kind) => match form::resolve_pitch(tool, *pitch) {
             // A declared insert the door refuses (`ThreadInsert::refusal`)
@@ -196,7 +203,7 @@ fn threads_of(tool: &Tool, params: &OpParams) -> Vec<Thread> {
                     .map(|i| i.nominal_diameter);
                 holes
                     .iter()
-                    .map(|h| Thread { xy: h.xy, major: 2.0 * (h.radius + crate::machining2d::THREAD_DEPTH_PER_PITCH * p), pitch: p, insert, from_hole: true })
+                    .map(|h| Thread { xy: h.xy, major: 2.0 * (h.radius + crate::machining2d::THREAD_DEPTH_PER_PITCH * p), pitch: p, insert, from_hole: true, z: [low.unwrap_or(h.floor_z), h.entry_z] })
                     .collect()
             }
             Err(_) => Vec::new(),
@@ -232,7 +239,10 @@ pub fn pair_of(world: &World, op_name: &str, tool_name: &str, params: &OpParams,
         // pairs nothing (and its suppression moves the drill's stamp).
         .filter(|op| !op.suppressed && crate::setup::effective(world, op.setup.as_deref()) == here)
         .flat_map(|op| match model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) {
-            Some(t) => threads_of(&t, &op.params),
+            Some(t) => {
+                let low = super::kinds::bottom_of(&op.params).and_then(|h| super::resolve_height(world, op.setup.as_deref(), Some(&op.src), h));
+                threads_of(&t, &op.params, low)
+            }
             None => Vec::new(),
         })
         .collect();
@@ -331,21 +341,19 @@ pub(super) fn noted(mut path: crate::cl::Toolpath, pair: Option<&TapPair>) -> cr
 /// thread on its axes, so its stamp does not move. Creating, editing,
 /// suppressing or deleting the paired operation reads the drill Stale.
 ///
-/// #9909: the salt. The verdict of a paired drill is stricter now, and a
-/// program that the simulation cannot judge posts on the saved verdict, so
-/// each saved one is asked again. The copies of its pattern folder are an
-/// input too: the drill's verdict reads the hole at each of them. So are the
-/// walls of each hole: two threads can have one TD1 and different walls. Each
-/// value that [`on_path`] reads from the pair is here.
+/// The salt (#9909, #10191): a program that the simulation cannot judge posts
+/// on the saved verdict, so each one that an older, less strict rule gave is
+/// asked again. Each value that [`on_path`] reads from the pair is here too:
+/// the walls of each hole, and the copies of its pattern folder.
 pub(super) fn stamp_into(h: &mut impl std::hash::Hasher, world: &World, op_name: &str, tool_name: &str, params: &OpParams, setup: Option<&str>) {
     match pair_of(world, op_name, tool_name, params, setup) {
         Some(TapPair::Band { allow, holes, copies }) => {
             h.write_u8(b'P');
             h.write_u64(allow.to_bits());
-            h.write(b"camcraft-tap-drill-drawn-wall-9909");
+            h.write(b"camcraft-tap-drill-leaning-wall-10191");
             for (xy, walls) in &holes {
                 h.write_usize(walls.len());
-                let values = [xy.x, xy.y].into_iter().chain(walls.iter().flat_map(|w| [w.r, w.fit, w.pitch]));
+                let values = [xy.x, xy.y].into_iter().chain(walls.iter().flat_map(|w| [w.r, w.fit, w.pitch, w.thread[0], w.thread[1], w.major]));
                 values.for_each(|v| h.write_u64(v.to_bits()));
             }
             copies.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
@@ -361,8 +369,10 @@ pub(super) fn stamp_into(h: &mut impl std::hash::Hasher, world: &World, op_name:
 /// The allowance and `path` [`super::tap_core::acquit`] re-reads a paired
 /// drill (`tool`, `params`) with, or `None` (full verdict). #9909: none
 /// where one of `parts`, in the frame of `path`, draws a hole of the
-/// operation at a wall that the drill cuts and that is not its thread's,
-/// at the operation's own place or at a copy of its pattern folder.
+/// operation at a wall that the drill cuts and that is not its thread's, or
+/// (#10070) where the drill cuts a piece of metal that is not the own piece of
+/// its thread, at the operation's own place or at a copy of its pattern
+/// folder. `parts` is each body: a thread meets the metal of all of them.
 #[must_use]
 pub(super) fn on_path<'a>(
     pair: Option<&TapPair>,
@@ -372,11 +382,19 @@ pub(super) fn on_path<'a>(
 ) -> Option<(f64, &'a crate::cl::Toolpath)> {
     let (Some(TapPair::Band { allow, holes, copies }), OpParams::Drill { .. }) = (pair, params) else { return None };
     let r = 0.5 * tool.diameter;
-    let ring = [r - 0.5 * allow, r - crate::stock_sim::DEV_TOL];
+    // From the reduced drill, less what its own verdict lets pass.
+    let ring = [r - 0.5 * allow, r].map(|r| r - crate::stock_sim::DEV_TOL);
+    // The rise of the drill's point per mm of radius; 0 (a flat end) is stricter.
+    let cot = crate::drilling::drill_point_length(tool).map_or(0.0, |l| l / r);
     let own = [[0.0; 3]];
     let other = holes.iter().any(|(xy, walls)| {
         let tip = tip_on(&path.moves, *xy);
-        own.iter().chain(copies).any(|s| parts.iter().any(|f| other_wall(f, [xy.x + s[0], xy.y + s[1]], walls, ring, tip + s[2])))
+        own.iter().chain(copies).any(|s| {
+            let (at, tip) = ([xy.x + s[0], xy.y + s[1]], tip + s[2]);
+            let walls: Vec<ThreadWall> = walls.iter().map(|w| w.raised(s[2])).collect();
+            let drill = DrillCut { r, reach: ring[0], tip, cot, tol: crate::stock_sim::DEV_TOL };
+            unthreaded_wall(parts, at, &walls, drill) || parts.iter().any(|f| other_wall(f, at, &walls, ring, tip))
+        })
     });
     (!other).then_some((*allow, path))
 }

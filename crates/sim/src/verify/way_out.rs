@@ -5,6 +5,7 @@
 //! metal over it. The rise is one straight sweep at one pose: the solid law
 //! reads it against a mesh ([`super::solid`]), and a height field is met
 //! where its material stands over the lowest point of the tool in a column.
+//! The spindle nose rides past the holder (#10026) and is read as it is.
 //! Provenance: our own design over our own solid law; the lowest point of a
 //! leaning cylinder on a vertical line is the line and cylinder intersection
 //! of analytic geometry.
@@ -15,6 +16,7 @@ use super::types::Warning;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::stock_sim::Columns;
+use crate::tools::ToolGeom;
 
 /// How far the rise goes past the highest point of the metal, mm.
 const PAST: f64 = 1.0;
@@ -34,6 +36,9 @@ pub struct WayOut {
     pub axis: [f64; 3],
     /// Up on the machine.
     pub up: [f64; 3],
+    /// The spindle nose over the holder, as (radius, length), where the machine
+    /// states it: the housing that the fixture laws read.
+    pub nose: Option<(f64, f64)>,
 }
 
 impl WayOut {
@@ -56,21 +61,33 @@ impl WayOut {
     #[must_use]
     pub fn over(&self, points: impl Iterator<Item = Point3>, cutter: &Cutter) -> f64 {
         let high = points.map(|p| dot([p.x, p.y, p.z], self.up)).fold(f64::NEG_INFINITY, f64::max);
-        let bands = bands(cutter);
+        let bands = self.bands(cutter);
         let reach = bands.iter().map(|b| b.1).fold(0.0, f64::max) + bands.iter().map(|b| b.2).fold(0.0, f64::max);
         let h = high - dot([self.tip.x, self.tip.y, self.tip.z], self.up) + reach;
         if h.is_finite() { h.max(0.0) + PAST } else { PAST }
     }
 
-    /// Does `cutter` go into the solid of `facets` by more than `allow` mm on
-    /// the way up? `None`: the solid or the tool cannot be read.
+    /// Does `cutter`, or the nose over it, go into the solid of `facets` by more
+    /// than `allow` mm on the way up? `None`: the solid or the tool cannot be read.
     #[must_use]
     pub fn meets(&self, facets: &[Triangle], cutter: &Cutter, allow: f64) -> Option<bool> {
         let h = self.over(facets.iter().flat_map(|t| [t.a, t.b, t.c]), cutter);
-        self.sweep(h, facets, cutter, allow)
+        Some(self.sweep(h, facets, cutter, allow)? || self.nose_meets(facets, cutter, allow)?)
     }
 
-    /// Is `cutter` in the solid of `facets` before it goes up?
+    /// [`Self::meets`] for the nose alone; no nose meets nothing.
+    #[must_use]
+    pub fn nose_meets(&self, facets: &[Triangle], cutter: &Cutter, allow: f64) -> Option<bool> {
+        let Some((radius, len)) = self.nose else { return Some(false) };
+        // The nose is a plain cylinder that stands on the top of the assembly.
+        let k = top(cutter);
+        let (p, a) = (self.tip, self.axis);
+        let foot = Self { tip: Point3::new(p.x + a[0] * k, p.y + a[1] * k, p.z + a[2] * k), nose: None, ..*self };
+        let body = ToolGeom { radius, nose_radius: 0.0, flute_len: len, shank_radius: radius, shank_len: 0.0, holder_radius: radius, holder_len: 0.0 };
+        foot.meets(facets, &Cutter::flat(&body), allow)
+    }
+
+    /// Is `cutter` in the solid of `facets` before it goes up? The nose is not read.
     #[must_use]
     pub fn stands_in(&self, facets: &[Triangle], cutter: &Cutter, allow: f64) -> Option<bool> {
         self.sweep(STANDING, facets, cutter, allow)
@@ -96,7 +113,7 @@ impl WayOut {
     #[must_use]
     pub fn meets_columns(&self, stock: &Columns<'_>, floor: f64, cutter: &Cutter, allow: f64) -> bool {
         let half = 0.5 * stock.cell() * std::f64::consts::SQRT_2;
-        let bands = bands(cutter);
+        let bands = self.bands(cutter);
         (0..stock.ny()).any(|iy| {
             (0..stock.nx()).any(|ix| {
                 let top = stock.top_at(ix, iy);
@@ -108,6 +125,12 @@ impl WayOut {
                 bands.iter().filter_map(|&b| self.lowest(b, half, [c.x, c.y])).any(|low| top.is_nan() || top > low + allow)
             })
         })
+    }
+
+    /// The cylinders that go up, as (from, to, radius) along the tool.
+    fn bands(&self, cutter: &Cutter) -> Vec<(f64, f64, f64)> {
+        let nose = self.nose.map(|(r, len)| (top(cutter), top(cutter) + len, r));
+        bands(cutter).into_iter().chain(nose).collect()
     }
 
     /// The lowest Z of the cylinder `(from, to, radius)` along the tool, grown
@@ -146,6 +169,11 @@ impl WayOut {
 fn bands(c: &Cutter) -> Vec<(f64, f64, f64)> {
     let above = c.shank_bands().into_iter().chain(c.holder_bands()).map(|(at, r, len)| (at, at + len, r));
     std::iter::once((0.0, c.flute_len, c.radius)).chain(above).filter(|b| b.1 > b.0 && b.2 > 0.0).collect()
+}
+
+/// The top of the assembly along the tool, where the nose stands.
+fn top(c: &Cutter) -> f64 {
+    bands(c).iter().map(|b| b.1).fold(0.0, f64::max)
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {

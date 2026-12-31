@@ -322,6 +322,7 @@ pub use setup_options_dto::SetupPostOptionsDto;
 // #316: setup links (v56), checked before any world write.
 mod setup_links;
 mod part_in_spindle_wire;
+pub(crate) use part_in_spindle_wire::PARAMS_STEPS;
 // #368: a tool's modelled body on file (v57).
 mod tool_body_wire;
 pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};

@@ -82,6 +82,23 @@ fn takes_away(world: &World, op: &crate::schema::Operation) -> bool {
 /// The pieces that hold the post ([`Piece::is_held`]), and those with a warning.
 #[must_use]
 pub fn pieces(world: &World) -> Vec<Piece> {
+    every(world).into_iter().filter(|p| p.is_held() || !p.silent().is_empty()).collect()
+}
+
+/// The piece of `setup`, where that one states no material and another setup of the piece does, also
+/// while nothing cuts there yet.
+#[must_use]
+pub fn beside(world: &World, setup: Option<&str>) -> Option<Piece> {
+    // Most documents end here, before the walk.
+    let its = setup::effective(world, setup).filter(|_| stock_material::in_force(world, setup).is_none())?;
+    if !setup::names(world).iter().any(|n| stock_material::of_setup(world, Some(n)).is_some()) {
+        return None;
+    }
+    every(world).into_iter().find(|p| p.0.iter().any(|s| s.setup == its) && reference(&p.0).is_some())
+}
+
+/// Each piece of the program.
+fn every(world: &World) -> Vec<Piece> {
     let names = setup::names(world);
     let mut cuts: Vec<Vec<String>> = vec![Vec::new(); names.len()];
     for (name, e) in setup::operation_order(world) {
@@ -123,7 +140,7 @@ pub fn pieces(world: &World) -> Vec<Piece> {
     for i in 0..all.len() {
         all[i].shared_with = (0..all.len()).find(|j| of[*j] != of[i] && stocks[*j] == stocks[i]).map(|j| names[j].clone());
     }
-    split(&all).into_iter().map(Piece).filter(|p| p.is_held() || !p.silent().is_empty()).collect()
+    split(&all).into_iter().map(Piece).collect()
 }
 
 /// The setup that the block of each one is of, by its place in `said`. The first one is always its own.

@@ -1,7 +1,8 @@
 //! The fixtures of the Klartext row (#9923 review fix, round 5): the
-//! catalog tap of the suite, the qualified machine value the post reads,
-//! and one native job on that machine at the stated clearance. The shared
-//! fixtures live in `support.rs`, the tests in the parent file.
+//! qualified machine value the post reads, and one native job on that
+//! machine at the stated clearance. The shared fixtures live in
+//! `support.rs`, the tap fixtures in `tap.rs`, the tests in the parent
+//! file.
 //!
 //! Provenance: our own tests over our own posts and stream format; the
 //! machine facts from the shipped Fehlmann Picomax 55 (iTNC 530) file.
@@ -12,24 +13,10 @@ use camcraft_app::geo2d::Point2;
 use camcraft_app::post::{cnc, dump, engine};
 use camcraft_app::posting;
 use camcraft_app::schema::PostOptions;
-use camcraft_app::tools::{catalog, Tool};
+use camcraft_app::tools::Tool;
 use camcraft_app::world::new_world;
 
 use super::support::{issue_dump, read, FLOOR, STOCK_TOP};
-
-/// The catalog tap of the suite: pitch 1.0 mm/rev at 600 rpm, so the
-/// tapping feed the generator states is `rpm * pitch` = 600 mm/min - the
-/// pitch Klartext states at its four-decimal resolution (600 / 600 =
-/// 1.0000), and inside every machine maximum the post reads.
-pub(crate) fn tap_tool() -> Tool {
-    let mut t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "TAP-M6")
-        .map(|(_, t)| t)
-        .expect("catalog tap TAP-M6");
-    t.flute_len = 40.0;
-    t
-}
 
 /// The machine value the Klartext post reads - the qualified Picomax,
 /// mounted the way the app mounts it, so the post's profile checks read

@@ -14,7 +14,12 @@ fn mill() -> Cutter {
 /// At `tip`, the head at B `b_deg`.
 fn at(tip: [f64; 3], b_deg: f64) -> WayOut {
     let (s, c) = b_deg.to_radians().sin_cos();
-    WayOut { tip: Point3::new(tip[0], tip[1], tip[2]), axis: [s, 0.0, c], up: [0.0, 0.0, 1.0] }
+    WayOut { tip: Point3::new(tip[0], tip[1], tip[2]), axis: [s, 0.0, c], up: [0.0, 0.0, 1.0], nose: None }
+}
+
+/// [`at`] with the nose of the built-in tilting head, 90 x 110.
+fn with_nose(tip: [f64; 3], b_deg: f64) -> WayOut {
+    WayOut { nose: Some((45.0, 110.0)), ..at(tip, b_deg) }
 }
 
 /// The block of the issue with no pocket: X-20..20, Y-30..30, Z0..70, its +X
@@ -126,4 +131,42 @@ fn the_columns_agree_with_the_mesh() {
     let from_below = at([17.557, 6.0, -4.232], 120.0);
     assert!(!from_below.meets_columns(&Columns::of_grid(&gone), 0.0, &mill(), 0.01));
     assert!(from_below.meets_columns(&Columns::of_grid(&gone), -1.0, &mill(), 0.01), "a skin of 1 mm stands");
+}
+
+/// #10026: the nose stands on the holder, 90 mm from the tip, and counts as the
+/// holder does. Without a nose the same way up is clear.
+#[test]
+fn a_block_over_the_nose_alone_is_met() {
+    // At 120 degrees the nose is from X 78 to X 173 along its axis.
+    let over = cube(Point3::new(140.0, -5.0, 40.0), Point3::new(150.0, 5.0, 50.0)).facets.to_vec();
+    let grid = Dexel::from_facets(&over, 0.5).expect("grid");
+    let cols = Columns::of_grid(&grid);
+    for (way, want) in [(with_nose([0.0; 3], 120.0), true), (at([0.0; 3], 120.0), false)] {
+        assert_eq!(way.meets(&over, &mill(), 0.01), Some(want));
+        assert_eq!(way.nose_meets(&over, &mill(), 0.01), Some(want));
+        assert_eq!(way.meets_columns(&cols, 0.0, &mill(), 0.01), want);
+    }
+    // Beside the nose, 46 mm from its axis: clear.
+    let beside = cube(Point3::new(140.0, 46.0, 40.0), Point3::new(150.0, 56.0, 50.0)).facets.to_vec();
+    assert_eq!(with_nose([0.0; 3], 120.0).meets(&beside, &mill(), 0.01), Some(false));
+}
+
+/// The rise takes the end of the nose over the metal too: it is lower than the
+/// tip by the whole length when the tool comes from below.
+#[test]
+fn the_rise_is_long_enough_for_the_nose() {
+    let solid = block();
+    let corners = || solid.iter().flat_map(|t| [t.a, t.b, t.c]);
+    for b in [120.0, 160.0, 179.0] {
+        let way = with_nose([0.0, 0.0, -10.0], b);
+        let end = way.tip.z + 200.0 * way.axis[2] - 45.0 * way.axis[0];
+        assert!(end + way.over(corners(), &mill()) > 70.0, "B{b}");
+    }
+}
+
+/// A nose that is no size gives no verdict.
+#[test]
+fn a_nose_that_cannot_be_read_gives_no_verdict() {
+    let way = WayOut { nose: Some((f64::NAN, 110.0)), ..at([500.0, 0.0, 0.0], 120.0) };
+    assert_eq!(way.meets(&block(), &mill(), 0.01), None);
 }

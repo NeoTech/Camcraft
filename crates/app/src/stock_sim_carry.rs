@@ -382,17 +382,15 @@ pub fn incoming_body(world: &flecs_ecs::prelude::World, setup: &str) -> Result<B
 /// the new block, no column may stand above that block's top; outside,
 /// what the previous setup left stands untouched - the conservative
 /// clip for two setups that hold the part alike, not the carry (#317). A setup with no stock entity yet clips
-/// nothing; a rotated or from-model stock refuses, per the same law.
+/// nothing; a rotated or from-model stock refuses, per the same law (`grid::clip_refusal`).
 pub(crate) fn clip_to_setup_stock(
     held: &mut Held, world: &flecs_ecs::prelude::World, setup: Option<&str>, tool_r: f64,
 ) -> Result<(), String> {
-    use crate::model;
-    use crate::stock::StockShape;
-    let Some(entity) = crate::setup::stock_entity(world, setup) else {
+    if crate::setup::stock_entity(world, setup).is_none() {
         return Ok(());
-    };
-    if matches!(model::stock_def_of(world, &entity), Some(StockShape::FromModel { .. })) {
-        return Err("the program sim cannot clip to a later setup's from-model stock - choose what the setup before it leaves behind as its stock so the machined stock is carried instead".into());
+    }
+    if let Some(why) = super::clip_refusal(world, setup) {
+        return Err(why);
     }
     // The column law (`clip_columns_under`); on the field arm the same
     // law as a solid (`FieldBody::clip_under`, #637).

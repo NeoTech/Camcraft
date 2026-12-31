@@ -114,7 +114,9 @@ fn fold_key(w: &Warning) -> (u8, bool) {
         Warning::RapidInPart { .. } => (3, true),
         // #2901: the first traverse under a top - its own fix (raise
         // the clearance height), clear of the avoid range (216..=220).
-        Warning::FirstTraverseLow { .. } => (221, false),
+        // #9950: a drill that a turning post writes has a different fix
+        // (raise the R plane), so its own line.
+        Warning::FirstTraverseLow { lathe, .. } => (221, *lathe),
         // #3081: a down-pointing tool axis under the table top - the
         // opposite fix (lower the clearance plane), so its own line.
         Warning::FirstTraverseUnderTable { .. } => (224, false),
@@ -306,6 +308,17 @@ mod tests {
         assert!(line.contains("0.132 mm short of the standing stock") && line.contains("repeated on 2 more moves (to 6)"), "{line}");
     }
 
+    /// #9950: an on-centre drill of a mill-turn can have the two findings at
+    /// the same move. Each one has its own remedy, so each keeps its line.
+    #[test]
+    fn a_low_r_plane_and_a_low_clearance_height_keep_their_own_lines() {
+        let low = |at, lathe| Warning::FirstTraverseLow { at, height_mm: 20.0, top_mm: 25.0, fixture: true, tilted: false, lathe };
+        let located = fold_warnings_located(&[low(0, false), low(0, true), low(3, true)]);
+        assert_eq!(located.len(), 2, "{located:?}");
+        assert!(located[0].0.ends_with("raise the clearance height above Z25.000"), "{located:?}");
+        assert!(located[1].0.ends_with("raise the R plane above Z25.000 - repeated on 1 more move (to 3)"), "{located:?}");
+    }
+
     /// #9727: a turn of the head and each way up of #9847 are findings of their own.
     #[test]
     fn a_head_turn_shares_no_line_with_a_way_up() {
@@ -349,7 +362,7 @@ mod tests {
             Warning::RapidNotJudged { at: 0 },
             Warning::PlungeNotJudged { at: 0 },
             Warning::CenterCutPlunge { at: 0 },
-            Warning::FirstTraverseLow { at: 0, height_mm: 0.0, top_mm: 0.0, fixture: false, tilted: false },
+            Warning::FirstTraverseLow { at: 0, height_mm: 0.0, top_mm: 0.0, fixture: false, tilted: false, lathe: false },
             Warning::FirstTraverseUnderTable { at: 0, height_mm: 0.0, limit_mm: 0.0 },
             Warning::HeadTurnHit { at: 0, height_mm: 0.0, fixture: false, clear_mm: None },
             Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder },

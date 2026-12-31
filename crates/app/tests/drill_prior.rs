@@ -168,6 +168,9 @@ mod leaning_leave_9418;
 // #10002: a leaning link through the metal beside a cut that leaned the other way.
 #[path = "drill_prior/leaning_cross_10002.rs"]
 mod leaning_cross_10002;
+// #10187: the first rapid of a Multi-Axis Contour, from the clearance height down.
+#[path = "drill_prior/first_rapid_10187.rs"]
+mod first_rapid_10187;
 #[path = "drill_prior/leaning_floor_10002.rs"]
 mod leaning_floor_10002;
 mod thread_support;

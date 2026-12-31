@@ -19,7 +19,7 @@ use flecs_ecs::prelude::World;
 
 use crate::geometry::{Point3, Triangle};
 use crate::operation::SrcRef;
-use crate::rest::{OnTheTable, blocks_past_the_first};
+use crate::rest::{OnTheTable, Proof, blocks_past_the_first};
 
 /// The most facets, over all the places, that are read one by one. Over it each block is the box round it, and no place has a proof.
 const MOST_FACETS: usize = 400_000;
@@ -40,8 +40,24 @@ pub(super) fn points(world: &World, op_name: &str, setup: Option<&str>, carried:
 /// As [`points`].
 pub(super) fn by_place(world: &World, op_name: &str, setup: Option<&str>, carried: Option<&(Vec<Triangle>, (Point3, Point3))>) -> Result<Vec<Vec<Point3>>, String> {
     let places = blocks_past_the_first(world, op_name, setup)?;
+    let (block, apart) = read(world, op_name, setup, carried, &places)?;
+    Ok(apart.iter().map(|v| block.iter().map(|p| Point3::new(p.x + v[0], p.y + v[1], p.z + v[2])).collect()).collect())
+}
+
+/// The places past the first one that show a block of their own, for a law that reads the solid at each of them (#10026). A place that is
+/// proved to be on the part of the first one shows none, as in [`points`]. Where the proof cannot be read, each place counts.
+///
+/// # Errors
+/// The program ahead is refused, so the places are not known.
+pub(super) fn apart(world: &World, op_name: &str, setup: Option<&str>, carried: Option<&(Vec<Triangle>, (Point3, Point3))>) -> Result<Vec<[f64; 3]>, String> {
+    let places = blocks_past_the_first(world, op_name, setup)?;
+    Ok(read(world, op_name, setup, carried, &places).map_or_else(|_| places.iter().map(|(v, _)| *v).collect(), |(_, apart)| apart))
+}
+
+/// The points of the block that stands at a place past the first one, and the ones of `places` that are not proved to be on the first part.
+fn read(world: &World, op_name: &str, setup: Option<&str>, carried: Option<&(Vec<Triangle>, (Point3, Point3))>, places: &[([f64; 3], Proof)]) -> Result<(Vec<Point3>, Vec<[f64; 3]>), String> {
     if places.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let own;
     let (facets, aabb) = match carried {
@@ -89,14 +105,8 @@ pub(super) fn by_place(world: &World, op_name: &str, setup: Option<&str>, carrie
     let meets = |v| behind.shared(v) && uncut.as_ref().is_some_and(|f| super::rapid_stack::share_a_point(f, f, v, stretch));
     // It sweeps the program ahead only where a place needs that.
     let mut table = OnTheTable::of(world, op_name, setup);
-    let mut out = Vec::new();
-    for (v, proof) in places {
-        let one_part = meets(v) && table.holds(v, proof);
-        if !one_part {
-            out.push(block.iter().map(|p| Point3::new(p.x + v[0], p.y + v[1], p.z + v[2])).collect());
-        }
-    }
-    Ok(out)
+    let apart = places.iter().filter(|(v, proof)| !(meets(*v) && table.holds(*v, *proof))).map(|(v, _)| *v).collect();
+    Ok((block, apart))
 }
 
 /// The height of the highest of `points`, along the tool of the plane `frame`.

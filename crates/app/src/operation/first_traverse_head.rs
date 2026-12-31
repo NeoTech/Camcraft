@@ -186,7 +186,7 @@ impl First<'_> {
         // The posted number is rounded and can go under a top that it is on (#9272).
         let low = Toolpath::new(vec![rapid(Point3::new(self.start.x, self.start.y, z - POSTED_ROUNDING), self.start)]);
         match verify::first_traverse_low(&low, self.top, self.fixtures, |p| p.z, Z_TOL)? {
-            Warning::FirstTraverseLow { at, top_mm, fixture, tilted, .. } => Some(Warning::FirstTraverseLow { at, height_mm: z, top_mm, fixture, tilted }),
+            Warning::FirstTraverseLow { at, top_mm, fixture, tilted, .. } => Some(Warning::FirstTraverseLow { at, height_mm: z, top_mm, fixture, tilted, lathe: false }),
             _ => None,
         }
     }

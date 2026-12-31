@@ -13,7 +13,7 @@ const DRILL: f64 = 3.4;
 /// Half of TD1 (6H at 1.25 mm pitch: 0.265).
 const HALF_BAND: f64 = 0.1325;
 const TOL: f64 = 0.01;
-const WALL: ThreadWall = ThreadWall { r: D1, fit: 0.02, pitch: 1.25 };
+const WALL: ThreadWall = ThreadWall { r: D1, fit: 0.02, pitch: 1.25, thread: [FOOT, f64::INFINITY], major: 4.0 };
 
 /// A round part of radius 6 with a hole that follows `profile`, (r, z)
 /// pairs from the mouth down; `through` leaves it open at its last pair.
@@ -101,7 +101,7 @@ fn a_chamfer_at_the_mouth_is_part_of_the_hole() {
 fn a_bore_off_the_axis_or_insane_credits_nothing() {
     let facets = part(&[(D1, TOP), (D1, FOOT)], false);
     let good = bore(DRILL, FOOT);
-    for b in [TapBore { x: 1.0, ..good }, TapBore { drill: good.reach, ..good }, TapBore { tip: f64::NAN, ..good }, TapBore { cot: -1.0, ..good }, TapBore { wall: ThreadWall { fit: f64::NAN, ..WALL }, ..good }] {
+    for b in [TapBore { x: 1.0, ..good }, TapBore { drill: good.reach, ..good }, TapBore { tip: f64::NAN, ..good }, TapBore { cot: -1.0, ..good }, TapBore { wall: ThreadWall { fit: f64::NAN, ..WALL }, ..good }, TapBore { wall: WALL.raised(f64::NAN), ..good }] {
         let (before, dev) = judged(&facets, DRILL, FOOT, &[b]);
         assert!(before > 0);
         assert_eq!(dev.gouge_cells, before, "{b:?}");
@@ -156,7 +156,7 @@ fn a_pilot_hole_inside_the_fit_of_a_large_thread_needs_the_fit_of_its_own() {
     // M2 x 0.4: D1/2 0.7835, a Ø1.6 pilot hole, a Ø1.65 drill.
     let facets = part(&[(0.8, TOP), (0.8, FOOT)], false);
     let at = |fit: f64| TapBore {
-        wall: ThreadWall { r: 0.7835, fit, pitch: 0.4 },
+        wall: ThreadWall { r: 0.7835, fit, pitch: 0.4, ..WALL },
         ..TapBore { reach: 0.825 - 0.056, ..bore(0.825, FOOT) }
     };
     let (before, dev) = judged(&facets, 0.825, FOOT, &[at(0.00825)]);
@@ -164,6 +164,40 @@ fn a_pilot_hole_inside_the_fit_of_a_large_thread_needs_the_fit_of_its_own() {
     assert_eq!(dev.gouge_cells, before, "the pilot hole is not D1");
     let (_, dev) = judged(&facets, 0.825, FOOT, &[at(WALL_FIT)]);
     assert_eq!(dev.gouge_cells, 0, "the limit of a large thread hides it");
+}
+
+/// A ring round the axis from `lo` to `hi` with a hole at D1: one ear.
+fn ear(lo: f64, hi: f64) -> Vec<Triangle> {
+    part(&[(D1, hi), (D1, lo)], true).into_iter().map(|t| {
+        let at = |p: Point3| Point3::new(p.x, p.y, if p.z == TOP { hi } else { p.z });
+        Triangle::new(at(t.a), at(t.b), at(t.c))
+    }).collect()
+}
+
+#[test]
+fn a_second_ear_that_the_thread_does_not_reach_refuses_the_credit() {
+    let facets = [ear(9.0, TOP), ear(2.0, 6.0)].concat();
+    let to = |low: f64, tip: f64| TapBore { wall: ThreadWall { thread: [low, f64::INFINITY], ..WALL }, ..bore(DRILL, tip) };
+    // (the thread's lowest Z, the drill's tip, refused)
+    for (low, tip, held) in [(9.0, 1.0, true), (5.5, 1.0, true), (4.0, 1.0, false), (2.0, 1.0, false), (9.0, 6.5, false)] {
+        let (before, dev) = judged(&facets, DRILL, tip, &[to(low, tip)]);
+        assert!(before > 0);
+        assert_eq!(dev.gouge_cells, if held { before } else { 0 }, "the thread to {low}, the drill to {tip}: {:?}", dev.max_gouge_at);
+    }
+    // Each ear has its own thread: the two together answer for the drill.
+    let low = TapBore { wall: ThreadWall { thread: [2.0, 6.0], ..WALL }, ..bore(DRILL, 1.0) };
+    assert_eq!(judged(&facets, DRILL, 1.0, &[to(9.0, 1.0), low]).1.gouge_cells, 0);
+    let (before, dev) = judged(&facets, DRILL, 1.0, &[low]);
+    assert_eq!(dev.gouge_cells, before, "the thread of the lower ear does not answer for the upper one");
+}
+
+#[test]
+fn a_blind_hole_that_is_deeper_than_its_thread_is_one_feature() {
+    let facets = part(&[(D1, TOP), (D1, 9.0), (D1, FOOT)], false);
+    let short = TapBore { wall: ThreadWall { thread: [9.0, f64::INFINITY], ..WALL }, ..bore(DRILL, FOOT) };
+    let (before, dev) = judged(&facets, DRILL, FOOT, &[short]);
+    assert!(before > 0);
+    assert_eq!(dev.gouge_cells, 0, "{:?}", dev.max_gouge_at);
 }
 
 /// A closed box from `lo` to `hi`.

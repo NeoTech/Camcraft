@@ -113,6 +113,8 @@ pub enum Warning {
         fixture: bool,
         #[serde(default)]
         tilted: bool,
+        #[serde(default)]
+        lathe: bool,
     },
     /// #3081: a 3+2 plane whose tool axis points down toward the machine
     /// table (a head tilt past 90 degrees). The path starts at `height_mm`

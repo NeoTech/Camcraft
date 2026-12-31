@@ -14,7 +14,7 @@ const NAMED: usize = 3;
 
 /// `None` for a finding with a different cause.
 pub(super) fn text(world: &World, op_name: &str, op: &Operation, w: &Warning) -> Option<String> {
-    let Warning::FirstTraverseLow { at, height_mm, top_mm, fixture: false, tilted } = w else { return None };
+    let Warning::FirstTraverseLow { at, height_mm, top_mm, fixture: false, tilted, .. } = w else { return None };
     let setup = op.setup.as_deref();
     // #9727: the finding of the upright tool has world heights, and these are along the tilted one.
     if !tilted && super::first_traverse_head::tilts_head(world, setup, &op.params) {

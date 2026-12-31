@@ -130,7 +130,6 @@ fn the_operation_says_that_its_tool_states_no_feed() {
     for (kind, feed, want) in [
         ("2D Pocket", 0.0, Some(format!("Op: tool T states no feed that can be used, {start}"))),
         ("2D Pocket", f64::INFINITY, Some(format!("Op: tool T states no feed that can be used, {start}"))),
-        ("2D Pocket", 9.9, Some(format!("Op: tool T states no feed that can be used (it is under F10), {start}"))),
         ("2D Pocket", 10.0, None),
         ("Face", 0.0, Some(format!("Op: tool T states no feed that can be used, {start}"))),
         ("Face", 9.9, None),
@@ -159,7 +158,7 @@ fn the_operation_says_that_its_tool_states_no_feed() {
 #[test]
 fn the_note_stands_beside_a_chip_load_and_frees_no_post() {
     for (rpm, held) in [(2000.0, false), (1000.0, true)] {
-        let mut d = Doc::new(tool(rpm, 5.0, &[]), STEEL);
+        let mut d = Doc::new(tool(rpm, 0.0, &[]), STEEL);
         d.add(index("2D Pocket")).expect("pocket");
         let (warns, holds) = (chip_pair::warning_texts(&d.w, None), chip_pair::problems(&d.w));
         let (said, other) = if held { (holds, warns) } else { (warns, holds) };

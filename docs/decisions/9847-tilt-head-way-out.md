@@ -105,7 +105,6 @@ the job of the issue the tool goes 4.7 mm into the part, and `verify` said ok.
 
 **Limits**
 
-- The spindle nose is read against the fixtures only, not against the part (#10026).
 - A mill-turn machine is not read.
 - The cut of the operation itself does not clear its stock, and a member of a
   pattern folder is read against the uncut stock. The two can hold a job that is
