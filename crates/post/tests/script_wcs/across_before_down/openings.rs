@@ -34,9 +34,15 @@ fn goes_across_first(tag: &str, program: &str) {
     }
 }
 
-/// The lines from the `G55` word on.
+/// The lines from the second work offset (`G55`, or Okuma OSP `G15 H2`) on.
 pub(super) fn in_g55(program: &str) -> Vec<&str> {
-    program.lines().skip_while(|l| !has_val(&line_tokens(l), 'G', 55.0)).collect()
+    program
+        .lines()
+        .skip_while(|l| {
+            let t = line_tokens(l);
+            !(has_val(&t, 'G', 55.0) || (has_val(&t, 'G', 15.0) && has_val(&t, 'H', 2.0)))
+        })
+        .collect()
 }
 
 pub(super) fn at(lines: &[&str], what: &str, want: impl Fn(&str) -> bool) -> usize {

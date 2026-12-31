@@ -43,15 +43,16 @@ directly verified PDFs). Additional OSP-P300M manual cross-check citations
    lifts Z only rather than writing `G30 Pn` because `G30` carries two
    builder-dependent hazards: home-position order `0` skips moving that axis
    (which can leave Z low before X/Y, `ME32-125-R17 p. 236, 238`) and `G30`
-   can move past travel limits (`ME33-022-R7 p. 24`), whereas `M06` moves to
-   the tool-change position by itself (`ME12-022-R15 p. 189`, `ME12-031-R5
-   p. 180`, `ME12-014-R12 p. 223`). Optional `safeRetract = "G30"` lifts to
-   `ClearancePlane` when below it before `G53` + `G30 P<1..32>` and states
-   both `G30` hazards in the option descriptions and guide. Because the
-   manuals do not state where Z stands after `M06` (and after operator stops
-   `M00`/`M01`), `zHome` resets after `M00`, `M01`, and `M06` so the post
-   writes `G15 H0` / `G00 Z..` again before the next section's `G15 H<n>` and
-   X/Y traverse (`#9963`). `G28` and `G43` are never emitted.
+   can move past travel limits (`ME33-022-R7 p. 24`), whereas on the three
+   checked OSP-P300M machines (`GENOS M460-VE`, `ME12-022-R15 p. 189`;
+   `M460V-5AX`, `ME12-031-R5 p. 180`; `MB-4000H`, `ME12-014-R12 p. 223`) `M06`
+   moves to the tool-change position by itself. Optional `safeRetract = "G30"`
+   lifts to `ClearancePlane` when below it before `G53` + `G30 P<1..32>` and
+   states both `G30` hazards in the option descriptions and guide. Because
+   those three manuals do not state where Z stands after `M06` (and after
+   operator stops `M00`/`M01`), `zHome` resets after `M00`, `M01`, and `M06`
+   so the post writes `G15 H0` / `G00 Z..` again before the next section's
+   `G15 H<n>` and X/Y traverse (`#9963`). `G28` and `G43` are never emitted.
 4. **Units (`G20`/`G21` checks, `writeUnitCode`, `endUnits = "note"`).** The
    program unit comes from the document (`postOptions.Units`, never reading
    machine units). `writeUnitCode` defaults to `true` so `G21`/`G20` alarms on
@@ -81,16 +82,18 @@ directly verified PDFs). Additional OSP-P300M manual cross-check citations
      during the first air-cut report before the post moves from `drafted` to
      `supported`.
    - **Through-spindle coolant cleaning air (`M51`) and air blast (`M12` vs
-     `M59`):** OSP-P300M machine manuals ask for machine-specific cleaning air
-     (such as `M339` for at least 15 s) before `M06` so through-spindle
-     coolant does not reach the taper (`ME12-022-R15 p. 197-198`, `ME12-031-R5
-     p. 186`, `ME12-014-R12 p. 276`). Because the cleaning-air M-code is
-     machine-specific, the post does not hardcode `M339`; instead it writes an
-     in-program `WARNING <M-code> THROUGH-SPINDLE COOLANT` comment before
-     enabling through-spindle coolant (`M51` or a machine-defined code). For
-     air blast, `M59` stays the fallback default when `machine.coolants` is
-     absent, while `machine.coolants` overrides it for machines that use `M12`
-     (`ME12-022-R15 p. 127`, `ME12-031-R5 p. 122`, `ME12-014-R12 p. 150`).
+     `M59`):** the three checked OSP-P300M machine manuals (`GENOS M460-VE`,
+     `ME12-022-R15 p. 197-198`; `M460V-5AX`, `ME12-031-R5 p. 186`; `MB-4000H`,
+     `ME12-014-R12 p. 276`) ask for machine-specific cleaning air (such as
+     `M339` for at least 15 s) before `M06` so through-spindle coolant does
+     not reach the taper. Because the cleaning-air M-code is machine-specific,
+     the post does not hardcode `M339`; instead it writes an in-program
+     `WARNING <M-code> THROUGH-SPINDLE COOLANT` comment before enabling
+     through-spindle coolant (`M51` or a machine-defined code). For air blast,
+     `M59` stays the fallback default when `machine.coolants` is absent, while
+     `machine.coolants` overrides it for machines that use `M12` (the three
+     checked OSP-P300M manuals: `GENOS M460-VE`, `ME12-022-R15 p. 127`;
+     `M460V-5AX`, `ME12-031-R5 p. 122`; `MB-4000H`, `ME12-014-R12 p. 150`).
    - **Helical interpolation option (`P200M p. 52`):** CamCraft's conformance
      and recorded suites (`arcs.nc`) post `<360` deg helical moves on generic
      machines without `installed_options`; the post defaults to

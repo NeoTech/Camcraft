@@ -225,6 +225,14 @@ fn okuma_warns_on_m51_and_generic_vmc_and_uses_method_b_guard_labels() {
     let vmc_g30 = run(&vmc(), &section("VmcG30", 1, "flood"), &json!({ "safeRetract": "G30" }));
     assert!(vmc_g30.warnings.is_empty() && !vmc_g30.program.contains("GENERIC VMC SAFE_RETRACT"), "{}", vmc_g30.program);
 
+    // Same generic name with a real non-zero safe_retract Z stays silent (pins Z == 0 check).
+    let mut vmc_real_z = vmc();
+    vmc_real_z["safeRetractZ"] = json!(-10.0);
+    let vmc_nz = run(&vmc_real_z, &section("VmcRealZ", 1, "flood"), &Value::Null);
+    assert!(vmc_nz.warnings.is_empty(), "{:?}", vmc_nz.warnings);
+    assert!(!vmc_nz.program.contains("GENERIC VMC SAFE_RETRACT"), "non-zero safe_retract must not warn:\n{}", vmc_nz.program);
+    assert!(vmc_nz.program.contains("G15 H0\nG00 Z-10."), "{}", vmc_nz.program);
+
     let real_mch = json!({
         "name": "OKUMA MILL",
         "safeRetractZ": 0.0,
@@ -246,6 +254,35 @@ fn okuma_warns_on_m51_and_generic_vmc_and_uses_method_b_guard_labels() {
     let m51_pos = tsc_out.program.find("\nM51\n").expect("M51 code");
     assert!(warn_pos < m51_pos, "M51 warning must precede M51:\n{}", tsc_out.program);
 
+    // Pin both halves of the through-spindle warning trigger:
+    // (a) custom machine code M88 for through-spindle (pins the ask-kind check)
+    let custom_tsc_mch = json!({
+        "name": "OKUMA CUSTOM TSC",
+        "safeRetractZ": -5.0,
+        "coolants": [{ "name": "Through-spindle", "mCode": "M88" }]
+    });
+    let m88_out = run(&custom_tsc_mch, &section("CustomTsc", 1, "through-tool"), &Value::Null);
+    assert!(m88_out.warnings.is_empty(), "{:?}", m88_out.warnings);
+    let m88_warn = "(WARNING M88 THROUGH-SPINDLE COOLANT - RUN CLEANING AIR SUCH AS M339 FOR 15 S BEFORE M06 TO PROTECT TAPER)";
+    assert!(
+        m88_out.program.contains(m88_warn) && m88_out.program.contains("\nM88\n"),
+        "custom through-spindle code M88 must carry taper warning:\n{}",
+        m88_out.program
+    );
+    // (b) flood ask mapped to M51 (pins the M51 code check independently of the ask name)
+    let flood_m51_mch = json!({
+        "name": "OKUMA M51 MAP",
+        "safeRetractZ": -5.0,
+        "coolants": [{ "name": "Flood", "mCode": "M51" }]
+    });
+    let m51_flood = run(&flood_m51_mch, &section("FloodM51", 1, "flood"), &Value::Null);
+    assert!(m51_flood.warnings.is_empty(), "{:?}", m51_flood.warnings);
+    assert!(
+        m51_flood.program.contains(warn_line) && m51_flood.program.contains("\nM51\n"),
+        "M51 emitted via flood mapping must still carry taper warning:\n{}",
+        m51_flood.program
+    );
+
     // Same-tool guard uses letter-prefixed Method-B compatible labels (NS1, NS2, <= 4 chars after N).
     assert!(
         tsc_out.program.contains("IF [VTLCN EQ 4] NS1\nT4 M06\nNS1 G17 G40 G80 G90 G94")
@@ -254,6 +291,23 @@ fn okuma_warns_on_m51_and_generic_vmc_and_uses_method_b_guard_labels() {
         "Method-B letter-prefixed guard labels expected:\n{}",
         tsc_out.program
     );
+
+    // Pin the NS999 4-character sequence-name limit: 999 tool changes post NS1..NS999; the 1,000th refuses.
+    let mut many = vec![p("ClearancePlane", json!(20.0)), p("SpindleSpeed", json!(4000.0))];
+    for i in 0..1000_u32 {
+        let tool = (i % 2) + 1;
+        many.push(Record::Tool { number: tool, name: "T".into() });
+        many.push(Record::Section { begin: true });
+        many.push(mv(MoveKind::Rapid, 10.0, 10.0, 20.0, None));
+        many.push(Record::Section { begin: false });
+    }
+    let over = run(&real_mch, &many, &json!({ "sameToolGuard": true }));
+    assert!(
+        over.warnings.iter().any(|w| w.contains("NS999") && w.contains("4-character sequence name limit")),
+        "1,000th guard label must refuse at NS999: {:?}",
+        over.warnings
+    );
+    assert!(over.program.contains("NS999 ") && !over.program.contains("NS1000"), "NS1..NS999 posted, no NS1000");
 
     // G30 option text warns about both axis order 0 and travel limits.
     let script = okuma_cps();

@@ -116,11 +116,12 @@ path in the label. Check this path when two scripts have similar names.
   moving that axis (which can leave Z low before X/Y travel), and `G30` can
   move past axis travel limits; verify the stored home moves Z up first within
   limits. When through-spindle coolant (`M51`) is used, the post writes an
-  in-program warning comment because OSP mills require machine-specific
+  in-program warning comment because the three checked OSP-P300M machine
+  manuals (GENOS M460-VE, M460V-5AX, and MB-4000H) ask for machine-specific
   cleaning air (such as `M339` for at least 15 s) before `M06` so coolant does
-  not reach the spindle taper. Default air blast is `M59`, while many OSP-P300M
-  mills use `M12`: state your machine's coolant M-codes in the machine file
-  (`coolants`) to match the control. Before the first air cut, confirm that the
+  not reach the spindle taper. Default air blast is `M59`, while those three
+  checked OSP-P300M machine manuals use `M12`: state your machine's coolant
+  M-codes in the machine file (`coolants`) to match the control. Before the first air cut, confirm that the
   control's decimal-point input mode, dwell `INPUT UNIT SYSTEM` (seconds), and
   installed synchronized-tapping option match the posted program. Probing and
   multi-axis work are refused.
