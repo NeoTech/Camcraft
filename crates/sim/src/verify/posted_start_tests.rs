@@ -30,9 +30,14 @@ fn standing(x: f64, z: f64, axis: Option<[f64; 3]>) -> Toolpath {
 
 /// The rapids of `path` that the plain law and the law of the leaning tool name, and each move that is not finite.
 fn named(path: &Toolpath) -> Vec<Warning> {
+    named_at(path, CLEARANCE, false)
+}
+
+fn named_at(path: &Toolpath, clearance_z: f64, ball: bool) -> Vec<Warning> {
     let (solid, outline) = block();
     let tool = ToolGeom { radius: 3.0, nose_radius: 3.0, flute_len: 15.0, shank_radius: 3.0, shank_len: 40.0, holder_radius: 0.0, holder_len: 0.0 };
-    let cx = VerifyContext { stock: Some(&outline), region: &outline, tool: &tool, mode: Mode::Boundary, stock_top_z: STOCK_TOP, clearance_z: CLEARANCE, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
+    let ball_cutter = ball.then(|| crate::verify::probe::Cutter { corner_r: 3.0, ..crate::verify::probe::Cutter::flat(&tool) });
+    let cx = VerifyContext { stock: Some(&outline), region: &outline, tool: &tool, cutter: ball_cutter, mode: Mode::Boundary, stock_top_z: STOCK_TOP, clearance_z, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
     let stock = StandingStock { solid: Some(&solid.facets), outline: Some(&outline), facets: Some(&solid.facets), prior: None };
     let mut w = verify(path, &cx);
     w.retain(|w| matches!(w, Warning::RapidInStock { .. } | Warning::ShankHit { .. } | Warning::NonFinite { .. }));
@@ -48,9 +53,12 @@ fn posted(path: &Toolpath) -> Vec<Warning> {
 
 #[test]
 fn a_first_rapid_of_no_length_in_the_stock_is_named_from_the_clearance_height() {
-    for axis in [UP, LEANS] {
+    // Upright zero-length moves have no rapid travel until `posted_start` adds the plunge;
+    // leaning zero-length moves dip into stock at their pose even without travel (#10261).
+    for (axis, raw) in [(UP, vec![]), (LEANS, vec![Warning::RapidInStock { at: 0 }])] {
         let path = standing(0.0, 42.0, axis);
-        assert_eq!(named(&path), vec![], "the path alone states no way down: {axis:?}");
+        assert_eq!(named(&path), raw, "raw path: {axis:?}");
+        assert!(posted_start(&path, CLEARANCE).is_some(), "below clearance: {axis:?}");
         assert_eq!(posted(&path), vec![Warning::RapidInStock { at: 0 }], "{axis:?}");
     }
 }
@@ -164,4 +172,17 @@ fn a_first_rapid_that_is_not_finite_keeps_its_finding() {
 fn a_first_rapid_from_or_to_no_place_is_left_alone() {
     let changed: Vec<String> = not_finite(&COORDINATES).into_iter().filter(|(_, p)| posted_start(p, CLEARANCE).is_some()).map(|(n, _)| n).collect();
     assert_eq!(changed, Vec::<String>::new());
+}
+
+/// A leaning first pose of no length at or over the clearance height still dips into uncut stock (#10261).
+#[test]
+fn a_leaning_first_pose_at_the_clearance_height_is_named() {
+    for z in [44.0, 44.3, 44.6] {
+        let path = standing(0.0, z, LEANS);
+        assert_eq!(posted_start(&path, z), None, "already at clearance {z}");
+        assert_eq!(named_at(&path, z, true), vec![Warning::RapidInStock { at: 0 }], "ball dips at Z{z}");
+    }
+    assert_eq!(named_at(&standing(0.0, 45.0, LEANS), 45.0, true), vec![], "ball clears stock top at Z45");
+    assert_eq!(named_at(&standing(0.0, 44.0, UP), 44.0, true), vec![], "upright tip clears at Z44");
+    assert_eq!(named_at(&standing(30.0, 44.0, LEANS), 44.0, true), vec![], "beside the stock at Z44");
 }
