@@ -97,8 +97,10 @@ impl Body {
     }
 
     /// Finite XY bounds of this body's `History` blank, if finite and ordered.
+    /// A search-only record (#10273) does not clip the columns: the hull stays
+    /// the hull, and that record is only for the thin-metal search.
     pub(super) fn history_xy_bounds(&self) -> Option<(f64, f64, f64, f64)> {
-        let h = self.dex.history.as_ref()?;
+        let h = self.dex.history.as_ref().filter(|h| !h.search_only)?;
         // `Frame::apply` multiplies by zero, turning non-finite coordinates into NaN.
         if !(h.lo.is_finite() && h.hi.is_finite()) {
             return None;

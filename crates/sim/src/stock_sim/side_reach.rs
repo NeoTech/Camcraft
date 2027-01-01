@@ -248,7 +248,9 @@ impl Body {
     /// A line that both reads refuse, or that the exact read refuses with no work left: it
     /// counts as metal.
     pub fn settled_spans_at(&self, x: f64, y: f64, left: &Cell<usize>) -> Result<Vec<(f64, f64)>, String> {
-        let Some(history) = self.dex.history.as_ref().filter(|h| h.record) else { return self.continuous_spans_at(x, y) };
+        let Some(history) = self.dex.history.as_ref().filter(|h| h.record && !h.search_only) else {
+            return self.continuous_spans_at(x, y);
+        };
         let work = Cell::new(0);
         let exact = history.coarse_spans(x, y, 0.0, &work);
         if exact.is_ok() || left.get() == 0 {
@@ -279,7 +281,7 @@ impl Body {
     }
 
     fn side_reach_inner(&self, with_margin: bool) -> Option<((Point3, Point3), (usize, usize))> {
-        let history = self.dex.history.as_ref().filter(|h| h.record)?;
+        let history = self.dex.history.as_ref().filter(|h| h.record && !h.search_only)?;
         let (b0, b1) = self.continuous_bounds()?;
         let d = &self.dex;
         let stands = |k: usize| !self.empty_at(k) && d.top_at(k) - self.floor_at(k) > Self::FILM;

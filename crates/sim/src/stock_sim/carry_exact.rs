@@ -243,6 +243,9 @@ impl Body {
     pub(super) fn exact_turned(&self, frame: Frame) -> Option<Result<Body, String>> {
         self.dex.history.as_ref().filter(|h| h.record).map(|h| {
             let mut h = h.turned(frame);
+            // The read itself uses the cuts. The body it returns keeps them
+            // only for the next thin-metal search (#10273).
+            h.search_only = false;
             h.active = true;
             h.entry = None;
             h.entry = Some(Arc::new(h.clone()));

@@ -38,17 +38,21 @@
 //!   (a part seated on a riser reads its contact); a wall moves out at
 //!   most one cell past its column's cell. A lattice past the per-axis
 //!   limit is refused by name.
-//! - **The tilted body keeps its columns, not the turned history.** The
-//!   sub-pitch boundary reads (#1580) take quarter-turn frames, so the
-//!   carried body is a floor and a top per column: a cavity inside a
-//!   column is filled, never dropped.
+//! - **The tilted body keeps its columns, not a turned history the program
+//!   cuts.** The sub-pitch boundary reads (#1580) take quarter-turn frames,
+//!   so the carried body is a floor and a top per column: a cavity inside a
+//!   column is filled, never dropped. The cuts stay on the body only for the
+//!   thin-metal search (#10273): inactive, so the next setup can find a skin
+//!   no column centre meets. That record is not a continuous history.
 //! - **The floor is not judged after the turn**, as after a side-on turn.
 //! - **The field engine does not carry a tilt yet**
 //!   ([`FIELD_TILT_CARRY_REFUSAL`]).
 
+use std::sync::Arc;
+
 use super::carry::Body;
 use super::carry_exact::{Frame, READ_BUDGET};
-use super::carry_history::{RAY_SPENT, SLANTED_MESH};
+use super::carry_history::{History, RAY_SPENT, SLANTED_MESH};
 use super::dexel::Dexel;
 use super::kernel::{cells_across, MAX_CELLS_PER_AXIS};
 use crate::geometry::Point3;
@@ -102,10 +106,35 @@ impl TiltTurn {
 }
 
 impl Body {
+    /// The retained cuts after a tilt, unread: the next setup's thin-metal
+    /// search reads them, and the columns stay what the program cuts.
+    /// A record-free prior (#8212) carries no receipts through.
+    pub(super) fn history_for_search(&self, turn: &TiltTurn) -> Option<Arc<History>> {
+        self.dex.history.as_ref().filter(|h| h.record).map(|h| {
+            let mut h = h.turned(Frame::tilted(turn));
+            h.active = false;
+            h.search_only = true;
+            h.side_hull = false;
+            h.entry = None;
+            Arc::new(h)
+        })
+    }
+
+    /// Mark the history the exact read just wrote as a search record.
+    pub(super) fn retain_for_search(&mut self) {
+        if let Some(arc) = &mut self.dex.history {
+            let h = Arc::make_mut(arc);
+            h.active = false;
+            h.search_only = true;
+            h.entry = None;
+        }
+    }
+
     /// The same body seen through any rigid turn (the module law): the
     /// retained cuts read exactly along each new column's slanted line,
-    /// the turned history not kept; without them, past the read's budgets
-    /// or over a stock mesh, the column hull.
+    /// then kept only for the thin-metal search; without them, past the
+    /// read's budgets or over a stock mesh, the column hull, which keeps
+    /// the same search record.
     ///
     /// # Errors
     /// A turned lattice past the per-axis limit, or an exact read that
@@ -119,11 +148,17 @@ impl Body {
     pub(super) fn tilted_and_exact(&self, turn: &TiltTurn) -> Result<(Body, bool), String> {
         match self.exact_turned(Frame::tilted(turn)) {
             Some(Ok(mut body)) => {
-                body.dex.history = None;
+                body.retain_for_search();
                 Ok((body, true))
             }
             Some(Err(e)) if e != READ_BUDGET && e != RAY_SPENT && e != SLANTED_MESH => Err(e),
-            _ => Ok((self.column_tilted(turn)?, false)),
+            _ => {
+                let mut body = self.column_tilted(turn)?;
+                if let Some(h) = self.history_for_search(turn) {
+                    body.dex.history = Some(h);
+                }
+                Ok((body, false))
+            }
         }
     }
 

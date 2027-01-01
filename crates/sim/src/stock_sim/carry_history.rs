@@ -78,6 +78,10 @@ pub(super) struct History {
     // Side turn exceeded the whole-lattice budget. The conservative grid
     // remains available, but a fixture must still read exact local rays.
     pub(super) side_hull: bool,
+    /// Cuts kept after a tilt so the next setup can find metal thinner than
+    /// a column (#10273). Inactive: the columns stay the stock that is cut,
+    /// and a cavity in a column stays filled. Not a continuous history.
+    pub(super) search_only: bool,
     pub(super) entry: Option<Arc<History>>,
     /// XY reach index of `cuts`. Empty after a clone and after each change of `cuts`.
     pub(super) reach_cache: ReachCache,
@@ -102,6 +106,7 @@ impl History {
             clips: Vec::new(),
             active: false,
             side_hull: false,
+            search_only: false,
             entry: None,
             reach_cache: ReachCache::default(),
             record: true,
@@ -121,6 +126,7 @@ impl History {
             clips: Vec::new(),
             active: false,
             side_hull: false,
+            search_only: false,
             entry: None,
             reach_cache: ReachCache::default(),
             record: true,

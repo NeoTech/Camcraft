@@ -11,6 +11,10 @@
 //!
 //! The salt of #9887, in the same scope: that read holds a skin at the side of the blank,
 //! and a rib between two slots at each column, too.
+//!
+//! The salt of #10273, in the same scope: a skin left by a cut in a setup that
+//! was turned by a small angle stays metal in the setups after it. A path from
+//! before that read can rapid through the skin with a clean verdict.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #9237
 //! pattern); no vendor material.
 
@@ -35,7 +39,7 @@ fn applies(world: &World, setup: Option<&str>) -> bool {
         .any(|e| matches!(e, Ok(Entry::Carry(CarryTurn::Tilted(_)))))
 }
 
-/// Write the salts of #9351, #9670 and #9887 into `h` where [`applies`] holds.
+/// Write the salts of #9351, #9670, #9887 and #10273 into `h` where [`applies`] holds.
 pub(in crate::operation) fn write(world: &World, setup: Option<&str>, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, setup) {
         h.write(b"tilted-carry-covering-read-9351");
@@ -44,6 +48,9 @@ pub(in crate::operation) fn write(world: &World, setup: Option<&str>, h: &mut st
         }
         if !skip_skin_salt() {
             h.write(b"tilted-carry-blank-skin-9887");
+        }
+        if !skip_turn_skin_salt() {
+            h.write(b"tilted-carry-thin-skin-turn-10273");
         }
     }
 }
@@ -56,6 +63,18 @@ thread_local! {
     static SKIP_9670: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The same for the salt of #9887 alone.
     static SKIP_9887: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #10273 alone.
+    static SKIP_10273: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_turn_skin_salt() -> bool {
+    SKIP_10273.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_turn_skin_salt() -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -148,6 +167,27 @@ mod tests {
     #[test]
     fn a_path_stored_before_the_blank_skin_repair_does_not_post() {
         stored_before(&SKIP_9887);
+    }
+
+    /// The salt of #10273 alone: a small turn is in scope, a quarter turn is not.
+    #[test]
+    fn a_path_stored_before_the_thin_skin_turn_repair_does_not_post() {
+        assert!(turn_skin_stale(0.02, "Setup2"), "0.02 degrees about Z");
+        assert!(!turn_skin_stale(90.0, "Setup2"), "a quarter turn keeps its stamp");
+        assert!(!turn_skin_stale(0.02, "Setup1"), "Setup1 stands before the turn");
+        stored_before(&SKIP_10273);
+    }
+
+    fn turn_skin_stale(deg: f64, setup: &str) -> bool {
+        let world = two_setups(deg, StockSource::FromPrevious);
+        let digest = |before: bool| {
+            SKIP_10273.set(before);
+            let p = seed_params(OpType::Face.ordinal());
+            let s = current_stamp(&world, TOOL, &SrcRef::Stock, &p, "F", Some(setup)).expect("digest").0;
+            SKIP_10273.set(false);
+            s
+        };
+        digest(true) != digest(false)
     }
 
     fn stored_before(seam: &'static std::thread::LocalKey<std::cell::Cell<bool>>) {
