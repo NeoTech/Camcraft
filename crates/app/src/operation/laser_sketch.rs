@@ -61,19 +61,26 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
                 dxf_way_out::HATCH_LASER
             )));
         }
-        if picked && let Some(nesting) = chain.nesting() {
-            let unsure = sides.unsure(world, name).filter(|_| !holds_the_picked_runs(world, src, name, chain));
-            let role = match (nesting, unsure) {
-                (Ok(n), None) => Ok(n.role),
-                (Ok(_), Some(why)) => Err(format!(
-                    "because {why} Close the gap in the drawing. A laser profile has no side for one chain: if the open contours \
-                     are lines to cut or to mark, cut this ring from a drawing without them. {FRAME}"
-                )),
-                (Err(e), _) => Err(format!("because {e}. Repair the outline in the drawing: a laser profile has no side for one chain. {FRAME}")),
+        if let Some(nesting) = chain.nesting() {
+            let role = match nesting {
+                Ok(n) => n.role,
+                Err(e) => {
+                    return Err(GenError::Invalid(format!(
+                        "laser profile: {label}: cannot determine inside vs outside automatically, \
+                         because {e}. Repair the outline in the drawing: a laser profile has no side for one chain. {FRAME}"
+                    )));
+                }
             };
-            let role = role
-                .map_err(|why| GenError::Invalid(format!("laser profile: {label}: cannot determine inside vs outside automatically, {why}")))?;
-            roles.push((label.clone(), role));
+            if picked {
+                if let Some(why) = sides.unsure(world, name).filter(|_| !holds_the_picked_runs(world, src, name, chain)) {
+                    return Err(GenError::Invalid(format!(
+                        "laser profile: {label}: cannot determine inside vs outside automatically, because {why} \
+                         Close the gap in the drawing. A laser profile has no side for one chain: if the open contours \
+                         are lines to cut or to mark, cut this ring from a drawing without them. {FRAME}"
+                    )));
+                }
+                roles.push((label.clone(), role));
+            }
         }
         if pts.len() > 1 && pts.first() == pts.last() {
             pts.pop();
@@ -133,6 +140,25 @@ pub(super) fn region(world: &World, src: &SrcRef) -> Option<Region> {
         return None;
     }
     Region::new(loops).ok()
+}
+
+/// #10448: salt a whole-drawing Laser Profile cache when any closed chain has
+/// ambiguous nesting so a pre-fix saved path reads `Stale` and cannot post.
+pub(super) fn stamp_nesting(world: &World, src: &SrcRef, params: &OpParams, hash: &mut std::hash::DefaultHasher) {
+    use std::hash::Hasher;
+    if !matches!(src, SrcRef::Entity(_)) || !is_sketch_laser(world, src, params) {
+        return;
+    }
+    let mut ambiguous = false;
+    let _ = visit_src_chains(world, src, |_, _, chain, _| {
+        if chain.is_closed() && chain.nesting().is_some_and(Result::is_err) {
+            ambiguous = true;
+        }
+        Ok(())
+    });
+    if ambiguous {
+        hash.write(b"laser-whole-dxf-nesting-10448");
+    }
 }
 
 /// The notes and the early refusal for the Geometry tab (`selection_memo`).

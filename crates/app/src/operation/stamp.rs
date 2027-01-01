@@ -357,6 +357,7 @@ fn stamp_full(
     super::stamp_8416::write(params, &mut h); // #8416: 3D Finish Ramp diagonal link exact clearance
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     super::contour_sketch_clear::stamp(world, src, params, &mut h); // #10214: a contour beside a closed chain
+    super::laser_sketch::stamp_nesting(world, src, params, &mut h); // #10448: whole-drawing laser with ambiguous nesting
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
     }
