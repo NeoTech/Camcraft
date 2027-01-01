@@ -51,8 +51,10 @@ fn says(between: &[&str], third: &str) -> String {
         Err(e) => return format!("refused, {e}"),
     };
     let (z, open) = seat(&cmd);
+    let vise = cmd.name().to_owned();
     h.execute(&world, cmd);
     op(&world, &mut h, "Last", part(), contour(26.0, z + 13.0));
+    yes_to_each(&world, &mut h, &[&vise]);
     let dir = tempfile::tempdir().expect("a folder");
     let post = posting::post_mounts(&world, &dir.path().join("a.nc")).is_ok();
     format!("Z {z:.1}, {open:.2} open, {}, {}", answer(&world), if post { "P" } else { "x" })

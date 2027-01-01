@@ -30,10 +30,13 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::world::new_world;
+use fixtures_yes::{behind_the_question, yes_to_each};
 use camcraft_app::{fixture, held_stock, model, model_fidelity, modvise, plate, posting, project};
 
 #[path = "common/fixtures_off.rs"]
 mod fixtures_off;
+#[path = "carried_vise_seat/fixtures_yes.rs"]
+mod fixtures_yes;
 #[path = "carried_vise_seat/any_order.rs"]
 mod any_order;
 #[path = "carried_vise_seat/behind_clip.rs"]

@@ -178,6 +178,10 @@ fn the_vise_stands_under_the_part_that_the_program_brings_in() {
         assert!(holds(&world).is_empty(), "{mid:?}: {:?}", holds(&world));
         // The jaws reach 12 mm over it. 1 mm over them is clear, and 1 mm under their top is steel.
         outline(&world, &mut h, z + 13.0);
+        // What Setup2 does starts after the pause for the next setup, and a probe is not read: no proof that the way is
+        // clear of the vise, so it asks (#10170).
+        let asks: &[&str] = if matches!(mid, Mid::Probe | Mid::Cuts | Mid::Drills) { &["Setup2"] } else { &[] };
+        assert_eq!(yes_to_each(&world, &mut h, &[&name]), asks, "{mid:?}");
         let post = || posting::post_setup_unwritten(&world).err().map(|e| e.to_string());
         // The rest chain reads the block of Setup2 where that is another one, or where Setup2 cuts. A hold by it
         // stands as before, and its line names the way out.
@@ -192,6 +196,8 @@ fn the_vise_stands_under_the_part_that_the_program_brings_in() {
             }
             assert!(pick(&world, &mut h, "Setup2", StockSource::FromPrevious));
             again(&world, &mut h);
+            // The paths of Setup2 and the vise are the same ones, so the answer stands.
+            assert!(yes_to_each(&world, &mut h, &[&name]).is_empty(), "{mid:?}, after the way out");
             assert_eq!(post(), None, "{mid:?}, after the way out");
             assert!(near(pose(&world, &name).z, z), "{mid:?}: the vise did not move");
         } else {

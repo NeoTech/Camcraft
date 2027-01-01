@@ -37,8 +37,8 @@ const ROWS: [(&str, &str, &str); 24] = [
     ("Picked Setup4 wrong", "P x P x P P P x P", "P x P x P P P x P"),
 ];
 
-/// The lines of the seat check about the vise, and if the program posts.
-fn says(world: &World, vise: &str) -> String {
+/// The lines of the seat check about the vise, and if the program posts, with a yes to the question about the vise.
+fn says(world: &World, h: &mut History, vise: &str) -> String {
     let word = |f: &Finding| match (f.level, f.kind) {
         (Level::Hold, "fixture_off_the_stock") => "off",
         (Level::Hold, "fixture_in_the_stock") => "in",
@@ -47,7 +47,8 @@ fn says(world: &World, vise: &str) -> String {
         _ => "warns",
     };
     let mut all: Vec<&str> = seat_check::findings(world).iter().filter(|f| f.fixture == vise).map(word).collect();
-    all.push(if posting::post_setup_unwritten(world).is_ok() { "P" } else { "x" });
+    let posts = behind_the_question(world, h, &[vise], |w| posting::post_setup_unwritten(w).is_ok());
+    all.push(if posts { "P" } else { "x" });
     all.join("+")
 }
 
@@ -68,25 +69,25 @@ fn steps(mid: Mid, at: &str, wrong: bool, used: bool) -> Vec<String> {
         h.execute(&world, CreateSetup::new(&world, Some("Setup4"), Some("Setup3")).expect("Setup4"));
     }
     activate(&world, &mut h, at);
-    let mut all = vec![says(&world, &name)];
+    let mut all = vec![says(&world, &mut h, &name)];
     let before = matches!(at, "Setup1" | "Setup2");
     let top = if mid == Mid::Higher && at == "Setup2" { 35.0 } else { 29.0 };
     // Before the vise a hole that ends over the part, else an outline over the jaws.
     let cut = |deep: f64| if before { hole(2.0, 10.0, (top, 26.5 - deep)) } else { contour(26.0, 13.0 - deep) };
     let make = |h: &mut History| h.execute(&world, GenerateOperation::new(&world, "New").expect("a path"));
     h.execute(&world, CreateOperation::new(&world, "New", if before { "DR-0400" } else { TOOL }, if before { SrcRef::Stock } else { part() }, cut(0.0)).expect("an operation"));
-    all.push(says(&world, &name));
+    all.push(says(&world, &mut h, &name));
     make(&mut h);
-    all.push(says(&world, &name));
+    all.push(says(&world, &mut h, &name));
     h.execute(&world, EditOperationParams::new(&world, "New", cut(0.2)).expect("deeper"));
-    all.push(says(&world, &name));
+    all.push(says(&world, &mut h, &name));
     make(&mut h);
-    all.push(says(&world, &name));
+    all.push(says(&world, &mut h, &name));
     h.execute(&world, EditOperationParams::with_suppressed(&world, "New", true).expect("off"));
-    all.push(says(&world, &name));
+    all.push(says(&world, &mut h, &name));
     for _ in 0..3 {
         assert!(h.undo(&world));
-        all.push(says(&world, &name));
+        all.push(says(&world, &mut h, &name));
     }
     all
 }
@@ -169,7 +170,7 @@ fn a_tool_that_is_gone_is_named_by_the_post() {
         h.execute(&world, CreateOperation::new(&world, "New", "DR-0400", SrcRef::Stock, hole(2.0, 10.0, (29.0, 26.5))).expect("a hole"));
         h.execute(&world, GenerateOperation::new(&world, "New").expect("a path"));
         h.execute(&world, camcraft_app::commands::DeleteEntity::new(&world, "DR-0400").expect("the tool goes"));
-        assert_eq!(says(&world, &name), expect, "{at}");
+        assert_eq!(says(&world, &mut h, &name), expect, "{at}");
         assert!(posting::post_setup_unwritten(&world).is_err_and(|e| e.to_string().contains("New's tool 'DR-0400' is gone")), "{at}");
     }
 }
@@ -188,12 +189,12 @@ fn a_vise_at_a_picked_block_is_right_while_a_path_is_missing() {
         assert!(near(seat(&cmd).0, -3.0), "{:?}", seat(&cmd));
         let name = cmd.name().to_owned();
         h.execute(&world, cmd);
-        assert_eq!(says(&world, &name), "P");
+        assert_eq!(says(&world, &mut h, &name), "P");
         activate(&world, &mut h, at);
         let (tool, src, cut) = if at == "Setup1" { ("DR-0400", SrcRef::Stock, hole(2.0, 10.0, (29.0, 26.5))) } else { (TOOL, part(), contour(26.0, 13.0)) };
         h.execute(&world, CreateOperation::new(&world, "New", tool, src, cut).expect("an operation"));
         // The simulation has no body then: that is said, and the vise is not held.
-        assert_eq!(says(&world, &name), if at == "Setup1" { "waits+x" } else { "x" }, "{at}");
+        assert_eq!(says(&world, &mut h, &name), if at == "Setup1" { "waits+x" } else { "x" }, "{at}");
     }
 }
 
@@ -215,12 +216,12 @@ fn a_hold_that_goes_for_a_missing_path_leaves_the_note() {
     j.1.execute(&j.0, cmd);
     activate(&j.0, &mut j.1, "Setup4");
     op(&j.0, &mut j.1, "Last", part(), contour(24.0, 10.0));
-    let mut all = vec![says(&j.0, &name)];
+    let mut all = vec![says(&j.0, &mut j.1, &name)];
     activate(&j.0, &mut j.1, "Setup1");
     j.1.execute(&j.0, CreateOperation::new(&j.0, "New", "DR-0400", SrcRef::Stock, hole(2.0, 10.0, (29.0, 26.5))).expect("a hole"));
-    all.push(says(&j.0, &name));
+    all.push(says(&j.0, &mut j.1, &name));
     again(&j.0, &mut j.1);
-    all.push(says(&j.0, &name));
+    all.push(says(&j.0, &mut j.1, &name));
     assert_eq!(all, ["in+x", "waits+x", "in+x"]);
 }
 
@@ -235,11 +236,11 @@ fn an_edited_face_of_the_first_setup_is_a_note_alone() {
         h.execute(&world, cmd);
         let was = pose(&world, &name);
         h.execute(&world, MoveFixture::new(&world, &name, super::super::at(was.x, was.y, low(&world))).expect("its place"));
-        let mut all = vec![says(&world, &name)];
+        let mut all = vec![says(&world, &mut h, &name)];
         h.execute(&world, EditOperationParams::new(&world, "Top", face(27.2)).expect("less deep"));
-        all.push(says(&world, &name));
+        all.push(says(&world, &mut h, &name));
         assert!(h.undo(&world));
-        all.push(says(&world, &name));
+        all.push(says(&world, &mut h, &name));
         println!("EDITED {mid:?} {}", all.join(" "));
         assert_eq!(all, ["P", "waits+x", "P"], "{mid:?}");
     }

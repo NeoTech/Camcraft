@@ -108,9 +108,10 @@ fn insert(world: &World, h: &mut History, p: &ViseParams, setup: &str) -> String
     name
 }
 
-fn silent(world: &World, what: &str) {
+fn silent(world: &World, h: &mut History, vises: &[&str], what: &str) {
     assert!(seat_check::findings(world).is_empty(), "{what}: {:?}", seat_check::findings(world));
-    assert!(posting::post_setup_unwritten(world).is_ok(), "{what}: {:?}", posting::verification_gate(world));
+    let held = behind_the_question(world, h, vises, |w| posting::post_setup_unwritten(w).is_err().then(|| posting::verification_gate(w)));
+    assert!(held.is_none(), "{what}: {held:?}");
 }
 
 /// Jaws that press their teeth into straight sides over a few mm: the grip of 5-axis
@@ -127,19 +128,19 @@ fn a_small_step_in_the_jaws_is_a_grip() {
                     h.execute(&world, GenerateOperation::new(&world, "Next").expect("again"));
                 }
                 // The first setup on the raw block, the second on what it leaves.
-                insert(&world, &mut h, &step_vise(deep, wide), "Setup1");
+                let first = insert(&world, &mut h, &step_vise(deep, wide), "Setup1");
                 let name = insert(&world, &mut h, &step_vise(deep, wide), "Setup2");
-                silent(&world, &what);
+                silent(&world, &mut h, &[&first, &name], &what);
                 // Open to stock keeps it.
                 h.execute(&world, SetVise::opening_from_stock(&world, &name).expect("opens to the stock"));
-                silent(&world, &what);
+                silent(&world, &mut h, &[&first, &name], &what);
                 // 2 mm low: held, and seated again.
                 let mut to = model::transform_of(&world, &model::find_by_name(&world, &name).expect("vise")).unwrap_or_default();
                 to.pos.z -= 2.0;
                 h.execute(&world, camcraft_app::commands::MoveFixture::new(&world, &name, to).expect("move"));
                 assert_eq!(of(&world, Level::Hold).len(), 1, "{what}: {:?}", seat_check::findings(&world));
                 h.execute(&world, SeatFixture::new(&world, &name).expect("seats"));
-                silent(&world, &what);
+                silent(&world, &mut h, &[&first, &name], &what);
             }
         }
     }
