@@ -338,7 +338,7 @@ fn read_lines(mut input: impl BufRead, tx: &SyncSender<Event>) {
         buf.clear();
         let ev = match (&mut input).take(cap).read_until(b'\n', &mut buf) {
             Ok(0) => Event::Eof,
-            Ok(_) if !buf.ends_with(b"\n") && buf.len() > MAX_LINE_BYTES => match super::skip_line(&mut input) {
+            Ok(_) if !buf.ends_with(b"\n") && buf.len() > MAX_LINE_BYTES => match super::wire::skip_line(&mut input) {
                 Ok(()) => Event::Line(Err(format!("line longer than {MAX_LINE_BYTES} bytes"))),
                 Err(e) => Event::Failed(e),
             },

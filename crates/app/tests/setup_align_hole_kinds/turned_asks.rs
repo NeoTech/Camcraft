@@ -25,7 +25,7 @@ use flecs_ecs::prelude::*;
 type Change = (&'static str, fn(&World, &mut History));
 
 /// Each row has a question about the jaw alone, and no program.
-fn each_asks(rows: &[Row]) {
+pub(super) fn each_asks(rows: &[Row]) {
     let mut bad = Vec::new();
     for row in rows {
         let (asked, end) = posted(*row);
@@ -36,7 +36,7 @@ fn each_asks(rows: &[Row]) {
     assert!(bad.is_empty(), "{} of {} rows:\n{}", bad.len(), rows.len(), bad.join("\n"));
 }
 
-fn asks_nothing(row: Row) {
+pub(super) fn asks_nothing(row: Row) {
     let (asked, end) = posted(row);
     assert!(asked.is_empty() && end.is_ok(), "{}: {asked:?}, {end:?}", row.0);
 }

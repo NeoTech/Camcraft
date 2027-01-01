@@ -24,6 +24,11 @@ it stands in the stock of the setup, or nearer than the tools reach: the stock, 
 the tool comes from, as wide as the cutter, the shank, the holder with its body and the spindle. This holds for
 each kind of operation, of post and of option. The space goes further than the path by the deviation of the
 smoothing and by the overtravel of a probe, and on a sheet machine by the offset of its marking head. It has no floor for a wire, a waterjet, a plasma arc and a laser beam.
+A sheet cut counts as wide as the kerf that its operation states, where that is wider than the head, and a sinker EDM goes further by its
+spark gap, to the side and under the tip. Path blending that a post writes (`G64`, `G05.1`) adds nothing: it
+rounds a corner to its inside, so the path stays in the box of the programmed points, and no step takes a
+fixture out of the question by a closer look than that box (decided in
+https://github.com/NeoTech/Camcraft/pull/10402#issuecomment-8293219985).
 Where the machine does not state the size of its spindle, no question comes from it, and the report names each
 fixture that reaches over the lowest place of the head (decided in
 https://github.com/NeoTech/Camcraft/pull/10402#issuecomment-8288897613).

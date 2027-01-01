@@ -342,6 +342,10 @@ mod reach;
 mod turned_jobs;
 #[path = "setup_align_hole_kinds/turned_asks.rs"]
 mod turned_asks;
+#[path = "setup_align_hole_kinds/past_the_tool.rs"]
+mod past_the_tool;
+#[path = "setup_align_hole_kinds/deleted_jaw.rs"]
+mod deleted_jaw;
 #[path = "setup_align_hole_kinds/random_job.rs"]
 mod random_job;
 #[path = "setup_align_hole_kinds/random_jobs.rs"]

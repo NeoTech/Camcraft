@@ -22,8 +22,9 @@ use crate::fixture_clash::{PENETRATION_MM, Solid};
 use crate::fixture_struck::{op_hits_by, steel_stack_of};
 use crate::geometry::{Point3, Triangle};
 use crate::machine::{self, Kind, Machine};
-use crate::operation::{Family, rotary_first_law::FirstTurns};
+use crate::operation::{Family, OpParams, SinkerBurnOp, rotary_first_law::FirstTurns, sinker_op};
 use crate::posting::{self, sections::{Section, Start}};
+use crate::schema::Operation;
 use crate::verify::SteelBand;
 use crate::{fixture_housing, model, part_in_spindle, setup_wcs_flip, smoothing};
 
@@ -130,6 +131,21 @@ fn default_has_slides_only() -> bool {
     axes.is_some_and(|all| !all.is_empty() && all.iter().all(|a| matches!(a.get("letter").and_then(serde_json::Value::as_str), Some("X" | "Y" | "Z"))))
 }
 
+/// What the cut takes that is no steel of the tool, mm: half of the kerf that a sheet cut states, from the
+/// middle of the head, and the spark gap of a sinker EDM, past the electrode. None: it cannot be read.
+fn past_the_tool(world: &World, op: &Operation) -> Option<(f64, f64)> {
+    let spark = |burn: &SinkerBurnOp| sinker_op::condition_gap(world, op.setup.as_deref(), burn).ok();
+    let (kerf, gap) = match &op.params {
+        OpParams::PlasmaProfile(p) => (p.kerf, 0.0),
+        OpParams::WaterjetProfile(p) => (p.kerf, 0.0),
+        OpParams::LaserProfile(p) => (p.kerf, 0.0),
+        OpParams::SinkerBurn(p) => (None, spark(p)?),
+        OpParams::SinkerSideBurn(p) => (None, spark(&p.burn)?),
+        _ => (None, 0.0),
+    };
+    Some((kerf.unwrap_or_default() / 2.0, gap)).filter(|(kerf, gap)| kerf.is_finite() && gap.is_finite())
+}
+
 /// The space that the tools of a setup reach: the stock, each path and the places that the tool comes from,
 /// as wide as the stack of the tool. It is one box, so each straight way between two of them is in it.
 pub(super) struct Reach {
@@ -154,8 +170,9 @@ impl Reach {
         stock?.iter().flat_map(|t| [t.a, t.b, t.c]).for_each(|p| out.hold(p));
         let (mut side, mut down, mut beside) = (0.0_f64, 0.0_f64, [0.0_f64; 2]);
         for s in mine {
-            // The control can leave the path by this much, to each side and down.
-            let off = smoothing::deviation_of(world, &s.op);
+            let (kerf, gap) = past_the_tool(world, &s.op)?;
+            // The control can leave the path by this much, and the spark burns past the electrode, to each side and down.
+            let off = smoothing::deviation_of(world, &s.op) + gap;
             for m in &s.path.as_ref().ok()?.moves {
                 for p in m.segments3(CHORD_MM).into_iter().flat_map(|(p, q)| [p, q]) {
                     out.hold(p);
@@ -180,7 +197,7 @@ impl Reach {
                 return None;
             }
             let top = stack.iter().fold(0.0, |l: f64, b| l.max(b.hi));
-            let wide = CHORD_MM + off + stack.iter().fold(0.0, |w: f64, b| w.max(b.r));
+            let wide = CHORD_MM + off + stack.iter().fold(kerf, |w: f64, b| w.max(b.r));
             let long = wide + top;
             let upright = s.stands_upright(world);
             if fixture_housing::gap_of(machine_of(world, s).as_ref()).is_some() {
@@ -223,3 +240,7 @@ impl Reach {
         !(0..3).any(|k| max[k] < self.lo[k] || min[k] > self.hi[k])
     }
 }
+
+#[cfg(test)]
+#[path = "fixture_elsewhere_reach_tests.rs"]
+mod tests;

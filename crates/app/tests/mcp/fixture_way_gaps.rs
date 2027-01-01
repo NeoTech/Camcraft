@@ -218,6 +218,11 @@ fn no_question((job, post, owner, still, line): Row) -> Option<String> {
     if still {
         c.ok("set_fixture_fixed", json!({ "name": "Jaw", "fixed": true }));
     }
+    // A body that stood in the stock can be the part, so its tag leaves a review note (#10060). The
+    // tool refuses an operation with no note. The review is no answer to the question of the setup.
+    for op in ["A", "B", "T"] {
+        c.call("mark_operation_reviewed", json!({ "name": op }));
+    }
     let out = dir.join("out.nc");
     let (refused, body) = c.call("post", json!({ "output": out.display().to_string(), "post": post }));
     if refused {

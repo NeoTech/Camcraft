@@ -382,20 +382,3 @@ pub fn serve(input: impl BufRead + Send + 'static, output: impl Write) -> std::i
 pub fn serve_with(server: Server, input: impl BufRead + Send + 'static, output: impl Write) -> std::io::Result<()> {
     background::serve_with(server, input, output)
 }
-
-/// Drop input up to and including the next newline (or to the end),
-/// one buffer at a time - nothing of the skipped line is kept.
-fn skip_line(input: &mut impl BufRead) -> std::io::Result<()> {
-    loop {
-        let chunk = input.fill_buf()?;
-        if chunk.is_empty() {
-            return Ok(());
-        }
-        if let Some(i) = chunk.iter().position(|&b| b == b'\n') {
-            input.consume(i.saturating_add(1));
-            return Ok(());
-        }
-        let len = chunk.len();
-        input.consume(len);
-    }
-}

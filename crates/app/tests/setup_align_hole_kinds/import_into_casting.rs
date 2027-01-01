@@ -109,7 +109,7 @@ pub(super) fn jaw_of_setup2(world: &World, h: &mut History, x: f64) {
     h.execute(world, ImportFixture::new(world, import, Some("Setup2")).expect("the jaw of Setup2"));
 }
 
-fn no_jaw(world: &World, h: &mut History) {
+pub(super) fn no_jaw(world: &World, h: &mut History) {
     h.execute(world, DeleteFixture::new(world, JAW).expect("delete the jaw"));
 }
 
@@ -317,8 +317,8 @@ fn a_tag_in_a_turned_setup_reads_the_jaw_where_the_fixture_stands() {
 
 /// The only body in a box stock is what the setup cuts, as a soft jaw. Its tag for that setup
 /// asks nothing: the strike check reads it from then on. A tag for the next setup takes it
-/// away from each check of this one, so the post asks (#10170). A second body in the box gives a
-/// note at the tag of this setup.
+/// away from each check of this one, so it gives a note and the post asks (#10170). A second body
+/// in the box gives a note at the tag of this setup too.
 #[test]
 fn the_only_body_in_a_box_asks_at_the_tag_of_another_setup_only() {
     for (second, setup, asks) in [(false, "Setup1", false), (false, "Setup2", true), (true, "Setup1", true), (true, "Setup2", true)] {
@@ -336,9 +336,12 @@ fn the_only_body_in_a_box_asks_at_the_tag_of_another_setup_only() {
         reviewed(&world, &mut h);
         tag_for(&world, &mut h, setup);
         let said = super::version_places::own_notes(&world, "Slot");
-        assert_eq!(said, vec![LOOSE; usize::from(asks && setup == "Setup1")], "second body={second}, {setup}");
+        assert_eq!(said, vec![LOOSE; usize::from(asks)], "second body={second}, {setup}");
+        // The note speaks first, and the question comes after the review.
+        reviewed(&world, &mut h);
         assert_eq!(asked(&world, &mut h).len(), usize::from(setup == "Setup2"), "second body={second}, {setup}: the question");
         assert!(h.undo(&world), "the path, second body={second}, {setup}");
+        assert!(!asks || h.undo(&world), "the review, second body={second}, {setup}");
         assert!(h.undo(&world) && super::version_places::own_notes(&world, "Slot").is_empty(), "undo, second body={second}, {setup}");
     }
 }

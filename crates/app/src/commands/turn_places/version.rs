@@ -64,7 +64,8 @@ pub(crate) fn placed_at(world: &World, name: &str, new: &[Triangle], to: Locatio
 /// a body with no tag and no fixture, so the update reads the new shape where the fixture
 /// never stands. The same shape again is a tag only ([`tagged_in`]), and it makes a vise or a
 /// plate steel of the user, so that one is read as each other fixture (#10060). Another shape
-/// of a fixture is read by the update.
+/// of a fixture is read by the update, with the tag that it has before. So the import asks with the
+/// new one, for the solid that comes in.
 pub(crate) fn tagged_on(world: &World, name: &str, new: &[Triangle], setup: Option<&str>) -> (Placed, String) {
     let Some(e) = model::find_by_name(world, name) else {
         return (rows(world, |op| meets(world, op, name, &[new.to_vec()], setup)), came_in(name));
@@ -72,11 +73,11 @@ pub(crate) fn tagged_on(world: &World, name: &str, new: &[Triangle], setup: Opti
     if model::geometry_signature(world, &e) == Some(revision::signature(&model::features_of_local(new))) {
         return (tagged_as(world, name, setup, Moved::Shape(new, None)), LOOSE.to_owned());
     }
-    let to = Moved::Shape(new, None);
+    let comes = comes_to(world, name, &e, Moved::Shape(new, None));
     if model::is_fixture(world, &e) {
-        return (Placed::new(), VERSION.to_owned());
+        return (rows(world, |op| meets(world, op, name, &comes, setup)), VERSION.to_owned());
     }
-    let (stands, comes) = (stands(world, name, &e), comes_to(world, name, &e, to));
+    let stands = stands(world, name, &e);
     (rows(world, |op| castings::cuts_solid(world, op, name, &stands) || meets(world, op, name, &comes, setup)), VERSION.to_owned())
 }
 
@@ -89,10 +90,11 @@ fn meets(world: &World, op: &Operation, name: &str, solids: &[Vec<Triangle>], se
 
 /// The operations that ask because the body `name` gets the fixture tag of `setup` where it
 /// stands (#10060). The gouge check reads a body with no tag, and the strike check of a setup
-/// reads the fixtures of that setup only. So the tag asks each operation of `setup` that cuts a
-/// stock with the solid in it ([`meets`]). One that has only this body in its stock cuts the body
-/// itself, and the strike check reads it from now on: it asks nothing. The tag that the body has
-/// already changes nothing. The other setups have the question of the post (#10170).
+/// reads the fixtures of that setup only. The body stood there before the tag, so it can be the
+/// part: the tag asks each operation that cuts a stock with the solid in it, of each setup. One of
+/// `setup` that has only this body in its stock cuts the body itself, and the strike check reads it
+/// from now on: it asks nothing. The tag that the body has already changes nothing. A solid that
+/// only comes in with the step asks the operations of `setup` ([`meets`]).
 pub(crate) fn tagged_in(world: &World, name: &str, setup: Option<&str>) -> Placed {
     tagged_as(world, name, setup, Moved::Nothing)
 }
@@ -105,12 +107,12 @@ fn tagged_as(world: &World, name: &str, setup: Option<&str>, step: Moved) -> Pla
     if crate::fixture::def_of(world, &e).is_some_and(|def| is_to(def.setup.as_deref())) {
         return Placed::new();
     }
-    let solids: Vec<_> = stands(world, name, &e).into_iter().chain(comes_to(world, name, &e, step)).collect();
+    let (stands, comes) = (stands(world, name, &e), comes_to(world, name, &e, step));
     let cuts_it = |op: &Operation| {
         let from = bodies::sources(world, op, bodies::Stocks::All);
         from.iter().filter(|n| bodies::stock_at(world, n).is_some()).all(|n| bodies::part_in(world, n) == bodies::Part::One(name.to_owned()))
     };
-    rows(world, |op| !(is_to(op.setup.as_deref()) && cuts_it(op)) && meets(world, op, name, &solids, setup))
+    rows(world, |op| !(is_to(op.setup.as_deref()) && cuts_it(op)) && (castings::cuts_solid(world, op, name, &stands) || meets(world, op, name, &comes, setup)))
 }
 
 /// A part with no tag asks each operation that stores a place: the others read the new
