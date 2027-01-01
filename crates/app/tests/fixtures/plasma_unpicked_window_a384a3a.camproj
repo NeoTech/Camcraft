@@ -1,0 +1,856 @@
+{
+  "version": 88,
+  "machine": {
+    "path": "built-in: Tormach 1300PL",
+    "machine": {
+      "model": "Tormach 1300PL",
+      "vendor": "Camcraft",
+      "spindle_min": null,
+      "spindle_max": null,
+      "axes": [
+        {
+          "name": "X",
+          "feed": 25400.0,
+          "rapid": null,
+          "travel": [
+            -1231.8999999999999,
+            1231.8999999999999
+          ]
+        },
+        {
+          "name": "Y",
+          "feed": 25400.0,
+          "rapid": null,
+          "travel": [
+            -1270.0,
+            1270.0
+          ]
+        },
+        {
+          "name": "Z",
+          "feed": 3048.0,
+          "rapid": null,
+          "travel": [
+            -99.05999999999999,
+            99.05999999999999
+          ]
+        }
+      ],
+      "max_tool_length": null,
+      "max_tool_diameter": null,
+      "spindle_d": null,
+      "spindle_len": null,
+      "kind": "plasma",
+      "tool_count": 1,
+      "units": "inch",
+      "post": "Tormach PathPilot Plasma"
+    }
+  },
+  "post": {
+    "named": "Tormach PathPilot Plasma"
+  },
+  "entities": [
+    {
+      "name": "Cut",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "operation",
+      "operation": {
+        "order": 0,
+        "tool": "PT-KERF-150",
+        "src": {
+          "selection": {
+            "items": [
+              {
+                "entity": "plate",
+                "feature": {
+                  "sketch_chain": {
+                    "id": "96e380d0a8634ca6bec7f1feca6cd4af"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "params": {
+          "plasma_profile": {
+            "clearance_z": {
+              "reference": "top_of_stock",
+              "offset": 20.0
+            },
+            "top_z": {
+              "reference": "top_of_stock",
+              "offset": 0.0
+            },
+            "bottom_z": {
+              "reference": "bottom_of_stock",
+              "offset": 0.0
+            },
+            "comp": "computer",
+            "reversed": false,
+            "lead_in": 5.0,
+            "lead_out": 3.0,
+            "small_hole_dia": 32.0,
+            "small_hole_feed": 0.65,
+            "overburn": 0.0,
+            "chain_overrides": [
+              {
+                "entity": "plate",
+                "chain": "96e380d0a8634ca6bec7f1feca6cd4af",
+                "side": "outside"
+              }
+            ]
+          }
+        },
+        "stamp": 12412940489779088853,
+        "cache": {
+          "moves": [
+            {
+              "kind": "rapid",
+              "from": [
+                96.8169011381621,
+                120.9330988618379,
+                26.0
+              ],
+              "to": [
+                96.8169011381621,
+                120.9330988618379,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                96.8169011381621,
+                120.9330988618379,
+                6.0
+              ],
+              "to": [
+                100.0,
+                117.75,
+                6.0
+              ],
+              "arc": {
+                "center": [
+                  100.0,
+                  120.933099
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                100.0,
+                117.75,
+                6.0
+              ],
+              "to": [
+                147.0,
+                117.75,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.0,
+                117.75,
+                6.0
+              ],
+              "to": [
+                147.137506,
+                117.737287,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.137506,
+                117.737287,
+                6.0
+              ],
+              "to": [
+                147.302704,
+                117.6862,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.302704,
+                117.6862,
+                6.0
+              ],
+              "to": [
+                147.576901,
+                117.479255,
+                6.0
+              ],
+              "arc": {
+                "center": [
+                  146.999994,
+                  116.999992
+                ],
+                "ccw": false
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.576901,
+                117.479255,
+                6.0
+              ],
+              "to": [
+                147.671326,
+                117.334397,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.671326,
+                117.334397,
+                6.0
+              ],
+              "to": [
+                147.730067,
+                117.171763,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.730067,
+                117.171763,
+                6.0
+              ],
+              "to": [
+                147.75,
+                117.0,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.75,
+                117.0,
+                6.0
+              ],
+              "to": [
+                147.75,
+                43.0,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.75,
+                43.0,
+                6.0
+              ],
+              "to": [
+                147.737287,
+                42.862494,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.737287,
+                42.862494,
+                6.0
+              ],
+              "to": [
+                147.6862,
+                42.697296,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.6862,
+                42.697296,
+                6.0
+              ],
+              "to": [
+                147.479255,
+                42.423099,
+                6.0
+              ],
+              "arc": {
+                "center": [
+                  146.999992,
+                  43.000006
+                ],
+                "ccw": false
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.479255,
+                42.423099,
+                6.0
+              ],
+              "to": [
+                147.334397,
+                42.328674,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.334397,
+                42.328674,
+                6.0
+              ],
+              "to": [
+                147.171763,
+                42.269933,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.171763,
+                42.269933,
+                6.0
+              ],
+              "to": [
+                147.0,
+                42.25,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                147.0,
+                42.25,
+                6.0
+              ],
+              "to": [
+                53.0,
+                42.25,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                53.0,
+                42.25,
+                6.0
+              ],
+              "to": [
+                52.862494,
+                42.262713,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.862494,
+                42.262713,
+                6.0
+              ],
+              "to": [
+                52.697296,
+                42.3138,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.697296,
+                42.3138,
+                6.0
+              ],
+              "to": [
+                52.423099,
+                42.520745,
+                6.0
+              ],
+              "arc": {
+                "center": [
+                  53.000006,
+                  43.000008
+                ],
+                "ccw": false
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.423099,
+                42.520745,
+                6.0
+              ],
+              "to": [
+                52.328674,
+                42.665603,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.328674,
+                42.665603,
+                6.0
+              ],
+              "to": [
+                52.269933,
+                42.828237,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.269933,
+                42.828237,
+                6.0
+              ],
+              "to": [
+                52.25,
+                43.0,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.25,
+                43.0,
+                6.0
+              ],
+              "to": [
+                52.25,
+                117.0,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.25,
+                117.0,
+                6.0
+              ],
+              "to": [
+                52.262713,
+                117.137506,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.262713,
+                117.137506,
+                6.0
+              ],
+              "to": [
+                52.3138,
+                117.302704,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.3138,
+                117.302704,
+                6.0
+              ],
+              "to": [
+                52.520745,
+                117.576901,
+                6.0
+              ],
+              "arc": {
+                "center": [
+                  53.000008,
+                  116.999994
+                ],
+                "ccw": false
+              }
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.520745,
+                117.576901,
+                6.0
+              ],
+              "to": [
+                52.665603,
+                117.671326,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.665603,
+                117.671326,
+                6.0
+              ],
+              "to": [
+                52.828237,
+                117.730067,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                52.828237,
+                117.730067,
+                6.0
+              ],
+              "to": [
+                53.0,
+                117.75,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                53.0,
+                117.75,
+                6.0
+              ],
+              "to": [
+                100.0,
+                117.75,
+                6.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                100.0,
+                117.75,
+                6.0
+              ],
+              "to": [
+                101.90985931710274,
+                119.65985931710274,
+                6.0
+              ],
+              "arc": {
+                "center": [
+                  100.0,
+                  119.659859
+                ],
+                "ccw": true
+              }
+            },
+            {
+              "kind": "rapid",
+              "from": [
+                101.90985931710274,
+                119.65985931710274,
+                6.0
+              ],
+              "to": [
+                101.90985931710274,
+                119.65985931710274,
+                26.0
+              ]
+            }
+          ],
+          "warnings": [],
+          "notes": [
+            "DXF sketch plasma: 1 outside, 0 inside, 0 open centerline",
+            "plasma: 1 contour(s) cut inner first (0 hole(s), 0 by the small-hole rule), kerf 1.500 mm offset in the computer",
+            "plasma: outer contours clockwise, holes counter-clockwise (the square edge on the part)",
+            "plasma: no part silhouette given - the part is read from the picked contours by nesting, and the leads and the kerf law are judged against it"
+          ],
+          "plasma": {
+            "kerf": 1.5,
+            "control_comp": false,
+            "auto_feed": true,
+            "reversed": false,
+            "torches": [
+              {
+                "contour": 0,
+                "role": "outer",
+                "on": 1,
+                "off": 31
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "PT-KERF-150",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "tool",
+      "tool": {
+        "kind": "torch",
+        "diameter": 1.5,
+        "corner_r": 0.0,
+        "tip_angle": 0.0,
+        "pitch": 0.0,
+        "nose_radius": 0.0,
+        "width": 0.0,
+        "flute_len": 10.0,
+        "shank_d": 30.0,
+        "shank_len": 100.0,
+        "holder_d": 0.0,
+        "holder_len": 0.0,
+        "material_group": "mild steel",
+        "rpm": 0.0,
+        "feed": 2500.0,
+        "center_cutting": false,
+        "number": 1
+      }
+    },
+    {
+      "name": "Stock",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rev": 1,
+      "kind": "stock",
+      "stock": {
+        "box": {
+          "dx": 200.0,
+          "dy": 150.0,
+          "dz": 6.0
+        }
+      }
+    },
+    {
+      "name": "plate",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "sketch",
+      "sketch": {
+        "insunits": 4,
+        "unit": 4,
+        "join_tolerance": 0.01,
+        "layers": [
+          "cut",
+          "part",
+          "window"
+        ],
+        "primitives": [
+          {
+            "line": {
+              "layer": 0,
+              "a": [
+                20.0,
+                20.0
+              ],
+              "b": [
+                180.0,
+                20.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 0,
+              "a": [
+                180.0,
+                20.0
+              ],
+              "b": [
+                180.0,
+                140.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 0,
+              "a": [
+                180.0,
+                140.0
+              ],
+              "b": [
+                20.0,
+                140.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 0,
+              "a": [
+                20.0,
+                140.0
+              ],
+              "b": [
+                20.0,
+                20.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 2,
+              "a": [
+                50.0,
+                40.0
+              ],
+              "b": [
+                150.0,
+                40.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 2,
+              "a": [
+                150.0,
+                40.0
+              ],
+              "b": [
+                150.0,
+                120.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 2,
+              "a": [
+                150.0,
+                120.0
+              ],
+              "b": [
+                50.0,
+                120.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 2,
+              "a": [
+                50.0,
+                120.0
+              ],
+              "b": [
+                50.0,
+                40.05
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 1,
+              "a": [
+                53.0,
+                43.0
+              ],
+              "b": [
+                147.0,
+                43.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 1,
+              "a": [
+                147.0,
+                43.0
+              ],
+              "b": [
+                147.0,
+                117.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 1,
+              "a": [
+                147.0,
+                117.0
+              ],
+              "b": [
+                53.0,
+                117.0
+              ]
+            }
+          },
+          {
+            "line": {
+              "layer": 1,
+              "a": [
+                53.0,
+                117.0
+              ],
+              "b": [
+                53.0,
+                43.0
+              ]
+            }
+          }
+        ],
+        "entities": 12,
+        "vertices": 0
+      }
+    }
+  ]
+}

@@ -256,7 +256,7 @@ fn a_ring_beside_an_open_contour_asks_and_a_stated_side_is_cut() {
     let jobs = broken().into_iter().chain(met_corners()).chain(good_with_lines()).chain([beside_a_large_sheet("sheet-900", 4.0, 30, 1000)]);
     for job in jobs {
         let why = ring_of(&job, &job.open, None).expect_err(job.tag);
-        for text in ["cannot determine inside vs outside automatically", "a contour that is not closed", "is no safe way out"] {
+        for text in ["cannot determine inside vs outside automatically", "a contour that is not closed", "(per-chain side"] {
             assert!(why.contains(text), "{}: '{text}' is not in: {why}", job.tag);
         }
         let (role, side) = if job.hole { (ContourRole::Inner, ChainSide::Inside) } else { (ContourRole::Outer, ChainSide::Outside) };

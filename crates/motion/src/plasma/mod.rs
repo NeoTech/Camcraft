@@ -33,11 +33,14 @@
 //! - each is refused by name, never trimmed.
 
 mod emit;
+mod keep_clear;
 mod path_rules;
 mod roles;
 mod seat;
 mod tabbed;
 mod tab_marks;
+
+pub use keep_clear::KeepClearContour;
 
 use crate::cl::{ContourRole, PlasmaCut, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
@@ -281,6 +284,23 @@ pub fn plasma_profile_with_overrides(
     picks: &PathPicks,
     plate: Option<&Region>,
 ) -> Result<Toolpath, GenError> {
+    plasma_profile_with_keepout(loops, chains, loop_overrides, &[], part, p, picks, plate)
+}
+
+/// [`plasma_profile_with_overrides`] with named unpicked drawing contours that
+/// every pierce, lead, cut and corner loop must stay half of the kerf clear
+/// of (#10293).
+#[allow(clippy::too_many_arguments)]
+pub fn plasma_profile_with_keepout(
+    loops: &[Loop],
+    chains: &[Vec<Point2>],
+    loop_overrides: &[ContourOverride],
+    keep_clear: &[KeepClearContour],
+    part: &Region,
+    p: &PlasmaParams,
+    picks: &PathPicks,
+    plate: Option<&Region>,
+) -> Result<Toolpath, GenError> {
     p.door()?;
     if loops.is_empty() && chains.is_empty() {
         return Err(GenError::Empty("plasma profile: no contour to cut".into()));
@@ -288,7 +308,7 @@ pub fn plasma_profile_with_overrides(
     let mut contours = nest::contours(loops, chains, part, Voice::PLASMA)?;
     let reverses = roles::apply_overrides(&mut contours, loop_overrides)?;
     let order = order::resolve(&contours, &p.leads.order, Voice::PLASMA)?;
-    emit::cut(&contours, &order, &reverses, part, p, picks, plate)
+    emit::cut(&contours, &order, &reverses, keep_clear, part, p, picks, plate)
 }
 
 /// The record a generated path carries (shared by the emitter and the
