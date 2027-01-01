@@ -19,7 +19,7 @@ const TOOLS: [(&str, f64); 2] = [("EM-0400-2FL", 6.0), ("EM-1000-4FL", 12.0)];
 pub(super) struct Random(pub u64);
 
 impl Random {
-    fn below(&mut self, n: usize) -> usize {
+    pub(super) fn below(&mut self, n: usize) -> usize {
         // xorshift64
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
@@ -27,7 +27,7 @@ impl Random {
         (self.0 >> 11) as usize % n
     }
 
-    fn from(&mut self, lo: f64, hi: f64) -> f64 {
+    pub(super) fn from(&mut self, lo: f64, hi: f64) -> f64 {
         lo + (hi - lo) * self.below(10_001) as f64 / 10_000.0
     }
 }

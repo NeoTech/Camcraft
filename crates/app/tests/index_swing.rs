@@ -349,20 +349,26 @@ fn a_fixture_of_another_setup_in_the_swing_asks() {
     let long = NOSE - 60.0;
     // The face under the rotary is 80 mm under the A line.
     let near = -(bar_swept() + MARGIN_MM - 2.0);
+    const FAR: &str = "stands 2 m along the A line";
     let rows = [
         ("rides, and swings up to the tip", long, (-58.0, -40.0), false, Some(90.0), true),
-        ("rides, and passes under the tip", short, (-58.0, -40.0), false, Some(90.0), false),
+        // These are clear, and no proof reads a rotary: the question stays (#10402).
+        ("rides, and passes under the tip", short, (-58.0, -40.0), false, Some(90.0), true),
+        ("stands, and the bar passes it", short, (-40.0, near - 4.0), true, Some(90.0), true),
+        ("rides, and no path tilts", long, (-58.0, -40.0), false, None, true),
         ("rides, and swings into the face", short, (-78.0, -60.0), false, Some(90.0), true),
         ("stands, and the bar swings to it", short, (-40.0, near), true, Some(90.0), true),
-        ("stands, and the bar passes it", short, (-40.0, near - 4.0), true, Some(90.0), false),
-        ("rides, and no path tilts", long, (-58.0, -40.0), false, None, false),
+        // It can ride on the table too, and then it swings up to the tool from there.
+        ("stands far under the bar", short, (-540.0, -500.0), true, Some(90.0), true),
+        (FAR, short, (-58.0, -40.0), false, Some(90.0), false),
     ];
     for (what, len, (lo, hi), still, a, asks) in rows {
+        let x = if what == FAR { -2000.0 } else { 0.0 };
         let world = doc(shipped(ARC4), len, a);
         let mut h = History::default();
         h.execute(&world, ok(CreateSetup::new(&world, None, None), "Setup2"));
         h.execute(&world, ok(ActivateSetup::new(&world, Some("Setup1")), "activate"));
-        h.execute(&world, ImportModel::from_mesh("Jaw", cube(Point3::new(-30.0, -4.0, lo), Point3::new(-8.0, 4.0, hi))));
+        h.execute(&world, ImportModel::from_mesh("Jaw", cube(Point3::new(x - 30.0, -4.0, lo), Point3::new(x - 8.0, 4.0, hi))));
         h.execute(&world, ok(TagFixture::new(&world, "Jaw", Some("Setup2")), "tag"));
         if still {
             h.execute(&world, ok(SetFixtureFixed::new(&world, "Jaw", true), "fixed"));

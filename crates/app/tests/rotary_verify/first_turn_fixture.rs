@@ -219,7 +219,9 @@ fn a_fixed_clamp_with_no_stated_pivot_is_not_judged() {
 /// only, so the question of the post reads the first turn too.
 #[test]
 fn a_clamp_of_a_later_setup_on_the_first_turn_asks_one_question() {
-    for (at, asks) in [(CLAMP, true), (OTHER_SIDE, false)] {
+    // The block on the other side is clear of the turn, and no proof reads a rotary: it asks too (#10402).
+    let far = [[100.0, -900.0, -30.0], [130.0, -850.0, 15.0]];
+    for (at, asks) in [(CLAMP, true), (OTHER_SIDE, true), (far, false)] {
         let (world, mut h) = measured("Fanuc", 17.7);
         for name in ["Setup1", "Setup2"] {
             h.execute(&world, CreateSetup::new(&world, None, None).expect(name));

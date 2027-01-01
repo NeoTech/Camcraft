@@ -330,10 +330,14 @@ mod posted_moves;
 mod posted_words;
 #[path = "setup_align_hole_kinds/every_post.rs"]
 mod every_post;
+#[path = "setup_align_hole_kinds/no_proof.rs"]
+mod no_proof;
 #[path = "setup_align_hole_kinds/random_job.rs"]
 mod random_job;
 #[path = "setup_align_hole_kinds/random_jobs.rs"]
 mod random_jobs;
+#[path = "setup_align_hole_kinds/random_kinds.rs"]
+mod random_kinds;
 #[path = "setup_align_hole_kinds/import_over_fixture.rs"]
 mod import_over_fixture;
 #[path = "setup_align_hole_kinds/insert_into_casting.rs"]

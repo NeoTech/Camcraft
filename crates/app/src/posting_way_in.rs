@@ -18,7 +18,7 @@
 //! - **From a place that the document does not state** the line across is not known. It is not read here:
 //!   [`Section::comes_from_nowhere`] says that there is one, and the question asks by the place of the
 //!   steel. A tool change is such a place: a post can send X and Y to a stored point for it, and an
-//!   operator who changes the tool by hand can move the axes.
+//!   operator who changes the tool by hand can move the axes. After a stop the height is not known too.
 //! - **A tool that leans** at the start or at the end: each height of the way down and of the lift, in
 //!   each pose between the upright one and that one.
 //!
@@ -73,7 +73,12 @@ fn poses(pose: [f64; 3]) -> Vec<[f64; 3]> {
 impl Section {
     /// The lowest height at which a post goes across into this section. NaN when nobody can say.
     pub(crate) fn low(&self) -> f64 {
-        let last = if let Start::At(a) = self.start { a.z } else { f64::NAN };
+        let last = match self.start {
+            Start::At(a) => a.z,
+            Start::Unknown => f64::NAN,
+            // Nobody says where the operator left Z.
+            Start::AfterStop => return f64::NAN,
+        };
         if self.clearance.is_nan() { f64::NAN } else { self.clearance.min(last) }
     }
 
@@ -113,8 +118,8 @@ impl Section {
         // A post can go down to the clearance height after the last cut, before it lifts.
         let end = last.to;
         out.push(rapids(&[at(end, if self.at_top { end.z } else { end.z.min(own) }), at(end, high)], None));
-        let start = places.last().copied().unwrap_or(first.to);
-        for (mv, p) in [(first, start), (last, end)] {
+        // The post can turn the tool over the place where the first move starts, or where it ends.
+        for (mv, p) in places.iter().map(|p| (first, *p)).chain([(last, end)]) {
             if let Some(pose) = mv.axis.filter(|_| !upright(mv)) {
                 let (lo, hi) = (p.z.min(own), high.max(p.z + 1.0));
                 out.extend(poses(pose).into_iter().map(|a| rapids(&[at(p, hi), at(p, lo)], Some(a))));
@@ -127,7 +132,7 @@ impl Section {
     /// Does the section go across from a place that the document does not state, under `top`?
     pub(crate) fn comes_from_nowhere(&self, top: f64) -> bool {
         let low = self.low();
-        (self.start == Start::Unknown || self.new_tool) && !self.at_top && (top > low || low.is_nan())
+        (!matches!(self.start, Start::At(_)) || self.new_tool) && !self.at_top && (top > low || low.is_nan())
     }
 }
 

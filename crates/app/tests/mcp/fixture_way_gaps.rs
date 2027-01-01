@@ -143,8 +143,8 @@ fn while_the_head_turns(dir: &std::path::Path) -> (Client, Box3) {
     (tilted(dir, "LONG"), [[-12.0, -4.0], [-74.0, -70.0], [46.0, 49.5]])
 }
 
-/// The bar of 19.05 mm square on the microARC 4, with one flat at A90.
-fn bar(dir: &std::path::Path) -> Client {
+/// The bar of 19.05 mm square on the microARC 4, with one flat at this A.
+fn bar(dir: &std::path::Path, a: f64) -> Client {
     const R: f64 = 9.525;
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
@@ -161,17 +161,48 @@ fn bar(dir: &std::path::Path) -> Client {
         "rpm": 6000.0, "feed": 381.0 } }));
     c.ok("add_operation", json!({ "kind": "Slot", "name": "T", "tool": "EM", "source": "stock", "params": {
         "a": [-19.05, 0.0], "b": [-6.35, 0.0], "width": 6.35, "clearance_z": z(R + 12.7), "retract_z": z(R + 2.54), "top_z": z(R), "bottom_z": z(R - 0.38),
-        "stepdown": 0.38, "stepover": 2.54, "feed": 381.0, "plunge_feed": 100.0, "tilt": { "basis_version": 1, "a_deg": 90.0, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] } } }));
+        "stepdown": 0.38, "stepover": 2.54, "feed": 381.0, "plunge_feed": 100.0, "tilt": { "basis_version": 1, "a_deg": a, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] } } }));
     c
 }
 
 /// 1.5 mm under the bar; the corner of the bar goes 3.9 mm deep on the way to A90.
 fn block_on_the_table(dir: &std::path::Path) -> (Client, Box3) {
-    (bar(dir), [[-30.0, -8.0], [-4.0, 4.0], [-40.0, -11.0]])
+    (bar(dir, 90.0), [[-30.0, -8.0], [-4.0, 4.0], [-40.0, -11.0]])
 }
 
 fn across_the_line(dir: &std::path::Path) -> (Client, Box3) {
-    (bar(dir), [[-36.0, -28.0], [-4.0, 4.0], [-40.0, 4.0]])
+    (bar(dir, 90.0), [[-36.0, -28.0], [-4.0, 4.0], [-40.0, 4.0]])
+}
+
+/// Two slots at X-35 and X-25 with one tool, and a stop of the program between them. An operator can take the
+/// tool out there, so the post changes it again and comes back from the stored point of `G30`.
+fn stop(dir: &std::path::Path, how: &str) -> (Client, Box3) {
+    let mut c = block(dir, None, 0.0);
+    slot(&mut c, "A", "EM-0400-2FL", (-35.0, 8.0), 6.0, 60.0);
+    if how == "setup" {
+        c.ok("add_setup", json!({ "name": "Setup3", "datum_from": "Setup1" }));
+    } else {
+        c.ok("add_program_entry", json!({ "action": how, "after": "A" }));
+    }
+    slot(&mut c, "B", "EM-0400-2FL", (-25.0, 8.0), 6.0, 35.0);
+    (c, [[10.0, 22.0], [-20.0, 20.0], [0.0, 50.0]])
+}
+
+fn pause(dir: &std::path::Path) -> (Client, Box3) {
+    stop(dir, "program-stop")
+}
+
+fn optional_stop(dir: &std::path::Path) -> (Client, Box3) {
+    stop(dir, "optional-stop")
+}
+
+fn stop_between_setups(dir: &std::path::Path) -> (Client, Box3) {
+    stop(dir, "setup")
+}
+
+/// The bar with its flat on top: no path tilts, and the post turns the table to A0 from where it stands.
+fn upright(dir: &std::path::Path) -> (Client, Box3) {
+    (bar(dir, 0.0), [[-30.0, -8.0], [-4.0, 4.0], [-40.0, -11.0]])
 }
 
 /// The job, the post, the setup of the fixture and its mark "stands still", and the line that goes through it.
@@ -249,4 +280,18 @@ fn steel_that_stands_still_across_the_rotary_line() {
 fn the_turn_of_a_tilting_head_to_a_3_plus_2_cut() {
     const TURN: &str = "G00 X-8. Y-65.141 Z29.134 A60. B0.";
     each_asks(&[(head_turns, "Fanuc", "Setup2", false, TURN), (while_the_head_turns, "Fanuc", "Setup2", false, TURN)]);
+}
+
+#[test]
+fn a_stop_between_two_cuts_with_one_tool() {
+    each_asks(&[
+        (pause, "Tormach PathPilot", "Setup2", false, "G0 X-24 Y-8"),
+        (optional_stop, "Tormach PathPilot", "Setup2", false, "G0 X-24 Y-8"),
+        (stop_between_setups, "Tormach PathPilot", "Setup2", false, "G0 X-24 Y-8"),
+    ]);
+}
+
+#[test]
+fn an_upright_cut_on_a_table_that_turns() {
+    each_asks(&[(upright, "Tormach PathPilot", "Setup2", false, "G0 A0"), (upright, "Tormach PathPilot", "Setup2", true, "G0 A0")]);
 }
