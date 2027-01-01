@@ -1,12 +1,14 @@
 //! The fixtures of one setup as `seat_check` reads them: record, place, box, outline.
 //! Provenance: our own code.
 
+use std::sync::Arc;
+
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::prelude::World;
 
 use super::carriers;
 use crate::accessory::mesh::same_facets;
-use crate::geometry::Aabb;
+use crate::geometry::{Aabb, Triangle};
 use crate::held_stock::{Foot, Plan};
 use crate::schema::{FixtureDef, Location};
 use crate::{fixture, model};
@@ -22,6 +24,9 @@ pub(super) struct Steel {
     pub(super) outline: Option<Foot>,
     /// Its steel, where only that says if it can carry.
     pub(super) mesh: Option<FixtureMesh>,
+    /// Drawn facets in its own frame, kept for plain fixtures so `mod_jaw` can
+    /// read imported geometry directly (#10399).
+    pub(super) facets: Option<Arc<[Triangle]>>,
     /// An accessory or a mod vise jaw whose mesh is not the one that its sizes
     /// make: a model was imported over it. Only `mod_jaw` reads it.
     pub(super) reshaped: bool,
@@ -70,8 +75,9 @@ pub(super) fn steel_of(world: &World, declared: Option<&str>) -> Vec<Steel> {
                 .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
                 .flatten();
             let at = model::transform_of(world, &e).unwrap_or_default();
+            let facets = is_plain(&def).then(|| model::facets_of(world, &e)).flatten();
             let (solid, outline, reshaped) = (model::entity_world_aabb(world, &e), outline_of(world, &e), is_reshaped(world, &e, &def));
-            Some(Steel { name: n, def, at, solid, outline, mesh, reshaped })
+            Some(Steel { name: n, def, at, solid, outline, mesh, facets, reshaped })
         })
         .collect()
 }
