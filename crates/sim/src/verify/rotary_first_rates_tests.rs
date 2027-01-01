@@ -23,7 +23,7 @@ fn first(a: f64, b: f64, a_outer: bool, clear: f64) -> FirstTurn {
 }
 
 fn law(holder: f64) -> FirstTurnLaw {
-    FirstTurnLaw::new(&AX, (None, None), &long_bar(7.5, 120.0), &held_by(holder), &LAW).unwrap_or_else(|e| panic!("{e}"))
+    FirstTurnLaw::new(&AX, (None, None), &long_bar(7.5, 120.0), &held_by(holder), None, &LAW).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// `rates` with the ones of `mask` stated and the others not.
@@ -117,13 +117,13 @@ fn a_strike_between_the_orders_is_read() {
     let sides = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
     let blade: Vec<Triangle> = sides.iter().flat_map(|&[a, b, c, d]| [Triangle::new(at(a), at(b), at(c)), Triangle::new(at(a), at(c), at(d))]).collect();
     let thin = Cutter { shank_len: 60.0, holder_radius: 3.0, holder_len: 10.0, ..cutter() };
-    let law = FirstTurnLaw::new(&AX, (None, None), &blade, &thin, &LAW).unwrap_or_else(|e| panic!("{e}"));
+    let law = FirstTurnLaw::new(&AX, (None, None), &blade, &thin, None, &LAW).unwrap_or_else(|e| panic!("{e}"));
     let t = FirstTurn { to: Point3::new(0.0, 30.0, -20.0), from_z: 90.0, joints: [90.0, 90.0], a_outer: false };
     let ways = turn_ways(travel(&t), [None; 3]);
     let (between, lines) = ways.split_last().expect("ways");
     assert_eq!(law.strikes(&t, lines), Ok(None), "clear in proportion and in each order");
-    assert_eq!(law.strikes(&t, std::slice::from_ref(between)), Ok(Some(true)));
-    assert_eq!(law.strikes(&t, &ways), Ok(Some(true)));
+    assert_eq!(law.strikes(&t, std::slice::from_ref(between)), Ok(Some(FirstTurnHit { part: true, housing: false })));
+    assert_eq!(law.strikes(&t, &ways), Ok(Some(FirstTurnHit { part: true, housing: false })));
 }
 
 /// Chips on a round of radius 200, with nothing between them. The turn strikes
@@ -137,7 +137,7 @@ fn a_turn_with_too_many_places_is_refused_and_not_clear() {
         Triangle::new(Point3::new(x, 199.0 * s, 199.0 * c), Point3::new(x + 1.0, 199.0 * s, 199.0 * c), Point3::new(x, 200.0 * s, 200.0 * c))
     };
     let chips = |x: f64| -> Vec<Triangle> { [x, x + 600.0].into_iter().flat_map(|x| [60.0, 180.0, 300.0].map(|deg| chip(x, deg))).collect() };
-    let law = |x: f64| FirstTurnLaw::new(&AX, (None, None), &chips(x), &held_by(10.0), &LAW).unwrap_or_else(|e| panic!("{e}"));
+    let law = |x: f64| FirstTurnLaw::new(&AX, (None, None), &chips(x), &held_by(10.0), None, &LAW).unwrap_or_else(|e| panic!("{e}"));
     let t = first(60.0, 80.0, false, 60.0);
     assert_eq!(law(-300.0).strikes(&t, &turn_ways(travel(&t), [None; 3])), Err(Unread::TooManyPlaces));
     assert_eq!(law(-300.0).strikes(&t, &turn_ways(travel(&t), [Some(1.0); 3])), Ok(None));
@@ -158,7 +158,7 @@ fn a_right_job_with_one_rotary_stays_free_with_each_rate_left_out() {
 /// A large bar has more places near it, and is read to the end too.
 #[test]
 fn a_right_job_on_a_large_bar_is_read_to_the_end() {
-    let law = FirstTurnLaw::new(&AX, (None, None), &long_bar(100.0, 150.0), &held_by(31.5), &LAW).unwrap_or_else(|e| panic!("{e}"));
+    let law = FirstTurnLaw::new(&AX, (None, None), &long_bar(100.0, 150.0), &held_by(31.5), None, &LAW).unwrap_or_else(|e| panic!("{e}"));
     for (a, b) in [(44.0, 0.0), (-80.0, 180.0), (78.75, 180.0), (60.0, 30.0)] {
         let t = first(a, b, false, 140.0);
         assert_eq!(law.strikes(&t, &turn_ways(travel(&t), [None; 3])), Ok(None), "A{a} B{b}");

@@ -207,3 +207,107 @@ fn a_first_pose_on_the_near_side_posts() {
         assert!(program.contains("G43.4") && program.contains(" A44.175"), "{program:.900}");
     }
 }
+
+fn box_contour(mch: &str, (w, h, len): (f64, f64, f64), clear: f64, x: f64, a_deg: f64, with_pivot: bool) -> World {
+    use camcraft_app::stock::stock_mesh;
+    let (world, mut hist) = (new_world(), History::default());
+    hist.execute(&world, SetWcsOrigin::new(&world, Location { pos: Point3::ZERO, rot: IDENTITY_Q }).expect("G54"));
+    let file = tempfile::Builder::new().suffix(".mch").tempfile().expect("temp file");
+    std::fs::write(file.path(), mch).expect("write mch");
+    hist.execute(&world, LoadMachine::from_file(&world, file.path()).expect("mount"));
+    if with_pivot {
+        hist.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+        hist.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
+    }
+    let ball = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
+    let tool = camcraft_app::tools::Tool { flute_len: 10.0, shank_len: 90.0, holder_d: 63.0, holder_len: 60.0, ..ball };
+    hist.execute(&world, AddTool::new(&world, "BALL", tool).expect("tool"));
+    let shape = StockShape::Box { dx: len, dy: w, dz: h };
+    let low = |p: Point3| Point3::new(p.x, p.y, p.z - h / 2.0);
+    let part = stock_mesh(&shape).expect("a box").iter().map(|t| Triangle::new(low(t.a), low(t.b), low(t.c))).collect();
+    hist.execute(&world, SetStock::new(&world, shape, Location { pos: low(Point3::ZERO), rot: IDENTITY_Q }).expect("stock"));
+    hist.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(part)));
+    hist.execute(&world, CreateOperation::new(&world, "OP", "BALL", SrcRef::Entity("bar".into()), contour(50.0, clear)).expect("create"));
+    hist.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    let (s, c) = a_deg.to_radians().sin_cos();
+    let r = (w / 2.0).hypot(h / 2.0) + 10.0;
+    let to = Point3::new(x, -r * s, -r * c);
+    let mut cached = cache(&world);
+    let first = &mut cached.path.moves[0];
+    (first.from, first.to, first.axis) = (to, to, Some([0.0, -s, -c]));
+    model::find_by_name(&world, "OP").expect("op").entity_view(&world).set(cached);
+    world
+}
+
+fn horizontal_10282(rollover: Option<bool>) -> String {
+    let text = posting::builtin_machine_text("Horizontal 5-axis A/B (G550-style, MMS2)").expect("shipped");
+    let mut m: Value = serde_json::from_str(text).expect("mch");
+    let a = m.pointer_mut("/kinematics/default/parts/0/parts/0").expect("A table");
+    assert_eq!(a["name"], "A");
+    a["travel"] = json!({ "min": -400.0, "max": 400.0 });
+    let b = m.pointer_mut("/kinematics/default/parts/0/parts/0/parts/0").expect("B table");
+    assert_eq!(b["name"], "B");
+    match rollover {
+        Some(v) => b["rollover"] = json!(v),
+        None => {
+            b.as_object_mut().expect("b object").remove("rollover");
+        }
+    }
+    let rates = &mut m["controller"]["synced_configuration"]["parts"];
+    for (letter, rate) in [("Z", 10000.0), ("A", 1800.0), ("B", 10800.0)] {
+        rates[letter]["max_rapid_speed"] = json!(rate);
+    }
+    m.to_string()
+}
+
+fn tilthead_10282(z: f64, a: f64, b: f64) -> String {
+    let mut m: Value = serde_json::from_str(&b_outside(720.0, None)).expect("mch");
+    let rates = &mut m["controller"]["synced_configuration"]["parts"];
+    for (letter, rate) in [("Z", z), ("A", a), ("B", b)] {
+        rates[letter]["max_rapid_speed"] = json!(rate);
+    }
+    m.to_string()
+}
+
+#[test]
+fn a_wrapping_table_with_all_rates_stated_refuses_a_strike_on_the_other_way() {
+    let world = box_contour(&horizontal_10282(None), (80.0, 60.0, 100.0), 72.0, 53.0, 30.0, true);
+    let found = first_turns(&world);
+    assert!(
+        matches!(found.as_slice(), [w] if w.contains("other way round of table B") && w.contains("rollover false")),
+        "{found:?}"
+    );
+    blocks(&world, "ft-10282-other-way");
+
+    let clear = box_contour(&horizontal_10282(Some(false)), (80.0, 60.0, 100.0), 72.0, 53.0, 30.0, true);
+    let mut cached = cache(&clear);
+    cached.path.moves.truncate(1);
+    let cut_to = Point3::new(54.0, cached.path.moves[0].to.y, cached.path.moves[0].to.z);
+    let mut cut = camcraft_app::cl::Move::new(MoveKind::Feed, cached.path.moves[0].to, cut_to, Some(500.0));
+    cut.axis = cached.path.moves[0].axis;
+    cached.path.moves.push(cut);
+    model::find_by_name(&clear, "OP").expect("op").entity_view(&clear).set(cached);
+    assert_eq!(first_turns(&clear), Vec::<String>::new());
+    let path = tmp_nc("ft-10282-rollover-false");
+    let nc = posting::post_setup(&clear, &path).expect("posts").program;
+    let _ = std::fs::remove_file(&path);
+    assert!(nc.contains("A-30.") && nc.contains("B180."), "{nc:.900}");
+}
+
+#[test]
+fn the_spindle_housing_on_the_first_turn_against_the_work_holds_the_post() {
+    let world = box_contour(&tilthead_10282(3000.0, 500.0, 20000.0), (20.0, 100.0, 400.0), 60.99, -203.0, 45.0, false);
+    let found = first_turns(&world);
+    assert!(
+        matches!(found.as_slice(), [w] if w.contains("spindle housing") && w.contains("through the ")),
+        "{found:?}"
+    );
+    blocks(&world, "ft-10282-housing");
+
+    let clear = box_contour(&tilthead_10282(10000.0, 1800.0, 10800.0), (20.0, 100.0, 400.0), 60.99, -203.0, 45.0, false);
+    assert_eq!(first_turns(&clear), Vec::<String>::new());
+    let path = tmp_nc("ft-10282-housing-clear");
+    let nc = posting::post_setup(&clear, &path).expect("posts").program;
+    let _ = std::fs::remove_file(&path);
+    assert!(nc.contains("A45.") && nc.contains("B180."), "{nc:.900}");
+}

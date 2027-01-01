@@ -18,13 +18,12 @@
 use flecs_ecs::prelude::World;
 
 use crate::cl::{Move, MoveKind};
-use crate::geometry::Point3;
 use crate::machine::tilt_chain::JointTrack;
 use crate::machine::{AxisLimits, Machine};
 use crate::model;
 use crate::post::dialect::solves_joints;
 use crate::schema::{Operation, PostRef};
-use crate::verify::{self, FirstTurn, FirstTurnLaw, FirstTurnProof, TurnWay};
+use crate::verify::{self, FirstTurn, FirstTurnHit, FirstTurnLaw, FirstTurnProof, TurnWay, Unread};
 
 use super::avoid::ScriptOf;
 use super::rotary_first_steel::{rounds, Fixtures, Struck};
@@ -32,10 +31,10 @@ use super::rotary_first_words::{as_written, why_work_unread, Words};
 use super::rotary_turn_law::Named;
 use super::{first_traverse_posed, rotary_law, stock_top_law, OpParams};
 
-/// The most that the search for a clear height goes up, mm.
-const MOST_RAISE: u32 = 1024;
-/// The step of the search for a clear first angle, degrees.
-const ANGLE_STEP: f64 = 5.0;
+#[path = "rotary_first_start.rs"]
+mod start;
+use start::Start;
+
 /// Joints smaller than this are no turn: under the rounding of the words.
 pub(super) const NO_TURN: f64 = 5e-4;
 
@@ -186,12 +185,6 @@ fn ways(machine: &Machine, turn: &FirstTurn) -> Vec<TurnWay> {
     verify::turn_ways(travel(turn), rates(machine))
 }
 
-/// Whether `turn` is proven clear of the work with the tool and the spindle
-/// housing, on the posted way and on each other way round of a table (#10108).
-fn proven(proof: Option<&FirstTurnProof>, machine: &Machine, turn: &FirstTurn) -> bool {
-    proof.is_some_and(|proof| rounds(machine, turn).iter().all(|way| proof.clears(&way.turn)))
-}
-
 fn travel(turn: &FirstTurn) -> [f64; 3] {
     [turn.to.z - turn.from_z, turn.joints[0], turn.joints[1]]
 }
@@ -251,19 +244,56 @@ fn problems(world: &World, t: &Turning) -> Vec<String> {
     let holder = crate::tool_body::stack(&geom, job.body.as_ref()).with_neck(job.neck.clone());
     let cutter = verify::Cutter::of(&job.tool).with_body(&geom, &holder);
     let law = rotary_law::law_of(tolerance, job.material.excess);
+    let housing = crate::fixture_housing::housing_of(Some(machine)).map(|(r, len)| (holder.top, r, len));
+    let rounds = rounds(machine, &turn);
     let work = rotary_law::axis_or_fit(job.rotary_axis.0.as_ref(), part).ok_or_else(|| "its axis cannot be read".to_owned()).and_then(|ax| {
-        let mut out_of_reach = FirstTurnLaw::stays_out(&turn, &each(&turn), &ax, stock, part, &cutter, &law) == Some(true);
-        if out_of_reach && struck.names.is_empty() {
+        let mut clear_ways: Vec<bool> = rounds
+            .iter()
+            .map(|way| FirstTurnLaw::stays_out(&way.turn, &each(&way.turn), &ax, stock, part, &cutter, housing, &law) == Some(true))
+            .collect();
+        if clear_ways.iter().all(|c| *c) && struck.names.is_empty() {
             return Ok(None);
         }
-        let housing = crate::fixture_housing::housing_of(Some(machine)).map(|(r, len)| (holder.top, r, len));
         let proof = FirstTurnProof::new(&ax, stock, part, &cutter, housing);
-        out_of_reach |= proven(proof.as_ref(), machine, &turn);
-        if out_of_reach && struck.names.is_empty() {
+        for (clear, way) in clear_ways.iter_mut().zip(&rounds) {
+            if !*clear && proof.as_ref().is_some_and(|p| p.clears(&way.turn)) {
+                *clear = true;
+            }
+        }
+        if clear_ways.iter().all(|c| *c) && struck.names.is_empty() {
             return Ok(None);
         }
-        let read = FirstTurnLaw::new(&ax, stock, part, &cutter, &law)?;
-        let hit = if out_of_reach { None } else { read.strikes(&turn, &each(&turn)).map_err(|why| why_work_unread(machine, &turn, why))? };
+        let read = FirstTurnLaw::new(&ax, stock, part, &cutter, housing, &law)?;
+        let mut hit: Option<(FirstTurnHit, Option<String>)> = None;
+        let mut first_unread: Option<(Unread, Option<String>)> = None;
+        for (way, &is_clear) in rounds.iter().zip(&clear_ways) {
+            if is_clear {
+                continue;
+            }
+            match read.strikes(&way.turn, &each(&way.turn)) {
+                Ok(None) => {}
+                Ok(Some(h)) => {
+                    let replace = match hit {
+                        None => true,
+                        Some((prev, Some(_))) if way.other.is_none() || (h.part && !prev.part) => true,
+                        _ => false,
+                    };
+                    if replace {
+                        hit = Some((h, way.other.clone()));
+                    }
+                    if way.other.is_none() {
+                        break;
+                    }
+                }
+                Err(why) if first_unread.is_none() => first_unread = Some((why, way.other.clone())),
+                Err(_) => {}
+            }
+        }
+        let hit = match (hit, first_unread) {
+            (Some(h), _) => Some(h),
+            (None, Some((why, other))) => return Err(why_work_unread(machine, &turn, why, other.as_deref())),
+            (None, None) => None,
+        };
         Ok(Some(((read, proof), hit)))
     });
     let mut out = Vec::new();
@@ -279,9 +309,9 @@ fn problems(world: &World, t: &Turning) -> Vec<String> {
     let words = Words::of(world, op.setup.as_deref());
     let ([x, y, from_z], [.., z]) = (words.at([turn.to.x, turn.to.y, turn.from_z]), words.at([0.0, 0.0, turn.to.z]));
     let [a, b] = as_written(machine, *joints);
-    let said = |what: &str, cure: &str| {
+    let said = |actor: &str, what: &str, cure: &str| {
         format!(
-            "{name}: move 1: {writer} goes to X{x:.3} Y{y:.3} Z{from_z:.3} with the tool at A0 B0, then one rapid goes to Z{z:.3} and turns the rotaries to A{a} B{b}, and the tool goes through {what} on that turn{} - {cure}",
+            "{name}: move 1: {writer} goes to X{x:.3} Y{y:.3} Z{from_z:.3} with the tool at A0 B0, then one rapid goes to Z{z:.3} and turns the rotaries to A{a} B{b}, and {actor} goes through {what} on that turn{} - {cure}",
             words.from,
         )
     };
@@ -296,15 +326,18 @@ fn problems(world: &World, t: &Turning) -> Vec<String> {
     };
     let zero = crate::posting::wcs_context(world, op.setup.as_deref()).1[2];
     let start = read.as_ref().map(|(read, proof)| Start { read, proof: proof.as_ref(), steel: steel.as_ref(), machine, turn, axis, clearance, zero });
-    if let (Some(part), Some(start)) = (hit, &start) {
+    if let (Some((hit, other)), Some(start)) = (hit, &start) {
         // A height or a pose that a fixture was not read for is no advice.
         let cure = if unread.is_empty() {
             start.cure(&words, matches!(op.params, OpParams::RotaryFlow { .. }))
         } else {
             "a start that is clear can be named only when each fixture can be read: do the step of that finding first".to_owned()
         };
-        let clear = start.read.strikes(&turn, &in_proportion) == Ok(None);
-        out.push(said(if part { "the part" } else { "the stock" }, &with_rates(clear, cure)));
+        let clear = rounds.iter().all(|way| start.read.strikes(&way.turn, &in_proportion) == Ok(None));
+        let actor = if hit.housing { "the spindle housing" } else { "the tool" };
+        let target = if hit.part { "the part" } else { "the stock" };
+        let on = other.map_or_else(String::new, |way| format!(" on {way}"));
+        out.push(said(actor, &format!("{target}{on}"), &with_rates(clear, cure)));
     }
     if let Some(steel) = steel.as_ref().filter(|_| !struck.names.is_empty()) {
         let aside = "move the fixture out of the way of that turn";
@@ -314,82 +347,10 @@ fn problems(world: &World, t: &Turning) -> Vec<String> {
         };
         let clear = steel.struck(machine, &turn, &|_| in_proportion.to_vec()).is_ok_and(|s| s.names.is_empty());
         let on = struck.other_way.map_or_else(String::new, |way| format!(" on {way}"));
-        out.push(said(&format!("the workholding ({}){on}", struck.names.join(", ")), &with_rates(clear, cure)));
+        out.push(said("the tool", &format!("the workholding ({}){on}", struck.names.join(", ")), &with_rates(clear, cure)));
     }
     out.extend(unread);
     out
-}
-
-/// A first turn that strikes, and the search for one that is clear. Each
-/// answer is read itself, not worked out.
-struct Start<'a> {
-    read: &'a FirstTurnLaw,
-    proof: Option<&'a FirstTurnProof>,
-    /// The fixtures, which must be clear too.
-    steel: Option<&'a Fixtures>,
-    machine: &'a Machine,
-    turn: FirstTurn,
-    axis: [f64; 3],
-    clearance: f64,
-    /// The Z of the work zero in the document.
-    zero: f64,
-}
-
-impl Start<'_> {
-    fn clear(&self, turn: &FirstTurn) -> bool {
-        let each = |turn: &FirstTurn| ways(self.machine, turn);
-        (proven(self.proof, self.machine, turn) || matches!(self.read.strikes(turn, &each(turn)), Ok(None)))
-            && self.steel.is_none_or(|s| s.struck(self.machine, turn, &each).is_ok_and(|s| s.names.is_empty()))
-    }
-
-    /// What the user can do. No kind has a setting for its first pose
-    /// (`start_exit` of `list_operation_types`): the climb flag and the order of
-    /// the two edges move it in Rotary Flow (`flow`), and nothing in the others.
-    fn cure(&self, words: &Words, flow: bool) -> String {
-        if let Some(z) = self.clear_height() {
-            return format!("a clearance height at {} is clear on that turn", words.height(z));
-        }
-        let turned = "cut this side in a second setup with the part turned over";
-        match self.clear_pose().map(|pose| as_written(self.machine, pose)) {
-            Some([a, b]) if flow => format!("no clearance height is clear on that turn, but a first pose at A{a} B{b} is: change Climb or the order of the two edges, so that the passes start on that side, or {turned}"),
-            Some([a, b]) => format!("no clearance height is clear on that turn, but a first pose at A{a} B{b} is, and this operation has no setting for it: {turned}"),
-            None => format!("no clearance height is clear on that turn: {turned}"),
-        }
-    }
-
-    /// The first clearance height, in whole mm, that is clear in a search that
-    /// doubles its step. The start of the path can stay at its own radius or
-    /// go out with the height, so the two are read.
-    fn clear_height(&self) -> Option<f64> {
-        let base = self.clearance.floor();
-        let reach = self.machine.axis(2).and_then(AxisLimits::program_travel).map_or(f64::INFINITY, |(lo, hi)| lo.max(hi));
-        // The travel is that of the program, from the work zero (`check_path`).
-        let fits = |up: &u32| base + f64::from(*up) - self.zero <= reach;
-        let clear = |up: &u32| {
-            let z = base + f64::from(*up);
-            let out = z - self.clearance;
-            let to = self.turn.to;
-            let moved = Point3::new(to.x + self.axis[0] * out, to.y + self.axis[1] * out, to.z + self.axis[2] * out);
-            [to, moved].iter().all(|to| self.clear(&FirstTurn { to: *to, from_z: z.max(to.z), ..self.turn }))
-        };
-        let ups = std::iter::successors(Some(1u32), |up| (up * 2 <= MOST_RAISE).then_some(up * 2));
-        ups.take_while(fits).find(clear).map(|up| base + f64::from(up))
-    }
-
-    /// The joints of the pose nearest to the first one, turned about the work
-    /// towards the upright tool, that is clear.
-    fn clear_pose(&self) -> Option<[f64; 2]> {
-        let lift = |deg: f64| self.read.about(self.turn.to, self.axis, deg).1[2];
-        let sense = if lift(1.0) >= lift(-1.0) { 1.0 } else { -1.0 };
-        let chain = crate::machine::tilt_chain::of_machine(self.machine);
-        (1..36).map(|k| f64::from(k) * ANGLE_STEP * sense).find_map(|deg| {
-            let (to, axis) = self.read.about(self.turn.to, self.axis, deg);
-            let mv = Move { axis: Some(axis), ..Move::new(MoveKind::Rapid, to, to, None) };
-            // A pose that the rotaries cannot hold is no advice.
-            let joints = joints_at(self.machine, &mv).filter(|&[a, b]| chain.travel_refusal([a, b, 0.0]).is_none())?;
-            self.clear(&FirstTurn { to, from_z: self.clearance.max(to.z), joints, ..self.turn }).then_some(joints)
-        })
-    }
 }
 
 #[cfg(test)]
