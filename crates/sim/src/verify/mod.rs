@@ -374,6 +374,7 @@ mod wall_sliver_tests;
 mod warning_text;
 mod way_out;
 pub use way_out::WayOut;
+mod in_the_way; pub use in_the_way::InTheWay; mod nose_cut; mod nose_far; mod nose_lean; pub use nose_cut::{Nose, NoseHit, NoseRead, OwnCut}; // #10179
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
 pub use warning_fold::{first_move, fold_warnings_located, moves_named};
@@ -407,7 +408,7 @@ pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, Liv
 pub use nc_rapids::{PlungeChain, PlungeFault, PlungeTool, RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
-pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy, InTheWay};
+pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 #[doc(hidden)]

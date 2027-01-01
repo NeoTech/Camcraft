@@ -433,6 +433,7 @@ pub(crate) use first_traverse_posed::turns_work;
 mod first_traverse_table; mod tilted_retract; pub(crate) use tilted_retract::reads_way_up; // #9847
 mod first_traverse_turning; mod first_traverse_turning_stock; // #9950, #10155
 mod first_traverse_head;
+mod nose_in_stock; mod nose_in_stock_field; mod nose_in_stock_job; pub mod nose_in_stock_memo; pub use nose_in_stock::not_judged as nose_not_judged; // #10179
 // #5798: the stock and part top in a tilted frame.
 mod tilted_top;
 mod top_stock; mod contour_exit; mod contour_first_plan; mod contour_travel;

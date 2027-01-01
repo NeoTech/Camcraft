@@ -1021,6 +1021,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         pattern::not_judged(world),                       // #3012 the pattern copies
         crate::part_in_spindle::not_judged(world),        // #5722 the part-in-spindle contacts
         crate::fixture_struck::housing_not_judged(world), // #5775 a spindle housing
+        crate::operation::nose_not_judged(world),         // #10179 the spindle nose in a cut
         crate::operation::feed_rating::not_judged(world), // #2725 a hole op with no tool feed
         in_work.not_judged,                               // #9034 steel or work that is no closed mesh
     ]
