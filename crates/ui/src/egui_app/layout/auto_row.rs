@@ -123,12 +123,15 @@ fn typed_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str, edit: impl F
     });
     super::typed_dot(ui, field, &format!("typed: {toggle} at the right of the field gives the automatic value back"));
     let t = solidcraft_theme::Tokens::get();
-    let words = RichText::new(toggle).size(t.font_small).color(t.form_dim).underline();
+    let place = super::beside(ui, field, toggle);
+    // While it waits for its room it is not painted, and a press that started on it still counts.
+    let ink = if place == super::Beside::Waits { t.form_dim.gamma_multiply(0.0) } else { t.form_dim };
+    let words = RichText::new(toggle).size(t.font_small).color(ink).underline();
     // A press that starts on the button is the button's, also when it is pulled: the number
     // under it never moves.
     let back = egui::Button::new(words).frame(false).small().sense(egui::Sense::click_and_drag());
-    let fits = super::fits_beside(ui, field, toggle);
-    let (room, side) = if fits {
+    let inside = place != super::Beside::Under;
+    let (room, side) = if inside {
         let mark = crate::egui_app::fields::numeric::drag::make_room(ui, field, super::card::words_width(ui, toggle) + 4.0);
         let room = egui::Rect::from_min_max(egui::pos2(field.center().x, field.top()), egui::pos2(field.right() - 4.0 - mark, field.bottom()));
         (room, egui::Layout::right_to_left(egui::Align::Center))
@@ -137,10 +140,9 @@ fn typed_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str, edit: impl F
         let at = egui::pos2(field.left(), ui.cursor().top());
         (egui::Rect::from_min_size(at, egui::vec2(field.width(), super::space().note)), egui::Layout::left_to_right(egui::Align::Center))
     };
-    // One button in both places: a press that ends the typing, and with it the longer text, is
-    // still its click.
+    // One button in both places.
     let r = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(side)).add(back).on_hover_text(format!("Back to automatic: {derived}"));
-    if !fits {
+    if !inside {
         ui.advance_cursor_after_rect(room);
         // The widgets below keep their ids in both forms.
         ui.skip_ahead_auto_ids(1_usize.wrapping_neg());

@@ -213,9 +213,10 @@ fn field(ui: &mut Ui, state: &mut State, vise: &str, setup: Option<&str>, label:
 /// A quiet word at the right end of a field, or under it where the field has
 /// no room beside its number.
 fn quiet_word(ui: &mut Ui, field: Rect, word: &str, hover: &str) {
-    if !super::layout::fits_beside(ui, field, word) {
-        super::layout::short_line(ui, word, hover, ui.visuals().weak_text_color());
-        return;
+    match super::layout::beside(ui, field, word) {
+        super::layout::Beside::Inside => {}
+        super::layout::Beside::Under => return super::layout::short_line(ui, word, hover, ui.visuals().weak_text_color()),
+        super::layout::Beside::Waits => return,
     }
     let mark = super::fields::numeric::drag::make_room(ui, field, super::layout::small_width(ui, word) + 6.0);
     let room = Rect::from_min_max(egui::pos2(field.right() - 100.0, field.top()), egui::pos2(field.right() - 6.0 - mark, field.bottom()));

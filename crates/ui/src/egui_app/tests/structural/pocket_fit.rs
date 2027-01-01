@@ -116,23 +116,39 @@ fn pocket_fit_warning_follows_containment_on_the_operation_page() {
     }
 }
 
+/// A pocket of 12 mm for a tool of 10, with `leave` on each wall, and its page.
+pub(in crate::egui_app::tests) fn pocket_of_12(leave: f64) -> Harness<'static, ShellUi> {
+    let (mut h, mut params) = pocket_page();
+    h.state_mut().state.pending.push_back(stock_box(12.0));
+    if let OpParams::Pocket { stock_to_leave, .. } = &mut params {
+        *stock_to_leave = leave;
+    }
+    h.state_mut().state.pending.push_back(boundary(&params, Containment::Inside));
+    h.run_steps(3);
+    h
+}
+
+/// An edit of the boundary takes no advice away: the stored one stays.
+#[test]
+fn pocket_fit_advice_stays_while_the_boundary_is_edited() {
+    let mut h = pocket_of_12(1.5);
+    assert!(told_warning(&h).is_some());
+    h.state_mut().state.op_ui.area.containment = None;
+    h.run_steps(3);
+    assert!(h.state().state.has_page_edits());
+    assert!(told_warning(&h).is_some(), "the kind cuts inside of its own");
+}
+
 /// Generate applies the page first: the advice is that of the numbers on the page, in both ways.
 #[test]
 fn pocket_fit_advice_reads_the_page_and_not_the_stored_operation() {
-    let (mut h, mut params) = pocket_page();
+    let mut h = pocket_of_12(1.5);
     let leave = |h: &mut Harness<'static, ShellUi>, mm: f64| {
         if let OpParams::Pocket { stock_to_leave, .. } = &mut h.state_mut().state.op_ui.params {
             *stock_to_leave = mm;
         }
         h.run_steps(3);
     };
-    // 12 mm of pocket and a tool of 10: 1.5 on each wall is too much, and nothing fits.
-    h.state_mut().state.pending.push_back(stock_box(12.0));
-    if let OpParams::Pocket { stock_to_leave, .. } = &mut params {
-        *stock_to_leave = 1.5;
-    }
-    h.state_mut().state.pending.push_back(boundary(&params, Containment::Inside));
-    h.run_steps(3);
     assert!(told_warning(&h).is_some_and(|t| t.contains("1.500 mm left on each wall")));
     leave(&mut h, 0.0);
     assert_eq!(told_warning(&h), None, "the page has 0, and Generate takes that");

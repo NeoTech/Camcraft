@@ -91,7 +91,7 @@ fn allowance_row(ui: &mut Ui, id: egui::Id, stated: bool, d: &mut f64) -> Option
             refused = true;
         }
     });
-    if refused {
+    if super::layout::settled::settled(ui, id.with("allowance_refused"), refused) {
         super::layout::line(ui, &format!("Enter a number from 0 to {MAX_ALLOWANCE} mm."), ui.visuals().error_fg_color);
     }
     ui.data_mut(|m| {

@@ -14,7 +14,8 @@ A machinist reads down one column of labels and one of numbers.
 **No word is cut.** A label that is wider than the column has a short name (below). A long name in a
 dropdown shows its first whole words, and its hover and its list have all of it. Where no whole word
 fits, or another name of the same list would read the same, the middle goes and both ends stay
-("ROUGH_12...234"); names that differ only in the middle show that part. One function does this for the
+("ROUGH_12...234"); names that differ only in the middle show that part,
+and names that still read the same have their place in the list after them. One function does this for the
 lists and the caption of the ribbon (`layout/short_form.rs`). Considered and dropped: whole words only,
 because two tools then both read "...". A header leaves out whole parts from the right; on the Tool line T, S and F
 stay. A test walks every kind of operation in the narrowest pane and fails on a cut word.
@@ -71,6 +72,10 @@ the place where a click starts typing. It gives way where the field has no room 
 **What stands in a field never covers the number.** The Z of a height, "Auto" and the unit of a text
 stand beside the number where both have room, measured from the text that is there, and under the field
 where they have not. A refused text says so in a line under its row, because a row is one line high.
+
+**Nothing moves under a pressed button.** While a pointer button is down no row comes, goes or moves
+(`layout/settled.rs`): the page takes its new state at the release. A word that loses its room in that time is
+not painted until then. Before, a pull that made the page refuse put a line above the pulled field.
 
 **Dropped.** A fixed label column that cuts a long label; a line under each field for the Z; the kit's
 `section` for the parts of a group, because it writes its title in capitals; the disabled "Pass starts

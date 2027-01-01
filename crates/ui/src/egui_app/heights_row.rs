@@ -160,6 +160,14 @@ pub(crate) fn named_z(world: &World, setup: Option<&str>, z_world: f64) -> Strin
     if program_z(world, setup, z_world).is_none() { text } else { format!("{text} in {}", zero_name(world, setup)) }
 }
 
+/// The end of a height's words that names the work zero (" in G54"), where the offset alone
+/// names it. `None`: another setup posts the same offset, and the name of the setup must stay.
+#[must_use]
+pub(super) fn plain_zero(world: &World, setup: Option<&str>) -> Option<String> {
+    let offset = setup::wcs_name(world, setup);
+    (zero_name(world, setup) == offset).then(|| format!(" in {offset}"))
+}
+
 /// The work zero by the name of its offset, and by its setup too when another
 /// setup posts the same offset: "G54 of Setup2". Two setups can put one offset
 /// at two places, and then the offset alone names no zero.

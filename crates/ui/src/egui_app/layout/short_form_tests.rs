@@ -31,6 +31,42 @@ fn names_that_differ_in_the_middle_show_where() {
     }
 }
 
+/// Three names of which the nearest difference to one hides the difference to the other, and
+/// names with no room for any difference: each has its place in the list.
+#[test]
+fn no_two_names_of_a_list_ever_read_the_same() {
+    let w = "W".repeat(40);
+    let three = [format!("{w}A{w}X{w}"), format!("{w}A{w}Y{w}"), format!("{w}B{w}Z{w}")];
+    let many: Vec<String> = (0..60).map(|i| format!("{w}{i:02}{w}")).collect();
+    for list in [three.to_vec(), many] {
+        let all: Vec<&str> = list.iter().map(String::as_str).collect();
+        for room in 7..40 {
+            let shown: Vec<String> = all.iter().map(|t| at(t, &all, room)).collect();
+            for (i, a) in shown.iter().enumerate() {
+                assert!(a.chars().count() <= room, "{a} in {room}");
+                assert!(!shown[i + 1..].contains(a), "{room}: {a} stands for two names");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_joined_sign_is_never_cut() {
+    let w = "W".repeat(40);
+    let signs = ["\u{1f469}\u{200d}\u{1f52c}", "\u{1f469}\u{200d}\u{1f680}", "\u{1f44d}\u{1f3fd}", "\u{2764}\u{fe0f}", "e\u{301}", "\u{1f1f3}\u{1f1f1}"];
+    for one in signs {
+        for two in signs.iter().filter(|s| **s != one) {
+            let (text, other) = (format!("{w}{one}{w}"), format!("{w}{two}{w}"));
+            for room in 7..30 {
+                let shown = at(&text, &[&text, &other], room);
+                for part in one.chars().filter(|c| shown.contains(*c)) {
+                    assert!(shown.contains(one), "{room}: {shown:?} has {part:?} of {one:?} alone");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn a_very_long_name_costs_a_bounded_number_of_letters() {
     let letters = Cell::new(0);

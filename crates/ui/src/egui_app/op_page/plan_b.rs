@@ -50,6 +50,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     let mut details = Vec::new();
     let mut details_open = false;
     let holds = crate::frame_cost::time("ui/properties.op.unresolved", || page_reasons::holds(state));
+    // Its line over the fields comes and goes at a release: the field that is pulled stays in place.
+    let holds = super::super::layout::settled::settled(ui, egui::Id::unique(("page-holds", target)), holds);
     page_reasons::keep_reason(ui, &holds);
     match &os {
         Some(os) => {

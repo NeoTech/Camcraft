@@ -34,11 +34,18 @@ pub(super) fn under<R>(ui: &mut Ui, row: impl FnOnce(&mut Ui) -> R) -> R {
     out
 }
 
-/// Keep `words` of `field` for the line under its row. False: no row is drawn now.
-pub(in crate::egui_app) fn keep(field: Id, ink: Color32, words: &str) -> bool {
-    let open = OPEN.get() > 0;
-    if open {
-        LINES.with_borrow_mut(|l| l.push(Line { field, ink, words: words.to_owned() }));
+/// The lines `words` of `field`, each in its ink: under its row, or under the field where there
+/// is no row. They come and go at a release, not at a press (`settled`).
+pub(in crate::egui_app) fn say(ui: &mut Ui, field: Id, words: Vec<(Color32, String)>) {
+    let words = super::settled::settled(ui, field.with("says"), words);
+    for (i, (ink, words)) in words.into_iter().enumerate() {
+        let field = field.with(i);
+        if OPEN.get() > 0 {
+            LINES.with_borrow_mut(|l| l.push(Line { field, ink, words }));
+        } else {
+            // It takes no id from the page: see `under`.
+            ui.push_id(field.with("line"), |ui| ui.colored_label(ink, words));
+            ui.skip_ahead_auto_ids(1_usize.wrapping_neg());
+        }
     }
-    open
 }

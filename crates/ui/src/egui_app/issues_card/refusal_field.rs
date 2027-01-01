@@ -63,9 +63,12 @@ pub(super) fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
     height.or_else(|| FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)))
 }
 
+/// The key of a refusal that names the group Heights and no row of it that is known here.
+pub(super) const HEIGHTS: &str = "Heights";
+
 /// The part of a height, for a page that has it.
 fn height(key: &str) -> Option<(&'static str, usize)> {
-    [CLEARANCE_FIELD, GenError::RETRACT_FIELD, GenError::BOTTOM_FIELD, field_mark::TOP, field_mark::CUT].into_iter().find(|k| *k == key).map(|k| (k, SEC_HEIGHTS))
+    [HEIGHTS, CLEARANCE_FIELD, GenError::RETRACT_FIELD, GenError::BOTTOM_FIELD, field_mark::TOP, field_mark::CUT, "Floor stock"].into_iter().find(|k| *k == key).map(|k| (k, SEC_HEIGHTS))
 }
 
 /// The kinds whose Heights section draws a "Stepdown" row.

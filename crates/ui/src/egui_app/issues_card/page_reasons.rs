@@ -78,15 +78,16 @@ pub(crate) fn holds(state: &State) -> Vec<Hold> {
             ("Face floor stock", "Floor stock"),
         ];
         let field = names.into_iter().find(|(word, _)| why.starts_with(*word)).map(|(_, key)| key);
+        // A height with a name of its own (a window, a parting plane) opens the group.
+        let field = Some(field.unwrap_or(super::refusal_field::HEIGHTS));
         out.push(Hold { section: SEC_HEIGHTS, field, why });
     }
     // Generate applies the edits of the page first, so the advice reads the page. The boundary is
-    // read from the document: with an edit of it there is no advice.
+    // read from the document: with an edit of it the advice is that of the stored operation, as
+    // one too many is better than none.
     let area_edited = state.op_ui.base.as_ref().is_some_and(|b| b.area != state.op_ui.area);
-    let page = camcraft_app::schema::Operation { tool: state.op_ui.tool.clone(), src: state.op_ui.src(), params: state.op_ui.params.clone(), ..live };
-    if !area_edited
-        && let Some(why) = crate::height_memo::pocket_fit::advice(&state.world, &n, &page)
-    {
+    let page = if area_edited { live } else { camcraft_app::schema::Operation { tool: state.op_ui.tool.clone(), src: state.op_ui.src(), params: state.op_ui.params.clone(), ..live } };
+    if let Some(why) = crate::height_memo::pocket_fit::advice(&state.world, &n, &page) {
         out.push(Hold { section: SEC_GEO, field: None, why });
     }
     out

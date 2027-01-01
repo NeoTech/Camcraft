@@ -21,7 +21,7 @@ use super::heights_row::{field_shift, height_number, radius_echo};
 use crate::operations::{height_echo, offset_label};
 
 use super::fields::{combo, num_at};
-use super::layout::{check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout, row_result};
+use super::layout::{Beside, check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout, row_result};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -269,6 +269,8 @@ pub(crate) fn setup_offset_text(world: &flecs_ecs::prelude::World, setup: Option
 }
 
 fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, tag: &str, (echo_of, shift_of): (Echo, Shift), warn: Option<egui::Color32>) {
+    #[cfg(test)]
+    super::tests::height_unset::take(h);
     let u = units::of(world);
     let src = op_src(ui);
     let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len() - 1);
@@ -298,31 +300,34 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
         }
         field
     });
-    says_the_height(ui, &field, &echo, warn);
+    says_the_height(ui, &field, &echo, super::heights_row::plain_zero(world, setup).as_deref(), warn);
 }
 
 /// What the height of `field` comes to (`echo`). In a low card it
 /// stands inside the field ("Z +47.000") with the whole line in the help of the row; what does
 /// not fit there, or does not resolve (in the ink `warn`), has its line.
-fn says_the_height(ui: &mut Ui, field: &egui::Response, echo: &str, warn: Option<egui::Color32>) {
+fn says_the_height(ui: &mut Ui, field: &egui::Response, echo: &str, zero: Option<&str>, warn: Option<egui::Color32>) {
     let unresolved = echo.trim_start_matches('(').starts_with("unresolved");
     if super::layout::compact(ui) && !unresolved {
-        let words = echo.trim_start_matches(['(', '=', ' ']).trim_end_matches(')');
-        // The offset stands beside the Z only where it is the offset of a named setup: two setups
-        // share it, and each has its own zero.
-        let short = words.split_once(" in ").filter(|(_, place)| !place.contains(" of ")).map_or(words, |(z, _)| z);
-        if super::layout::fits_beside(ui, field.rect, short) {
-            super::layout::beside_short(ui, field, short, echo);
-            hint(ui, echo);
-            return;
+        let words = echo.strip_prefix('(').and_then(|e| e.strip_suffix(')')).unwrap_or(echo);
+        let words = words.strip_prefix("= ").unwrap_or(words);
+        // The zero stays beside the Z where the offset alone does not name it.
+        let short = zero.and_then(|z| words.strip_suffix(z)).unwrap_or(words);
+        match super::layout::beside(ui, field.rect, short) {
+            Beside::Inside => super::layout::beside_short(ui, field, short, echo),
+            Beside::Under => super::layout::line(ui, echo, ui.visuals().weak_text_color()),
+            Beside::Waits => {}
         }
+        hint(ui, echo);
+        return;
     }
     if unresolved && super::layout::in_card(ui) && super::issues_card::page_reasons::has_height_reason(ui, echo) {
         const MARK: &str = "unresolved";
-        if super::layout::fits_beside(ui, field.rect, MARK) {
-            super::layout::beside_ink(ui, field, MARK, echo, warn.unwrap_or(ui.visuals().warn_fg_color));
-        } else {
-            super::layout::short_line(ui, "unresolved - see Issues", echo, warn.unwrap_or(ui.visuals().warn_fg_color));
+        let ink = warn.unwrap_or(ui.visuals().warn_fg_color);
+        match super::layout::beside(ui, field.rect, MARK) {
+            Beside::Inside => super::layout::beside_ink(ui, field, MARK, echo, ink),
+            Beside::Under => super::layout::short_line(ui, "unresolved - see Issues", echo, ink),
+            Beside::Waits => {}
         }
         return;
     }

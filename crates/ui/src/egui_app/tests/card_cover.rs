@@ -93,10 +93,10 @@ fn a_press_on_the_way_back_to_automatic_never_changes_the_number() {
 }
 
 /// A long text stands in the field: the way back is under it, and its click counts also when the
-/// press ends the typing and the button goes back into the field.
+/// press ends the typing and the number gets shorter. While it is pressed nothing moves.
 #[test]
 fn a_click_on_the_way_back_counts_while_a_long_text_ends() {
-    for text in ["0.1234567890123", "7", "-"] {
+    for text in ["0.1234567890123", "000000000000007", "7", "-"] {
         let mut h = two(148.0);
         h.get_by_role_and_label(Role::SpinButton, "Break-through").click();
         h.run_steps(2);
@@ -108,9 +108,16 @@ fn a_click_on_the_way_back_counts_while_a_long_text_ends() {
         assert_eq!(back.top() >= field.bottom() - 1.0, text.len() > 10, "{text}: {back:?} and {field:?}");
         let at = back.center();
         h.event(egui::Event::PointerMoved(at));
+        let next = h.get_by_role_and_label(Role::SpinButton, "Peck depth").rect();
         for pressed in [true, false] {
             h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
-            h.run_steps(1);
+            for _ in 0..if pressed { 2 } else { 1 } {
+                h.run_steps(1);
+                if pressed {
+                    assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Default").rect(), back, "{text}: it stands still while it is pressed");
+                    assert_eq!(h.get_by_role_and_label(Role::SpinButton, "Peck depth").rect(), next, "{text}: so does the row under it");
+                }
+            }
         }
         h.run_steps(2);
         assert_eq!(h.state().opt, None, "{text}: automatic again");
@@ -235,6 +242,20 @@ fn the_z_of_a_height_never_lies_over_its_number() {
         }
     }
     assert!(inside > 20 && under > 4, "the walk has both forms: {inside} inside and {under} under");
+}
+
+/// A refused text leaves the number that stays, whole, above the refusal.
+#[test]
+fn a_refusal_does_not_take_the_place_of_the_whole_number() {
+    let mut h = heights(160.0, Unit::Millimeters, -0.123_456_789_012_345);
+    type_text(&mut h, "Value", "-");
+    h.key_press(Key::Tab);
+    h.run_steps(4);
+    whole(&h, NO_NUMBER, "the bottom");
+    whole(&h, "-0.123456789012345 mm", "the bottom");
+    let all = texts(&h);
+    let top = |w: &str| all.iter().find(|t| t.words.contains(w)).expect("a line").at.top();
+    assert!(top("-0.123456789012345 mm") < top(NO_NUMBER), "the number first");
 }
 
 #[test]

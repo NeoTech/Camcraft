@@ -19,6 +19,8 @@ use crate::egui_app::op_tabs::{SEC_HEIGHTS, SEC_PASSES};
 use crate::setup_groups::HomeGroup;
 use crate::state::SetupPage;
 
+mod each_height;
+
 fn pane(h: &H) -> egui::Rect {
     h.get_by_role_and_label(Role::Pane, "Properties").rect()
 }
@@ -137,22 +139,67 @@ fn heights(wide: f32) -> H {
     h
 }
 
+/// The words beside the buttons of the page.
+fn beside_the_buttons(h: &H) -> Vec<Text> {
+    let at = pane(h);
+    let foot = h.query_all_by_role_and_label(Role::Button, "Close").map(|n| n.rect()).find(|r| at.expand(2.5).contains(r.center())).expect("its button");
+    said(h).into_iter().filter(|t| (t.at.center().y - foot.center().y).abs() < 8.0 && t.at.right() <= foot.left() + 0.5).collect()
+}
+
 #[test]
 fn the_count_of_the_edits_never_goes_away() {
-    let mut h = heights(160.0);
-    if let OpParams::Contour { stepdown, .. } = &mut h.state_mut().state.op_ui.params {
-        *stepdown += 1.0;
+    for edits in [1, 2] {
+        let mut h = heights(160.0);
+        if let OpParams::Contour { stepdown, tab_width, .. } = &mut h.state_mut().state.op_ui.params {
+            *stepdown += 1.0;
+            *tab_width += f64::from(edits - 1);
+        }
+        for wide in (160..=420).step_by(4) {
+            h.state_mut().dock.set_width(&Tab::Properties, wide as f32);
+            h.run_steps(3);
+            let words = beside_the_buttons(&h);
+            assert_eq!(words.len(), 1, "{wide}: beside the buttons");
+            assert!(words[0].words.starts_with(&edits.to_string()), "{wide}: {:?} for {edits}", words[0].words);
+            assert!(words[0].shown().contains_rect(words[0].at.shrink(1.0)) && words[0].at.left() >= pane(&h).left() - 1.0, "{wide}: {:?} is cut", words[0].words);
+            assert!(h.query_by_label_contains(&format!("{edits} edit")).is_some(), "{wide}: a screen reader reads the whole line");
+        }
     }
-    for wide in (160..=420).step_by(4) {
-        h.state_mut().dock.set_width(&Tab::Properties, wide as f32);
-        h.run_steps(3);
-        let at = pane(&h);
-        let foot = h.query_all_by_role_and_label(Role::Button, "Close").map(|n| n.rect()).find(|r| at.expand(2.5).contains(r.center())).expect("its button");
-        let all = said(&h);
-        let words: Vec<&Text> = all.iter().filter(|t| (t.at.center().y - foot.center().y).abs() < 8.0 && t.at.right() <= foot.left() + 0.5).collect();
-        assert_eq!(words.len(), 1, "{wide}: beside the buttons");
-        assert!(words[0].shown().contains_rect(words[0].at.shrink(1.0)) && words[0].at.left() >= pane(&h).left() - 1.0, "{wide}: {:?} is cut", words[0].words);
-        assert!(h.query_by_label_contains("1 edit not applied").is_some(), "{wide}: a screen reader reads the whole line");
+    // A field with the focus and no edit has no count, and no mark that looks like one.
+    let mut h = heights(160.0);
+    h.get_by_role_and_label(Role::SpinButton, "Stepdown").click();
+    h.run_steps(3);
+    assert!(!h.state().state.has_page_edits());
+    assert!(beside_the_buttons(&h).iter().all(|t| t.words.chars().any(char::is_alphabetic)), "{:?}", beside_the_buttons(&h).iter().map(|t| &t.words).collect::<Vec<_>>());
+}
+
+/// A name that ends with a bracket is whole beside the Z.
+#[test]
+fn a_z_keeps_each_letter_of_the_name_of_its_setup() {
+    for wide in [160.0, 420.0] {
+        let mut h = heights(wide);
+        let names = ["A)", "B in C of D)"];
+        for name in names {
+            h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: Some(name.into()), datum_from: None });
+            h.run_steps(3);
+        }
+        for name in names {
+            let w = &h.state().state.world;
+            let world = crate::egui_app::heights_row::zero_name(w, Some(name));
+            assert!(world.ends_with(&format!("of {name}")), "{world}");
+            let op = |h: &mut H| crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Contour1".into()));
+            h.state_mut().state.run(CommandKind::SetOperationSetup { name: "Contour1".into(), setup: Some(name.into()) });
+            op(&mut h);
+            let st = &mut h.state_mut().state;
+            st.op_groups.show_only(OpType::Contour, SEC_HEIGHTS);
+            st.op_tab = SEC_HEIGHTS;
+            h.run_steps(4);
+            let all: Vec<String> = said(&h).into_iter().map(|t| t.words).collect();
+            // Inside the field as it is, or under it in the brackets of the line.
+            let whole = [format!("in G54 of {name}"), format!("in G54 of {name})")];
+            let named = all.iter().filter(|t| if t.starts_with('(') { t.ends_with(&whole[1]) } else { t.ends_with(&whole[0]) }).count();
+            // The top; the new setup has no stock, so the other heights do not resolve.
+            assert!(named >= 1, "{wide}: {all:?}");
+        }
     }
 }
 

@@ -65,7 +65,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
         ui.allocate_ui_with_layout(row, layout, |ui| {
             let mut picked = None;
             let line = state.esc_footer();
-            super::super::layout::tighten(ui, &[super::GENERATE, "Apply", "Close"], if line.is_some() { DOT_W } else { 0.0 });
+            super::super::layout::tighten(ui, &[super::GENERATE, "Apply", "Close"], if line.as_deref().is_some_and(|l| count_of(l).is_some()) { COUNT_W } else { 0.0 });
             if kit_primary(ui, true, super::GENERATE).on_hover_text(generate).clicked() {
                 picked = Some(Verb::Generate);
             }
@@ -103,21 +103,24 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
 }
 
 /// The quiet line in the room beside the buttons: its whole parts that fit, from the left, then
-/// the count alone ("1 edit"), then a dot. All of it is in the hover, and a screen reader reads
-/// it: it never goes away.
+/// the count of the edits alone ("2 edits", "2"). All of it is in the hover, and a screen reader
+/// reads it. The count never goes away; a line without one does, where it has no room.
 fn esc_line(ui: &mut Ui, line: &str) {
     let words = |text: &str| egui::RichText::new(text.to_owned()).small().weak();
     let room = ui.available_width();
     let fits = |text: &str| egui::WidgetText::from(words(text)).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small).size().x <= room;
+    let count = count_of(line);
     let mut shown = line;
     while !fits(shown) {
-        shown = match shown.rsplit_once(super::groups::DOT) {
-            Some((head, _)) => head,
-            None => shown.strip_suffix(" not applied").unwrap_or(EDITS_DOT),
+        shown = match (shown.rsplit_once(super::groups::DOT), count) {
+            (Some((head, _)), _) => head,
+            (None, Some((edits, _))) if shown.len() > edits.len() => edits,
+            (None, Some((_, digits))) => {
+                shown = digits;
+                break;
+            }
+            (None, None) => return,
         };
-        if shown == EDITS_DOT {
-            break;
-        }
     }
     let r = ui.add(egui::Label::new(words(shown)).extend());
     if shown != line {
@@ -125,10 +128,14 @@ fn esc_line(ui: &mut Ui, line: &str) {
     }
 }
 
-/// What stands beside the buttons where no word of the line has its room.
-const EDITS_DOT: &str = "\u{2022}";
-/// The room of that dot.
-const DOT_W: f32 = 12.0;
+/// "2 edits" and "2" of a line that starts with "2 edits not applied".
+fn count_of(line: &str) -> Option<(&str, &str)> {
+    let edits = line.split(super::groups::DOT).next()?.strip_suffix(" not applied")?;
+    Some((edits, edits.split(' ').next()?))
+}
+
+/// The room of the count beside the buttons, for two digits.
+const COUNT_W: f32 = 18.0;
 
 /// The one verb that was clicked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
