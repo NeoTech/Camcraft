@@ -120,6 +120,35 @@ fn a_rib_of_the_setup_before_and_on_a_round_is_met() {
     job.assert_held("C2", "18.0");
 }
 
+/// A suppressed cut of a later setup in the same hold took none of the walls that the setup before left: the face at Z 78 is 22 mm under
+/// their top. An upright 3+2 plane reads no cut of its own setup, so no other gate names the suppressed one.
+#[test]
+fn a_suppressed_cut_of_the_later_setup_leaves_the_walls() {
+    let later = |tag: &str, tilt: bool, suppressed: bool| {
+        let mut job = Job::new(tag, Nose::Whole, 110.0, [300.0, 120.0, 100.0]);
+        job.tool("T10", "end_mill", 10.0, [25.0, 15.0, 30.0]);
+        job.c.ok("add_setup", json!({ "name": "S1" }));
+        job.slot("LONG", "C1", 0.0, 60.0, [100.0, 10.0]);
+        job.c.ok("add_setup", json!({ "name": "S2", "datum_from": "S1" }));
+        job.c.ok("set_setup_stock_source", json!({ "setup": "S2", "source": "own" }));
+        job.c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 120.0, "dz": 10.0 }, "origin": [0.0, 0.0, 0.0] }));
+        job.slot("LONG", "WIDE", 0.0, 92.0, [100.0, 10.0]);
+        let mut slot = json!({ "a": [0.0, -80.0], "b": [0.0, 80.0], "width": 11.0, "stepdown": 5.0 });
+        if tilt {
+            slot["tilt"] = json!({ "basis_version": 1, "a_deg": 0.0, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] });
+        }
+        job.op("slot", "T10", "C2", [10.0, 8.0], slot);
+        job.c.ok("set_operation_suppressed", json!({ "name": "WIDE", "suppressed": suppressed }));
+        job
+    };
+    later("later_plane", true, true).assert_held("C2", "22.0");
+    let (found, line) = later("later_plain", false, true).verify();
+    assert!(found.len() == 1 && found[0].1.contains("goes 22.0 mm"), "{found:?} {line}");
+    for tilt in [true, false] {
+        later(&format!("later_cut_{tilt}"), tilt, false).assert_right();
+    }
+}
+
 /// A copy in a pattern folder is where the nose goes too: over the stock that the setup before left past the block of this one, and
 /// with a tool that leans.
 #[test]

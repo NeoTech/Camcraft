@@ -87,6 +87,16 @@ impl SharedCuts {
         Ok(Self(chain.segments.into_iter().next_back().map_or_else(Vec::new, |s| s.ops.into_iter().filter(|a| a.cut).collect())))
     }
 
+    /// [`Self::of`] for a reader that judges the program that posts, as [`posted_plan`]: a suppressed operation cuts nothing.
+    ///
+    /// # Errors
+    /// A refused carry.
+    pub(crate) fn posted(world: &World, name: &str, setup: Option<&str>) -> Result<Self, String> {
+        let mut cuts = Self::of(world, name, setup)?;
+        cuts.0.retain(|a| !a.suppressed);
+        Ok(cuts)
+    }
+
     /// `dex` less what they surely cut from it, as [`PriorPlan::simulate_sure`].
     ///
     /// # Errors
