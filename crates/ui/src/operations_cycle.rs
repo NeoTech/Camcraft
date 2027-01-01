@@ -73,7 +73,7 @@ pub(crate) fn cycle_from_index(i: usize) -> camcraft_app::drilling::CycleChoice 
         // the cycle by name while it is zero.
         9 => C::FineBore { shift_x_um: 0, shift_y_um: 0 },
         10 => C::Deep, // #2443: appended so older indices stay
-        11 => C::SpotTo { mouth_um: 0 }, // #897: no default mouth; the page's field states it, zero is refused
+        11 => C::SpotTo { mouth_um: 0, allow_tip_below_hole_floor: false }, // #897: no default mouth; the page's field states it, zero is refused
         // #3482: a rigid tap that breaks the chip, appended so older indices stay.
         12 => C::ChipBreakTap,
         _ => C::Auto,

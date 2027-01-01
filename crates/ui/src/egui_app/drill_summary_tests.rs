@@ -233,7 +233,7 @@ fn the_summary_is_refused_where_no_through_depth_is_known() {
     assert!(go(&through, true, false, Some(&tool), None, from, auto).is_none(), "a stated Bottom sets the depth");
     assert!(go(&through, false, false, Some(&tool), None, from, CycleChoice::Spot).is_none(), "Spot stops at the entry dimple");
     // #897, #5776: so do Spot to a diameter and Auto with a chamfer mill.
-    let to = CycleChoice::SpotTo { mouth_um: 4000 };
+    let to = CycleChoice::SpotTo { mouth_um: 4000, allow_tip_below_hole_floor: false };
     for t in [Some(&tool), None] {
         assert!(go(&[hole(false, -5.0)], false, false, t, None, from, to).is_none(), "the point sets the depth");
     }

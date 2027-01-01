@@ -29,7 +29,7 @@ impl CycleChoice {
             return Err(format!("the spot diameter {mouth} mm must be from 0.001 to {} mm", SPOT_MAX_MOUTH_UM / 1000));
         }
         // In range by the checks above, so the cast is exact.
-        Ok(CycleChoice::SpotTo { mouth_um: um as u32 })
+        Ok(CycleChoice::SpotTo { mouth_um: um as u32, allow_tip_below_hole_floor: false })
     }
 
     /// The mouth diameter of a spot-to choice, millimetres; `None` for
@@ -37,16 +37,30 @@ impl CycleChoice {
     #[must_use]
     pub fn spot_mouth(&self) -> Option<f64> {
         match *self {
-            CycleChoice::SpotTo { mouth_um } => Some(f64::from(mouth_um) / 1000.0),
+            CycleChoice::SpotTo { mouth_um, .. } => Some(f64::from(mouth_um) / 1000.0),
             _ => None,
+        }
+    }
+
+    /// The explicit below-floor permission, inert on every other cycle.
+    #[must_use]
+    pub fn allows_tip_below_hole_floor(&self) -> bool {
+        matches!(self, Self::SpotTo { allow_tip_below_hole_floor: true, .. })
+    }
+
+    /// Set the below-floor permission without changing the stated mouth.
+    #[must_use]
+    pub fn with_tip_below_hole_floor(self, allow: bool) -> Self {
+        match self {
+            Self::SpotTo { mouth_um, .. } => Self::SpotTo { mouth_um, allow_tip_below_hole_floor: allow },
+            other => other,
         }
     }
 }
 
 /// The bottom of one spot to a stated diameter: the hole's entry plane
 /// less the depth the point needs. A depth below the hole's own floor is
-/// refused - the cut would not be the one asked for, and the dimple is
-/// never silently shortened.
+/// refused unless explicitly allowed; the dimple is never shortened.
 pub(super) fn spot_to_bottom(tool: &Tool, choice: CycleChoice, h: &Hole) -> Result<f64, GenError> {
     let at = Point3::new(h.xy.x, h.xy.y, h.entry_z);
     let Some(mouth) = choice.spot_mouth().filter(|m| *m > 0.0) else {
@@ -55,7 +69,7 @@ pub(super) fn spot_to_bottom(tool: &Tool, choice: CycleChoice, h: &Hole) -> Resu
     let depth = camcraft_tools::spot_kinds::spot_depth(tool, mouth)
         .map_err(|why| GenError::invalid_at(format!("spot at ({}, {}): {why}", h.xy.x, h.xy.y), at))?;
     let bottom = h.entry_z - depth;
-    if bottom < h.floor_z - 1e-9 {
+    if bottom < h.floor_z - 1e-9 && !choice.allows_tip_below_hole_floor() {
         return Err(GenError::invalid_at(
             format!(
                 "spot at ({}, {}) to dia. {mouth} needs {depth:.3} mm of depth, but the hole has {:.3} mm to its floor",

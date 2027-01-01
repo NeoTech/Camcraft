@@ -14,6 +14,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     {
         file.version = PROJECT_VERSION;
     }
+    if file.version == super::file::SPOT_FLOOR_PROJECT_VERSION && super::file::SPOT_FLOOR_PROJECT_VERSION > PROJECT_VERSION {
+        file.version = PROJECT_VERSION;
+    }
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101,
     // #7127's v102, #6137's v103, #7882's v104, #4095's v108, #6374's v109,
     // #6645's v110 and the proposed stock's step read natively.

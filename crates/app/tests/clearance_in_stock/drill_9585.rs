@@ -226,7 +226,7 @@ const CYCLES: [(CycleChoice, &str, f64, Option<&str>); 13] = [
     (CycleChoice::Auto, "DR-0600", 3.0, None),
     (CycleChoice::Drill, "DR-0600", 3.0, None),
     (CycleChoice::Spot, "DR-0600", 3.0, None),
-    (CycleChoice::SpotTo { mouth_um: 3000 }, "DR-0600", 3.0, None),
+    (CycleChoice::SpotTo { mouth_um: 3000, allow_tip_below_hole_floor: false }, "DR-0600", 3.0, None),
     (CycleChoice::Peck, "DR-0600", 3.0, None),
     (CycleChoice::Deep, "DR-0600", 3.0, None),
     (CycleChoice::Tap, "TAP-M6", 2.5, Some("DR-0500")),

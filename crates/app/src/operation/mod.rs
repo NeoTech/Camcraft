@@ -146,7 +146,7 @@ mod slot_sketch;
 mod slot_sketch_path;
 pub use slot_pick::{seed_slot_for_tool, slot_bound_of, slot_fit_of, slot_from_picks, slot_width_is_stated};
 pub use circle_fit::{CIRCLE_FIT_TOL, circle_of_region, circular_fit_of};
-mod material_source;
+pub(crate) mod material_source;
 // #7188: the cone cap of a Z drill at its own holes, not the part top.
 mod rim_top;
 mod chamfer_note;

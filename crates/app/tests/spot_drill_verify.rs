@@ -2,7 +2,7 @@
 //! #5448: a spot on the floor of a recess whose walls stand above the setup's stock (our own synthetic
 //! block): the shank law reads the stock's top under the tool, not the part's highest point.
 //! Gate map: covers app::operation::generate, app::operation::stock_top_law, app::posting,
-//! sim::verify::section, sim::verify::kerf_stock_top.
+//! sim::verify::section, sim::verify::kerf_stock_top, sim::verify::spot_cone, app::stock_sim.
 
 use flecs_ecs::prelude::World;
 

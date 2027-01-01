@@ -131,7 +131,7 @@ pub enum CycleChoice {
     /// cycle, cut as deep as the tool's point needs to reach that
     /// diameter at the hole's mouth ([`CycleChoice::spot_to`]). Whole
     /// micrometres, the form the choice stores; never automatic.
-    SpotTo { mouth_um: u32 },
+    SpotTo { mouth_um: u32, allow_tip_below_hole_floor: bool },
 }
 
 /// Which reference point on a twist drill the through-hole `break_through`

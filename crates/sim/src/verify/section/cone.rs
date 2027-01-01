@@ -35,11 +35,17 @@ use crate::verify::types::VerifyContext;
 /// - every point of a loop stands inside the mouth: a loop that leaves
 ///   it is a wall beside the cone and judges as it always did.
 pub(super) fn exempt<'a>(cx: &VerifyContext<'a>, radius: &Radius, m: &Move, r: f64, rims: &[&'a Loop]) -> Vec<&'a Loop> {
-    if cx.cone_holes.is_empty() || !radius.cone_read(m) {
+    if !radius.cone_read(m) {
         return Vec::new();
     }
     let axis = Point2::new(m.from.x, m.from.y);
     let tip = m.from.z.min(m.to.z);
+    for cone in cx.spot_cones.iter().filter(|c| c.on(m) && r <= c.radius + cx.gouge_tol) {
+        let loops = cx.region.loops();
+        if let Some(rim) = rims.iter().find(|l| cx.is_rim(l) && l.points().iter().all(|p| (p.x - cone.xy.x).hypot(p.y - cone.xy.y) <= cone.radius + cx.gouge_tol)) {
+            return loops.iter().filter(|l| std::ptr::eq(*l, *rim)).collect();
+        }
+    }
     cx.cone_holes
         .iter()
         .filter(|&&(c, mouth, floor)| {

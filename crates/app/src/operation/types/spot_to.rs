@@ -16,7 +16,7 @@ impl OpParams {
         let OpParams::Drill { cycle, bottom_z, .. } = self else {
             return None;
         };
-        let CycleChoice::SpotTo { mouth_um } = *cycle else {
+        let CycleChoice::SpotTo { mouth_um, .. } = *cycle else {
             return None;
         };
         if mouth_um == 0 {

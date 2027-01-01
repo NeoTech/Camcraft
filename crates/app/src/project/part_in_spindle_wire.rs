@@ -44,6 +44,10 @@ fn has_deep_peck(params: &ParamsDto) -> bool {
     matches!(params, ParamsDto::Drill { deep_peck: Some(_), .. })
 }
 
+fn has_spot_floor(params: &ParamsDto) -> bool {
+    matches!(params, ParamsDto::Drill { allow_tip_below_hole_floor: true, .. })
+}
+
 /// Every `ParamsDto` key that steps the project file version, with the
 /// version of a cut recipe library that holds it (#10006). `written_version`
 /// and `cut_recipe` both read this table. A version step for an operation
@@ -58,6 +62,7 @@ pub(crate) const PARAMS_STEPS: &[ParamsStep] = &[
     ParamsStep { key: "edge", project_version: super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_edge_follow },
     ParamsStep { key: "picks.tabs", project_version: super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_tab_positions },
     ParamsStep { key: "deep_peck", project_version: super::deep_peck_version::DEEP_PECK_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_deep_peck },
+    ParamsStep { key: "allow_tip_below_hole_floor", project_version: super::file::SPOT_FLOOR_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_spot_floor },
 ];
 
 /// Select the version that can represent all records in the document.

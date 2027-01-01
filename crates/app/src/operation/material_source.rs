@@ -382,13 +382,23 @@ pub(super) fn rims_of(params: &OpParams) -> Vec<(Point2, f64)> {
 /// cone exempts nothing on its own.
 pub(super) fn cone_holes_of(params: &OpParams) -> Vec<(Point2, f64, f64)> {
     match params {
-        OpParams::Drill { holes, cross, .. } if cross.is_empty() => holes
+        OpParams::Drill { holes, cross, cycle, .. } if cross.is_empty() && !matches!(cycle, crate::drilling::CycleChoice::SpotTo { .. }) => holes
             .iter()
             .filter(|h| !h.stepped && h.is_usable())
             .map(|h| (h.xy, h.radius, h.floor_z))
             .collect(),
         _ => Vec::new(),
     }
+}
+
+pub(crate) fn spot_cones_of(params: &OpParams, tool: &crate::tools::Tool) -> Vec<crate::verify::SpotCone> {
+    let OpParams::Drill { holes, cross, cycle, .. } = params else { return Vec::new(); };
+    if !cross.is_empty() { return Vec::new(); }
+    let Some(mouth) = cycle.spot_mouth() else { return Vec::new(); };
+    let Ok(depth) = camcraft_tools::spot_kinds::spot_depth(tool, mouth) else { return Vec::new(); };
+    holes.iter().filter(|h| !h.stepped && h.is_usable() && h.radius.is_finite()).map(|h| crate::verify::SpotCone {
+        xy: h.xy, mouth_z: h.entry_z, tip_z: h.entry_z - depth, radius: mouth * 0.5,
+    }).collect()
 }
 
 /// The stock the verify's column law reads as material (`VerifyContext::

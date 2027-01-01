@@ -21,7 +21,7 @@ use crate::tools::{Tool, ToolKind};
 const CYCLES: [CycleChoice; 13] = [
     CycleChoice::Auto,
     CycleChoice::Spot,
-    CycleChoice::SpotTo { mouth_um: 5000 },
+    CycleChoice::SpotTo { mouth_um: 5000, allow_tip_below_hole_floor: false },
     CycleChoice::Drill,
     CycleChoice::Peck,
     CycleChoice::Deep,
@@ -241,7 +241,7 @@ fn one_predicate_says_which_cycles_spot() {
 #[test]
 fn a_spot_wider_than_the_tool_is_refused_for_each_tool_that_reads_a_mouth() {
     for kind in [ToolKind::Drill, ToolKind::SpotDrill, ToolKind::CenterDrill, ToolKind::Taper] {
-        let why = on_z(&tool(kind), CycleChoice::SpotTo { mouth_um: 6001 }, None);
+        let why = on_z(&tool(kind), CycleChoice::SpotTo { mouth_um: 6001, allow_tip_below_hole_floor: false }, None);
         assert!(why.contains("is wider than the 6 mm"), "{kind}: {why}");
     }
 }
@@ -254,7 +254,7 @@ fn a_point_angle_out_of_range_never_spots() {
             let (z, cross) = (on_z(&t, CycleChoice::Spot, None), on_cross(&t, CycleChoice::Spot));
             assert!(z.contains("cannot spot the hole at (0, 0)"), "{kind} {angle}: {z}");
             assert!(cross.contains("cannot spot the hole at"), "{kind} {angle}: {cross}");
-            let to = on_z(&t, CycleChoice::SpotTo { mouth_um: 4000 }, None);
+            let to = on_z(&t, CycleChoice::SpotTo { mouth_um: 4000, allow_tip_below_hole_floor: false }, None);
             assert!(!to.starts_with("Spot"), "{kind} {angle}: {to}");
         }
     }
@@ -282,6 +282,6 @@ fn a_center_drill_is_refused_at_each_depth() {
             assert_eq!(on_z(&short, c, Some(bottom)), "center", "{c:?} to {bottom}");
         }
     }
-    let past = on_z(&short, CycleChoice::SpotTo { mouth_um: 6000 }, None);
+    let past = on_z(&short, CycleChoice::SpotTo { mouth_um: 6000, allow_tip_below_hole_floor: false }, None);
     assert!(past.contains("more than the 5 mm flute length"), "{past}");
 }

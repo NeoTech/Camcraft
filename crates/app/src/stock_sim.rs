@@ -37,6 +37,8 @@ pub mod held;
 pub mod breaks;
 #[path = "stock_sim_bores.rs"]
 mod bores;
+#[path = "stock_sim_spot.rs"]
+mod spot;
 // #2846: the wall cells judged again on a finer lattice, and when.
 #[path = "stock_sim_refine.rs"]
 mod refine;
@@ -206,6 +208,9 @@ fn judge_program(
     // Keep the #7091 single-setup check on the verdict's display lattice.
     if !walked.spanned {
         bores::credit_face(&mut dev, &display, &model_facets, &mut walked.bore_credits);
+    }
+    if !walked.spanned {
+        spot::credit(world, planned, &mut dev, &display);
     }
     // #320: a gouge on a block a later setup set aside for a new one.
     let left_wins = walked.left.as_ref().is_some_and(|left| left.fold_into(&mut dev));

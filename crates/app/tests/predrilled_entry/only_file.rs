@@ -101,9 +101,11 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     const { assert!(project::PROPOSED_STOCK_PROJECT_VERSION > project::RAMP_LIMIT_PROJECT_VERSION) };
     // #9696: the step of the feeds that nobody gave (v116) stands above it.
     const { assert!(project::OPEN_FEEDS_PROJECT_VERSION > project::PROPOSED_STOCK_PROJECT_VERSION) };
-    // #10168: the step of the skipped hatches (v118) stands above it and is the newest.
+    // #10168: the step of the skipped hatches (v118) stands above it.
     const { assert!(project::SKIPPED_HATCH_PROJECT_VERSION > project::OPEN_FEEDS_PROJECT_VERSION) };
-    assert_eq!(project::NEWEST_PROJECT_VERSION, project::SKIPPED_HATCH_PROJECT_VERSION);
+    // #10427: the SpotTo floor opt-in is the newest conditional step.
+    const { assert!(project::SPOT_FLOOR_PROJECT_VERSION > project::SKIPPED_HATCH_PROJECT_VERSION) };
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::SPOT_FLOOR_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();
         create(&world, &mut h, "P1", "EM-0400-2FL", p);

@@ -168,6 +168,7 @@ pub(crate) fn copy_finish_problems(
         file_tolerance: job.material.file_tolerance,
         rims: &[],
         cone_holes: &[],
+        spot_cones: &[],
         rim_top_z: None,
         lathe_axis: None,
         corner_reliefs: &[],

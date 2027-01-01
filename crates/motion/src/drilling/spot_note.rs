@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn a_spot_to_names_its_mouth_and_computed_depth_without_bottom_z_advice() {
-        let choice = CycleChoice::SpotTo { mouth_um: 3000 };
+        let choice = CycleChoice::SpotTo { mouth_um: 3000, allow_tip_below_hole_floor: false };
         let n = spot_depth_note(&[cycle(CycleKind::Spot, 8.5)], &[hole(4.0)], choice, Unit::Millimeters).unwrap_or_default();
         assert!(n.starts_with(SPOT_DEPTH_NOTE), "{n}");
         for w in ["mouth of 3.000 mm", "1.500 mm below each hole mouth", "(1.000, 2.000)", "Z 8.500 mm", "floor is Z 4.000 mm"] {
@@ -111,7 +111,7 @@ mod tests {
     #[test]
     fn a_spot_to_in_inches_formats_mouth_and_depth_in_inches() {
         // 0.125 in = 3.175 mm mouth -> 90-degree point depth = 0.0625 in = 1.5875 mm.
-        let choice = CycleChoice::SpotTo { mouth_um: 3175 };
+        let choice = CycleChoice::SpotTo { mouth_um: 3175, allow_tip_below_hole_floor: false };
         let c = cycle(CycleKind::Spot, 10.0 - 1.5875);
         let n = spot_depth_note(&[c], &[hole(4.0)], choice, Unit::Inches).unwrap_or_default();
         for w in ["mouth of 0.12500 in", "0.06250 in below each hole mouth"] {
@@ -124,7 +124,7 @@ mod tests {
     fn a_spot_at_its_floor_or_another_cycle_says_nothing() {
         assert_eq!(spot_depth_note(&[cycle(CycleKind::Spot, 9.0)], &[hole(9.0)], CycleChoice::Spot, Unit::Millimeters), None);
         assert_eq!(
-            spot_depth_note(&[cycle(CycleKind::Spot, 8.5)], &[hole(8.5)], CycleChoice::SpotTo { mouth_um: 3000 }, Unit::Millimeters),
+            spot_depth_note(&[cycle(CycleKind::Spot, 8.5)], &[hole(8.5)], CycleChoice::SpotTo { mouth_um: 3000, allow_tip_below_hole_floor: false }, Unit::Millimeters),
             None
         );
         assert_eq!(spot_depth_note(&[cycle(CycleKind::Drill, 8.0)], &[hole(7.25)], CycleChoice::Drill, Unit::Millimeters), None);

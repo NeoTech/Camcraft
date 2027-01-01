@@ -558,6 +558,9 @@ pub enum ParamsDto {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bottom_z: Option<HeightDto>,
         cycle: CycleChoiceDto,
+        /// #10427: Spot to diameter may pass the modeled floor only when asked.
+        #[serde(default, skip_serializing_if = "is_false")]
+        allow_tip_below_hole_floor: bool,
         peck: f64,
         dwell: f64,
         feed: f64,
