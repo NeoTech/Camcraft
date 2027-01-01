@@ -284,6 +284,7 @@ fn stamp_full(
     super::stamp_9441::write(world, op_name, tool_name, setup, params, &mut h); // #9441: a feed plunge into the part metal above Top of Part with no declared stock; a posed tilted op's ahead chain
     super::stamp_8540::write(world, tool_name, params, &mut h); // #8540: a 2D Pocket stepover wider than the tip of the tool clears
     super::stamp_8136::write(world, tool_name, params, &mut h); // #8136: a Waterline stepover past one tool radius
+    super::stamp_8418::write(world, tool_name, params, &mut h); // #8418: shaped_rest skips a closed solid's flat bottom face
     super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
     super::stamp_9123::write(world, tool_name, src, params, &mut h); // #8134, #9123: a V-Carve floor stepover that leaves ribs; its picked face with a lower shape
     super::stamp_9097::write(src, params, &mut h); // #9097: a V-Carve of a whole model - an engraved part is refused
