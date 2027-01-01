@@ -2,8 +2,9 @@
 //! Provenance: our own pocket-fit advice and display-cache rules.
 
 use std::cell::{Cell, RefCell};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use camcraft_app::clock::Instant;
 use camcraft_app::machine::{self, Kind};
 use camcraft_app::operation::{self, OpParams};
 use camcraft_app::schema::Operation;
