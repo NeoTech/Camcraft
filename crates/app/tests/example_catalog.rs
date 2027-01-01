@@ -124,53 +124,10 @@ mod catalog_2d_adaptive_pocket {
     }
 }
 
-mod catalog_2d_contour_tabs {
-    use super::*;
-    #[test]
-    fn regenerates() {
-        run_case("2d", "contour-tabs", "regenerates", regenerate);
-    }
-    #[test]
-    fn rebuilds() {
-        run_case("2d", "contour-tabs", "rebuilds", rebuild);
-    }
-}
+include!("example_catalog/case_2d_plain.rs"); // contour-tabs, edge-work, first-part, hole-work
 
-mod catalog_2d_edge_work {
-    use super::*;
-    #[test]
-    fn regenerates() {
-        run_case("2d", "edge-work", "regenerates", regenerate);
-    }
-    #[test]
-    fn rebuilds() {
-        run_case("2d", "edge-work", "rebuilds", rebuild);
-    }
-}
-
-mod catalog_2d_first_part {
-    use super::*;
-    #[test]
-    fn regenerates() {
-        run_case("2d", "first-part", "regenerates", regenerate);
-    }
-    #[test]
-    fn rebuilds() {
-        run_case("2d", "first-part", "rebuilds", rebuild);
-    }
-}
-
-mod catalog_2d_hole_work {
-    use super::*;
-    #[test]
-    fn regenerates() {
-        run_case("2d", "hole-work", "regenerates", regenerate);
-    }
-    #[test]
-    fn rebuilds() {
-        run_case("2d", "hole-work", "rebuilds", rebuild);
-    }
-}
+// #3433: the QA part q01 (2d/qa-q01-plate), its case tests and its program pins.
+include!("example_catalog/case_2d_qa_q01.rs");
 
 // #2861: the case 2d/slots, its two case tests and its program pin.
 include!("example_catalog/case_2d_slots.rs");
@@ -300,7 +257,7 @@ fn turning_cone_thread_case_posts_the_taper_and_the_thread() {
         .filter(|&(x, z)| x < 20.0 && (20.0..=58.5).contains(&z))
         .collect();
     assert!(cone.len() >= 2, "the finish ride has no blocks on the cone: {finish:?}");
-    let span = cone[cone.len() - 1].1 - cone[0].1;
+    let span = (cone[cone.len() - 1].1 - cone[0].1).abs(); // either way along the cone (#8351)
     assert!(span > 30.0, "the cone blocks span {span} mm of the 40 mm taper: {cone:?}");
     for w in cone.windows(2) {
         let ((x0, z0), (x1, z1)) = (w[0], w[1]);

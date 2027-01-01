@@ -148,6 +148,25 @@ fn absent_keeps_every_path_and_stamp_and_an_rpm_with_the_pass_off_is_inert() {
     assert_eq!((off.moves, off.spindle), (inert.moves, inert.spindle), "an inert rpm changes nothing");
 }
 
+/// With stock to leave (#8072) the path is planned low and lifted back:
+/// each change must be lifted with its move, or the post refuses it.
+#[test]
+fn with_stock_to_leave_each_change_stays_on_its_move_and_the_program_posts() {
+    let (world, mut h) = document();
+    let mut p = params(true, Some(PASS_RPM));
+    let OpParams::Finish3D { stock_to_leave, .. } = &mut p else {
+        panic!("expected the 3D Finish seed");
+    };
+    *stock_to_leave = 0.3;
+    let op = operation_with(&world, &mut h, p);
+    let path = generate(&world, &op);
+    assert_eq!(path.spindle.len(), 2, "{:?}", path.spindle);
+    assert!(path.spindle.iter().all(|c| c.is_sane(&path.moves)), "each change sits on its move: {:?}", path.spindle);
+    h.execute(&world, GenerateOperation::new(&world, "Finish").expect("generate"));
+    let posted = posting::post_setup_unwritten(&world).expect("the program posts");
+    assert!(posted.program.lines().any(|l| l == "S9000 M3"), "{}", posted.program);
+}
+
 /// The rpm and the stepdown stand side by side in the digest: the same
 /// number in one or in the other is two different operations.
 #[test]

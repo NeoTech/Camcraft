@@ -100,6 +100,7 @@ fn contour() -> Operation {
         spindle_rpm: None,
         src: SrcRef::Entity("bar".into()),
         params: OpParams::RotaryContour {
+            pass_lead: Default::default(),
             tolerance: 0.05,
             chord_tolerance: None,
             clearance_z: Height::fixed(25.0),
@@ -190,7 +191,7 @@ fn offset() -> Operation {
     let params = OpParams::RotaryOffset {
         links: camcraft_app::links::Links::ROUGH3D,
         tolerance: 0.1,
-        stepover: 4.0,
+        stepover: 3.5,
         stock_to_leave: 0.5,
         clearance_z: Height::fixed(25.0),
         top_z: Height::fixed(6.0),

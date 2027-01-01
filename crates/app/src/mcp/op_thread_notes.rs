@@ -36,11 +36,11 @@ type Seen = HashMap<(String, Option<String>), Named>;
 
 /// The notes of operation `key`, or `None` when it has nothing to say.
 fn notes_of(env: &Env, key: &str, seen: &mut Seen) -> Option<Vec<Value>> {
-    let e = model::find_by_name(&env.world, key)?;
-    let op = model::operation_of(&env.world, &e)?;
+    let e = model::find_by_name(env.session.world(), key)?;
+    let op = model::operation_of(env.session.world(), &e)?;
     let (holes, model_name) = holes_and_model(&op.params, &op.src)?;
-    let entity = model::find_by_name(&env.world, model_name)?;
-    let view = seen.entry((model_name.to_owned(), op.setup.clone())).or_insert_with(|| named(&env.world, &entity, op.setup.as_deref()));
+    let entity = model::find_by_name(env.session.world(), model_name)?;
+    let view = seen.entry((model_name.to_owned(), op.setup.clone())).or_insert_with(|| named(env.session.world(), &entity, op.setup.as_deref()));
     match &*view {
         Named::NotApplicable => None,
         Named::NotChecked(why) => Some(vec![json!({ "threads_checked": "not_checked", "note": why })]),
@@ -53,8 +53,12 @@ fn notes_of(env: &Env, key: &str, seen: &mut Seen) -> Option<Vec<Value>> {
                         "hole": i + 1,
                         "thread": t.label,
                         "thread_id": t.id,
-                        "replaced": false,
-                        "note": format!("this hole holds modeled thread {}, not replaced yet", t.label),
+                        "replaced": t.replaced,
+                        "note": if t.replaced {
+                            format!("this hole is the tap-drill bore of thread {}, which replaced the modeled thread", t.label)
+                        } else {
+                            format!("this hole holds modeled thread {}, not replaced yet", t.label)
+                        },
                     }));
                 }
             }

@@ -33,7 +33,7 @@ fn src_view(src: &SrcRef) -> Value {
 /// none is declared, else every declared one, each with its stock and
 /// its one WCS (#342) with the word the post writes for it.
 fn setups_view(env: &Env) -> Vec<Value> {
-    let w = &env.world;
+    let w = env.session.world();
     let mut declared: Vec<Option<String>> = setup::names(w).into_iter().map(Some).collect();
     if declared.is_empty() {
         declared.push(None);
@@ -61,6 +61,8 @@ fn setups_view(env: &Env) -> Vec<Value> {
             json!({
                 "name": s,
                 "stock": stock.as_ref().map(project::stock_to_json),
+                // #8143: the material this setup's operations read: its stock's, else the document's.
+                "material_in_force": crate::stock_material::in_force(w, d).map(|m| m.word()),
                 "stock_bounds": crate::setup_stock::effective_stock_aabb(w, d).as_ref().map(aabb),
                 "stock_source": d.and_then(|n| crate::setup_stock::effective(w, n)).map(|src| src.word()),
                 "stock_source_description": d.and_then(|n| crate::setup_stock::describe(w, n)),
@@ -89,10 +91,10 @@ fn setups_view(env: &Env) -> Vec<Value> {
 /// One operation with its whole definition: what `edit_operation`
 /// patches is `params[<kind key>]`.
 fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
-    let w = &env.world;
+    let w = env.session.world();
     let op = model::operation_of(w, e);
     let hold = operation::post_hold(w, e);
-    let needs_review = model::operation_meta_of(w, e).needs_review;
+    let needs_review = crate::commands::turn_places::review_notes(w, e);
     let mut v = json!({
         "name": model::operation_label(w, key, e),
         "key": key,
@@ -122,6 +124,7 @@ fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operati
     if let Some(notes) = notes.flatten() {
         v["notes"] = json!(notes);
     }
+    crate::posting::planner_fields(w, e, &mut v);
     api::mark_incomplete(w, e, status, &mut v);
     v
 }
@@ -139,7 +142,7 @@ fn machine_view(w: &flecs_ecs::prelude::World) -> Value {
 pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     // #1944: the short form for a model's context window.
     let summary = super::compact::flag(a, "summary")?;
-    let w = &env.world;
+    let w = env.session.world();
     let models: Vec<Value> = model::model_entities(w)
         .iter()
         .filter(|(_, e)| !model::is_stock(w, e))
@@ -203,7 +206,7 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         })
         .collect();
     let mut job = json!({
-        "document": env.doc_path.as_ref().map(|p| p.display().to_string()),
+        "document": env.session.path().map(|p| p.display().to_string()),
         // #902: the document's unit - display and posted program.
         "units": super::units_tools::word(w),
         "active_setup": setup::active(w),
@@ -219,8 +222,8 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         "program_time": crate::program_time::program(w).to_json(),
         "program_entries": program_entries,
         "machine": machine_view(w),
-        "can_undo": env.history.can_undo(),
-        "can_redo": env.history.can_redo(),
+        "can_undo": env.session.history().can_undo(),
+        "can_redo": env.session.history().can_redo(),
     });
     // #3012: pattern folders, only when the document has one (a document
     // without folders reads exactly as before).
@@ -253,18 +256,35 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         .unwrap_or_default();
     let mut findings = Vec::new();
     for key in &scope {
-        let Some(e) = model::find_by_name(&env.world, key) else { continue };
-        let label = model::operation_label(&env.world, key, &e);
+        let Some(e) = model::find_by_name(env.session.world(), key) else { continue };
+        let label = model::operation_label(env.session.world(), key, &e);
         // #5855: a suppressed operation is not in the program, so its
         // warnings are shown and block no post.
-        let absent = crate::active_program::is_suppressed(&env.world, &e);
+        let absent = crate::active_program::is_suppressed(env.session.world(), &e);
         findings.extend(
-            operation::first_traverse_entity_warnings(&env.world, &e)
+            operation::first_traverse_entity_warnings(env.session.world(), &e)
                 .iter()
                 .map(|w| {
                     let mut f = finding(&label, w);
                     if absent {
                         f["blocks_post"] = json!(false);
+                    }
+                    // #7469: a non-centre-cutting plunge names its tool
+                    // and the place of the move, as the post's refusal does; #9342: a holder its copy.
+                    if let crate::verify::Warning::CenterCutPlunge { .. } | crate::verify::Warning::ShankHit { .. } = w {
+                        let named = model::operation_of(env.session.world(), &e)
+                            .and_then(|op| model::toolpath_of(env.session.world(), &e).map(|cache| operation::plunge_named(w, &op, &cache.path)));
+                        if let (Some(extra), Some(msg)) = (named, f.get("message").and_then(Value::as_str)) {
+                            f["message"] = json!(format!("{msg}{extra}"));
+                        }
+                    }
+                    // #10189: a tap in a smaller hole has the ways round here too.
+                    let world = env.session.world();
+                    let way = model::operation_of(world, &e)
+                        .and_then(|op| model::toolpath_of(world, &e).map(|cache| operation::way_round(world, w, (key, &op), &cache.path)))
+                        .unwrap_or_default();
+                    if let (false, Some(msg)) = (way.is_empty(), f.get("message").and_then(Value::as_str)) {
+                        f["message"] = json!(format!("{msg}{way}"));
                     }
                     f
                 }),
@@ -286,15 +306,9 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         let kinds = report["gate"]["problem_kinds"].as_array().filter(|k| k.len() == problems.len());
         for (i, p) in problems.iter().enumerate() {
             let kind = kinds.and_then(|k| k.get(i)).and_then(Value::as_str);
-            let mut f = crate::posting::gate_finding(kind, p.as_str().unwrap_or_default());
-            let ops = report["gate"]["problem_ops"][i].as_array().filter(|ops| !ops.is_empty());
-            if let Some(ops) = ops {
-                if let [one] = ops.as_slice() {
-                    f["op"] = one.clone();
-                }
-                f["ops"] = json!(ops);
-            }
-            findings.push(f);
+            let named = report["gate"]["problem_ops"][i].as_array().into_iter().flatten();
+            let ops: Vec<String> = named.filter_map(|op| op.as_str().map(str::to_owned)).collect();
+            findings.push(crate::posting::gate_finding_of(kind, p.as_str().unwrap_or_default(), &ops));
         }
     }
     report["findings"] = Value::Array(findings);
@@ -312,7 +326,7 @@ mod tests {
             (Warning::RapidInPart { at: 7 }, "rapid_in_part", "tool meets the part on rapid move 7"),
             (Warning::RapidInStock { at: 7 }, "rapid_in_stock", "rapid move 7 travels through stock (below the clearance plane, or at it below the stock top)"),
             // #5681: law (d4), a face mill's plunge into stock.
-            (Warning::CenterCutPlunge { at: 7 }, "center_cut_plunge", "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, or a centre-cutting tool"),
+            (Warning::CenterCutPlunge { at: 7 }, "center_cut_plunge", "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, a centre-cutting tool, or a pre-drilled hole"),
         ] {
             let f = finding("op", &warning);
             assert_eq!(f["kind"], kind, "{f}");

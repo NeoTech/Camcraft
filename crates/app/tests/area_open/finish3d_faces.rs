@@ -94,7 +94,7 @@ fn finish(src: SrcRef) -> Operation {
         stepover: Some(0.5),
         tolerance: 0.05,
         // #4627: Auto - the quarter-of-cusp chord every pre-field file fit.
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
         retract_z: None,
         top_z: Height::fixed(TOP + 1.0),
@@ -167,3 +167,7 @@ fn finish3d_names_a_pick_that_cannot_limit_the_path() {
     let worst = feeds(&path).iter().map(off_slot).fold(0.0, f64::max);
     assert!(worst <= BALL_R + EPS, "a feed point stands {worst:.3} mm off the picked floor");
 }
+
+// #8105: the clip of an area keeps the arcs of the rings on their circles.
+#[path = "finish3d_clip_arcs.rs"]
+mod finish3d_clip_arcs;

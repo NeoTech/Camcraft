@@ -15,6 +15,8 @@ mod rotary_axis_cache;
 mod rest_sources_cache;
 #[path = "drill_tip_cache.rs"]
 pub(crate) mod drill_tip_cache;
+#[path = "turning_diameter_cache.rs"]
+mod turning_diameter_cache;
 
 const WORLD_VERTS_CAP: usize = 32;
 
@@ -49,6 +51,13 @@ struct FrameCacheInner {
 #[derive(Default)]
 pub(crate) struct FrameCache {
     inner: Mutex<FrameCacheInner>,
+    /// The candidates of a large mesh are being prepared on a worker.
+    pub(crate) preparing_picks: std::sync::atomic::AtomicBool,
+    /// Since when the hover waits for them.
+    pub(crate) preparing_since: Option<camcraft_app::clock::Instant>,
+    /// For tests: as if the worker still runs.
+    #[cfg(test)]
+    pub(crate) hold_picks: bool,
     /// The path lines turned by the playhead's work turn (#4266).
     pub(crate) turned_lines: TurnedCache<[f32; 6]>,
     /// The model, stock and fill vertices turned by it.
@@ -68,6 +77,8 @@ pub(crate) struct FrameCache {
     pub(crate) rest_sources: rest_sources_cache::RestSourcesCache,
     /// #6370: the Drill page's depth summary lines.
     pub(crate) drill_tip: drill_tip_cache::DrillTipCache,
+    /// The swing diameter that the speed of a turning page is read at.
+    pub(crate) turning_diameter: turning_diameter_cache::TurningDiameterCache,
     /// Each body's world bounds, for the triad and the floor (#5933).
     pub(crate) extents: crate::body_extent::BodyExtents,
     /// The Geometry section's chip list (#7693).

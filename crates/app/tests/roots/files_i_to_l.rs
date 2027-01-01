@@ -55,12 +55,20 @@ mod f0_lathe_blade_corner;
 mod f0_lathe_chuck;
 #[path = "../lathe_cross_drill.rs"]
 mod f0_lathe_cross_drill;
+#[path = "../lathe_cut_way.rs"]
+mod f0_lathe_cut_way;
+#[path = "../lathe_cut_way_main.rs"]
+mod f0_lathe_cut_way_main;
 #[path = "../lathe_cycle_exit.rs"]
 mod f0_lathe_cycle_exit;
 #[path = "../lathe_field_sim.rs"]
 mod f0_lathe_field_sim;
 #[path = "../lathe_field_tools.rs"]
 mod f0_lathe_field_tools;
+#[path = "../lathe_nose_steel.rs"]
+mod f0_lathe_nose_steel;
+#[path = "../lathe_nose_steel_catalog.rs"]
+mod f0_lathe_nose_steel_catalog;
 #[path = "../lathe_nose_tip.rs"]
 mod f0_lathe_nose_tip;
 #[path = "../lathe_part_off_kerf.rs"]

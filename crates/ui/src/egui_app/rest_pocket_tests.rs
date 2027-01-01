@@ -159,13 +159,24 @@ fn rest_group_defaults_off_on_pocket_passes_only_and_hides_fields_when_off() {
     }
 
     for tab in ["Geometry", "Heights", "Lead in / Lead out", "Feeds"] {
-        h.state_mut().op_tab = sec_index(tab);
+        { let st = h.state_mut(); st.op_tab = sec_index(tab); st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab); } // slice 14: one group open
         h.run();
         assert!(h.query_by_label("Rest machining").is_none(), "Rest machining must not appear on {tab}");
     }
 
     h.state_mut().op_tab = sec_index("Passes");
-    for ty in [OpType::Face, OpType::Adaptive2D, OpType::Offset2D] {
+    // #2884: 2D Adaptive carries its own rest group now - off by
+    // default, its own seed and refusals (rest_adaptive_tests.rs). The
+    // Pocket's group must not leak into it, but the label is there.
+    let cur = h.state().op_ui.params.clone();
+    h.state_mut().op_ui.params = crate::operations::retype(&cur, kind_index(OpType::Adaptive2D));
+    h.run();
+    assert_eq!(
+        on_row(&h, "Rest machining", Role::CheckBox).accesskit_node().toggled(),
+        Some(Toggled::False),
+        "2D Adaptive shows its own rest group, off by default"
+    );
+    for ty in [OpType::Face, OpType::Offset2D] {
         let cur = h.state().op_ui.params.clone();
         h.state_mut().op_ui.params = crate::operations::retype(&cur, kind_index(ty));
         h.run();
@@ -205,7 +216,7 @@ fn rest_group_toggles_edits_draft_commits_via_apply_and_undoes() {
     }
 
     for tab in ["Geometry", "Heights", "Lead in / Lead out", "Feeds"] {
-        h.state_mut().op_tab = sec_index(tab);
+        { let st = h.state_mut(); st.op_tab = sec_index(tab); st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab); } // slice 14: one group open
         h.run();
         assert!(h.query_by_label("Rest machining").is_none(), "Rest machining must not appear on {tab} even when active");
         for field in REST_FIELDS {
@@ -271,7 +282,7 @@ fn rest_group_refuses_non_larger_previous_tool_by_name_on_apply() {
     let err = h.state().error_for(ErrorScope::Operation).expect("refusal message on Operation scope");
     assert!(err.contains("larger") && err.contains("4 mm"), "refusal names tool comparison: {err}");
     assert!(
-        h.query_by_label_contains("parameters not updated").is_some()
+        h.query_by_label_contains("the edits of P1 are not applied").is_some()
             && h.query_by_label_contains("larger").is_some(),
         "refusal line renders in the page action area: {err}"
     );
@@ -336,7 +347,7 @@ fn rest_group_warns_and_refuses_incompatible_strategy_and_predrilled_on_apply() 
     click_apply(&mut h);
     assert_eq!(live_strategy(h.state()), Some(PocketStrategy::Zigzag), "predrilled + rest refuses on Apply");
     let msg = h.state().error_for(ErrorScope::Operation).expect("predrilled refusal");
-    assert_eq!(msg, format!("parameters not updated: invalid parameters: {REST_PREDRILLED}"));
+    assert_eq!(msg, format!("the edits of P1 are not applied - {REST_PREDRILLED}"));
 }
 
 #[test]

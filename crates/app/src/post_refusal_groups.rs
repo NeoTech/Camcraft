@@ -7,6 +7,8 @@
 //! are named with their count. The post stays blocked in both forms.
 //! Provenance: our own wording over the post engine's warning lines.
 
+use crate::posting::Refusal;
+
 /// The longest warning list, in bytes, that a refusal gives line by line.
 /// A grouped list is cut at the same length (the first group always shows).
 pub const LIST_MAX: usize = 8 * 1024;
@@ -148,12 +150,11 @@ impl Group<'_> {
 /// (#7820). It states the count and lists each other warning of the
 /// run (a `message()` of the post, a `WARN` record), so the reason the
 /// post gave is not lost.
-pub(crate) fn block_swallowed(scope: &str, n: usize, warnings: &[String]) -> String {
+pub(crate) fn block_swallowed(scope: &str, out: &crate::post::engine::PostOutput) -> String {
     let where_ = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
-    let reasons: Vec<String> = warnings
-        .iter()
-        .filter(|w| !crate::post::swallow::is_swallowed_warning(w))
-        .cloned()
+    let reasons: Vec<String> = (0..out.warnings.len())
+        .filter(|&i| !crate::post::swallow::is_swallowed_warning(&out.warnings[i]))
+        .map(|i| out.format_warning(i))
         .collect();
     let rest = if reasons.is_empty() {
         String::new()
@@ -161,7 +162,8 @@ pub(crate) fn block_swallowed(scope: &str, n: usize, warnings: &[String]) -> Str
         format!("; {}", warning_list(&reasons))
     };
     format!(
-        "post blocked - {where_}onCommand swallowed {n} record(s): the program is incomplete and was not written{rest}"
+        "post blocked - {where_}onCommand swallowed {} record(s): the program is incomplete and was not written{rest}",
+        out.swallowed
     )
 }
 
@@ -175,12 +177,12 @@ pub(crate) fn run_refusing_swallowed<'a>(
     stream: impl Into<crate::post::engine::Stream<'a>>,
     options: &serde_json::Value,
     id: &crate::post::ProgramId,
-) -> Result<crate::post::engine::PostOutput, String> {
+) -> Result<crate::post::engine::PostOutput, Refusal> {
     let prefix = if scope.is_empty() { String::new() } else { format!("{scope}: ") };
     let out = crate::post::engine::run_program_with(cps, mch, stream, options, id)
-        .map_err(|e| format!("{prefix}post engine: {e}"))?;
+        .map_err(|e| format!("{prefix}post engine: {}", e.shown()))?;
     if out.swallowed > 0 {
-        return Err(block_swallowed(scope, out.swallowed, &out.warnings));
+        return Err(Refusal::by_swallowed(scope, &out));
     }
     Ok(out)
 }

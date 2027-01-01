@@ -303,7 +303,7 @@ pub fn plan_hole_group_operation(
     };
     let name = match &ov.name {
         Some(n) => {
-            if !model::name_is_free(world, n) || reserved.contains(n) {
+            if !crate::row_names::is_free(world, n) || reserved.contains(n) {
                 return Err(format!("operation name '{n}' is already in use"));
             }
             n.clone()
@@ -330,6 +330,8 @@ pub fn plan_hole_group_operation(
         }
         _ => return Err(format!("unsupported hole operation kind '{}'", op_kind.label())),
     }
+    // #6374: a replaced thread keeps its nominal size (the groups are read in the active setup).
+    crate::thread_callout_ops::take_thread_radii(world, src, crate::setup::active(world).as_deref(), &mut params);
     reserved.push(name.clone());
     Ok(PlannedHoleOp {
         name,

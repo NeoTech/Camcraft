@@ -65,8 +65,12 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     // #6330: Haas classic and NGC lathe post (drafted; requires air cut report before supported).
     ("Haas Lathe", AssetFile("haas-lathe.cps")),
     ("Tormach PathPilot Lathe", AssetFile("tormach-lathe.cps")),
+    // #6332: Siemens Sinumerik 801T / 808D turning (Siemens mode); drafted, not verified on a control.
+    ("Siemens Sinumerik Lathe", AssetFile("sinumerik-lathe.cps")),
     // #6316: Centroid CNC12 / Acorn Lathe, 2-axis turning (drafted; not yet verified on a machine).
     ("Centroid CNC12 Lathe", AssetFile("centroid-lathe.cps")),
+    // #6331: Doosan / DN Solutions Puma 2-axis X/Z single-turret lathe (FANUC system A); drafted, not yet verified on a machine.
+    ("Doosan Puma Lathe", AssetFile("doosan-puma-lathe.cps")),
     // #671: the plasma dialect, from UM10720 §6-7 and the PathPilot
     // post guidelines; it serves plasma tables only (`PLASMA_POSTS`).
     ("Tormach PathPilot Plasma", AssetFile("tormach-plasma.cps")),
@@ -139,13 +143,12 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     // #2303: a generic LinuxCNC mill; pairs with the "LinuxCNC" post. It states no
     // safe_retract and no rigid_tapping: the user states them for the real machine.
     ("LinuxCNC 3-axis", AssetFile("linuxcnc-3axis.mch")),
-    // #6743: the same generic mill with an A rotary about X (an EXAMPLE template).
-    ("LinuxCNC 4-axis", AssetFile("linuxcnc-4axis.mch")),
-    // #3244: Mikron WF3 DCM 3-axis mill (LinuxCNC EtherCAT retrofit; paulsvc/linuxcnc-mill2-config).
-    ("Mikron WF3 DCM (LinuxCNC)", AssetFile("mikron-wf3-dcm-linuxcnc.mch")),
+    ("LinuxCNC 4-axis", AssetFile("linuxcnc-4axis.mch")), // #6743: the same generic mill with an A rotary about X (an EXAMPLE template).
+    ("Mikron WF3 DCM (LinuxCNC)", AssetFile("mikron-wf3-dcm-linuxcnc.mch")), // #3244: a 3-axis mill (LinuxCNC EtherCAT retrofit; paulsvc/linuxcnc-mill2-config).
     ("Grbl 3-axis", AssetFile("grbl-3axis.mch")), // #2481: a generic Grbl 1.1 router / mill; pairs with the "Grbl 1.1" post.
     ("Grbl 4-axis", AssetFile("grbl-4axis.mch")), // #8076: the same with an A about X (an EXAMPLE template).
     ("3040 router (FluidNC)", AssetFile("fluidnc-3040.mch")), // #3192: a generic 3040 hobby router (typical values, the owner confirms them); pairs with the "FluidNC" post.
+    ("FluidNC 4-axis", AssetFile("fluidnc-4axis.mch")), // #8076: a FluidNC mill with an A about X (an EXAMPLE template).
     // #620: the PathPilot routers, each from its own manual / spec sheet
     // (the plain xsTECH from its spec sheet and knowledge base: no manual).
     ("Tormach 24R", AssetFile("tormach-24r.mch")),
@@ -430,7 +433,9 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "fanuc-lathe.cps") => Some(include_str!("../../../assets/posts/fanuc-lathe.cps")),
         ("posts", "haas-lathe.cps") => Some(include_str!("../../../assets/posts/haas-lathe.cps")),
         ("posts", "tormach-lathe.cps") => Some(include_str!("../../../assets/posts/tormach-lathe.cps")),
+        ("posts", "sinumerik-lathe.cps") => Some(include_str!("../../../assets/posts/sinumerik-lathe.cps")),
         ("posts", "centroid-lathe.cps") => Some(include_str!("../../../assets/posts/centroid-lathe.cps")),
+        ("posts", "doosan-puma-lathe.cps") => Some(include_str!("../../../assets/posts/doosan-puma-lathe.cps")),
         ("posts", "tormach-plasma.cps") => Some(include_str!("../../../assets/posts/tormach-plasma.cps")),
         ("posts", "wire-iso.cps") => Some(include_str!("../../../assets/posts/wire-iso.cps")),
         ("posts", "agie-native.cps") => Some(include_str!("../../../assets/posts/agie-native.cps")),
@@ -470,6 +475,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "grbl-4axis.mch") => Some(include_str!("../../../assets/machines/grbl-4axis.mch")),
         ("machines", "grbl-3axis.mch") => Some(include_str!("../../../assets/machines/grbl-3axis.mch")),
         ("machines", "fluidnc-3040.mch") => Some(include_str!("../../../assets/machines/fluidnc-3040.mch")),
+        ("machines", "fluidnc-4axis.mch") => Some(include_str!("../../../assets/machines/fluidnc-4axis.mch")),
         ("machines", "ooznest-workbee-1000x1500.mch") => Some(include_str!("../../../assets/machines/ooznest-workbee-1000x1500.mch")),
         ("machines", "maxicam-s0609.mch") => Some(include_str!("../../../assets/machines/maxicam-s0609.mch")),
         ("machines", "carbide3d-shapeoko-5-pro-4x4.mch") => Some(include_str!("../../../assets/machines/carbide3d-shapeoko-5-pro-4x4.mch")),

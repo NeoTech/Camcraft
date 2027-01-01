@@ -101,6 +101,10 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
                 }
                 fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
             }
+            // #8072: 0 is skipped in the saved form; the field is authored.
+            if key == "finish3d" {
+                push_missing_fields(&mut fields, &[("stock_to_leave", "number", json!(0.0))]);
+            }
             // The zero default is omitted by ParamsDto to preserve old
             // project bytes, but it is still an authored operation
             // parameter on the MCP surface (#3153).
@@ -122,6 +126,7 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
             // #3449: every accepted field, optional ones and enum values too.
             let traced = crate::mcp::kind_fields::complete(&key, &defaults, &mut fields);
             crate::mcp::kind_ranges::annotate(&key, &mut fields); // #5639
+            crate::mcp::auto_rows::annotate(i, k.ty, &mut fields); // #6888
             crate::mcp::edit::rest_patch::annotate(&key, &mut fields); // #5857
             crate::mcp::probe_fields::annotate(&key, &mut fields); // #7132
             if key == "sinker_side_burn" {
@@ -132,6 +137,14 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
             {
                 top["description"] = json!(
                     "R plane (feed starts here): where the canned cycle rapid stops and feed begins, not the hole mouth; defaults to 2 mm above model top for approach clearance and tap run-in."
+                );
+            }
+            // #8072: which tool leaves it, and how verify reads it.
+            if key == "finish3d"
+                && let Some(leave) = fields.iter_mut().find(|f| f["name"] == "stock_to_leave")
+            {
+                leave["description"] = json!(
+                    "Material left on the model, mm (0 or more), measured along the surface normal on flats, slopes and walls. Ball-nose only: a flat end mill or bull-nose refuses a value that is not 0. A concave corner tighter than the ball radius plus this value keeps more; where the tool's ball fits and the ball with this value around it does not, a note of the operation names one such place of those it read (the document's unit; model coordinates, or the operation's own frame where that is turned, as the note says) and how far the pass stays off the model there. Only the ball is read, not the shank or the holder; no note is no proof that no such place exists; a value under 0.0005 mm gives no note. verify judges the path against the part grown by it: a cut into the allowance past the tolerance is a gouge and holds the post."
                 );
             }
             // #7189: the spot cycle's own depth law, said where the word is chosen.
@@ -168,7 +181,7 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
     let kinds = crate::mcp::compact::filter_kinds(kinds, a)?;
     Ok(json!({
         "kinds": kinds,
-        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). \"range\" gives the closed {min, max, unit} of a bounded number. \"nullable\": true marks a field that also takes null; its \"description\" says what null means. Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}.",
+        "note": "Each kind lists every field it accepts. \"optional\": true marks a field absent from the defaults: it is off until a params patch sets it. \"values\" lists the words of an enum field; \"shape\" spells an object or array field (key? is optional). \"range\" gives the closed {min, max, unit} of a bounded number. \"nullable\": true marks a field that also takes null; its \"description\" says what null means. Type \"any\" is a value that reads itself, such as a height: a number or {reference, offset}. \"auto\" gives the number the field takes when Auto is turned off (the same seed the property page puts in the box), computed from the kind's default parameters: a seed that derives from \"tolerance\" (stepover, steep_stepover, min_step, chord_tolerance), the slot \"width\" (loop_width), the operation's \"feed\" (return_feed, boundary_feed) or the operation's \"lead_in\" (an override's lead_in and lead_out) holds only for that input's default, and the page seeds from the operation's own value; a null \"auto\" with \"auto_note\" says why this operation has none.",
     }))
 }
 

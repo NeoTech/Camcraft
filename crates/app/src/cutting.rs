@@ -8,7 +8,8 @@
 //! load - into them. Specced from ROADMAP M13.2.
 //!
 //! The honesty law is the unstated-limit law's: an estimate is claimed
-//! only where every input is STATED - the document's material, the
+//! only where every input is STATED - the material in force (the setup
+//! stock's, else the document's: `stock_material::in_force`), the
 //! tool's flute count, and an engagement the operation's numbers fix.
 //! Where any is missing, nothing is claimed (and nothing is suggested);
 //! a guess dressed as an estimate would be the silent wrong answer.
@@ -201,6 +202,10 @@ pub struct TurnPlan {
     pub max_rpm: Option<f64>,
 }
 
+/// Why there is no suggestion without a material. The window states it on the Stock page alone; an agent has the
+/// document too, and MCP says so.
+pub const NO_MATERIAL: &str = "no workpiece material is stated - state it on the Stock page";
+
 /// Compute the suggestion for operation `name`, or say by name why the
 /// table cannot speak for it.
 pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
@@ -223,7 +228,9 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
             tool.kind
         ));
     }
-    let material = material_of(world).ok_or("no workpiece material is stated - pick one first")?;
+    // #8143: the material in force on the operation's setup - its stock's, else the document's.
+    let material = crate::stock_material::in_force(world, op.setup.as_deref())
+        .ok_or(NO_MATERIAL)?;
     if crate::cutting_turn::css_op(&op.params) {
         return crate::cutting_turn::suggest(world, &op, &tool, material);
     }
@@ -237,6 +244,7 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     let z = tool.flutes.ok_or_else(|| format!("tool {} states no flute count", op.tool))?;
     let (machine, default) = crate::cutting_limits::judged_machine(world, op.setup.as_deref());
     let mut s = compute(&op.tool, &tool, z, tm, material, adaptive_load(&op.params), machine.as_ref())?;
+    crate::cutting_limits::hold_to_driven_axes(&mut s, &op.params, machine.as_ref());
     if default {
         for n in &mut s.notes {
             *n = n.replace("the machine's", "the default machine's");

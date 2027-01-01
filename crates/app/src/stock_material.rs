@@ -29,7 +29,20 @@ pub fn of_setup(world: &World, setup: Option<&str>) -> Option<WorkMaterial> {
 /// the document's. `None` reads the tools' `Unknown` rows.
 #[must_use]
 pub fn in_force(world: &World, setup: Option<&str>) -> Option<WorkMaterial> {
-    of_setup(world, setup).or_else(|| crate::cutting::material_of(world))
+    crate::looked_up::material(world, setup, || of_setup(world, setup).or_else(|| crate::cutting::material_of(world)))
+}
+
+/// #8143: the material in force for a setup, in words for a read-only
+/// line: the material and where it comes from ("Mild steel (stock of
+/// Setup1)", "Brass (document)", or that none is stated).
+#[must_use]
+pub fn in_force_line(world: &World, setup: Option<&str>) -> String {
+    if let Some(m) = of_setup(world, setup) {
+        let at = crate::setup::effective(world, setup).map_or_else(String::new, |n| format!(" of {n}"));
+        return format!("{} (stock{at})", m.label());
+    }
+    crate::cutting::material_of(world)
+        .map_or_else(|| "Not stated".to_owned(), |m| format!("{} (document)", m.label()))
 }
 
 /// Write (or, `None`, clear) the stock entity's material. A stock that

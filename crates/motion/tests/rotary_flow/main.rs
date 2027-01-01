@@ -32,6 +32,7 @@ mod lead;
 mod lean;
 mod lobes;
 mod rotary_guided;
+mod lead_pose; // #6762 part 1b: the lead under a lean or a shift (apart from #7385's line).
 mod rotor;
 mod seams;
 mod shift;
@@ -60,5 +61,9 @@ mod stepdown_once;
 mod stepdown_lean;
 // The stepdown's air read by station, and under a lean (#7574).
 mod stepdown_station;
+
+// A flat end mill and a bull nose (#7523 slice 2).
+mod flat_tool;
+mod flat_tool_oracle;
 // The stepdown after earlier operations of its setup (#7511).
 mod stepdown_prior;

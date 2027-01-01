@@ -15,19 +15,15 @@
 
 mod common;
 #[path = "operations/regenerate_program.rs"] mod regenerate_program;
-#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing; #[path = "operations/regenerate_watched.rs"] mod regenerate_watched;
-#[path = "operations/finish_entry_refusal.rs"]
-mod finish_entry_refusal;
+#[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing;
+#[path = "operations/regenerate_watched.rs"] mod regenerate_watched;
+#[path = "operations/finish_entry_refusal.rs"] mod finish_entry_refusal;
 // #5189 and its duplicate #5158: an opening under a declared hole is not a wall of it.
-#[path = "operations/hole_over_opening.rs"]
-mod hole_over_opening;
-#[path = "operations/coaxial_hole.rs"]
-mod coaxial_hole;
+#[path = "operations/hole_over_opening.rs"] mod hole_over_opening;
+#[path = "operations/coaxial_hole.rs"] mod coaxial_hole;
 // #4855: the swarf kinds' tolerance has a stated upper bound.
-#[path = "operations/swarf_tolerance_bound.rs"]
-mod swarf_tolerance_bound;
-#[path = "operations/chord_tolerance.rs"]
-mod chord_tolerance;
+#[path = "operations/swarf_tolerance_bound.rs"] mod swarf_tolerance_bound;
+#[path = "operations/chord_tolerance.rs"] mod chord_tolerance;
 #[path = "operations/flecs_module.rs"]
 mod flecs_module;
 #[path = "operations/floor_stock_face.rs"] mod floor_stock_face;
@@ -37,16 +33,25 @@ mod flecs_module;
 mod rotary_contact;
 #[path = "operations/rotary_flow_spiral.rs"]
 mod rotary_flow_spiral;
+#[path = "operations/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: Rotary Flow's tangential lead.
 // #6462: Rotary Guided, the kind end to end.
 #[path = "operations/rotary_guided.rs"]
-mod rotary_guided; #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
+mod rotary_guided;
+#[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
 #[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; // #7175
+#[path = "operations/rotary_contour_holder.rs"] mod rotary_contour_holder; // #9098
 #[path = "operations/rotary_flow_no_arc_on_a.rs"] mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
 mod rotary_flow_lean; // #7342
 // #4303: the 2D Contour finish sequence.
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
+// #5447: a tool's maximum ramp angle names the steeper entries into stock.
+#[path = "operations/ramp_limit.rs"]
+mod ramp_limit;
+// #10184: a 3D Pocket's Ramp with no angle goes down at the default angle.
+#[path = "operations/ramp_default_3d.rs"]
+mod ramp_default_3d;
 // #5978: a 2D Contour tab taller than the cut depth is refused.
 #[path = "operations/contour_tab_depth.rs"]
 mod contour_tab_depth;
@@ -56,6 +61,17 @@ mod contour_whole_real_tip;
 // #2658: a new outline's ring starts where the stock stands in its reach.
 #[path = "operations/contour_whole_stock_start.rs"]
 mod contour_whole_stock_start;
+#[path = "operations/waterline_stepover.rs"] mod waterline_stepover;
+#[path = "operations/vcarve_stepover.rs"] mod vcarve_stepover;
+#[path = "operations/vcarve_whole_model.rs"] mod vcarve_whole_model; // #9097
+#[path = "operations/vcarve_stock_picks.rs"] mod vcarve_stock_picks; // #9193
+#[path = "operations/vcarve_stock_walls.rs"] mod vcarve_stock_walls; // #9229
+#[path = "operations/undercut_stepover.rs"] mod undercut_stepover; // #8136, #8134, #8135
+// #8540: the 2D Pocket's stepover reads the flat at the tip.
+#[path = "operations/pocket_stepover.rs"]
+mod pocket_stepover;
+#[path = "operations/trochoid_stepover.rs"]
+mod trochoid_stepover;
 #[path = "operations/slot_round_floor.rs"]
 mod slot_round_floor;
 // #1531: 3D Finish Waterline with a flat end mill or bull-nose.
@@ -72,18 +88,55 @@ mod finish3d_boundary_rpm;
 mod do_not_touch_support;
 #[path = "operations/thread_bore_exit.rs"]
 mod thread_bore_exit;
+#[path = "operations/thread_bore_lower_feature.rs"]
+mod thread_bore_lower_feature;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
 #[path = "operations/rotary_flow_exit.rs"]
 mod rotary_flow_exit;
 #[path = "operations/contour_dive_stock.rs"]
 mod contour_dive_stock;
+// #9441: no declared stock - the part's own metal above Top of Part is read by law (d4).
+#[path = "operations/no_stock_plunge_9441.rs"]
+mod no_stock_plunge_9441;
+#[path = "operations/contour_helix_floor.rs"]
+mod contour_helix_floor;
+#[path = "operations/circular_vault_helix.rs"]
+mod circular_vault_helix;
+// #9318: lifted Circular ring links across the uncut centre core.
+#[path = "operations/circular_core_rapid.rs"]
+mod circular_core_rapid;
+#[path = "operations/lying_bar_core_9421.rs"]
+mod lying_bar_core_9421;
+#[path = "operations/circular_vault_neighbor_helix.rs"]
+mod circular_vault_neighbor_helix;
+#[path = "operations/pocket3d_keep_down_hop.rs"]
+mod pocket3d_keep_down_hop;
+#[path = "operations/circular_vault_over_stock.rs"]
+mod circular_vault_over_stock;
 #[path = "operations/contour_dive_carried.rs"]
 mod contour_dive_carried;
 #[path = "operations/carried_stock_depths.rs"]
 mod carried_stock_depths;
+#[path = "operations/carried_stock_heights.rs"]
+mod carried_stock_heights;
+// #9133: a hole under carried stock that no entry dives into.
+#[path = "operations/contour_carried_bore.rs"]
+mod contour_carried_bore;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
+// #9038: the Arc transition under carried stock that no entry dives into.
+#[path = "operations/contour_carried_arc.rs"]
+mod contour_carried_arc;
+// #9114: the entry rapids of a tilted frame read the stock's own top.
+#[path = "operations/contour_tilted_entry_stock.rs"]
+mod contour_tilted_entry_stock;
+// #9114: the way round of the blocker job, split out under the 400-line rule.
+#[path = "operations/contour_tilted_way_round.rs"]
+mod contour_tilted_way_round;
+// #9115: the axial drop to the Arc entry in stock over Top Z.
+#[path = "operations/contour_arc_thin_dive.rs"]
+mod contour_arc_thin_dive;
 #[path = "operations/contour_entry_reach.rs"]
 mod contour_entry_reach;
 // #7276: sketch chains, open runs and an open boundary read the stock left too.
@@ -117,6 +170,14 @@ mod source_face_edges;
 mod source_face_picks;
 #[path = "operations/face_stepover.rs"]
 mod face_stepover;
+// #8825, #8826: a Face under the stock bottom; a face mill typed at its nominal size.
+#[path = "operations/face_floor.rs"]
+mod face_floor;
+// #8903: a Face after a tilted cut, and on a stock with nothing left in it.
+#[path = "operations/face_floor_unread.rs"]
+mod face_floor_unread;
+#[path = "operations/face_flat_rest.rs"]
+mod face_flat_rest;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;
@@ -128,6 +189,8 @@ mod finish_hidden_rest_scope;
 // #5837: the 3D Finish split and floors through the operation layer.
 #[path = "operations/finish_split_floors.rs"]
 mod finish_split_floors;
+#[path = "operations/finish3d_land.rs"]
+mod finish3d_land;
 
 use flecs_ecs::prelude::World;
 
@@ -204,34 +267,10 @@ fn contour_params() -> OpParams {
     }
 }
 
-/// Slot1's fixture (M8.2 C): a 40 mm channel 12 wide, cut to z = -6 in
-/// three levels. With the 6 mm EM the cutter-center stadium stands 3 mm
-/// either side of the axis - room for a 2 mm orbit, none for a 4 mm one.
-fn slot_params() -> OpParams {
-    OpParams::Slot {
-        links: camcraft_app::links::Links::PLANAR,
-        a: camcraft_app::geo2d::Point2::new(0.0, 10.0),
-        b: camcraft_app::geo2d::Point2::new(40.0, 10.0),
-        width: 12.0,
-        stock_to_leave: 0.0,
-        clearance_z: Height::fixed(5.0),
-        retract_z: None,
-        top_z: Height::fixed(0.0),
-        bottom_z: Height::fixed(-6.0),
-        stepdown: 3.0,
-        stepover: 4.0,
-        feed: 800.0,
-        plunge_feed: 200.0,
-        climb: true,
-        entry: camcraft_app::machining3d::Entry3D::Plunge,
-        helix_radius: 1.0, blend_turns: false, blend_radius: None,
-        tilt: None,
-        extend_start: 0.0,
-        extend_end: 0.0,
-        floor_radius: 0.0,
-        picks: Default::default(),
-    }
-}
+// The Slot1 fixture lives in its own file (the 400-line law).
+#[path = "operations/slot_fixture.rs"]
+mod slot_fixture;
+use slot_fixture::{slot_params};
 
 /// Stock bought from the model itself: the finishing world, where the
 /// rough already took the box away and nothing but the part stands
@@ -869,7 +908,7 @@ fn height_notes_only(world: &World) -> bool {
     use camcraft_app::verify::Warning;
     let tp = cache(world, "Slot1").expect("cached");
     let first_low = tp.warnings.iter().filter(|w| matches!(w, Warning::FirstTraverseLow { at: 0, fixture: false, .. })).count();
-    tp.path.notes.len() == 1 && tp.path.notes.iter().filter(|n| n.starts_with(TOP_STOCK_WARNING)).count() == 1 && first_low == 1
+    common::only_note_beside_flutes(&tp.path.notes, TOP_STOCK_WARNING) && first_low == 1
 }
 
 #[test]
@@ -4273,7 +4312,7 @@ fn finish_params(top_z: f64, bottom_z: f64, tolerance: f64) -> OpParams {
         pass_start: camcraft_app::machining2d::PassStart::Auto,
         stepover: None,
         tolerance,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(25.0),
         retract_z: None,
         top_z: Height::fixed(top_z),
@@ -5546,14 +5585,13 @@ fn the_other_multi_axis_kinds_keep_their_ball_door() {
         OpType::MultiAxisContour,
         OpType::RotaryContour,
         OpType::RotaryOffset,
-        OpType::RotaryFlow,
     ] {
         assert!(!ty.info().accepts(flat), "{} is not opened to a flat tool yet (#7523)", ty.info().label);
         assert!(ty.info().accepts(camcraft_app::tools::ToolKind::BallNose), "{} keeps its ball", ty.info().label);
     }
-    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && OpType::RotaryParallel.info().accepts(flat), "#7523 slice 1");
+    assert!(swarf_params(11.0, 1.0).kind().info().accepts(flat) && [OpType::RotaryParallel, OpType::RotaryFlow].iter().all(|t| t.info().accepts(flat)), "#7523 slices 1, 2");
     assert!(OpType::RotaryGuided.info().accepts(flat), "#7523 slice 3");
-    assert!(!OpType::RotaryGuided.info().accepts(camcraft_app::tools::ToolKind::BullNose), "#7523 slice 3: not the bull nose yet");
+    assert!(OpType::RotaryGuided.info().accepts(camcraft_app::tools::ToolKind::BullNose), "#8210: the bull nose again");
     assert!(advanced_swarf_params(11.0, 1.0, 2).kind().info().accepts(flat));
 }
 
@@ -5742,6 +5780,7 @@ fn freeform_box() -> camcraft_app::geometry::Mesh {
 
 fn rotary_contour_params(top_z: f64, bottom_z: f64) -> OpParams {
     OpParams::RotaryContour {
+        pass_lead: Default::default(),
         tolerance: 0.1,
         chord_tolerance: None,
         clearance_z: Height::fixed(25.0),
@@ -5779,7 +5818,7 @@ fn rotary_offset_params(top_z: f64, bottom_z: f64) -> OpParams {
     OpParams::RotaryOffset {
         links: camcraft_app::links::Links::ROUGH3D,
         tolerance: 0.1,
-        stepover: 4.0,
+        stepover: 3.5,
         stock_to_leave: 0.5,
         clearance_z: Height::fixed(25.0),
         top_z: Height::fixed(top_z),
@@ -7499,6 +7538,7 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
         lead_deg: 0.0,
         lag_deg: 0.0,
         max_tilt_deg: 60.0,
+        pass_lead: camcraft_app::multiaxis::RotaryLead::None,
         stated_axis: None,
         stock_to_leave: 0.0,
         stepdown: None,
@@ -7507,25 +7547,27 @@ fn rotary_flow_params(clearance: f64) -> OpParams {
 }
 
 #[test]
-fn rotary_flow_refuses_a_flat_tool_and_nonsense_numbers_by_name() {
-    // The flow band's doors (#2826): a flat tool has no ball to ride
-    // the band's radial poses (generation), a zero tolerance is no
+fn rotary_flow_refuses_a_drill_and_nonsense_numbers_by_name() {
+    // The flow band's doors (#2826): a drill has no side to ride the
+    // band (generation; a flat end mill is let in since #7523, seated on
+    // its real shape - `rotary_flow_flat_tool`), a zero tolerance is no
     // verify budget, a lead past 90 degrees is no lean the pose law
     // admits, and a zero cone allows no tilt at all (creation - the
     // sane door, the twins' law minus the station window).
     let (world, mut history) = box_part_world();
     add_tool(&world, &mut history, "BN-0600");
+    add_tool(&world, &mut history, "DR-0600");
     let src = mac_top_edges(&world);
     common::create_past_the_tool_law(
         &world,
         &mut history,
         "RF1",
-        "EM-0600-4FL",
+        "DR-0600",
         src.clone(),
         rotary_flow_params(25.0),
     );
     let CommandError::Machining(msg) = common::generate_past_the_tool_law(&world, "RF1")
-        .expect_err("a flat tool cannot ride the band")
+        .expect_err("a drill cannot ride the band")
     else {
         panic!("expected a machining refusal");
     };
@@ -8000,111 +8042,6 @@ fn deburr_brick() -> camcraft_app::geometry::Mesh {
         Point3::new(-20.0, -10.0, 0.0),
         Point3::new(20.0, 10.0, 10.0),
     )
-}
-
-/// #1196: the land model end to end - a 12 mm blind pocket in a plate,
-/// finished with a 6 mm ball. Off, the raster dives to the pocket
-/// floor (the model is the finished surface). With `fill_openings` at
-/// 14 mm the pocket is lidded at its rim on the drive surface only:
-/// the path never descends into it, the op still verifies clean
-/// against the REAL model (status Ok), and the path says what stands
-/// as land.
-/// #1196's fixture: a 24 mm plate (top z 10) with a 12 mm blind
-/// pocket (floor z 5) in its middle, a 6 mm ball, on box stock.
-fn land_pocket_world() -> (World, History) {
-    let world = new_world();
-    let mut history = History::default();
-    box_stock(&world, &mut history, 60.0, 60.0, 25.0);
-    add_tool(&world, &mut history, "BN-0600");
-    let quad = |p: [Point3; 4]| vec![Triangle::new(p[0], p[1], p[2]), Triangle::new(p[0], p[2], p[3])];
-    let (t, f) = (10.0, 5.0);
-    let pt = Point3::new;
-    let mut facets = Vec::new();
-    facets.extend(quad([pt(-12.0, -12.0, t), pt(12.0, -12.0, t), pt(12.0, -6.0, t), pt(-12.0, -6.0, t)]));
-    facets.extend(quad([pt(-12.0, 6.0, t), pt(12.0, 6.0, t), pt(12.0, 12.0, t), pt(-12.0, 12.0, t)]));
-    facets.extend(quad([pt(-12.0, -6.0, t), pt(-6.0, -6.0, t), pt(-6.0, 6.0, t), pt(-12.0, 6.0, t)]));
-    facets.extend(quad([pt(6.0, -6.0, t), pt(12.0, -6.0, t), pt(12.0, 6.0, t), pt(6.0, 6.0, t)]));
-    facets.extend(quad([pt(6.0, -6.0, f), pt(-6.0, -6.0, f), pt(-6.0, -6.0, t), pt(6.0, -6.0, t)]));
-    facets.extend(quad([pt(6.0, 6.0, f), pt(6.0, -6.0, f), pt(6.0, -6.0, t), pt(6.0, 6.0, t)]));
-    facets.extend(quad([pt(-6.0, 6.0, f), pt(6.0, 6.0, f), pt(6.0, 6.0, t), pt(-6.0, 6.0, t)]));
-    facets.extend(quad([pt(-6.0, -6.0, f), pt(-6.0, 6.0, f), pt(-6.0, 6.0, t), pt(-6.0, -6.0, t)]));
-    facets.extend(quad([pt(-6.0, -6.0, f), pt(6.0, -6.0, f), pt(6.0, 6.0, f), pt(-6.0, 6.0, f)]));
-    facets.extend(quad([pt(-12.0, -12.0, 0.0), pt(12.0, -12.0, 0.0), pt(12.0, -12.0, t), pt(-12.0, -12.0, t)]));
-    facets.extend(quad([pt(12.0, -12.0, 0.0), pt(12.0, 12.0, 0.0), pt(12.0, 12.0, t), pt(12.0, -12.0, t)]));
-    facets.extend(quad([pt(12.0, 12.0, 0.0), pt(-12.0, 12.0, 0.0), pt(-12.0, 12.0, t), pt(12.0, 12.0, t)]));
-    facets.extend(quad([pt(-12.0, 12.0, 0.0), pt(-12.0, -12.0, 0.0), pt(-12.0, -12.0, t), pt(-12.0, 12.0, t)]));
-    history.execute(&world, ImportModel::from_mesh("pocket", Mesh::from_facets(facets)));
-    (world, history)
-}
-
-/// The fixture's 3D finish ask: Parallel, the stated land width.
-fn land_ask(fill: Option<f64>) -> OpParams {
-    let mut a = finish_params(10.0, 0.0, 0.1);
-    let OpParams::Finish3D { pattern, fill_openings, .. } = &mut a else {
-        panic!("finish3d params expected");
-    };
-    *pattern = camcraft_app::finishing3d::FinishPattern::Parallel;
-    *fill_openings = fill;
-    a
-}
-
-#[test]
-fn finish3d_fill_openings_lands_over_a_pocket_and_verifies_on_the_model() {
-    let (world, mut history) = land_pocket_world();
-    let t = 10.0;
-    let ask = land_ask;
-    let inside_low = |name: &str| {
-        cache(&world, name).expect("cached").path.moves.iter().any(|m| {
-            matches!(m.kind, camcraft_app::cl::MoveKind::Feed)
-                && m.to.x.abs() < 3.0
-                && m.to.y.abs() < 3.0
-                && m.to.z < t - 0.5
-        })
-    };
-    for (name, fill) in [("LOFF", None), ("LON", Some(14.0))] {
-        history.execute(
-            &world,
-            CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("pocket".into()), ask(fill)).expect("create"),
-        );
-        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
-        assert_eq!(status(&world, name), OpStatus::Ok, "{name} must cut and verify clean on the real model");
-    }
-    assert!(inside_low("LOFF"), "off: the finish rides the pocket floor");
-    assert!(!inside_low("LON"), "on: the finish never descends into the lidded pocket");
-    let notes = cache(&world, "LON").expect("cached").path.notes;
-    assert!(notes.iter().any(|n| n.starts_with("land: 1 closed opening")), "{notes:?}");
-    // A nonsense width never reaches the generator: refused at the door.
-    assert!(CreateOperation::new(&world, "LBAD", "BN-0600", SrcRef::Entity("pocket".into()), ask(Some(-1.0))).is_err());
-}
-
-/// #1196 review: Pencil and Corner walk crease loci off the mesh's
-/// shared-edge index, which the lids never join - with the fill on
-/// they would still clean inside a lidded opening while the land note
-/// claimed it was flown over. The pair is refused by name instead, as
-/// Geodesic is, and cuts nothing.
-#[test]
-fn finish3d_fill_openings_refuses_pencil_and_corner_by_name() {
-    let (world, mut history) = land_pocket_world();
-    use camcraft_app::finishing3d::FinishPattern;
-    for (name, pat, word) in [("LPEN", FinishPattern::Pencil, "Pencil"), ("LCOR", FinishPattern::Corner, "Corner")] {
-        let mut a = land_ask(Some(14.0));
-        let OpParams::Finish3D { pattern, .. } = &mut a else {
-            panic!("finish3d params expected");
-        };
-        *pattern = pat;
-        history.execute(
-            &world,
-            CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity("pocket".into()), a).expect("create"),
-        );
-        let CommandError::Machining(msg) = GenerateOperation::new(&world, name)
-            .err()
-            .expect("a crease pattern with fill must be refused")
-        else {
-            panic!("expected a machining refusal");
-        };
-        assert!(msg.contains(word) && msg.contains("cannot fill them") && msg.contains("Fill openings"), "{msg}");
-        assert_eq!(status(&world, name), OpStatus::Never, "a refusal cuts nothing");
-    }
 }
 
 #[test]

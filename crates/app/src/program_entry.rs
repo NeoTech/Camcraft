@@ -47,7 +47,7 @@ pub fn is_sequenced(world: &World, entity: &Entity) -> bool {
 /// The setup a row declares (`None` - the first).
 #[must_use]
 pub fn declared_setup(world: &World, entity: &Entity) -> Option<String> {
-    model::operation_of(world, entity)
+    model::stored_operation_of(world, entity)
         .map(|op| op.setup)
         .or_else(|| entry_of(world, entity).map(|e| e.setup))
         .or_else(|| crate::pattern_folder::pattern_of(world, entity).map(|p| p.setup))
@@ -152,6 +152,14 @@ pub fn posted_afters(
         };
         if entry.suppressed || entry.action == AfterOperation::None {
             continue;
+        }
+        // #8206: the entry's declared setup is read before the gap is
+        // resolved - a reference to a gone setup refuses by name, whatever
+        // the gap's switch or the mute would make of it.
+        if let Some(declared) = entry.setup.as_deref()
+            && let Some(why) = crate::posting::declared_setup_problem(world, &name, crate::posting::DeclaringRow::Entry, declared)
+        {
+            return Err(why);
         }
         let Some(op) = last.as_ref() else {
             // Ahead of every posted op: it stands in the first posted op's

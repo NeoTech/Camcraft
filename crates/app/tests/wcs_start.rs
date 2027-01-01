@@ -99,7 +99,7 @@ fn finish() -> OpParams {
         pass_start: camcraft_app::machining2d::PassStart::Auto,
         stepover: Some(2.0),
         tolerance: 0.05,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(CLEAR),
         retract_z: None,
         gap_link: camcraft_motion::finishing3d::GapLink::Jump,
@@ -290,7 +290,7 @@ fn a_clamp_on_the_old_origin_to_entry_line_is_judged_by_the_first_traverse_law_o
     let op = model::find_by_name(&world, "Face1").expect("op");
     assert_eq!(camcraft_app::operation::status_of(&world, &op), OpStatus::Ok);
     let cached = model::toolpath_of(&world, &op).expect("cached path");
-    let first = Warning::FirstTraverseLow { at: 0, height_mm: CLEAR, top_mm: 40.0, fixture: true, tilted: false };
+    let first = Warning::FirstTraverseLow { at: 0, height_mm: CLEAR, top_mm: 40.0, fixture: true, tilted: false, lathe: false };
     assert_eq!(cached.warnings, vec![first], "no fixture verdict on a move the machine never makes");
     assert_eq!(cached.path.moves, t.moves, "the clamp routed a link");
     let err = posting::post_setup_unwritten(&world).expect_err("the clamp over the plane holds the post");

@@ -122,10 +122,63 @@ fn apply_suggestion_is_off_when_an_overridden_turning_op_already_matches() {
     assert!((feed_of(&op) - s.feed).abs() < 1e-9, "the feed is the suggested feed");
     assert_eq!(op.params, st.op_ui.params, "the draft matches, so the button is not off for a dirty page");
     assert_eq!(op.area, st.op_ui.area, "the boundary draft matches too");
+    // The tool library has no field for the tool material of an insert.
+    assert!(harness.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Tool material").is_some());
     let button = harness.get_by_label("Apply suggestion");
     assert!(
         button.accesskit_node().is_disabled(),
         "Apply suggestion stays offered while the operation already runs it: {:?}",
         button.accesskit_node().description()
     );
+}
+
+/// #8143: the page reads the material in force and offers no pick of its own.
+#[test]
+fn the_page_has_one_line_on_the_material_and_a_click_shows_the_stock() {
+    let mut state = prepared();
+    mirror(&mut state);
+    let mut harness = show(state);
+    assert!(harness.query_by_label("Workpiece material").is_none(), "no material pick on the operation page");
+    assert!(harness.query_by_label("Mild steel").is_some(), "the material in force, by its name");
+    for gone in ["Material", "Open Stock page"] {
+        assert!(harness.query_by_label(gone).is_none(), "{gone}");
+    }
+
+    let st = harness.state_mut();
+    st.pending.push_back(CommandKind::SetStockMaterial(Some(WorkMaterial::Brass)));
+    st.drain_actions();
+    harness.run();
+    harness.get_by_label("Brass").click();
+    harness.run();
+    assert_eq!(harness.state().ui_target, UiTarget::Stock, "the stock states it");
+}
+
+/// #8143: a drill posts its plunge feed, so the suggestion is compared with that number: with
+/// the suggested number in Feed only, the program does not run it and Apply stays on.
+#[test]
+fn a_drill_suggestion_is_compared_with_the_feed_that_posts() {
+    use camcraft_app::operation::OpParams;
+    let mut state = State::new();
+    let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0680").map(|(_, t)| t).expect("catalog drill");
+    let drill = camcraft_app::tools::Tool { tool_material: Some(camcraft_app::tools::ToolMaterial::Hss), ..drill };
+    state.history.execute(&state.world, AddTool::new(&state.world, "DR", drill).expect("tool"));
+    state.history.execute(&state.world, camcraft_app::commands::SetStock::new(&state.world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    state.history.execute(&state.world, SetWorkMaterial::new(&state.world, Some(WorkMaterial::MildSteel)).expect("material"));
+    let params = camcraft_app::operation::seed_params(KindInfo::ALL.iter().position(|k| k.ty == OpType::Drill).expect("Drill"));
+    state.history.execute(&state.world, CreateOperation::new(&state.world, "Op", "DR", SrcRef::Stock, params).expect("operation"));
+    state.history.execute(&state.world, ApplyCuttingData::new(&state.world, "Op").expect("apply"));
+    let s = camcraft_app::cutting::suggest(&state.world, "Op").expect("a drill suggestion");
+    mirror(&mut state);
+    let mut harness = show(state);
+    assert!(harness.get_by_label("Apply suggestion").accesskit_node().is_disabled(), "the operation runs the suggestion");
+    let st = harness.state_mut();
+    let mut p = operation(st).params;
+    let OpParams::Drill { feed, plunge_feed, .. } = &mut p else { panic!("not a drill") };
+    assert_eq!((*feed, *plunge_feed), (s.feed, s.feed));
+    *plunge_feed = 7.0;
+    st.history.execute(&st.world, camcraft_app::commands::EditOperationParams::new(&st.world, "Op", p).expect("typed plunge feed"));
+    mirror(st);
+    harness.run();
+    assert!(!harness.get_by_label("Apply suggestion").accesskit_node().is_disabled(), "F7 posts, not the suggestion");
+    assert!(harness.query_by_label_contains(&format!("7 -> {:.0}", s.feed)).is_some(), "the row shows the feed that posts");
 }

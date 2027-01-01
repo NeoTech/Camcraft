@@ -8,6 +8,7 @@ use flecs_ecs::prelude::World;
 use super::heights::height_fields;
 use super::mm;
 use super::predrilled::render_predrilled;
+use crate::active_program;
 use crate::cl::CycleKind;
 use crate::drilling::CycleChoice;
 use crate::model;
@@ -21,7 +22,9 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
         "#", "NAME", "TYPE", "TOOL", "RPM", "SOURCE", "CLR", "RET", "TOP", "BOT"
     ));
     let mut count = 0usize;
-    for (name, entity) in setup::operation_order(world) {
+    // #8818: the program that runs - a suppressed operation gets no row, as
+    // it gets no step and no time.
+    for (name, entity) in active_program::active(world) {
         let Some(op) = model::operation_of(world, &entity) else {
             continue;
         };
@@ -100,7 +103,7 @@ fn rpm_cell(world: &World, op: &crate::schema::Operation) -> String {
     if !crate::posting::is_g97(op, &tool) {
         return "G96".to_string();
     }
-    let rpm = crate::posting::posted_rpm_for(op, &tool);
+    let rpm = crate::posting::posted_rpm_in(world, op, &tool);
     if rpm.is_finite() && rpm > 0.0 {
         format!("{rpm:.0}")
     } else {

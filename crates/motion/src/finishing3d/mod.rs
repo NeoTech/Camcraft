@@ -120,12 +120,22 @@ mod rings_opening_tests;
 #[cfg(test)]
 mod rings_tests;
 mod ladder;
+mod leave;
+// #8072: where the allowance keeps the ball off ground that the tool fits.
+mod leave_tight;
+// #8208: the step test at the curve's middle and at the chord's own.
+mod march_chord;
+#[cfg(test)]
+mod march_bend_tests;
 // #4753: the link law of Pencil, Corner and Geodesic.
 mod link;
 mod morph;
 mod pencil;
 mod flow;
 mod march;
+// #8118: the chord to the end of a run.
+#[cfg(test)]
+mod march_end_tests;
 mod params;
 mod polar;
 mod raster;
@@ -154,7 +164,7 @@ mod swarf;
 mod validate;
 
 pub use params::{
-    chord_budget, line_spacing, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
+    chord_budget, line_spacing, march_chord_budget, MARCH_CHORD_CAP, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
     SpacingSource, spacing_accepted, WATERLINES_OFF_NOTE,
 };
 pub(crate) use params::scallop_ceiling;
@@ -169,6 +179,8 @@ pub use deburr_seam::ChainSeam;
 pub use deburr_filter::DeburrEdges;
 pub use deburr_size::{BreakMode, BreakProfile, DeburrBreak};
 pub use fill::{fill_openings, Filled};
+pub use leave::{leave_refusal, Leave};
+pub use leave_tight::{tight_spot, TightSpot};
 pub use flat::{flat, flat_from};
 pub use geodesic::geodesic;
 pub use pencil::{corner, pencil};

@@ -6,7 +6,9 @@
 //! the generator cites (`machining2d::thread_mill`) read against our own
 //! solid law ([`super::solid`]).
 //!
-//! The grant is narrow on purpose. A hit is excused only when BOTH hold:
+//! The grant is narrow on purpose. It is the cutting edge's, on a cutting arc
+//! (a thread is milled on a helix): the shank, the holder, a rapid and a
+//! straight feed get none (#6374). A hit is excused only when BOTH hold:
 //! - the facet is the thread's own material: the hole's minor wall
 //!   (near-vertical, every vertex on the declared minor circle within
 //!   [`WALL_BAND`]), the face the hole opens through (a facet with a
@@ -56,6 +58,15 @@
 //! and nothing is granted past the declared major circle. The operation
 //! layer bounds the declaration (pitch, form, the declared minor inside
 //! the STI minor band) before any bore carries it.
+//!
+//! A tap-drill bore is wider than the minor circle of its thread (6.8 against
+//! 6.647 mm for M8x1.25). Where the operation layer knows that bore from the
+//! thread callout of the hole (#6374), it states the radius of the bore
+//! ([`ThreadBore::wall`]) beside the declared thread. The wall and the rim are
+//! then proved on THAT circle, each vertex within [`CHORD_CREDIT`] of it, and
+//! the cap is the declared major circle, not the wall plus the thread depth. A
+//! statement that the facets do not bear out proves nothing: no other circle
+//! is tried, a declared insert's nominal included.
 
 use super::laws::dist2_seg;
 use crate::geo2d::Point2;
@@ -65,7 +76,7 @@ use crate::geometry::{Point3, Triangle};
 /// still be read as on it, mm, as a share of the radius with a floor:
 /// the drill rim law's own band (`rim_is` in the operation layer).
 const WALL_BAND_SHARE: f64 = 0.02;
-const WALL_BAND: f64 = 0.1;
+pub(super) const WALL_BAND: f64 = 0.1;
 
 /// The most of a facet's chord dip read as tessellation of a round wall,
 /// mm: the program sim's verdict tolerance, twice the chord the STEP
@@ -93,6 +104,9 @@ pub struct ThreadBore {
     pub exit: Option<f64>,
     /// Bottom of the programmed blind thread, for proving a side opening.
     pub opening_floor: Option<f64>,
+    /// The radius of the bore that the model has, where a callout states it
+    /// (module doc). `None`: the wall is the minor circle.
+    pub wall: Option<f64>,
     /// The nominal radius of the wire thread insert the operation
     /// declares (module doc): a wall on this circle is the insert's prep
     /// bore, cut out to the declared `major`. `None` - every thread before
@@ -110,35 +124,45 @@ impl ThreadBore {
     /// through) - the facet's nearest point to the axis in plan, which must
     /// itself be on the minor circle's band, credited at most
     /// [`CHORD_CREDIT`] toward its nearest on-circle vertex - else `None`.
+    #[cfg(test)]
     fn wall_radius(&self, t: &Triangle) -> Option<f64> {
-        self.wall_on(t, self.minor)
+        self.wall_on(t, self.wall.unwrap_or(self.minor))
     }
 
-    /// [`Self::wall_radius`] read against the circle of radius `circle`
-    /// about the axis: the minor circle, or a declared insert's nominal
-    /// circle ([`Self::reach`]).
-    fn wall_on(&self, t: &Triangle, circle: f64) -> Option<f64> {
+    fn wall_probe(&self, t: &Triangle, circle: f64) -> Option<(f64, bool)> {
         let band = (WALL_BAND_SHARE * circle).max(WALL_BAND);
         let on = |r: f64| (r - circle).abs() <= band;
+        let on_vertex = |r: f64| (r - circle).abs() <= if self.wall.is_some() { CHORD_CREDIT } else { band };
         let plan = self.plan_nearest(t);
-        let ons: Vec<f64> = [t.a, t.b, t.c].iter().map(|p| self.rho(*p)).filter(|r| on(*r)).collect();
+        let ons: Vec<f64> = [t.a, t.b, t.c].iter().map(|p| self.rho(*p)).filter(|r| on_vertex(*r)).collect();
         if ons.is_empty() || !on(plan) {
             return None;
         }
         let vertex = ons.iter().copied().fold(f64::INFINITY, f64::min);
         let nearest = plan + (vertex - plan).clamp(0.0, CHORD_CREDIT);
-        let ons = ons.len();
-        if ons == 3 {
-            let (u, v) = (t.b - t.a, t.c - t.a);
-            let n = u.cross(v);
+        let vertical = ons.len() == 3 && {
+            let n = (t.b - t.a).cross(t.c - t.a);
             let len = n.dot(n).sqrt();
-            if len > f64::EPSILON && (n.z / len).abs() <= WALL_NZ {
-                return Some(nearest);
+            len > f64::EPSILON && (n.z / len).abs() <= WALL_NZ
+        };
+        Some((nearest, vertical))
+    }
+
+    /// [`Self::wall_radius`] read against `circle`: minor, stated bore, or insert nominal.
+    fn wall_on(&self, t: &Triangle, circle: f64) -> Option<f64> {
+        let (nearest, vertical) = self.wall_probe(t, circle)?;
+        if vertical {
+            if let Some(exit) = self.exit.filter(|e| e.is_finite())
+                && t.a.z.max(t.b.z).max(t.c.z) <= exit + WALL_BAND
+                && t.a.z.min(t.b.z).min(t.c.z) < exit - WALL_BAND
+            {
+                return None;
             }
+            return Some(nearest);
         }
+        let on = |r: f64| (r - circle).abs() <= (WALL_BAND_SHARE * circle).max(WALL_BAND);
         let at_top = t.a.z.min(t.b.z).min(t.c.z) >= self.top - WALL_BAND;
-        let at_exit = self.exit.is_some_and(|exit| self.at_exit(t, exit, on));
-        (at_top || at_exit).then_some(nearest)
+        (at_top || self.exit.is_some_and(|exit| self.at_exit(t, exit, on))).then_some(nearest)
     }
 
     /// Whether `t` lies on a through hole's exit face at `exit`: no
@@ -180,21 +204,36 @@ impl ThreadBore {
     /// in the nominal's band, never past the declared minor: a wall on the
     /// nominal caps at the declared major circle, and a wall drawn inside
     /// the band moves the cap in with it, as the minor-wall reading does.
+    /// A stated bore (#6374) is read on its own circle only, the same way:
+    /// the declared minor, moved in by as much as the wall stands inside
+    /// the stated circle and never out.
     /// `None` when `t` is no wall of this bore.
-    fn reach(&self, t: &Triangle) -> Option<f64> {
+    fn wall_for(&self, t: &Triangle, vertical_only: bool) -> Option<f64> {
+        let probe = |c| if vertical_only { self.wall_probe(t, c).and_then(|(n, v)| v.then_some(n)) } else { self.wall_on(t, c) };
+        if let Some(stated) = self.wall {
+            return Some((probe(stated)? + self.minor - stated).min(self.minor));
+        }
         if let Some(nominal) = self.insert.filter(|n| n.is_finite() && *n > 0.0 && *n <= self.minor)
-            && let Some(w) = self.wall_on(t, nominal)
+            && let Some(w) = probe(nominal)
         {
             return Some((w + self.minor - nominal).min(self.minor));
         }
-        self.wall_radius(t)
+        probe(self.minor)
+    }
+
+    pub(super) fn reach(&self, t: &Triangle) -> Option<f64> {
+        self.wall_for(t, false)
+    }
+
+    pub(super) fn vertical_wall_reach(&self, t: &Triangle) -> Option<f64> {
+        self.wall_for(t, true)
     }
 
     /// Whether a disc of radius `rho` swept between tips `p` and `q`
     /// stays inside the major cylinder of a wall standing at `wall` from
     /// the axis, `allow` granted. The farthest point of a segment from
     /// the axis is one of its ends.
-    fn holds(&self, wall: f64, p: Point3, q: Point3, rho: f64, allow: f64) -> bool {
+    pub(super) fn holds(&self, wall: f64, p: Point3, q: Point3, rho: f64, allow: f64) -> bool {
         self.rho(p).max(self.rho(q)) + rho <= wall + (self.major - self.minor) + allow
     }
 
@@ -202,6 +241,7 @@ impl ThreadBore {
         self.xy.x.is_finite() && self.xy.y.is_finite() && self.minor.is_finite()
             && self.minor > 0.0 && self.major.is_finite() && self.major >= self.minor
             && self.top.is_finite() && self.exit.is_none_or(|e| e.is_finite() && e <= self.top)
+            && self.wall.is_none_or(|w| w.is_finite() && w >= self.minor && w < self.major)
             && self.insert.is_none_or(|n| n.is_finite() && n > 0.0 && n <= self.minor)
     }
 
@@ -209,10 +249,10 @@ impl ThreadBore {
         self.holds(self.minor, p, q, rho, allow)
     }
 
-    /// The circle the model draws this bore's wall on: a declared wire
-    /// insert's nominal (module doc), else the minor circle.
+    /// The circle the model draws this bore's wall on: a stated bore, else
+    /// a declared wire insert's nominal (module doc), else the minor circle.
     pub(super) fn wall_circle(&self) -> f64 {
-        self.insert.filter(|n| n.is_finite() && *n > 0.0 && *n <= self.minor).unwrap_or(self.minor)
+        self.wall.or(self.insert.filter(|n| n.is_finite() && *n > 0.0 && *n <= self.minor)).unwrap_or(self.minor)
     }
 
     /// The mouth grant (#5260) for a facet the caller has already proved
@@ -236,6 +276,7 @@ impl ThreadBore {
 
 /// Whether the hit of an upright cutter disc of radius `rho`, swept
 /// between tips `p` and `q`, on facet `t` is a thread being cut.
+#[cfg(test)]
 pub(super) fn excused(bores: &[ThreadBore], t: &Triangle, p: Point3, q: Point3, rho: f64, allow: f64) -> bool {
     bores.iter().any(|b| {
         b.valid() && b.reach(t).is_some_and(|wall| b.holds(wall, p, q, rho, allow))
@@ -247,7 +288,7 @@ mod tests {
     use super::*;
 
     fn bore(minor: f64) -> ThreadBore {
-        ThreadBore { xy: Point2::new(0.0, 0.0), minor, major: minor + 0.5413, top: 20.0, exit: None, opening_floor: None, insert: None }
+        ThreadBore { xy: Point2::new(0.0, 0.0), minor, major: minor + 0.5413, top: 20.0, exit: None, opening_floor: None, wall: None, insert: None }
     }
 
     /// A vertical wall facet on the chord between plan points `a` and `b`.
@@ -341,6 +382,10 @@ mod tests {
         assert!(!excused(&[ThreadBore { exit: Some(21.0), ..through }], &flat_exit, cut, cut, 3.0, 0.01));
     }
 }
+
+#[cfg(test)]
+#[path = "thread_bore_wall_tests.rs"]
+mod wall_tests;
 
 #[cfg(test)]
 #[path = "thread_bore_insert_tests.rs"]

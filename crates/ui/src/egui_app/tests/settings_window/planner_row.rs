@@ -66,9 +66,10 @@ fn a_generate_with_v2_on_refuses_by_name_and_off_generates_again() {
     planner::set_debug_v2_paths(st, true);
     st.generate_now_or_queue("Contour1".into());
     let (_, why) = st.feedback.clone().expect("the refusal shows in the diagnostics");
-    // #7785: V2 plans 2D Contour; the seeded op is an outside contour,
-    // which V2 refuses by name and with the switch to turn off.
-    assert!(why.contains("V2 contour") && why.contains("outside contour") && why.contains(DEBUG_V2_PATHS), "{why}");
+    // #7785: V2 plans 2D Contour, outside too (#7775) and with the Linear
+    // lead of the seeded op (#8182). No operation ahead of it roughs the
+    // wall, so V2 refuses it by name and with the switch to turn off.
+    assert!(why.contains("V2 contour needs the wall roughed first") && why.contains(DEBUG_V2_PATHS), "{why}");
     assert_eq!(status(st), OpStatus::Failed, "no path from v1 in silence");
     planner::set_debug_v2_paths(st, false);
     st.generate_now_or_queue("Contour1".into());
@@ -80,23 +81,11 @@ fn status(st: &crate::state::State) -> OpStatus {
     camcraft_app::operation::status_of(&st.world, &e)
 }
 
+/// #9758: the Operation graph has no switch in Settings: its card is opened
+/// from View > Debug, and nothing else stands between.
 #[test]
-fn the_op_graph_row_is_off_by_default_cancel_restores_it_and_ok_keeps_it() {
-    use crate::egui_app::settings_planner::DEBUG_OP_GRAPH;
+fn the_tools_page_has_no_operation_graph_switch() {
     let dir = temp_dir("op-graph-row");
-    let file = dir.join(prefs::FILE_NAME);
-    let mut h = open_on(&dir, Section::Tools);
-    let node = super::row_check(&h, DEBUG_OP_GRAPH);
-    assert_eq!(node.accesskit_node().role(), Role::CheckBox);
-    assert_eq!(node.accesskit_node().toggled(), Some(Toggled::False), "off by default");
-    super::row_check(&h, DEBUG_OP_GRAPH).click_accesskit();
-    h.run_steps(3);
-    assert!(h.state().state.debug_op_graph);
-    super::press(&mut h, settings::CANCEL);
-    assert!(!h.state().state.debug_op_graph, "Cancel puts it back");
-    let mut h = open_on(&dir, Section::Tools);
-    super::row_check(&h, DEBUG_OP_GRAPH).click_accesskit();
-    h.run_steps(3);
-    super::press(&mut h, settings::OK);
-    assert!(prefs::load(&file).0.debug_op_graph, "OK keeps it in prefs.json");
+    let h = open_on(&dir, Section::Tools);
+    assert!(h.query_by_label("DEBUG Operation graph").is_none(), "no row for a card that View lists");
 }

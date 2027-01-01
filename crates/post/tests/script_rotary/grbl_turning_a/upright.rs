@@ -17,7 +17,7 @@ use camcraft_post::geometry::Point3;
 use camcraft_post::post::{self, cnc, engine, Dump};
 use serde_json::json;
 
-const ANGLES: [f64; 3] = [-4.0, 4.0, 90.0];
+pub(crate) const ANGLES: [f64; 3] = [-4.0, 4.0, 90.0];
 
 /// The tip on the radial of angle `a` about the X axis through the origin.
 fn tip(x: f64, r: f64, a: f64) -> Point3 {
@@ -27,7 +27,7 @@ fn tip(x: f64, r: f64, a: f64) -> Point3 {
 
 /// An operation cut at `a`, then moved to the upright pose by a `back` move; `stated` says if the
 /// two upright moves state their axis. The stream is the one that the app writes.
-fn stream(a: f64, back: MoveKind, stated: bool) -> String {
+pub(crate) fn stream(a: f64, back: MoveKind, stated: bool) -> String {
     let r = if back == Rapid { 30.0 } else { 20.0 };
     let points = [(Rapid, 0.0, 30.0, a), (Feed, 0.0, 20.0, a), (Feed, 5.0, r, a), (back, 6.0, r, 0.0), (Feed, 9.0, 20.0, 0.0)];
     let mut from = tip(0.0, 40.0, a);
@@ -66,6 +66,29 @@ fn a_stated_upright_move_after_a_tilt_posts_as_a0() {
         assert!(inverse_times_hold(&out.program, FEED) >= 1, "{}", out.program);
         follows(&out.program, &cut, 0.005 + 2e-3);
     }
+}
+
+/// #9963: the second part, in G55, opens with an operation that turns A in the cut (G93). A turns
+/// and X/Y go across at the machine's safe height, and only then does Z go down.
+#[test]
+fn an_inverse_time_section_in_a_new_offset_goes_across_before_it_goes_down() {
+    let mut wrap = section("Wrap", TURNS, vec![on(Rapid, 0.0, 30.0, -90.0), on(Feed, 0.0, 20.0, -90.0), on(Feed, 6.0, 20.0, -60.0)]);
+    for r in &mut wrap {
+        if let cnc::Record::Param { name, value } = r
+            && name == "WorkOffset"
+        {
+            *value = json!(2);
+        }
+    }
+    let out = post_in("mm", &mirrored(FOUR), &[crate::grbl_indexed_a::face("Face"), wrap].concat());
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert!(out.program.contains("G93"), "the cut is in inverse time:\n{}", out.program);
+    let lines: Vec<&str> = out.program.lines().skip_while(|l| !l.contains("G55")).filter(|l| !l.starts_with('(')).collect();
+    let has = |l: &str, letter: char| l.split_whitespace().any(|w| w.starts_with(letter));
+    let across = lines.iter().position(|l| has(l, 'X')).expect("a traverse");
+    let down = lines.iter().position(|l| has(l, 'Z') && !l.contains("G53")).expect("the way down");
+    assert!(has(lines[across], 'Y') && across < down, "{}", out.program);
+    assert!(lines[..across].iter().any(|l| l.contains("G53 G0 Z0")), "at the safe height:\n{}", out.program);
 }
 
 #[test]

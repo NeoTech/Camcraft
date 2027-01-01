@@ -16,12 +16,20 @@ use super::OpParams;
 
 /// Write the tool named `tool_name` into `h`. `None` when the tool is
 /// gone - an unresolvable digest is never equal to a stored one.
-pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) -> Option<()> {
+pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) -> Option<()> {
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     h.write(tool_name.as_bytes());
     h.write_u8(0xff);
     let tool_entity = model::find_by_name(world, tool_name)?;
     let tool = model::tool_of(world, &tool_entity)?;
+    // #8143: the spindle speed that posts is the setup's row's. Every spinning op on a tool
+    // that has rows digests it, always (not only where it differs from the tool's own speed), so
+    // a moved material, row or document reads out of date. A tool with no rows posts its own
+    // speed, which no stamp read before: those stamps stand, and the chip check judges the pair.
+    if crate::posting::spins_spindle(tool.kind) && !tool.cutting.is_empty() {
+        h.write_u8(0xa8);
+        w(h, crate::cutting_rows::rpm_in(world, setup, &tool));
+    }
     h.write_u8(match tool.kind {
         crate::tools::ToolKind::EndMill => 0,
         crate::tools::ToolKind::BallNose => 1,
@@ -89,7 +97,7 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
         // the law above keeps their stamps without a one-time churn.
         crate::tools::ToolKind::Tap => {
             w(h, tool.pitch);
-            w(h, tool.rpm);
+            w(h, crate::cutting_rows::rpm_in(world, setup, &tool)); // #8143: the setup's row speed
         }
         crate::tools::ToolKind::Groove => w(h, tool.width),
         // The electrode's Y size is its face (#541); a body electrode's
@@ -196,6 +204,18 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
     if tool.cutter_hand == crate::tools::CutterHand::Left {
         h.write_u8(0xCB);
     }
+    // #8351: a nose ride cuts the way the insert's orientation leads. A
+    // byte only for a ride cut toward the chuck: each ride stored before
+    // #8351 was cut away from the chuck, so a stored ride of a tool that
+    // leads with -Z reads stale and regenerates, and one of a tool that
+    // leads with +Z keeps its stamp. An orientation edit that flips the
+    // way marks the ride stale through here.
+    if crate::posting::nose::nose_ride_inside(params).is_some()
+        && matches!(tool.kind, crate::tools::ToolKind::Turning | crate::tools::ToolKind::Bore)
+        && crate::posting::nose::cut_way(&tool) == crate::turning::CutWay::TowardChuck
+    {
+        h.write_u8(0xC8);
+    }
     // #6120: indexable cutter facts (APMX, lead angle, max ramp angle)
     // gate operations; bytes only when present so no solid tool digest moves.
     if let Some(idx) = &tool.indexable {
@@ -217,6 +237,13 @@ pub(super) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut s
             }
             None => h.write_u8(0),
         }
+    }
+    // #5447: the ramp law's verdict is cached with the path and reads the
+    // tool's maximum ramp angle, so stating, changing or clearing it marks
+    // the tool's ops stale; bytes only when stated, so no digest moves.
+    if let Some(a) = tool.catalog.max_ramp_deg {
+        h.write_u8(0xCD);
+        w(h, a);
     }
     // #368: a modelled body's envelope - bytes only when there is one,
     // so no digest without a body moves.

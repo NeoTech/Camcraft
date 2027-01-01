@@ -13,10 +13,11 @@
 //! line "CLI: headless project processing and regression runs".
 //! Clean-room, public sources only.
 
+use crate::cli_run::process_script;
+pub(crate) use crate::cli_run::report;
 use crate::posting;
 use crate::script;
 
-use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "\
@@ -55,7 +56,8 @@ AI SKILL:
               Code, GitHub Copilot or a folder (camcraft-cli --skill --help)
 
 A clean run prints its logs, then the last verb's JSON answer on
-stdout; refusals print on stderr. Exit: 0 stood, 1 refused, 2 usage.
+stdout; refusals print on stderr. A refused post also prints its
+findings as one JSON line on stdout. Exit: 0 stood, 1 refused, 2 usage.
 ";
 
 /// Per-command usage (`camcraft-cli <command> --help` or `-h`): printed
@@ -77,10 +79,12 @@ Exit: 0 stood, 1 refused, 2 usage.
 ";
 
 const PROCESS_USAGE: &str = "\
-camcraft-cli process <job.cc> [-o <out.nc>] [--cps <name|file.cps>] [--post-option <k=v>]...
+camcraft-cli process <job.cc> [-o <out.nc>] [--cps <name|file.cps>] [--post-option <k=v>]... [--planner <v1|v2>]
 
     headless project processing: load, generate, and - with -o - post;
-    verify's verdict is the exit code
+    verify's verdict is the exit code. The JSON answer is verify's
+    report; with -o its post_findings lists the post's own warnings. A
+    refused post prints {reason, findings} as one JSON line instead
 
 ARGUMENTS:
     <job.cc>          the project to bring current
@@ -89,6 +93,7 @@ OPTIONS:
     -o, --out <out.nc>          post the program to this file
     --cps <name|file.cps>       the post to use (takes effect with -o)
     --post-option <k=v>         override a post script option (repeatable; with -o)
+    --planner <v1|v2>           the planner of this run (default v1; v2: DEBUGGING V2 PATHS)
     -h, --help                  print this usage and exit 0
 
 Exit: 0 stood, 1 refused, 2 usage.
@@ -152,58 +157,6 @@ fn command_usage(cmd: &str) -> Option<&'static str> {
         .iter()
         .find(|(name, _)| *name == cmd)
         .map(|(_, text)| *text)
-}
-
-/// The process lane's generated job: the verbs a headless project
-/// run always means, spelled exactly as a hand-written script would.
-/// No second code path: the CLI's project processing IS a script run.
-fn process_script(
-    proj: &Path,
-    out: Option<&Path>,
-    cps: Option<&str>,
-    post_options: &Map<String, Value>,
-) -> String {
-    let mut opts = json!({ "to": out.map(|p| p.display().to_string()) });
-    if let Some(c) = cps {
-        opts["cps"] = json!(c);
-    }
-    if !post_options.is_empty() {
-        opts["options"] = Value::Object(post_options.clone());
-    }
-    let mut s = format!(
-        "cam.load({});\ncam.generate();\n",
-        json!(proj.display().to_string())
-    );
-    if out.is_some() {
-        s.push_str(&format!("cam.post({opts});\n"));
-    }
-    s.push_str("cam.verify()");
-    s
-}
-
-/// One finished run on the streams: logs, then the parked answer
-/// (stdout), refusals (stderr). The returned code is the verdict.
-pub(crate) fn report(out: &script::ScriptOutcome, post_requested: bool) -> i32 {
-    for line in &out.logs {
-        println!("{line}");
-    }
-    for line in &out.errors {
-        eprintln!("camcraft-cli: {line}");
-    }
-    if !out.result.is_null() {
-        println!("{}", out.result);
-    }
-    if !out.ok {
-        return 1;
-    }
-    // No post asked for: the verify report is the verdict, and a
-    // stale or gated job does not exit clean (verify is a question,
-    // the CLI's contract is the answer).
-    if !post_requested && out.result.get("ok") == Some(&json!(false)) {
-        eprintln!("camcraft-cli: the job is not clean - see the verify report");
-        return 1;
-    }
-    0
 }
 
 /// The argv entry: `main` hands this everything after the program
@@ -280,6 +233,7 @@ fn lane_process(args: &[String]) -> i32 {
     let mut out: Option<PathBuf> = None;
     let mut cps: Option<String> = None;
     let mut post_opt_specs: Vec<String> = Vec::new();
+    let mut planner: Option<&str> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -308,6 +262,13 @@ fn lane_process(args: &[String]) -> i32 {
                 }
                 post_opt_specs.push(spec.clone());
             }
+            "--planner" => match it.next().map(String::as_str) {
+                Some(p @ ("v1" | "v2")) => planner = Some(p),
+                _ => {
+                    eprintln!("camcraft-cli: --planner needs v1 or v2");
+                    return 2;
+                }
+            },
             other if other.starts_with('-') => {
                 eprintln!("camcraft-cli: unknown option {other:?} (try help)");
                 return 2;
@@ -340,7 +301,7 @@ fn lane_process(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let source = process_script(&path, out.as_deref(), cps.as_deref(), &post_options);
+    let source = process_script(&path, out.as_deref(), cps.as_deref(), &post_options, planner);
     report(&script::run(&source), out.is_some())
 }
 

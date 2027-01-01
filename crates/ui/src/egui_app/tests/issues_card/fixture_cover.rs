@@ -15,7 +15,6 @@ use camcraft_app::stock::StockShape;
 use crate::egui_app::issues_card::checks::{Check, Verdict};
 use crate::egui_app::issues_card::fixture_cover::{Cover, Coverage};
 use crate::state::State;
-use egui_kittest::kittest::Queryable;
 
 const TOOL: &str = "EM-0400-2FL";
 
@@ -186,13 +185,33 @@ fn the_words_change_no_post_decision() {
     assert_eq!(partial, passed, "a skipped body neither blocks nor lifts the post");
 }
 
+/// #7058 (the short list's one case): the Checks tab names the housing gap
+/// the source reports. This job's machine states no spindle body, and its
+/// clamp is workholding, so `housing_gaps` holds one Body gap; the Collision
+/// row names the unchecked housing and its operations, and never reads as
+/// clear.
+#[test]
+fn the_collision_row_names_the_housing_gap_the_source_reports() {
+    let mut state = job(true, false);
+    let gaps = camcraft_app::fixture_housing::housing_gaps(&state.world);
+    assert_eq!(gaps.len(), 1, "the source holds one Body gap: {gaps:?}");
+    assert_eq!(gaps[0].0, camcraft_app::fixture_housing::HousingGap::Body, "{gaps:?}");
+    let collision = state.check_rows().into_iter().find(|r| r.check == Check::Collision).expect("a Collision row");
+    let line = camcraft_app::fixture_housing::housing_not_judged(&state.world).expect("the coverage line");
+    assert!(
+        collision.cause.contains(camcraft_app::fixture_housing::HOUSING_NOT_JUDGED) && collision.cause.contains("Face1"),
+        "the collision row names the housing gap and its operation: {collision:?} (the source says: {line})"
+    );
+}
+
 #[test]
 fn the_checks_tab_paints_partly_checked_with_the_count_and_never_passed() {
     let mut h = super::super::pane_fold::harness();
     h.state_mut().state = job(true, true);
     h.run_steps(3);
     super::open_card(&mut h);
-    h.get_by_label("Checks").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = super::super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().any(|t| t.ends_with("partly checked")), "{texts:?}");

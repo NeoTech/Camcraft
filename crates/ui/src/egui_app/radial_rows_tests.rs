@@ -70,6 +70,7 @@ fn opened_with_stock(stock: bool) -> State {
     state.history.execute(&state.world, AddTool::new(&state.world, "BN-0600", bn).expect("tool"));
     state.history.execute(&state.world, ImportModel::from_mesh("bar", Mesh::from_facets(turned_bar(16, 3.0))));
     let params = OpParams::RotaryParallel {
+        pass_lead: Default::default(),
         chord_tolerance: None,
         tolerance: 0.02,
         stepover: Some(0.5),
@@ -124,6 +125,11 @@ fn combo_showing(h: &Harness<'static, State>, text: &str) -> usize {
 
 fn row_caption_drawn(h: &Harness<'static, State>, text: &str) -> bool {
     h.query_all_by(|n| n.role() == Role::CheckBox && n.label().as_deref() == Some(text)).count() > 0
+}
+
+/// Flow slice 2: a plane's echo is the program Z in its frame, "(= Z +31.200 ...)".
+fn z_echo_drawn(h: &Harness<'static, State>, number: &str) -> bool {
+    h.query_all_by(|n| n.role() == Role::Label && n.value().is_some_and(|v| v.starts_with("(= Z") && v.contains(number))).count() > 0
 }
 
 fn label_drawn(h: &Harness<'static, State>, text: &str) -> bool {
@@ -278,7 +284,7 @@ fn a_clearance_radius_hides_the_clearance_z_row_only_where_the_generator_never_r
         }
         let off = kind_tab(kind, false);
         assert!(off.query_by_label("Clearance Z").is_some() && !note_drawn(&off), "{kind:?}: no note with the radius off");
-        assert!(label_drawn(&off, "(= Z 31.200)"), "{kind:?}: the row holds the stored 31.2");
+        assert!(z_echo_drawn(&off, "31.200"), "{kind:?}: the row holds the stored 31.2");
     }
 }
 
@@ -313,7 +319,7 @@ fn the_stored_clearance_z_of_rotary_offset_survives_a_radius_switched_on_and_off
     assert_eq!(z(&h), Height::fixed(31.2), "the hidden row's value is kept in the draft");
     on_row(&h, "Clearance radius", Role::CheckBox).click();
     h.run();
-    assert!(label_drawn(&h, "(= Z 31.200)"), "the row comes back with the number it had");
+    assert!(z_echo_drawn(&h, "31.200"), "the row comes back with the number it had");
     assert_eq!(z(&h), Height::fixed(31.2));
 }
 
@@ -345,7 +351,7 @@ fn the_radius_rows_of_flow_and_guided_echo_r_in_mm_and_inch_and_a_plane_still_sa
     }
     // A height that is a plane keeps its letter.
     let h = kind_tab(OpType::RotaryParallel, false);
-    assert!(label_drawn(&h, "(= Z 31.200)") && !label_drawn(&h, "(= R 31.200)"));
+    assert!(z_echo_drawn(&h, "31.200") && !label_drawn(&h, "(= R 31.200)"));
 }
 
 #[test]

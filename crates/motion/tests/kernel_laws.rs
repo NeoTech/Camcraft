@@ -34,3 +34,23 @@ mod k4_order_link;
 mod k6a_plan_emit;
 #[path = "kernel_laws/k3_load.rs"]
 mod k3_load;
+#[path = "kernel_laws/k7_finish_lap.rs"]
+mod k7_finish_lap;
+#[path = "kernel_laws/face_measure.rs"]
+mod face_measure;
+#[path = "kernel_laws/face_measure_tests.rs"]
+mod face_measure_tests;
+#[path = "kernel_laws/face_v2.rs"]
+mod face_v2;
+#[path = "kernel_laws/circular_measure.rs"]
+mod circular_measure;
+#[path = "kernel_laws/circular_measure_tests.rs"]
+mod circular_measure_tests;
+#[path = "kernel_laws/circular_v2.rs"]
+mod circular_v2;
+#[path = "kernel_laws/bore_measure.rs"]
+mod bore_measure;
+#[path = "kernel_laws/bore_measure_tests.rs"]
+mod bore_measure_tests;
+#[path = "kernel_laws/bore_v2.rs"]
+mod bore_v2;

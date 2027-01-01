@@ -8,10 +8,8 @@
 //! Provenance: our own fixtures (a faced block) over plain re-clamp
 //! practice; no vendor material consulted.
 //!
-//! Gate map (#320): covers app::setup_stock, app::commands
-//! (SetSetupStockSource), app::stock_sim, sim::stock_sim (simulate_document, carry,
-//! incoming_body), app::operation (stamp), app::project (stock_source),
-//! app::setup_sheet (STOCK source).
+//! Gate map (#320): app::setup_stock, SetSetupStockSource, app::stock_sim,
+//! simulate_document, carry, incoming_body, stamp, stock_source, setup sheet.
 //! Lane shape (M4.4): all tests here run in seconds.
 #[path = "setup_stock_source/carried_heights.rs"]
 mod carried_heights;
@@ -20,7 +18,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    SetSetupRelative, SetSetupStockSource, SetStock,
+    SetSetupMachine, SetSetupRelative, SetSetupStockSource, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -29,25 +27,26 @@ use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::{CARRY_TURN_REFUSAL, DEV_TOL, ProgramSim, incoming_body, simulate_document};
+use camcraft_app::stock_sim::{CARRY_MACHINE_CHANGE_REFUSAL, DEV_TOL, ProgramSim, incoming_body, simulate_document};
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
+
+#[path = "setup_stock_source/stock_proposal.rs"]
+mod stock_proposal;
+#[path = "setup_stock_source/old_copy_8681.rs"]
+mod old_copy_8681;
 
 const TOOL: &str = "EM-0400-2FL";
 
 fn face(cut_z: f64) -> OpParams {
     OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        tilt: None,
+        floor_stock: 0.0, holes: Default::default(), tilt: None,
         blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(30.0),
         cut_z: Height::fixed(cut_z),
-        top_z: None,
-        stepdown: None,
-        feed: 1200.0,
-        plunge_feed: 300.0,
+        top_z: None, stepdown: None,
+        feed: 1200.0, plunge_feed: 300.0,
         climb: true,
         picks: Default::default(),
     }
@@ -192,19 +191,20 @@ fn a_gouge_before_a_new_block_still_reads_in_the_verdict() {
 #[test]
 fn a_refused_carry_and_the_first_setup_cannot_be_picked() {
     let (world, mut h) = document(16.0);
-    let skew = AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees about Z");
-    h.execute(&world, skew);
+    // #404: Setup2 turns the part over on its own machine (any turn carries since #5435).
+    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
+    h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
     let why = setup_stock::carry_refusal(&world, "Setup2").expect("refused");
-    assert!(why.contains("from setup 'Setup1' into setup 'Setup2'") && why.contains(CARRY_TURN_REFUSAL), "{why}");
+    assert!(why.contains("from setup 'Setup1' into setup 'Setup2'") && why.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{why}");
     let err = SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).err().expect("refused");
-    assert!(err.to_string().contains(CARRY_TURN_REFUSAL), "{err}");
+    assert!(err.to_string().contains(CARRY_MACHINE_CHANGE_REFUSAL), "{err}");
     // Its own stock is a new block, so the program simulates again.
     let op = CreateOperation::new(&world, "Face2", TOOL, SrcRef::Entity("part".into()), face(16.0)).expect("create");
     h.execute(&world, op);
     // Unpicked, the carry is refused by generation (#318's rest chain)
     // and by the program sim (#317), both by name.
     let err = GenerateOperation::new(&world, "Face2").err().expect("refused").to_string();
-    assert!(err.contains(CARRY_TURN_REFUSAL), "{err}");
+    assert!(err.contains(CARRY_MACHINE_CHANGE_REFUSAL), "{err}");
     assert!(simulate_document(&world).is_err(), "unpicked: the #317 carry, refused");
     pick(&world, &mut h, StockSource::Own);
     regen(&world, &mut h);
@@ -282,10 +282,9 @@ fn both_setups_turned_alike_carry_through_the_identity() {
 }
 
 /// #874: a side-on turn between the setups carries (#866 refused it by
-/// name). A turn off the quarter turns is still refused, and the refusal
-/// says which turn, between which setups, in the row's words.
+/// name); #5435: so does a turn off the quarter turns.
 #[test]
-fn a_side_on_turn_between_setups_carries_and_a_skew_turn_is_refused_naming_the_turn() {
+fn a_side_on_or_leaning_turn_between_setups_carries() {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("plate", cube(Point3::new(-40.0, -30.0, 0.0), Point3::new(40.0, 30.0, 8.0))));
@@ -295,11 +294,8 @@ fn a_side_on_turn_between_setups_carries_and_a_skew_turn_is_refused_naming_the_t
     assert_eq!(setup_stock::carry_refusal(&world, "Setup2"), None, "a side-on quarter turn carries");
     assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious), "a different hold carries");
     h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [30.0, 0.0, 0.0]).expect("lean it"));
-    let why = setup_stock::carry_refusal(&world, "Setup2").expect("refused");
-    assert!(why.contains("from setup 'Setup1' into setup 'Setup2'"), "{why}");
-    assert!(why.contains("'Setup2' holds the part turned X 30°, Y 0°, Z 0° from how 'Setup1' holds it"), "{why}");
-    assert!(why.contains(CARRY_TURN_REFUSAL), "the named refusal stays: {why}");
-    assert!(SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).is_err());
+    assert_eq!(setup_stock::carry_refusal(&world, "Setup2"), None, "a 30 degree lean carries");
+    assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious), "and is carried");
 }
 
 #[test]
@@ -346,10 +342,13 @@ fn from_previous_setup_without_own_stock_resolves_top_of_stock_heights_and_stock
     assert!((eff3.min.y + 30.0).abs() < 1e-6 && (eff3.max.y - 30.0).abs() < 1e-6, "Op3 Y -30..30: {eff3:?}");
     assert!((eff3.min.z + 2.0).abs() < 1e-6 && (eff3.max.z - 24.0).abs() < 1e-6, "Op3 upright Z -2..24: {eff3:?}");
 
-    // Refused carry (30 deg lean): carry_refusal is Some, so carried_origin_stock / effective_stock_aabb fail closed.
+    // #5435: a 30 deg lean carries (its box stands taller); a machine change (#404) is refused and fails closed.
     h.execute(&world, CreateSetup::new(&world, Some("OpSkew"), None).expect("OpSkew"));
     h.execute(&world, AlignPartToSetup::angles(&world, "OpSkew", [30.0, 0.0, 0.0]).expect("lean 30 deg"));
-    assert!(setup_stock::carry_refusal(&world, "OpSkew").is_some(), "30 deg lean is refused");
+    let tall = |b: camcraft_app::geometry::Aabb| b.max.z - b.min.z > 26.0 * 30f64.to_radians().cos() + 15.0;
+    assert!(setup_stock::effective_stock_aabb(&world, Some("OpSkew")).is_some_and(tall), "30 deg lean carries");
+    h.execute(&world, SetSetupMachine::builtin(&world, "OpSkew", "Tormach 770M").expect("OpSkew's own machine"));
+    assert!(setup_stock::carry_refusal(&world, "OpSkew").is_some(), "a machine change is refused");
     assert!(setup_stock::carried_origin_stock(&world, Some("OpSkew")).is_none(), "refused carry returns None");
     assert!(setup_stock::effective_stock_aabb(&world, Some("OpSkew")).is_none(), "effective_stock_aabb fails closed");
 }

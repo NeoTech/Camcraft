@@ -17,12 +17,13 @@ use flecs_ecs::prelude::World;
 /// One operation ahead of the consumer: name and the hash of its
 /// recorded path signature (both digest terms), its tool atom (the grid depends
 /// on it), and the cached moves themselves when it has cut anything.
+#[derive(Clone, PartialEq)]
 pub(super) struct Ahead {
     pub(super) name: String,
     /// The operation's kind: on a lathe only the Facing kind is read
     /// ([`super::prior_plan`], #89 review).
     pub(super) kind: crate::operation::OpType,
-    path: u64,
+    pub(super) path: u64,
     /// The surely removed radius ([`credit::of`]).
     pub(super) radius: f64,
     /// How far the surely removed column ends above the tool's tip (#7441);
@@ -44,6 +45,11 @@ pub(super) struct Ahead {
     /// the rest grid sweeps the same corner the program sim does, so a
     /// bull predecessor's fillet ring reads as the rest it is.
     pub(super) corner: Option<f64>,
+    /// #3371: a flat- or ball-tip taper's form and tip diameter. Its atom
+    /// rides `ball` and `corner` (`stock_sim::taper_tip`'s pair law), as
+    /// the program sim cuts it; a tip that law cannot state keeps the
+    /// pointed cone, which lies inside the tool (the inner bound).
+    pub(super) tip: Option<(crate::tools::TaperTip, f64)>,
     /// A turning insert's nose radius (issue #89): its moves carry the
     /// nose CENTRE, so the prior plan cuts it as a ball of that radius
     /// (tip = centre - nose) - the insert's real cutting edge, never
@@ -56,6 +62,10 @@ pub(super) struct Ahead {
     /// finished (0 for none, or a number that is not one).
     pub(super) leave: f64,
     pub(super) cut: bool,
+    /// #9143: the program sim stops in its setup, also when `cut` is false.
+    pub(super) step: bool,
+    /// Out of the program (#110); its cut on record is still in `cut`.
+    pub(super) suppressed: bool,
     pub(super) moves: Vec<Move>,
     /// The operation's effective setup (#318: the chain across setups
     /// groups the program by it).
@@ -75,19 +85,26 @@ pub(super) struct Ahead {
 pub(super) fn ahead_of(world: &World, name: &str, consumer_setup: Option<&str>, with_moves: bool) -> Vec<Ahead> {
     let consumer = crate::setup::effective(world, consumer_setup);
     // another setup's cut is not this block's rest
-    collect(world, name, with_moves, |s| *s == consumer)
+    collect(world, name, with_moves, false, |s| *s == consumer)
 }
 
 /// Every operation ahead of `name` in program order, whatever its setup
 /// (#318): the chain across setups (`super::across`) cuts it into
 /// per-setup segments.
 pub(super) fn all_ahead(world: &World, name: &str, with_moves: bool) -> Vec<Ahead> {
-    collect(world, name, with_moves, |_| true)
+    collect(world, name, with_moves, false, |_| true)
+}
+
+/// Like [`all_ahead`], keeping pattern-folder members whose copy 1 is off so
+/// callers that expand active pattern copies (`placed_sections`) include them
+/// (#9266).
+pub(super) fn all_ahead_placed(world: &World, name: &str, with_moves: bool) -> Vec<Ahead> {
+    collect(world, name, with_moves, true, |_| true)
 }
 
 /// The walk both readings share: the program in order up to `name`,
 /// keeping the operations whose effective setup `keep` accepts.
-fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
+fn collect(world: &World, name: &str, with_moves: bool, include_off: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
     let ops = crate::setup::operation_order(world);
     let Some(self_ix) = ops
         .iter()
@@ -95,6 +112,9 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
     else {
         return Vec::new();
     };
+    // #9101: a member of a pattern folder with copy 1 off is posted at the
+    // other copies only. Its cached moves are at copy 1, so they prove no air.
+    let off = if include_off { std::collections::HashSet::new() } else { crate::pattern_folder::off_their_place(world, Some(name)) };
     let mut out = Vec::with_capacity(self_ix);
     for (n, e) in &ops[..self_ix] {
         let Some(op) = model::operation_of(world, e) else {
@@ -119,7 +139,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false, corner: None }),
         };
         let lift = credit.map_or(0.0, |c| c.lift);
-        let (cut, sig, moves) = if credit.is_none() {
+        let (cut, sig, moves) = if credit.is_none() || (!include_off && off.contains(n)) {
             (false, 0, Vec::new())
         } else {
             e.entity_view(world)
@@ -130,15 +150,16 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 .unwrap_or((false, 0, Vec::new()))
         };
         let flat_bottom = credit.is_some_and(|c| c.flat_bottom);
-        let cone = tool
-            .as_ref()
-            .filter(|t| matches!(t.kind, crate::tools::ToolKind::Taper | crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill))
-            .filter(|t| !flat_bottom && t.tip_angle.is_finite() && t.tip_angle > 0.0 && t.tip_angle < 180.0)
-            .map(|t| (t.tip_angle.to_radians() * 0.5).tan())
-            .filter(|x| x.is_finite() && *x > 0.0)
-            .map(|x| 1.0 / x);
+        let cone = tool.as_ref().filter(|_| !flat_bottom).and_then(credit::point_cot);
         let drill = cone.is_some()
             && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
+        // #3371: a flat or ball tip sweeps its own atom. A tip the pair law
+        // cannot state (a flat tip with a rounded corner) falls back to the
+        // pointed cone on purpose: it lies inside the tool, so the rest grid
+        // credits less removal (the inner bound, the safe side). The program
+        // plan refuses that same tool by name (`stock_sim::taper_tip`), so no
+        // verdict reads the cone in its place.
+        let tip_atom = tool.as_ref().filter(|_| cone.is_some()).and_then(|t| stock_sim::taper_tip(t).ok().flatten());
         out.push(Ahead {
             name: n.clone(),
             kind: op.params.kind(),
@@ -147,16 +168,21 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             lift,
             ball: tool
                 .as_ref()
-                .is_some_and(|t| t.kind == crate::tools::ToolKind::BallNose),
+                .is_some_and(|t| t.kind == crate::tools::ToolKind::BallNose)
+                || tip_atom.is_some_and(|(ball, _)| ball),
             cone,
             drill,
             flat_bottom,
             // A nonsense corner falls back to the disc: over-reported
             // removal, the side `Tool::is_sane` keeps unreachable.
-            corner: tool
-                .as_ref()
-                .and_then(|t| stock_sim::bull_corner(t).ok().flatten())
+            corner: tip_atom
+                .map(|(_, c)| c)
+                .or_else(|| tool.as_ref().and_then(|t| stock_sim::bull_corner(t).ok().flatten()))
                 .or(credit.and_then(|c| c.corner)),
+            tip: tool
+                .as_ref()
+                .filter(|t| camcraft_tools::taper::is_unread_tip(t))
+                .map(|t| (t.tip_form, t.tip_diameter)),
             nose: tool
                 .as_ref()
                 // A boring bar's moves carry its nose centre too (#146
@@ -180,6 +206,8 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
                 .filter(|l| l.is_finite() && *l > 0.0)
                 .unwrap_or(0.0),
             cut,
+            suppressed: op.suppressed,
+            step: !op.suppressed && stock_sim::cut_of(world, &op) == stock_sim::Cut::Counted,
             moves,
             setup,
         });
@@ -234,6 +262,13 @@ pub(super) fn digest_of(ahead: &[Ahead]) -> u64 {
         if a.flat_bottom {
             h.write_u8(5);
         }
+        // #3371: a flat or ball tip's form and diameter. Only such a tool
+        // writes the byte, so every other stamp stands.
+        if let Some((form, td)) = a.tip {
+            h.write_u8(7);
+            h.write(form.word().as_bytes());
+            h.write(&td.to_bits().to_le_bytes());
+        }
         // #7441: a column that ends above the tip (a pilot, a lead chamfer).
         // Only such a tool writes the byte, so every other stamp stands.
         if a.lift > 0.0 {
@@ -250,7 +285,7 @@ mod tests;
 
 #[path = "prior_cuts.rs"]
 mod prior_cuts;
-pub use prior_cuts::{prior_cuts, stepdown_digest};
+pub use prior_cuts::{prior_cuts, stepdown_digest, FACE_FLOOR_NOTE};
 pub(crate) use prior_cuts::posted;
 
 /// #7774: the passes of earlier operations that the V2 path planner reads as
@@ -262,7 +297,11 @@ pub(crate) use prior_cuts::posted;
 /// cuts are not read.
 #[must_use]
 pub fn wall_passes(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Vec<WallPass> {
-    let ahead = ahead_of(world, name, setup, true);
+    let mut ahead = ahead_of(world, name, setup, true);
+    // #9212: a pass that not each copy of a pattern folder has clears no wall.
+    if let Some(p) = super::copies::Placing::of(world, name) {
+        ahead.retain(|a| p.covers(a));
+    }
     let flat = |op_name: &str| {
         crate::model::find_by_name(world, op_name)
             .and_then(|e| crate::model::operation_of(world, &e))

@@ -67,7 +67,7 @@ use super::rotary_flow_set::{
     band_shape, lap_of, meet_or_cross, normalize_set, refuse_backtrack, refuse_ring_lap,
 };
 use super::rotary_flow_spiral::{EdgeRings, band_is_full, spiral_range};
-use super::rotary_flow_unwrap::{self, Basis, TAU, Unwrapped};
+use super::rotary_flow_unwrap::{self, TAU, Unwrapped};
 use super::rotary_flow_wind::{emit_lap_wind, emit_wind};
 use super::rotary_ladder::{Air, AirSpec};
 use super::rotary_lead::{Body, RotaryLead};
@@ -77,6 +77,9 @@ use super::tilt::AxisControl;
 
 #[cfg(test)]
 mod rotary_flow_tests;
+#[path = "rotary_flow_over.rs"]
+mod over; // the 400-line law
+pub use over::rotary_flow_over;
 
 /// The corner-lattice step for chain points (the drive-curve walk's
 /// own DUST law, curve.rs): two reads of one CAD vertex differ by
@@ -161,23 +164,6 @@ pub fn rotary_flow(
     rotary_flow_over(chains, facets, None, ax, p, c)
 }
 
-/// [`rotary_flow`] over the setup's raw `stock` (#6323): the exit
-/// feeds out past the stock's largest radius about `ax` (never less
-/// than the part's own) plus a tool diameter, then rapids to the
-/// clearance cylinder. `None`, or an empty stock, feeds the exit all
-/// the way to clearance.
-pub fn rotary_flow_over(
-    chains: &[Vec<Point3>],
-    facets: &[Triangle],
-    stock: Option<&[Triangle]>,
-    ax: &Axis,
-    p: &RotaryFlowParams<'_>,
-    c: &AxisControl,
-) -> Result<Toolpath, GenError> {
-    flow_core(chains, facets, stock, ax, p, c, None, (None, 0.0))?
-        .ok_or_else(|| GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into()))
-}
-
 /// [`rotary_flow_over`], its passes cut only on the stock spans when `air`
 /// is stated (#7470), each band's pattern from `memo` where it holds one
 /// (#7573), `p.tool` grown by `leave` (#8018). `None`: `air` found no span.
@@ -207,8 +193,7 @@ pub(super) fn flow_core(
                 .into(),
         ));
     }
-    let mut basis = Basis { shift: p.lateral_shift, ..rotary_flow_unwrap::basis(ax)? };
-    basis.flats = super::rotary_flow_flat::FlatLaw::of(facets, ax, &basis, r, ARC_FIT_TOL.min(p.tolerance), c).filter(|_| air.as_ref().is_none_or(|a| a.floor.is_none())); // #7380: a floored level plans on the radial (rotary_ladder)
+    let basis = super::rotary_flow_flat::planned_basis(facets, ax, p, r, c, air.as_ref().is_none_or(|a| a.floor.is_none()))?; // #7380: a floored level plans on the radial (rotary_ladder)
     let boxes = boxes_of(facets);
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let hop = p.retract.unwrap_or(p.clearance);

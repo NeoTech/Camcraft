@@ -11,6 +11,8 @@
 //! validated finite before it reaches a mesh. Facet/vertex counts are
 //! capped before any bulk allocation, so a corrupt header cannot OOM us.
 
+// #9477: how many closed bodies can hold a place.
+pub mod closed_count;
 pub mod feature;
 mod mesh_solids;
 mod primitives;
@@ -20,6 +22,7 @@ pub mod repair;
 pub mod revision;
 pub mod slice;
 mod slice_bodies;
+mod slice_by_edge;
 mod slice_weld;
 // #3915: the SolidCraft names under a face or a welded patch.
 pub mod source_names;
@@ -54,7 +57,6 @@ impl Point3 {
     pub fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
     }
-
 
     pub fn cross(self, other: Point3) -> Point3 {
         Point3::new(

@@ -23,6 +23,7 @@ workOffsetIndex = true; // reads the 1-based WorkOffset number (#1385)
 workOffsetMax = 6;      // G54..G59, per the public control documentation cited above
 coolantModes = true; // reads PARAM Coolant (#112/#150)
 afterModes = true;   // reads PARAM AfterOperation (#110)
+manualLoadTools = true; // #7144: a tool loaded by hand gets load/unload stops, never T M6
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
 explains = "paren"; // #1389: trailing RS-274 comments; shared helper guards their text
@@ -53,8 +54,8 @@ declaredOptions = {
   useRadiusArcs: { type: "boolean", title: "Use radius (R) arcs", group: "Cycles & arcs", description: "Write R word instead of I/J/K arc centers", default: false },
   // #4292: off by default - some senders set the work zero with G92, and G92.1 removes it.
   clearG92: { type: "boolean", title: "Clear G92 offsets (G92.1)", group: "Behavior", description: "Write G92.1 in the header to clear a G92 offset left on the control. Keep it off when the sender sets the work zero with G92", default: false },
-  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
-  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; each other word is refused)", default: "" },
+  programStartLines: { type: "string", title: "Program start lines", group: "Header & comments", description: "Custom G/M lines written verbatim after the program header (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
+  programEndLines: { type: "string", title: "Program end lines", group: "Header & comments", description: "Custom G/M lines written verbatim before program end (only M codes, G4 dwell, N, P/Q/L arguments and comments pass; a comment that starts with py, rpy, logopen, logappend, probeopen or 'abort,' and each other word are refused)", default: "" },
 };
 
 // Determinism law: no timestamps, no randomness - the same stream
@@ -68,6 +69,11 @@ var spindleWait = false;   // TOOL, SECTION - the preamble writes them
 var toolWait = false;      // when the first motion needs them legal
 var tNo = 0;
 var loadedTool = null;     // #3445: the tool this program wrote M6 for; null = unknown
+var toolManual = false;    // #7144: the coming tool is loaded by hand
+var manualIn = null;       // #7144: the hand-loaded tool in the spindle, until the unload stop
+var manualName = "";
+var handRun = false, changerRun = false; // #7144: the kinds of tool this program has used
+var mixRefused = false;    // #7144: the mixed-program refusal, once per program
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycleSig = "";         // cycle words of the open group (modal X Y holes)
 var cycX = 0, cycY = 0, cycR = 0;  // the open group's hole and return plane
@@ -98,9 +104,11 @@ function fu(v) {  // a length, in the document's unit
   if (!has(v)) return "0";
   return trim(Number(len(v)).toFixed(inch ? 4 : 3));
 }
-function ff(v) {  // a feed: whole mm/min, or in/min at two decimals
+function ff(v) {  // a feed: mm/min at three decimals, or in/min at two decimals
   if (!has(v) || v <= 0) return "0";
-  return inch ? trim((v / 25.4).toFixed(2)) : String(Math.round(v));
+  // #9426: the mm feed keeps three decimals, so a low feed posts as its
+  // own value instead of a whole mm/min that rounds it to F0.
+  return inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3));
 }
 function ni(v) { return has(v) ? String(Math.round(v)) : "0"; } // integer word
 function w(letter, v) { return has(v) ? letter + fu(v) : ""; }
@@ -225,12 +233,14 @@ function indexedTip(x, y, z) {
 }
 function indexFor(p, kind) {
   var pose = has(p.A) || has(p.B) || has(p.C);
+  var head = headTilt(p, "grblHAL", "");  // #9864
   if (!indexMachine) {
     if (!pose) return true;
-    if (!tiltRefused) { tiltRefused = true; msg("tilted move - grblHAL post has no RTCP output"); }
+    if (!tiltRefused) { tiltRefused = true; msg(head ? coolantWho() + head : "tilted move - grblHAL post has no RTCP output"); }
     return false;
   }
   if (indexFailed) return false;
+  if (head) return indexRefuse(head);
   if (sectionMode === "simultaneous 5-axis") return indexRefuse("simultaneous rotary motion - grblHAL wrapping has no verified coordinate and feed contract");
   if (sectionMode === "3+2 indexed" && sectionA === null && !pose) {
     return indexRefuse("indexed move without a starting angle - grblHAL needs the section's A pose");
@@ -382,7 +392,7 @@ function joinDash(parts) {  // the non-empty parts, " - " between
 // builds that support them (LinuxCNC G-code manual, "Comments",
 // "Messages"). A comment whose text would open with one is led by "- ",
 // so user text stays inert.
-var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { s = rtFree(s); block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(rtFree(s))); }
@@ -532,10 +542,11 @@ function onSpindleSpeed() {
   }
 }
 
-function onToolChange(number, name) {
+function onToolChange(number, name, manual) {
   toolName = clean(name);
   tNo = number;
   toolWait = true;
+  toolManual = manual === true;
 }
 
 // #616: per-operation smoothing. grblHAL's core states path control
@@ -552,6 +563,57 @@ function smoothOff() {  // the next section states its own ask
   smoothMode = "";
 }
 
+// #7144: a hand-loaded tool gets no M6, so grblHAL keeps the length offset
+// that its tool-change handling set for the last M6 tool, and this post
+// never touches the offset (onOpen). A Z zero set by hand under that offset
+// is right for the hand-loaded tool and wrong for the next M6 tool. So one
+// program holds hand-loaded tools or M6 tools, not both: refused by name.
+function mixedTools() {
+  if (toolManual) handRun = true; else changerRun = true;
+  if (!handRun || !changerRun || mixRefused) return;
+  mixRefused = true;
+  msg(coolantWho() + "T" + ni(tNo) + " is " + (toolManual ? "loaded by hand" : "changed by T M6") + " in a program that also has a tool " + (toolManual ? "changed by T M6" : "loaded by hand") + " - the length offset of an M6 tool would stay active under a hand-loaded one; post the hand-loaded tools and the M6 tools as separate programs, each with its own new Z zero, or give all of them the same manual load mark");
+}
+
+// #7144: the stop to put a hand-loaded tool in, once for its run of
+// operations. The name goes last: a cut line never loses the Z zero request.
+// Without a stated safe_retract the lift is in the work offset, so before
+// the program's first tool it is left out: that tool's Z zero is not set
+// yet, and the lift could go down. The lift after the stop is always there:
+// the operator has just touched the tool off on the part.
+// M0 is a hold, and the control may refuse a jog in it, so a line says what
+// to do then. It never says "restart here": a reset drops G20 and the work
+// offset, and only the program's top states the unit again.
+function loadManual(secIdx) {
+  if (manualIn !== tNo) {
+    if (secIdx > 0 || machineSafeZ() !== null) retract();
+    if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
+    if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
+    block(["M5"]);
+    spindleOn = false;
+    block(["(MSG, IF IT WILL NOT JOG - RESET, " + (secIdx > 0 ? "POST T" + ni(tNo) + " AS ITS OWN PROGRAM" : "SET Z ZERO, START AT THE TOP") + ")"]);
+    block(["(MSG, LOAD T" + ni(tNo) + " BY HAND - SET Z ZERO" + (toolName ? " - " + toolName : "") + ")"]);
+    block(["M0"]);
+    manualIn = tNo;
+    manualName = toolName;
+  }
+  retract();
+  loadedTool = null;         // the next tool that is not hand-loaded changes again
+}
+
+// #7144: the stop to take a hand-loaded tool out, after its last
+// operation: before the next tool goes in, or before M30.
+function unloadManual(lift) {
+  if (manualIn === null) return;
+  if (lift) retract();
+  if (spindleOn) { block(["M5"]); spindleOn = false; }
+  block(["(MSG, REMOVE T" + ni(manualIn) + " BY HAND" + (manualName ? " - " + manualName : "") + ")"]);
+  block(["M0"]);
+  manualIn = null;
+  manualName = "";
+  loadedTool = null;
+}
+
 // The preamble closes over everything a raw motion line needs to be a
 // legal program: plane, offset, tool, spindle, coolant. Before a tool
 // change Z goes straight up in machine coordinates; then `T<n> M6` stands
@@ -564,10 +626,18 @@ function startPreamble() {
   sectionOpen = true;
   var secIdx = secStarted;
   secStarted += 1;
+  offsetSeen();             // #9963
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  if (wcsAt && wcsAt !== wcsWord) {
+    var mz = machineSafeZ();
+    if (mz === null) {
+      msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+    }
+  }
+  wcsAt = wcsWord;
   block(["G17", "G90", wcsWord, "G40", "G80"]);
   planeG = 17;              // the preamble states the plane
   // A touch probe states 0 rpm: no spindle start and no cutting fluid.
@@ -576,12 +646,14 @@ function startPreamble() {
   // move: right after T M6, or before the lift when the tool stays.
   var stopped = false;
   if (toolWait) {
+    mixedTools();
+    if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);  // #7144
     toolNote();
-    if (touchProbe && loadedTool === tNo) { block(["M5"]); stopped = true; }
-    retract();
+    if (touchProbe && (toolManual || loadedTool === tNo)) { block(["M5"]); stopped = true; }
+    if (toolManual) loadManual(secIdx); else retract();
     // #3445: a tool this program loaded, with no stop since, is still in
     // the spindle: no M6 (a pause and maybe a probe run on grblHAL).
-    if (loadedTool !== tNo) {
+    if (!toolManual && loadedTool !== tNo) {
       if (secIdx > 0 && optBool("optionalStop", false)) block(["M1"]);
       if (optStr("showSequenceNumbers", "off") === "tool-change") seqNextForce = true;
       block(["T" + ni(tNo), "M6"]);
@@ -656,6 +728,20 @@ function onSectionEnd() { endPreamble(); wcsFlip = ""; clearZ = null; hopZ = nul
 // at the point the stream says it starts from (the target when the
 // stream names none); a cycle at its first hole.
 var xyUnknown = true;
+var wcsAt = "";
+// #9963: the work offset changed since the last traverse. The clearance
+// height is a height of the new datum, and the tool still stands over the
+// part of the old one: down first can drive it into that part. On a machine
+// that states its safe Z the section lifts there, goes across at that
+// height and only then comes down (xyFirst). Without one the program cannot
+// know how the two datums lie to each other (#10000).
+var wcsLast = "";             // the offset word of the section before
+var wcsNew = false;           // true until the first traverse in the new offset
+function offsetSeen() {
+  if (wcsLast !== "" && wcsLast !== wcsWord) wcsNew = true;
+  wcsLast = wcsWord;
+  if (wcsNew && machineSafeZ() !== null) xyUnknown = true;  // also with no TOOL record
+}
 // #1616 (the #1614 hazard): the height that traverse is made at is
 // STATED, never assumed. The lift before T M6 is the machine's safe
 // retract or the work-offset clearance, but a manual change, a tool
@@ -686,6 +772,7 @@ function xyFirst(x, y, z) {
     // Stay at the machine Z established by indexFor for the traverse.
     var q = indexedTip(x, y, z);
     block(["G0", w("X", q[0]), w("Y", q[1])]);
+    wcsNew = false;
     xyUnknown = false;
     return true;
   }
@@ -697,9 +784,16 @@ function xyFirst(x, y, z) {
     }
     return false;
   }
-  block(["G0", wo("Z", tz, orgZ)]);
+  if (wcsNew && machineSafeZ() !== null) {  // #9963: across at the machine height, then down
+    retract();               // stated again: a stop or M6 since the lift may have moved Z
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+    block(["G0", wo("Z", tz, orgZ)]);
+  } else {
+    block(["G0", wo("Z", tz, orgZ)]);
+    block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  }
   traversedAt = tz;
-  block(["G0", wo("X", x, orgX), wo("Y", y, orgY)]);
+  wcsNew = false;
   xyUnknown = false;
   return true;
 }
@@ -983,6 +1077,7 @@ function endUnitsWord() {
 function onClose() {
   endPreamble();
   retract();
+  unloadManual(false);  // #7144: the hand-loaded tool comes out before the end
   var u = endUnitsWord();
   if (u) block([u]);
   writeEndProgramLines();

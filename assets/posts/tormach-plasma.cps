@@ -75,7 +75,7 @@ function trim(s) {
   return s === "-0" ? "0" : s;
 }
 function fu(v) { return trim(Number(inch ? v / 25.4 : v).toFixed(inch ? 4 : 3)); }
-function ff(v) { return inch ? trim((v / 25.4).toFixed(2)) : String(Math.round(v)); }
+function ff(v) { return inch ? trim((v / 25.4).toFixed(2)) : trim(Number(v).toFixed(3)); }  // #9426: the mm feed keeps three decimals, so a low feed posts as its own value
 function wo(letter, v, o) { return has(v) ? letter + fu(v - o) : ""; }
 function arcWord(k, v) { return k === "Z" ? "" : wo(k, v, k === "X" ? orgX : orgY); }  // #3442: a position word as written (no Z), for arcFate
 function block(words) {
@@ -109,7 +109,7 @@ function clean(s) {
 // keyword in any case (LinuxCNC G-code manual, "Comments", "Messages",
 // "Probe Logging", "Logging", "Debug Messages"). A comment whose text
 // would open with one is led by "- ", so user text stays inert.
-var ACTIVE = /^\s*(MSG|DEBUG|PRINT|LOG|LOGOPEN|LOGAPPEND|LOGCLOSE|PROBEOPEN|PROBECLOSE|ABORT|AXIS|PY|PYRUN)\b/i;
+var ACTIVE = ACTIVE_COMMENT; // #8170: the PRELUDE's one rule, RPY and pyreload included
 function note(s) { block(["(" + (ACTIVE.test(s) ? "- " + s : s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(s)); }

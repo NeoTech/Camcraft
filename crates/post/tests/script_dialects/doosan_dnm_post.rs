@@ -469,7 +469,7 @@ fn doosan_dnm_probing_modes() {
     let cps = dnm_post();
     let mch = dnm_machine();
 
-    // 1. Standard Fanuc G31 skip probing
+    // 1. Standard Fanuc G31 skip probing (and explicit "g31" alias)
     let stream_g31 = r#"; HSMW-CL v1 scale=0.001mm moves=3
 PARAM WorkOffset G54
 PARAM ClearancePlane 50
@@ -484,11 +484,13 @@ SECTION END
     assert!(out_g31.warnings.is_empty(), "{:?}", out_g31.warnings);
     assert!(out_g31.program.contains("G31"), "standard probing uses G31:\n{}", out_g31.program);
     assert!(out_g31.program.contains("#3000=2(PROBE NO CONTACT)"));
+    assert!(out_g31.program.contains("#100=#5061"), "standard probing saves #5061:\n{}", out_g31.program);
     assert!(!out_g31.program.contains("P9832"), "standard probing does not emit optical turn-on P9832");
 
-    // 2. Renishaw Inspection Plus macro style with optical turn-on (P9832) and turn-off (P9833)
+    // 2. Renishaw Inspection Plus macro style for unmeasured seek touches (P9832/P9810/P9811/P9833)
+    let stream_insp_seek = stream_g31.replace(" M 0\n", " M -\n");
     let options_insp = serde_json::json!({ "probingStyle": "inspection-plus" });
-    let out_insp = engine::run_with(&cps, &mch, stream_g31, &options_insp).expect("posts inspection plus");
+    let out_insp = engine::run_with(&cps, &mch, &stream_insp_seek, &options_insp).expect("posts inspection plus");
     assert!(out_insp.warnings.is_empty(), "{:?}", out_insp.warnings);
     assert!(out_insp.program.contains("G65 P9832"), "Inspection Plus uses P9832 for probe optical turn-on:\n{}", out_insp.program);
     assert!(out_insp.program.contains("G65 P9810"), "Inspection Plus uses P9810 for protected positioning:\n{}", out_insp.program);
@@ -505,6 +507,19 @@ SECTION END
     assert!(idx_turn_on < idx_guard, "P9832 probe turn-on must precede P9810 positioning");
     assert!(idx_guard < idx_touch, "P9810 positioning must precede P9811 touch");
     assert!(idx_touch < idx_turn_off, "P9811 touch must precede P9833 probe turn-off");
+
+    // 3. #8325: measured Inspection Plus touches and probe results are refused by name
+    let out_measured = engine::run_with(&cps, &mch, stream_g31, &options_insp).expect("runs engine");
+    assert!(
+        out_measured.warnings.iter().any(|w| w.contains("inspection-plus") && w.contains("measured touch")),
+        "measured touch under inspection-plus must be refused by name: {:?}",
+        out_measured.warnings
+    );
+    assert!(
+        !out_measured.program.contains("G65 P9811"),
+        "refused measured touch must not emit G65 P9811:\n{}",
+        out_measured.program
+    );
 }
 
 #[test]
@@ -628,10 +643,11 @@ fn doosan_dnm_absent_rotary_takes_no_angle_word() {
     assert!(!out.program.lines().any(c_word), "no C word on a machine with no C: {}", out.program);
 }
 
-/// #1155: the indexing path (no RTCP) names only a rotary the machine
-/// states. An A index on a machine with no A is refused by name with no A
-/// word written; a stated C that turns is refused (this path writes only
-/// A); the shipped A machine posts its index words unchanged.
+/// #1155: the path without RTCP names only a rotary the machine states. An
+/// A index on a machine with no A is refused by name with no A word
+/// written; a stated C that turns is refused. The shipped A machine states
+/// no `rtcp` and tilts, so it has tool tip control: its index words are
+/// under G43.4, where the control turns the positions (#9870).
 #[test]
 fn doosan_dnm_index_names_only_a_stated_rotary() {
     let cps = dnm_post();
@@ -647,6 +663,8 @@ fn doosan_dnm_index_names_only_a_stated_rotary() {
     assert!(!out.program.lines().any(|l| axis(l, 'C')), "no C word: {}", out.program);
     let out = engine::run_with(&cps, &dnm_machine(), &stream("90000", "0"), &opts).expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let arm = out.program.find("G43.4 H01").expect("the index is under G43.4");
+    assert!(arm < out.program.find("A90.").expect("A90 is written"), "{}", out.program);
     let moves: Vec<&str> = out.program.lines().filter(|l| l.starts_with("G00") || l.starts_with("G01") || *l == "M10" || *l == "M11").collect();
     // #1633: the first traverse's height is stated with the table still
     // clamped; the index turns on the record itself. #3540: the program
@@ -659,4 +677,52 @@ fn doosan_dnm_index_names_only_a_stated_rotary() {
         "{}",
         out.program
     );
+}
+
+/// The shipped DNM with `controller.rtcp` false.
+fn dnm_without_rtcp() -> serde_json::Value {
+    let mut raw: serde_json::Value = serde_json::from_str(&read("assets/machines/doosan-dnm.mch")).expect("dnm machine json");
+    raw["controller"]["rtcp"] = serde_json::json!(false);
+    machine::mirror(&parse_mch(&raw.to_string()).expect("dnm machine parses"))
+}
+
+/// #9870: with no G43.4 the control does not turn the positions, and this
+/// post does not either. A tilted section is refused by name, one time, and
+/// no A word is written: a cut, a half turn, a drill cycle, and a turn that
+/// starts on a feed. The brake codes make no difference.
+#[test]
+fn doosan_dnm_refuses_a_tilted_section_without_rtcp() {
+    let mch = dnm_without_rtcp();
+    let cut = |a: &str| format!("Rapid X 0 Y 0 Z 10000 A {a}\nFeed X 50000 Y 0 Z -1000 F 400000 A {a}\n");
+    let drill = "Rapid X 0 Y 0 Z 10000 A 90000\nCYCLE DRILL X 0 Y 0 Z -5000 R 2000 ENTRY 0 Q 0 P 0 F 200000\nRapid X 0 Y 0 Z 10000 A 90000\n";
+    let on_a_feed = "Rapid X 0 Y 0 Z 10000 A 0\nFeed X 50000 Y 0 Z -1000 F 400000 A 30000\n";
+    for (case, moves, a) in [
+        ("A90", cut("90000"), "A90."),
+        ("A180", cut("180000"), "A180."),
+        ("A-90", cut("-90000"), "A-90."),
+        ("drill", drill.to_owned(), "A90."),
+        ("feed", on_a_feed.to_owned(), "A30."),
+        ("half turn as B", cut("0 B 180000"), "B180."),
+    ] {
+        let stream = format!("PARAM ClearancePlane 10\nPARAM OperationName Side\nTOOL 1 T1\nPARAM SpindleSpeed 6000\nSECTION\n{moves}ENDSECTION\n");
+        for opts in [serde_json::json!({ "rotaryBrake": true }), serde_json::json!({})] {
+            let out = engine::run_with(&dnm_post(), &mch, &stream, &opts).expect("post");
+            let named: Vec<&String> = out.warnings.iter().filter(|w| w.contains("no tool tip control")).collect();
+            assert_eq!(named.len(), 1, "{case}: refused one time: {:?}\n{}", out.warnings, out.program);
+            assert!(named[0].contains("operation Side") && named[0].contains(a), "{case}: {}", named[0]);
+            let turned = |l: &str| l.split(' ').any(|w| w.strip_prefix('A').and_then(|v| v.parse::<f64>().ok()).is_some_and(|v| v != 0.0));
+            assert!(!out.program.lines().any(turned), "{case}: no turned A word:\n{}", out.program);
+            assert!(!out.program.contains("G43.4"), "{case}:\n{}", out.program);
+        }
+    }
+}
+
+/// #9870: an upright section turns nothing, so it posts on the same machine.
+#[test]
+fn doosan_dnm_posts_an_upright_section_without_rtcp() {
+    let stream = "PARAM ClearancePlane 10\nTOOL 1 T1\nPARAM SpindleSpeed 6000\nSECTION\nRapid X 0 Y 0 Z 10000 A 0\nFeed X 50000 Y 0 Z -1000 F 400000 A 0\nENDSECTION\n";
+    let opts = serde_json::json!({ "rotaryBrake": true });
+    let out = engine::run_with(&dnm_post(), &dnm_without_rtcp(), stream, &opts).expect("post");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    assert!(out.program.contains("M11\nG00 X0. Y0. Z10. A0.\nM10\nG01 X50. Y0. Z-1. F400."), "{}", out.program);
 }

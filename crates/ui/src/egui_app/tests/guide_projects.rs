@@ -227,7 +227,7 @@ pub(super) fn build_3d_world() -> World {
         // #7769: 0.08 mm left the finish 0.06 mm into the model, and the
         // program gate (0.01 mm) refused the guide. 0.01 mm posts.
         pattern: FinishPattern::Parallel, direction_angle: 0.0, stepover: Some(2.0), tolerance: 0.01,
-        chord_tolerance: None,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: top_clr, retract_z: Some(ret_z),
         top_z: Height::of(HeightReference::TopOfModel, 0.0),
         bottom_z: Height::of(HeightReference::BottomOfModel, 0.0),
@@ -373,8 +373,8 @@ fn indexed_guide_preserves_legacy_basis_and_path() {
 fn same_warning(saved: &Warning, regenerated: &Warning) -> bool {
     match (saved, regenerated) {
         (
-            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, tilted: false },
-            Warning::FirstTraverseLow { at: a, height_mm: h, top_mm: t, fixture: f, tilted: true },
+            Warning::FirstTraverseLow { at, height_mm, top_mm, fixture, tilted: false, .. },
+            Warning::FirstTraverseLow { at: a, height_mm: h, top_mm: t, fixture: f, tilted: true, .. },
         ) => at == a && fixture == f && ((top_mm - height_mm) - (t - h)).abs() <= 0.000_001,
         _ => saved == regenerated,
     }
@@ -382,12 +382,12 @@ fn same_warning(saved: &Warning, regenerated: &Warning) -> bool {
 
 #[test]
 fn a_legacy_first_traverse_warning_matches_only_the_same_raise() {
-    let low = |height_mm, top_mm, fixture, tilted| Warning::FirstTraverseLow { at: 0, height_mm, top_mm, fixture, tilted };
+    let low = |height_mm, top_mm, fixture, tilted| Warning::FirstTraverseLow { at: 0, height_mm, top_mm, fixture, tilted, lathe: false };
     let saved = low(10.0, 11.113_929, false, false);
     assert!(same_warning(&saved, &low(30.0, 31.113_929, false, true)), "the same raise in the user's frame");
     assert!(!same_warning(&saved, &low(30.0, 32.0, false, true)), "a different raise is lost");
     assert!(!same_warning(&saved, &low(30.0, 31.113_929, true, true)), "a fixture top is not the stock top");
     assert!(!same_warning(&saved, &low(30.0, 31.113_929, false, false)), "an upright warning matches only exactly");
-    assert!(!same_warning(&saved, &Warning::FirstTraverseLow { at: 1, height_mm: 30.0, top_mm: 31.113_929, fixture: false, tilted: true }));
+    assert!(!same_warning(&saved, &Warning::FirstTraverseLow { at: 1, height_mm: 30.0, top_mm: 31.113_929, fixture: false, tilted: true, lathe: false }));
     assert!(same_warning(&saved, &saved.clone()), "an unchanged warning still matches");
 }

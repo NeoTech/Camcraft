@@ -16,8 +16,20 @@
 //!
 //! Gate map (M4.4): covers app::operation, app::posting, sim::verify, motion::multiaxis.
 
+#[path = "rotary_verify/first_turn.rs"]
+mod first_turn;
+#[path = "rotary_verify/first_turn_fixture.rs"]
+mod first_turn_fixture;
+#[path = "rotary_verify/first_turn_rates.rs"]
+mod first_turn_rates;
 #[path = "rotary_verify/ladder.rs"]
 mod ladder;
+#[path = "rotary_verify/long_turn.rs"]
+mod long_turn;
+#[path = "rotary_verify/retract_seed.rs"]
+mod retract_seed;
+#[path = "rotary_verify/shank_rub_9852.rs"]
+mod shank_rub_9852;
 
 use flecs_ecs::prelude::World;
 
@@ -80,6 +92,7 @@ enum Kind {
 fn params(kind: Kind, clearance: f64) -> OpParams {
     match kind {
         Kind::Contour => OpParams::RotaryContour {
+            pass_lead: Default::default(),
             tolerance: 0.1,
             chord_tolerance: None,
             clearance_z: Height::fixed(clearance),
@@ -102,6 +115,7 @@ fn params(kind: Kind, clearance: f64) -> OpParams {
         // The crown and upper flanks: a laid bar's passes stay on the
         // half the head can reach from above (B never past +-90).
         Kind::Parallel => OpParams::RotaryParallel {
+            pass_lead: Default::default(),
             tolerance: 0.1,
             chord_tolerance: None,
             stepover: Some(2.0),
@@ -128,7 +142,7 @@ fn params(kind: Kind, clearance: f64) -> OpParams {
         Kind::Offset => OpParams::RotaryOffset {
             links: camcraft_app::links::Links::ROUGH3D,
             tolerance: 0.1,
-            stepover: 4.0,
+            stepover: 3.5,
             stock_to_leave: 0.5,
             clearance_z: Height::fixed(clearance),
             top_z: Height::fixed(14.0),
@@ -287,7 +301,10 @@ fn refuses_the_flip(kind: Kind, tag: &str) {
     let report = posting::verification_report(&world);
     assert!(!report.problems.is_empty(), "{tag}: the flip is judged");
     let flip = "tilted cut has no continuous A/B joint branch inside the rotary travel from A";
-    assert!(report.problems.iter().all(|p| p.contains(flip)), "{tag}: {:?}", report.problems);
+    // #9846: the part law says also what the tool meets on the way of the flip.
+    let on_its_way = "on a different way than the path states";
+    assert!(report.problems.iter().any(|p| p.contains(flip)), "{tag}: {:?}", report.problems);
+    assert!(report.problems.iter().all(|p| p.contains(flip) || p.contains(on_its_way)), "{tag}: {:?}", report.problems);
     blocks(&world, tag);
 }
 
@@ -314,7 +331,7 @@ fn a_full_turn_rotary_parallel_refuses_on_a_head_that_cannot_reach_under() {
     else {
         unreachable!("the parallel params")
     };
-    let op = OpParams::RotaryParallel { tolerance, chord_tolerance: None, stepover, clearance_z, retract_z, top_z, bottom_z: Height::fixed(-6.2), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis: None, picks: Default::default(), stock_to_leave: 0.0, stepdown: None, max_passes: None };
+    let op = OpParams::RotaryParallel { pass_lead: Default::default(), tolerance, chord_tolerance: None, stepover, clearance_z, retract_z, top_z, bottom_z: Height::fixed(-6.2), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis: None, picks: Default::default(), stock_to_leave: 0.0, stepdown: None, max_passes: None };
     let world = world_with(Kind::Parallel, 12.4, op);
     let report = posting::verification_report(&world);
     let text = format!("{:?}", report.problems);
@@ -882,45 +899,4 @@ fn the_stated_radial_heights_move_the_generated_path() {
         .map(|m| rho(m.to))
         .fold(f64::INFINITY, f64::min);
     assert!(twin_min < 3.0, "the twin does not cut the lower flank to rho ~1: {twin_min:.3}");
-}
-
-/// #3490 review F3: the relink hops at `min(retract, clearance)`, so a
-/// retract seeded ABOVE clearance is silently clamped and never takes
-/// effect. Both banded rotary kinds seed the retract BELOW clearance
-/// (the #4005 rule); pin the seed, not just the generated path.
-#[test]
-fn the_radial_retract_seed_sits_below_the_radial_clearance_seed() {
-    // Kind row indices: RotaryContour = 20, RotaryParallel = 21.
-    for kind in [20usize, 21] {
-        let seeded = operation::retype_params(&params(Kind::Contour, 25.0), kind);
-        let (cl, re) = match seeded {
-            OpParams::RotaryContour { clearance_r, retract_r, .. }
-            | OpParams::RotaryParallel { clearance_r, retract_r, .. } => (
-                clearance_r.expect("a seeded clearance radius"),
-                retract_r.expect("a seeded retract radius"),
-            ),
-            _ => panic!("the seed is not a banded rotary kind"),
-        };
-        assert_eq!(cl.source, RadialSource::StockOd);
-        assert_eq!(re.source, RadialSource::StockOd);
-        assert!(re.offset < cl.offset, "the seeded hop must sit below clearance: {re:?} vs {cl:?}");
-    }
-}
-
-/// #3490 review F3, gate half: an author who raises the retract above
-/// clearance is named at the command, instead of losing the field to the
-/// relink's silent `min(retract, clearance)` clamp.
-#[test]
-fn a_retract_above_clearance_is_refused_by_name() {
-    let world = bar_with_contour([None, None, None, None]);
-    let mut p = params(Kind::Contour, 25.0);
-    if let OpParams::RotaryContour { clearance_r, retract_r, .. } = &mut p {
-        *clearance_r = Some(RadialHeight::of(RadialSource::StockOd, 5.0));
-        *retract_r = Some(RadialHeight::of(RadialSource::StockOd, 10.0));
-    }
-    let e = CreateOperation::new(&world, "OP2", "BN-0600", SrcRef::Entity("bar".into()), p)
-        .map(|_| ())
-        .expect_err("a retract above clearance must refuse the command");
-    let msg = e.to_string();
-    assert!(msg.contains("Retract radius") && msg.contains("clamped"), "{msg}");
 }

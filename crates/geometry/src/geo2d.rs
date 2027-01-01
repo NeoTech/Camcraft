@@ -32,6 +32,8 @@ mod union_all;
 // #2771: the loop type, and the display triangulation (hole bridge, ear clipper).
 mod ear_clip;
 mod ring;
+#[cfg(test)]
+mod ring_tests;
 
 pub use arc::{MAX_ARC_CHORDS, arc_points};
 pub use clip_line::RingClip;
@@ -45,7 +47,7 @@ use clipper2_rust::{
     difference_64, union_64, union_subjects_64,
 };
 
-/// Millimeters to Clipper units and back: 1e6, so a unit is a micron.
+/// Millimeters to Clipper units and back: 1e6, so a unit is a nanometre.
 pub const SCALE: f64 = 1e6;
 
 /// Coordinate magnitude guard: |mm| must stay far below i64::MAX / SCALE
@@ -120,6 +122,19 @@ impl Region {
         Self::normalize(loops, true, true)
     }
 
+    /// Region from loops that are already wound with the material on their
+    /// left (#8062, `slice_by_edge`): the non-zero union of them as they
+    /// are. Nesting is not read: it cannot place a loop that lies on
+    /// another within the grid.
+    pub(crate) fn from_wound(loops: &[Loop]) -> Result<Region, GeoError> {
+        Ok(Self::from_paths(union_subjects_64(&to_paths(loops)?, FillRule::NonZero)))
+    }
+
+    /// The area (mm^2) where such loops wind inside out, below zero.
+    pub(crate) fn inside_out_area(loops: &[Loop]) -> Result<f64, GeoError> {
+        Ok(Self::from_paths(union_subjects_64(&to_paths(loops)?, FillRule::Negative)).area().abs())
+    }
+
     /// Region from loops that are all material - a pure union, with no
     /// nesting-parity hole reading. This is the entry for forbidden-center
     /// scans (`finishing3d`'s waterline): the contributions of the facets
@@ -187,7 +202,7 @@ impl Region {
                         .iter()
                         .enumerate()
                         .filter(|(j, o)| {
-                            *j != i && l.points().iter().all(|p| o.contains_xy(*p))
+                            *j != i && o.holds_all(l.points())
                         })
                         .count();
                     if (depth % 2 == 0) == l.is_ccw() {

@@ -8,6 +8,7 @@
 //! material or text.
 
 use super::super::fields::*;
+use crate::egui_app::op_tabs::adv;
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx, auto_note) = (cx.u, cx.tab, cx.op_ctx, cx.auto_note);
@@ -79,10 +80,6 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     prop_row(ui, "Stepover", |ui| num(ui, u, stepover));
                 }
                 prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
-                // M11.1 C: pass corners and row-to-row links round on
-                // one arc inside the cleared area where it is legal.
-                super::super::kind_editors::arc_turn_rows(ui, u, "Arc turns at corners and links", blend_turns, blend_radius);
-                super::super::kind_editors::corner_relief_rows(ui, world, op_ctx.as_deref(), "pocket", corner_relief);
                 // #1517: Adaptive left 2D Pocket for 2D Adaptive.
                 let mut st_idx = match strategy {
                     PocketStrategy::Zigzag => 0,
@@ -104,18 +101,26 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 if strategy.steps_by_load() {
                     super::super::load_field::optimal_load_field(ui, optimal_load);
                 }
-                // #3354: the shared pass-order row; the ring strategies
-                // read it, Zigzag rows say by name that they do not.
-                super::super::pass_start_row::pass_start_row(ui, "pocket", pass_start);
                 if let Some(note) = &auto_note {
                     consequence(ui, note);
                 }
                 super::super::rest_pocket_page::rest_group(ui, u, cx.tool_diameter, *strategy, &links.approach, rest, cx.rest_sources.as_deref());
             }
+            if tab == adv(SEC_PASSES) {
+                // M11.1 C: pass corners and row-to-row links round on
+                // one arc inside the cleared area where it is legal.
+                super::super::kind_editors::arc_turn_rows(ui, u, "Arc turns at corners and links", blend_turns, blend_radius);
+                super::super::kind_editors::corner_relief_rows(ui, world, op_ctx.as_deref(), "pocket", corner_relief);
+                // #3354: the shared pass-order row; the ring strategies
+                // read it, Zigzag rows say by name that they do not.
+                super::super::pass_start_row::pass_start_row(ui, "pocket", pass_start);
+            }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
                 super::super::layout::solidcraft_check_row(ui, "Climb milling", climb);
+            }
+            if tab == adv(SEC_FEEDS) {
+                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
             }
         }
         // The roughing twins (M2.4 A): the pocket's pane with the
@@ -137,35 +142,48 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             entry,
             helix_radius,
             optimal_load, method, troch, blend_turns, blend_radius,
-            rest: _, // #1446: no rows on this page yet; the draft keeps the value
+            rest,
             corner_relief,
             tilt,
             pass_start, picks: _,
-        } => roughing2d_pane(
-            ui,
-            world,
-            op_ctx.as_deref(),
-            u,
-            tab,
-            "adaptive",
-            stepover,
-            stock_to_leave,
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            stepdown,
-            feed,
-            plunge_feed,
-            climb,
-            entry,
-            helix_radius,
-            Some(optimal_load), Some((method, troch)),
-            links, (blend_turns, blend_radius),
-            corner_relief,
-            tilt,
-            Some(pass_start),
-        ),
+        } => {
+            // #2884: the values the rest group reads, copied before the
+            // pane reborrows the fields into its call.
+            let (method_v, blend_v, relief_v, tilted_v) =
+                (*method, *blend_turns, !corner_relief.is_off(), tilt.is_some());
+            roughing2d_pane(
+                ui,
+                world,
+                op_ctx.as_deref(),
+                u,
+                tab,
+                "adaptive",
+                stepover,
+                stock_to_leave,
+                clearance_z,
+                retract_z,
+                top_z,
+                bottom_z,
+                stepdown,
+                feed,
+                plunge_feed,
+                climb,
+                entry,
+                helix_radius,
+                Some(optimal_load), Some((method, troch)),
+                links, (blend_turns, blend_radius),
+                corner_relief,
+                tilt,
+                Some(pass_start),
+            );
+            if tab == SEC_PASSES {
+                // #2884: the rest group rides the Passes tab, under the
+                // pane rows, as the Pocket's does.
+                super::super::rest_adaptive_page::rest_group(
+                    ui, u, method_v, blend_v, relief_v, tilted_v, rest,
+                );
+            }
+        }
         OpParams::Offset2D {
             links,
             stepover,

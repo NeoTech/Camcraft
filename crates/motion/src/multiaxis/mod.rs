@@ -30,6 +30,7 @@ mod avoid;
 #[cfg(test)]
 mod avoid_tests;
 mod curv;
+mod curve_leave;
 mod curve_links;
 mod curve_walk;
 pub mod deburr_axis;
@@ -146,6 +147,7 @@ mod rotary_guided_shaped;
 mod rotary_guided_stop;
 mod rotary_guided_twist;
 mod rotary_lead;
+mod rotary_lead_posed;
 mod rotary_lead_column;
 mod rotary_lead_drive;
 mod rotary_links;
@@ -169,7 +171,11 @@ mod rotary_shaped_cull;
 pub mod rotary_shaped_drop;
 mod rotary_shaped_geom;
 mod rotary_shaped_grid;
+mod rotary_shaped_letters;
 mod rotary_shaped_sweep;
+// #7523 slice 2: Rotary Flow with a flat end mill or a bull nose.
+mod rotary_flow_letters;
+mod rotary_flow_shaped;
 mod rotary_contour_rest;
 mod rotary_contour_ring;
 mod rotary_contour_rings;
@@ -190,7 +196,7 @@ mod twist;
 
 pub use avoid::Shank;
 pub use contour5d::{contour5d, contour5d_seamed};
-pub use curve::{contour_curve, CurveParams};
+pub use curve::{contour_curve, contour_curve_in, CurveParams, LeaveStock};
 pub use deburr_axis::{multiaxis_deburr, multiaxis_deburr_with_obstacles, AxisDeburrParams, MAX_TILT_CAP_DEG};
 pub use deburr_obstacle::{DeburrBand, DeburrObstacle};
 pub use deburr_params::{SteelBands, STEEL_BANDS_CAP};
@@ -204,8 +210,10 @@ pub use rotary_parallel_wrap::{freeform_line, rotary_parallel_wrap, rotary_paral
 pub use rotary_contour_rings::rotary_contour_rings;
 pub use rotary_parallel_shaped::{rotary_parallel_shaped, ShapedOptions};
 pub use rotary_shaped_drop::ShapedCutter;
+pub use rotary_flow_shaped::rotary_flow_shaped;
 pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
+pub use rotary_lead_posed::{rotary_lead_posed, rotary_lead_posed_avoiding};
 pub use rotary_lead::RotaryLead;
 pub use rotary_guided::{rotary_guided, RotaryGuidedParams, ROTARY_GUIDED_MAX_PASSES};
 pub use rotary_guided_shaped::{rotary_guided_shaped, GuidedShapedOptions};
