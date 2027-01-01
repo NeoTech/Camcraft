@@ -73,7 +73,7 @@ pub(crate) fn live_messages(
         }
     });
     // #9841: the posted program does not go where such a strike is, so the text says so.
-    let other_way = match hits_by_way(world, op_entity, op, path, (turning, fixed), meshes, joints) {
+    let other_way = match hits_by_way(world, op_entity, op, path, (turning, fixed), meshes, joints, true) {
         Ok((_, other)) if !other.is_empty() => crate::fixture_table_head::other_way_note(world, op).map(|note| (other, note)),
         _ => None,
     };

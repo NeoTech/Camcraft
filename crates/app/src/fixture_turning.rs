@@ -50,6 +50,19 @@ pub fn turning_chain_at(
     op: &crate::schema::Operation,
     path: &crate::cl::Toolpath,
 ) -> Result<Option<camcraft_sim::verify::TurningChain>, String> {
+    turning_chain_on(world, op_entity, op, path, path, false)
+}
+
+/// [`turning_chain_at`] tracking `track_path` while looking up `op` by `op_path`
+/// when `op_entity` is `None`. With `turn_opening`, solves `Posting::Indexed` subdivided (#10260).
+pub(crate) fn turning_chain_on(
+    world: &World,
+    op_entity: Option<&Entity>,
+    op: &crate::schema::Operation,
+    op_path: &crate::cl::Toolpath,
+    track_path: &crate::cl::Toolpath,
+    turn_opening: bool,
+) -> Result<Option<camcraft_sim::verify::TurningChain>, String> {
     if !crate::operation::turns_work(&op.params) {
         return Ok(None);
     }
@@ -58,19 +71,16 @@ pub fn turning_chain_at(
     if let Some(why) = mount_refusal(world, op.setup.as_deref()) {
         return Err(why);
     }
-    // #7971 audit: the track reads the work through the chain's lines -
-    // the bodies in the setup's frame, the lines of the unturned part
-    // from the platter centre. A setup that is not known to be in that
-    // frame is refused by name, never tracked as if the frame agreed.
     if let Some(why) = chain_refusal(world, op.setup.as_deref()) {
         return Err(format!("the trunnion track is not judged: {why}"));
     }
     let (_, wcs) = crate::posting::wcs_context(world, op.setup.as_deref());
-    let posting = chain_posting(world, op_entity, op, path, &m, &cm)?;
+    let posting = chain_posting(world, op_entity, op, op_path, &m, &cm)?;
     if let Some(why) = off_origin(posting, wcs) {
         return Err(why);
     }
-    Ok(Some(chain_turning(&cm, path, wcs, posting)))
+    let (track_post, sub) = if turn_opening { (crate::fixture_chain::Posting::Indexed, true) } else { (posting, false) };
+    Ok(Some(chain_turning_with(&cm, track_path, wcs, track_post, sub)))
 }
 
 /// Why the track is not judged under the setup's trunnion mount (#5007,
@@ -329,7 +339,22 @@ pub fn chain_turning(
     wcs: [f64; 3],
     posting: crate::fixture_chain::Posting,
 ) -> camcraft_sim::verify::TurningChain {
-    let track = cm.track(path, wcs, posting).map(|t| t.stretches).unwrap_or_default();
+    chain_turning_with(cm, path, wcs, posting, false)
+}
+
+fn chain_turning_with(
+    cm: &crate::fixture_chain::ChainMachine,
+    path: &crate::cl::Toolpath,
+    wcs: [f64; 3],
+    posting: crate::fixture_chain::Posting,
+    subdivide_rapids: bool,
+) -> camcraft_sim::verify::TurningChain {
+    let res = if subdivide_rapids {
+        cm.track_subdivided(path, wcs, posting)
+    } else {
+        cm.track(path, wcs, posting)
+    };
+    let track = res.map(|t| t.stretches).unwrap_or_default();
     camcraft_sim::verify::TurningChain {
         links: chain_links(cm, wcs),
         track: track

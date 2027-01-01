@@ -29,7 +29,18 @@ pub(crate) fn of(world: &World, op: &Operation, path: &Toolpath) -> Result<Optio
     }
     let setup = op.setup.as_deref();
     let kind = crate::part_in_spindle::work_kind(world, setup);
-    let mill = super::first_traverse::mill_order(kind, false, &op.params);
+    let lathe_tool = crate::model::find_by_name(world, &op.tool)
+        .and_then(|t| crate::model::tool_of(world, &t))
+        .is_some_and(|t| {
+            matches!(
+                t.kind,
+                crate::tools::ToolKind::Turning
+                    | crate::tools::ToolKind::Groove
+                    | crate::tools::ToolKind::Thread
+                    | crate::tools::ToolKind::Form
+            )
+        });
+    let mill = super::first_traverse::mill_order(kind, lathe_tool, &op.params);
     let hs = super::resolve_params(world, setup, Some(&op.src), &op.params)
         .map_err(|e| format!("its way down from the clearance height cannot be read: {e}"))?;
     let held = super::first_traverse::as_posted(path, &op.params, mill, hs.clearance);

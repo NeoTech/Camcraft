@@ -196,10 +196,31 @@ pub(super) fn eval_path(
     let mut entries = Vec::with_capacity(fix.named_boxes.len());
     let mut op_incomplete: Option<String> = None;
     let mut op_collision = false;
+    let opening = match operation::posted_opening::of(world, ev.op, ev.path) {
+        Ok(o) => o,
+        Err(why) => {
+            let reason = format!("{}: {why}", ev.label);
+            acc.not_checked.push(ClearanceNotChecked {
+                setup: fix.target.clone(),
+                op_key: Some(ev.key.to_owned()),
+                reason: reason.clone(),
+            });
+            return OpClearanceReport {
+                key: ev.key.to_owned(),
+                name: ev.label.to_owned(),
+                tool: ev.op.tool.clone(),
+                checked: false,
+                not_checked_reason: Some(reason),
+                entries,
+            };
+        }
+    };
+    let way = opening.as_ref().map_or(ev.path, |o| &o.held);
+    let turn = opening.as_ref().and_then(|o| o.turning.as_ref());
     // First, so that the row of the operation gives this reason.
     let not_read = [false, true].into_iter().filter(|stands| fix.named_boxes.iter().any(|(_, _, is_fixed)| is_fixed == stands));
-    let not_read = not_read.filter_map(|stands| steel_not_read(world, ev.op, ev.path, ev.label, stands));
-    for reason in not_read.chain(own_way_not_checked(world, ev.op, ev.path, ev.label)) {
+    let not_read = not_read.filter_map(|stands| steel_not_read(world, ev.op, way, ev.label, stands));
+    for reason in not_read.chain(own_way_not_checked(world, ev.op, way, ev.label)) {
         acc.not_checked.push(ClearanceNotChecked {
             setup: fix.target.clone(),
             op_key: Some(ev.key.to_owned()),
@@ -224,14 +245,15 @@ pub(super) fn eval_path(
     for (fname, fbox, is_fixed) in fix.named_boxes {
         let twins = fix.named_boxes.iter().filter(|(_, o, _)| o == fbox).count();
         let mut owners = fix.meshes.iter().filter(|m| m.aabb == *fbox);
-        let mesh_ref = match (twins, owners.next(), owners.next()) {
-            (1, Some(m), None) => m.mesh().ok(),
+        let mesh_entry = match (twins, owners.next(), owners.next()) {
+            (1, Some(m), None) => Some(m),
             _ => None,
         };
+        let mesh_ref = mesh_entry.and_then(|m| m.mesh().ok());
         let judged_box = if swell > 0.0 { grown_box(fbox, swell) } else { *fbox };
         let judged_stack = if swell > 0.0 && mesh_ref.is_some() { &grown_stack[..] } else { ev.stack };
-        let extra_hits =
-            match extra_fixture_hits(world, ev.op, ev.path, ev.tool, ev.lathe, &judged_box, *is_fixed) {
+        let mut extra_hits =
+            match extra_fixture_hits(world, ev.op, way, ev.tool, ev.lathe, &judged_box, *is_fixed) {
                 Ok(h) => h,
                 Err(why) => {
                     let reason = format!("{}: {why}", ev.label);
@@ -244,10 +266,35 @@ pub(super) fn eval_path(
                     Vec::new()
                 }
             };
+        if let Some(turn_path) = turn {
+            let (turning_s, fixed_s) = if *is_fixed {
+                (&[][..], std::slice::from_ref(fbox))
+            } else {
+                (std::slice::from_ref(fbox), &[][..])
+            };
+            let turn_meshes = mesh_entry
+                .filter(|_| mesh_ref.is_some())
+                .map_or(&[][..], std::slice::from_ref);
+            match crate::fixture_struck::op_hits_raw(
+                world, None, ev.op, turn_path, turning_s, fixed_s, turn_meshes,
+            ) {
+                Ok(hits) => extra_hits.extend(hits.into_iter().map(crate::verify::on_first_move)),
+                Err(why) => {
+                    let reason = format!("{}: {why}", ev.label);
+                    acc.not_checked.push(ClearanceNotChecked {
+                        setup: fix.target.clone(),
+                        op_key: Some(ev.key.to_owned()),
+                        reason: reason.clone(),
+                    });
+                    op_incomplete.get_or_insert(reason);
+                }
+            }
+        }
         let raw = path_clearance_to_fixture(
-            ev.path, judged_stack, &judged_box, mesh_ref, *is_fixed, ev.rot_axis, operation::GOUGE_TOL,
+            way, judged_stack, &judged_box, mesh_ref, *is_fixed, ev.rot_axis, operation::GOUGE_TOL,
         );
-        let Some(cl) = fold_extra_hits(raw, ev.path, &extra_hits, mesh_ref.is_some()) else {
+        let cl = fold_extra_hits(raw, way, &extra_hits, mesh_ref.is_some());
+        let Some(cl) = cl else {
             let reason = format!("{}: could not judge clearance to '{fname}'", ev.label);
             acc.not_checked.push(ClearanceNotChecked {
                 setup: fix.target.clone(),

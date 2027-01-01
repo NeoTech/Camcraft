@@ -106,11 +106,27 @@ pub(crate) fn op_hits_by(
     meshes: &[MeshedFixture],
     joints: bool,
 ) -> Result<Vec<Warning>, String> {
-    hits_by_way(world, op_entity, op, path, steel, meshes, joints).map(|(hits, _)| hits)
+    hits_by_way(world, op_entity, op, path, steel, meshes, joints, true).map(|(hits, _)| hits)
+}
+
+/// [`op_hits_at`] for a synthetic retract or exit slice that is not the
+/// opening of the operation (#10260 Class A: `posted_opening` is not run).
+pub(crate) fn op_hits_raw(
+    world: &World,
+    op_entity: Option<&flecs_ecs::prelude::Entity>,
+    op: &Operation,
+    path: &ClPath,
+    turning: &[FixtureBox],
+    fixed: &[FixtureBox],
+    meshes: &[MeshedFixture],
+) -> Result<Vec<Warning>, String> {
+    let joints = crate::pole_swing::mounted(world, op.setup.as_deref());
+    hits_by_way(world, op_entity, op, path, (turning, fixed), meshes, joints, false).map(|(hits, _)| hits)
 }
 
 /// [`op_hits_by`], and those of its hits that only the other way round of a
 /// turning table has (#9841).
+#[allow(clippy::too_many_arguments)]
 fn hits_by_way(
     world: &World,
     op_entity: Option<&flecs_ecs::prelude::Entity>,
@@ -119,6 +135,7 @@ fn hits_by_way(
     (turning, fixed): (&[FixtureBox], &[FixtureBox]),
     meshes: &[MeshedFixture],
     joints: bool,
+    with_opening: bool,
 ) -> Result<(Vec<Warning>, Vec<Warning>), String> {
     let Some(JudgedTool { entity: tool_entity, tool, body, neck }) = judged_tool(world, op)? else {
         return Ok((Vec::new(), Vec::new()));
@@ -146,8 +163,11 @@ fn hits_by_way(
     } else {
         (turning, fixed, meshes)
     };
+    // #10260: with the first rapid from the clearance height down, as the post sends it.
+    let opening = if with_opening { operation::posted_opening::of(world, op, path)? } else { None };
+    let way = opening.as_ref().map_or(path, |o| &o.held);
     // #1973: an op that turns the work on nested rotaries rides their chain.
-    let chain = fixture::turning_chain_at(world, op_entity, op, path)?;
+    let chain = crate::fixture_turning::turning_chain_on(world, op_entity, op, path, way, false)?;
     let wh = crate::verify::Workholding { a_turn_short: fixture::a_turn_short_of(world, op.setup.as_deref()), turning, fixed, axis: fixture::fixed_rotary_axis_of(world, op), chain: chain.as_ref() };
     // The holder stands where the real tool puts it; the steel laws
     // sweep the head's whole envelope (#1444: a lollipop's ball runs on
@@ -155,21 +175,27 @@ fn hits_by_way(
     let holder = crate::tool_body::stack(&tool.geom(), body.as_ref()).with_neck(neck);
     let geom = crate::undercut::fixture_geom(&tool);
     // #9833: a table alone that cannot give the frame of the steel that stands still.
-    crate::fixture_lone_table::judged(world, op, path, (&geom, &holder), &wh, spindle, (meshes, swell))?;
+    crate::fixture_lone_table::judged(world, op, way, (&geom, &holder), &wh, spindle, (meshes, swell))?;
     // At the table angle (#9778) on each way round (#9841), and at the B (#9840) that the post writes.
-    // #10260: with the first rapid from the clearance height down, as the post sends it.
-    let opening = operation::posted_opening::of(world, op, path)?;
-    let way = opening.as_ref().map_or(path, |o| &o.held);
     let (mut hits, mut other_way) = crate::fixture_pole_b::swept_hits(world, op, way, (&geom, &holder), &wh, (spindle, meshes, swell), joints)?;
     if let Some(turn) = opening.as_ref().and_then(|o| o.turning.as_ref()) {
-        // A chain has the joints of the whole path and says where its steel stands: the turn is read against what rides the part.
-        let alone = crate::verify::Workholding { chain: None, fixed: if wh.chain.is_some() { &[] } else { wh.fixed }, ..wh };
-        let (found, other) = crate::fixture_pole_b::swept_hits(world, op, turn, (&geom, &holder), &alone, (spindle, meshes, swell), joints)?;
+        let turn_chain = if wh.chain.is_some() {
+            crate::fixture_turning::turning_chain_on(world, op_entity, op, path, turn, true)?
+        } else {
+            None
+        };
+        let turn_wh = crate::verify::Workholding { chain: turn_chain.as_ref(), ..wh };
+        crate::fixture_lone_table::judged(world, op, turn, (&geom, &holder), &turn_wh, spindle, (meshes, swell))?;
+        let (found, other) = crate::fixture_pole_b::swept_hits(world, op, turn, (&geom, &holder), &turn_wh, (spindle, meshes, swell), joints)?;
         for w in found {
             let (only_other, w) = (other.contains(&w), crate::verify::on_first_move(w));
             let known = hits.contains(&w);
             if !known { hits.push(w); }
-            if !only_other { other_way.retain(|o| *o != w); } else if !known { other_way.push(w); }
+            if !only_other {
+                other_way.retain(|o| !crate::fixture_table_head::same_move(o, &w));
+            } else if !known {
+                other_way.push(w);
+            }
         }
     }
     for w in operation::picked_tool_steel_hits(world, op, path, &tool, (turning, fixed))? {
