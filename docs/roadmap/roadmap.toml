@@ -1291,7 +1291,7 @@ exit_criteria = []
 [[area.milestone]]
 id = "later-3d-milling"
 name = "3D pocket and finish"
-issues = [1950, 7666, 8575, 8687, 10355, 939, 1893]
+issues = [1950, 7666, 8575, 8687, 10355, 939, 1893, 10443]
 
 [[area.parked]]
 issues = [6, 27, 2472, 2922, 3075, 4638, 6015, 8164]

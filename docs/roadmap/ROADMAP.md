@@ -281,7 +281,7 @@ Open issues that no cut has, by subject, then by priority, then the oldest first
 - Safe G-code for the common controls (22, and 19 parked)
 - Simulation and verify that tell the truth (37, and 16 parked)
 - Finish a job in the app: import, setup, workspace (11, and 32 parked)
-- 3D pocket and finish (7, and 8 parked)
+- 3D pocket and finish (8, and 8 parked)
 - Turning and mill-turn (10, and 2 parked)
 - Multi-axis and rotary (7, and 10 parked)
 - MCP, scripting and AI (1, and 4 parked)
