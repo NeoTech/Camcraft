@@ -18,8 +18,8 @@
 //!   metal that it meets ([`is_first`]);
 //! - **narrow part**: where the wall stands inside D1, the thread is there.
 //!
-//! Limits: two plates of one body that touch are one piece. A wall that is not
-//! round is read at its corners only; `other_wall` reads the shoulders.
+//! Limits: two plates of one body that touch are one piece. A flat or slanted
+//! wall is also read along its nearest approach to the axis ([`outline`]).
 
 use super::tap_bore::{SAME_FEATURE, ThreadWall, WALL_LEAN, steep_radii};
 use crate::geometry::Triangle;
@@ -183,24 +183,53 @@ fn is_first(t: &ThreadWall, piece: &[Line], lines: &[Line], step: f64, joins: Jo
 }
 
 /// The lines of `facets` about the axis `at` that come nearer to it than
-/// `wide`, each one time: the edges of each facet that is not level.
+/// `wide`, each one time: the edges of each facet that is not level, split at
+/// any nearer point on the edge, and the nearest-approach ridge across the
+/// facet's interior so flat walls whose corners stand outside `wide` are read.
 fn outline(facets: &[Triangle], body: usize, at: [f64; 2], wide: f64, reach: f64) -> Vec<Line> {
     let mut lines = Vec::new();
     for t in facets {
-        // The same radii without a limit of the lean: finite, and no sliver.
-        let Some(r) = steep_radii(t, at[0], at[1], 1.0) else { continue };
-        if r.iter().all(|r| *r >= wide) {
+        let p = [t.a, t.b, t.c].map(|q| [q.x - at[0], q.y - at[1], q.z]);
+        let (x_lo, x_hi) = (p[0][0].min(p[1][0]).min(p[2][0]), p[0][0].max(p[1][0]).max(p[2][0]));
+        let (y_lo, y_hi) = (p[0][1].min(p[1][1]).min(p[2][1]), p[0][1].max(p[1][1]).max(p[2][1]));
+        let (z_lo, z_hi) = (p[0][2].min(p[1][2]).min(p[2][2]), p[0][2].max(p[1][2]).max(p[2][2]));
+        if x_lo >= wide || x_hi <= -wide || y_lo >= wide || y_hi <= -wide || z_hi - z_lo <= SAME_LINE {
             continue;
         }
+        // The same radii without a limit of the lean: finite, and no sliver.
+        let Some(r) = steep_radii(t, at[0], at[1], 1.0) else { continue };
         let leaning = r.iter().any(|r| *r > reach);
         let wall = leaning && steep_radii(t, at[0], at[1], WALL_LEAN).is_some();
-        let z = [t.a.z, t.b.z, t.c.z];
+        let any_near = r.iter().any(|r| *r < wide);
         for (i, k) in [(0, 1), (1, 2), (2, 0)] {
-            let (i, k) = if z[i] <= z[k] { (i, k) } else { (k, i) };
-            if z[k] - z[i] > SAME_LINE {
-                lines.push(Line { z: [z[i], z[k]], r: [r[i], r[k]], body, wall, leaning });
+            let (i, k) = if p[i][2] <= p[k][2] { (i, k) } else { (k, i) };
+            let dz = p[k][2] - p[i][2];
+            if dz <= SAME_LINE {
+                continue;
+            }
+            if r[i].min(r[k]) >= wide {
+                let (dx, dy) = (p[k][0] - p[i][0], p[k][1] - p[i][1]);
+                let len2 = dx * dx + dy * dy;
+                let s = if len2 > SAME_LINE * SAME_LINE { -(p[i][0] * dx + p[i][1] * dy) / len2 } else { 0.0 };
+                if s > 0.0 && s < 1.0 {
+                    let r_mid = (p[i][0] + s * dx).hypot(p[i][1] + s * dy);
+                    if r_mid < wide {
+                        let z_mid = p[i][2] + s * dz;
+                        if z_mid - p[i][2] > SAME_LINE {
+                            lines.push(Line { z: [p[i][2], z_mid], r: [r[i], r_mid], body, wall, leaning });
+                        }
+                        if p[k][2] - z_mid > SAME_LINE {
+                            lines.push(Line { z: [z_mid, p[k][2]], r: [r_mid, r[k]], body, wall, leaning });
+                        }
+                        continue;
+                    }
+                }
+            }
+            if any_near {
+                lines.push(Line { z: [p[i][2], p[k][2]], r: [r[i], r[k]], body, wall, leaning });
             }
         }
+        push_ridge(&mut lines, &p, body, wide, wall, leaning);
     }
     let key = |l: &Line| [l.z[0], l.z[1], l.r[0], l.r[1]].map(|v| (v / SAME_LINE).round());
     lines.sort_by(|a, b| {
@@ -209,6 +238,53 @@ fn outline(facets: &[Triangle], body: usize, at: [f64; 2], wide: f64, reach: f64
     });
     lines.dedup_by(|a, b| key(a) == key(b) && (a.wall, a.leaning) == (b.wall, b.leaning));
     lines
+}
+
+/// The line along `p` where each horizontal slice of the triangle is nearest
+/// to `(0, 0)` (in the plane's frame: `w = 0`), when it spans more than
+/// [`SAME_LINE`] in Z and enters `wide`.
+fn push_ridge(lines: &mut Vec<Line>, p: &[[f64; 3]; 3], body: usize, wide: f64, wall: bool, leaning: bool) {
+    let u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]];
+    let v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let n_xy = n[0].hypot(n[1]);
+    if n_xy <= 1e-12 {
+        return;
+    }
+    let (ux, uy) = (n[0] / n_xy, n[1] / n_xy);
+    let d = n[0] * p[0][0] + n[1] * p[0][1] + n[2] * p[0][2];
+    let w = p.map(|q| -uy * q[0] + ux * q[1]);
+    let (mut z_lo, mut z_hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for (i, k) in [(0, 1), (1, 2), (2, 0)] {
+        if (w[i] <= 0.0 && w[k] >= 0.0) || (w[i] >= 0.0 && w[k] <= 0.0) {
+            let dw = w[k] - w[i];
+            if dw.abs() <= 1e-12 {
+                if w[i].abs() <= 1e-12 {
+                    (z_lo, z_hi) = (z_lo.min(p[i][2]).min(p[k][2]), z_hi.max(p[i][2]).max(p[k][2]));
+                }
+            } else {
+                let z = p[i][2] + (-w[i] / dw) * (p[k][2] - p[i][2]);
+                (z_lo, z_hi) = (z_lo.min(z), z_hi.max(z));
+            }
+        }
+    }
+    if z_hi - z_lo <= SAME_LINE {
+        return;
+    }
+    let rho = |z: f64| (d - n[2] * z) / n_xy;
+    let (r_lo, r_hi) = (rho(z_lo), rho(z_hi));
+    let mut emit = |za: f64, zb: f64, ra: f64, rb: f64| {
+        if zb - za > SAME_LINE && ra.min(rb) < wide {
+            lines.push(Line { z: [za, zb], r: [ra, rb], body, wall, leaning });
+        }
+    };
+    if (r_lo > 0.0 && r_hi < 0.0) || (r_lo < 0.0 && r_hi > 0.0) {
+        let z0 = z_lo + (z_hi - z_lo) * r_lo / (r_lo - r_hi);
+        emit(z_lo, z0, r_lo.abs(), 0.0);
+        emit(z0, z_hi, 0.0, r_hi.abs());
+    } else {
+        emit(z_lo, z_hi, r_lo.abs(), r_hi.abs());
+    }
 }
 
 /// `lines` in groups that go on with no gap and no step of more than `step`.

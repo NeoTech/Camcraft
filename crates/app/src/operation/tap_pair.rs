@@ -350,7 +350,7 @@ pub(super) fn stamp_into(h: &mut impl std::hash::Hasher, world: &World, op_name:
         Some(TapPair::Band { allow, holes, copies }) => {
             h.write_u8(b'P');
             h.write_u64(allow.to_bits());
-            h.write(b"camcraft-tap-drill-leaning-wall-10191");
+            h.write(b"camcraft-tap-drill-flat-wall-10266");
             for (xy, walls) in &holes {
                 h.write_usize(walls.len());
                 let values = [xy.x, xy.y].into_iter().chain(walls.iter().flat_map(|w| [w.r, w.fit, w.pitch, w.thread[0], w.thread[1], w.major]));

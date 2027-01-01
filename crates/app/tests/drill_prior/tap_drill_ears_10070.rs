@@ -305,3 +305,54 @@ fn a_verdict_that_did_not_read_a_leaning_wall_is_asked_again() {
     e.entity_view(&world).set(op);
     assert_eq!(drill_status(&world), OpStatus::Stale);
 }
+
+#[test]
+fn a_flat_wall_under_a_threaded_ear_is_refused() {
+    let box_mesh = |x0: f64, x1: f64, lo: f64, hi: f64| camcraft_app::accessory::mesh::cuboid(Point3::new(x0, -8.0, lo), Point3::new(x1, 8.0, hi));
+    let slot = |half: f64, lo: f64, hi: f64| [box_mesh(half, 12.0, lo, hi), box_mesh(-12.0, -half, lo, hi)].concat();
+    let upper = ear((R_M8, R_M8), 12.0, TOP);
+    let wall = box_mesh(3.30, 12.0, BOTTOM, 5.0);
+    // Same model, second model, and a 6.66 slot -> refused; 6.8 slot -> posts.
+    for (what, second, extra, refused) in [
+        ("flat wall at 3.30 in the part", false, wall.clone(), true),
+        ("flat wall at 3.30 in a second model", true, wall.clone(), true),
+        ("slot 6.66 wide", false, slot(3.33, BOTTOM, 5.0), true),
+        ("slot 6.80 wide", false, slot(3.40, BOTTOM, 5.0), false),
+    ] {
+        let (world, _) = if second {
+            let (world, mut h) = eared(upper.clone(), By::Tap(8.0, 1.25), 6.8, 8.0);
+            h.execute(&world, ImportModel::from_mesh("under", Mesh::from_facets(extra)));
+            generate(&world, &mut h, "Drill1");
+            generate(&world, &mut h, "Thread0");
+            (world, h)
+        } else {
+            eared([upper.clone(), extra].concat(), By::Tap(8.0, 1.25), 6.8, 8.0)
+        };
+        assert_eq!(blocking(&world, "Drill1") > 0, refused, "{what}: the drill's own verdict");
+        if refused { assert_refused(&world, what) } else { assert_posts(&world, what) }
+    }
+    // With a 3+2 operation in the setup, the drill's own blocking warning holds the post.
+    let (world, mut h) = eared([upper, wall].concat(), By::Mill(R_M8), 6.8, 8.0);
+    assert!(blocking(&world, "Drill1") > 0, "flat wall at 3.30: the drill's own verdict");
+    face_the_side(&world, &mut h);
+    let why = posted(&world, &mut h).map(|_| ()).expect_err("flat wall under 3+2");
+    assert!(why.contains("Drill1"), "{why}");
+}
+
+#[test]
+fn a_flat_wall_over_a_threaded_ear_keeps_its_short_thread_refused() {
+    let slot = |half: f64, lo: f64| {
+        let side = |x0: f64, x1: f64| camcraft_app::accessory::mesh::cuboid(Point3::new(x0, -8.0, lo), Point3::new(x1, 8.0, TOP));
+        [side(half, 12.0), side(-12.0, -half)].concat()
+    };
+    for (what, half, slot_lo, ear_hi, low, refused) in [
+        ("slot 7.0 over ear, 0.5 mm thread", 3.5, 15.0, 14.0, 13.5, true),
+        ("slot 7.2 over ear, 0.5 mm thread", 3.6, 19.0, 18.8, 18.3, true),
+        ("slot 7.0 over ear, 1.25 mm thread", 3.5, 15.0, 14.0, 12.75, false),
+    ] {
+        let part = [ear((R_M8, R_M8), BOTTOM, ear_hi), slot(half, slot_lo)].concat();
+        let (world, _) = eared(part, By::Tap(8.0, 1.25), 6.8, low);
+        assert_eq!(blocking(&world, "Drill1") > 0, refused, "{what}: the drill's own verdict");
+        if refused { assert_refused(&world, what) } else { assert_posts(&world, what) }
+    }
+}

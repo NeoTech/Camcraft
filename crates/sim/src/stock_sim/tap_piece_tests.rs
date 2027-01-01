@@ -159,3 +159,89 @@ fn each_thread_on_the_axis_answers_for_its_own_piece() {
     // A thread of another size is no thread of this wall.
     assert!(ask(&[upper, ThreadWall { r: D1 + 0.05, ..lower }]));
 }
+
+/// A flat vertical box wall from `x` to `12.0`, `y` in `[-span, span]`, `z` in
+/// `[lo, hi]`, outward-wound.
+fn flat_box(x0: f64, x1: f64, span: f64, lo: f64, hi: f64) -> Vec<Triangle> {
+    let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+    let mut f = Vec::new();
+    let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3| f.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
+    quad(p(x0, -span, lo), p(x0, -span, hi), p(x0, span, hi), p(x0, span, lo));
+    quad(p(x1, -span, lo), p(x1, span, lo), p(x1, span, hi), p(x1, -span, hi));
+    quad(p(x0, -span, lo), p(x1, -span, lo), p(x1, -span, hi), p(x0, -span, hi));
+    quad(p(x0, span, lo), p(x0, span, hi), p(x1, span, hi), p(x1, span, lo));
+    quad(p(x0, -span, hi), p(x1, -span, hi), p(x1, span, hi), p(x0, span, hi));
+    quad(p(x0, -span, lo), p(x0, span, lo), p(x1, span, lo), p(x1, -span, lo));
+    f
+}
+
+#[test]
+fn a_flat_wall_under_or_over_a_threaded_ear_is_held() {
+    let drill = DrillCut { r: DRILL, reach: REACH, tip: -3.0, cot: 0.0, tol: TOL };
+    let ear = turned(&[(D1, 20.0), (D1, 12.0)]);
+    let tap8 = [ThreadWall { thread: [8.0, f64::INFINITY], ..WALL }];
+    for x in [3.26, 3.28, 3.30, D1, 3.35, 3.37] {
+        let wall = flat_box(x, 12.0, 8.0, 0.0, 5.0);
+        assert!(unthreaded_wall(&[&ear, &wall], [0.0, 0.0], &tap8, drill), "wall at {x} in second body");
+        assert!(unthreaded_wall(&[[ear.as_slice(), wall.as_slice()].concat().as_slice()], [0.0, 0.0], &tap8, drill), "wall at {x} in same body");
+    }
+    // A 2 mm wide flat wall at 3.30 is still cut.
+    let narrow = flat_box(3.30, 12.0, 1.0, 0.0, 5.0);
+    assert!(unthreaded_wall(&[&ear, &narrow], [0.0, 0.0], &tap8, drill), "2 mm wide flat wall at 3.30");
+    // A slot of 6.66 (walls at +-3.33) is cut; a slot of 6.8 (walls at +-3.40) clears.
+    let slot = |half: f64| [flat_box(half, 12.0, 8.0, 0.0, 5.0), flat_box(-12.0, -half, 8.0, 0.0, 5.0)].concat();
+    assert!(unthreaded_wall(&[&ear, &slot(3.33)], [0.0, 0.0], &tap8, drill), "slot 6.66");
+    assert!(!unthreaded_wall(&[&ear, &slot(3.40)], [0.0, 0.0], &tap8, drill), "slot 6.80");
+
+    // Flat slot over a round ear: 0.5 mm thread is not the first metal the thread meets.
+    let slot_at = |half: f64, lo: f64| [flat_box(half, 12.0, 8.0, lo, 20.0), flat_box(-12.0, -half, 8.0, lo, 20.0)].concat();
+    assert!(
+        unthreaded_wall(&[&turned(&[(D1, 14.0), (D1, 0.0)]), &slot_at(3.5, 15.0)], [0.0, 0.0], &[ThreadWall { thread: [13.5, f64::INFINITY], ..WALL }], drill),
+        "slot 7.0 over ear, 0.5 mm thread"
+    );
+    assert!(
+        unthreaded_wall(&[&turned(&[(D1, 18.8), (D1, 0.0)]), &slot_at(3.6, 19.0)], [0.0, 0.0], &[ThreadWall { thread: [18.3, f64::INFINITY], ..WALL }], drill),
+        "slot 7.2 over ear, 0.5 mm thread"
+    );
+    assert!(
+        !unthreaded_wall(&[&turned(&[(D1, 14.0), (D1, 0.0)]), &slot_at(3.5, 15.0)], [0.0, 0.0], &[ThreadWall { thread: [12.75, f64::INFINITY], ..WALL }], drill),
+        "slot 7.0 over ear, 1.25 mm thread"
+    );
+}
+
+#[test]
+fn a_cross_bore_or_room_that_the_thread_goes_through_is_free() {
+    let drill = DrillCut { r: DRILL, reach: REACH, tip: -3.0, cot: 0.0, tol: TOL };
+    // Room of radius 5.0 from z 6 to 12 between upper and lower threaded ears.
+    let room = turned(&[(D1, 20.0), (D1, 12.0), (5.0, 12.0), (5.0, 6.0), (D1, 6.0), (D1, 0.0)]);
+    assert!(!unthreaded_wall(&[&room], [0.0, 0.0], &[ThreadWall { thread: [0.0, f64::INFINITY], ..WALL }], drill), "through room");
+
+    // Cross bore along X of radius 2.0 (< D1) and 5.0 (> D1), centered at z = 10.
+    let cross_bore = |rc: f64| {
+        let mut f = Vec::new();
+        let n = 48usize;
+        let pt = |x: f64, a: f64| Point3::new(x, rc * a.cos(), 10.0 + rc * a.sin());
+        let mut quad = |a: Point3, b: Point3, c: Point3, d: Point3| f.extend([Triangle::new(a, b, c), Triangle::new(a, c, d)]);
+        for k in 0..n {
+            let (a0, a1) = (std::f64::consts::TAU * k as f64 / n as f64, std::f64::consts::TAU * (k + 1) as f64 / n as f64);
+            let (y0, y1) = (rc * a0.cos(), rc * a1.cos());
+            if y0.abs() < D1 || y1.abs() < D1 {
+                let x0 = (D1 * D1 - y0 * y0).max(0.0).sqrt();
+                let x1 = (D1 * D1 - y1 * y1).max(0.0).sqrt();
+                quad(pt(x0, a0), pt(12.0, a0), pt(12.0, a1), pt(x1, a1));
+                quad(pt(-12.0, a0), pt(-x0, a0), pt(-x1, a1), pt(-12.0, a1));
+            } else {
+                quad(pt(-12.0, a0), pt(12.0, a0), pt(12.0, a1), pt(-12.0, a1));
+            }
+        }
+        f
+    };
+    let bore2 = [turned(&[(D1, 20.0), (D1, 0.0)]), cross_bore(2.0)].concat();
+    assert!(!unthreaded_wall(&[&bore2], [0.0, 0.0], &[ThreadWall { thread: [0.0, f64::INFINITY], ..WALL }], drill), "cross bore r=2.0");
+
+    // Cross bore r=5.0 meeting the upper ear at z = 10 + sqrt(25 - D1^2) (~13.738).
+    let rim_z = 10.0 + (25.0 - D1 * D1).sqrt();
+    let bore5 = [turned(&[(D1, 20.0), (D1, rim_z)]), cross_bore(5.0)].concat();
+    let drill_in_cross = DrillCut { tip: 12.0, ..drill };
+    assert!(!unthreaded_wall(&[&bore5], [0.0, 0.0], &[ThreadWall { thread: [15.0, f64::INFINITY], ..WALL }], drill_in_cross), "cross bore r=5.0");
+}
