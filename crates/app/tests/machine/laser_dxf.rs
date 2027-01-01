@@ -27,6 +27,9 @@ use super::laser_profile::{laser_op, path, HEAD};
 // #9675: a ring beside an open contour.
 #[path = "laser_open_contours.rs"]
 mod laser_open_contours;
+// #10159: which of two reasons is told first.
+#[path = "laser_first_reason.rs"]
+mod laser_first_reason;
 
 const MACHINE: &str = "Grbl laser cutter (template)";
 const POST: &str = "Grbl 1.1 Laser";

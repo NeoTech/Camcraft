@@ -128,6 +128,10 @@ A program from before this rule that read such a side reads Stale, also when it 
 right. The reason in the Issues card, and the post, give the same text. State the side
 and generate the path again.
 
+When one operation has more than one contour in doubt, the text tells a fault of the
+drawing first: contours that cross, a gap, or an outline that is only a hatch. A side
+that you state does not repair these. Correct the drawing, and generate again.
+
 Auto asks in two more cases. There the answer is in the drawing or in the picks:
 
 - **Two contours lie on each other**, with a mean distance of 0.5 mm or less: an

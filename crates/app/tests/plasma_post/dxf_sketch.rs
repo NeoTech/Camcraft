@@ -16,6 +16,9 @@ use crate::common;
 pub(super) mod open_contours;
 #[path = "../common/dxf_layouts.rs"]
 pub(super) mod layouts;
+// #10159: two holes that ask for two different reasons.
+#[path = "../common/dxf_reasons.rs"]
+pub(super) mod reasons;
 
 use flecs_ecs::prelude::World;
 

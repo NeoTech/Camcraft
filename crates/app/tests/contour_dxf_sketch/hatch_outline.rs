@@ -281,9 +281,9 @@ fn the_question_for_a_hatch_comes_before_the_one_for_holes_or_parts() {
     };
     for (kind, params) in both() {
         let why = |tag: &str, dxf: &str| cut(&format!("first-{tag}-{kind}"), dxf, |_| (layer("ring"), params.clone())).expect_err("asks");
-        for (tag, dxf, says) in [("in", &in_frame, "this contour stands in its boundary"), ("beside", &beside("ring"), "The drawing also has a HATCH")] {
+        for (tag, dxf) in [("in", &in_frame), ("beside", &beside("ring"))] {
             let text = why(tag, dxf);
-            assert!(text.contains(says) && text.contains("delete the HATCH"), "{kind} {tag}: {text}");
+            assert!(text.contains("this contour stands in its boundary") && text.contains("delete the HATCH"), "{kind} {tag}: {text}");
             assert!(!text.contains(HOLES_OR_PARTS) && !text.contains("set Side to"), "{kind} {tag}: {text}");
         }
         let text = why("other", &beside("not-picked"));

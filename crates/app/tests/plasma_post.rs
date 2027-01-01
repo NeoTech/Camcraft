@@ -345,3 +345,6 @@ mod dxf_broken_outline;
 // #9675: each way out of the text, followed up to the post.
 #[path = "plasma_post/dxf_way_out.rs"]
 mod dxf_way_out;
+// #10159: which of two reasons is told first.
+#[path = "plasma_post/dxf_first_reason.rs"]
+mod dxf_first_reason;

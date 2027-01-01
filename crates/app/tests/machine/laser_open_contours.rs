@@ -7,7 +7,10 @@
 #[path = "../common/open_contours.rs"]
 mod open_contours;
 #[path = "../common/dxf_layouts.rs"]
-mod layouts;
+pub(super) mod layouts;
+// #10159: two holes that ask for two different reasons.
+#[path = "../common/dxf_reasons.rs"]
+pub(super) mod reasons;
 
 use super::*;
 use layouts::{faults, layouts, posted_faults, Layout, HOLES_OR_PARTS, PART};

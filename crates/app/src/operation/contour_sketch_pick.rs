@@ -179,7 +179,7 @@ pub fn sketch_chain_infos_fresh(world: &World, src: &SrcRef) -> Vec<SketchChainI
     let mut infos = Vec::new();
     let mut auto = super::dxf_sides::AutoSides::of(src);
     let _ = visit_src_chains(world, src, |entity_name, _, chain, label| {
-        let sure = chain.nesting().filter(|_| auto.question(world, entity_name, chain.id()).is_none());
+        let sure = chain.nesting().filter(|_| auto.doubt(world, entity_name, chain).is_none());
         let auto_side = sure.and_then(|res| {
             res.as_ref().ok().map(|n| match n.role {
                 LoopRole::Outer => Side::Outside,
@@ -209,6 +209,7 @@ pub(super) fn collect_chains(
 ) -> Result<Vec<ResolvedSketchChain>, GenError> {
     let mut out: Vec<ResolvedSketchChain> = Vec::new();
     let mut auto = super::dxf_sides::AutoSides::of(src);
+    let mut doubts = Vec::new();
     visit_src_chains(world, src, |entity_name, pose_opt, chain, label| {
         let Some(pose) = pose_opt else {
             return Err(GenError::Invalid(format!(
@@ -242,6 +243,8 @@ pub(super) fn collect_chains(
         let mut open_side = None;
         let mut open_side_err = None;
         let mut auto_role_err = None;
+        let doubt = (closed && op_side == Side::Auto).then(|| auto.doubt(world, entity_name, chain)).flatten();
+        let doubt = doubt.map(|(reason, why)| (reason, format!("{label}: {why}")));
         if !closed {
             if let Some(s) = ov.and_then(|o| o.side) {
                 match s {
@@ -276,28 +279,16 @@ pub(super) fn collect_chains(
             eff_side = Some(op_side);
         } else {
             natural_auto = true;
-            if let Some(nest) = chain.nesting() {
-                let unsure = nest.is_ok().then(|| auto.question(world, entity_name, chain_id)).flatten();
-                match (nest, unsure) {
-                    (Ok(_), Some((why, way_out))) => {
-                        auto_role_err = Some(format!("{label}: cannot determine inside vs outside automatically, because {why} {way_out}"));
-                    }
-                    (Ok(n), None) => {
-                        parent = n.parent;
-                        eff_side = Some(match n.role {
-                            LoopRole::Outer => Side::Outside,
-                            LoopRole::Hole => Side::Inside,
-                        });
-                    }
-                    (Err(e), _) => {
-                        auto_role_err = Some(format!(
-                            "{label}: cannot determine inside vs outside automatically ({e}). {}",
-                            super::dxf_way_out::CROSSING
-                        ));
-                    }
-                }
+            auto_role_err = doubt.as_ref().map(|(_, text)| text.clone());
+            if doubt.is_none() && let Some(Ok(n)) = chain.nesting() {
+                parent = n.parent;
+                eff_side = Some(match n.role {
+                    LoopRole::Outer => Side::Outside,
+                    LoopRole::Hole => Side::Inside,
+                });
             }
         }
+        doubts.extend(doubt.filter(|(reason, _)| natural_auto || reason.of_the_drawing()));
         out.push(ResolvedSketchChain {
             chain_id,
             entity: entity_name.to_owned(),
@@ -317,6 +308,10 @@ pub(super) fn collect_chains(
         });
         Ok(())
     })?;
+    // Each chain that asks tells the one text that comes first for the whole operation.
+    if let Some(text) = super::dxf_sides::first(doubts) {
+        out.iter_mut().filter_map(|i| i.auto_role_err.as_mut()).for_each(|why| why.clone_from(&text));
+    }
     if out.is_empty() {
         return Err(GenError::Empty(
             "the DXF profile selection contains no cuttable closed or open chains".into(),

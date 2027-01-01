@@ -6,7 +6,7 @@
 //! contour round the chain, and no two of them lie on each other. An operation that takes the whole
 //! drawing states no contour by itself: there, contours that stand in each other three deep ask
 //! too. Each other chain asks, and the text names the contour that is in doubt. An outline that is only
-//! a HATCH has its own rule (`dxf_hatch`), and that question comes first.
+//! a HATCH has its own rule (`dxf_hatch`). [`Reason`] says which question an operation tells first.
 //!
 //! Provenance: our own rule over our own sketch chains; no vendor material.
 
@@ -14,12 +14,41 @@ use std::collections::{HashMap, HashSet};
 
 use flecs_ecs::prelude::World;
 
-use crate::geometry::sketch_chains::{turned, ChainId, SketchChains, Taken, Turned};
+use crate::geometry::sketch_chains::{turned, ChainId, SketchChainRef, SketchChains, Taken, Turned};
 use crate::sketch_data::SketchData;
 
 use super::dxf_outline::{unsure_role, Place};
-use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED, HATCH, STATE_SIDE};
+use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED, CROSSING, HATCH, STATE_SIDE};
 use super::{dxf_hatch, FeatureSel, SrcRef};
+
+/// Why Auto has no side for a chain, in the order in which an operation tells it. A person does what
+/// the text says, and a stated side ends each question. So a fault that a side does not repair is told
+/// before the question for the side, over all contours and all drawings of the operation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Reason {
+    /// Closed contours cross or touch. No text offers a side here, also not that of a 2D Chamfer.
+    Crossing,
+    /// The drawing has a contour that is not closed.
+    Open,
+    /// The chain stands in a HATCH that no contour draws (#10168).
+    Hatch,
+    /// A contour is drawn twice, or the operation takes a whole drawing that can have a frame.
+    Turned,
+    /// A contour round the chain is not cut: the person says if the chain is a hole or a part.
+    NotCut,
+}
+
+impl Reason {
+    /// A fault of the drawing. It also counts at a chain that has its own side, while an other one asks.
+    pub(super) fn of_the_drawing(self) -> bool {
+        self <= Self::Hatch
+    }
+}
+
+/// The text that an operation tells of all its `doubts`: the first one of the first [`Reason`].
+pub(super) fn first(doubts: Vec<(Reason, String)>) -> Option<String> {
+    doubts.into_iter().min_by_key(|(reason, _)| *reason).map(|(_, text)| text)
+}
 
 /// Asks for each chain that `src` takes if its Auto side is sure. It keeps the answers for the last
 /// drawing, so a walk of a profile reads its outlines one time.
@@ -32,8 +61,6 @@ struct Drawing {
     name: String,
     open: Option<String>,
     turned: HashMap<ChainId, Turned>,
-    /// A chain that the operation takes stands in a HATCH that no contour draws (#10168).
-    hatch: bool,
 }
 
 impl<'a> AutoSides<'a> {
@@ -47,9 +74,7 @@ impl<'a> AutoSides<'a> {
             let chains = sketch.data.chains();
             let picked = matches!(self.src, SrcRef::Selection(_)).then(|| self.picked(name, chains));
             let turned = turned(chains, picked.as_ref().map_or(Taken::Whole, Taken::Picked));
-            let taken = |id: &ChainId| picked.as_ref().is_none_or(|ids| ids.contains(id));
-            let hatch = chains.closed.iter().any(|c| taken(&c.id) && sketch.data.hatch_doubt(c.id).is_some());
-            self.last = Some(Drawing { name: name.to_owned(), open: unsure_role(&sketch.data), turned, hatch });
+            self.last = Some(Drawing { name: name.to_owned(), open: unsure_role(&sketch.data), turned });
         }
         self.last.as_ref()
     }
@@ -75,30 +100,30 @@ impl<'a> AutoSides<'a> {
         self.read(world, name)?.open.clone()
     }
 
-    /// Why Auto has no side for the chain `id`, and the ways out of a 2D Contour; `None` when it has.
-    pub(super) fn question(&mut self, world: &World, name: &str, id: ChainId) -> Option<(String, &'static str)> {
-        if let Some(why) = self.open(world, name) {
-            return Some((why, CONTOUR));
+    /// Why Auto has no side for the closed `chain`, with the ways out of a 2D Contour; `None` when it has.
+    pub(super) fn doubt(&mut self, world: &World, name: &str, chain: SketchChainRef<'_>) -> Option<(Reason, String)> {
+        let unsure = "cannot determine inside vs outside automatically";
+        if let Err(e) = chain.nesting()? {
+            return Some((Reason::Crossing, format!("{unsure} ({e}). {CROSSING}")));
         }
-        if let Some(why) = dxf_hatch::unsure_in(world, name, id) {
-            return Some((why, HATCH));
-        }
-        let (why, state) = self.turned(world, name, id)?;
-        // A stated side is no safe way out while an outline is only a HATCH, also for one of the others.
-        if state && self.read(world, name)?.hatch {
-            let other = "The drawing also has a HATCH that can be the outline round another contour of this operation.";
-            return Some((format!("{why} {other}"), HATCH));
-        }
-        Some((why, if state { STATE_SIDE } else { CONTOUR_TURNED }))
+        let (reason, why, way_out) = if let Some(why) = self.open(world, name) {
+            (Reason::Open, why, CONTOUR)
+        } else if let Some(why) = dxf_hatch::unsure_in(world, name, chain.id()) {
+            (Reason::Hatch, why, HATCH)
+        } else {
+            let (reason, why) = self.turned(world, name, chain.id())?;
+            (reason, why, if reason == Reason::NotCut { STATE_SIDE } else { CONTOUR_TURNED })
+        };
+        Some((reason, format!("{unsure}, because {why} {way_out}")))
     }
 
     /// Why a contour round the chain `id` can turn its side round; `None` when each contour round it is
-    /// sure. True: the contour is not cut, so the person says if the chain is a hole or a part. False:
-    /// the text says what to do in the drawing or with the picks.
-    pub(super) fn turned(&mut self, world: &World, name: &str, id: ChainId) -> Option<(String, bool)> {
+    /// sure. For [`Reason::Turned`] the text says what to do in the drawing or with the picks.
+    pub(super) fn turned(&mut self, world: &World, name: &str, id: ChainId) -> Option<(Reason, String)> {
         let why = *self.read(world, name)?.turned.get(&id)?;
         let (_, sketch) = crate::sketch::find(world, name)?;
-        Some((text(&sketch.data, why), matches!(why, Turned::NotTaken { .. })))
+        let reason = if matches!(why, Turned::NotTaken { .. }) { Reason::NotCut } else { Reason::Turned };
+        Some((reason, text(&sketch.data, why)))
     }
 }
 
