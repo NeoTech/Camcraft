@@ -223,3 +223,53 @@ fn a_stock_that_gets_taller_after_the_generate_holds_the_post() {
     );
     assert!(post(&world, "tall").is_err());
 }
+
+/// #10382: a groove ending beside the bar (clearance Z2) followed by an on-centre
+/// drill with R at Z21 must retract home before the tool change and drill rapid.
+#[test]
+fn a_drill_after_a_low_groove_retracts_home_before_rapid_to_axis() {
+    let run_job = |post_name: &str, groove_clear: f64| {
+        let bar = revolve(&[
+            (0.0, -20.0),
+            (10.0, -20.0),
+            (10.0, -2.0),
+            (6.0, -2.0),
+            (6.0, 2.0),
+            (10.0, 2.0),
+            (10.0, 20.0),
+            (BORE, 20.0),
+            (BORE, 10.0),
+            (0.0, 10.0),
+        ]);
+        let (world, mut h) = on("lathe", bar, Some(StockShape::Cylinder { diameter: 20.0, height: 40.0 }));
+        add_tool(&world, &mut h, "GT-0300");
+        select_post(&world, &mut h, post_name);
+        let groove = OpParams::GrooveFinish {
+            tolerance: 0.05,
+            clearance_z: Height::fixed(groove_clear),
+            top_z: Height::fixed(2.0),
+            bottom_z: Height::fixed(-2.0),
+            feed: 80.0,
+            plunge_feed: 40.0,
+            picks: Default::default(),
+        };
+        h.execute(&world, CreateOperation::new(&world, "Groove1", "GT-0300", SrcRef::Entity("bar".into()), groove).expect("groove"));
+        h.execute(&world, GenerateOperation::new(&world, "Groove1").expect("groove gen"));
+        create(&world, &mut h, "AX1", drill(20.0, 10.0, 21.0, 30.0));
+        post(&world, &format!("10382-{post_name}-{groove_clear}")).unwrap_or_else(|e| panic!("{post_name} clear {groove_clear}: {e}"))
+    };
+
+    let fanuc_low = run_job("Fanuc Lathe", 2.0);
+    let home_x = fanuc_low.find("G28 U0").unwrap_or_else(|| panic!("Fanuc Lathe missing G28 U0 before drill:\n{fanuc_low}"));
+    let home_z = fanuc_low.find("G28 W0").unwrap_or_else(|| panic!("Fanuc Lathe missing G28 W0 before drill:\n{fanuc_low}"));
+    let drill_at = fanuc_low.find("G00 X0.").unwrap_or_else(|| panic!("Fanuc Lathe missing drill rapid:\n{fanuc_low}"));
+    assert!(home_x < home_z && home_z < drill_at, "G28 U0 -> G28 W0 -> G00 X0. order:\n{fanuc_low}");
+
+    let fanuc_high = run_job("Fanuc Lathe", 30.0);
+    assert!(fanuc_high.contains("G00 X0."), "{fanuc_high}");
+
+    let haas_low = run_job("Haas Lathe", 2.0);
+    let haas_home = haas_low.find("G28 U0").unwrap_or_else(|| panic!("Haas Lathe missing G28 U0:\n{haas_low}"));
+    let haas_drill = haas_low.find("G00 X0.").unwrap_or_else(|| panic!("Haas Lathe missing drill rapid:\n{haas_low}"));
+    assert!(haas_home < haas_drill, "{haas_low}");
+}

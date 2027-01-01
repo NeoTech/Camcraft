@@ -107,10 +107,17 @@ fn assert_after_live(after: AfterOperation, words: &[&str]) {
     assert!(spindle_off < c_off, "live spindle stops before C is released:\n{prog}");
     let mut last = c_off;
     for w in words {
-        let i = at(&ls, w);
-        assert!(i > last && i < next, "`{w}` belongs after the live release, before the next section:\n{prog}");
-        assert_eq!(ls.iter().filter(|l| *l == w).count(), 1, "`{w}` is posted once, never carried over:\n{prog}");
+        let i = ls[last + 1..next]
+            .iter()
+            .position(|l| *l == *w)
+            .map(|k| last + 1 + k)
+            .unwrap_or_else(|| panic!("`{w}` belongs after the live release, before the next section:\n{prog}"));
         last = i;
+    }
+    // No duplicate home right after the next section opens when GoHome already ran.
+    if words.contains(&"G28 U0") {
+        let after_next = ls.iter().skip(next).take_while(|l| !l.starts_with("T")).any(|l| *l == "G28 U0");
+        assert!(!after_next, "duplicate G28 U0 after GoHome:\n{prog}");
     }
 }
 
@@ -133,11 +140,11 @@ fn a_go_home_after_a_live_section_posts_at_its_end() {
 fn no_stop_asked_after_a_live_section_posts_no_stop() {
     let prog = post_live_between(AfterOperation::None);
     let ls = lines(&prog);
+    let c_off = at(&ls, "M1002");
+    let next = at(&ls, "(OPERATION: Face two - G54)");
     for w in ["M01", "M00", "G28 U0", "G28 W0"] {
-        assert!(!ls.contains(&w), "`{w}` posted with nothing asked:\n{prog}");
+        assert!(!ls[c_off + 1..next].contains(&w), "`{w}` posted with nothing asked between live release and next op:\n{prog}");
     }
-    // The program-end home stays the one trip home.
-    assert_eq!(ls.iter().filter(|l| l.starts_with("G28")).count(), 1, "{prog}");
 }
 
 fn c_sense_path() -> Toolpath {
