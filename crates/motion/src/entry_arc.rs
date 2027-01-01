@@ -344,7 +344,7 @@ fn chord_feed(prev: Point3, next: Point3, feed: f64, plunge_feed: f64) -> f64 {
         return feed;
     }
     let dz = prev.z - next.z;
-    if !(dz > 0.0) {
+    if !dz.is_finite() || dz <= 0.0 {
         return feed;
     }
     let len = (next.x - prev.x).hypot(next.y - prev.y).hypot(dz);

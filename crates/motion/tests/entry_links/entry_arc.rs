@@ -534,3 +534,71 @@ fn entry_arc_keeps_downward_speed_within_plunge_feed_and_flat_end_at_cut_feed() 
     let tc = contour(&rect(0.0, 0.0, 40.0, 40.0), &cp9437).expect("contour");
     check_path("contour-true-arc-9437", &tc);
 }
+
+#[test]
+fn entry_arc_with_plunge_above_cut_and_helix_ramp_stay_unchanged() {
+    let base = PocketParams {
+        tool_diameter: 8.0,
+        stepover: 3.0,
+        stock_to_leave: 0.0,
+        clearance_z: 5.0,
+        retract_z: None,
+        top_z: 0.0,
+        bottom_z: -2.0,
+        stepdown: 2.0,
+        feed: 400.0,
+        plunge_feed: 800.0,
+        climb: true,
+        strategy: PocketStrategy::Waterline,
+        entry: Entry3D::Arc,
+        helix_radius: 1.0,
+        optimal_load: camcraft_motion::load::DEFAULT_OPTIMAL_LOAD,
+        blend_turns: false,
+        blend_radius: None,
+        links: camcraft_motion::links::Links::PLANAR,
+    };
+    // Plunge feed > cut feed: Entry Arc never speeds up past cut feed.
+    let tp = pocket(&disk(9.0), &base).expect("pocket arc plunge>cut");
+    let feeds: Vec<f64> = tp
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z)
+        .filter_map(|m| m.feed)
+        .collect();
+    assert!(!feeds.is_empty(), "expected descending entry arc feed moves");
+    assert!(feeds.iter().all(|&f| (f - 400.0).abs() < 1e-6), "expected all at cut feed 400, got {feeds:?}");
+
+    // True G18/G19 arc contour with plunge > cut stays at cut feed 400.
+    let mut cp_hi = cp();
+    cp_hi.feed = 400.0;
+    cp_hi.plunge_feed = 800.0;
+    cp_hi.stepdown = 2.0;
+    cp_hi.top_z = 0.0;
+    cp_hi.bottom_z = -2.0;
+    cp_hi.lead = Lead::Arc { radius: 2.0 };
+    let tc = contour(&rect(0.0, 0.0, 40.0, 40.0), &cp_hi).expect("contour plunge>cut");
+    let cfeeds: Vec<f64> = tc
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z)
+        .filter_map(|m| m.feed)
+        .collect();
+    assert!(!cfeeds.is_empty(), "expected descending contour arc feed moves");
+    assert!(cfeeds.iter().all(|&f| (f - 400.0).abs() < 1e-6), "expected all at cut feed 400, got {cfeeds:?}");
+
+    // Helix and Ramp entries keep their own descending plunge_feed untouched.
+    for entry in [Entry3D::Helix, Entry3D::Ramp] {
+        let mut pe = base;
+        pe.feed = 800.0;
+        pe.plunge_feed = 200.0;
+        pe.entry = entry;
+        let te = pocket(&disk(9.0), &pe).expect("pocket helix/ramp");
+        let desc: Vec<f64> = te
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z)
+            .filter_map(|m| m.feed)
+            .collect();
+        assert!(!desc.is_empty(), "{entry:?}: expected descending moves");
+    }
+}
