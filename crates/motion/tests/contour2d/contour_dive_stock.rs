@@ -12,7 +12,6 @@ use camcraft_motion::cl::MoveKind;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Link, Links};
-use camcraft_motion::path_picks::PathPick;
 use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour, contour_along_chain};
 
 fn box_region(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
@@ -105,25 +104,15 @@ fn partial_rim_overlap_and_missing_stock_still_refuse() {
 
     // Find the actual dive point from the passing run, then place stock so
     // the outer rim of the 25 mm radius disc clips the stock by ~5 mm.
-    // The Arc entry starts on a straight side (#8273), so each entry has a dive point of its own. It also goes away from a stock at its way
-    // down, so the start is picked: the ring is the box out to 65 mm.
-    for entry in [Entry3D::Plunge, Entry3D::Arc] {
-        let pass = contour(&boss, &non_cc_params(entry, lead, Some(boss.clone()))).expect("passing baseline");
-        let dive = first_plunge_xy(&pass);
-        let clipping_stock = box_region(dive.x - 30.0, dive.y - 30.0, dive.x - 20.0, dive.y + 30.0);
-        let interior_stock = box_region(dive.x - 5.0, dive.y - 5.0, dive.x + 5.0, dive.y + 5.0);
-        for (label, stock) in [("rim_overlap", clipping_stock), ("interior", interior_stock)] {
-            let mut p = non_cc_params(entry, lead, Some(stock.clone()));
-            // With no pick the Plunge entry is refused, and the Arc entry goes down on a side that has no stock at its way down.
-            match contour(&boss, &p) {
-                Ok(t) => {
-                    let at = first_plunge_xy(&t);
-                    assert!(entry == Entry3D::Arc && (at.x - dive.x).hypot(at.y - dive.y) > 50.0, "{label} {entry:?}: {at:?}");
-                }
-                Err(e) => assert!(entry == Entry3D::Plunge && e.to_string().contains(CENTER_CUT_REFUSAL), "{label} {entry:?}: {e}"),
-            }
-            p.picks.start = vec![PathPick::xy(Point2::new(dive.x.clamp(-65.0, 65.0), dive.y.clamp(-65.0, 65.0)))];
-            let err = contour(&boss, &p)
+    let pass = contour(&boss, &non_cc_params(Entry3D::Plunge, lead, Some(boss.clone())))
+        .expect("passing baseline");
+    let dive = first_plunge_xy(&pass);
+    let clipping_stock = box_region(dive.x - 30.0, dive.y - 30.0, dive.x - 20.0, dive.y + 30.0);
+    let interior_stock = box_region(dive.x - 5.0, dive.y - 5.0, dive.x + 5.0, dive.y + 5.0);
+
+    for (label, stock) in [("rim_overlap", clipping_stock), ("interior", interior_stock)] {
+        for entry in [Entry3D::Plunge, Entry3D::Arc] {
+            let err = contour(&boss, &non_cc_params(entry, lead, Some(stock.clone())))
                 .expect_err("overlapping stock must refuse")
                 .to_string();
             assert!(err.contains(CENTER_CUT_REFUSAL), "{label} {entry:?}: {err}");

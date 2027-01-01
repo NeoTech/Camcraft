@@ -18,7 +18,7 @@ use camcraft_motion::path_picks::{PathPick, PathPicks};
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
-pub(super) fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
+fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     Region::new(vec![
         Loop::new(vec![
             Point2::new(x0, y0),
@@ -31,7 +31,7 @@ pub(super) fn square(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     .unwrap()
 }
 
-pub(super) fn contour_params(entry: Entry3D, level: Link, transition: Option<Entry3D>) -> ContourParams {
+fn contour_params(entry: Entry3D, level: Link, transition: Option<Entry3D>) -> ContourParams {
     ContourParams {
         tool_diameter: 6.0,
         stock_to_leave: 0.0,
@@ -157,7 +157,7 @@ fn assert_within_stepdown_after_first_level(label: &str, t: &Toolpath, top_z: f6
     );
 }
 
-pub(super) fn assert_within_stepdown(label: &str, t: &Toolpath, p: &ContourParams) {
+fn assert_within_stepdown(label: &str, t: &Toolpath, p: &ContourParams) {
     assert!(t.is_chained() && t.all_finite(), "{label}: path must chain cleanly");
     let (bite, idx, pz, kind) = max_axial_engagement_from(t, p.top_z, p.tool_diameter * 0.5, 0.5, 0);
     assert!(

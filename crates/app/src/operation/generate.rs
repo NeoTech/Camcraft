@@ -27,6 +27,7 @@ mod flow_lead; // #6762 1b: the lead with a stepdown or a leave, refused
 use shank::shank_of;
 pub(super) mod v2;
 pub(super) mod shadow; // #8351: main's decision kept for a turned op
+pub(super) mod side_start; // #8273: an arc entry on a straight side, where it is better
 pub use shadow::{collect_generating, kept_note, MAIN_KEPT};
 mod leave;
 pub(crate) use leave::stock_to_leave_of;
@@ -132,6 +133,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         sinker_wear,
         walk,
         shadow: _,
+        side_start: _,
     } = job;
     // #8351: the way a nose ride cuts - the insert's, or the one a
     // shadow job asks for (`generate::shadow`: main's walk).

@@ -203,6 +203,12 @@ pub struct Approach {
     /// Prefer a ring start whose tangent is X- or Y-aligned (within
     /// [`Self::axis_tol`]): an arc entry there posts as a true G18/G19.
     pub axis_start: bool,
+    /// #8273: a contour ring that goes down on an arc starts in the middle of
+    /// its straight side number `arc_side` along X or Y, the longest first
+    /// (`machining2d::contour_start_arc`); `0` - the default - keeps the
+    /// automatic start. Not a saved parameter: the application sets it for a
+    /// second path only, and posts the better one of the two.
+    pub arc_side: u8,
     /// The axis-alignment tolerance (degrees).
     pub axis_tol: f64,
     /// Where the cutter radius is compensated (M13.11, the contour's

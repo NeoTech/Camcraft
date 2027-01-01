@@ -48,6 +48,7 @@ pub const MAIN_KEPT: &str = "Held for safety:";
 pub fn collect_generating(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
     let mut job = super::super::collect_job(world, op, op_name)?;
     job.shadow = of(world, op, op_name, &job);
+    job.side_start = super::side_start::of(world, op, op_name, &job);
     Ok(job)
 }
 

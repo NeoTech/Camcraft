@@ -28,7 +28,7 @@ use camcraft_app::tools::catalog;
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
-use wall_arc_support::{approach, dir_at, dot, fans, transitions};
+use wall_arc_support::{approach, dir_at, dot, fans, is_chord, transitions};
 
 /// The reported op: Contour, EM-1000-4FL, clearance stock top +20.5,
 /// retract stock top +13.5, top = model top, bottom = Z -7 (the report's
@@ -65,13 +65,18 @@ fn user_op() -> OpParams {
     }
 }
 
-/// Import the part, a 70 x 70 block from Z -7 to the part's top (Z 20),
+/// Import the part, a square block from Z -7 to the part's top (Z 20),
 /// the tool, the op - and generate it, all through commands.
 fn user_job() -> (Toolpath, Vec<Warning>) {
     user_job_with(user_op())
 }
 
 fn user_job_with(params: OpParams) -> (Toolpath, Vec<Warning>) {
+    user_job_in(70.0, None, params)
+}
+
+/// The same in a block of this size, after an operation `ahead`, generated.
+fn user_job_in(block: f64, ahead: Option<OpParams>, params: OpParams) -> (Toolpath, Vec<Warning>) {
     let world = new_world();
     let mut h = History::default();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
@@ -79,10 +84,15 @@ fn user_job_with(params: OpParams) -> (Toolpath, Vec<Warning>) {
     let name = imp.name().to_string();
     h.execute(&world, imp);
     let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
-    let stock = SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc);
+    let stock = SetStock::new(&world, StockShape::Box { dx: block, dy: block, dz: 27.0 }, loc);
     h.execute(&world, stock.expect("block stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, "EM-1000-4FL", tool).expect("tool"));
+    if let Some(first) = ahead {
+        let op = CreateOperation::new(&world, "C0", "EM-1000-4FL", SrcRef::Entity(name.clone()), first);
+        h.execute(&world, op.expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, "C0").expect("generate"));
+    }
     let op = CreateOperation::new(&world, "C1", "EM-1000-4FL", SrcRef::Entity(name), params);
     h.execute(&world, op.expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
@@ -106,6 +116,11 @@ fn hazards(t: &Toolpath, w: &[Warning]) -> Vec<Warning> {
         _ => panic!("more than one StandInDive warning: {advice:?}"),
     }
     w.iter().filter(|w| !matches!(w, Warning::StandInDive { .. })).cloned().collect()
+}
+
+/// On the outer ring, whose flat side is 24.7 mm from the centre. The bore ring is within 13 mm of it.
+fn outer(m: &Move) -> bool {
+    m.to.x.hypot(m.to.y) > 20.0
 }
 
 #[test]
@@ -136,20 +151,22 @@ fn the_reported_outside_contour_enters_every_level_on_one_arc() {
     // below (`bore` is empty). On the coarse mesh before #689 it was
     // refused by name ("no arc fits beside the wall"); on the capped
     // mesh that refusal no longer arises, and the note was never the law.
-    // M11.2 B: the outer ring's lead-in starts about 4.4 deg off the X
-    // axis - an oblique vertical plane, which no G17/G18/G19 names - so
-    // its entries stay certified chord fans, and the path says so once.
+    // M11.2 B: the bore is round, so its lead-in starts in an oblique
+    // vertical plane, which no G17/G18/G19 names - its entries stay
+    // certified chord fans, and the path says so once. #8273: the outer
+    // ring has a flat side along X. It starts there, and each of its
+    // entries is one arc. Before, it started 4.4 deg off the X axis, and
+    // each entry was a chord fan too.
     let oblique = "entry: oblique vertical arc posted as chords - no standard plane";
     assert_eq!(t.notes.iter().filter(|n| *n == oblique).count(), 1, "{notes}");
-    assert!(!t.moves.iter().any(|m| m.arc.is_some_and(|a| !a.plane.is_xy())), "no axis-plane entry here");
 
     let levels = [15.0, 10.0, 5.0, 0.0, -5.0, -7.0];
-    // The outer ring's entries stand beyond the part's R30 arc; the bore
+    // The outer ring's entries stand beyond the part's flat side; the bore
     // ring's (inside R12.5) are counted apart.
-    let outer = |m: &Move| m.to.x.hypot(m.to.y) > 30.0;
     let all = fans(&t);
-    let f: Vec<_> = all.iter().copied().filter(|&(s, _)| outer(&t.moves[s])).collect();
+    let f: Vec<_> = (0..t.moves.len()).filter(|&i| t.moves[i].arc.is_some_and(|a| !a.plane.is_xy())).map(|i| (i, i + 1)).collect();
     assert_eq!(f.len(), levels.len(), "one arc entry per level on the outer ring");
+    assert!(f.iter().all(|&(s, _)| outer(&t.moves[s])), "on the outer ring only");
     // The bore ring is BLIND (floor Z 0): it is walked at 15..0 and
     // never below - the old ladder walked it at -5 and -7 too, an
     // annulus cut into the solid under the floor that the flat-region
@@ -179,7 +196,7 @@ fn the_reported_outside_contour_enters_every_level_on_one_arc() {
         v
     };
     assert_eq!(ring_levels(&|d| d < 13.0), [15.0, 10.0, 5.0, 0.0], "the bore ring ends at its floor");
-    assert_eq!(ring_levels(&|d| d > 30.0), levels, "the outer wall goes to the bottom");
+    assert_eq!(ring_levels(&|d| d > 20.0), levels, "the outer wall goes to the bottom");
     assert!(
         notes.contains("ends at its floor Z 0.000") && notes.contains("levels below skipped (-5.000, -7.000)"),
         "{notes}"
@@ -187,14 +204,15 @@ fn the_reported_outside_contour_enters_every_level_on_one_arc() {
     for (k, &(s, e)) in f.iter().enumerate() {
         let last = &t.moves[e - 1];
         assert_eq!(last.to.z, levels[k], "entry {k} lands on its level");
-        assert!(e - s >= 4, "entry {k} is a chord fan, not one diagonal: {} chords", e - s);
-        // The fan is tangent to the lead-in at the bottom: its last
-        // chord heads the way the lead-in arc starts, and nearly level.
+        // The arc is tangent to the lead-in at the bottom: it heads the way
+        // the lead-in arc starts, and it is level there.
         let lead_in = &t.moves[e];
         assert!(lead_in.arc.is_some() && lead_in.to.z == levels[k], "the lead-in follows the arc");
-        assert!(dot(dir_at(last, false), dir_at(lead_in, true)) > 0.999, "entry {k} meets the lead-in tangent");
-        let drop = last.from.z - last.to.z;
-        assert!(drop < 0.1, "entry {k}'s last chord is near level: {drop}");
+        let run = (last.to.x - last.from.x, last.to.y - last.from.y);
+        let along = (run.0 / run.0.hypot(run.1), run.1 / run.0.hypot(run.1));
+        assert!(dot(along, dir_at(lead_in, true)) > 0.999, "entry {k} meets the lead-in tangent");
+        let (a, b) = *last.segments3(0.01).last().expect("the arc has chords");
+        assert!(a.z - b.z < 0.1, "entry {k} is near level at its end: {}", a.z - b.z);
         // The tangential lead lands on the wall tangent to the walk.
         let walk = &t.moves[e + 1];
         assert!(dot(dir_at(lead_in, false), dir_at(walk, true)) > 0.999, "lead-in {k} joins the wall tangent");
@@ -230,7 +248,6 @@ fn the_reported_outside_contour_enters_every_level_on_one_arc() {
 #[test]
 fn the_users_part_links_levels_as_the_user_picks() {
     use camcraft_app::links::{Link, Links};
-    let outer = |m: &Move| m.to.x.hypot(m.to.y) > 30.0;
     // Default: every level change of either ring lifts to the retract
     // plane (stock top + 13.5 = Z 33.5) before the next entry.
     let (t, w) = user_job();
@@ -270,5 +287,30 @@ fn the_users_part_links_levels_as_the_user_picks() {
             assert!(m.from.z - m.to.z <= run * tan + 1e-9, "{above} -> {below}: steeper than 3 deg: {m:?}");
             assert_eq!(outer(m), k < 6, "the ramp rides its own ring: {m:?}");
         }
+    }
+}
+
+/// #8273: on a plane of its own (3+2) the stock is not read. After an operation that leans, what it left standing is not known. Then a way down
+/// into the block on the flat side cannot be held against the usual one, so the usual start of the outer ring stays, and its chords.
+#[test]
+fn a_contour_in_stock_that_is_not_known_keeps_the_usual_start() {
+    let leaning = |b_deg: f64| {
+        let mut op = user_op();
+        if let OpParams::Contour { tilt, stepdown, .. } = &mut op {
+            *tilt = Some(camcraft_app::operation::Tilt { basis_version: 1, a_deg: 0.0, b_deg, origin: [0.0; 3] });
+            *stepdown = 27.0;
+        }
+        op
+    };
+    // The block stands round the part, so each way down beside the part is into it.
+    let wide = |ahead: Option<OpParams>, op: OpParams| user_job_in(110.0, ahead, op).0;
+    for (what, t, one_arc) in [
+        ("known", wide(None, user_op()), true),
+        ("on its own plane", wide(None, leaning(0.0)), false), // One level.
+        ("after one that leans", wide(Some(leaning(10.0)), user_op()), false),
+    ] {
+        let arcs = t.moves.iter().filter(|m| m.arc.is_some_and(|a| !a.plane.is_xy())).count();
+        assert_eq!(arcs, if one_arc { 6 } else { 0 }, "{what}: {:?}", t.notes);
+        assert_eq!(t.moves.iter().any(|m| is_chord(m) && m.arc.is_none() && outer(m)), !one_arc, "{what}");
     }
 }

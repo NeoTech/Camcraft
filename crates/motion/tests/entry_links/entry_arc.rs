@@ -349,8 +349,6 @@ fn the_wall_side_enters_on_a_tangent_arc_in_the_air_beside_the_wall() {
     let mut base = cp();
     base.side = Side::Outside;
     base.entry = Entry3D::Plunge;
-    // The Arc entry starts on a straight side by itself (#8273), so the plunge entry is told to.
-    base.links.approach.axis_start = true;
     let plain = contour(&part, &base).expect("graze");
     let mut p = base;
     p.entry = Entry3D::Arc;

@@ -116,6 +116,8 @@ pub struct GenJob {
     pub(super) walk: Option<super::generate::shadow::Walk>,
     /// #8351: the op as main generates it, whose refusal stands.
     pub(super) shadow: Option<Box<super::generate::shadow::Shadow>>,
+    /// #8273: the contour with each ring started on a straight side, posted where it is better.
+    pub(super) side_start: Option<Box<super::generate::side_start::SideStart>>,
     pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, pub(super) copy_gap: Option<crate::rest::CopyGap>, pub(super) alone: Option<Box<GenJob>>, pub(super) leave_ahead: f64, // #6374: the bores of the callouts; #9212
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
@@ -730,6 +732,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         wcs_yaw,
         walk,
         shadow: None,
+        side_start: None,
     })
 }
 

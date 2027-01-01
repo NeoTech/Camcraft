@@ -147,11 +147,16 @@ fn vertical_arcs(t: &Toolpath) -> usize {
 #[test]
 fn an_axis_aligned_lead_start_posts_the_users_arc_entry_as_g18_or_g19() {
     let lead = Lead::Tangential { radius: 5.0 };
-    // Today: the outer ring enters 4.4 degrees off X - chords, said once.
-    let (_w, base, warns) = user_job("EM-1000-4FL", true, contour_op(lead, Links::PLANAR));
+    // The usual start of the outer ring enters 4.4 degrees off X - chords,
+    // said once. #8273: the posted path starts on its flat side, where that
+    // is better, also without the option.
+    let (world, base, warns) = user_job("EM-1000-4FL", true, contour_op(lead, Links::PLANAR));
     let warns = hazards(&base, warns);
     assert!(warns.is_empty(), "{warns:?}");
-    assert_eq!(vertical_arcs(&base), 0);
+    let op = model::operation_of(&world, &model::find_by_name(&world, "Op1").expect("op")).expect("its data");
+    let (usual, _) = operation::collect_job(&world, &op, "Op1").and_then(operation::run_job).expect("the usual path");
+    assert_eq!(vertical_arcs(&usual), 0);
+    assert!(vertical_arcs(&base) > 0, "{:?}", base.notes);
     let a = Approach { axis_start: true, ..Approach::DEFAULT };
     let (world, t, warns) = user_job("EM-1000-4FL", true, contour_op(lead, with(a)));
     let warns = hazards(&t, warns);
