@@ -62,6 +62,8 @@ var COMMENT_MAX = 39;        // "(" + 39 + ")" = 41 chars displayed on CRT comme
 var N_MAX = 9999;            // 810M N-word 4-digit limit
 
 var wcsWord = "G54";
+var wcsAt = "";
+var wcsNoSafe = false;
 var wcsWritten = "";           // #9793: the offset word of the last preamble
 var wcsIndex = 1;
 var sRpm = 0;
@@ -93,6 +95,7 @@ var wcsFlip = "";
 var orgX = 0, orgY = 0, orgZ = 0;
 var xyUnknown = true;
 var frameChanged = false;     // #9793: a new offset, origin or setup, and no move in it yet
+var stopped = false;          // #9963: an operator stop, and no lift written since
 var dOff = false;             // #9793: a retract wrote D0 - the tool offset comes back before Z goes down
 var statedStart = {};         // #9793: which of StartX, StartY and StartZ this section states
 var sectionRefused = false;   // #9793: one refusal, and no move of the refused section
@@ -330,13 +333,13 @@ function onOpen() {
 }
 
 // ------------------------------------------------------------ machine & offsets
-function safeZ() {
+function safeZ(quiet) {
   var m = typeof machine !== "undefined" ? machine : null;
   var stated = m ? m.safeRetractZ : null;
   if (has(stated)) return Number(stated);
   var nm = clean((m && (m.model || m.name)) || "");
   if (!nm && (!m || !(m.spindleMax > 0))) return 0;
-  if (!retractRefused) {
+  if (!quiet && !retractRefused) {
     retractRefused = true;
     msg((nm ? "machine " + nm + " does not state" : "no machine states") +
         " its safe Z retract - Sinumerik 810M lifts Z with G0 G53 Z<safe_retract> D0 before tool changes and at end");
@@ -350,6 +353,7 @@ function retractSafeZ() {
   if (z === null) return;
   block(["G0", "G53", "Z" + fu(z), "D0"]);
   zAtSafe = true;
+  stopped = false;
   dOff = true;
   curZ = null;
 }
@@ -401,6 +405,15 @@ function resetModalPosition() {
 function changeFrame() {
   resetModalPosition();
   if (secStarted > 0) frameChanged = true;
+  if (stopped) zAtSafe = false;
+}
+
+// #9963: the operator can move Z at a stop. In a new offset, origin or setup
+// the lift is written again after it; in one frame the clearance comes first.
+function operatorStop(word) {
+  block([word]);
+  stopped = true;
+  if (frameChanged) zAtSafe = false;
 }
 
 function onParameter(name, value) {
@@ -473,6 +486,13 @@ function startPreamble() {
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   opNotes();
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  var wcsChanged = Boolean(wcsAt && wcsAt !== wcsWord);
+  wcsNoSafe = wcsChanged && safeZ(true) === null;
+  if (wcsNoSafe) {
+    retractRefused = true;
+    msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no safe Z retract - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+  }
+  wcsAt = wcsWord;
   if (!toolWait && frameChanged) retractSafeZ();
   block(["G17", "G71", "G90", "G94", wcsWord, "G40", "G80"]);
   wcsWritten = wcsWord;
@@ -481,7 +501,7 @@ function startPreamble() {
   if (toolWait) {
     if (idx > 0 && optBool("optionalStop", false)) {
       retractSafeZ();
-      block(["M1"]);
+      operatorStop("M1");
     }
     toolNote();
     retractSafeZ();
@@ -507,7 +527,7 @@ function startPreamble() {
     }
     if (touchProbe) block(["M5"]);  // the same tool: no change, still a stated stop
   }
-  // The missing safe Z is named by safeZ().
+  // The missing safe Z is named by safeZ() or wcsNoSafe (#10000, #10014).
   if (frameChanged && !zAtSafe) sectionRefused = true;
   probeSection = touchProbe && kindProbe;
   if (spindleWait && sRpm > 0) {
@@ -566,14 +586,14 @@ function afterOp() {
     curX = null; curY = null;
     if (next !== null) {
       note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
-      block(["M0"]);
+      operatorStop("M0");
     }
     homedAt = linesWritten();
     return;
   }
   if (next !== null) note("SETUP CHANGE - NEXT: " + (next || "UNNAMED SETUP"));
-  if (ask === "optional-stop") block(["M1"]);
-  else if (ask === "stop") block(["M0"]);
+  if (ask === "optional-stop") operatorStop("M1");
+  else if (ask === "stop") operatorStop("M0");
   else msg("unknown AfterOperation ask: " + ask);
 }
 

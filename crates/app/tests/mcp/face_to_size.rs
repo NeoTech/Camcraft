@@ -37,6 +37,10 @@ mod new_operations;
 mod new_operation_doors;
 #[path = "face_to_size/start_feed.rs"]
 mod start_feed;
+#[path = "face_to_size/slow_tool.rs"]
+mod slow_tool;
+#[path = "face_to_size/page_words.rs"]
+mod page_words;
 
 use camcraft_app::mcp::Server;
 

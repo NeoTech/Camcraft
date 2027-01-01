@@ -73,6 +73,7 @@ mod mcp_open;
 // #3449: every accepted field of a kind, optional ones and enum words.
 #[path = "mcp/hole_pattern.rs"]
 mod hole_pattern;
+#[path = "mcp/bore_listed_defaults.rs"] mod bore_listed_defaults; // #9466: a Bore patch may state its listed defaults
 // #6098: one picked hole in or out of a hole list.
 #[path = "mcp/hole_pick.rs"]
 mod hole_pick;

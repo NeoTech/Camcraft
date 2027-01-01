@@ -284,3 +284,42 @@ fn an_operation_says_that_its_tool_states_no_feed() {
 fn advice(w: &World) -> Option<String> {
     camcraft_app::chip_pair::warning_texts(w, None).into_iter().find(|t| t.contains("states no feed"))
 }
+
+/// #10022: a material row under 10 mm/min (F5, F9.9, F1) caps an open plunge feed
+/// to at most the cutting feed (at least 1 mm/min), and posts never emit `F0` in mm or inches.
+#[test]
+fn a_material_row_under_10_refuses_to_post_without_typed_feeds() {
+    for row_feed in [5.0, 9.9, 1.0, 0.5] {
+        let low_row = CuttingRow::plain(Some(WorkMaterial::MildSteel), 3100.0, row_feed);
+        let t = Tool { cutting: vec![low_row], ..mill(600.0) };
+        let (w, mut h) = (new_world(), History::default());
+        h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("material"));
+        h.execute(&w, AddTool::new(&w, "T", t).expect("tool"));
+        h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+        let tool = model::find_by_name(&w, "T").and_then(|e| model::tool_of(&w, &e)).expect("tool");
+        let mut p = operation::seed_params(OpType::Pocket.ordinal());
+        operation::seed_for_tool(&w, &mut p, &tool);
+        if let camcraft_app::operation::OpParams::Pocket { clearance_z, top_z, bottom_z, .. } = &mut p {
+            *clearance_z = camcraft_app::operation::Height::fixed(25.0);
+            *top_z = camcraft_app::operation::Height::fixed(20.0);
+            *bottom_z = camcraft_app::operation::Height::fixed(18.0);
+        }
+        h.execute(&w, WithOpenFeeds::new(CreateOperation::new(&w, "Op", "T", SrcRef::Stock, p).expect("pocket"), "Op", OpenFeeds::BOTH));
+
+        // 0734c2fc90 on main keeps the start plunge feed (300) and refuses to
+        // post when a material row states under F10 until both feeds are typed.
+        let (feed, plunge) = runs(&w, "Op");
+        assert_eq!(feed, row_feed, "row F{row_feed} cutting feed");
+        assert_eq!(plunge, 300.0, "row F{row_feed}: start plunge feed before typing");
+
+        h.execute(&w, GenerateOperation::new(&w, "Op").expect("generate"));
+        let path = std::env::temp_dir().join(format!("cc10022-{}-{row_feed}.nc", std::process::id()));
+        let err = posting::post_setup(&w, &path)
+            .expect_err("row under F10 must refuse to post without typed feeds");
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            err.contains("under F10") && err.contains("type the feed and the plunge feed"),
+            "row F{row_feed}: unexpected refusal: {err}"
+        );
+    }
+}

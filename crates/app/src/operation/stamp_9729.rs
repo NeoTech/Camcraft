@@ -7,6 +7,12 @@
 //! each multi-axis kind that the law reads is salted at each cap. The rotary
 //! kinds, whose rapids it does not read, and a 3D Finish, whose holder tilt is
 //! held under 90 degrees from +Z, keep their stamp, as each upright operation.
+//!
+//! #9823 changed the bytes of the salt: a turn between two Y walls that are off by the
+//! step of a 32-bit number is read each way round too. A cache with the salt of #9729 can
+//! hold such a turn with a clean verdict, in the same kinds, so it reads Stale once.
+//! The same bytes cover #10007 (that turn is read past each side in X), which came to `main`
+//! together with #9823.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #9056
 //! pattern); no vendor material.
 
@@ -20,27 +26,30 @@ fn applies(params: &OpParams) -> bool {
     super::first_traverse_posed::multi_axis(params) && !matches!(params.kind().info().mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve)
 }
 
+/// The salt of today. The one of #9729 alone was `leaning-rapid-short-way-turn-9729`.
+const SALT: &[u8] = b"leaning-rapid-half-turn-stl-walls-9823";
+
 /// Write the salt into `h` where [`applies`] holds.
 pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultHasher) {
-    if !skip_salt() && applies(params) {
-        h.write(b"leaning-rapid-short-way-turn-9729");
+    if applies(params) {
+        h.write(salt());
     }
 }
 
 #[cfg(test)]
 thread_local! {
-    /// Test seam: digest as a document saved before the salt did.
-    static SKIP_SHORT_WAY_TURN_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam: digest as an older document did. Empty: from before #9729.
+    static HALF_TURN_SALT: std::cell::Cell<&'static [u8]> = const { std::cell::Cell::new(SALT) };
 }
 
 #[cfg(test)]
-fn skip_salt() -> bool {
-    SKIP_SHORT_WAY_TURN_SALT.with(std::cell::Cell::get)
+fn salt() -> &'static [u8] {
+    HALF_TURN_SALT.with(std::cell::Cell::get)
 }
 
 #[cfg(not(test))]
-const fn skip_salt() -> bool {
-    false
+const fn salt() -> &'static [u8] {
+    SALT
 }
 
 #[cfg(test)]
@@ -59,13 +68,15 @@ mod tests {
         h.execute(&world, AddTool::new(&world, "BN6", ball).expect("tool"));
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 50.0, dz: 30.0 }, Location::default()).expect("stock"));
         let salted_with = |params: &OpParams| {
-            let stamp = |before: bool| {
-                SKIP_SHORT_WAY_TURN_SALT.with(|c| c.set(before));
+            let stamp = |salt: &'static [u8]| {
+                HALF_TURN_SALT.with(|c| c.set(salt));
                 let s = current_stamp(&world, "BN6", &SrcRef::Stock, params, "Op", None).expect("digest");
-                SKIP_SHORT_WAY_TURN_SALT.with(|c| c.set(false));
+                HALF_TURN_SALT.with(|c| c.set(SALT));
                 s
             };
-            stamp(true) != stamp(false)
+            let stale = [&b""[..], b"leaning-rapid-short-way-turn-9729"].map(|old| stamp(old) != stamp(SALT));
+            assert_eq!(stale[0], stale[1], "the two older documents have one answer");
+            stale[0]
         };
         let capped = |kind: OpType, cap: f64, lag: f64| {
             let mut p = seed_params(kind.ordinal());

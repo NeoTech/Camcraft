@@ -22,9 +22,13 @@ use crate::stock::StockShape;
 /// accessory), a mod-vise jaw and an extruded profile are cut to fit a part, so
 /// they can be the part too: they are not read here, and their move asks
 /// ([`part_in`]).
+///
+/// The sizes of a vise can stay on a body that an import gave another shape
+/// (`UpdateModel`, a saved project). That shape is steel of the user, so the sizes count
+/// only while the mesh is the one that they make (`vise_print::built_in`, #9881).
 pub(super) fn is_workholding(world: &World, body: &str) -> bool {
-    let def = model::find_by_name(world, body).and_then(|e| crate::fixture::def_of(world, &e));
-    def.is_some_and(|d| d.vise.is_some() || d.plate.plate.is_some())
+    let Some(e) = model::find_by_name(world, body) else { return false };
+    crate::fixture::def_of(world, &e).is_some_and(|d| d.plate.plate.is_some() || (d.vise.is_some() && crate::vise_print::built_in(world, &e)))
 }
 
 /// The part that the places of an operation belong to. The move of a body,

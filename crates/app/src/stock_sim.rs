@@ -43,6 +43,9 @@ mod refine;
 // Carried declared-cut credits across setup transforms.
 #[path = "stock_sim_carry_credits.rs"]
 mod carry_credits;
+// A tap drill's credit never frees what the thread itself cuts (#9909).
+#[path = "stock_sim_tap_reach.rs"]
+mod tap_reach;
 // The wire clause (#1110): a wire cut stays out of the plan, by name.
 #[path = "stock_sim_wire.rs"]
 pub mod wire;
@@ -65,12 +68,16 @@ mod grid;
 #[path = "stock_sim_incoming.rs"]
 mod incoming;
 pub use grid::{stock_bounds, stock_box_xy, stock_grid};
-pub(crate) use grid::resolved_stock;
+pub(crate) use grid::{clip_refusal, resolved_stock};
 
 // The plan both the verdict and the field eye walk (#2528 split).
 #[path = "stock_sim_plan.rs"]
 mod plan;
 pub(crate) use plan::{Cut, MOST_PLACED_COPIES, MOST_PLACED_MOVES, Planned, active_folder_of, bull_corner, cut_of, pilot_pass, plan_left_standing, plan_ops, plan_placed_ops, plan_program, plan_program_until_ungenerated, taper_tip};
+
+// The steps of the walk for a reader without paths (#9946).
+#[path = "stock_sim_steps.rs"]
+pub(crate) mod steps;
 
 /// Simulate the whole document's program: the operations in posting
 /// order (through [`crate::posting::program_ops`] - so what the sim
@@ -130,6 +137,25 @@ fn simulate_program(
     wire::refuse_wire_cuts(world)?;
     waterjet::refuse_waterjet_cuts(world)?;
     refuse_unjudged(&planned)?;
+    let Some((narrow, finest)) = tap_reach::narrowed(&planned) else {
+        return judge_program(world, &planned, for_post, f64::INFINITY);
+    };
+    let read = judge_program(world, &planned, for_post, finest)?;
+    if read.dev.gouge_cells > 0 {
+        return Ok(read);
+    }
+    let strict = judge_program(world, &narrow, for_post, finest)?;
+    Ok(if strict.dev.gouge_cells > 0 { ProgramRead { display: read.display, off: read.off, ..strict } } else { read })
+}
+
+/// The verdict of the program `planned`, on a lattice that resolves the
+/// radius `finest` beside its cutters.
+fn judge_program(
+    world: &flecs_ecs::prelude::World,
+    planned: &[Planned],
+    for_post: bool,
+    finest: f64,
+) -> Result<ProgramRead, String> {
     // #864: a part imported coarser than promised tightens the verdict by
     // its excess; one too coarse for that is refused by name, not judged -
     // and so is a program with an op the gate refuses for it (#1056).
@@ -140,7 +166,7 @@ fn simulate_program(
     // earlier setups left, carried through the transform between them
     // (`carry`); two setups holding it alike keep the M3.2 A clip. The
     // verdict is read in the frame of the setup the program ends in.
-    let mut walked = carry::walk(world, &planned, Vec::new(), (None, TiltRead::Exact), for_post, f64::INFINITY)?;
+    let mut walked = carry::walk(world, planned, Vec::new(), (None, TiltRead::Exact), for_post, finest)?;
     let model_facets = if walked.spanned {
         crate::setup_align::parts_facets_in(world, walked.frame.as_deref())
     } else {
@@ -175,7 +201,7 @@ fn simulate_program(
     // #2846: a cut past a wall narrower than one cell, judged on a finer
     // lattice where the facets are the surface (`refine`'s law). Its
     // refusal keeps the column verdict, and is said by name (#7583).
-    let unrefined = if plain { refine::refine(world, &planned, &mut dev, &display, &model_facets) } else { None };
+    let unrefined = if plain { refine::refine(world, planned, &mut dev, &display, &model_facets) } else { None };
     walked.bore_credits.extend(bottom_credits);
     // Keep the #7091 single-setup check on the verdict's display lattice.
     if !walked.spanned {
@@ -184,7 +210,7 @@ fn simulate_program(
     // #320: a gouge on a block a later setup set aside for a new one.
     let left_wins = walked.left.as_ref().is_some_and(|left| left.fold_into(&mut dev));
     let inherited = if for_post && !walked.spanned && carry_engine() == Backend::Column {
-        incoming::report(world, walked.frame.as_deref(), &planned, &display, &mut dev)
+        incoming::report(world, walked.frame.as_deref(), planned, &display, &mut dev)
     } else {
         None
     };

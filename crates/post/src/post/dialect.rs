@@ -81,11 +81,24 @@ pub struct ScriptVoice {
     /// tip wherever the rotary's line is. A script that declares nothing
     /// turns the program about the work offset, or is read as if it did.
     pub tip_control: bool,
+    /// The script writes the joints of the tilt chain ([`solves_joints`]).
+    pub joints: bool,
 }
 
 impl ScriptVoice {
     /// A script that cannot be read: the stricter reading of each fact.
-    pub const UNREADABLE: Self = Self { work: WorkVoice::Undeclared, tip_control: false };
+    pub const UNREADABLE: Self = Self { work: WorkVoice::Undeclared, tip_control: false, joints: true };
+}
+
+/// The prelude call that a script writes joint angles with.
+const SOLVER_CALL: &str = "chainAngles";
+
+/// Whether a post script writes the joints of the chain (#9876). A post that
+/// does not (Haas, Tormach, LinuxCNC) writes A alone and counts on through
+/// 180. The name in a comment counts too: that is the strict reading.
+#[must_use]
+pub fn solves_joints(cps: &str) -> bool {
+    cps.contains(SOLVER_CALL)
 }
 
 /// The [`ScriptVoice`] the script's manifest declares.
@@ -96,7 +109,7 @@ pub fn script_voice(cps: &str) -> Result<ScriptVoice, PostError> {
     let mut s = Script::load(cps)?;
     let work = work_voice_from(&mut s)?;
     let tip = s.eval_src("typeof toolTipControl !== \"undefined\" && toolTipControl === true")?;
-    Ok(ScriptVoice { work, tip_control: tip.as_boolean() == Some(true) })
+    Ok(ScriptVoice { work, tip_control: tip.as_boolean() == Some(true), joints: solves_joints(cps) })
 }
 
 /// The machine kinds a script's manifest states it serves (#1266):
@@ -293,8 +306,10 @@ mod tests {
             }
             let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
             let cps = std::fs::read_to_string(&path).expect("text");
-            let tip = script_voice(&cps).expect("a shipped post loads").tip_control;
+            let ScriptVoice { tip_control: tip, joints, .. } = script_voice(&cps).expect("a shipped post loads");
             assert_eq!(tip, cps.contains("block([\"G43.4\""), "{name}");
+            // #9876: the same two write the joints of the solver.
+            assert_eq!(joints, tip, "{name}");
             if tip {
                 declared.push(name);
             }

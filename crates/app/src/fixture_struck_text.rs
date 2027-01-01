@@ -17,12 +17,13 @@ use crate::schema::Operation;
 use crate::verify::Warning;
 
 /// Name the fixtures that reproduce each warning reported by the live gate.
-/// The setup selects the steel, which can come from a pattern folder.
+/// The setup selects the steel, which can come from a pattern folder. `joints`
+/// is that of the gate that found the hits ([`super::op_hits_by`]).
 pub(crate) fn live_messages(
     world: &World,
     (op_entity, op): (Option<&flecs_ecs::prelude::Entity>, &Operation),
     path: &ClPath,
-    setup: Option<&str>,
+    (setup, joints): (Option<&str>, bool),
     (turning, fixed): (&[FixtureBox], &[FixtureBox]),
     meshes: &[MeshedFixture],
     hits: &[Warning],
@@ -55,7 +56,7 @@ pub(crate) fn live_messages(
             (1, Some(mesh), None) => Some(mesh),
             _ => None,
         };
-        let Ok(single) = single_fixture_hits(world, op_entity, op, path, &b, is_fixed, mesh) else {
+        let Ok(single) = single_fixture_hits(world, op_entity, op, path, (&b, is_fixed), mesh, joints) else {
             return;
         };
         replayed += 1;
@@ -72,7 +73,7 @@ pub(crate) fn live_messages(
         }
     });
     // #9841: the posted program does not go where such a strike is, so the text says so.
-    let other_way = match hits_by_way(world, op_entity, op, path, (turning, fixed), meshes) {
+    let other_way = match hits_by_way(world, op_entity, op, path, (turning, fixed), meshes, joints) {
         Ok((_, other)) if !other.is_empty() => crate::fixture_table_head::other_way_note(world, op).map(|note| (other, note)),
         _ => None,
     };

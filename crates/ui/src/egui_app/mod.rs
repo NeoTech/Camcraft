@@ -44,7 +44,7 @@ mod debug_info;
 pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
 mod report; // #1696: the Report door - the new-issue form window and its screenshot.
 mod report_scrub; // #2744: the shared report names each path by its last component only.
-mod status_alert;
+pub(crate) mod status_alert;
 mod stock_info;
 mod browser_open;
 mod donate;
@@ -198,7 +198,6 @@ mod wcs_footer; mod wcs_lathe_zero;
 // #343: a setup's own node pages (settings, machine, post, fixtures, tools).
 mod agie_inspection;
 mod setup_pages;
-mod guided_setup;
 mod setup_settings_page;
 mod setup_post_page;
 mod setup_rotary_page;

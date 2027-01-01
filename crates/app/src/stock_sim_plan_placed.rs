@@ -109,6 +109,12 @@ fn shift_planned(p: &Planned, shift: [f64; 3]) -> Result<Planned, String> {
         bore.top += shift[2];
         bore.floor += shift[2];
     }
+    for bore in &mut copy.tap_bores {
+        bore.x += shift[0];
+        bore.y += shift[1];
+        bore.tip += shift[2];
+        bore.wall = bore.wall.raised(shift[2]);
+    }
     Ok(copy)
 }
 
@@ -138,6 +144,7 @@ mod tests {
             undercut: None,
             corner_reliefs: Vec::new(),
             insert_bores: Vec::new(),
+            tap_bores: Vec::new(),
         }
     }
 
@@ -156,6 +163,16 @@ mod tests {
         );
         let err2 = shift_planned(&p2, [f64::NAN, 0.0, 0.0]).err().expect("NaN shift must refuse");
         assert!(err2.contains("OkOp"), "{err2}");
+    }
+
+    #[test]
+    fn a_pattern_copy_moves_its_tap_drill_credit() {
+        let wall = camcraft_sim::stock_sim::ThreadWall { r: 3.3235, fit: 0.02, pitch: 1.25, thread: [6.0, 9.0], major: 4.0 };
+        let bore = camcraft_sim::stock_sim::TapBore { x: 1.0, y: 2.0, wall, drill: 3.4, reach: 3.2675, cot: 0.6, tip: 4.0 };
+        let mut p = sample_planned("Drill1", Vec::new());
+        p.tap_bores.push(bore);
+        let copy = shift_planned(&p, [10.0, 20.0, -5.0]).expect("a plain shift");
+        assert_eq!(copy.tap_bores, vec![camcraft_sim::stock_sim::TapBore { x: 11.0, y: 22.0, tip: -1.0, wall: camcraft_sim::stock_sim::ThreadWall { thread: [1.0, 4.0], ..wall }, ..bore }]);
     }
 
     #[test]

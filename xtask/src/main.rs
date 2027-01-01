@@ -163,6 +163,8 @@ mod watchdog_tests;
 #[cfg(test)]
 mod verdict_tests;
 #[cfg(test)]
+mod two_programs_tests;
+#[cfg(test)]
 mod package_paths_tests;
 #[cfg(all(test, unix))]
 mod cut_scripts_tests;

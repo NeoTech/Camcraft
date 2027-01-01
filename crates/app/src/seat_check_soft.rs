@@ -62,12 +62,15 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: Ve
     for j in soft {
         if j.fixed_side { jaws.1 -= j.thickness } else { jaws.0 += j.thickness }
     }
-    // A pair beyond the vise, with no stock over it, carries nothing: its height
-    // and its floor say nothing about the seat. A block with no stock over it
+    // A pair beyond the vise, with no stock over its own bars (#9536), carries
+    // nothing: its height and its floor say nothing about the seat. The height of
+    // one within the vise says nothing then too (`shims::highest`), and its floor
+    // is read. A block with no stock over it
     // carries nothing too, and its place is read whatever carries (#9669): the
     // stock over its footprint decides the seat, not the reading of its place.
-    let (shims, spare): (Vec<Shim>, Vec<Shim>) = shims.into_iter().partition(|t| {
-        (matches!(t.kind, Kind::Bars { .. }) && !beyond(t, p, plan)) || shims::lowest(&s.held, &[t], plan, jaws).is_some()
+    let (shims, spare): (Vec<Shim>, Vec<Shim>) = shims.into_iter().partition(|t| match t.kind {
+        Kind::Bars { .. } => t.carries || !beyond(t, p, plan),
+        Kind::Block { .. } => shims::lowest(&s.held, &[t], plan, jaws).is_some(),
     });
     // What carries: the highest nest floor, else the parallels or the floor.
     let nests: Vec<(f64, f64)> = soft.iter().filter_map(|j| carriers::gap_over_top(s, j.steel)).collect();
@@ -98,9 +101,14 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: Ve
     }
     // It reads the jaws of the vise too, so it covers `Shim::jaw` (#9461): a pair
     // whose bar stands in the jaw steel is held and named, one time.
-    for (why, advice) in shims.iter().chain(&spare).filter_map(|t| out_of_place(t, v, p, plan, soft)) {
+    for t in shims.iter().chain(&spare) {
+        let Some((why, advice)) = out_of_place(t, v, p, plan, soft) else { continue };
         what.push(why);
         f.refusal = Some(advice);
+        // Of a pair across the jaws it says no depth.
+        if !t.across() {
+            f.in_jaw.push(t.steel.name.clone());
+        }
     }
     let mut touch = true;
     // Each side of the grip, with the vise `up` higher than it stands.
@@ -267,18 +275,36 @@ impl Soft<'_> {
 /// ends, also when it is drawn deeper. A bar on the vise floor meets the steel
 /// under a nest; only one that is cut through has room for it ([`Soft::open`]).
 pub(super) fn out_of_place(t: &Shim, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[Soft]) -> Option<(String, String)> {
-    let (name, at) = (&t.steel.name, t.steel.at.pos);
+    let name = &t.steel.name;
+    if t.across() {
+        return Some((format!("the parallels '{name}' do not run along its jaws"), PAIR_ADVICE.into()));
+    }
+    let (deep, whose, gap) = deepest(t, v, p, plan, soft);
+    let (stand, advice) = match &t.kind {
+        Kind::Bars { rails, spacing, .. } if spacing + 2.0 * rails.thickness > gap + TOL => {
+            ("stand", format!("{PAIR_ADVICE}: a narrower pair, at most {gap:.3} mm over both bars"))
+        }
+        Kind::Bars { .. } => ("stand", PAIR_ADVICE.to_owned()),
+        Kind::Block { .. } => ("stands", BLOCK_ADVICE.to_owned()),
+    };
+    (deep > TOL).then(|| (format!("the {} '{name}' {stand} {deep:.3} mm in {whose}", t.word()), advice))
+}
+
+/// What to do with a pair, and with a block, that stands in a jaw.
+pub(super) const PAIR_ADVICE: &str = "stand the parallels between the jaws, along them";
+pub(super) const BLOCK_ADVICE: &str = "stand the block between the jaws";
+
+/// How far a pair or a block reaches into the steel of a jaw, in which jaw, and the room
+/// between the faces that it must stand between ([`out_of_place`]).
+pub(super) fn deepest(t: &Shim, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[Soft]) -> (f64, String, f64) {
+    let at = t.steel.at.pos;
     // The footprint of the pair or of the block in the vise plan: its (along,
     // across, Z) spans. A block reads its eight corners through its own
     // rotation, as [`Soft::steel_box`] reads a jaw; a pair reads its rails.
-    let (along, across, z, advice, wide) = match &t.kind {
+    let (along, across, z) = match &t.kind {
         Kind::Bars { rails, spacing, .. } => {
-            let advice = "stand the parallels between the jaws, along them";
-            if t.across() {
-                return Some((format!("the parallels '{name}' do not run along its jaws"), advice.into()));
-            }
             let wide = spacing + 2.0 * rails.thickness;
-            (around(rails.along, rails.length), around(plan.local(at.x, at.y).1, wide), (at.z, at.z + t.height), advice, Some(wide))
+            (around(rails.along, rails.length), around(plan.local(at.x, at.y).1, wide), (at.z, at.z + t.height))
         }
         Kind::Block { foot, .. } => {
             // #9669: the one footprint rule, shared with the selection; the Z
@@ -287,7 +313,7 @@ pub(super) fn out_of_place(t: &Shim, v: &Steel, p: &ViseParams, plan: &Plan, sof
             // range of the vise; each soft jaw reads its own cut below.
             let spans = shims::block_spans(t.steel, *foot, t.height, plan);
             let across = shims::block_across_within(t.steel, *foot, t.height, plan, &[(-0.5 * p.width, 0.5 * p.width)]);
-            (spans[0], across, spans[2], "stand the block between the jaws", None)
+            (spans[0], across, spans[2])
         }
     };
     let own = vise_grip::jaws(p);
@@ -347,13 +373,7 @@ pub(super) fn out_of_place(t: &Shim, v: &Steel, p: &ViseParams, plan: &Plan, sof
         }
     }
     let whose = whose.map_or("a jaw".to_owned(), |j| format!("the soft jaw '{}'", j.steel.name));
-    let gap = (hi.0 - lo.0).max(0.0);
-    let narrower = match wide {
-        Some(w) if w > gap + TOL => format!(": a narrower pair, at most {gap:.3} mm over both bars"),
-        _ => String::new(),
-    };
-    let stand = if matches!(t.kind, Kind::Block { .. }) { "stands" } else { "stand" };
-    (deep > TOL).then(|| (format!("the {} '{name}' {stand} {deep:.3} mm in {whose}", t.word()), format!("{advice}{narrower}")))
+    (deep, whose, (hi.0 - lo.0).max(0.0))
 }
 
 /// How far the jaw on one side stands off the faces `on`.

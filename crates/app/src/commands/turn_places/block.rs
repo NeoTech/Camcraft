@@ -35,7 +35,7 @@ pub(in crate::commands) struct Next {
 }
 
 impl Next {
-    fn held(&self, world: &World, name: &str) -> Option<Location> {
+    pub(super) fn held(&self, world: &World, name: &str) -> Option<Location> {
         self.turned.iter().find(|(n, _)| n == name).map_or_else(|| stored(world, name), |(_, a)| *a)
     }
 
@@ -79,7 +79,7 @@ pub(super) fn turn_in(world: &World, declared: Option<&str>, next: &Next) -> Loc
 }
 
 /// The setup that has the block, with the turn of [`turn_in`].
-fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> Option<(String, Location)> {
+pub(super) fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> Option<(String, Location)> {
     let target = setup::effective(world, declared)?;
     let mut origin = target.clone();
     for _ in setup::names(world) {
@@ -101,10 +101,15 @@ fn origin_in(world: &World, declared: Option<&str>, next: &Next) -> Option<(Stri
 /// the setup `name`. The step of the first one answers also for each setup that
 /// stands still: it can take its block from one that turns.
 pub(super) fn asks(world: &World, op: &Operation, name: &str, next: &Next) -> bool {
+    answers(world, op, name, next) && block_changes(world, op, next)
+}
+
+/// Whether the step of the setup `name` answers for the operation ([`asks`]).
+pub(super) fn answers(world: &World, op: &Operation, name: &str, next: &Next) -> bool {
     let declared = op.setup.as_deref();
     let first = next.turned.first().is_some_and(|(n, _)| n == name);
     let still = || !next.turned.iter().any(|(n, _)| setup::belongs(world, declared, n));
-    (setup::belongs(world, declared, name) || first && still()) && block_changes(world, op, next)
+    setup::belongs(world, declared, name) || first && still()
 }
 
 /// Whether the change turns the block under the operation, or puts another one

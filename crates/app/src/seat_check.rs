@@ -30,8 +30,10 @@
 //!   no": what is further off has its number and is held. One word, one cause.
 //! - **A spare vise holds nothing.** With no stock over its jaw opening at
 //!   any height it is noted, not held.
-//! - **A block in the bed or in a jaw of a vise is held** (`bed`, `in_a_jaw`), in each vise
-//!   and whatever carries the part: it cannot stand there on a machine (#9674, #10009).
+//! - **A block or a bar in the bed, the screw housing or a jaw of a vise is held** (`bed`,
+//!   `housing`, `in_a_jaw`), in each vise: it cannot stand there on a machine (#9674, #10009,
+//!   #10034, #10057, #10061). So is each other piece whose drawn shape is in the bed (`real_bed`,
+//!   #10164).
 //! - **An imported fixture says nothing about its seat**: a warning.
 //! - **Nothing moves by itself.** Each finding carries the steps that seat
 //!   the steel again; only `commands::SeatFixture` runs them.
@@ -45,7 +47,7 @@ pub(crate) use self::kept::keeps;
 pub use self::kept::{forget, judgements};
 pub use self::seen::Hang;
 use self::seen::{seen_word, unless_seen};
-use self::steel::{Steel, steel_of};
+use self::steel::{Steel, is_plain, steel_of};
 use crate::accessory::Accessory;
 use crate::geometry::Aabb;
 use crate::held_stock::{self, Held, TOL};
@@ -56,6 +58,8 @@ use crate::vise::ViseParams;
 
 #[path = "seat_check_alone.rs"]
 mod alone;
+#[path = "seat_check_bars.rs"]
+mod bars;
 #[path = "seat_check_bed.rs"]
 mod bed;
 #[path = "seat_check_beside.rs"]
@@ -64,6 +68,8 @@ mod beside;
 mod carriers;
 #[path = "seat_check_facts.rs"]
 pub mod facts;
+#[path = "seat_check_housing.rs"]
+mod housing;
 #[path = "seat_check_in_a_jaw.rs"]
 mod in_a_jaw;
 #[path = "seat_check_inside.rs"]
@@ -74,10 +80,14 @@ mod jaw;
 mod judged;
 #[path = "seat_check_kept.rs"]
 mod kept;
+#[path = "seat_check_mod_jaw.rs"]
+mod mod_jaw;
 #[path = "seat_check_other.rs"]
 mod other;
 #[path = "seat_check_own.rs"]
 mod own;
+#[path = "seat_check_real_bed.rs"]
+mod real_bed;
 #[path = "seat_check_seen.rs"]
 mod seen;
 #[path = "seat_check_shims.rs"]
@@ -86,6 +96,8 @@ mod shims;
 mod soft;
 #[path = "seat_check_steel.rs"]
 mod steel;
+#[path = "seat_check_stray_jaw.rs"]
+mod stray_jaw;
 #[path = "seat_check_vise.rs"]
 mod vise_seat;
 
@@ -132,6 +144,8 @@ pub struct Finding {
     pub refusal: Option<String>,
     /// The word that lets the part hang at this height, where one is enough.
     pub hang: Option<Hang>,
+    /// The blocks and the parallels that the seat named in a jaw: `in_a_jaw` names the others.
+    in_jaw: Vec<String>,
 }
 
 impl Finding {
@@ -226,6 +240,7 @@ fn finding(fixture: &str, setup: &str, from: &str, level: Level, kind: &'static 
         steps: Vec::new(),
         refusal: None,
         hang: None,
+        in_jaw: Vec::new(),
     }
 }
 
@@ -287,12 +302,6 @@ pub(crate) fn has_seat(d: &FixtureDef) -> bool {
     d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
 }
 
-/// A mesh whose seat nothing describes: an imported vise, a clamp, a fixture
-/// drawn from a profile.
-fn is_plain(d: &FixtureDef) -> bool {
-    d.vise.is_none() && d.plate.plate.is_none() && d.mod_jaw.is_none() && d.accessory.is_none()
-}
-
 /// Every fixture that does not stand at the machined stock of its setup, or
 /// whose seat is not judged. It can run the program simulation: once for
 /// each change of the document, never on a frame. The answer is kept, for the
@@ -309,17 +318,20 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
         let what = format!("an imported or drawn fixture: its seat is not checked against the stock that '{from}' leaves");
         out.extend(unless_seen(finding(&s.name, &name, &from, Level::Unchecked, NOT_CHECKED, what), word.as_ref(), s));
     }
+    inside::before_the_cuts(world, &name, &from, out);
     // A step block or a clamp alone is read too: it can be what carries the part.
     // Imported fixtures alone can stand inside a stock that nothing cut yet.
     let plain = tagged.iter().all(|s| is_plain(&s.def));
     if tagged.is_empty() || (plain && !held_stock::untouched(world, &name)) {
         return;
     }
+    // It needs no stock, so no answer about the stock leaves it out.
+    let in_jaws = mod_jaw::judge(&tagged, &name, &from);
     if let Some(op) = held_stock::waits(world, &name) {
         for s in tagged.iter().filter(|s| has_seat(&s.def)) {
-            let what = format!("its seat is not known yet: {op} has no current toolpath");
-            out.push(finding(&s.name, &name, &from, Level::Note, "fixture_seat_waits", what));
+            out.push(inside::waits_for(&s.name, &name, &from, &op));
         }
+        out.extend(in_jaws);
         return;
     }
     let read = held_stock::rough(world, Some(&name)).and_then(|h| match h {
@@ -333,6 +345,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
                 let what = format!("its seat cannot be judged: {why}");
                 out.push(finding(&s.name, &name, &from, Level::Hold, NOT_KNOWN, what));
             }
+            out.extend(in_jaws);
             return;
         }
     };
@@ -350,6 +363,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     }
     let holders = if plain { Vec::new() } else { judged::steel(&scene, out) };
     inside::steel_inside(world, &scene, out);
+    out.extend(in_jaws);
     if !plain && !scene.held.exact() {
         // The same questions at the usual contact: what differs within the cell.
         scene.held.tol = TOL;

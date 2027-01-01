@@ -91,7 +91,7 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
 pub(super) fn assert_shell_layout(h: &H) {
     let texts = painted(h);
     let tab_y = at(&texts, "Browser").y;
-    for t in ["Setup", "Tools", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
+    for t in ["Setup", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
         assert!(h.get_by_role_and_label(egui::accesskit::Role::Button, t).rect().top() < tab_y, "shell: ribbon {t:?} above the dock tabs");
     }
     // #5229 (revD): the view has no tab title; its room starts right of
@@ -178,7 +178,7 @@ fn layout_page_stock() {
     assert_page_layout(
         &h,
         "Stock",
-        &["Size", "Add sides", "Add top", "Add bottom", "Workpiece material", "Position and rotation", "Profiles", "Add text…", "Quick op", "Add quick op"],
+        &["Size", "Add sides", "Add top", "Add bottom", "Material", "Position and rotation", "Profiles", "Add text…", "Quick op", "Add quick op"],
     );
     assert_page_reachable(&mut h, "Stock", &["Position and rotation", "Delete stock", "Add text…", "Add quick op"]);
 }

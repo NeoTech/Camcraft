@@ -27,11 +27,16 @@ fn job(left: f64, pick: bool) -> Doc {
 /// A Face to `z` in the setup, behind its probe.
 fn probed(mut d: Doc, setup: usize, z: f64) -> Doc {
     d.face_to(setup, Some(z));
+    managed(&mut d, setup);
+    d
+}
+
+/// "Probe work offset" on in the setup.
+pub fn managed(d: &mut Doc, setup: usize) {
     let probe = catalog().into_iter().find(|(n, _)| *n == "PRB-0400").expect("a probe").1;
     d.h.execute(&d.w, AddTool::new(&d.w, "P", probe).expect("tool"));
     d.h.execute(&d.w, SetSetupWorkOffset::new(&d.w, &name(setup), Some(1)).expect("G55"));
-    probe_on(&mut d, setup, true);
-    d
+    probe_on(d, setup, true);
 }
 
 fn probe_on(d: &mut Doc, setup: usize, on: bool) {

@@ -4,12 +4,12 @@
 //! Provenance: our own tests.
 
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, DeleteEntity, DeleteSetup, EditOperationParams, GenerateOperation, History,
-    ImportModel, SetSetupStockSource, SetStock, SetStockMaterial, SetWorkMaterial,
+    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreatePatternFolder, CreateSetup, DeleteEntity, DeleteSetup, EditOperationParams, GenerateOperation, History,
+    ImportModel, SetPatternInstanceEnabled, SetSetupStockSource, SetStock, SetStockMaterial, SetWorkMaterial,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, KindInfo, OpParams, SrcRef, seed_for_tool, seed_params};
-use camcraft_app::schema::Location;
+use camcraft_app::schema::{Location, PatternKind, PatternOrder};
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tool_cutting_rows::CuttingRow;
@@ -145,6 +145,15 @@ impl Doc {
     /// The part upside down in `setup`.
     pub fn turned(&mut self, setup: usize) {
         self.h.execute(&self.w, AlignPartToSetup::angles(&self.w, &name(setup), [180.0, 0.0, 0.0]).expect("turn"));
+    }
+
+    /// The Face of `setup` in a pattern folder whose copy 1 is off: it cuts beside this place only.
+    pub fn beside(&mut self, setup: usize) {
+        let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
+        let folder = CreatePatternFolder::new(&self.w, &row, PatternOrder::ByTool, &[format!("Op{setup}")]).expect("a folder");
+        let key = folder.name().to_owned();
+        self.h.execute(&self.w, folder);
+        self.h.execute(&self.w, SetPatternInstanceEnabled::new(&self.w, &key, 1, false).expect("copy 1"));
     }
 
     pub fn undo(&mut self, steps: usize) {
