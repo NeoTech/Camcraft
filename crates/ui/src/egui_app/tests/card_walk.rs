@@ -105,9 +105,17 @@ fn token(page: &str, langs: &BTreeMap<&'static str, usize>) -> String {
     each.join("; ")
 }
 
-/// The fields that are a length, a feed or an angle on each page that has them.
-const WITH_UNIT: [&str; 15] = [
-    "Stepdown", "Stepover", "Stock to leave", "Floor stock", "Tab width", "Tab height", "Lead length", "Feed", "Plunge feed", "Max ramp angle", "Offset", "Length (X)", "Width (Y)", "Height (Z)", "X origin",
+/// The units of a field: in millimetres, and in inches.
+type Units = (&'static [&'static str], &'static [&'static str]);
+const LENGTH: Units = (&["mm"], &["in"]);
+const FEED: Units = (&["mm/min", "mm/rev"], &["in/min", "in/rev"]);
+const ANGLE: Units = (&["\u{b0}"], &["\u{b0}"]);
+
+/// The fields that show a unit on each page that has them, and which one.
+const WITH_UNIT: [(&str, Units); 15] = [
+    ("Stepdown", LENGTH), ("Stepover", LENGTH), ("Stock to leave", LENGTH), ("Floor stock", LENGTH), ("Tab width", LENGTH), ("Tab height", LENGTH),
+    ("Lead length", LENGTH), ("Feed", FEED), ("Plunge feed", FEED), ("Max ramp angle", ANGLE), ("Offset", LENGTH), ("Length (X)", LENGTH),
+    ("Width (Y)", LENGTH), ("Height (Z)", LENGTH), ("X origin", LENGTH),
 ];
 
 /// The kinds of fault, as the list names them.
@@ -136,7 +144,7 @@ struct Seen {
     words: usize,
     fields: usize,
     rows: usize,
-    with_unit: BTreeSet<&'static str>,
+    with_unit: BTreeSet<(&'static str, bool)>,
 }
 
 /// The widths of the pane, in points: a new one, a narrow one where
@@ -309,7 +317,7 @@ fn every_card_keeps_the_layout_law() {
         }
         with_unit.extend(seen.with_unit);
     }
-    assert_eq!(with_unit.len(), WITH_UNIT.len(), "the walk reads the unit of {with_unit:?} only");
+    assert_eq!(with_unit.len(), 2 * WITH_UNIT.len(), "the walk reads the unit of {with_unit:?} only");
     let found: BTreeMap<Fault, String> = all.iter().flat_map(|((kind, page, words), (langs, at))| token(page, langs).split("; ").map(|p| ((*kind, p.to_owned(), words.clone()), at.clone())).collect::<Vec<_>>()).collect();
     let known = known();
     let new = lines(found.iter().filter(|(f, _)| !known.contains(*f)).map(|(f, at)| (f, at.clone())));

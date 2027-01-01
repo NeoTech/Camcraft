@@ -21,7 +21,13 @@ pub(super) fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Faul
     // A text of the pane, also where its clip hides all of it; a text of the view behind the pane
     // has the clip of the view. The pane is not taller than a page of 4,000 points: what stands
     // below its end is scrolled and not cut.
-    let all: Vec<Text> = texts(h).into_iter().filter(|t| room.expand(SLACK).contains(t.at.center()) && (t.clip.intersects(t.at) || room.expand(SLACK).contains(t.clip.center()))).collect();
+    let all: Vec<Text> = texts(h).into_iter().filter(|t| {
+            // It starts in the pane, or its middle is there. The view behind the pane has a clip
+            // that starts left of it, and its texts under the pane are covered and not cut.
+            let here = room.expand(SLACK);
+            let mine = here.contains(t.at.center()) || here.contains(t.at.left_center() + Vec2::new(1.0, 0.0));
+            mine && (t.clip.intersects(t.at) || t.clip.left() >= here.left() - 8.0)
+        }).collect();
     let end = all.iter().filter(|t| t.clip.height() > 2000.0).map(|t| t.clip.bottom()).fold(f32::INFINITY, f32::min);
     let mine: Vec<Text> = all.into_iter().filter(|t| t.at.bottom() <= end || t.at.top() > end + 12.0 && t.clip.is_positive()).collect();
     // The one button that changes the unit of its field has that unit for its name.
@@ -106,9 +112,10 @@ pub(super) fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Faul
     // The fields that must show their unit.
     for n in pane.children_recursive().filter(|n| n.accesskit_node().role() == Role::SpinButton) {
         let (label, value) = (n.accesskit_node().label().unwrap_or_default(), n.accesskit_node().value().unwrap_or_default());
-        if let Some(name) = WITH_UNIT.iter().find(|w| **w == label) {
-            seen.with_unit.insert(name);
-            if !UNITS.iter().any(|u| value.strip_suffix(u).is_some_and(|v| v.trim_end().parse::<f64>().is_ok())) {
+        if let Some((name, (mm, inch))) = WITH_UNIT.iter().find(|(w, _)| *w == label) {
+            let inches = h.state().state.units() == Unit::Inches;
+            seen.with_unit.insert((name, inches));
+            if !(if inches { inch } else { mm }).iter().any(|u| value.strip_suffix(u).is_some_and(|v| v.trim_end().parse::<f64>().is_ok())) {
                 bad(UNIT, &label, format!("its text is {value:?}"));
             }
         }
