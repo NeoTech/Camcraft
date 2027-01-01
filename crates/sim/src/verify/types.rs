@@ -222,6 +222,8 @@ pub struct VerifyContext<'a> {
     /// cone, not at walls it must hold off. Empty everywhere else — the
     /// same inert discipline as `model`.
     pub cone_holes: &'a [(crate::geo2d::Point2, f64, f64)],
+    /// #10427: Spot to diameter's selected axis and authored mouth/tip.
+    pub spot_cones: &'a [super::SpotCone],
     /// Geometric upper bound of the finished hole walls (#3451).
     /// Only the axial cone boundary check reads this cap. `None` keeps
     /// the stock-top cap; the rapid and collision laws always use stock.
@@ -333,6 +335,7 @@ impl Default for VerifyContext<'_> {
             file_tolerance: false,
             rims: &[],
             cone_holes: &[],
+            spot_cones: &[],
             rim_top_z: None,
             lathe_axis: None,
             corner_reliefs: &[],

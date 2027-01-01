@@ -7,7 +7,7 @@
 use super::*;
 
 pub(super) fn row(ui: &mut Ui, u: Unit, cycle: &mut camcraft_app::drilling::CycleChoice) {
-    let camcraft_app::drilling::CycleChoice::SpotTo { mouth_um } = cycle else {
+    let camcraft_app::drilling::CycleChoice::SpotTo { mouth_um, allow_tip_below_hole_floor } = cycle else {
         return;
     };
     let mut mm = f64::from(*mouth_um) / 1000.0;
@@ -15,6 +15,8 @@ pub(super) fn row(ui: &mut Ui, u: Unit, cycle: &mut camcraft_app::drilling::Cycl
         num(ui, u, &mut mm)
     });
     *mouth_um = mouth_to_um(mm);
+    check_row(ui, "Allow tip below hole floor", allow_tip_below_hole_floor);
+    hint(ui, "Spot to diameter only: use the point's exact depth below the modeled floor when safe");
 }
 
 /// Whole micrometres of a typed diameter. A float cast saturates: a negative number or NaN reads as 0,

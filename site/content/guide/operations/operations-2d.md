@@ -1878,7 +1878,9 @@ starts empty and refuses to generate until it has holes.
 |---|---|---|
 | Heights | R plane (feed starts here) (`top_z` in MCP) | model top + 2 mm |
 | Heights | Bottom Z | each hole's own floor; **Override the hole floors** to set one |
-| Passes | Cycle | Auto: the tool decides (a tap taps, a boring bar bores, a drill chooses by the depth in material against its diameter); or Spot, Drill, Peck, Tap (rigid), Bore, Back bore, Tap (floating holder), Ream, Fine bore, Deep peck (full retract), Tap (rigid, chip break) |
+| Passes | Cycle | Auto: the tool decides (a tap taps, a boring bar bores, a drill chooses by the depth in material against its diameter); or Spot, Spot to diameter, Drill, Peck, Tap (rigid), Bore, Back bore, Tap (floating holder), Ream, Fine bore, Deep peck (full retract), Tap (rigid, chip break) |
+| Passes | Spot diameter | required for Spot to diameter; the point sets the depth |
+| Passes | Allow tip below hole floor | off; Spot to diameter only |
 | Passes | Peck depth | Auto (by the cycle) |
 | Passes | Dwell at bottom | 0 s |
 
@@ -1899,6 +1901,20 @@ Drill cycle (`G81`) to one diameter of material, the chip-break Peck
 (`G73`) to four diameters, and the full-retract peck (`G83`) past that.
 Choose **Deep peck (full retract)** to get `G83` on any hole, for example
 in a gummy material that packs chips.
+
+Choose **Spot to diameter** (`spot_to` in MCP) to cut a dimple to the stated
+**Spot diameter**. The tool's point angle sets the exact depth below the
+selected hole mouth; do not state **Bottom Z** with this cycle. The stated
+diameter authorizes only that cone, including a wider mouth than the modeled
+bore. It does not authorize a full-diameter plunge, a tool body or holder
+collision, a fixture hit, or a rapid through the part.
+
+By default, a tip below the modeled hole floor is refused by name. Turn on
+**Allow tip below hole floor** (`allow_tip_below_hole_floor` in MCP) to use
+the exact derived depth when safe. For example, a 6.3 mm mouth and a
+90-degree point need 3.150 mm; a 3.000 mm floor refuses that depth unless
+the option is on. The option never shortens the spot or changes its mouth.
+Plain **Spot**, Drill, Bore, Tap and Ream keep their own rules.
 
 Choose **Tap (rigid, chip break)** (`chip_break_tap` in MCP) for a tap
 that must break its chip in a deep hole or a stringy material. The tap

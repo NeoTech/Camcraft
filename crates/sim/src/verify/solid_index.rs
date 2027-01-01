@@ -273,6 +273,35 @@ impl<'a> SolidIndex<'a> {
         self.facets.get(f as usize)
     }
 
+    /// Cutting atoms above a SpotTo entry; below it the cone is authored.
+    /// A hair above the mouth keeps its boundary from becoming a new cut.
+    pub(super) fn hits_above(&mut self, fr: &Frame, atom: &Atom, z: f64, allow: f64) -> bool {
+        const EPS: f64 = 1e-7;
+        let lo = (z + EPS - fr.up(0.0).z).max(atom.z0);
+        let hi = atom.z1;
+        if lo > hi { return false; }
+        let mut pts = Vec::with_capacity(32);
+        for f in self.facets {
+            if f.a.z.max(f.b.z).max(f.c.z) <= z + EPS { continue; }
+            let p = [f.a, f.b, f.c];
+            let mut poly = Vec::with_capacity(4);
+            for i in 0..3 {
+                let (a, b) = (p[i], p[(i + 1) % 3]);
+                if a.z > z + EPS { poly.push(a); }
+                if (a.z > z + EPS) != (b.z > z + EPS) {
+                    let t = (z + EPS - a.z) / (b.z - a.z);
+                    poly.push(Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, z + EPS));
+                }
+            }
+            for i in 1..poly.len().saturating_sub(1) {
+                let tri = [fr.local(poly[0]), fr.local(poly[i]), fr.local(poly[i + 1])];
+                let body = Body::new(&tri, [0.0; 3]);
+                if pen(&body, atom, lo, allow, 0.0, &mut pts) > allow { return true; }
+            }
+        }
+        self.inside(fr.up(0.5 * (lo + hi)))
+    }
+
     /// Ray parity up +Z from `p`. A ray that grazes an edge or vertex
     /// is retried a hair aside; three degenerate tries fail closed.
     pub(super) fn inside(&mut self, p: Point3) -> bool {

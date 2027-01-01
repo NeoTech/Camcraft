@@ -222,3 +222,49 @@ fn spot_and_spot_to_on_the_same_hole_report_their_own_depths_and_keep_posted_cod
     assert_eq!(floor_z, "Z-1.5", "spot_to at floor still posts 1.5 mm deep");
     assert!(spot_note(&floor_notes).is_none(), "spot_to at floor emits no note: {floor_notes:?}");
 }
+
+#[test]
+fn the_6_3_mouth_opt_in_posts_3_150_below_a_3_000_floor() {
+    let dir = tmp_dir("spot-to-floor-10427");
+    let stl = dir.join("block.stl");
+    write_four_hole_block_stl(&stl);
+    let mut c = Client::new();
+    c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    c.ok("import_model", json!({ "path": stl.display().to_string() }));
+    c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 20.0 } }));
+    c.ok("set_wcs", json!({ "origin": [-50.0, -30.0, 20.0] }));
+    let mut tool = spot_drill_90();
+    tool["diameter"] = json!(8.0);
+    tool["shank_d"] = json!(8.0);
+    c.ok("add_tool", json!({ "name": "SPOT90", "definition": tool }));
+    let holes = json!([{ "xy": [-30.0, -15.0], "radius": 2.5, "entry_z": 20.0, "floor_z": 17.0, "through": false, "stepped": false }]);
+    let params = json!({ "cycle": { "spot_to": { "mouth": 6.3 } }, "holes": holes, "top_z": { "reference": "fixed", "offset": 22.0 } });
+    c.ok("add_operation", json!({ "kind": "drill", "tool": "SPOT90", "source": "block", "name": "S", "params": params }));
+    let why = c.refused("generate", json!({ "name": "S" }));
+    assert!(why.contains("to dia. 6.3 needs 3.150 mm of depth, but the hole has 3.000 mm to its floor"), "{why}");
+    c.ok("edit_operation", json!({ "name": "S", "params": { "allow_tip_below_hole_floor": true } }));
+    let job = c.ok("get_job", json!({}));
+    assert_eq!(job["operations"][0]["params"]["drill"]["allow_tip_below_hole_floor"], json!(true), "{job}");
+    let generated = c.ok("generate", json!({}));
+    assert_eq!(generated["generated"][0]["name"], json!("S"), "{generated}");
+    let v = c.ok("verify", json!({}));
+    assert_eq!(v["ok"], json!(true), "{v}");
+    let nc = dir.join("out.nc");
+    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Tormach PathPilot" }));
+    let program = std::fs::read_to_string(&nc).unwrap_or_default();
+    let line = program.lines().find(|l| l.split_whitespace().any(|w| w == "G81")).unwrap_or_default();
+    assert!(line.split_whitespace().any(|w| w == "Z-3.15"), "{line}\n{program}");
+    let file = dir.join("spot.cc");
+    c.ok("save_project", json!({ "path": file.display().to_string() }));
+    let mut back = Client::new();
+    back.ok("open_project", json!({ "path": file.display().to_string() }));
+    let job = back.ok("get_job", json!({}));
+    assert_eq!(job["operations"][0]["params"]["drill"]["allow_tip_below_hole_floor"], json!(true), "{job}");
+    back.ok("edit_operation", json!({ "name": "S", "params": { "allow_tip_below_hole_floor": false } }));
+    let job = back.ok("get_job", json!({}));
+    assert!(job["operations"][0]["params"]["drill"].get("allow_tip_below_hole_floor").is_none(), "{job}");
+    back.ok("undo", json!({}));
+    let job = back.ok("get_job", json!({}));
+    assert_eq!(job["operations"][0]["params"]["drill"]["allow_tip_below_hole_floor"], json!(true), "{job}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

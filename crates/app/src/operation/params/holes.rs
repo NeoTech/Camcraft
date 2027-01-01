@@ -69,8 +69,9 @@ impl OpParams {
                 });
                 // #897: the stated mouth is params data; only a spot to a
                 // diameter writes it, so every other op keeps its digest.
-                if let CycleChoice::SpotTo { mouth_um } = cycle {
+                if let CycleChoice::SpotTo { mouth_um, allow_tip_below_hole_floor } = cycle {
                     h.write_u32(*mouth_um);
+                    if *allow_tip_below_hole_floor { h.write_u8(0xBA); }
                 }
                 // #1445: the fine-bore shift is params data; only a fine
                 // bore writes it, so every other op keeps its digest.

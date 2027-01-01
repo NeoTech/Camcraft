@@ -1,10 +1,10 @@
 //! #897 slice 1: a spot drill spots to a stated mouth diameter (depth from
 //! the point angle), the same head chamfers as ONE tool number, a spot
-//! wider than the hole still blocks the post, and the center drill is
+//! wider than the hole authorizes only its cone, and the center drill is
 //! refused by name. Provenance: cone trigonometry on our own synthetic
 //! bores and a stock block; no vendor material.
 //! Gate map: covers app::operation::generate (spot to a diameter, 2D Chamfer
-//! with a spot drill), app::operation::stamp, app::tool_numbers, app::posting.
+//! with a spot drill), app::operation::stamp, app::tool_numbers, app::posting, app::stock_sim.
 
 use super::*;
 use camcraft_app::cl::MoveKind;
@@ -85,16 +85,16 @@ fn a_spot_to_a_stated_diameter_bottoms_at_the_depth_of_the_point() {
 }
 
 #[test]
-fn a_spot_to_wider_than_the_hole_still_blocks_the_post() {
-    // A 5.5 mm mouth cuts the 5 mm bore's sharp mouth: a real wall cut.
+fn a_spot_to_wider_than_the_hole_authorizes_only_its_cone_and_posts() {
+    // The authored 5.5 mm cone may enlarge the 5 mm bore's sharp mouth.
     let (world, _h) = bore_spot(90.0, 5.5);
     let entity = model::find_by_name(&world, "SpotTo").expect("entity");
     let cached = model::toolpath_of(&world, &entity).expect("toolpath");
-    assert!(cached.warnings.iter().any(|w| matches!(w, Warning::Gouge { .. })), "{:?}", cached.warnings);
+    assert!(cached.warnings.is_empty(), "{:?}", cached.warnings);
     let nc = nc_path("spot-to-wide");
     let posted = posting::post_script(&world, &nc, FANUC);
     let _ = std::fs::remove_file(&nc);
-    assert!(posted.is_err(), "the wide spot must not post");
+    assert!(posted.is_ok(), "the intended cone posts: {posted:?}");
 }
 
 const CHAMFER_TOOL: &str = "SPOT90";
@@ -228,7 +228,7 @@ fn a_spot_to_with_no_mouth_or_a_stated_bottom_is_refused_when_the_command_is_mad
     let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 3.0, entry_z: 20.0, floor_z: 10.0, through: false, stepped: false };
     let mut none = spot_to_params(4.0, 20.0, hole);
     if let OpParams::Drill { cycle, .. } = &mut none {
-        *cycle = CycleChoice::SpotTo { mouth_um: 0 };
+        *cycle = CycleChoice::SpotTo { mouth_um: 0, allow_tip_below_hole_floor: false };
     }
     let why = CreateOperation::new(&world, "NoMouth", CHAMFER_TOOL, SrcRef::Stock, none).err().map(|e| e.to_string());
     assert!(why.is_some_and(|w| w.contains("needs a diameter")));

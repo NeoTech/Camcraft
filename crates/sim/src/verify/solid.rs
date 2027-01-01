@@ -31,6 +31,7 @@ use super::probe::{Atom, Cutter, Frame, Prof};
 use super::solid_index::SolidIndex;
 use super::thread_bore::ThreadBore;
 use super::types::Warning;
+use super::SpotCone;
 use super::upright::is_upright;
 use super::warning::{unjudged, EnvelopeUnjudgedWhy};
 use crate::cl::{MoveKind, Toolpath, normalize_axis};
@@ -115,6 +116,11 @@ pub fn solid_hits_threaded(
     judged(path, facets, cutter, law, Exemptions { walls, bores, ..Exemptions::none() })
 }
 
+/// The SpotTo authored cone is a cutting-only grant; rapids and steel stay on the original mesh.
+pub fn solid_hits_spotted(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw, walls: &[HoleAxis], cones: &[SpotCone]) -> Vec<Warning> {
+    judged(path, facets, cutter, law, Exemptions { walls, cones, ..Exemptions::none() })
+}
+
 /// [`solid_hits`] for a pocket or slot with inside-corner relief zones (#2400).
 pub fn solid_hits_relieved(
     path: &Toolpath,
@@ -180,6 +186,7 @@ struct Exemptions<'a> {
     walls: &'a [HoleAxis],
     bores: &'a [ThreadBore],
     reliefs: &'a [CornerReliefZone],
+    cones: &'a [SpotCone],
     stack_only: bool,
     rapids_only: bool,
     /// The edge's penetration budget on a [`envelope_rapid_hits`] rapid
@@ -189,7 +196,7 @@ struct Exemptions<'a> {
 
 impl<'a> Exemptions<'a> {
     fn none() -> Self {
-        Self { walls: &[], bores: &[], reliefs: &[], stack_only: false, rapids_only: false, edge_out_of_cut: 0.0 }
+        Self { walls: &[], bores: &[], reliefs: &[], cones: &[], stack_only: false, rapids_only: false, edge_out_of_cut: 0.0 }
     }
 }
 
@@ -270,7 +277,7 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
             (allow, allow)
         };
         let grow_mid = if m.arc.is_some() { ARC_SAG } else { 0.0 };
-        let mut hits = |sets: &[(&[Atom], &[CornerReliefZone])], (tip, allow): (f64, f64), cut_opening: bool| {
+        let hits = |index: &mut SolidIndex<'_>, sets: &[(&[Atom], &[CornerReliefZone])], (tip, allow): (f64, f64), cut_opening: bool| {
             sets.iter().any(|&(set, reliefs)| !set.is_empty()
                 && (pieces(m, law.step).into_iter().any(|(a, b, grow)| {
                     let fr = Frame::new(a, axis);
@@ -290,7 +297,7 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
                 // #1445: a fine bore's stopped rapid. Its edge zone stays in
                 // the cylinder the feed in cut ([`super::fine_bore`]); the
                 // shank and holder are read where the shift puts them.
-                if hits(&steel, (allow, allow), false) {
+                if hits(&mut index, &steel, (allow, allow), false) {
                     out.push(Warning::RapidInPart { at: i });
                 }
                 continue;
@@ -311,17 +318,33 @@ fn judged(path: &Toolpath, facets: &[Triangle], cutter: &Cutter, law: &SolidLaw,
                 // Out of the kerf that cut made: the edge's start pose is
                 // the caller's; everything the lift enters is ours.
                 let (fr, column) = (Frame::new(m.from, axis), rise(&edge, h));
-                if hits(&steel, (allow, allow), false) || (!column.is_empty() && index.hits(&fr, [0.0; 3], &column, allow, 0.0, &[], &[], false, &[])) {
+                if hits(&mut index, &steel, (allow, allow), false) || (!column.is_empty() && index.hits(&fr, [0.0; 3], &column, allow, 0.0, &[], &[], false, &[])) {
                     out.push(Warning::RapidInPart { at: i });
                 }
                 continue;
             }
-            if hits(&steel, (allow, allow), false) || hits(&cut, edge_allow, false) {
+            let retract = ex.cones.iter().find(|c| c.retract(m, i.checked_sub(1).and_then(|j| path.moves.get(j))));
+            let edge_hit = if let Some(c) = retract.filter(|c| edge.first().is_some_and(|a| c.cone_atom(a))) {
+                let fr = Frame::new(m.from, None);
+                edge.iter().any(|a| index.hits_above(&fr, a, c.mouth_z, allow))
+            } else {
+                hits(&mut index, &cut, edge_allow, false)
+            };
+            if hits(&mut index, &steel, (allow, allow), false) || edge_hit {
                 out.push(Warning::RapidInPart { at: i });
             }
-        } else if !stack_only && hits(&cut, (allow, allow), m.arc.is_some()) {
+        } else if !stack_only && {
+            let cone = ex.cones.iter().find(|c| c.on(m));
+            if let Some(c) = cone.filter(|c| edge.first().is_some_and(|a| c.cone_atom(a))) {
+                let fr = Frame::new(m.to, None);
+                edge.iter().any(|a| index.hits_above(&fr, a, c.mouth_z, allow))
+                    || index.inside(Point3::new(c.xy.x, c.xy.y, c.tip_z - 1e-6))
+            } else {
+                hits(&mut index, &cut, (allow, allow), m.arc.is_some())
+            }
+        } {
             out.push(Warning::Gouge { at: i });
-        } else if hits(&steel, (allow, allow), false) {
+        } else if hits(&mut index, &steel, (allow, allow), false) {
             out.push(Warning::ShankHit { at: i, part: true, point: None, short_mm: 0.0 });
         }
     }

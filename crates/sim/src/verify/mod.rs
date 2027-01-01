@@ -397,8 +397,10 @@ mod upright_reach;
 mod wide_reach;
 mod workholding;
 mod corner_relief;
+mod spot_cone;
 
 pub use corner_relief::CornerReliefZone;
+pub use spot_cone::SpotCone;
 
 pub use avoid::{AVOID_PAD, AVOID_VERIFY_TOL, AvoidItem, AvoidSpec, avoid_hits, avoid_hits_named};
 pub use excess::{band_growth, excess_floor, excess_floor_for, strict_floor, PROMISED_CHORD, WIDE_CHORD_LIMIT};
@@ -457,7 +459,7 @@ pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
 pub use seat::{seat_skin, undersides, MARK_FLOOR};
 pub use same_metal::SameMetal;
-pub use solid::{SolidLaw, solid_hits, solid_hits_relieved, solid_hits_threaded, solid_hits_walled, stack_hits};
+pub use solid::{SolidLaw, solid_hits, solid_hits_relieved, solid_hits_spotted, solid_hits_threaded, solid_hits_walled, stack_hits};
 pub use mesh_steel::{mesh_refined, steel_stack, MeshSteel, SteelBand};
 #[doc(hidden)]
 pub use contact::posed_contact;

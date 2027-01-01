@@ -37,7 +37,7 @@ fn params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice) -> CyclePar
 
 #[test]
 fn the_choice_stores_whole_micrometres_and_refuses_nonsense() {
-    assert_eq!(CycleChoice::spot_to(6.35), Ok(CycleChoice::SpotTo { mouth_um: 6350 }));
+    assert_eq!(CycleChoice::spot_to(6.35), Ok(CycleChoice::SpotTo { mouth_um: 6350, allow_tip_below_hole_floor: false }));
     assert_eq!(CycleChoice::spot_to(6.35).ok().and_then(|c| c.spot_mouth()), Some(6.35));
     assert_eq!(CycleChoice::Spot.spot_mouth(), None);
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, 0.0001, 501.0] {
@@ -74,12 +74,33 @@ fn a_hole_too_shallow_for_the_mouth_is_refused_not_shortened() {
 }
 
 #[test]
+fn the_6_3_mouth_refuses_the_named_3_000_floor_without_an_opt_in() {
+    let tool = spot_tool(90.0);
+    let hs = [hole(7.0)];
+    let e = drill(&params(&tool, &hs, CycleChoice::spot_to(6.3).unwrap())).unwrap_err();
+    assert!(e.to_string().contains("spot at (10, 10) to dia. 6.3 needs 3.150 mm of depth, but the hole has 3.000 mm to its floor"), "{e}");
+}
+
+#[test]
+fn the_6_3_mouth_opt_in_keeps_the_exact_tip_and_ordinary_cycles_keep_their_floor() {
+    let tool = spot_tool(90.0);
+    let hs = [hole(7.0)];
+    let choice = CycleChoice::spot_to(6.3).unwrap().with_tip_below_hole_floor(true);
+    let t = drill(&params(&tool, &hs, choice)).unwrap();
+    assert!((t.cycles[0].bottom_z - 6.85).abs() < 1e-9, "{}", t.cycles[0].bottom_z);
+    assert!(!CycleChoice::Drill.with_tip_below_hole_floor(true).allows_tip_below_hole_floor());
+    let hs = [Hole { through: true, ..hole(7.0) }];
+    let t = drill(&params(&tool, &hs, choice)).unwrap();
+    assert!((t.cycles[0].bottom_z - 6.85).abs() < 1e-9, "{}", t.cycles[0].bottom_z);
+}
+
+#[test]
 fn a_mouth_wider_than_the_tool_or_a_zero_mouth_is_refused() {
     let tool = spot_tool(90.0);
     let hs = [hole(2.0)];
     let e = drill(&params(&tool, &hs, CycleChoice::spot_to(9.0).unwrap())).unwrap_err();
     assert!(e.to_string().contains("wider"), "{e}");
-    let e = drill(&params(&tool, &hs, CycleChoice::SpotTo { mouth_um: 0 })).unwrap_err();
+    let e = drill(&params(&tool, &hs, CycleChoice::SpotTo { mouth_um: 0, allow_tip_below_hole_floor: false })).unwrap_err();
     assert!(e.to_string().contains("no diameter"), "{e}");
 }
 

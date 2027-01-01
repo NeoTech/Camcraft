@@ -152,8 +152,14 @@ pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value
                 && let Some(cycle) = fields.iter_mut().find(|f| f["name"] == "cycle")
             {
                 cycle["description"] = json!(
-                    "The canned cycle. \"spot\" (and \"auto\" with a chamfer mill) cuts a dimple: with no bottom_z it stops 2 mm below each hole mouth (or at a shallower hole floor), not at the hole floor, and generate says so in a \"Spot depth:\" note; a stated bottom_z is the spot depth. The other cycles cut to the hole floor, or to bottom_z when it is set."
+                    "The canned cycle. \"spot\" (and \"auto\" with a chamfer mill) cuts a dimple: with no bottom_z it stops 2 mm below each hole mouth (or at a shallower hole floor), not at the hole floor, and generate says so in a \"Spot depth:\" note; a stated bottom_z is the spot depth. \"spot_to\": {\"mouth\": 6.3} authorizes only its cone and derives depth from the point; it never takes bottom_z. The other cycles cut to the hole floor, or to bottom_z when it is set."
                 );
+            }
+            if key == "drill" {
+                push_missing_fields(&mut fields, &[("allow_tip_below_hole_floor", "boolean", json!(false))]);
+                if let Some(field) = fields.iter_mut().find(|f| f["name"] == "allow_tip_below_hole_floor") {
+                    field["description"] = json!("Spot to diameter only: allow the point's exact derived depth below the modeled hole floor when safe. Default false; never shortens the spot and never excuses a rapid, shank, holder or fixture collision.");
+                }
             }
             let mut kind = json!({
                 "label": k.label,

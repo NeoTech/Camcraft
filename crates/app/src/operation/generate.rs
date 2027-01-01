@@ -4899,6 +4899,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #7129: the Z drill's declared cone holes, for law (b)'s
     // countersink exemption - the same containment reading.
     let cone_holes = if depth_law == DepthLaw::Contain { super::material_source::cone_holes_of(&params) } else { Vec::new() };
+    let spot_cones = if depth_law == DepthLaw::Contain { super::material_source::spot_cones_of(&params, &tool) } else { Vec::new() };
     // #5681 / #5821: the thin stock (a flange, a skirt) the 3D Pocket's
     // and the 2D area kinds' sliced stock footprint misses, read by the
     // post gate's law (d4).
@@ -5030,6 +5031,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 rims: &rims,
                 // #7129: the Z drill's declared cone holes.
                 cone_holes: &cone_holes,
+                spot_cones: &spot_cones,
                 // #3451: stock above the part is not a finished bore wall.
                 // #7188: nor is a part face out of the tool's reach of the
                 // holes - a mouth below the part top caps the cone there.
@@ -5322,7 +5324,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // answer the same law inside `verify` (b2), real tip (M13.7).
             if depth_law == DepthLaw::Contain {
                 let start = warns.len();
-                contain_into(&mut warns, &path, &material.facets, &cutter, depth_law, stl, material.excess, material.file_tolerance, &params, &thread_bores);
+                contain_into_spotted(&mut warns, &path, &material.facets, &cutter, depth_law, stl, material.excess, material.file_tolerance, &params, &thread_bores, &spot_cones);
                 super::thread_rims::note_thread_break_through_gouges(&params, hl.bottom.is_some(), &path, &mut warns[start..]);
             }
             // #1603: the pocket family keeps the part - its own mesh
@@ -5553,6 +5555,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 // tilted plane's moves and region are local, so the
                 // exemption's axis and mouth gates stay shut on its own.
                 cone_holes: &cone_holes,
+                spot_cones: &[],
                 rim_top_z: None,
                 // No envelope runs in a plane's frame (finish_tol None).
                 lathe_axis: None,
@@ -5845,6 +5848,15 @@ pub(super) fn contain_into(
     params: &OpParams,
     bores: &[verify::ThreadBore],
 ) {
+    contain_into_spotted(warns, path, facets, cutter, law, stl, excess, file_tolerance, params, bores, &[]);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn contain_into_spotted(
+    warns: &mut Vec<Warning>, path: &Toolpath, facets: &[Triangle], cutter: &verify::Cutter,
+    law: DepthLaw, stl: f64, excess: f64, file_tolerance: bool, params: &OpParams,
+    bores: &[verify::ThreadBore], cones: &[verify::SpotCone],
+) {
     let law = verify::SolidLaw {
         step: CONTAIN_STEP,
         // #864: less a coarse model's excess, while that is honest.
@@ -5857,7 +5869,12 @@ pub(super) fn contain_into(
     };
     let walls: Vec<verify::HoleAxis> =
         holes.iter().map(|h| verify::HoleAxis::declared(h.xy.x, h.xy.y, h.radius, h.floor_z)).collect();
-    for w in verify::solid_hits_threaded(path, facets, cutter, &law, &walls, bores) {
+    let found = if cones.is_empty() {
+        verify::solid_hits_threaded(path, facets, cutter, &law, &walls, bores)
+    } else {
+        verify::solid_hits_spotted(path, facets, cutter, &law, &walls, cones)
+    };
+    for w in found {
         if !warns.contains(&w) {
             warns.push(w);
         }
