@@ -149,8 +149,9 @@ fn a_suppressed_cut_of_the_later_setup_leaves_the_walls() {
     }
 }
 
-/// The way in of a contour goes down on an arc in XZ with R 100, from the wall X 108 to the tip at (58, -30, 5). The face is 30 mm over the
-/// tip, and the nose is over the wall until the tip is 5 mm before the end, at Z 5.125. So it is `high` - 35.125 deep in the wall.
+/// The way in of a contour goes down on an arc in XZ with R 100, from X 101.589 to the tip at (58, -30, 5). The face is 30 mm over
+/// the tip. The cutter itself takes the edge of the wall X 108 away for 7.68 mm to each side, so the nose is over the wall until the tip is
+/// 5.66 mm before the end, at Z 5.16. So it is `high` - 35.16 deep in the wall.
 #[test]
 fn an_arc_on_the_way_in_is_read_where_it_goes() {
     let arc = |tag: &str, high: f64| {
@@ -169,9 +170,9 @@ fn an_arc_on_the_way_in_is_read_where_it_goes() {
         job.c.ok("generate", json!({ "name": "C2" }));
         job
     };
-    // 0.075 mm deep: less than a tenth of the cell of 1.25 mm.
+    // 0.04 mm deep: less than a tenth of the cell of 1.25 mm.
     arc("arc_low", 35.2).assert_held("C2", "0.1");
-    // 0.15 mm lower, the nose is 0.075 mm over the wall, and the program has the arc.
+    // 0.15 mm lower, the nose is 0.11 mm over the wall, and the program has the arc.
     let nc = arc("arc_over", 35.05).assert_right();
     assert!(nc.contains("G18") && nc.contains("K90."), "fixture: an arc in XZ: {nc}");
 }

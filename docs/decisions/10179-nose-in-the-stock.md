@@ -27,8 +27,7 @@
   and its own copies before, in the order of the post ("by tool" or "by part")
   (`rest::CopiesAhead`). So a wall that copy 2 of an earlier cut took away holds nothing, and a
   copy that comes to a wall is held. Where copy 1 is off, no cut of the folder counts at that
-  place (`rest::as_cut`). A suppressed cut of a later setup in the same hold took nothing from the
-  stock of the setup before (`rest::SharedCuts::posted`). By part, a member after the operation has cut the copies before too.
+  place (`rest::as_cut`). By part, a member after the operation has cut the copies before too.
   A hit is only named where one of these cuts cannot be read.
   A copy that is not proved to be on the first plate can be cleared or named, not held.
 - **One read for each operation and edit.** `verify` asks two times for each operation, and the
@@ -83,8 +82,6 @@ nose that leans in it needs the solid of the stock after the cuts. They are name
   million moves (for each place, the moves of the operation times its copies). The first place is
   always read, so a strike that each copy has is held on each plate. The places after that are
   cleared by the uncut block or named: a strike that only one of them has is not held there.
-- An arc in a vertical plane (G18, G19) is read by chords that are 0.001 mm from it, and the nose is
-  put 0.001 mm lower there. An arc that needs 1024 chords or more for this is never proved clear.
 - The part is not read on its own. A part that stands out of its stock is not seen here.
 - Above the stated body nothing is known, except where the machine says that it states the
   nose only.

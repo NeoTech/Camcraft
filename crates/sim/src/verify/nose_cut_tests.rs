@@ -248,6 +248,7 @@ fn an_arc_in_a_vertical_plane_is_read_no_higher_than_it_goes() {
     let cover = Dexel::covering(&facets, CELL_D20).expect("a field");
     let quarter = down_arc(p(c.x - r, 0.0, c.y), p(c.x, 0.0, c.y - r), c);
     assert!(!nose(0.0).surely_clear(&quarter, Some(&D20), &cover), "{deep} mm in the stock");
+    assert!(!nose(0.0).surely_clear(&quarter, None, &cover), "deeper with no cut of its own");
     assert!(nose(0.3).surely_clear(&quarter, Some(&D20), &cover), "0.3 mm more is over it");
 }
 
