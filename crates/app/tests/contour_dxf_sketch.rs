@@ -454,3 +454,6 @@ mod way_out;
 // #10214: the entry of a closed chain stays clear of the other contours.
 #[path = "contour_dxf_sketch/clear_of_islands.rs"]
 mod clear_of_islands;
+// #10357: a 2D Chamfer on a DXF does not cut over unpicked neighbour contours.
+#[path = "contour_dxf_sketch/chamfer_neighbour.rs"]
+mod chamfer_neighbour;

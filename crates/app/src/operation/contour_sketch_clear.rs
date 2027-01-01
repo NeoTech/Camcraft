@@ -21,13 +21,14 @@ use super::contour_sketch_pick::{transform_chain_pts, visit_src_chains};
 use super::wcs_yaw::Rot2;
 use super::{ChainSide, FeatureSel, GeoSel, OpParams, SrcRef};
 
-/// A closed contour of a source drawing that the operation does not pick.
+/// A contour of a source drawing that the operation does not pick.
 #[derive(Clone, Debug)]
 pub(super) struct Unpicked {
-    entity: String,
-    label: String,
-    pts: Vec<Point2>,
-    error: f64,
+    pub(super) entity: String,
+    pub(super) label: String,
+    pub(super) pts: Vec<Point2>,
+    pub(super) error: f64,
+    pub(super) closed: bool,
 }
 
 /// The closed contours of the drawings of `items` that `items` does not have.
@@ -45,7 +46,7 @@ pub(super) fn unpicked(world: &World, items: &[ResolvedSketchChain], tolerance: 
             }
             let feature = FeatureSel::SketchChain(chain.id());
             let label = crate::pick::geo_label(world, &GeoSel { entity: name.to_owned(), feature });
-            out.push(Unpicked { entity: name.to_owned(), label, pts, error: chain.chord_error(tolerance) });
+            out.push(Unpicked { entity: name.to_owned(), label, pts, error: chain.chord_error(tolerance), closed: true });
         }
     }
     Ok(out)
