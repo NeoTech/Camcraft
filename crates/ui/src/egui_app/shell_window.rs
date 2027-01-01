@@ -216,7 +216,7 @@ impl Shell {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| View3D::new(device, VIEW3D_FORMAT, vw, vh)))
                 .map_err(|_| "viewport3d pipeline creation aborted".to_string())
         };
-        let gpu_init::Bring { surface, adapter, device, queue, config, built: mut view } =
+        let gpu_init::Bring { surface, adapter, device, queue, config, built: mut view, lost_note } =
             match gpu_init::bring_up(&window, el.owned_display_handle(), &self.gpu_pick, self.gpu_want.as_deref(), build) {
                 Ok(b) => b,
                 Err(err) => {
@@ -232,6 +232,9 @@ impl Shell {
         let gpu_line = gpu.log_line();
         diag_info!("{gpu_line}");
         self.state.gpu_line = Some(gpu_line);
+        if let Some(note) = lost_note {
+            *self.state.status = note;
+        }
         // #2958: the anti-aliasing the Display menu offers on this device.
         self.state.samples_offered = crate::viewport::offered_samples(&adapter, device.features(), VIEW3D_FORMAT);
         diag_info!("viewport: sample counts offered {:?}", self.state.samples_offered);

@@ -1445,6 +1445,8 @@ pub struct State {
     pub viewport_toolbar: Option<Vec<String>>,
     /// #7549: the mouse mapping's id (`nav_presets`); `None` is the default.
     pub mouse_mapping: Option<String>,
+    /// #8396: the graphics backend of the Settings window (`None`: automatic).
+    pub gpu_backend: Option<String>,
     /// #7558: the mouse wheel and zoom settings (Settings > Navigation).
     pub wheel: camcraft_app::prefs::WheelPrefs,
     /// #2428: UTC Unix timestamp (seconds) of the last update check.

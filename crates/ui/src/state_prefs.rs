@@ -57,6 +57,7 @@ impl State {
         self.wear_language(stored.language.as_deref(), stored.language_pinned);
         let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
         self.mouse_mapping = mapping;
+        self.gpu_backend = stored.gpu_backend.clone();
         self.wheel = stored.wheel.clamped();
         self.last_update_check_utc = stored.last_update_check_utc;
         if !self.check_for_updates {
@@ -136,6 +137,7 @@ impl State {
             last_update_check_utc: self.last_update_check_utc,
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
+            gpu_backend: self.gpu_backend.clone(),
             wheel: self.wheel.clone(),
             regenerate_linked: self.regenerate_linked,
             library: self.session_prefs.library.clone(),
@@ -147,7 +149,12 @@ impl State {
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };
-        prefs::save(path, &now)
+        prefs::save(path, &now)?;
+        // #8396: a new choice tries each backend again.
+        if now.gpu_backend != stated.gpu_backend {
+            crate::egui_app::gpu_memory::forget(&crate::egui_app::gpu_memory::beside(path));
+        }
+        Ok(())
     }
 
     /// Choose the theme. The cheap existence law (`check_theme`) and the

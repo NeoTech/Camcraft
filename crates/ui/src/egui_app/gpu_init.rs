@@ -8,6 +8,7 @@
 // get_current_texture, Device::push_error_scope/set_device_lost_callback/
 // poll) - no vendor reference consulted.
 
+use std::path::PathBuf;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +20,7 @@ use winit::event_loop::OwnedDisplayHandle;
 use winit::window::Window;
 
 use super::gpu;
+use super::gpu_memory;
 use super::gpu_select::{self, AdapterDesc};
 
 /// How long the test frame may take before the adapter counts as failing.
@@ -33,6 +35,8 @@ pub struct Bring<T> {
     pub queue: wgpu::Queue,
     pub config: wgpu::SurfaceConfiguration,
     pub built: T,
+    /// #8396: the line about a lost backend, for the status line.
+    pub lost_note: Option<String>,
 }
 
 type Key = (String, u32, u32, &'static str);
@@ -81,7 +85,16 @@ where
             skipped.push(n);
         }
     }
-    for (label, backends) in gpu::attempts(pick) {
+    // #8396: the Settings choice and the lost backends of earlier starts.
+    let store = camcraft_app::prefs::store_path();
+    let choice = store.as_deref().and_then(|p| camcraft_app::prefs::load(p).0.gpu_backend);
+    let memory = store.as_deref().map(gpu_memory::beside);
+    let lost = memory.as_deref().map(gpu_memory::load).unwrap_or_default();
+    let lost_note = gpu_memory::note(pick, &lost);
+    if let Some(note) = &lost_note {
+        diag_warn!("gpu: {note}");
+    }
+    for (label, backends) in gpu_memory::plan(pick, choice.as_deref(), &lost) {
         let instance = open_or_without_display(label, |with| {
             wgpu::Instance::new(if with {
                 instance_descriptor(backends, display.clone())
@@ -140,7 +153,8 @@ where
             }
             let who = format!("\"{}\" via {}", desc.name, gpu::backend_name(desc.backend));
             diag_info!("gpu: trying {}", desc.summary());
-            match try_adapter(&surface, adapter, size.width, size.height, &who, &mut build) {
+            let on_loss = memory.clone().map(|file| (file, desc.backend));
+            match try_adapter(&surface, adapter, size.width, size.height, &who, on_loss, &mut build) {
                 Ok((device, queue, config, built)) => {
                     diag_info!(
                         "gpu: using {} ({:?} {:?} {:?})",
@@ -158,7 +172,7 @@ where
                     {
                         diag_info!("{hint}");
                     }
-                    return Ok(Bring { surface, adapter: adapter.clone(), device, queue, config, built });
+                    return Ok(Bring { surface, adapter: adapter.clone(), device, queue, config, built, lost_note });
                 }
                 Err(why) => {
                     diag_warn!("gpu: {who} failed: {why} - trying the next adapter");
@@ -183,6 +197,7 @@ fn try_adapter<T, F>(
     w: u32,
     h: u32,
     who: &str,
+    on_loss: Option<(PathBuf, wgpu::Backend)>,
     build: &mut F,
 ) -> Result<Tried<T>, String>
 where
@@ -203,6 +218,9 @@ where
             if reason != wgpu::DeviceLostReason::Destroyed {
                 diag_warn!("gpu: {who}: device lost ({reason:?}): {msg}");
                 lost.store(true, Ordering::SeqCst);
+                if let Some((file, backend)) = &on_loss {
+                    gpu_memory::record(file, *backend);
+                }
             }
         });
     }

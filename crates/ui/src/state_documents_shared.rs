@@ -34,6 +34,7 @@ impl State {
             frame_rate,
             gpu_line,
             mouse_mapping,
+            gpu_backend,
             custom_titlebar,
             home_page,
             tips_open,

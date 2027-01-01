@@ -101,6 +101,21 @@ pub fn attempts(pick: &GpuPick) -> Vec<(&'static str, wgpu::Backends)> {
     chain
 }
 
+/// #8396: the chain of a start after a lost device. Every backend that did
+/// not lose it comes first; a step that names only lost backends goes last.
+pub fn attempts_after_loss(pick: &GpuPick, lost: &[wgpu::Backend]) -> Vec<(&'static str, wgpu::Backends)> {
+    let chain = attempts(pick);
+    if lost.is_empty() {
+        return chain;
+    }
+    let avoid = lost.iter().fold(wgpu::Backends::empty(), |m, &b| m | mask(b));
+    let (last, rest): (Vec<_>, Vec<_>) = chain.into_iter().partition(|(_, m)| avoid.contains(*m));
+    let mut out = vec![("after a lost device", wgpu::Backends::all() - avoid)];
+    out.extend(rest);
+    out.extend(last);
+    out
+}
+
 /// What the viewport actually runs on: the adapter wgpu handed us, which
 /// backend answered, and whether we landed on the second-tier GL path
 /// (wgpu's own wording: GLES/WebGL2 is the conservative feature set).

@@ -62,6 +62,9 @@ pub(crate) struct OnDisk {
     /// #7549: written only when the person chose a mouse mapping.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) mouse_mapping: Option<String>,
+    /// #8396: written only when the person chose a graphics backend.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) gpu_backend: Option<String>,
     #[serde(default, skip_serializing_if = "WheelPrefs::is_default")]
     pub(crate) wheel: WheelPrefs,
     /// #6721: written only when true (regenerate after a linked change).

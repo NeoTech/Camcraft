@@ -103,6 +103,8 @@ pub struct ViewPrefs {
     /// #7549: the mouse mapping's id, as the UI crate names them. `None`:
     /// the default mapping. The UI crate checks the id when it reads it.
     pub mouse_mapping: Option<String>,
+    /// #8396: the graphics backend of the Settings window (`None`: automatic).
+    pub gpu_backend: Option<String>,
     /// #7558: the mouse wheel settings of Settings > Navigation.
     pub wheel: WheelPrefs,
     /// #6721: after a linked model's file changes and is imported again,
@@ -144,6 +146,7 @@ impl Default for ViewPrefs {
             external_mcp_servers_stated: None,
             viewport_toolbar: None,
             mouse_mapping: None,
+            gpu_backend: None,
             wheel: WheelPrefs::default(),
             regenerate_linked: false,
             library: LibraryPrefs::default(),
@@ -199,6 +202,7 @@ impl ViewPrefs {
             ),
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
+            gpu_backend: self.gpu_backend.clone(),
             wheel: self.wheel.clone().clamped(),
             regenerate_linked_models: self.regenerate_linked.then_some(true),
             library: self.library.to_disk(),
@@ -295,6 +299,7 @@ impl ViewPrefs {
                 external_mcp_servers_stated,
                 viewport_toolbar: disk.viewport_toolbar,
                 mouse_mapping: disk.mouse_mapping.filter(|id| !id.trim().is_empty()),
+                gpu_backend: disk.gpu_backend,
                 wheel: disk.wheel.clamped(),
                 regenerate_linked: disk.regenerate_linked_models == Some(true),
                 library: LibraryPrefs::from_disk(disk.library),

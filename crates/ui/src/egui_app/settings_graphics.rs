@@ -90,15 +90,54 @@ pub(crate) fn defaults(state: &mut State) {
     }
 }
 
-/// The graphics device the viewport runs on: read-only.
-pub(crate) fn device(ui: &mut Ui, state: &State) {
+/// The label of the backend choice (#8396).
+pub(crate) const GRAPHICS_SYSTEM: &str = "Graphics system";
+
+/// The choices of this computer: the stored value and its words. The empty
+/// value is automatic.
+fn systems(os: &str) -> &'static [(&'static str, &'static str)] {
+    match os {
+        "windows" => &[("", "Automatic"), ("dx12", "Direct3D 12"), ("vulkan", "Vulkan"), ("gl", "OpenGL")],
+        "macos" => &[("", "Automatic"), ("metal", "Metal")],
+        _ => &[("", "Automatic"), ("vulkan", "Vulkan"), ("gl", "OpenGL")],
+    }
+}
+
+/// Keep the backend choice; `""` is automatic.
+fn set_system(state: &mut State, id: &str) {
+    state.gpu_backend = (!id.is_empty()).then(|| id.to_owned());
+    state.persist_prefs();
+}
+
+/// Restore page defaults: the automatic choice.
+pub(crate) fn device_defaults(state: &mut State) {
+    set_system(state, "");
+}
+
+/// The graphics device the viewport runs on (read-only), and the system
+/// that the next start asks for.
+pub(crate) fn device(ui: &mut Ui, state: &mut State) {
     let (adapter, backend) = device_of(state.gpu_line.as_deref())
         .unwrap_or_else(|| ("Not known".to_owned(), "Not known".to_owned()));
     block(ui, ADAPTER, None, |ui| named(ADAPTER, ui, &adapter));
     block(ui, BACKEND, None, |ui| named(BACKEND, ui, &backend));
     let help = "The anti-aliasing sample counts that this device offers.";
     block(ui, SAMPLES, Some(help), |ui| named(SAMPLES, ui, &samples_line(&state.samples_offered)));
-    layout::hint(ui, "Read-only: the device is chosen when CamCraft starts.");
+    let stored = state.gpu_backend.as_deref().unwrap_or("");
+    let choices = systems(std::env::consts::OS);
+    let current = choices.iter().map(|c| c.0).find(|&id| id == stored).unwrap_or("");
+    let mut pick = current;
+    let help = "The graphics system that CamCraft asks for when it starts.";
+    block(ui, GRAPHICS_SYSTEM, Some(help), |ui| {
+        let rows: Vec<(&'static str, String, Option<&str>)> =
+            choices.iter().map(|&(id, words)| (id, words.to_owned(), None)).collect();
+        let r = layout::kit_choice(ui, "settings-graphics-system", &mut pick, &rows, 220.0);
+        layout::name_by_row(ui, r);
+    });
+    if pick != current {
+        set_system(state, pick);
+    }
+    layout::hint(ui, "The device is chosen when CamCraft starts: a change counts at the next start.");
 }
 
 /// A read-only value, named by its row for the accessibility tree.
