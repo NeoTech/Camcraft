@@ -224,6 +224,60 @@ fn a_rib_ahead_of_the_cutter_is_met() {
     assert!(nose(0.0).surely_clear(&path, Some(&OWN), &cover));
 }
 
+/// The end mill of 20 mm of the two arcs below, and the cell that the first read has for it.
+const D20: OwnCut = OwnCut { radius: 10.0, ..OWN };
+const CELL_D20: f64 = 1.25;
+
+/// An arc in XZ at Y 0 that goes down from `a` round `c`, on the side that is under the two ends.
+fn down_arc(a: Point3, b: Point3, c: Point2) -> Toolpath {
+    let both = [true, false].map(|ccw| Toolpath::new(vec![feed(a, b).with_arc_in(c, ccw, ArcPlane::Xz)]));
+    let high = |path: &Toolpath| path.moves[0].segments3(1e-3).iter().map(|(a, b)| a.z.max(b.z)).fold(f64::NEG_INFINITY, f64::max);
+    both.into_iter().find(|path| high(path) <= a.z.max(b.z) + 1e-9).expect("fixture: one of the two stays under its ends")
+}
+
+/// The chords of an arc in a vertical plane are over the arc, so a nose that the chords take past the stock can be in it.
+#[test]
+fn an_arc_in_a_vertical_plane_is_read_no_higher_than_it_goes() {
+    // A quarter that only goes down. The cutter takes the block away for Y -10 to 10, so the nose meets the edge X -25.5 at Y 10,
+    // where it is 43.875 mm wide: until the tip is at X 18.375, and the face is at Z 99.952 then.
+    let (r, c) = (100.0, Point2::new(24.2, 129.7825));
+    let x: f64 = -25.5 + (NOSE_R * NOSE_R - 100.0).sqrt();
+    let deep = TOP - (c.y - (r * r - (c.x - x).powi(2)).sqrt() + 70.0);
+    assert!((0.045..0.050).contains(&deep), "{deep}");
+    let facets = cube(p(-125.5, -60.0, 0.0), p(-25.5, 60.0, TOP)).facets;
+    let cover = Dexel::covering(&facets, CELL_D20).expect("a field");
+    let quarter = down_arc(p(c.x - r, 0.0, c.y), p(c.x, 0.0, c.y - r), c);
+    assert!(!nose(0.0).surely_clear(&quarter, Some(&D20), &cover), "{deep} mm in the stock");
+    assert!(!nose(0.0).surely_clear(&quarter, None, &cover), "deeper with no cut of its own");
+    assert!(nose(0.3).surely_clear(&quarter, Some(&D20), &cover), "0.3 mm more is over it");
+}
+
+/// A half circle with its lowest place between its ends, 0.11 mm in the two walls of a channel.
+#[test]
+fn the_lowest_place_of_an_arc_between_its_ends_is_read() {
+    let low = TOP - 70.0 - 0.11;
+    let half = down_arc(p(-22.0, 0.0, low + 22.0), p(22.0, 0.0, low + 22.0), Point2::new(0.0, low + 22.0));
+    let walls: Vec<_> = [(-50.0, -33.0), (33.0, 50.0)].iter().flat_map(|(a, b)| cube(p(*a, -60.0, 0.0), p(*b, 60.0, TOP)).facets.to_vec()).collect();
+    let cover = Dexel::covering(&walls, CELL_D20).expect("a field");
+    assert!(!nose(0.0).surely_clear(&half, Some(&D20), &cover));
+    assert!(nose(0.11).surely_clear(&half, Some(&D20), &cover), "the face is on the top");
+}
+
+/// The cuts before an arc count also where only the arc goes under the stock that they took.
+#[test]
+fn the_cuts_before_an_arc_that_goes_under_its_ends_are_made() {
+    let rows = (0..=8).flat_map(|k| {
+        let y = -64.0 + 16.0 * f64::from(k);
+        let (a, b) = (p(-70.0, y, 35.0), p(70.0, y, 35.0));
+        [rapid(p(-70.0, y, 150.0), a), feed(a, b), rapid(b, p(70.0, y, 150.0))]
+    });
+    let start = p(0.0, 0.0, 35.0);
+    let arc = down_arc(start, p(40.0, 0.0, 35.0), Point2::new(20.0, 35.0)).moves[0];
+    let path = Toolpath::new(rows.chain([rapid(p(0.0, 0.0, 150.0), start), arc]).collect());
+    // The floor is at Z 35 and the face at Z 85 at the lowest. The rows themselves have the face at Z 105, over the block.
+    assert_eq!(nose(0.0).read(&path, Some(&D20), &block(CELL_D20)), Some(NoseRead::Clear));
+}
+
 /// A small stream of numbers from 0 to 1.
 struct Dice(u64);
 

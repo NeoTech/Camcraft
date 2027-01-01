@@ -152,3 +152,27 @@ fn a_folder_with_many_copies_is_held_at_its_first_place() {
     job("few", 3, 0.5, 0.0).assert_held("F", "12.0");
     job("few_long", 3, 0.5, 12.0).assert_right();
 }
+
+/// The channel is 92 mm wide where the copies start, and 44 mm wide where they end: only the last copies are in its walls. Where the
+/// work of all copies is too much, the last ones are not read over the stock that stands there. They are named, and never taken as clear.
+#[test]
+fn a_copy_over_the_work_limit_is_named() {
+    // The first copy is at Y -100 and the last one at Y 29. The round end of the wide part is round Y 0.
+    let job = |tag: &str, copies: u32, stepdown: f64, more: f64| {
+        let mut job = Job::new(tag, Nose::Whole, 110.0, [100.0, 260.0, 100.0]);
+        job.tool("T20", "end_mill", 20.0, [25.0, 15.0 + more, 30.0]);
+        let along = |a: f64, b: f64, width: f64, stepdown: f64| json!({ "a": [0.0, a], "b": [0.0, b], "width": width, "stepdown": stepdown });
+        job.op("slot", "LONG", "WIDE", [100.0, 18.0], along(-200.0, 0.0, 92.0, 20.0));
+        job.op("slot", "LONG", "NARROW", [100.0, 18.0], along(-200.0, 200.0, 44.0, 20.0));
+        job.op("slot", "T20", "F", [19.0, 18.0], along(-101.0, -99.0, 20.5, stepdown));
+        let pattern = json!({ "type": "linear", "dir": [0, 1], "count": copies, "spacing": 129.0 / f64::from(copies - 1) });
+        job.c.ok("create_pattern_folder", json!({ "pattern": pattern, "members": ["F"], "order": "by_tool" }));
+        job.c.ok("generate", json!({}));
+        job
+    };
+    // Few copies: each one is read, and the last one is 12 mm in the walls.
+    job("limit_few", 3, 0.5, 0.0).assert_held("F", "12.0");
+    job("limit_few_long", 3, 0.5, 12.0).assert_right();
+    let (found, line) = job("limit_over", 130, 0.01, 0.0).verify();
+    assert!(found.is_empty() && [LINE, COPY, "F"].iter().all(|t| line.contains(t)), "{found:?} {line}");
+}

@@ -170,12 +170,12 @@ impl Job<'_> {
     /// The stock of the setups before in the same hold, less the cuts ahead in this one.
     fn standing(&self, r: f64) -> Result<Option<Dexel>, String> {
         let Some(grid) = crate::rest::standing_stock(self.world, self.op_name, self.setup, r, TiltRead::Covering)? else { return Ok(None) };
-        crate::rest::SharedCuts::of(self.world, self.op_name, self.setup)?.cut(grid).and_then(|dex| self.less_copies(dex)).map(Some)
+        crate::rest::SharedCuts::posted(self.world, self.op_name, self.setup)?.cut(grid).and_then(|dex| self.less_copies(dex)).map(Some)
     }
 
     /// Is the nose surely clear of the box round that stock, less the cuts ahead in this setup?
     fn sure_of_the_standing(&self, r: f64) -> bool {
-        let cuts = crate::rest::SharedCuts::of(self.world, self.op_name, self.setup);
+        let cuts = crate::rest::SharedCuts::posted(self.world, self.op_name, self.setup);
         self.sure_box(r).is_some_and(|dex| self.surely(&dex) || cuts.and_then(|cuts| cuts.cut(dex)).is_ok_and(|dex| self.surely_with_copies(dex)))
     }
 
