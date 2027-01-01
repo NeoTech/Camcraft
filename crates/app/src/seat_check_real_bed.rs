@@ -39,6 +39,8 @@ use crate::{fixture, model};
 
 #[path = "seat_check_real_bed_facets.rs"]
 mod facets;
+#[path = "seat_check_real_housing.rs"]
+mod real_housing;
 
 use facets::{Read, read};
 
@@ -127,6 +129,7 @@ pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut
             out.push(finding_of(vise, piece, &says, (setup, from)));
         }
     }
+    real_housing::judge(&vises, &pieces, (setup, from), out);
 }
 
 /// How `piece` stands to the bed of `vise`; `None` where the two are clear.
