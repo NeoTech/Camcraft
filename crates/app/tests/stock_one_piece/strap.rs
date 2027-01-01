@@ -38,7 +38,7 @@ pub fn strapped(mut d: Doc, setup: usize) -> Doc {
 
 /// #10170: each of the setups `cuts` has its Face through the place of the strap of a later setup, so the
 /// post asks one question for each. It is held, and the user says that the strap is off then: the program.
-fn program_with_the_strap_off(d: &Doc, cuts: &[usize]) -> Result<String, String> {
+pub fn program_with_the_strap_off(d: &Doc, cuts: &[usize]) -> Result<String, String> {
     let mut d = d.generated();
     let asked: Vec<_> = questions(&d.w).into_iter().map(|q| (q.setup, q.answered, q.fixtures.into_iter().map(|f| f.fixture).collect::<Vec<_>>())).collect();
     let want: Vec<_> = cuts.iter().map(|n| (Some(name(*n)), false, vec!["strap".to_string()])).collect();

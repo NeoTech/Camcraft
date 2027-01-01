@@ -130,8 +130,9 @@ fn a_probe_between_keeps_the_way_out() {
         if !typed && !by_hand {
             d.takes(2);
             assert!(judge(&d.w).problems.is_empty());
-            // The probe aims at the part that came in.
-            assert!(d.program().is_ok_and(|text| text.contains("#190=#102-10")), "{:?}", d.program());
+            // The probe aims at the part that came in. The Face of Setup1 goes through the strap of Setup3 (#10170).
+            let end = super::strap::program_with_the_strap_off(&d, &[1]);
+            assert!(end.as_ref().is_ok_and(|text| text.contains("#190=#102-10")), "{end:?}");
         }
     }
 }

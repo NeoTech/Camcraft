@@ -282,8 +282,8 @@ fn rows() -> Vec<(&'static str, Doc, &'static str, &'static str)> {
         ("a probe on a picked block", probed(faced(steel(2, None), &[1]), 2), "held probe_on_own_stock", "held probe_on_own_stock"),
         ("a probe back on the first mill", probed(faced(steel(4, Some(3)), &[1, 2, 3]), 4), "held probe_on_own_stock", "held probe_on_own_stock"),
         ("a probe on a second mill", probed(faced(steel(3, Some(3)), &[1]), 3), "held probe_on_own_stock", "held probe_on_own_stock"),
-        ("a strap in a picked block", super::strap::strapped(faced_deep(steel(2, None)), 2), "held fixture_in_work", "held fixture_in_work"),
-        ("a strap in a block of a second mill", super::strap::strapped(faced_deep(steel(2, Some(2))), 2), "held fixture_in_work", "held fixture_in_work"),
+        ("a strap in a picked block", super::strap::strapped(faced_deep(steel(2, None)), 2), "held fixture_in_work", "held fixture_in_work fixture_elsewhere"),
+        ("a strap in a block of a second mill", super::strap::strapped(faced_deep(steel(2, Some(2))), 2), "held fixture_in_work", "held fixture_in_work fixture_elsewhere"),
         // A warning.
         ("no word in Setup2", faced(Doc::blocks(&[STEEL, None]), &[1, 2]), "1 files one_piece_no_material", "1 files one_piece_no_material"),
     ]
@@ -304,7 +304,8 @@ fn each_job_has_its_answer_and_no_hold_of_main_ends() {
         if says != now {
             wrong.push(format!("{name}: {says}, not {now}"));
         }
-        assert!(!main.starts_with("held") || now == main, "{name}: a hold of main");
+        // #10170 adds the question about the strap to a hold.
+        assert!(!main.starts_with("held") || now.trim_end_matches(" fixture_elsewhere") == main, "{name}: a hold of main");
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
