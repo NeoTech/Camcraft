@@ -20,14 +20,14 @@ fn a_graphics_system_is_kept_on_apply_and_forgets_the_lost_backends() {
     // Every system but macOS offers OpenGL and Vulkan.
     let (words, id) = if cfg!(target_os = "macos") { ("Metal", "metal") } else { ("OpenGL", "gl") };
     pick(&mut h, GRAPHICS_SYSTEM, words);
-    assert_eq!(h.state().state.gpu_backend.as_deref(), Some(id));
+    assert_eq!(h.state().state.session_prefs.gpu_backend.as_deref(), Some(id));
     assert_eq!(prefs::load(&file).0.gpu_backend, None, "held until Apply or OK");
     assert!(lost.exists(), "the record stays until the choice is written");
     apply(&mut h);
     assert_eq!(prefs::load(&file).0.gpu_backend.as_deref(), Some(id), "Apply writes it");
     assert!(!lost.exists(), "a new choice tries each backend again");
     press(&mut h, settings::RESET);
-    assert_eq!(h.state().state.gpu_backend, None, "the reset is automatic");
+    assert_eq!(h.state().state.session_prefs.gpu_backend, None, "the reset is automatic");
     press(&mut h, settings::OK);
     assert_eq!(prefs::load(&file).0.gpu_backend, None, "the reset is kept");
     assert!(h.state().state.pending.is_empty(), "a setting, never a command");
@@ -42,5 +42,5 @@ fn try_again_empties_the_record_and_keeps_the_choice() {
     let mut h = open_on(&dir, Section::Device);
     press(&mut h, TRY_AGAIN);
     assert!(!lost.exists(), "each system is tried again");
-    assert_eq!(h.state().state.gpu_backend, None);
+    assert_eq!(h.state().state.session_prefs.gpu_backend, None);
 }

@@ -118,8 +118,8 @@ fn systems(os: &str) -> &'static [(&'static str, &'static str)] {
 #[cfg(not(target_arch = "wasm32"))]
 fn set_system(state: &mut State, id: &str) {
     let next = (!id.is_empty()).then(|| id.to_owned());
-    if next != state.gpu_backend {
-        state.gpu_backend = next;
+    if next != state.session_prefs.gpu_backend {
+        state.session_prefs.gpu_backend = next;
         state.persist_prefs();
     }
 }
@@ -136,7 +136,7 @@ pub(crate) fn device_defaults(state: &mut State) {
 /// device. A browser chooses its own system, so it draws neither.
 #[cfg(not(target_arch = "wasm32"))]
 fn system_rows(ui: &mut Ui, state: &mut State) {
-    let stored = state.gpu_backend.as_deref().unwrap_or("");
+    let stored = state.session_prefs.gpu_backend.as_deref().unwrap_or("");
     let choices = systems(std::env::consts::OS);
     let current = choices.iter().map(|c| c.0).find(|&id| id == stored).unwrap_or("");
     let mut pick = current;

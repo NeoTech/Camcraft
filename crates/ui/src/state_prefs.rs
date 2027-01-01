@@ -57,7 +57,7 @@ impl State {
         self.wear_language(stored.language.as_deref(), stored.language_pinned);
         let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
         self.mouse_mapping = mapping;
-        self.gpu_backend = known_system(stored.gpu_backend.as_deref());
+        self.session_prefs.gpu_backend = known_system(stored.gpu_backend.as_deref());
         self.wheel = stored.wheel.clamped();
         self.last_update_check_utc = stored.last_update_check_utc;
         if !self.check_for_updates {
@@ -137,7 +137,7 @@ impl State {
             last_update_check_utc: self.last_update_check_utc,
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
-            gpu_backend: self.gpu_backend.clone(),
+            gpu_backend: self.session_prefs.gpu_backend.clone(),
             wheel: self.wheel.clone(),
             regenerate_linked: self.regenerate_linked,
             library: self.session_prefs.library.clone(),

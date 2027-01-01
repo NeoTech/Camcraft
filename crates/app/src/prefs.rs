@@ -62,6 +62,9 @@ pub struct SessionPrefs {
     /// #6570: the favourites and defaults of the libraries (kept in the
     /// file, never in a document).
     pub library: LibraryPrefs,
+    /// #8396: the graphics backend of the Settings window (`None`:
+    /// automatic). It counts at the next start.
+    pub gpu_backend: Option<String>,
 }
 
 /// What the user chose for the screen.
