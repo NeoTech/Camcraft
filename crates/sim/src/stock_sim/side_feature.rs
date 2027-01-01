@@ -314,13 +314,22 @@ impl Group {
             }
             let ix = k % cells.n.0;
             let iy = k / cells.n.0;
-            self.pairs(&seen, area, gap, [ix + 1 == cells.n.0, iy + 1 == cells.n.1], &mut ids, height, out);
+            let on_high = [ix + 1 == cells.n.0, iy + 1 == cells.n.1];
+            self.pairs(&seen, (area, on_high), gap, &mut ids, height, out);
         }
     }
 
-    /// The features of one cell. `on_high`: this cell is the last on that axis,
-    /// so a place on its high edge is in this cell (#10273).
-    fn pairs(&self, seen: &[Wall], area: [f64; 4], gap: f64, on_high: [bool; 2], ids: &mut [usize], height: Span, out: &mut Vec<Feature>) {
+    /// The features of one cell. The flags are the last cell on that axis, so a
+    /// place on its high edge is in this cell (#10273).
+    fn pairs(
+        &self,
+        seen: &[Wall],
+        (area, on_high): ([f64; 4], [bool; 2]),
+        gap: f64,
+        ids: &mut [usize],
+        height: Span,
+        out: &mut Vec<Feature>,
+    ) {
         let mut done = Done::default();
         let mut places = Vec::new();
         for (i, a) in seen.iter().enumerate() {
