@@ -48,6 +48,11 @@ pub struct DrillCut {
 struct Line {
     z: [f64; 2],
     r: [f64; 2],
+    /// Position relative to the hole axis in XY at each end (#10333).
+    xy: [[f64; 2]; 2],
+    /// Unclipped 3D endpoints relative to the axis, kept so clipping a drafted
+    /// cone does not break vertex sharing between adjacent facets (#10333).
+    raw: [[f64; 3]; 2],
     body: usize,
     /// It belongs to a steep wall that the drill can cut.
     wall: bool,
@@ -62,6 +67,23 @@ impl Line {
         self.r[0] + s * (self.r[1] - self.r[0])
     }
 
+    /// Its XY offset from the hole axis at height `z`.
+    fn xy_at(&self, z: f64) -> [f64; 2] {
+        let s = ((z - self.z[0]) / (self.z[1] - self.z[0])).clamp(0.0, 1.0);
+        [self.xy[0][0] + s * (self.xy[1][0] - self.xy[0][0]), self.xy[0][1] + s * (self.xy[1][1] - self.xy[0][1])]
+    }
+
+    /// Whether the two lines stand within `tol` in XY at height `z`.
+    fn near_xy(&self, other: &Self, z: f64, tol: f64) -> bool {
+        let (a, b) = (self.xy_at(z), other.xy_at(z));
+        (a[0] - b[0]).hypot(a[1] - b[1]) <= tol
+    }
+
+    /// Whether the two unclipped edges share a vertex within `(tol, SAME_FEATURE)`.
+    fn shares_end(&self, other: &Self, tol: f64) -> bool {
+        self.raw.iter().any(|a| other.raw.iter().any(|b| (a[2] - b[2]).abs() <= SAME_FEATURE && (a[0] - b[0]).hypot(a[1] - b[1]) <= tol))
+    }
+
     /// The part of it where `f` of (z, r), linear along it, is over 0.
     fn over(self, f: impl Fn(f64, f64) -> f64) -> Option<Self> {
         let (low, high) = (f(self.z[0], self.r[0]), f(self.z[1], self.r[1]));
@@ -73,21 +95,34 @@ impl Line {
         }
         let z = self.z[0] + (self.z[1] - self.z[0]) * low / (low - high);
         let r = self.at(z);
-        Some(if low > 0.0 { Self { z: [self.z[0], z], r: [self.r[0], r], ..self } } else { Self { z: [z, self.z[1]], r: [r, self.r[1]], ..self } })
+        let xy = self.xy_at(z);
+        Some(if low > 0.0 {
+            Self { z: [self.z[0], z], r: [self.r[0], r], xy: [self.xy[0], xy], ..self }
+        } else {
+            Self { z: [z, self.z[1]], r: [r, self.r[1]], xy: [xy, self.xy[1]], ..self }
+        })
     }
 
     /// Whether the two go on with no gap and no step of more than `step`.
+    /// Checks XY proximity at the shared height bounds/midpoint so two ears
+    /// split by a leaning slot are not glued into one piece (#10333).
     fn meets(&self, other: &Self, step: f64) -> bool {
         let (lo, hi) = (self.z[0].max(other.z[0]), self.z[1].min(other.z[1]));
         let z = 0.5 * (lo + hi);
-        self.body == other.body && hi >= lo - SAME_FEATURE && (self.at(z) - other.at(z)).abs() <= step
+        self.body == other.body
+            && hi >= lo - SAME_FEATURE
+            && (self.at(z) - other.at(z)).abs() <= step
+            && ([lo, z, hi].iter().any(|at| self.near_xy(other, *at, step)) || self.shares_end(other, step))
     }
 
     /// The same for walls of any lean: they can also go apart from the point
     /// where they touch, as the rim of an oblique hole does from the wall.
     fn touches(&self, other: &Self, step: f64) -> bool {
         let (lo, hi) = (self.z[0].max(other.z[0]), self.z[1].min(other.z[1]));
-        self.body == other.body && hi >= lo - SAME_FEATURE && [lo, 0.5 * (lo + hi), hi].iter().any(|z| (self.at(*z) - other.at(*z)).abs() <= step)
+        self.body == other.body
+            && hi >= lo - SAME_FEATURE
+            && ([lo, 0.5 * (lo + hi), hi].iter().any(|z| (self.at(*z) - other.at(*z)).abs() <= step && self.near_xy(other, *z, step))
+                || self.shares_end(other, step))
     }
 }
 
@@ -107,10 +142,12 @@ pub fn unthreaded_wall(bodies: &[&[Triangle]], at: [f64; 2], threads: &[ThreadWa
 
 /// [`unthreaded_wall`] for the steep walls among `lines`.
 fn steep_cut(lines: &[Line], threads: &[ThreadWall], drill: DrillCut, step: f64) -> bool {
-    pieces(narrow(lines, |l| l.wall, drill), step, Line::meets).iter().any(|piece| {
+    let groups = pieces(narrow(lines, |l| l.wall, drill), step, Line::meets);
+    groups.iter().enumerate().any(|(i, piece)| {
         let cut = cut_of(piece, drill);
         let [lo, hi] = extent(&cut);
-        hi - lo > SAME_FEATURE && !threads.iter().any(|t| owns(t, piece, &cut, &cut, lines, step, Line::meets))
+        let split_at_height = overlaps_other(&groups, i, [lo, hi]);
+        hi - lo > SAME_FEATURE && !threads.iter().any(|t| owns(t, piece, (&cut, &cut), lines, step, Line::meets, split_at_height))
     })
 }
 
@@ -125,12 +162,26 @@ fn steep_cut(lines: &[Line], threads: &[ThreadWall], drill: DrillCut, step: f64)
 /// - Only the ring that the reduced drill leaves is asked. The point of a blind
 ///   hole goes on to the axis, and the verdict of the reduced drill reads it.
 fn leaning_cut(lines: &[Line], threads: &[ThreadWall], drill: DrillCut, step: f64) -> bool {
-    pieces(narrow(lines, |l| l.leaning, drill), step, Line::touches).iter().any(|piece| {
+    let groups = pieces(narrow(lines, |l| l.leaning, drill), step, Line::touches);
+    groups.iter().enumerate().any(|(i, piece)| {
         let cut: Vec<Line> = cut_of(piece, drill).iter().filter_map(|l| l.over(|_, r| r - drill.reach)).collect();
         let steep: Vec<Line> = cut.iter().filter(|l| l.wall).copied().collect();
         let [lo, hi] = extent(&cut);
         let turned = if steep.is_empty() { &cut } else { &steep };
-        hi - lo > SAME_FEATURE && !threads.iter().any(|t| owns(t, piece, &cut, turned, lines, step, Line::touches))
+        let split_at_height = overlaps_other(&groups, i, extent(turned));
+        hi - lo > SAME_FEATURE && !threads.iter().any(|t| owns(t, piece, (&cut, turned), lines, step, Line::touches, split_at_height))
+    })
+}
+
+/// Whether another disconnected piece overlaps `span` in Z (e.g. two ears
+/// split by a leaning slot, #10333).
+fn overlaps_other(groups: &[Vec<Line>], i: usize, [lo, hi]: [f64; 2]) -> bool {
+    groups.iter().enumerate().any(|(j, other)| {
+        if j == i {
+            return false;
+        }
+        let [ol, oh] = extent(other);
+        oh > lo + SAME_FEATURE && ol < hi - SAME_FEATURE
     })
 }
 
@@ -147,15 +198,23 @@ fn cut_of(piece: &[Line], drill: DrillCut) -> Vec<Line> {
 /// Whether `piece`, which the drill cuts at `cut`, is the own piece of the
 /// thread `t` (module doc), with the turns of it in `turned`. `lines` is the
 /// outline of all bodies.
-fn owns(t: &ThreadWall, piece: &[Line], cut: &[Line], turned: &[Line], lines: &[Line], step: f64, joins: Joins) -> bool {
+fn owns(t: &ThreadWall, piece: &[Line], (cut, turned): (&[Line], &[Line]), lines: &[Line], step: f64, joins: Joins, split_at_height: bool) -> bool {
     let at_d1 = piece.iter().any(|l| l.r[0].min(l.r[1]) <= t.r + t.fit) && piece.iter().any(|l| l.r[0].max(l.r[1]) >= t.r - t.fit);
     let [lo, hi] = extent(turned);
     let turns = t.thread[1].min(hi) - t.thread[0].max(lo);
     let inside = cut.iter().filter_map(|l| l.over(|_, r| t.r - t.fit - r));
     let bare = |l: Line| l.z[0] < t.thread[0] - SAME_FEATURE || l.z[1] > t.thread[1] + SAME_FEATURE;
-    at_d1
-        && (turns >= t.pitch.min(hi - lo) - SAME_FEATURE || (turns > SAME_FEATURE && is_first(t, piece, lines, step, joins)))
-        && !inside.into_iter().any(bare)
+    // Where another piece overlaps this piece's Z range (two ears split by a
+    // leaning slot, #10333), the thread must reach the foot of this piece.
+    let covers_piece = || {
+        let full = turns >= t.pitch.min(hi - lo) - SAME_FEATURE;
+        let reaches_foot = !split_at_height || t.thread[0] <= lo + SAME_FEATURE;
+        if full && reaches_foot {
+            return true;
+        }
+        turns > SAME_FEATURE && is_first(t, piece, lines, step, joins)
+    };
+    at_d1 && covers_piece() && !inside.into_iter().any(bare)
 }
 
 /// Whether `piece` is the first metal that the thread `t` meets: over it, and
@@ -195,14 +254,16 @@ fn outline(facets: &[Triangle], body: usize, at: [f64; 2], wide: f64, reach: f64
         let leaning = r.iter().any(|r| *r > reach);
         let wall = leaning && steep_radii(t, at[0], at[1], WALL_LEAN).is_some();
         let z = [t.a.z, t.b.z, t.c.z];
+        let xy = [[t.a.x - at[0], t.a.y - at[1]], [t.b.x - at[0], t.b.y - at[1]], [t.c.x - at[0], t.c.y - at[1]]];
         for (i, k) in [(0, 1), (1, 2), (2, 0)] {
             let (i, k) = if z[i] <= z[k] { (i, k) } else { (k, i) };
             if z[k] - z[i] > SAME_LINE {
-                lines.push(Line { z: [z[i], z[k]], r: [r[i], r[k]], body, wall, leaning });
+                let raw = [[xy[i][0], xy[i][1], z[i]], [xy[k][0], xy[k][1], z[k]]];
+                lines.push(Line { z: [z[i], z[k]], r: [r[i], r[k]], xy: [xy[i], xy[k]], raw, body, wall, leaning });
             }
         }
     }
-    let key = |l: &Line| [l.z[0], l.z[1], l.r[0], l.r[1]].map(|v| (v / SAME_LINE).round());
+    let key = |l: &Line| [l.z[0], l.z[1], l.r[0], l.r[1], l.xy[0][0], l.xy[0][1], l.xy[1][0], l.xy[1][1]].map(|v| (v / SAME_LINE).round());
     lines.sort_by(|a, b| {
         let (a, b) = ((key(a), (a.wall, a.leaning)), (key(b), (b.wall, b.leaning)));
         a.0.iter().zip(&b.0).map(|(a, b)| a.total_cmp(b)).find(|o| o.is_ne()).unwrap_or_else(|| a.1.cmp(&b.1))
