@@ -15,6 +15,7 @@
 
 mod laid_window;
 mod level_entry;
+mod model_ends;
 
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::{Point3, Triangle};

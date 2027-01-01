@@ -219,10 +219,13 @@ fn the_developed_window_reaches_the_planner_and_names_each_refusal() {
 /// narrows, and nothing names an overload. (The 5.0 level, the same
 /// band, is refused the same way - round 2 ground 197 revolutions into
 /// its planning budget first.) Rings only: under a second in debug.
+/// #10435: the two sides of the window are inside the bar (it ends at
+/// 16). A side at the bar's end lets the ball centre reach that end, and
+/// the band is then wide enough for the helix.
 #[test]
 fn a_window_too_narrow_for_the_helix_is_refused_by_name_before_planning() {
     let (f, st) = (bar(), stock(7.0, -16.0, 16.0));
-    let p = Pocket3DParams { top_z: 16.0, bottom_z: 6.0, stepdown: 2.0, ..params(PocketStrategy::Adaptive) };
+    let p = Pocket3DParams { top_z: 15.0, bottom_z: 5.0, stepdown: 2.0, ..params(PocketStrategy::Adaptive) };
     let dev = match rotary_offset_developed(&f, Some(&st), &p) {
         Ok(t) => t,
         Err(e) => panic!("the narrow window: {e}"),

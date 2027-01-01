@@ -82,6 +82,7 @@ mod radial_guard;
 pub mod rotary;
 pub mod rotary_offset;
 mod rotary_offset_column;
+mod rotary_offset_ends;
 mod rotary_offset_entry;
 mod rotary_offset_tool;
 mod rotary_uncut;

@@ -308,6 +308,7 @@ fn stamp_full(
     super::stamp_10002::write(params, &mut h); // #10002: the cutter on a rapid after a leaning cut
     super::stamp_10189::write(world, tool_name, params, &mut h); // #10189: a tap in a smaller hole on the axis of its own
     super::stamp_10187::write(params, &mut h); // #10187: the first rapid from the clearance height down
+    super::stamp_10435::write(params, &mut h); // #10435: a Rotary Offset goes to the end planes of the model
     super::stamp_9729::write(params, &mut h); // #9729: a leaning rapid turn over 180 degrees in B on the short way round
     super::stamp_9395::write(params, &mut h); // #9395: the flutes on a leaning rapid through standing stock
     super::stamp_9852::write(world, tool_name, setup, params, &mut h); // #9852: the shank of a rotary operation in the true round of its stock, and over a flute shorter than its ball
