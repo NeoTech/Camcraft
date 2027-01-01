@@ -108,7 +108,7 @@ pub(crate) struct Judged {
 
 /// The questions of the program that posts, one for each setup with a pair, in program order. The
 /// answered ones are there too. None while the program has a refusal of its own (a path that is
-/// missing or old): that one speaks first, and an answer would not outlive the new path.
+/// missing or old): that one speaks first, and nobody can say which fixtures the new path names.
 #[must_use]
 pub fn questions(world: &World) -> Vec<Question> {
     read(world, None).0

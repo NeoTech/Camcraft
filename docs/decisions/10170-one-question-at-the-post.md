@@ -57,7 +57,7 @@ These points were open, and the writer took them:
   released build before this one has a lower file version and refuses the file (0.34.0: "unsupported
   project version").
 - **A question waits for current paths.** While a path is missing or old, the post has that
-  refusal, and an answer would not outlive the new path.
+  refusal, and nobody can say which fixtures the new path names.
 - **What cannot be judged counts.** A body that is no closed solid is read by its box. A flat one
   has no end on the axis where it is flat, because one facet does not say how thick the steel is. A
   body with no shape, or with a coordinate that is not a finite number, always counts. Where nobody can
