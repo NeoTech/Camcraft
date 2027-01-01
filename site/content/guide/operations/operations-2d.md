@@ -147,13 +147,25 @@ frame.
   drawing as a plate with holes, and it is cut so: each part inside its line. Take
   the frame out, or pick the parts and set Side to Outside.
 
-Auto also cannot see these two:
+Auto also cannot see this: of two circles with one centre in a plate, such as a
+counterbore, it cuts the inner one on its outside, as a ring in a hole. Take the circle
+that you do not cut out of the drawing.
 
-- Of two circles with one centre in a plate, such as a counterbore, Auto cuts the
-  inner one on its outside, as a ring in a hole. Take the circle that you do not cut
-  out of the drawing.
-- An outline that import skips, such as a `HATCH`, is not in the drawing, and its
-  hole is cut outside. Draw the outline in lines.
+**An outline that is only a hatch.** Import does not cut a `HATCH`. It keeps the
+layer and the boundary of each one. A `HATCH` that fills a drawn outline changes
+nothing. But when a closed chain stands in the boundary of a `HATCH`, or crosses
+it, and no contour is drawn on that boundary, that boundary can be the outline of
+the part. The same is true when the fill of one or more such hatches goes round
+the chain, for example two halves that meet at a hole. **Auto** then gives no side
+to the chain and the operation asks: the text names the `HATCH`, its layer and its
+place. Draw each outline as lines and delete the `HATCH`. Then pick each closed
+contour of the part in one operation on Auto. In 2D Contour and Plasma Profile, a
+side that you choose is no safe way out: the cut does not know an outline that is
+only a `HATCH` and can go through it. In 2D Chamfer you can also use two operations,
+as above. A `HATCH` whose boundary cannot be read asks for each closed chain of the
+drawing. A project that was saved before CamCraft kept these boundaries does not
+have them, and asks nothing: Auto cuts the holes of such an outline on their
+outside. Import such a drawing again.
 
 A DXF profile belongs to a setup's stock; it is not a solid model. See
 [Place a DXF profile](@/guide/set-up/setups.md#place-a-dxf-profile).
@@ -1645,7 +1657,8 @@ stay, Inside for the holes). One Side for both is wrong for a part of them. A
 closed frame round the part turns the sides round: take each line of it out of the
 drawing. A job that cuts only the holes asks for the side one time: set Side to
 Inside for holes, and to Outside for parts in a frame. See
-[DXF profiles](#dxf-profiles).
+[DXF profiles](#dxf-profiles). A chain in an outline that is only a hatch asks too, and
+there no side is a safe answer.
 Every selected chain must be closed and retain a nonempty region on the
 0.000001 mm grid. An open or grid-collapsed chain refuses the entire
 selection by name rather than silently disappearing beside another chain.

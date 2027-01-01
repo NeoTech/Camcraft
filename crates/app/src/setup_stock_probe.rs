@@ -17,7 +17,8 @@
 //! - **The height is read from the path**, so what is held is what would be posted. The height of the other
 //!   part is the one of its block with the cuts from its setup on (`rest::standing_from`).
 //! - The program cannot know if it is the same part. The line names the way out for both, except where a
-//!   user set the block by hand: that one stands over the part that was cut, so to take it over is no way.
+//!   user set the block by hand: that one stands over the part that was cut, so to take it over is no way. Nor is
+//!   it one where the setup of the probe takes over and has a block by hand: the probe would go into that one.
 //!
 //! Provenance: our own design.
 
@@ -46,7 +47,9 @@ fn problem(world: &World, setup: &str) -> Option<String> {
         Ok(top) => format!("the top of that part is at Z {}", length(top)),
         Err(why) => format!("the top of that part is not known ({why})"),
     };
-    let same = if setup_stock::has_declared_stock(world, Some(&other)) {
+    let declared = |of: &str| setup_stock::has_declared_stock(world, Some(of));
+    let into = declared(setup) && setup_stock::uses_carried_stock(world, Some(setup));
+    let same = if declared(&other) || into || !route::can_take_over(world, &before, &other, setup) {
         String::new()
     } else {
         format!("if it is the same part, let '{other}' take what '{before}' leaves behind, or if it is another part, ")

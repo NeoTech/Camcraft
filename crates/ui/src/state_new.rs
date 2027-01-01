@@ -82,6 +82,7 @@ impl State {
             operator_side_cache: std::sync::Mutex::default(),
             operation_clipboard: None,
             cut_recipe_apply: false,
+            cut_recipe_open: false,
             browser_folds: solidcraft_ui_kit::browser::FoldMemory::default(),
             cam: Camera::default(),
             show_world_axes: true,

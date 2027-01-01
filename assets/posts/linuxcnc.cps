@@ -692,6 +692,17 @@ function startPreamble() {
   opNotes();
   // #1649: the operator reads why every sign on a flipped axis is the other one.
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  if (wcsAt && wcsAt !== wcsWord) {
+    var mode = retractMode();
+    var m = typeof machine !== "undefined" ? machine : null;
+    if (!(mode === "g28" || mode === "g30" || (mode === "g53" && m && has(m.safeRetractZ)))) {
+      var how = mode === "none"
+        ? "choose a retract mode with a machine safe-Z lift, or post with \"One file per setup\""
+        : "state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"";
+      msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no lift to a machine safe Z - " + how);
+    }
+  }
+  wcsAt = wcsWord;
   block(["G17", "G90", wcsWord, "G40", tlo ? "G49" : "", "G80"]);
   planeG = 17;              // the preamble states the plane
   if (toolWait) {
@@ -1194,6 +1205,7 @@ function turnMove(p, rapid) {
 // verified height to traverse at: refused by name, and the move (with
 // every later one while X/Y stay unknown) is not written.
 var xyUnknown = true;
+var wcsAt = "";
 // #9963: the work offset changed since the last traverse. The clearance
 // height is a height of the new datum, and the tool still stands over the
 // part of the old one: down first can drive it into that part. So the

@@ -14,12 +14,15 @@ https://github.com/NeoTech/Camcraft/issues/9963#issuecomment-8204599515):
 - **`G43` that moves Z** (Fanuc, Doosan) waits until X/Y stand at the first
   point of the section.
 - **The trigger is the offset word** (`G54` to `G55`). A program with one
-  offset keeps each block.
+  offset keeps each block, except on the 810M: an origin that changes inside
+  one offset is a new frame there, and after a stop it can write one more
+  `G0 G53 Z… D0` block (the safe side).
 - **The lift is written again** when an operator stop or a tool change came
   after the first lift, because Z can have moved there. In Fanuc, Doosan,
   Mazak, and Haas with no stated safe Z, it comes after `T M6` and before
   `G43`; in Mach4 after the `G43 H` block, which has no Z word. The 810M
-  writes it again after `M0` and `M1`, not after `T M6`. The Centroid writes it
+  writes it again after `M0` and `M1` in a new offset or origin, not after
+  `T M6`. The Centroid writes it
   again after the stop of a setup change. On the Centroid, `M06` moves Z
   home first (the manual page that the post cites).
 - **AI contour control waits for that `G43`** (Fanuc `aiContourControl`,

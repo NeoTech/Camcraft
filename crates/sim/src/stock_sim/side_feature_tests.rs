@@ -7,6 +7,9 @@ use crate::cl::{Move, MoveKind};
 use crate::stock_sim::cut::SimOp;
 use crate::stock_sim::{CarriedStock, CarryTurn, Dexel, TiltRead};
 
+#[path = "side_feature_work_tests.rs"]
+mod work;
+
 const CELL: f64 = 0.375;
 const TOP: f64 = 20.0;
 

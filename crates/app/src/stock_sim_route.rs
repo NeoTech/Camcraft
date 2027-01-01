@@ -65,6 +65,17 @@ pub(crate) fn picked_on_the_way(world: &World, from: Option<&str>, to: &str) -> 
     setup_stock::same_hold(world, &names[picked - 1], &names[picked]).then(|| (names[picked - 1].clone(), names[picked].clone()))
 }
 
+/// Whether "let `other` take what `before` leaves behind" is a way out for the setup `to`: the carry is not refused,
+/// and the setups up to `to` and the one that the metal is of state one material, or the post is held for two then.
+pub(crate) fn can_take_over(world: &World, before: &str, other: &str, to: &str) -> bool {
+    let says = |name: &str| crate::stock_material::in_force(world, Some(name));
+    let names = crate::setup::names(world);
+    let mut taken = names.iter().skip_while(|n| *n != before).take_while(|n| *n != to).map(String::as_str).chain([to]);
+    setup_stock::carry_refusal(world, other).is_none()
+        && taken.all(|name| says(name) == says(before))
+        && crate::stock_one_piece::taken_from(world, other).iter().all(|name| says(name) == says(before))
+}
+
 /// The setups that the stock enters after `frame`, in order; the last one is
 /// `to`. With no `frame` the program starts: the first one is the setup whose
 /// block it starts on.

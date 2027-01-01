@@ -159,6 +159,7 @@ pub(super) fn resolve_plan(
             let why = item.auto_role_err.clone().unwrap_or_else(|| format!("{}: the chain has no unambiguous material side", item.label));
             return Err(GenError::Invalid(
                 why.replace(dxf_way_out::CONTOUR, dxf_way_out::CHAMFER)
+                    .replace(dxf_way_out::HATCH, dxf_way_out::HATCH_CHAMFER)
                     .replace(dxf_way_out::CROSSING, dxf_way_out::CROSSING_CHAMFER)
                     .replace(dxf_way_out::CONTOUR_TURNED, dxf_way_out::CHAMFER_TURNED),
             ));

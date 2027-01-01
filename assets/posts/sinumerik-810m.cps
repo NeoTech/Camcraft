@@ -62,6 +62,8 @@ var COMMENT_MAX = 39;        // "(" + 39 + ")" = 41 chars displayed on CRT comme
 var N_MAX = 9999;            // 810M N-word 4-digit limit
 
 var wcsWord = "G54";
+var wcsAt = "";
+var wcsNoSafe = false;
 var wcsWritten = "";           // #9793: the offset word of the last preamble
 var wcsIndex = 1;
 var sRpm = 0;
@@ -331,13 +333,13 @@ function onOpen() {
 }
 
 // ------------------------------------------------------------ machine & offsets
-function safeZ() {
+function safeZ(quiet) {
   var m = typeof machine !== "undefined" ? machine : null;
   var stated = m ? m.safeRetractZ : null;
   if (has(stated)) return Number(stated);
   var nm = clean((m && (m.model || m.name)) || "");
   if (!nm && (!m || !(m.spindleMax > 0))) return 0;
-  if (!retractRefused) {
+  if (!quiet && !retractRefused) {
     retractRefused = true;
     msg((nm ? "machine " + nm + " does not state" : "no machine states") +
         " its safe Z retract - Sinumerik 810M lifts Z with G0 G53 Z<safe_retract> D0 before tool changes and at end");
@@ -484,6 +486,13 @@ function startPreamble() {
   if (optStr("showSequenceNumbers", "off") === "op-start") seqNextForce = true;
   opNotes();
   if (wcsFlip) note("WCS " + wcsFlip.split("").join(" AND ") + " FLIPPED - PROGRAM MIRRORED");
+  var wcsChanged = Boolean(wcsAt && wcsAt !== wcsWord);
+  wcsNoSafe = wcsChanged && safeZ(true) === null;
+  if (wcsNoSafe) {
+    retractRefused = true;
+    msg("work offset changed from " + wcsAt + " to " + wcsWord + " inside one program with no safe Z retract - state the Z axis's safe_retract in the machine file, or post with \"One file per setup\"");
+  }
+  wcsAt = wcsWord;
   if (!toolWait && frameChanged) retractSafeZ();
   block(["G17", "G71", "G90", "G94", wcsWord, "G40", "G80"]);
   wcsWritten = wcsWord;
@@ -518,7 +527,7 @@ function startPreamble() {
     }
     if (touchProbe) block(["M5"]);  // the same tool: no change, still a stated stop
   }
-  // The missing safe Z is named by safeZ().
+  // The missing safe Z is named by safeZ() or wcsNoSafe (#10000, #10014).
   if (frameChanged && !zAtSafe) sectionRefused = true;
   probeSection = touchProbe && kindProbe;
   if (spindleWait && sRpm > 0) {

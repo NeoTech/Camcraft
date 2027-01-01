@@ -145,7 +145,7 @@ fn map_relief(r: CornerReliefZone, map: Mapping) -> CornerReliefZone {
 /// underside gives the cut direction back, so the tip stays the lowest end.
 fn map_tap(b: TapBore, map: Mapping) -> TapBore {
     let tip = map.point(Point3::new(b.x, b.y, b.tip));
-    TapBore { x: tip.x, y: tip.y, tip: tip.z, ..b }
+    TapBore { x: tip.x, y: tip.y, tip: tip.z, wall: b.wall.raised(tip.z - b.tip), ..b }
 }
 
 struct OwnedMark {

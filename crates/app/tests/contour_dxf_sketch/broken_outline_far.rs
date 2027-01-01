@@ -46,7 +46,7 @@ fn each_layer(dxf: &str) -> SrcRef {
 }
 
 /// Auto on the closed drawing, and a stated side on the open one, cut the ring on its side.
-fn cuts_right(job: &Job) {
+pub(super) fn cuts_right(job: &Job) {
     for contour in [true, false] {
         let auto = if contour { stock_contour_params() } else { chamfer() };
         let mut stated = auto.clone();

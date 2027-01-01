@@ -114,14 +114,19 @@ pub fn steps_profile(steps: u32, rise: f64, run: f64) -> Vec<(f64, f64)> {
 /// give (mm), when the two are one mesh.
 const SAME_MM: f64 = 1e-6;
 
+/// Are the two one mesh, facet for facet?
+pub(crate) fn same_facets(made: &[Triangle], drawn: &[Triangle]) -> bool {
+    let near = |a: Point3, b: Point3| (a.x - b.x).abs() <= SAME_MM && (a.y - b.y).abs() <= SAME_MM && (a.z - b.z).abs() <= SAME_MM;
+    let same = |(d, m): (&Triangle, &Triangle)| near(d.a, m.a) && near(d.b, m.b) && near(d.c, m.c);
+    made.len() == drawn.len() && drawn.iter().zip(made).all(same)
+}
+
 impl Accessory {
     /// Is `drawn` the mesh that these sizes make, facet for facet? Sizes that
     /// make no mesh are the sizes of no drawn body.
     #[must_use]
     pub fn is_drawn_as(&self, drawn: &[Triangle]) -> bool {
-        let near = |a: Point3, b: Point3| (a.x - b.x).abs() <= SAME_MM && (a.y - b.y).abs() <= SAME_MM && (a.z - b.z).abs() <= SAME_MM;
-        let same = |(d, m): (&Triangle, &Triangle)| near(d.a, m.a) && near(d.b, m.b) && near(d.c, m.c);
-        self.mesh().is_ok_and(|made| made.len() == drawn.len() && drawn.iter().zip(&made).all(same))
+        self.mesh().is_ok_and(|made| same_facets(&made, drawn))
     }
 }
 

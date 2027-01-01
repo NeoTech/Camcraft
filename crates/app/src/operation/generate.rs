@@ -92,7 +92,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         mut drills_ahead,
         turned_ahead, tap_pair, thread_walls, copy_gap: _, alone: _, leave_ahead,
         is_mill,
-        machine_kind,
+        machine_kind, mounted_kind,
         machine_rotaries,
         spindle,
         fixtures,
@@ -5068,17 +5068,21 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             };
             // The picks' touching bodies, read as their union
             // (M13.11); empty for one body.
+            // #10187: each law of the stock, and each re-read of it, reads the first rapid as the post sends it.
+            let posted = super::first_traverse::as_posted(&path, &params, mill_order, hl.clearance);
+            let judged = posted.as_ref().unwrap_or(&path);
             let mut warns = verify::verify_bodies_with_prior(
-                &path,
+                judged,
                 &ctx,
                 &material.bodies,
                 || verify_prior.get().map(crate::stock_sim::Columns::of_grid),
                 Z_TOL,
             );
+            posted.iter().for_each(|p| verify::leave_to_the_leaning_law(p, mode, &mut warns)); // `rapid_copies::judge` runs that law
             let round_solid = super::stock_top_law::round_solid(&ctx, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets)); // #9289, #9335
             let stock_solids = super::stock_top_law::stock_solids(judged_stock, round_solid.as_deref());
             // #1091, #5448: a dive or a band law (c4) held under the stock's highest point, re-read under the tool and the band.
-            super::stock_top_law::acquit_both(&path, &ctx, &material, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), &mut warns);
+            super::stock_top_law::acquit_both(judged, &ctx, &material, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).filter(|_| stock_fidelity_known), &mut warns);
             // #7469 review: the acquittals are the prism footprint's
             // alone - the missed zone (#5681) keeps main's disc. The
             // block reads the zone's touch alone, not metal above the
@@ -5088,7 +5092,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let missed_zone = thin_missed.as_ref().map(|region| verify::MissedZone { region, disc: ctx.tool.radius - ctx.tightened(ctx.gouge_tol) });
             // The program ahead cut too (#96 review): a convicted dive, feed plunge and steep entry (#5447) are re-read on the
             // sure prior grid (#6260). The verifier re-reads law (c)'s own reach warnings before joining the laws above.
-            super::prior_reread::acquit_dives(&path, &tool, &mut verify_prior, &ctx, round_solid.as_deref(), missed_zone, &mut warns);
+            super::prior_reread::acquit_dives(judged, &tool, &mut verify_prior, &ctx, round_solid.as_deref(), missed_zone, &mut warns);
             // #7469: a feed plunge that goes entirely down a hole a drill
             // ahead proved open for this tool cuts only air the program
             // proved; the law (d4) conviction for it stands down - but
@@ -5109,15 +5113,15 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // the program ahead cleared the stock under is re-read, and
             // one that stands is named (the plane is inside the stock).
             let reread = super::clearance_stock::Reread { stock: &super::stock_top_law::clearance_solids(judged_stock, round_solid.as_deref()), part: &material.facets, fidelity_known: stock_fidelity_known, tool: &geom, cutter, clearance: hl.clearance, excess: material.excess, under_plane: super::clearance_stock::reread_under_plane(&params) };
-            super::clearance_stock::acquit(&path, mode, &reread, Some(&mut verify_prior), &mut warns);
-            let clearance_note = super::clearance_stock::note(&path, hl.clearance, super::round_top::over(stock_top_z, ctx.round_bar), false, &warns);
+            super::clearance_stock::acquit(judged, mode, &reread, Some(&mut verify_prior), &mut warns);
+            let clearance_note = super::clearance_stock::note(judged, hl.clearance, super::round_top::over(stock_top_z, ctx.round_bar), false, &warns);
             // #9001: the shank and the holder over a cutter that is in air.
-            path.notes.extend(super::rapid_copies::judge(&path, &ctx, &material.bodies, &super::rapid_stack::RawStock { solid: super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets), known: stock_fidelity_known, excess: stack_excess, carried: &stack_carried.first }, &stack_carried, Some(&mut verify_prior), &mut warns));
+            path.notes.extend(super::rapid_copies::judge(judged, &ctx, &material.bodies, &super::rapid_stack::RawStock { solid: super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets), known: stock_fidelity_known, excess: stack_excess, carried: &stack_carried.first }, &stack_carried, Some(&mut verify_prior), &mut warns));
             // #5680: a vertical rapid through the skin the program ahead
             // left on a wall is a rapid in stock; no prior grid acquits it
             // (the skin is thinner than its cell), so it is judged last.
             if let Some(law) = &skin_law {
-                verify::convict_rapids_through_leave(&path, &material.facets, law, &mut warns);
+                verify::convict_rapids_through_leave(posted.as_ref().unwrap_or(&path), &material.facets, law, &mut warns);
             }
             // #2901: the first traverse comes from an unknown X/Y.
             let over = super::first_traverse::Over { stock_top: super::round_top::over(stock_top_z, ctx.round_bar).max(super::blocks_beside::top(&blocks_beside, None)), fixtures: &fixture_boxes, names: &fixture_names, rotaries: super::first_traverse::rotaries_of(machine_rotaries.as_ref()), turned, clearance: hl.clearance, z_stroke };
@@ -5128,6 +5132,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #3077's reading.
             let mill_post_cross = machine_kind == crate::machine::Kind::MillTurn && !lathe_tool && matches!(&params, OpParams::Drill { cross, .. } if !cross.is_empty());
             super::first_traverse::judge(&path, &params, mill_order || mill_post_cross, None, &over, &mut warns);
+            // #9950: a turning post goes straight to the R plane of an on-centre drill.
+            if super::first_traverse_turning::answers(mounted_kind, lathe_tool, &params, &path, wcs_origin) {
+                super::first_traverse_turning::judge(&path, &over, &mut warns);
+                // #10155: and comes through whatever still stands over it.
+                let margin = super::fidelity_law::tightened_strict(GOUGE_TOL, material.excess);
+                super::first_traverse_turning_stock::judge(&path, &super::first_traverse_turning_stock::Standing { part: &material.facets, stock: stock_facets.as_deref(), drills: &drills_ahead, turned: &turned_ahead, margin }, &mut warns);
+            }
             let posed = super::first_traverse_posed::Posed { turn: posed_turn, rides: &rides, fixtures: &fixture_boxes, names: &fixture_names, clearance: hl.clearance, rotaries: super::first_traverse::rotaries_of(machine_rotaries.as_ref()) };
             super::first_traverse_posed::judge(&path, &params, None, &posed, &mut warns);
             // A turned path's axial rapids are judged in the meridian
@@ -5352,6 +5363,13 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 }
                 w
             });
+            // #10189: the core excuses the wall of the tapped hole, not a smaller hole on its axis.
+            let judged: [&[Triangle]; 3] = [if depth_law == DepthLaw::Contain { &material.facets } else { &[] }, if parts_holed { &keep_parts } else { &[] }, &neighbour_parts];
+            super::tap_core::keep_past_own_wall(&mut warns, &tool, &params, &path, &[judged[0], &keep_parts, &neighbour_parts], &judged, |facets| {
+                let mut w = Vec::new();
+                contain_into(&mut w, &path, facets, &cutter, DepthLaw::Keep, stl.max(0.0), material.excess, material.file_tolerance, &params, &[]);
+                w
+            });
             // #2496: a hole wider than its drill is drilled undersize - named,
             // never binding (a pilot drill is a valid plan).
             super::drill_size::undersize_into(&mut warns, &path, &tool, &params);
@@ -5556,17 +5574,21 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             };
             let round_solid = super::stock_top_law::round_solid(&ctx_plane, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref()); // #9289, #9335
             let stock_solids = super::stock_top_law::stock_solids(stock_local.as_deref(), round_solid.as_deref());
-            let mut warns = verify::verify_bodies(&path, &ctx_plane, &m_gen.bodies);
+            // #10187: as upright, along the plane's tool axis.
+            let posted = super::first_traverse::as_posted(&path, &params, mill_order, hl.clearance);
+            let judged = posted.as_ref().unwrap_or(&path);
+            let mut warns = verify::verify_bodies(judged, &ctx_plane, &m_gen.bodies);
+            posted.iter().for_each(|p| verify::leave_to_the_leaning_law(p, mode, &mut warns));
             // #1091, #5448: the dive and law (c4)'s band, re-read in the plane's frame, the band on the turned stock itself.
-            super::stock_top_law::acquit_both(&path, &ctx_plane, m_gen, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref().filter(|_| stock_fidelity_known), &mut warns);
+            super::stock_top_law::acquit_both(judged, &ctx_plane, m_gen, if stock_fidelity_known { &stock_solids } else { &[] }, super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref().filter(|_| stock_fidelity_known), &mut warns);
             // #2121: a traverse at the plane's clearance, re-read under the
             // tool in the plane's frame; one that stands is named.
             let reread = super::clearance_stock::Reread { stock: &super::stock_top_law::clearance_solids(stock_local.as_deref(), round_solid.as_deref()), part: &m_gen.facets, fidelity_known: stock_fidelity_known, tool: &geom, cutter, clearance: hl.clearance, excess: m_gen.excess, under_plane: false };
-            super::clearance_stock::acquit(&path, mode, &reread, None, &mut warns);
-            let clearance_note = super::clearance_stock::note(&path, hl.clearance, super::round_top::over(st_local, ctx_plane.round_bar), true, &warns);
+            super::clearance_stock::acquit(judged, mode, &reread, None, &mut warns);
+            let clearance_note = super::clearance_stock::note(judged, hl.clearance, super::round_top::over(st_local, ctx_plane.round_bar), true, &warns);
             // #9001: the same in the plane's frame, on the raw stock.
             let carried = stack_carried.in_plane(f);
-            let clearance_note: Vec<String> = clearance_note.into_iter().chain(super::rapid_copies::judge(&path, &ctx_plane, &m_gen.bodies, &super::rapid_stack::RawStock { solid: stack_stock.as_deref(), known: stock_fidelity_known, excess: stack_excess, carried: &carried.first }, &carried, None, &mut warns)).collect();
+            let clearance_note: Vec<String> = clearance_note.into_iter().chain(super::rapid_copies::judge(judged, &ctx_plane, &m_gen.bodies, &super::rapid_stack::RawStock { solid: stack_stock.as_deref(), known: stock_fidelity_known, excess: stack_excess, carried: &carried.first }, &carried, None, &mut warns)).collect();
             // #2901: the first traverse, read along the plane's tool axis.
             // #2987: the table read where the tool can meet it.
             let over = super::first_traverse::Over { stock_top: super::round_top::over(st_local, ctx_plane.round_bar).max(super::blocks_beside::top(&blocks_beside, Some(f))), fixtures: &fixture_boxes, names: &fixture_names, rotaries: super::first_traverse::rotaries_of(machine_rotaries.as_ref()), turned, clearance: hl.clearance, z_stroke };

@@ -100,6 +100,10 @@ is then too small and its holes are too large.
 See
 [DXF profiles](@/guide/operations/operations-2d.md#dxf-profiles).
 
+A ring in an [outline that is only a hatch](@/guide/operations/operations-2d.md#dxf-profiles)
+is refused too, also when the whole profile is cut. Draw each outline of the part
+as lines and delete the `HATCH`.
+
 | Tab | Setting | Default |
 |---|---|---|
 | Geometry | Kerf width | Laser head: the laser head's diameter |

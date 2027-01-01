@@ -13,6 +13,8 @@
 //!   vise has no finding.
 //! - **The depth is a height**: how much of the block stands between the floor and the
 //!   underside of the vise, where it is over the bed.
+//! - **The screw housing too** (#10034): its steel over the floor at the front of a plain
+//!   vise is read in the same hold, by `seat_check_housing`.
 //! - **Not read here**: the jaws, and the step of a grip jaw. `seat_check_in_a_jaw` asks them
 //!   for each vise in the same way, and says it with [`say`].
 //!
@@ -22,7 +24,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{Finding, HOLDS_NOTHING, Level, OFF_THE_STOCK, Step, finding};
+use super::{Finding, HOLDS_NOTHING, Level, OFF_THE_STOCK, Step, finding, housing};
 use crate::accessory::Accessory;
 use crate::geometry::{Point3, transform_inverse_point, transform_point};
 use crate::held_stock::{Range, TOL};
@@ -48,7 +50,7 @@ pub(super) fn blocks_of(what: &Accessory, at: &Location) -> Vec<(Sizes, Location
     }
 }
 
-/// Name each block and each pair in the bed of a vise of setup `declared`, whose stock is from
+/// Name each block and each pair  of setup `declared`, whose stock is from
 /// `from`: in the hold that its vise has already, else in one of its own.
 pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut Vec<Finding>) {
     let setup = declared.unwrap_or_default();
@@ -64,13 +66,13 @@ pub(super) fn judge(world: &World, declared: Option<&str>, from: &str, out: &mut
     }
     for (vise, p, at) in &vises {
         for (name, piece, stands) in &pieces {
-            let Some(deep) = deepest(p, at, piece, stands) else { continue };
-            let (named, advice) = match piece {
-                Accessory::Parallels { .. } => (format!("the parallels '{name}' stand"), PAIR_ADVICE),
-                _ => (format!("the block '{name}' stands"), ADVICE),
-            };
-            let still = |steps: &[Step]| still_in(steps, (vise, p, at), (name, piece, stands));
-            say(out, (vise, setup, from), format!("{named} {deep:.3} mm in the bed of the vise"), advice, still);
+            let pair = matches!(piece, Accessory::Parallels { .. });
+            let named = if pair { format!("the parallels '{name}' stand") } else { format!("the block '{name}' stands") };
+            for (place, deep) in places(p, at, piece, stands) {
+                let still = |steps: &[Step]| still_in(steps, (vise, p, at), (name, piece, stands));
+                let advice = if pair { place.pair_advice } else { place.advice };
+                say(out, (vise, setup, from), format!("{named} {deep:.3} mm in the {} of the vise", place.name), advice, still);
+            }
         }
     }
 }
@@ -107,10 +109,36 @@ pub(super) fn say(out: &mut Vec<Finding>, (vise, setup, from): (&str, &str, &str
     }
 }
 
-const ADVICE: &str = "lift the block out of the bed of the vise";
-const PAIR_ADVICE: &str = "lift the parallels out of the bed of the vise";
+/// A place of the steel of a vise where no block can stand: its name in the hold, and what
+/// the hold asks of a block and of a pair of parallels.
+struct Place {
+    name: &'static str,
+    advice: &'static str,
+    pair_advice: &'static str,
+}
 
-/// Does the block or the pair stand in the bed after `steps` too?
+const BED: Place = Place {
+    name: "bed",
+    advice: "lift the block out of the bed of the vise",
+    pair_advice: "lift the parallels out of the bed of the vise",
+};
+const HOUSING: Place = Place {
+    name: "screw housing",
+    advice: "take the block out of the screw housing of the vise",
+    pair_advice: "take the parallels out of the screw housing of the vise",
+};
+
+/// Each place of the vise `p` at `at` that the block or the pair stands in, with its depth
+/// there: the deeper bar of a pair, for each place.
+fn places(p: &ViseParams, at: &Location, what: &Accessory, stands: &Location) -> Vec<(Place, f64)> {
+    let bars = blocks_of(what, stands);
+    let deepest = |read: &dyn Fn(Sizes, &Location) -> Option<f64>| bars.iter().filter_map(|(sizes, at)| read(*sizes, at)).reduce(f64::max);
+    let bed = deepest(&|sizes, stands| depth(p, at, sizes, stands)).map(|d| (BED, d));
+    let housing = deepest(&|sizes, stands| housing::depth(p, &corners(at, sizes, stands))).map(|d| (HOUSING, d));
+    bed.into_iter().chain(housing).collect()
+}
+
+/// Does the block or the pair stand in the bed or the housing after `steps` too?
 fn still_in(steps: &[Step], vise: (&String, &ViseParams, &Location), piece: (&String, &Accessory, &Location)) -> bool {
     let (mut p, mut at, mut stands) = (vise.1, vise.2, piece.2);
     for s in steps {
@@ -121,12 +149,7 @@ fn still_in(steps: &[Step], vise: (&String, &ViseParams, &Location), piece: (&St
             _ => {}
         }
     }
-    deepest(p, at, piece.1, stands).is_some()
-}
-
-/// [`depth`] of the block, or of the bar of the pair that is deeper in the bed.
-fn deepest(p: &ViseParams, at: &Location, what: &Accessory, stands: &Location) -> Option<f64> {
-    blocks_of(what, stands).iter().filter_map(|(sizes, stands)| depth(p, at, *sizes, stands)).reduce(f64::max)
+    !places(p, at, piece.1, stands).is_empty()
 }
 
 /// The bed in the frame of its vise: along the jaws, across them, and up.
@@ -145,17 +168,12 @@ fn bed(p: &ViseParams) -> [Range; 3] {
 ///
 /// The block is convex, and so is the part of it over the bed: its heights are one range,
 /// with the ends on the faces of the block.
-fn depth(p: &ViseParams, at: &Location, [length, width, height]: Sizes, stands: &Location) -> Option<f64> {
+fn depth(p: &ViseParams, at: &Location, sizes: Sizes, stands: &Location) -> Option<f64> {
     let [along, across, up] = bed(p);
-    let corner = |k: usize| {
-        let pick = |bit: usize, a: f64, b: f64| if k & bit == 0 { a } else { b };
-        let own = Point3::new(pick(1, -0.5, 0.5) * length, pick(2, -0.5, 0.5) * width, pick(4, 0.0, height));
-        let q = transform_inverse_point(transform_point(own, stands.pos, stands.rot), at.pos, at.rot);
-        [q.x, q.y, q.z]
-    };
+    let corner = corners(at, sizes, stands);
     let mut z = (f64::INFINITY, f64::NEG_INFINITY);
-    for face in [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]] {
-        let mut poly = face.map(corner).to_vec();
+    for face in FACES {
+        let mut poly = face.map(|k| corner[k]).to_vec();
         for (axis, r) in [(0, along), (1, across)] {
             poly = cut(&poly, axis, r.0 + TOL, 1.0);
             poly = cut(&poly, axis, r.1 - TOL, -1.0);
@@ -164,6 +182,19 @@ fn depth(p: &ViseParams, at: &Location, [length, width, height]: Sizes, stands: 
     }
     let deep = z.1.min(up.1) - z.0.max(up.0);
     (deep > TOL).then_some(deep)
+}
+
+/// The six faces of a block, by the numbers of its corners in [`corners`].
+pub(super) const FACES: [[usize; 4]; 6] = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+
+/// The eight corners of a block of `sizes` at `stands`, in the frame of the vise at `at`.
+fn corners(at: &Location, [length, width, height]: Sizes, stands: &Location) -> [[f64; 3]; 8] {
+    std::array::from_fn(|k| {
+        let pick = |bit: usize, a: f64, b: f64| if k & bit == 0 { a } else { b };
+        let own = Point3::new(pick(1, -0.5, 0.5) * length, pick(2, -0.5, 0.5) * width, pick(4, 0.0, height));
+        let q = transform_inverse_point(transform_point(own, stands.pos, stands.rot), at.pos, at.rot);
+        [q.x, q.y, q.z]
+    })
 }
 
 /// The part of the convex `poly` on the side `sign` of the plane at `bound` on `axis`.

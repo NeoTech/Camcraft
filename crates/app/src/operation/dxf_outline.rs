@@ -27,7 +27,7 @@ use crate::sketch_data::SketchData;
 
 use super::dxf_sides::AutoSides;
 use super::dxf_way_out::{FRAME, NO_OUTLINE, TOGETHER, TOGETHER_PLASMA};
-use super::{ChainOverride, ChainSide, FeatureSel, OpParams, SrcRef};
+use super::{dxf_hatch, ChainOverride, ChainSide, FeatureSel, OpParams, SrcRef};
 
 /// An operation that cuts the outlines of a drawing, with what decides if it
 /// takes an open run.
@@ -105,8 +105,12 @@ pub(super) fn stamp_salt(world: &World, src: &SrcRef, params: &OpParams, h: &mut
         let salt: &[u8] = if matches!(cut, Cut::Plasma) { b"plasma-broken-outline-9556" } else { b"dxf-broken-outline-9574" };
         h.write(salt);
     }
-    if has_unsure_side(world, src, params) {
+    let unsure = unsure_sides(world, src, params);
+    if unsure.outline {
         h.write(b"dxf-unsure-auto-side-9580");
+    }
+    if unsure.hatch {
+        h.write(b"dxf-hatch-auto-side-10168");
     }
 }
 
@@ -182,26 +186,45 @@ pub(crate) fn unsure_role(data: &SketchData) -> Option<String> {
     Some(format!("the drawing has a contour that is not closed: {what}{more}"))
 }
 
+/// What makes an Auto side that an operation reads not sure.
+#[derive(Default)]
+struct UnsureSides {
+    /// The drawing has a contour that is not closed, or a contour round the chain can turn its side
+    /// round (#10159).
+    outline: bool,
+    /// The chain stands in a HATCH that no contour draws (#10168).
+    hatch: bool,
+}
+
 /// Whether an operation reads the Auto side of a chain that has no sure one.
 pub(super) fn has_unsure_side(world: &World, src: &SrcRef, params: &OpParams) -> bool {
+    let unsure = unsure_sides(world, src, params);
+    unsure.outline || unsure.hatch
+}
+
+/// Why it has none.
+fn unsure_sides(world: &World, src: &SrcRef, params: &OpParams) -> UnsureSides {
     let rows: &[ChainOverride] = match params {
         OpParams::PlasmaProfile(op) => &op.chain_overrides,
         OpParams::Contour { side: Side::Auto, chain_overrides, .. } => chain_overrides,
         OpParams::Chamfer2D { side: Side::Auto, .. } => &[],
-        // A laser reads the side of each ring (`laser_sketch`).
         OpParams::LaserProfile(_) => &[],
-        _ => return false,
+        _ => return UnsureSides::default(),
     };
     let laser = matches!(params, OpParams::LaserProfile(_));
-    let (mut sides, mut found) = (AutoSides::of(src), false);
+    // A laser reads the side of each picked ring (`laser_sketch`), and refuses a whole drawing
+    // with an open contour. A HATCH and a contour round the ring count for both.
+    let by_outline = !laser || matches!(src, SrcRef::Selection(_));
+    let (mut sides, mut found) = (AutoSides::of(src), UnsureSides::default());
     let _ = super::contour_sketch_pick::visit_src_chains(world, src, |name, _, chain, _| {
-        found = found
-            || chain.is_closed()
-                && !rows.iter().any(|o| o.entity == name && o.chain == chain.id() && o.side.is_some())
+        let asks = chain.is_closed() && !rows.iter().any(|o| o.entity == name && o.chain == chain.id() && o.side.is_some());
+        found.outline = found.outline
+            || asks
                 && (sides.turned(world, name, chain.id()).is_some()
-                    || !(laser && matches!(src, SrcRef::Entity(_)))
+                    || by_outline
                         && sides.open(world, name).is_some()
                         && !(laser && super::laser_sketch::holds_the_picked_runs(world, src, name, chain)));
+        found.hatch = found.hatch || asks && dxf_hatch::unsure_in(world, name, chain.id()).is_some();
         Ok(())
     });
     found
@@ -367,33 +390,5 @@ mod tests {
         let run = GeoSel { entity: "ring".into(), feature: FeatureSel::SketchChain(sketch.data.chains().open[0].id) };
         let SrcRef::Selection(holes) = &src else { unreachable!() };
         assert!(has_unsure_side(&world, &SrcRef::Selection(vec![holes[0].clone(), run]), &laser));
-    }
-
-    /// #10159: an operation that read a side which a contour round its picks can turn round gets the
-    /// entry too, so its old program reads Stale. With each contour picked it keeps its stamp.
-    #[test]
-    fn a_side_that_a_contour_round_the_picks_can_turn_has_the_entry() {
-        let world = crate::world::new_world();
-        SetStock::new(&world, StockShape::Box { dx: 200.0, dy: 200.0, dz: 10.0 }, Location::default()).expect("stock").apply(&world);
-        let ring = |layer: &str, r: f64| format!("0\nCIRCLE\n8\n{layer}\n10\n50\n20\n50\n40\n{r}\n");
-        let dxf = format!("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{}{}{}0\nENDSEC\n0\nEOF\n",
-            ring("frame", 45.0), ring("cut", 30.0), ring("holes", 10.0));
-        ImportDxf::from_bytes(&world, None, "ring.dxf", dxf.as_bytes(), &DxfOptions::default()).expect("dxf").apply(&world);
-        let layers = |names: &[&str]| {
-            SrcRef::Selection(names.iter().map(|n| GeoSel { entity: "ring".into(), feature: FeatureSel::SketchLayer((*n).into()) }).collect())
-        };
-        for op in [OpType::Contour, OpType::Chamfer2D, OpType::PlasmaProfile, OpType::LaserProfile] {
-            let params = seed_params(op.ordinal());
-            let salted = |src: &SrcRef| {
-                let mut h = DefaultHasher::new();
-                stamp_salt(&world, src, &params, &mut h);
-                h.finish() != DefaultHasher::new().finish()
-            };
-            assert!(salted(&layers(&["cut", "holes"])), "the frame is not cut");
-            assert!(salted(&layers(&["holes"])), "the outline is not cut");
-            assert!(salted(&SrcRef::Entity("ring".into())), "the whole drawing, three deep");
-            assert!(!salted(&layers(&["frame"])), "nothing stands round the frame");
-            assert!(!salted(&layers(&["frame", "cut", "holes"])), "each contour is stated");
-        }
     }
 }

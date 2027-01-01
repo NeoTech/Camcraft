@@ -68,12 +68,16 @@ mod grid;
 #[path = "stock_sim_incoming.rs"]
 mod incoming;
 pub use grid::{stock_bounds, stock_box_xy, stock_grid};
-pub(crate) use grid::resolved_stock;
+pub(crate) use grid::{clip_refusal, resolved_stock};
 
 // The plan both the verdict and the field eye walk (#2528 split).
 #[path = "stock_sim_plan.rs"]
 mod plan;
 pub(crate) use plan::{Cut, MOST_PLACED_COPIES, MOST_PLACED_MOVES, Planned, active_folder_of, bull_corner, cut_of, pilot_pass, plan_left_standing, plan_ops, plan_placed_ops, plan_program, plan_program_until_ungenerated, taper_tip};
+
+// The steps of the walk for a reader without paths (#9946).
+#[path = "stock_sim_steps.rs"]
+pub(crate) mod steps;
 
 /// Simulate the whole document's program: the operations in posting
 /// order (through [`crate::posting::program_ops`] - so what the sim

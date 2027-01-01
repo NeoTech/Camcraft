@@ -5,7 +5,8 @@
 //! Auto gives a side only while each contour of the drawing is closed, the operation cuts each
 //! contour round the chain, and no two of them lie on each other. An operation that takes the whole
 //! drawing states no contour by itself: there, contours that stand in each other three deep ask
-//! too. Each other chain asks, and the text names the contour that is in doubt.
+//! too. Each other chain asks, and the text names the contour that is in doubt. An outline that is only
+//! a HATCH has its own rule (`dxf_hatch`), and that question comes first.
 //!
 //! Provenance: our own rule over our own sketch chains; no vendor material.
 
@@ -17,8 +18,8 @@ use crate::geometry::sketch_chains::{turned, ChainId, SketchChains, Taken, Turne
 use crate::sketch_data::SketchData;
 
 use super::dxf_outline::{unsure_role, Place};
-use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED, STATE_SIDE};
-use super::{FeatureSel, SrcRef};
+use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED, HATCH, STATE_SIDE};
+use super::{dxf_hatch, FeatureSel, SrcRef};
 
 /// Asks for each chain that `src` takes if its Auto side is sure. It keeps the answers for the last
 /// drawing, so a walk of a profile reads its outlines one time.
@@ -31,6 +32,8 @@ struct Drawing {
     name: String,
     open: Option<String>,
     turned: HashMap<ChainId, Turned>,
+    /// A chain that the operation takes stands in a HATCH that no contour draws (#10168).
+    hatch: bool,
 }
 
 impl<'a> AutoSides<'a> {
@@ -42,11 +45,11 @@ impl<'a> AutoSides<'a> {
         if self.last.as_ref().is_none_or(|d| d.name != name) {
             let (_, sketch) = crate::sketch::find(world, name)?;
             let chains = sketch.data.chains();
-            let turned = match self.src {
-                SrcRef::Selection(_) => turned(chains, Taken::Picked(&self.picked(name, chains))),
-                _ => turned(chains, Taken::Whole),
-            };
-            self.last = Some(Drawing { name: name.to_owned(), open: unsure_role(&sketch.data), turned });
+            let picked = matches!(self.src, SrcRef::Selection(_)).then(|| self.picked(name, chains));
+            let turned = turned(chains, picked.as_ref().map_or(Taken::Whole, Taken::Picked));
+            let taken = |id: &ChainId| picked.as_ref().is_none_or(|ids| ids.contains(id));
+            let hatch = chains.closed.iter().any(|c| taken(&c.id) && sketch.data.hatch_doubt(c.id).is_some());
+            self.last = Some(Drawing { name: name.to_owned(), open: unsure_role(&sketch.data), turned, hatch });
         }
         self.last.as_ref()
     }
@@ -77,7 +80,15 @@ impl<'a> AutoSides<'a> {
         if let Some(why) = self.open(world, name) {
             return Some((why, CONTOUR));
         }
+        if let Some(why) = dxf_hatch::unsure_in(world, name, id) {
+            return Some((why, HATCH));
+        }
         let (why, state) = self.turned(world, name, id)?;
+        // A stated side is no safe way out while an outline is only a HATCH, also for one of the others.
+        if state && self.read(world, name)?.hatch {
+            let other = "The drawing also has a HATCH that can be the outline round another contour of this operation.";
+            return Some((format!("{why} {other}"), HATCH));
+        }
         Some((why, if state { STATE_SIDE } else { CONTOUR_TURNED }))
     }
 
@@ -128,5 +139,46 @@ fn text(data: &SketchData, why: Turned) -> String {
              chains to cut, and not the whole drawing.",
             contour(data, outer)
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::Hasher;
+
+    use super::*;
+    use crate::commands::{Command, DxfOptions, ImportDxf, SetStock};
+    use crate::operation::dxf_outline::stamp_salt;
+    use crate::operation::{seed_params, GeoSel, OpType};
+    use crate::schema::Location;
+    use crate::stock::StockShape;
+
+    /// #10159: an operation that read a side which a contour round its picks can turn round gets the
+    /// entry too, so its old program reads Stale. With each contour picked it keeps its stamp.
+    #[test]
+    fn a_side_that_a_contour_round_the_picks_can_turn_has_the_entry() {
+        let world = crate::world::new_world();
+        SetStock::new(&world, StockShape::Box { dx: 200.0, dy: 200.0, dz: 10.0 }, Location::default()).expect("stock").apply(&world);
+        let ring = |layer: &str, r: f64| format!("0\nCIRCLE\n8\n{layer}\n10\n50\n20\n50\n40\n{r}\n");
+        let dxf = format!("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{}{}{}0\nENDSEC\n0\nEOF\n",
+            ring("frame", 45.0), ring("cut", 30.0), ring("holes", 10.0));
+        ImportDxf::from_bytes(&world, None, "ring.dxf", dxf.as_bytes(), &DxfOptions::default()).expect("dxf").apply(&world);
+        let layers = |names: &[&str]| {
+            SrcRef::Selection(names.iter().map(|n| GeoSel { entity: "ring".into(), feature: FeatureSel::SketchLayer((*n).into()) }).collect())
+        };
+        for op in [OpType::Contour, OpType::Chamfer2D, OpType::PlasmaProfile, OpType::LaserProfile] {
+            let params = seed_params(op.ordinal());
+            let salted = |src: &SrcRef| {
+                let mut h = DefaultHasher::new();
+                stamp_salt(&world, src, &params, &mut h);
+                h.finish() != DefaultHasher::new().finish()
+            };
+            assert!(salted(&layers(&["cut", "holes"])), "the frame is not cut");
+            assert!(salted(&layers(&["holes"])), "the outline is not cut");
+            assert!(salted(&SrcRef::Entity("ring".into())), "the whole drawing, three deep");
+            assert!(!salted(&layers(&["frame"])), "nothing stands round the frame");
+            assert!(!salted(&layers(&["frame", "cut", "holes"])), "each contour is stated");
+        }
     }
 }

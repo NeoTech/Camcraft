@@ -2,8 +2,8 @@
 //! A post asks for them several times, and so do the Issues and MCP.
 //! Provenance: our own design, the content-keyed memo of `held_stock_memo`.
 //!
-//! - **Keyed by everything the check reads**: each setup with its stock and the
-//!   kind of its machine, each operation of the program with its paths and its
+//! - **Keyed by everything the check reads**: each setup with its stock and
+//!   its machine, each operation of the program with its paths and its
 //!   status, the ones that a pattern folder cuts at its other copies only (#9101),
 //!   each model with its place, its part or fixture record, how exact it
 //!   is, and its very mesh. An operation with no path is in the key as such.
@@ -66,7 +66,9 @@ fn sum(world: &World) -> Option<u64> {
     for s in setup::names(world) {
         let taken = held_stock::taken(world, Some(&s));
         let kind = part_in_spindle::work_kind(world, Some(&s));
-        h.write(format!("{s:?} {:?} {taken:?} {kind:?}", setup::def_of(world, &s)).as_bytes());
+        // The very machine: the stock does not go from one to another of the same kind either.
+        let machine = crate::setup_mount::machine_of(world, Some(&s));
+        h.write(format!("{s:?} {:?} {taken:?} {kind:?} {machine:?}", setup::def_of(world, &s)).as_bytes());
         // No stock is a state too, and `taken` says where a carried one is from.
         let read = operation::write_setup_stock(world, Some(&s), &mut h).is_some();
         h.write_u8(u8::from(read));
@@ -108,6 +110,7 @@ fn all(world: &World) -> Vec<Finding> {
         // Whatever the stock is, also one that cannot be read.
         in_steel(world, Some(&name), from.as_deref().unwrap_or(&name), &mut out);
     }
+    super::stray_jaw::judge(world, &mut out);
     out
 }
 

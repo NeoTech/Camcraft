@@ -38,7 +38,10 @@ one time. If not, the job asks, and the text names the contour, its layer and it
      frame out of the drawing.
 7. The Stale reason of an old program is the text that a new generation gives, for each unsure Auto side
    of a drawing, also beside an open contour (#9675). The post adds it to its own line.
-8. The texts for a contour that is drawn twice and for a whole drawing stay: there the answer is in the
+8. The question for an outline that is only a `HATCH` (#10168) comes before this one, because there a
+   stated side is not safe. When another contour of the same operation stands in such a `HATCH`, the text
+   for a contour that is not cut names it, and gives the way out of #10168 and no side.
+9. The texts for a contour that is drawn twice and for a whole drawing stay: there the answer is in the
    drawing or in the picks.
 
 **Why.** A plate in a closed frame was cut 2 mm too small with its holes 2 mm too large, on `main`
@@ -70,7 +73,8 @@ that picks all of the part (2655) is cut as before. Two frames, which turn each 
 
 **Known limits.** This closes the first two of `9675-broken-outline-far-and-lost.md`. What stays: the
 two circles, and the whole drawing with a frame round parts without holes, as above. A frame that is
-picked is an outline that the job cuts. An outline that is only a `HATCH` is not in the drawing (#10168).
+picked is an outline that the job cuts. An outline that is only a `HATCH` has its own
+rule (#10168).
 
 **Cost to change later.** Small. The rule is `turned` in `sketch_chains/turned.rs`, with the 0.5 mm.
 Its use and its text are in `operation/dxf_sides.rs`, the ways out in `operation/dxf_way_out.rs`.

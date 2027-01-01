@@ -24,7 +24,7 @@ use super::dxf_outline::{refuse_broken_outline, Cut};
 use super::dxf_sides::AutoSides;
 use super::dxf_way_out::{FRAME, STATE_SIDE_LASER};
 use super::selection::SelectionGeometry;
-use super::{FeatureSel, OpParams, SrcRef};
+use super::{dxf_hatch, dxf_way_out, FeatureSel, OpParams, SrcRef};
 
 /// The chord tolerance that a chain's arcs are sampled at, in mm.
 const CHORD: f64 = 0.005;
@@ -58,6 +58,10 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
         let no_side = |why: String| {
             GenError::Invalid(format!("laser profile: {label}: cannot determine inside vs outside automatically, because {why}"))
         };
+        // #10168: a hole in an outline that is a HATCH only. The whole profile has the same fault.
+        if chain.nesting().is_some_and(Result::is_ok) && let Some(why) = dxf_hatch::unsure_in(world, name, chain.id()) {
+            return Err(no_side(format!("{why} {}", dxf_way_out::HATCH_LASER)));
+        }
         if picked && let Some(nesting) = chain.nesting() {
             let unsure = sides.open(world, name).filter(|_| !holds_the_picked_runs(world, src, name, chain));
             let role = match (nesting, unsure) {

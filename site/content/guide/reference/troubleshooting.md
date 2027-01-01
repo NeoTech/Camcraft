@@ -220,6 +220,13 @@ operation does not fix a clearance plane that is inside the stock: the
 first move of the operation still has to clear the stock as it was at the
 start (see the first-rapid entry below).
 
+`rapid move 0` is the way down to the start of the operation. The program
+goes across at the clearance height and then down to the retract height,
+at rapid. On a Multi-Axis Contour with **Hop below clearance (Retract Z)**
+on, a retract height that is lower than the stock top gives this message
+when the tool meets stock there. Raise the retract height above the stock
+top, or cut that stock in an earlier operation of the same setup.
+
 The NC simulation of a posted or external program cuts the stock in program
 order and judges each rapid against the stock that the earlier moves leave,
 so a rapid into stock that is not cut yet is found there too. A rapid that
