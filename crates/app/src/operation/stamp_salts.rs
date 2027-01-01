@@ -65,6 +65,7 @@ pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063:
     if matches!(op.params, OpParams::Contour { .. }) && !a.do_not_touch.is_empty() && !skip_8864() {
         h.write(b"camcraft-contour-do-not-touch-thin-rest-8864");
     }
+    crate::operation::stamp_9133::write_items(op, h); // #9133: the same contours under carried stock
     if lead_height_beside_an_item(op) {
         h.write(b"camcraft-contour-blocked-ring-lead-height-8902");
         if !skip_8953() {
@@ -201,13 +202,15 @@ mod tests {
             if item {
                 op.area.do_not_touch.picks.push(GeoSel { entity: "clamp".into(), feature: FeatureSel::Face(0) });
             }
-            // The #8397, #8499, #8529 and #8864 salts take every contour with an item.
+            // The #8397, #8499, #8529, #8864 and #9133 salts take every contour with an item.
+            crate::operation::stamp_9133::SKIP_9133.set(true);
             SKIP_8397.set(true);
             SKIP_8499.set(true);
             SKIP_8529.set(true);
             SKIP_8864.set(true);
             let mut h = std::hash::DefaultHasher::new();
             write(&op, true, true, true, &mut h);
+            crate::operation::stamp_9133::SKIP_9133.set(false);
             SKIP_8397.set(false);
             SKIP_8499.set(false);
             SKIP_8529.set(false);

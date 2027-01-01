@@ -65,11 +65,11 @@ pub fn program_problems(world: &World) -> Vec<String> {
     // is of one setup of the program only, so it is not kept here.
     let mut judged: Vec<(String, bool)> = Vec::new();
     let mut out = Vec::new();
-    for (name, cut) in program_setups(world) {
+    for (name, cuts) in program_setups(world) {
         let stands = stands_on(world, &name);
         let held = if let Some((_, held)) = judged.iter().find(|(s, _)| *s == stands) {
             *held
-        } else if stands != name && real_block_passes(world, &stands, &name, &cut) {
+        } else if stands != name && cuts.iter().all(|cut| real_block_passes(world, &stands, &name, cut)) {
             false
         } else {
             // A setup that cuts on its own copy is judged always (#8078).
@@ -86,11 +86,15 @@ pub fn program_problems(world: &World) -> Vec<String> {
     out
 }
 
-/// Each setup of the program in its order, with the setups that cut before it.
-fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
-    let mut out: Vec<(String, Vec<String>)> = Vec::new();
-    let mut cut: Vec<String> = Vec::new();
-    for (_, e) in setup::operation_order(world) {
+/// Each setup of the program in its order, with the setups that cut before it in two
+/// lists: all of them, and those that cut at their own place (#9101). The rapids and
+/// the program simulation go through a member of a folder with copy 1 off, the
+/// incoming stock does not, so the real block must come past a copy on both ways.
+pub(crate) fn program_setups(world: &World) -> Vec<(String, [Vec<String>; 2])> {
+    let mut out: Vec<(String, [Vec<String>; 2])> = Vec::new();
+    let mut cuts: [Vec<String>; 2] = Default::default();
+    let off = crate::pattern_folder::off_their_place(world, None);
+    for (op_name, e) in setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else {
             continue;
         };
@@ -98,11 +102,18 @@ fn program_setups(world: &World) -> Vec<(String, Vec<String>)> {
             continue;
         };
         if out.iter().all(|(seen, _)| *seen != name) {
-            out.push((name.clone(), cut.clone()));
+            out.push((name.clone(), cuts.clone()));
         }
         // The simulation starts at the first operation that it counts as a cut.
-        if cut_of(world, &op) == Cut::Counted && !cut.contains(&name) {
-            cut.push(name);
+        if cut_of(world, &op) != Cut::Counted {
+            continue;
+        }
+        let [all, own_place] = &mut cuts;
+        if !off.contains(&op_name) && !own_place.contains(&name) {
+            own_place.push(name.clone());
+        }
+        if !all.contains(&name) {
+            all.push(name);
         }
     }
     out
@@ -134,7 +145,7 @@ fn real_block_passes(world: &World, stands: &str, user: &str, cut: &[String]) ->
 /// The setups before `name` that hold the same block, the nearest one first. A
 /// setup with its own stock in a different hold takes a new block (#320), so
 /// what stands before it is a different piece.
-fn same_block_before(world: &World, name: &str) -> Vec<String> {
+pub(crate) fn same_block_before(world: &World, name: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut at = name.to_owned();
     while let Some(before) = setup_stock::previous(world, &at) {
@@ -150,7 +161,7 @@ fn same_block_before(world: &World, name: &str) -> Vec<String> {
 /// The setup whose block `name` stands on: `name`, or the setup where its
 /// carry starts. A carry that the simulation refuses is walked too, so an old
 /// copy behind it is still named.
-fn stands_on(world: &World, name: &str) -> String {
+pub(crate) fn stands_on(world: &World, name: &str) -> String {
     let mut at = name.to_owned();
     // Each step goes one setup back, so the count of setups is the limit.
     for _ in 0..setup::names(world).len() {
@@ -164,7 +175,7 @@ fn stands_on(world: &World, name: &str) -> String {
 }
 
 /// Whether `name` starts from its own stock, still the unedited copy.
-fn is_copy(world: &World, name: &str) -> bool {
+pub(crate) fn is_copy(world: &World, name: &str) -> bool {
     setup_stock::effective(world, name) == Some(StockSource::Own) && !setup_stock::has_declared_stock(world, Some(name))
 }
 
@@ -202,7 +213,7 @@ fn lower_there(world: &World, real: &str, user: &str, touch: Point3) -> Option<S
 /// The work-offset probe of `user` and the point where its path expects the
 /// stock. `None` for a suppressed probe, and without a path: such a program
 /// does not post, the freshness law holds it.
-fn touch_of(world: &World, user: &str) -> Option<(String, Point3)> {
+pub(crate) fn touch_of(world: &World, user: &str) -> Option<(String, Point3)> {
     let probe = find_setup_probe(world, user)?;
     let e = model::find_by_name(world, &probe)?;
     if model::operation_of(world, &e)?.suppressed {
@@ -263,12 +274,18 @@ fn top_at(world: &World, of: &str, seen: &str, p: Point3) -> Result<Option<f64>,
     Ok(crate::pick::soup_hit(&facets, [p.x, p.y, above], [0.0, 0.0, -1.0]).map(|(_, hit)| hit[2]))
 }
 
+/// Whether a pick of the own stock in `name` gives an old copy, which holds the post (#9854).
+pub(crate) fn pick_is_old(world: &World, name: &str) -> bool {
+    !setup_stock::has_declared_stock(world, Some(name)) && old(world, name, name).is_some()
+}
+
+fn problem(world: &World, name: &str, user: &str) -> Option<String> {
+    is_copy(world, name).then(|| old(world, name, user))?
+}
+
 /// Why the own stock of `name` is a copy that is too small now, if it is.
 /// `user` is the setup of the program that stands on it.
-fn problem(world: &World, name: &str, user: &str) -> Option<String> {
-    if !is_copy(world, name) {
-        return None;
-    }
+fn old(world: &World, name: &str, user: &str) -> Option<String> {
     let from = source_setup(world, name)?;
     let own = setup::stock_entity(world, Some(name))?;
     let shape = model::stock_def_of(world, &own)?;
@@ -314,7 +331,7 @@ fn source_setup(world: &World, name: &str) -> Option<String> {
 /// Where `points` stand outside the copy, each as a length and a side.
 /// A box and a bar are read in their own frame; a copy of a model is read
 /// by its bounds (`copy`).
-fn missing(points: &[Point3], shape: &StockShape, at: Location, copy: Option<(Point3, Point3)>) -> Result<Vec<String>, String> {
+pub(crate) fn missing(points: &[Point3], shape: &StockShape, at: Location, copy: Option<(Point3, Point3)>) -> Result<Vec<String>, String> {
     let undo = setup_align::inverse(at);
     let (lo, hi, rot, round) = match shape {
         StockShape::Box { dx, dy, dz } => {
@@ -358,7 +375,7 @@ fn missing(points: &[Point3], shape: &StockShape, at: Location, copy: Option<(Po
     Ok(out)
 }
 
-fn length(v: f64) -> String {
+pub(crate) fn length(v: f64) -> String {
     let v = (v * 1e3).round() / 1e3;
     format!("{v} mm")
 }

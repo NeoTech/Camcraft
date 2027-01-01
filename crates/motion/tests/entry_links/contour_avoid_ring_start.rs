@@ -31,6 +31,8 @@ mod helix_transition;
 mod lead_height;
 #[path = "contour_avoid_ring_start/helix_link.rs"]
 mod helix_link;
+#[path = "contour_avoid_ring_start/helix_next_level.rs"]
+mod helix_next_level;
 #[path = "contour_avoid_ring_start/perpendicular_lead.rs"]
 mod perpendicular_lead;
 
@@ -89,7 +91,7 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
 
 /// A 4 x 4 mm box at `(x, y)` (its low corner) from Z-30 up to `top`,
 /// clearance 0.5 mm.
-fn item(x: f64, y: f64, top: f64) -> AvoidSpec {
+pub(super) fn item(x: f64, y: f64, top: f64) -> AvoidSpec {
     let cutter = Cutter::flat(&ToolGeom {
         radius: R,
         nose_radius: 0.0,
@@ -382,3 +384,5 @@ fn the_plunge_in_place_of_a_ramp_cuts_one_stepdown_beside_a_box_at_any_place() {
 mod stay_lead_out;
 #[path = "contour_avoid_ring_start/stay_ring.rs"]
 mod stay_ring;
+#[path = "contour_avoid_ring_start/stock_top_only.rs"]
+mod stock_top_only;

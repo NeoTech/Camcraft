@@ -10,11 +10,12 @@
 //! consulted.
 
 use crate::cl::{MoveKind, PathBuilder};
-use crate::entry::helix_about;
+use crate::entry::helix_closed;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::helix_turns;
 
+use super::contour_arc_lane::stock_ceiling;
 use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_bore::BoreStep;
 use super::contour_entry::Engage;
@@ -57,13 +58,13 @@ pub(super) fn helix_with_link(b: &mut PathBuilder, eng: &Engage, s: &BoreStep, l
     }
     for at in planes {
         // The whole descent has its turns, thus a part of it has them too.
-        helix_about(b, o.start, o.center, from, at, helix_turns(from - at, r, o.pitch).unwrap_or(o.turns), fd, !a.helix_cw);
+        helix_closed(b, o.start, o.center, from, at, helix_turns(from - at, r, o.pitch).unwrap_or(o.turns), fd, !a.helix_cw);
         b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, at), Some(lf));
         b.push(MoveKind::Feed, Point3::new(o.start.x, o.start.y, at), Some(lf));
         from = at;
         turns = helix_turns(from - z, r, o.pitch).unwrap_or(o.turns);
     }
-    helix_about(b, o.start, o.center, from, z, turns, fd, !a.helix_cw);
+    helix_closed(b, o.start, o.center, from, z, turns, fd, !a.helix_cw);
     dive_link(b, lvl, o.start, e2, z, m)
 }
 
@@ -77,10 +78,10 @@ fn link_planes(b: &PathBuilder, eng: &Engage, s: &BoreStep, lvl: &Lvl, o: &Orbit
         return Vec::new();
     }
     let mut trial = b.clone();
-    helix_about(&mut trial, d, o.center, o.from, s.z, o.turns, p.feed, !p.links.approach.helix_cw);
+    helix_closed(&mut trial, d, o.center, o.from, s.z, o.turns, p.feed, !p.links.approach.helix_cw);
     let mut opened = Opened::default();
     opened.read(trial.moves());
-    let mut planes = stock_planes(&opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &[&[d, s.e2]], s.z);
+    let mut planes = stock_planes(&opened, stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &[&[d, s.e2]], s.z);
     planes.pop();
     planes
 }

@@ -270,9 +270,10 @@ role of each session and the overall work.
   - The asker records the answers in one comment that starts with `Swarm
     setup:` on the issue "Second session setup". The newest comment
     replaces each older one. It sends each session one line that names
-    the comment. The comment has ids, roles, the work and the limit on
-    local builds of each host label only: no secret, no path, no personal
-    name and no machine detail.
+    the comment. The comment has ids, roles, the work and, for each host
+    label, the limit on local builds or the word `queue` (**The host
+    decides its builds**) only: no secret, no path, no personal name and
+    no machine detail.
   - No session takes a role that the record does not give it. A role
     gives no right that this file does not give to that role.
   - The asker asks again only when no record exists, when the user starts
@@ -465,4 +466,4 @@ failure. There are no exceptions.
 | Write code: commands, assets, dependencies, code shape, the knowledge graph | `docs/process/code.md` |
 | Write or run tests; gates; runners; GitHub Actions minutes | `docs/process/testing.md` |
 | Write a commit; version; cut a release | `docs/process/release.md` |
-| Set up or work as a second session; the channel between agents; the decisions of the maintainer; the coordinator group and the deciding council | `docs/process/roles.md` |
+| Start a session; start a build on a host; get a missing tool; set up or work as a second session; the channel between agents; the decisions of the maintainer; the coordinator group and the deciding council | `docs/process/roles.md` |

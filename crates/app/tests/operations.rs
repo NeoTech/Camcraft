@@ -39,6 +39,7 @@ mod rotary_flow_spiral;
 mod rotary_guided;
 #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
 #[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; // #7175
+#[path = "operations/rotary_contour_holder.rs"] mod rotary_contour_holder; // #9098
 #[path = "operations/rotary_flow_no_arc_on_a.rs"] mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
 mod rotary_flow_lean; // #7342
@@ -48,6 +49,9 @@ mod contour_finish;
 // #5447: a tool's maximum ramp angle names the steeper entries into stock.
 #[path = "operations/ramp_limit.rs"]
 mod ramp_limit;
+// #10184: a 3D Pocket's Ramp with no angle goes down at the default angle.
+#[path = "operations/ramp_default_3d.rs"]
+mod ramp_default_3d;
 // #5978: a 2D Contour tab taller than the cut depth is refused.
 #[path = "operations/contour_tab_depth.rs"]
 mod contour_tab_depth;
@@ -59,6 +63,9 @@ mod contour_whole_real_tip;
 mod contour_whole_stock_start;
 #[path = "operations/waterline_stepover.rs"] mod waterline_stepover;
 #[path = "operations/vcarve_stepover.rs"] mod vcarve_stepover;
+#[path = "operations/vcarve_whole_model.rs"] mod vcarve_whole_model; // #9097
+#[path = "operations/vcarve_stock_picks.rs"] mod vcarve_stock_picks; // #9193
+#[path = "operations/vcarve_stock_walls.rs"] mod vcarve_stock_walls; // #9229
 #[path = "operations/undercut_stepover.rs"] mod undercut_stepover; // #8136, #8134, #8135
 // #8540: the 2D Pocket's stepover reads the flat at the tip.
 #[path = "operations/pocket_stepover.rs"]
@@ -78,23 +85,55 @@ mod finish3d_boundary_pass;
 mod do_not_touch_support;
 #[path = "operations/thread_bore_exit.rs"]
 mod thread_bore_exit;
+#[path = "operations/thread_bore_lower_feature.rs"]
+mod thread_bore_lower_feature;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
 #[path = "operations/rotary_flow_exit.rs"]
 mod rotary_flow_exit;
 #[path = "operations/contour_dive_stock.rs"]
 mod contour_dive_stock;
+// #9441: no declared stock - the part's own metal above Top of Part is read by law (d4).
+#[path = "operations/no_stock_plunge_9441.rs"]
+mod no_stock_plunge_9441;
+#[path = "operations/contour_helix_floor.rs"]
+mod contour_helix_floor;
+#[path = "operations/circular_vault_helix.rs"]
+mod circular_vault_helix;
+// #9318: lifted Circular ring links across the uncut centre core.
+#[path = "operations/circular_core_rapid.rs"]
+mod circular_core_rapid;
+#[path = "operations/lying_bar_core_9421.rs"]
+mod lying_bar_core_9421;
+#[path = "operations/circular_vault_neighbor_helix.rs"]
+mod circular_vault_neighbor_helix;
+#[path = "operations/pocket3d_keep_down_hop.rs"]
+mod pocket3d_keep_down_hop;
+#[path = "operations/circular_vault_over_stock.rs"]
+mod circular_vault_over_stock;
 #[path = "operations/contour_dive_carried.rs"]
 mod contour_dive_carried;
 #[path = "operations/carried_stock_depths.rs"]
 mod carried_stock_depths;
 #[path = "operations/carried_stock_heights.rs"]
 mod carried_stock_heights;
+// #9133: a hole under carried stock that no entry dives into.
+#[path = "operations/contour_carried_bore.rs"]
+mod contour_carried_bore;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
 // #9038: the Arc transition under carried stock that no entry dives into.
 #[path = "operations/contour_carried_arc.rs"]
 mod contour_carried_arc;
+// #9114: the entry rapids of a tilted frame read the stock's own top.
+#[path = "operations/contour_tilted_entry_stock.rs"]
+mod contour_tilted_entry_stock;
+// #9114: the way round of the blocker job, split out under the 400-line rule.
+#[path = "operations/contour_tilted_way_round.rs"]
+mod contour_tilted_way_round;
+// #9115: the axial drop to the Arc entry in stock over Top Z.
+#[path = "operations/contour_arc_thin_dive.rs"]
+mod contour_arc_thin_dive;
 #[path = "operations/contour_entry_reach.rs"]
 mod contour_entry_reach;
 // #7276: sketch chains, open runs and an open boundary read the stock left too.

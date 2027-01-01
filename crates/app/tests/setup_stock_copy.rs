@@ -32,8 +32,16 @@ use camcraft_app::world::new_world;
 mod chain;
 #[path = "setup_stock_copy/excuse.rs"]
 mod excuse;
+#[path = "setup_stock_copy/no_cut_between.rs"]
+mod no_cut_between;
 #[path = "setup_stock_copy/probe.rs"]
 mod probe;
+#[path = "setup_stock_copy/left_out.rs"]
+mod left_out;
+#[path = "setup_stock_copy/open_own_stock.rs"]
+mod open_own_stock;
+#[path = "setup_stock_copy/stated_between.rs"]
+mod stated_between;
 
 const TOOL: &str = "EM-0400-2FL";
 

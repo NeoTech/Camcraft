@@ -102,5 +102,5 @@ pub(super) fn stay_down(
 /// Does more than one stepdown of stock stand under the tool on `path` at `z`?
 fn over_stock(b: &PathBuilder, p: &ContourParams, path: &[Point2], z: f64, sink: &mut AvoidSink) -> bool {
     sink.opened.read(b.moves());
-    stock_planes(&sink.opened, p.entry_top(), p.stepdown, p.tool_diameter * 0.5, &[path], z).len() > 1
+    stock_planes(&sink.opened, super::contour_arc_lane::stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &[path], z).len() > 1
 }
