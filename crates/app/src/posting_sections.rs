@@ -50,7 +50,7 @@ pub(crate) struct Section {
     /// The section before has another tool. The change can leave X and Y at another place.
     pub new_tool: bool,
     /// The post is one that goes across at its safe height, not at the clearance height. That height can be
-    /// under the top of the travel, so this is a part of the state of an answer and acquits nothing.
+    /// under the top of the travel, so this acquits nothing. It is a part of the mark of a fixture that cannot be read.
     pub at_top: bool,
     /// The work or the head turns on the way in or out, so no straight line gives that way.
     pub turned: bool,

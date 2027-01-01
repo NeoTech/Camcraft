@@ -6,7 +6,7 @@ use super::between_cuts::{body, made, select};
 use super::every_post::mount;
 use super::no_proof::{document, slot, stock, tool};
 use super::*;
-use camcraft_app::commands::{ActivateSetup, CreateSetup, LoadMachine, SetPostOptions, SetPostScriptOptions, SetSetupPostOptions, SetStockSourceOnly, SetWcsFlip, SetWcsOrigin};
+use camcraft_app::commands::{ActivateSetup, CreateSetup, LoadMachine, SetPostOptions, SetPostScriptOptions, SetSetupPost, SetSetupPostOptions, SetStockSourceOnly, SetWcsFlip, SetWcsOrigin};
 use camcraft_app::fixture_elsewhere::NO_ANSWER;
 use camcraft_app::machine::parse_mch;
 use camcraft_app::post::options::OptionValue;
@@ -276,30 +276,74 @@ fn one_file_for_each_operation() {
     none_is_silent(rows);
 }
 
+/// A slot of Setup1 at `first` and one of Setup3 at X25, in one file with no pause, and a jaw of Setup2 at `jaw`.
+fn after_setup1(post: &str, mirror: bool, first: f64, jaw: f64) -> (World, History) {
+    let (world, mut h) = block_job("VMC 3-axis");
+    slot(&world, &mut h, "A", SMALL, [first, 0.0], (10.0, 30.0));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup3"), Some("Setup1")).expect("a third setup"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup3")).expect("activate"));
+    if mirror {
+        h.execute(&world, SetWcsFlip::for_setup(&world, Some("Setup3"), [true, false, false]).expect("the mirror"));
+    }
+    slot(&world, &mut h, "B", SMALL, [25.0, 0.0], (10.0, 30.0));
+    let options = PostOptions { between_setups: BetweenSetups::Continue, ..Default::default() };
+    h.execute(&world, SetPostOptions::new(&world, options).expect("no pause"));
+    select(&world, &mut h, post);
+    body(&world, &mut h, "Jaw", (jaw, 0.0), (10.0, 10.0), (-5.0, 40.0));
+    paths(&world, &mut h);
+    (world, h)
+}
+
+fn asking(world: &World) -> Vec<String> {
+    camcraft_app::fixture_elsewhere::questions(world).into_iter().filter(|q| !q.answered).filter_map(|q| q.setup).collect()
+}
+
 /// P5: Setup3 mirrors X. The slot at X25 is posted at X-25, and the slot of Setup1 is at X35: the way from
 /// one to the other goes through X0, where the jaw stands.
 #[test]
 fn a_mirrored_work_offset_is_another_place() {
     let mut rows = Vec::new();
     for post in ["LinuxCNC", "Fanuc"] {
-        let (world, mut h) = block_job("VMC 3-axis");
-        slot(&world, &mut h, "A", SMALL, [35.0, 0.0], (10.0, 30.0));
-        h.execute(&world, CreateSetup::new(&world, Some("Setup3"), Some("Setup1")).expect("a third setup"));
-        h.execute(&world, ActivateSetup::new(&world, Some("Setup3")).expect("activate"));
-        h.execute(&world, SetWcsFlip::for_setup(&world, Some("Setup3"), [true, false, false]).expect("the mirror"));
-        slot(&world, &mut h, "B", SMALL, [25.0, 0.0], (10.0, 30.0));
-        let options = PostOptions { between_setups: BetweenSetups::Continue, ..Default::default() };
-        h.execute(&world, SetPostOptions::new(&world, options).expect("no pause"));
-        select(&world, &mut h, post);
-        body(&world, &mut h, "Jaw", (0.0, 0.0), (10.0, 10.0), (-5.0, 40.0));
-        paths(&world, &mut h);
+        let (world, mut h) = after_setup1(post, true, 35.0, 0.0);
         // The first rapid of Setup1 asks. What does Setup3 do?
-        let of: Vec<_> = camcraft_app::fixture_elsewhere::questions(&world).iter().filter_map(|q| q.setup.clone()).collect();
-        println!("{post}: questions of {of:?}");
-        if of.iter().any(|s| s == "Setup1") {
+        if asking(&world).iter().any(|s| s == "Setup1") {
             super::one_question::yes(&world, &mut h, "Setup1");
         }
         rows.push((post.to_owned(), did(unwritten(&world))));
     }
     none_is_silent(rows);
+}
+
+/// Nobody reads where the posted place of a mirrored setup is, so the distance of a jaw is not known there.
+#[test]
+fn a_far_jaw_asks_only_in_a_program_with_a_mirrored_setup() {
+    for (mirror, asks) in [(false, &[][..]), (true, &["Setup1", "Setup3"][..])] {
+        let (world, _h) = after_setup1("LinuxCNC", mirror, 35.0, 3000.0);
+        assert_eq!(asking(&world), asks, "mirrored {mirror}");
+    }
+}
+
+/// Setup3 cuts at X25, and the tool comes from the slot of Setup1 at X300. The jaw at X170 is in that way and
+/// far from each cut of Setup3.
+#[test]
+fn a_jaw_in_the_way_from_the_last_cut_of_another_setup_asks() {
+    let (world, mut h) = after_setup1("LinuxCNC", false, 300.0, 170.0);
+    assert_eq!(asking(&world), ["Setup1", "Setup3"]);
+    super::one_question::yes(&world, &mut h, "Setup1");
+    assert_eq!(did(unwritten(&world)), Did::Asks);
+}
+
+/// The same way, but each setup has its own post, so it is in no mounted program: Setup3 starts a file of its
+/// own. One script for both setups writes it, and is held for itself.
+#[test]
+fn a_script_that_reaches_a_jaw_which_the_mounted_posts_do_not_is_held_for_itself() {
+    let (world, mut h) = after_setup1("LinuxCNC", false, 300.0, 170.0);
+    h.execute(&world, SetSetupPost::new(&world, "Setup3", Some(PostRef::Named("Fanuc".into()))).expect("its own post"));
+    paths(&world, &mut h);
+    assert_eq!(asking(&world), ["Setup1"]);
+    super::one_question::yes(&world, &mut h, "Setup1");
+    let dir = folder("one-script");
+    let one = posting::post_script(&world, &dir.join("one.nc"), posting::builtin_post_text("LinuxCNC").expect("the post")).map(|_| ());
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(one.as_ref().is_err_and(|why| why.contains("where Setup3 cuts: 'Jaw' (Setup2)") && why.contains("select that post first")), "{one:?}");
 }

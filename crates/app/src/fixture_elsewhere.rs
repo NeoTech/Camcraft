@@ -27,17 +27,14 @@
 //! - **A body that is no closed solid** is read by its box, and a flat one has no end on the axis where
 //!   it is flat (#10199).
 //! - **An operation on the fixture itself**, or on a stock that is made from it, cuts it on purpose.
-//! - **The answer is for one state** ([`Question::state`]): the named bodies with their shape and
-//!   place, the stock, and the program of the setup: its sections in their order, with the clearance
-//!   height and the place that each one comes from. A change of one of them asks again.
+//! - **The answer is for the named fixtures** ([`Question::marks`], `fixture_elsewhere_answer`): each with its
+//!   shape and its place, and for the place of the setup. Another cut, stock, machine or order asks again only
+//!   when it names a fixture that the yes does not cover.
 
-use camcraft_geometry::solidcraft::Sha256;
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::cl::lattice;
-use crate::geometry::Triangle;
 use crate::operation::{SrcRef, rotary_first_law::FirstTurns};
-use crate::posting::sections::{ScriptOf, Section, Start, sections};
+use crate::posting::sections::{ScriptOf, Section, sections};
 use crate::schema::Operation;
 use crate::stock::StockShape;
 use crate::{fixture, model, posting, setup, setup_stock};
@@ -45,6 +42,8 @@ use crate::{fixture, model, posting, setup, setup_stock};
 #[path = "fixture_elsewhere_reach.rs"]
 mod reach;
 use reach::{Body, Reach};
+#[path = "fixture_elsewhere_answer.rs"]
+mod answer;
 
 /// What the post says after a question that nobody answered with yes.
 pub const NO_ANSWER: &str = "there is no program before a person says yes (Issues: 'All are off'; MCP: confirm_fixtures_off; command line: --fixtures-off <setup>)";
@@ -63,9 +62,9 @@ pub struct Question {
     /// The setup that cuts; `None` in a document with no setup.
     pub setup: Option<String>,
     pub fixtures: Vec<Stands>,
-    /// The digest of the state that an answer is for.
-    pub state: String,
-    /// Did a person say yes for this state?
+    /// What a yes covers: one mark for each of `fixtures`, in the same order.
+    pub marks: Vec<String>,
+    /// Did a person say yes for each of them?
     pub answered: bool,
 }
 
@@ -153,13 +152,13 @@ pub(crate) fn judge(world: &World) -> Judged {
     Judged { problems: asked.iter().filter(|q| !q.answered).map(held).collect(), not_judged }
 }
 
-/// The same for a post script that is given at the post: only what the mounted posts do not ask. An
-/// answer is for the mounted posts.
+/// The same for a post script that is given at the post: only where it names a fixture that the question of
+/// the mounted posts does not name.
 #[must_use]
 pub(crate) fn script_problems(world: &World, script: &ScriptOf<'_>) -> Vec<String> {
-    let mounted: Vec<String> = read(world, None).0.into_iter().map(|q| q.state).collect();
+    let mounted: Vec<String> = read(world, None).0.into_iter().flat_map(|q| q.marks).collect();
     let (asked, _) = read(world, Some(script));
-    asked.iter().filter(|q| !q.answered && !mounted.contains(&q.state)).map(|q| format!("{} (select that post first)", held(q))).collect()
+    asked.iter().filter(|q| !q.answered && !q.marks.iter().all(|m| mounted.contains(m))).map(|q| format!("{} (select that post first)", held(q))).collect()
 }
 
 /// The question of a setup, and the fixtures far from its work that a move from an unknown place can meet.
@@ -174,7 +173,8 @@ fn question_of(world: &World, here: &Option<String>, steel: &[Steel], all: &[Sec
     };
     let mine: Vec<&Section> = all.iter().filter(|s| s.here == *here).collect();
     let stock = setup_stock::effective_stock_facets(world, declared).filter(|tris| !tris.is_empty());
-    let (mut met, mut open): (Vec<&Steel>, Vec<String>) = (Vec::new(), Vec::new());
+    // Each fixture that asks, and whether its shape can be read.
+    let (mut met, mut open): (Vec<(&Steel, bool)>, Vec<String>) = (Vec::new(), Vec::new());
     let mut near: Option<Option<Reach>> = None;
     for f in steel.iter().filter(|f| f.setup != *here && source != Some(f.name.as_str())) {
         // An operation on the fixture itself cuts it on purpose.
@@ -183,14 +183,15 @@ fn question_of(world: &World, here: &Option<String>, steel: &[Steel], all: &[Sec
             continue;
         }
         let near = near.get_or_insert_with(|| Reach::of(world, declared, stock.as_deref(), &mine, all));
-        let (Some(body), Some(near)) = (Body::of(world, f), near) else {
-            met.push(f);
+        let body = Body::of(world, f);
+        let (Some(body), Some(near)) = (&body, near) else {
+            met.push((f, body.is_some()));
             continue;
         };
         // Nobody says if it turns with the work here or stands still on the table.
         let swung = || [false, true].into_iter().any(|still| posting::guest_strikes(world, &posting::Guest { here: declared, name: &f.name, entity: f.entity, still }));
-        if near.holds(&body.steel) || cuts.iter().any(|s| reach::struck(world, s, &body, turns)) || swung() {
-            met.push(f);
+        if near.holds(&body.steel) || cuts.iter().any(|s| reach::struck(world, s, body, turns)) || swung() {
+            met.push((f, true));
         } else if cuts.iter().any(|s| s.comes_from_nowhere(body.steel.max.z)) {
             open.push(format!("'{}' ({})", f.name, f.setup.as_deref().unwrap_or_default()));
         }
@@ -198,10 +199,11 @@ fn question_of(world: &World, here: &Option<String>, steel: &[Steel], all: &[Sec
     if met.is_empty() {
         return (None, open);
     }
-    let state = state_of(world, &met, stock.as_deref(), &mine);
-    let answered = declared.and_then(|s| setup::def_of(world, s)).is_some_and(|d| d.fixtures_off.as_ref() == Some(&state));
-    let fixtures = met.into_iter().map(|f| Stands { fixture: f.name.clone(), setup: f.setup.clone().unwrap_or_default() }).collect();
-    (Some(Question { setup: here.clone(), fixtures, state, answered }), open)
+    let marks = answer::marks(world, declared, &met, stock.as_deref(), &mine);
+    let yes = declared.and_then(|s| setup::def_of(world, s)).and_then(|d| d.fixtures_off).unwrap_or_default();
+    let answered = marks.iter().all(|m| yes.contains(m));
+    let fixtures = met.into_iter().map(|(f, _)| Stands { fixture: f.name.clone(), setup: f.setup.clone().unwrap_or_default() }).collect();
+    (Some(Question { setup: here.clone(), fixtures, marks, answered }), open)
 }
 
 /// Does each source of the operation name this body? Then the operation cuts it on purpose.
@@ -211,49 +213,4 @@ fn is_on(op: &Operation, body: &str) -> bool {
         SrcRef::Entity(name) => name == body,
         SrcRef::Selection(picks) => !picks.is_empty() && picks.iter().all(|p| p.entity == body),
     }
-}
-
-/// The digest of what an answer is for. No name is in it, so a new name asks nothing. The numbers
-/// are on the lattice of the paths, so a saved and opened document has the same digest.
-fn state_of(world: &World, met: &[&Steel], stock: Option<&[Triangle]>, mine: &[&Section]) -> String {
-    let mut bodies: Vec<String> = met.iter().map(|f| shape(model::world_facets(world, &f.entity).as_deref())).collect();
-    bodies.sort_unstable();
-    let mut all = Sha256::new();
-    all.update(b"camcraft-fixtures-off-v4");
-    all.update(&(bodies.len() as u64).to_le_bytes());
-    bodies.iter().for_each(|b| all.update(b.as_bytes()));
-    all.update(shape(stock).as_bytes());
-    for section in mine {
-        // The sections are in the order of the program.
-        let tp = model::toolpath_of(world, &section.entity);
-        all.update(&tp.as_ref().map_or(0, crate::schema::Toolpath::path_sig).to_le_bytes());
-        all.update(&tp.as_ref().map_or(0, crate::schema::Toolpath::pose_sig).to_le_bytes());
-        all.update(&(section.offsets.len() as u64).to_le_bytes());
-        section.offsets.iter().flatten().for_each(|v| put(&mut all, *v));
-        put(&mut all, section.clearance);
-        all.update(&[section.new_tool, section.over, section.at_top].map(u8::from));
-        match section.start {
-            Start::At(p) => {
-                all.update(&[1]);
-                [p.x, p.y, p.z].into_iter().for_each(|v| put(&mut all, v));
-            }
-            Start::Unknown => all.update(&[0]),
-            Start::AfterStop => all.update(&[2]),
-        }
-    }
-    all.finish_hex()
-}
-
-/// The digest of a solid where it stands.
-fn shape(tris: Option<&[Triangle]>) -> String {
-    let mut h = Sha256::new();
-    for p in tris.unwrap_or_default().iter().flat_map(|t| [t.a, t.b, t.c]) {
-        [p.x, p.y, p.z].into_iter().for_each(|v| put(&mut h, v));
-    }
-    h.finish_hex()
-}
-
-/// One number on the lattice; a zero has no sign.
-fn put(h: &mut Sha256, v: f64) {
-    h.update(&(lattice(v) + 0.0).to_bits().to_le_bytes());
 }

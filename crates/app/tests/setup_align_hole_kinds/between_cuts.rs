@@ -175,10 +175,10 @@ fn the_way_down_of_the_next_tool_over_the_last_cut_counts() {
     }
 }
 
-/// The jaw stands in a cut, and the person says yes. Then the program goes from cut to cut on
-/// another way or at another height: the yes was not for that program.
+/// The jaw stands in a cut, and the person says that it is off. Then the program goes from cut to cut on
+/// another way or at another height: the jaw is off there too.
 #[test]
-fn a_yes_is_for_the_order_and_the_heights_of_one_program() {
+fn a_yes_holds_for_another_order_another_height_and_another_post() {
     type Step = fn(&World, &mut History);
     let steps: [(&str, Step); 3] = [
         ("the order", |w, h| h.execute(w, camcraft_app::commands::ReorderOperation::new(w, "Slot 3", "Slot", false).expect("the new order"))),
@@ -201,8 +201,8 @@ fn a_yes_is_for_the_order_and_the_heights_of_one_program() {
         post(&world).unwrap_or_else(|why| panic!("{what}: posts after the yes: {why}"));
         step(&world, &mut h);
         made(&world, &mut h);
-        assert_eq!(waiting(&world), [["Jaw"]], "{what}");
-        assert!(post(&world).is_err_and(|why| why.contains(NO_ANSWER)), "{what}");
+        assert!(waiting(&world).is_empty(), "{what}");
+        post(&world).unwrap_or_else(|why| panic!("{what}: posts after the change: {why}"));
     }
 }
 
@@ -227,20 +227,22 @@ fn the_first_rapid_of_a_program_names_a_tall_jaw_far_out() {
     }
 }
 
-/// The yes is for the mounted Haas post. A script that is given at the post goes another way, so that program
-/// is held for itself.
+/// A script that is given at the post goes another way than the mounted Haas post. It names the same jaw, so it
+/// is held before the yes, and the yes covers it.
 #[test]
-fn a_script_that_goes_another_way_is_held_for_itself() {
+fn a_script_that_goes_another_way_has_the_same_question_and_the_same_yes() {
     let (world, mut h) = two(SMALL);
     body(&world, &mut h, "Jaw", (0.0, 0.0), (12.0, 40.0), IN_IT);
     select(&world, &mut h, "Haas");
     made(&world, &mut h);
-    yes(&world, &mut h, "Setup1");
-    post(&world).expect("the mounted post has its yes");
     let out = std::env::temp_dir().join(format!("camcraft_10170_{}.nc", std::process::id()));
     let through = |name: &str| posting::post_script(&world, &out, posting::builtin_post_text(name).expect("a shipped post")).map(|_| ());
-    let (fanuc, haas) = (through("Fanuc"), through("Haas"));
+    for name in ["Fanuc", "Haas"] {
+        assert!(through(name).is_err_and(|why| why.contains("'Jaw' (Setup2)") && why.contains(NO_ANSWER)), "{name}");
+    }
+    yes(&world, &mut h, "Setup1");
+    post(&world).expect("the mounted post has its yes");
+    let after = [through("Fanuc"), through("Haas")];
     let _ = std::fs::remove_file(&out);
-    assert!(fanuc.as_ref().is_err_and(|why| why.contains("'Jaw' (Setup2)") && why.contains("select that post first")), "{fanuc:?}");
-    assert_eq!(haas, Ok(()));
+    assert_eq!(after, [Ok(()), Ok(())]);
 }

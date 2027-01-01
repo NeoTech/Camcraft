@@ -242,7 +242,7 @@ fn after_a(world: &World, h: &mut History, action: AfterOperation) {
     h.execute(world, AddProgramEntry::new(world, action, Some("A")).expect("an entry"));
 }
 
-fn with_a_rotary(world: &World, h: &mut History) {
+pub(super) fn with_a_rotary(world: &World, h: &mut History) {
     let load = LoadMachine::builtin(world, "Tormach 770MX + microARC 4").expect("the machine");
     h.execute(world, load);
     h.execute(world, SetSetupWcsFromPivot::new(world, "Setup1", Some([0.0; 3])).expect("the pivot"));
@@ -359,9 +359,9 @@ fn a_safe_height_under_the_top_of_the_travel_is_no_proof() {
 }
 
 /// Each of two setups has its own post, so they are two files and nothing stops. One script for both of them
-/// writes one file, with a pause between the two: the yes for the two files is not for that program.
+/// writes one file, with a pause between the two. It names the same jaw, so the yes covers that program too.
 #[test]
-fn a_script_for_two_setups_has_the_pause_that_their_own_posts_have_not() {
+fn a_script_for_two_setups_asks_for_the_same_jaw_and_has_the_same_yes() {
     let (world, mut h) = document(|w| LoadMachine::builtin(w, "VMC 3-axis").expect("the machine"));
     select(&world, &mut h, "LinuxCNC");
     stock(&world, &mut h, StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 }, -10.0);
@@ -379,11 +379,16 @@ fn a_script_for_two_setups_has_the_pause_that_their_own_posts_have_not() {
         }
     }
     made(&world, &mut h);
+    let one = || {
+        let out = std::env::temp_dir().join(format!("camcraft_10402_{}.nc", std::process::id()));
+        let one = posting::post_script(&world, &out, posting::builtin_post_text("LinuxCNC").expect("the post")).map(|_| ());
+        let _ = std::fs::remove_file(&out);
+        one
+    };
+    let held = one();
+    assert!(held.as_ref().is_err_and(|why| why.contains("where Setup3 cuts: 'Jaw' (Setup2)")), "{held:?}");
     for setup in ["Setup1", "Setup3"] {
         super::one_question::yes(&world, &mut h, setup);
     }
-    let out = std::env::temp_dir().join(format!("camcraft_10402_{}.nc", std::process::id()));
-    let one = posting::post_script(&world, &out, posting::builtin_post_text("LinuxCNC").expect("the post")).map(|_| ());
-    let _ = std::fs::remove_file(&out);
-    assert!(one.as_ref().is_err_and(|why| why.contains("where Setup3 cuts: 'Jaw' (Setup2)") && why.contains("select that post first")), "{one:?}");
+    one().expect("the person said that the jaw is off in both setups");
 }

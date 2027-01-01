@@ -288,9 +288,12 @@ know. So the post asks one question for the setup, with the name of each such
 fixture: "These fixtures of other setups stand where Setup1 cuts: ... Are they
 all off the machine while Setup1 runs?" There is no program before you answer.
 Press **All are off** in **Issues** only when each of them is off the machine.
-If one is on the machine, move it or change the cut. When one of these fixtures,
-the stock, a path, the order of the cuts or a clearance height of the setup
-changes, CamCraft asks again. Each fixture asks that stands in the stock of the
+If one is on the machine, move it or change the cut. Your yes covers exactly the
+fixtures in the question, each with its shape and its place. You can change a
+cut, a feed, a tool or the order, and CamCraft does not ask again. It asks again
+when one of these fixtures moves or has another shape, when the setup stands in
+another place, and when a change brings a fixture near that the question did not
+name. Each fixture asks that stands in the stock of the
 setup, or nearer to the stock or to a cut than the tool and its holder reach. It
 asks also when no cut meets it: the program can stop, or go a way that CamCraft
 does not know. A fixture that stands further away asks nothing, but for a setup

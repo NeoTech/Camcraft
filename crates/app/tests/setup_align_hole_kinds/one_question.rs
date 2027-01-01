@@ -299,38 +299,6 @@ fn with_no_answer_no_file_is_written() {
     std::fs::remove_file(&file).expect("clean up");
 }
 
-/// The answer is for the bodies, the stock and the paths that the person saw, and for nothing else.
-#[test]
-fn a_change_of_the_state_asks_again_and_another_change_does_not() {
-    type Change = fn(&World, &mut History);
-    let rows: [(&str, Change, bool); 8] = [
-        ("a deeper cut", |w, _| floor(w, 5.5), true),
-        // The same number of moves at another place.
-        ("a cut 1 mm beside the old one", |w, _| slot_at(w, -29.0, 0.0), true),
-        ("another shape of the jaw", |w, h| update(w, h, JAW, at(-30.0, 0.0, block(9.0, 8.0, 14.0))), true),
-        ("another stock", |w, h| casting_of(w, h, 104.0), true),
-        ("a second jaw in the slot", |w, h| h.execute(w, ImportFixture::new(w, ImportModel::from_mesh("More", Mesh::from_facets(jaw(-26.0))), Some("Setup2")).expect("a jaw")), true),
-        ("a jaw in the stock that no cut meets", |w, h| h.execute(w, ImportFixture::new(w, ImportModel::from_mesh("More", Mesh::from_facets(jaw(20.0))), Some("Setup2")).expect("a jaw")), true),
-        ("a jaw far from the work", |w, h| h.execute(w, ImportFixture::new(w, ImportModel::from_mesh("More", Mesh::from_facets(jaw(200.0))), Some("Setup2")).expect("a jaw")), false),
-        ("the turn of the other setup", |w, h| turn(w, h, "Setup2", 90.0), false),
-    ];
-    let mut bad = Vec::new();
-    for (what, change, asks) in rows {
-        let (world, mut h) = job();
-        jaw_of_setup2(&world, &mut h, -30.0);
-        settled(&world, &mut h);
-        program(&world, &mut h).expect_err("the question");
-        yes(&world, &mut h, "Setup1");
-        change(&world, &mut h);
-        settled(&world, &mut h);
-        let end = program(&world, &mut h);
-        if waiting(&world).is_empty() == asks || end.is_ok() == asks {
-            bad.push(format!("{what}: {:?}, {:?}", waiting(&world), end.map(|p| p.len())));
-        }
-    }
-    assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
-}
-
 /// Each fixture that is near asks, also where no cut meets it: nobody reads the program, so nobody can say
 /// that it is clear. After the yes the program is the one of the same job with no fixture. The own jaw of the
 /// setup and a jaw further out than the tool reaches ask nothing.

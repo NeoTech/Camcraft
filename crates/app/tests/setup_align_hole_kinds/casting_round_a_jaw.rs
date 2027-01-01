@@ -257,8 +257,12 @@ fn a_box_that_changes_below_a_setup_that_stands_still_leaves_the_question_to_the
         let (world, mut h) = box_job(x, last, others);
         jaw_at(&world, &mut h, jx, jy, "Setup4");
         let before = settled_post(&world, &mut h);
-        step(&world, &mut h);
         bad.extend(before.err().map(|why| format!("{what}, before: {why}")));
+        // A yes about this jaw would hold after the step too.
+        if let Ok(no) = camcraft_app::commands::ConfirmFixturesOff::no(&world, last) {
+            h.execute(&world, no);
+        }
+        step(&world, &mut h);
         bad.extend(wrong_at_the_jaw(&world, &mut h, (jx, jy)).map(|why| format!("{what}: {why}")));
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));

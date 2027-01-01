@@ -318,6 +318,8 @@ mod into_casting_round_part;
 mod casting_round_a_jaw;
 #[path = "setup_align_hole_kinds/at_the_post.rs"]
 mod at_the_post;
+#[path = "setup_align_hole_kinds/one_answer.rs"]
+mod one_answer;
 #[path = "setup_align_hole_kinds/one_question.rs"]
 mod one_question;
 #[path = "setup_align_hole_kinds/other_ways.rs"]
@@ -334,6 +336,8 @@ mod every_post;
 mod no_proof;
 #[path = "setup_align_hole_kinds/past_the_proof.rs"]
 mod past_the_proof;
+#[path = "setup_align_hole_kinds/reach.rs"]
+mod reach;
 #[path = "setup_align_hole_kinds/random_job.rs"]
 mod random_job;
 #[path = "setup_align_hole_kinds/random_jobs.rs"]

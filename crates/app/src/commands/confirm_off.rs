@@ -1,5 +1,5 @@
 //! The user's word that the fixtures of the other setups are off the machine while a setup runs
-//! (#10170): one undo step, for the state that `fixture_elsewhere` shows now and no other.
+//! (#10170): one undo step, for the fixtures that `fixture_elsewhere` names now and no other.
 //!
 //! Provenance: our own command over our own setup record.
 
@@ -14,8 +14,8 @@ use crate::{model, posting, schema::SetupDef, setup};
 pub struct ConfirmFixturesOff {
     setup: String,
     fixtures: Vec<Stands>,
-    prev: Option<String>,
-    next: Option<String>,
+    prev: Option<Vec<String>>,
+    next: Option<Vec<String>>,
 }
 
 impl ConfirmFixturesOff {
@@ -29,7 +29,7 @@ impl ConfirmFixturesOff {
         posting::program_ops(world).map_err(CommandError::Invalid)?;
         let open = fixture_elsewhere::questions(world).into_iter().find(|q| q.setup.as_deref() == Some(name) && !q.answered);
         let q = open.ok_or_else(|| CommandError::Invalid(format!("'{name}' has no question about fixtures of other setups that waits for an answer")))?;
-        Ok(Self { setup: name.to_owned(), fixtures: q.fixtures, prev, next: Some(q.state) })
+        Ok(Self { setup: name.to_owned(), fixtures: q.fixtures, prev, next: Some(q.marks) })
     }
 
     /// No: the yes that is stored for the setup goes.
@@ -50,14 +50,14 @@ impl ConfirmFixturesOff {
         &self.fixtures
     }
 
-    fn write(&self, world: &World, word: &Option<String>) {
+    fn write(&self, world: &World, word: &Option<Vec<String>>) {
         if let (Some(e), Some(def)) = (model::find_by_name(world, &self.setup), setup::def_of(world, &self.setup)) {
             e.entity_view(world).set(SetupDef { fixtures_off: word.clone(), ..def });
         }
     }
 }
 
-fn stored(world: &World, name: &str) -> Result<Option<String>, CommandError> {
+fn stored(world: &World, name: &str) -> Result<Option<Vec<String>>, CommandError> {
     setup::def_of(world, name).map(|d| d.fixtures_off).ok_or_else(|| CommandError::NotFound(name.to_owned()))
 }
 
