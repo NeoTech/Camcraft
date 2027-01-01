@@ -179,7 +179,8 @@ pub fn acquit_undercut_with_proof(
         if t.is_nan() || t > limit {
             return true;
         }
-        if let Some(rd) = round
+        if cx.is_none_or(|c| c.stock_top_z.is_nan() || c.stock_top_z > limit)
+            && let Some(rd) = round
             && rd.disc_meets(c, r)
         {
             return !cut_ahead.is_some_and(|prove| prove(c, r, limit));
@@ -327,5 +328,66 @@ mod tests {
                 "radius {radius}, non-analytic polygon stays exact"
             );
         }
+    }
+
+    #[test]
+    fn acquit_undercut_with_proof_checks_sliver_and_stock_top() {
+        let pts = (0..32)
+            .map(|k| {
+                let (s, c) = (std::f64::consts::TAU * k as f64 / 32.0).sin_cos();
+                Point2::new(50.0 * c, 50.0 * s)
+            })
+            .collect();
+        let poly = Region::new(vec![Loop::new(pts).unwrap()]).unwrap();
+        let inner = crate::geometry::cube(Point3::new(-40.0, -40.0, 0.0), Point3::new(40.0, 40.0, 20.0));
+        let dex = crate::stock_sim::Dexel::from_facets(&inner.facets, 2.0).expect("dexel");
+        let cols = Columns::of_grid(&dex);
+        let tool = camcraft_tools::undercut::cutter(ToolKind::TSlot, 20.0, 6.0, 10.0, 30.0, 0.0);
+        let geom = tool.geom();
+        let cutter = Cutter::of(&tool);
+        let cx = VerifyContext {
+            region: &poly,
+            stock: Some(&poly),
+            analytic_stock: true,
+            tool: &geom,
+            cutter: Some(cutter),
+            mode: super::super::types::Mode::Undercut,
+            stock_top_z: 20.0,
+            clearance_z: 30.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-3,
+            ..Default::default()
+        };
+        let (s, c) = (std::f64::consts::PI / 32.0).sin_cos();
+        let (hx, hy) = (c * 59.95, s * 59.95);
+        let plunge = Toolpath::new(vec![Move::new(MoveKind::Plunge, Point3::new(hx, hy, 25.0), Point3::new(hx, hy, 14.0), Some(60.0))]);
+        let run = |path: &Toolpath, init: Vec<Warning>, cut: Option<&CutAhead<'_>>| {
+            let mut w = init;
+            acquit_undercut_with_proof(path, Some(&cx), &cutter, &cols, cut, cx.z_tol, cx.gouge_tol, &mut w);
+            w
+        };
+        // Sliver disc where prior_top is air (-inf): fails closed when cut_ahead is None or false, acquits on true.
+        let deny: &CutAhead<'_> = &|_, _, _| false;
+        let allow: &CutAhead<'_> = &|_, _, _| true;
+        let lift = vec![Warning::UndercutLift { at: 0 }];
+        assert_eq!(run(&plunge, lift.clone(), None), lift);
+        assert_eq!(run(&plunge, lift.clone(), Some(deny)), lift);
+        assert!(run(&plunge, lift.clone(), Some(allow)).is_empty());
+        let (nx, ny) = (c * 54.85, s * 54.85);
+        let neck_pass = Toolpath::new(vec![Move::new(MoveKind::Feed, Point3::new(nx, ny, 12.0), Point3::new(nx, ny, 12.0), Some(120.0))]);
+        let shank = vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }];
+        assert_eq!(run(&neck_pass, shank.clone(), None), shank);
+        assert_eq!(run(&neck_pass, shank.clone(), Some(deny)), shank);
+        assert!(run(&neck_pass, shank, Some(allow)).is_empty());
+        // Moves strictly above stock_top_z = 20.0 never invoke cut_ahead and acquit even with None.
+        let above = Toolpath::new(vec![Move::new(MoveKind::Plunge, Point3::new(hx, hy, 35.0), Point3::new(hx, hy, 25.0), Some(60.0))]);
+        let calls = std::cell::Cell::new(0usize);
+        let spy: &CutAhead<'_> = &|_, _, _| {
+            calls.set(calls.get() + 1);
+            false
+        };
+        assert!(run(&above, lift.clone(), None).is_empty());
+        assert!(run(&above, lift, Some(spy)).is_empty());
+        assert_eq!(calls.get(), 0, "moves strictly above stock_top_z must not query cut_ahead");
     }
 }
