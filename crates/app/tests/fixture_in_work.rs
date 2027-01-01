@@ -29,6 +29,9 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
+#[path = "common/moved_fixture.rs"]
+mod moved_fixture;
+
 const TOOL: &str = "EM-0600-4FL";
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
@@ -107,6 +110,8 @@ fn a_strap_drawn_in_the_stock_holds_the_post_by_name() {
     assert_eq!(held.len(), 1, "{held:?}");
     let line = &held[0];
     assert!(line.contains("fixture 'bar'") && line.contains("the part 'part'") && line.contains("the stock '"), "{line}");
+    // #10060: the tag asks first. The review does not end the hold of this clause.
+    moved_fixture::confirm(&world, &mut h, "Face1");
     let Err(why) = posting::post_setup_unwritten(&world) else { panic!("the job posts with a strap in the stock") };
     assert!(why.contains(FIXTURE_IN_WORK), "{why}");
 }

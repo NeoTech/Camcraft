@@ -54,6 +54,14 @@ pub(super) fn cut_steep(cut: &Cut, along_x: bool, sign: f64) -> Option<SteepKind
         let floor = sign * if along_x { tip.x } else { tip.y };
         return Some(SteepKind::Round { cr, floor });
     }
+    // A ball or a bull-nose on a sloped move (#9887): two faces that lean by `a` meet in an
+    // edge of cot(a) to 1, as those of a flat tool do. An arc can be steeper than its chord.
+    let m = &cut.profile.motion;
+    let (run, fall) = ((m.to.x - m.from.x).hypot(m.to.y - m.from.y), (m.to.z - m.from.z).abs());
+    if fall > 0.0 {
+        let slope = if m.arc.is_some() { 64.0 } else { (run / fall).clamp(4.0, 64.0) };
+        return Some(SteepKind::Fixed(slope));
+    }
     None
 }
 

@@ -24,7 +24,7 @@ cannot see a clamp you forgot to enter or a wrong tool length.
 
 - **Simulate** plays the program against the stock. **Deviate** colours
   where material is left or where the program cut into the part, and **Frame
-  rest** and **Frame gouge** go to the worst spot of each. **Paths** shows
+  rest** and **Frame gouge** go to the worst spot of each. **All toolpaths** shows
   the cached toolpaths together.
 - **Verify** runs at **Post**. It writes the program only when every
   operation is generated and current, none carries a blocking warning, and the whole

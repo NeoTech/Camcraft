@@ -5,6 +5,7 @@
 
 use super::carry_cut::Cut;
 use super::carry_exact::Frame;
+use super::carry_history::History;
 use super::carry_profile::Profile;
 use super::dexel_arc::ArcSweep;
 use super::side_cap::lift;
@@ -157,6 +158,48 @@ pub(super) fn walls_of(cuts: &[Cut], gap: f64) -> Vec<Wall> {
     out
 }
 
+/// The upright sides of the blank of `h`, in the frame of `h`, as walls of no cut: metal
+/// between one of them and a wall of a cut is a skin of the blank (#9887). The metal is on
+/// the inner side of each. A side that leans in this frame is no wall, and a round blank
+/// has none.
+pub(super) fn blank_walls(h: &History) -> Vec<Wall> {
+    let mut out = Vec::new();
+    if h.cylinder.is_some() || h.laid.is_some() {
+        return out;
+    }
+    let (lo, hi, q) = ([h.lo.x, h.lo.y, h.lo.z], [h.hi.x, h.hi.y, h.hi.z], h.frame.q);
+    for i in 0..3 {
+        let n = (q[0][i], q[1][i]);
+        if q[2][i].abs() > 1e-6 || (n.0.hypot(n.1) - 1.0).abs() > 1e-6 {
+            continue;
+        }
+        let (dx, dy) = (-n.1, n.0);
+        for (at, inward) in [(lo[i], 1.0), (hi[i], -1.0)] {
+            let corners = (0..4).map(|k| {
+                let mut p = [0.0; 3];
+                p[i] = at;
+                let (j, l) = ((i + 1) % 3, (i + 2) % 3);
+                (p[j], p[l]) = (if k & 1 == 0 { lo[j] } else { hi[j] }, if k & 2 == 0 { lo[l] } else { hi[l] });
+                h.frame.apply(Point3::new(p[0], p[1], p[2]))
+            });
+            let (mut first, mut last, mut bottom) = (None::<(f64, Point3)>, f64::NEG_INFINITY, f64::INFINITY);
+            for c in corners {
+                let t = c.x * dx + c.y * dy;
+                if first.is_none_or(|f| t < f.0) {
+                    first = Some((t, c));
+                }
+                (last, bottom) = (last.max(t), bottom.min(c.z));
+            }
+            let Some((t0, a)) = first else { continue };
+            let bound = Bound2d::Seg { ax: a.x, ay: a.y, dx, dy, len: last - t0 };
+            if last - t0 > EPS && bottom.is_finite() {
+                out.push(Wall { cut: usize::MAX, bound, edge: bottom, out: (inward * n.0, inward * n.1) });
+            }
+        }
+    }
+    out
+}
+
 fn in_sweep((cx, cy): (f64, f64), sweep: Option<(f64, f64, f64)>, (x, y): (f64, f64)) -> bool {
     let Some((a0, dir, span)) = sweep else { return true };
     let angle = (dir * ((y - cy).atan2(x - cx) - a0)).rem_euclid(std::f64::consts::TAU);
@@ -221,7 +264,8 @@ pub(super) fn crossings(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], out: &mut 
 }
 
 /// The middle line of the rib between two walls that look at each other: a place in each
-/// `2 * gap` of it in the cell.
+/// half `gap` of it in the cell. Each column that the rib crosses after a turn gets one
+/// (#9887): with places further apart, the metal between two of them was in no column.
 fn rib(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], out: &mut Vec<Place>) {
     let (Bound2d::Seg { ax, ay, dx, dy, len }, Bound2d::Seg { ax: bx, ay: by, dx: ex, dy: ey, len: other }) = (a.bound, b.bound) else {
         return;
@@ -246,7 +290,7 @@ fn rib(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], out: &mut Vec<Place>) {
         }
     }
     if to > from {
-        let n = ((to - from) / (2.0 * gap)).ceil().clamp(1.0, 1e4) as u32;
+        let n = ((to - from) / (0.5 * gap)).ceil().clamp(1.0, 4e4) as u32;
         out.extend((0..n).map(|i| from + (to - from) * (f64::from(i) + 0.5) / f64::from(n)).map(|t| ((x + t * dx, y + t * dy), true)));
     }
 }

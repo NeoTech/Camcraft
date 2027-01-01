@@ -42,6 +42,8 @@ pub struct RoundBar {
     axis: Point3,
     length: f64,
     radius: f64,
+    /// The sides of its mesh.
+    sides: usize,
 }
 
 /// `p + d * t`.
@@ -97,7 +99,7 @@ impl RoundBar {
             (t.abs() <= tol || (t - length).abs() <= tol) && (r - radius).abs() <= tol
         };
         let round = radius.is_finite() && radius > tol && points().all(|p| is_hub(&p) || ring(p));
-        round.then_some(Self { start, axis, length, radius })
+        round.then_some(Self { start, axis, length, radius, sides })
     }
 
     /// The bar in another frame: `to` moves a point there and keeps each length.
@@ -138,6 +140,11 @@ impl RoundBar {
         Aabb { min: Point3::new(x.0, y.0, z.0), max: Point3::new(x.1, y.1, z.1) }
     }
 
+    /// The round inside of the mesh, that touches the middle of each side (#9921).
+    pub(super) fn inside(&self) -> Self {
+        Self { radius: self.radius * (std::f64::consts::PI / self.sides as f64).cos(), ..*self }
+    }
+
     /// The bar as one solid of the rotary law (#9852).
     pub(super) fn shape(&self) -> Shape {
         Shape::Cyl { p0: p3(self.start), ax: p3(self.axis), len: self.length, r: self.radius }
@@ -150,6 +157,12 @@ impl RoundBar {
         let half = self.radius * (1.0 - lean * lean).max(0.0).sqrt();
         let to = from + lean * self.length;
         (from.min(to) - half, from.max(to) + half)
+    }
+
+    /// A way that no point of the bar is farther than, from the line or the
+    /// point that `off` measures to (#9914).
+    pub(super) fn farthest(&self, off: impl Fn(Point3) -> f64) -> f64 {
+        off(self.start).max(off(along(self.start, self.axis, self.length))) + self.radius
     }
 
     /// The top of the bar over `q`; `None` where no metal is.
@@ -175,6 +188,13 @@ impl RoundBar {
             (lo, hi) = (lo.max(u.min(v)), hi.min(u.max(v)));
         }
         (lo < hi).then_some(self.start.z + hi)
+    }
+
+    /// The bar mirrored in the plane Z0: its top there is the underside here, less
+    /// the sign.
+    pub(super) fn upside_down(&self) -> Self {
+        let turn = |p: Point3| Point3::new(p.x, p.y, -p.z);
+        Self { start: turn(self.start), axis: turn(self.axis), ..*self }
     }
 
     /// The direction of the axis seen from +Z, and how far `c` is on its left.
@@ -208,6 +228,36 @@ impl RoundBar {
             let t = (end - from) / (to - from);
             (0.0..=1.0).contains(&t).then(|| Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
         })
+    }
+
+    /// The box around the bar, seen from +Z.
+    pub(super) fn shadow(&self) -> (Point2, Point2) {
+        let end = along(self.start, self.axis, self.length);
+        let wide = |axis: f64| self.radius * (1.0 - axis * axis).max(0.0).sqrt();
+        let (x, y) = (wide(self.axis.x), wide(self.axis.y));
+        (
+            Point2::new(self.start.x.min(end.x) - x, self.start.y.min(end.y) - y),
+            Point2::new(self.start.x.max(end.x) + x, self.start.y.max(end.y) + y),
+        )
+    }
+
+    /// An upper bound of [`Self::top_at`] for each point nearer to `q` than `r`,
+    /// on a bar in any place (#9421). `None` where the bar has no metal there.
+    pub(super) fn top_near(&self, q: Point2, r: f64) -> Option<f64> {
+        let (dx, dy) = (q.x - self.start.x, q.y - self.start.y);
+        let Some(((ux, uy), aside)) = self.aside(q) else {
+            return (dx.hypot(dy) - r < self.radius).then(|| self.top()); // it stands
+        };
+        let near = (aside.abs() - r).max(0.0);
+        let half = (near < self.radius).then(|| (self.radius * self.radius - near * near).sqrt())?;
+        // Along the bar, seen from +Z: an end face that leans reaches out by `out`.
+        let (t, flat) = (dx * ux + dy * uy, self.lying());
+        let out = half * self.axis.z.abs();
+        if t + r < -out || t - r > self.length * flat + out {
+            return None;
+        }
+        let slope = self.axis.z / flat;
+        Some((self.start.z + t * slope + r * slope.abs() + half / flat).min(self.top()))
     }
 
     /// A closed solid of many sides that holds the bar, for the re-reads that
@@ -256,3 +306,7 @@ impl RoundBar {
 #[cfg(test)]
 #[path = "round_bar_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "bar_core_tests.rs"]
+mod core_tests;

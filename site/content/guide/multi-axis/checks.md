@@ -15,6 +15,9 @@ tilted and rotary moves it says:
 
 - the move tilts the tool but the machine states no tilting rotary;
 - the move commands a rotary letter the machine states no axis for;
+- the move turns the A or the B of a machine that has the two, and the
+  machine file states no axis for that rotary, or an axis that is not along X
+  (for A) or Y (for B): its joint angle is unknown;
 - the commanded angle is outside that rotary's travel (it prints the range);
 - a lone rotary about X cannot reach the pose, judged through the tool axis;
 - a spindle C turn on a machine with no C axis, or outside its travel.

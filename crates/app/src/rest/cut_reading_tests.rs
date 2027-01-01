@@ -65,3 +65,69 @@ fn each_kind_of_tool_is_on_its_side() {
     let ball = Tool { kind: K::Taper, tip_form: camcraft_tools::taper::TaperTip::Ball, ..mill };
     assert_eq!(of_tool(&ball), Reading::Reach, "a taper with a ball tip");
 }
+
+/// The weaker of the two sides counts, whichever it is. The pairs are set by hand: no command makes each of them.
+#[test]
+fn the_weaker_of_the_operation_and_the_tool_is_read() {
+    use crate::commands::{AddTool, CreateOperation, History, SetStock};
+    use flecs_ecs::core::EntityViewGet;
+    let world = crate::world::new_world();
+    let mut history = History::default();
+    history.execute(&world, SetStock::new(&world, crate::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, Default::default()).expect("stock"));
+    for (name, tool) in crate::tools::catalog().into_iter().filter(|(n, _)| ["EM-0600-4FL", "TAP-M6"].contains(n)) {
+        history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+    }
+    for name in ["Op", "After"] {
+        let contour = seed_params(OpType::Contour.ordinal());
+        history.execute(&world, CreateOperation::new(&world, name, "EM-0600-4FL", crate::operation::SrcRef::Stock, contour).expect("operation"));
+    }
+    let ahead = crate::rest::ahead::all_ahead(&world, "After", false);
+    let op = ahead.iter().find(|a| a.name == "Op").expect("ahead");
+    for (kind, tool, want) in [
+        (OpType::Contour, "EM-0600-4FL", Reading::Columns),
+        (OpType::Contour, "TAP-M6", Reading::Reach),
+        (OpType::Thread, "EM-0600-4FL", Reading::Reach),
+        (OpType::RotaryContour, "EM-0600-4FL", Reading::None),
+        (OpType::RotaryContour, "TAP-M6", Reading::None),
+    ] {
+        crate::model::find_by_name(&world, "Op").expect("op").entity_view(&world).get::<&mut crate::schema::Operation>(|op| {
+            (op.params, op.tool) = (seed_params(kind.ordinal()), tool.to_owned());
+        });
+        assert_eq!(reading(&world, op), want, "{kind:?}, {tool}");
+    }
+}
+
+/// In a carried stock the moves of a tap count too: near the limit of all cuts together there is no proof, as before #9809.
+#[test]
+fn a_cut_by_its_reach_in_a_chain_counts_its_moves() {
+    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+    use crate::rest::copies::MOST_MOVES;
+    use flecs_ecs::core::EntityViewGet;
+    let world = crate::world::new_world();
+    let mut history = History::default();
+    history.execute(&world, SetStock::new(&world, crate::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, Default::default()).expect("stock"));
+    let part = crate::geometry::cube(crate::geometry::Point3::new(-10.0, -10.0, 0.0), crate::geometry::Point3::new(10.0, 10.0, 10.0));
+    history.execute(&world, ImportModel::from_mesh("part", part));
+    for (name, tool) in crate::tools::catalog().into_iter().filter(|(n, _)| ["EM-0600-4FL", "TAP-M6"].contains(n)) {
+        history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
+    }
+    for name in ["Op", "After"] {
+        let contour = seed_params(OpType::Contour.ordinal());
+        history.execute(&world, CreateOperation::new(&world, name, "EM-0600-4FL", crate::operation::SrcRef::Stock, contour).expect("operation"));
+    }
+    history.execute(&world, GenerateOperation::new(&world, "Op").expect("path"));
+    let op = crate::model::find_by_name(&world, "Op").expect("op");
+    op.entity_view(&world).get::<&mut crate::schema::Operation>(|op| op.tool = "TAP-M6".to_owned());
+    let mut tap = crate::rest::ahead::all_ahead(&world, "After", false).into_iter().find(|a| a.name == "Op").expect("ahead");
+    (tap.cut, tap.radius) = (true, 2.0);
+    tap.moves = op.entity_view(&world).get::<&crate::schema::Toolpath>(|t| t.path.moves.clone());
+    let moves = tap.moves.len();
+    assert_eq!((reading(&world, &tap), moves > 0), (Reading::Reach, true));
+
+    let mut work = 0;
+    assert!(taken_in_chain(&world, &tap, &mut work).is_some());
+    assert_eq!(work, moves);
+    let full = MOST_MOVES - moves + 1;
+    assert!(taken(&world, &tap, &mut full.clone()).is_some(), "its reach is known");
+    assert!(taken_in_chain(&world, &tap, &mut full.clone()).is_none(), "too many moves in all");
+}

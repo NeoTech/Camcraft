@@ -35,9 +35,6 @@ pub struct LibraryPrefs {
     /// A new project counts in inches (D38); millimetres when off. A project
     /// that exists keeps its own unit.
     pub new_project_inch: bool,
-    /// D32 (slice 43c): the machine type button stands at the left of the
-    /// ribbon. Off by default; a view preference, never in the document.
-    pub show_machine_type: bool,
 }
 
 /// The keys of the file, each written only when it holds something.
@@ -60,8 +57,6 @@ pub(crate) struct LibraryDisk {
     machine_stars_seeded: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     new_project_inch: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    show_machine_type: bool,
 }
 
 /// `ids` without a blank or a repeat.
@@ -86,7 +81,6 @@ impl LibraryPrefs {
             machine_files: self.machine_files.clone(),
             machine_stars_seeded: self.machine_stars_seeded,
             new_project_inch: self.new_project_inch,
-            show_machine_type: self.show_machine_type,
         }
     }
 
@@ -102,7 +96,6 @@ impl LibraryPrefs {
             machine_files: clean(d.machine_files),
             machine_stars_seeded: d.machine_stars_seeded,
             new_project_inch: d.new_project_inch,
-            show_machine_type: d.show_machine_type,
         }
     }
 

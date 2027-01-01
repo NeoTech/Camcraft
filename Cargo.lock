@@ -1059,6 +1059,7 @@ name = "camcraft-pathkernel"
 version = "0.34.0"
 dependencies = [
  "camcraft-geometry",
+ "camcraft-pathkernel",
 ]
 
 [[package]]

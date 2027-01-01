@@ -190,7 +190,7 @@ pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     if model::stock_def_of(&state.world, &entity)
         .is_some_and(|s| matches!(s, StockShape::FromModel { source } if source == name))
     {
-        ui.label("It is also the stock solid (Setup > Stock).");
+        ui.label("It is also the stock solid (the Stock row of the setup, in the Browser).");
     }
     ui.label("Selected now: Del removes it (undo restores).");
 }

@@ -27,7 +27,8 @@ use super::carry_exact::Frame;
 use super::carry_history::{History, Span};
 use super::dexel_arc::ArcSweep;
 use super::side_cap::lift;
-use super::side_cross_geom::{Wall, crossings, same_frame, walls_of};
+use super::side_cross_geom::{Wall, blank_walls, crossings, same_frame, walls_of};
+use super::side_feature_near::{Blocks, Done};
 use crate::geometry::Point3;
 
 /// The most pairs of walls that one direction compares.
@@ -35,13 +36,33 @@ pub(super) const PAIRS: usize = 20_000_000;
 /// The most cells of the broad phase.
 const CELLS: f64 = 16_384.0;
 /// How far beside a crossing the metal is looked for, mm: a tooth is wider than that.
-const BESIDE: [f64; 2] = [0.005, 0.02];
+pub(super) const BESIDE: [f64; 2] = [0.005, 0.02];
 /// The directions that are looked in there.
 const AROUND: u32 = 32;
+/// More than the rounding of a distance, mm, for all that stands within 1e9 mm of the origin.
+pub(super) const ROUNDING: f64 = 1e-6;
 
 #[cfg(test)]
 #[path = "side_feature_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+thread_local! {
+    /// How many floors were read ([`Group::over`]).
+    pub(super) static FLOORS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Ask all cuts everywhere, as before #10188: for the tests that compare the two.
+    static ASK_ALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Can a cut be left out where it cannot change the answer? Only a test says no.
+#[cfg(test)]
+pub(super) fn leaves_out() -> bool {
+    !ASK_ALL.with(std::cell::Cell::get)
+}
+#[cfg(not(test))]
+pub(super) const fn leaves_out() -> bool {
+    true
+}
 
 /// A line of metal along the axis of the cuts that made it.
 #[derive(Clone, Debug)]
@@ -64,10 +85,10 @@ impl Feature {
 }
 
 /// The cuts of one direction, in their own frame.
-struct Group {
+pub(super) struct Group {
     frame: Frame,
     /// Those cuts alone, for the index of their reach.
-    own: History,
+    pub(super) own: History,
     sweeps: Vec<Option<ArcSweep>>,
     /// The blank, the clips and the cuts from each other direction.
     others: History,
@@ -104,11 +125,17 @@ impl Group {
             .collect()
     }
 
-    /// No metal stands over this height within `near` of the place, for the cut `i`.
-    fn over(&self, i: usize, (x, y): (f64, f64), near: f64) -> f64 {
+    /// No metal stands over this height within `near` of the place, for the cut `i`. A negative
+    /// `near`: the least height that the cut can have at a place that is so far from this one.
+    pub(super) fn over(&self, i: usize, (x, y): (f64, f64), near: f64) -> f64 {
+        #[cfg(test)]
+        FLOORS.with(|n| n.set(n.get() + 1));
         let (Some(cut), Some(sweep)) = (self.own.cuts.get(i), self.sweeps.get(i)) else { return f64::INFINITY };
         let m = &cut.profile.motion;
         let tool = match sweep {
+            // No place of an arc is closer than its circle, and to read the circle takes no
+            // angle (#10188). Most arcs of an adaptive end here.
+            Some(s) if leaves_out() && ((x - s.ox).hypot(y - s.oy) - s.rad).abs() + near > cut.profile.radius + ROUNDING => return f64::INFINITY,
             Some(sweep) => sweep.nearest(x, y),
             None if m.arc.is_some_and(|a| !a.plane.is_xy()) => return f64::INFINITY,
             None => {
@@ -119,20 +146,50 @@ impl Group {
                 Point3::new(m.from.x + dx * t, m.from.y + dy * t, m.from.z + dz * t)
             }
         };
-        let air = tool.z + lift(&cut.profile, (x - tool.x).hypot(y - tool.y) + near);
+        let air = tool.z + lift(&cut.profile, ((x - tool.x).hypot(y - tool.y) + near).max(0.0));
         if air.is_nan() { f64::INFINITY } else { air }
     }
 
-    /// The lowest [`Group::over`] of the cuts `ids`; it can stop at `enough`.
-    fn air(&self, ids: &[usize], at: (f64, f64), near: f64, enough: f64) -> f64 {
+    /// The lowest [`Group::over`] of the cuts `ids`; it can stop at `enough`. A cut that ends
+    /// the search goes to the front: it mostly takes the next place too. The order of `ids`
+    /// does not change an answer that is over `enough`: that is the lowest of them all.
+    fn air(&self, ids: &mut [usize], at: (f64, f64), near: f64, enough: f64) -> f64 {
         let mut air = f64::INFINITY;
-        for &i in ids {
-            air = air.min(self.over(i, at, near));
+        for k in 0..ids.len() {
+            air = air.min(self.over(ids[k], at, near));
             if air <= enough {
+                ids.swap(0, k);
                 break;
             }
         }
         air
+    }
+
+    /// The cuts of `ids` that can take metal within `far` of the place (#10188).
+    ///
+    /// No other cut can: [`Group::over`] is infinite where the path of the tool is further off
+    /// than its radius. The distance to a path changes by no more than the step between two
+    /// places. So a cut whose path is further than its radius and `far` from here is further
+    /// than its radius from each place within `far`.
+    fn reaching(&self, mut ids: Vec<usize>, at: (f64, f64), far: f64) -> Vec<usize> {
+        ids.retain(|&i| !leaves_out() || self.over(i, at, -far).is_finite());
+        ids
+    }
+
+    /// Does one cut take all metal over `edge` at each place that [`Group::beside`] reads round
+    /// a crossing, and at the crossing (#10188)? Then there is nothing to read there.
+    ///
+    /// Only a tool on one level is asked. Its height is the same at each place of its path, and
+    /// [`lift`] never falls with the distance from the axis. A place within `d` of the crossing
+    /// is at most `d` further from the path, so the cut stands no higher there than [`Group::over`]
+    /// says with `near = d`. On a slope the nearest place of the path has another height.
+    fn taken(&self, ids: &mut [usize], at: (f64, f64), edge: f64) -> bool {
+        let level = |i: usize| self.own.cuts.get(i).is_some_and(|c| c.profile.motion.from.z == c.profile.motion.to.z);
+        let by = ids.iter().position(|&i| leaves_out() && level(i) && self.over(i, at, BESIDE[1] + ROUNDING) <= edge);
+        if let Some(k) = by {
+            ids.swap(0, k);
+        }
+        by.is_some()
     }
 
     /// The metal on the line at a place, under the air of the cuts. A line that cannot be
@@ -145,21 +202,23 @@ impl Group {
     /// The metal beside a crossing of two walls. The crossing itself is on the skin of two
     /// cuts, and cuts that end on one line leave nothing there.
     fn beside(&self, ids: &[usize], (x, y): (f64, f64), edge: f64) -> Option<((f64, f64), f64)> {
+        // The same few cuts answer for all these places.
+        let mut close = self.reaching(ids.to_vec(), (x, y), BESIDE[1] + ROUNDING);
         let places = BESIDE.iter().flat_map(|r| {
             (0..AROUND).map(move |k| {
                 let turn = std::f64::consts::TAU * f64::from(k) / f64::from(AROUND);
                 (x + r * turn.cos(), y + r * turn.sin())
             })
         });
-        places.map(|at| (at, self.air(ids, at, 0.0, edge))).filter(|p| p.1 > edge).max_by(|a, b| a.1.total_cmp(&b.1))
+        places.map(|at| (at, self.air(&mut close, at, 0.0, edge))).filter(|p| p.1 > edge).max_by(|a, b| a.1.total_cmp(&b.1))
     }
 }
 
 /// The broad phase over the blank, in the frame of one direction.
-struct Cells {
-    from: (f64, f64),
-    side: f64,
-    n: (usize, usize),
+pub(super) struct Cells {
+    pub(super) from: (f64, f64),
+    pub(super) side: f64,
+    pub(super) n: (usize, usize),
     walls: Vec<Vec<usize>>,
 }
 
@@ -229,15 +288,21 @@ impl Group {
             deepest.entry(wall.key()).and_modify(|w| if wall.edge < w.edge { *w = wall }).or_insert(wall);
         }
         let mut walls: Vec<Wall> = deepest.into_values().filter(|w| w.edge < height.1).collect();
+        // A skin between a cut and the side of the blank is thin metal too (#9887).
+        walls.extend(blank_walls(&self.others));
         // The map has no order of its own.
         walls.sort_by(|a, b| a.cut.cmp(&b.cut).then_with(|| a.key().cmp(&b.key())));
         let Some(cells) = Cells::of(&walls, blank, gap) else { return };
-        let mut pairs = 0_usize;
+        let (mut pairs, mut blocks) = (0_usize, Blocks::default());
         for (k, near) in cells.walls.iter().enumerate().filter(|(_, w)| w.len() > 1) {
             let area = cells.area(k);
-            let ids = self.own.region_cut_ids(area[0], area[1], area[2], area[3]);
+            let half = cells.side * std::f64::consts::FRAC_1_SQRT_2;
+            let mut ids = self.own.region_cut_ids(area[0], area[1], area[2], area[3]);
+            let block = blocks.of(self, &cells, k);
+            ids.retain(|&i| block.get(i).is_none_or(|near| *near));
+            let mut ids = self.reaching(ids, cells.middle(k), half + BESIDE[1] + ROUNDING);
             let lowest = near.iter().filter_map(|&i| walls.get(i)).map(|w| w.edge).fold(f64::INFINITY, f64::min);
-            let air = self.air(&ids, cells.middle(k), cells.side * std::f64::consts::FRAC_1_SQRT_2, lowest);
+            let air = self.air(&mut ids, cells.middle(k), half, lowest);
             let seen: Vec<Wall> = near.iter().filter_map(|&i| walls.get(i)).filter(|w| w.edge < air).copied().collect();
             if seen.len() < 2 {
                 continue;
@@ -247,13 +312,13 @@ impl Group {
                 self.unread(area, gap, air, height, out);
                 continue;
             }
-            self.pairs(&seen, area, gap, &ids, height, out);
+            self.pairs(&seen, area, gap, &mut ids, height, out);
         }
     }
 
     /// The features of one cell.
-    fn pairs(&self, seen: &[Wall], area: [f64; 4], gap: f64, ids: &[usize], height: Span, out: &mut Vec<Feature>) {
-        let mut done: Vec<(f64, f64)> = Vec::new();
+    fn pairs(&self, seen: &[Wall], area: [f64; 4], gap: f64, ids: &mut [usize], height: Span, out: &mut Vec<Feature>) {
+        let mut done = Done::default();
         let mut places = Vec::new();
         for (i, a) in seen.iter().enumerate() {
             for b in seen.iter().skip(i + 1).filter(|b| b.cut != a.cut) {
@@ -261,7 +326,7 @@ impl Group {
                 crossings(a, b, gap, area, &mut places);
                 let edge = a.edge.max(b.edge);
                 for &(at, between) in &places {
-                    if done.iter().any(|d| (d.0 - at.0).abs() < 1e-5 && (d.1 - at.1).abs() < 1e-5) {
+                    if self.taken(ids, at, edge) || done.has(at) {
                         continue;
                     }
                     let stands = if between { Some((at, self.air(ids, at, 0.0, edge))).filter(|s| s.1 > edge) } else { self.beside(ids, at, edge) };

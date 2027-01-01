@@ -10,7 +10,8 @@ counts.
 
 - A table that turns without end keeps the B that it held.
 - A chain with A outside (an A table under a B head) goes to B 0, if the
-  travel of A has A 90. If it has only A -90, see the limits.
+  travel of A has A 90. If it has only A -90, it goes to A -90 B 180. #9846
+  reads the joints, so the tool is read on its own side there too.
 - A machine with two rotaries whose B has a travel writes the letters as they
   come. The path is read one time there, as before.
 - A machine whose one rotary is an A table has no B. #9863 reads its turns as
@@ -53,24 +54,11 @@ the two ways. A lone A table has the two laws at one time: see #9863.
 
 **Limits that stay.** Each of them can miss a strike. `main` has them too.
 
-- A chain with A outside whose travel has A -90 and not A 90, for example
-  -120 to 30. The solver takes A -90 B 180, and the tool swings on a different
-  side. The reading here joins A 90 with B 180. The same is true for a travel
-  with A 90 and not A -90, for example -30 to 120, and a stated A -90. #9846
-  reads the joints.
-- A half turn of a table that turns without end, in a path with no pose along
-  Y. The table can go through B -90 where the letters go through B 90. #9846
-  has it.
-- The warnings at generation, the link planner and the laws of the part
-  (gouge, contact) still sweep the stated B. The live post gate decides on
-  the fixtures.
-- A table that turns without end and stands at B 180 or B -180. It can go on
-  to B 270 or B 360, and the sweep goes back from 180 through B 90 or B 0. This
-  is a move that starts at the seam, out of the pole or in a path that has one.
-  A move that crosses B 180 by the small step is read the long way too (#8085).
-- On a chain with A outside, a move to or from a lean with both letters turns
-  in the joints and not in the letters. The upright to one such lean and a lean
-  to the pole have it too. The sweep lerps the letters.
+- The warnings at generation and the link planner still sweep the stated B.
+  The live post gate decides on the fixtures, and on the part (#9846).
+- The limits of the first form (A -90 B 180, a half turn with no pole, a table
+  that stands at B 180, a lean with an A and a B on a chain with A outside) are
+  gone: #9846 and #9954 read the joints.
 
-**Cost to change later.** Low: one module in the app crate,
-`fixture_pole_b`.
+**Cost to change later.** Low: two modules in the app crate,
+`fixture_pole_b` and `pole_swing`.
