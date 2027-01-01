@@ -71,3 +71,11 @@ refuses a path with one by name rather than drop it. The egui page has no
 "Boundary rpm" row yet: the field is set through `edit_operation` /
 `add_operation` (MCP) and the params command. A row needs the tool's speed as
 its Auto seed, which the page does not hold today.
+
+**6a. The page table of `main`, at the merge of 2027-01-01 (`worker-2`, account
+`NeoTech`).** `main` now asks one page control for each field of the draft
+(`op_page/table_tests_kinds.rs`). `boundary_rpm` has no row (6), so the 3D
+Finish pin names it as the one field without a control. Dropped: to add the
+row in a merge, which is new page work with its own Auto seed and look. At the
+same merge `Leave::lift` (#8072) raises each change's witness with its move,
+and the cache loader (#9714) reads the changes.

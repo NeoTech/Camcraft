@@ -26,7 +26,7 @@ fn cutter(flute: f64) -> Cutter {
 fn hits(r: f64, depth: f64, flute: f64, round: bool) -> Vec<Warning> {
     let z = r - depth;
     let m = Move { rotary: None, kind: MoveKind::Feed, from: Point3::new(-1.0, 0.0, z), to: Point3::new(1.0, 0.0, z), feed: Some(300.0), arc: None, axis: Some([0.0, 0.0, 1.0]) };
-    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() , spindle: Vec::new()};
     let ax = RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] };
     let law = RotaryLaw { cell: 0.25, step: 0.25, allow: 0.01, rapid_allow: 0.1 };
     let stock = bar(r);
@@ -102,7 +102,7 @@ fn a_rapid_between_the_mesh_and_the_true_round_is_rapid_in_stock() {
     let r = 94.0;
     let z = r - 0.3;
     let m = Move { rotary: None, kind: MoveKind::Rapid, from: Point3::new(-1.0, 0.0, z), to: Point3::new(1.0, 0.0, z), feed: None, arc: None, axis: Some([0.0, 0.0, 1.0]) };
-    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() , spindle: Vec::new()};
     let ax = RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] };
     let law = RotaryLaw { cell: 0.25, step: 0.25, allow: 0.01, rapid_allow: 0.1 };
     let stock = bar(r);

@@ -151,7 +151,7 @@ fn a_plunge_that_grazes_the_skirt_top_is_clean_and_a_deeper_one_is_not() {
 fn a_feed_plunge_into_prism_stock_is_read_against_the_whole_stock() {
     let prism = |center_cutting: bool, moves: Vec<Move>| -> Vec<Warning> {
         let facets = skirted();
-        let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+        let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() , spindle: Vec::new()};
         let (region, footprint) = (rect(40.0), rect(15.0));
         let tool = ToolGeom { radius: 5.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 5.0, shank_len: 20.0, holder_radius: 5.0, holder_len: 1.0 };
         let cx = VerifyContext {
@@ -203,7 +203,7 @@ fn a_face_mill_plunge_into_air_is_clean() {
 fn a_feed_dive_over_a_rim_sliver_is_clean_and_metal_inside_the_margin_still_convicts() {
     let judged_band = |lo: f64, hi: f64| -> Vec<Warning> {
         let facets = cube(Point3::new(lo, -0.2, 0.0), Point3::new(hi, 0.2, 20.0)).facets.to_vec();
-        let p = Toolpath { moves: vec![at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+        let p = Toolpath { moves: vec![at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() , spindle: Vec::new()};
         let (region, footprint) = (rect(40.0), rect(8.0));
         let tool = ToolGeom { radius: 2.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 2.0, shank_len: 20.0, holder_radius: 2.0, holder_len: 1.0 };
         let cx = VerifyContext {
@@ -243,7 +243,7 @@ fn strip_region(x0: f64, x1: f64, y0: f64, y1: f64) -> Region {
 #[test]
 fn the_missed_zone_keeps_main_s_disc_and_a_disc_away_from_it_stays_clean() {
     let facets = cube(Point3::new(1.985, -0.2, 0.0), Point3::new(1.999, 0.2, 20.0)).facets.to_vec();
-    let p = Toolpath { moves: vec![at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let p = Toolpath { moves: vec![at(MoveKind::Plunge, (0.0, 0.0, 25.0), (0.0, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() , spindle: Vec::new()};
     let (region, footprint) = (rect(40.0), rect(8.0));
     let tool = ToolGeom { radius: 2.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 2.0, shank_len: 20.0, holder_radius: 2.0, holder_len: 1.0 };
     let judged_with = |missed: &Region| -> Vec<Warning> {
@@ -289,7 +289,7 @@ fn holed_block() -> Vec<Triangle> {
 /// holed block and no missed zone - the #9441 no-stock reading: the
 /// part's own facets are the metal the law reads.
 fn judged_hole(moves: Vec<Move>, center_cutting: bool) -> Vec<Warning> {
-    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() , spindle: Vec::new()};
     let (region, footprint) = (rect(40.0), rect(15.0));
     let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 15.0, shank_radius: 4.0, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 };
     let facets = holed_block();
