@@ -421,7 +421,6 @@ pub use split_note::{posted_files_note, split_kind, SplitKind};
 #[path = "posting_pattern.rs"]
 pub(crate) mod pattern;
 pub(crate) use pattern::copied_members as pattern_copied_members;
-pub(crate) use swing_chain::{Guest, guest_strikes};
 #[path = "posting_sections.rs"]
 pub(crate) mod sections;
 #[path = "posting_program.rs"]
@@ -963,14 +962,14 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::ChipLoad, crate::chip_pair::problems(world));
     // #804: before a work-turning A indexes, the retracted tool tip
     // clears what the stock, parts and turning fixtures sweep about it.
-    gate.add(K::IndexSwing, index_swing::index_swing_problems(world, None));
+    gate.add(K::IndexSwing, index_swing::index_swing_problems(world));
     // #5455: a swing about a WCS origin nobody placed on the pivot: refused.
     gate.add(K::SwingPivot, swing_pivot::not_stated(world));
     // #9837: ... and a tilt about a pivot that the setup states elsewhere.
     gate.add(K::SwingPivot, pivot_line::problems(world, &|declared| voice(declared).tip_control));
     // #1107: ... and the work it sweeps clears the face the rotary
     // stands on and the fixed fixtures over its length.
-    let standing = swing_standing::standing_problems(world, None);
+    let standing = swing_standing::standing_problems(world);
     gate.add(K::SwingStanding, standing.problems);
     // #9876: a rapid of a rotary kind on the joint angles that the mounted post writes.
     let (turns, turn_ops) = operation::rotary_turn_law::problems(world);

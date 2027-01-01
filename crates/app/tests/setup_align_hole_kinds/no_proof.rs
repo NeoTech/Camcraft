@@ -41,7 +41,7 @@ pub(super) fn tool(world: &World, h: &mut History, name: &str) {
 }
 
 /// A closed bar about Z, by its radius at each height.
-fn revolved(meridian: &[(f64, f64)]) -> Mesh {
+pub(super) fn revolved(meridian: &[(f64, f64)]) -> Mesh {
     let p = |j: usize, r: f64, z: f64| {
         let (sin, cos) = (std::f64::consts::TAU * (j % 24) as f64 / 24.0).sin_cos();
         Point3::new(r * cos, r * sin, z)
@@ -309,7 +309,7 @@ fn the_body_of_the_spindle_reaches_further_than_the_holder() {
 #[test]
 fn a_clear_milling_job_asks_for_a_near_jaw_and_not_for_a_far_one() {
     type Change = (&'static str, fn(&World, &mut History));
-    let changes: [Change; 11] = [
+    let changes: [Change; 9] = [
         ("nothing", |_, _| {}),
         ("a trip home", |w, h| {
             select(w, h, "Haas");
@@ -325,10 +325,6 @@ fn a_clear_milling_job_asks_for_a_near_jaw_and_not_for_a_far_one() {
             select(w, h, "Haas");
             after_a(w, h, AfterOperation::OptionalStop);
         }),
-        ("a machine with a rotary", with_a_rotary),
-        ("a machine file that nobody could read", |w, h| {
-            h.execute(w, LoadMachine::new(w, "gone.mch".into(), None).expect("load"));
-        }),
         ("another post of ours", |w, h| select(w, h, "Haas")),
         ("an option of that post", with_an_option),
         ("a post of a user", with_a_file),
@@ -340,6 +336,15 @@ fn a_clear_milling_job_asks_for_a_near_jaw_and_not_for_a_far_one() {
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Something can turn the part there, or nobody can read that nothing does.
+#[test]
+fn a_far_jaw_asks_on_a_machine_that_can_turn_the_part() {
+    let gone = |w: &World, h: &mut History| h.execute(w, LoadMachine::new(w, "gone.mch".into(), None).expect("load"));
+    for change in [with_a_rotary, gone] {
+        assert_eq!(wrong(&milled(change, (3000.0, 0.0), 5.0), true), None);
+    }
 }
 
 /// The made-up machine with no rotary and a safe height 300 mm under its Z0, which is 800 mm under the top of

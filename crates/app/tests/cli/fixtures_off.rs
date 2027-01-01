@@ -54,6 +54,16 @@ fn the_process_lane_needs_one_explicit_answer() {
     assert!(end == 2 && !nc.exists(), "no name of a setup: {end}: {why}");
     let (end, why) = run(&["--fixtures-off", "Setup1"]);
     assert!(end == 0 && nc.exists(), "{end}: {why}");
+    // The report names each fixture that the yes covered, with a program and without one. With no yes it has no such key.
+    for (more, named) in [(&["--fixtures-off", "Setup1", "-o", nc.to_str().expect("utf-8")][..], true), (&["--fixtures-off", "Setup1"], true), (&[], false)] {
+        let mut args = vec!["process", path.to_str().expect("utf-8")];
+        args.extend(more);
+        let out = String::from_utf8_lossy(&cli_str(&args).stdout).into_owned();
+        let report: Value = out.lines().rev().find_map(|l| serde_json::from_str(l).ok()).expect("the report");
+        let off = &report["fixtures_off"];
+        assert_eq!(off.is_array(), named, "{report}");
+        assert!(!named || (off[0]["setup"] == json!("Setup1") && off[0]["fixtures"][0]["setup"] == json!("Setup2") && off[0]["fixtures"][0]["fixture"].is_string()), "{off}");
+    }
     for p in [path, nc] {
         let _ = std::fs::remove_file(p);
     }
@@ -113,6 +123,49 @@ fn an_option_of_one_run_asks_as_the_program_with_none() {
     for args in [json!({ "source": source }), json!({ "source": source, "post_options": { "optionalStop": true } })] {
         let why = call(&mut s, "preview_post", args.clone()).map_or_else(|why| why, |v| v.to_string());
         assert!(why.contains(QUESTION), "{}: {why}", args["post_options"]);
+    }
+    let _ = std::fs::remove_file(path);
+}
+
+/// A live call: the window shows the question with each fixture, and the yes of the person runs for that
+/// question only. An approval that showed no question gives no yes.
+#[test]
+fn an_approved_live_yes_is_for_the_fixtures_that_the_window_showed() {
+    use camcraft_app::mcp::{ApprovalWindow, ApprovedCall, LiveApproval, LiveGate, LiveOptions, Verdict, answer_live_with};
+    let path = job("fixtures-off-live");
+    let args = json!({ "setup": "Setup1", "off": true });
+    let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "confirm_fixtures_off", "arguments": args } }).to_string();
+    for changed in [false, true] {
+        let world = new_world();
+        let mut h = History::default();
+        project::load(&world, &path).expect("open");
+        let stored = |world: &World| camcraft_app::setup::def_of(world, "Setup1").expect("Setup1").fixtures_off.map(|m| m.len());
+        let run = |world: &World, h: &mut History, approved| {
+            let options = LiveOptions { gate: LiveGate { approved, auto_approve_non_critical: true }, ..Default::default() };
+            answer_live_with(world, h, None, &line, &options).reply.expect("an answer")
+        };
+        // No approval, and one with no question in it.
+        for approved in [None, Some(ApprovedCall::new("confirm_fixtures_off", args.clone()))] {
+            let said = run(&world, &mut h, approved);
+            assert!(said.contains("\"isError\":true") && stored(&world).is_none(), "{said}");
+        }
+        let mut window = LiveApproval::default();
+        let now = camcraft_app::clock::Instant::now();
+        let gate = |window: &mut LiveApproval, world: &World| window.gate(&line, &ApprovalWindow { document: None, base: None, world: Some(world), can_ask: true }, now);
+        assert!(matches!(gate(&mut window, &world), Verdict::Answer(Some(_))), "it waits for the person");
+        let request = window.pending().expect("a request");
+        assert!(request.lines().iter().any(|l| l.contains(QUESTION) && l.contains("(Setup2)")), "{:?}", request.lines());
+        let serial = request.serial();
+        assert!(window.approve(serial, None, now));
+        if changed {
+            let block = Accessory::Block { length: 10.0, width: 10.0, height: 25.0 };
+            let place = AccessoryPlacement::At(Location { pos: Point3::new(12.0, 0.0, 0.0), ..Default::default() });
+            h.execute(&world, InsertAccessory::new(&world, &block, Some("Setup2"), place).expect("another block"));
+        }
+        let Verdict::Run(approved) = gate(&mut window, &world) else { panic!("the approval is there") };
+        let said = run(&world, &mut h, approved);
+        assert_eq!(stored(&world), (!changed).then_some(1), "{said}");
+        assert_eq!(said.contains("not the one that the window showed"), changed, "{said}");
     }
     let _ = std::fs::remove_file(path);
 }

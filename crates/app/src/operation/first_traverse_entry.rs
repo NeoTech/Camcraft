@@ -84,7 +84,7 @@ fn ab_trunnion(m: &Machine) -> bool {
 /// `read` of the script that writes the program: `script` when the caller
 /// posts through a given script, else the setup's mounted post. A post
 /// that is gone or does not load reads `false`.
-pub(super) fn with_script(world: &World, setup: Option<&str>, script: Option<&str>, read: impl Fn(&str) -> bool) -> bool {
+fn with_script(world: &World, setup: Option<&str>, script: Option<&str>, read: impl Fn(&str) -> bool) -> bool {
     match script {
         Some(text) => read(text),
         None => crate::posting::script_of(&crate::setup_mount::post_of(world, setup)).is_ok_and(|(_, text)| read(&text)),
@@ -129,7 +129,7 @@ fn shipped(text: &str) -> bool {
 }
 
 /// Whether `text` matches one of `digests` to the byte ([`shipped`]).
-pub(super) fn shipped_in(text: &str, digests: &[(&str, usize, [u8; 32])]) -> bool {
+fn shipped_in(text: &str, digests: &[(&str, usize, [u8; 32])]) -> bool {
     let bytes = text.as_bytes();
     if !digests.iter().any(|(_, len, _)| *len == bytes.len()) {
         return false;
@@ -142,7 +142,7 @@ pub(super) fn shipped_in(text: &str, digests: &[(&str, usize, [u8; 32])]) -> boo
 /// every section start ([`indexes_trunnion`]), by registry name, byte
 /// length and compile-time SHA-256 digest.
 #[allow(long_running_const_eval)]
-pub(super) const SHIPPED_TRUNNION_INDEX_DIGESTS: &[(&str, usize, [u8; 32])] =
+const SHIPPED_TRUNNION_INDEX_DIGESTS: &[(&str, usize, [u8; 32])] =
     &[compiled_post_digest("Haas", include_bytes!("../../../../assets/posts/haas.cps"))];
 
 /// Each shipped post that declares `traverseAtAxisTop = true`, pinned by its

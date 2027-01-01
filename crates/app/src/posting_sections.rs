@@ -18,9 +18,6 @@ use crate::post::AfterOperation;
 use crate::schema::{BetweenSetups, Operation};
 use crate::{model, operation, program_entry, setup, setup_mount, setup_post_options};
 
-/// The script that writes the program for the setup that an operation declares.
-pub(crate) type ScriptOf<'a> = dyn Fn(Option<&str>) -> Option<String> + 'a;
-
 /// Where the tool stands before the first move of a section.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Start {
@@ -43,15 +40,11 @@ pub(crate) struct Section {
     pub here: Option<String>,
     /// The path with each copy that the section cuts. Err: the post refuses it too.
     pub path: Result<ClPath, String>,
-    pub offsets: Vec<[f64; 3]>,
     /// The clearance height, which the post goes across at. NaN when it cannot be read.
     pub clearance: f64,
     pub start: Start,
     /// The section before has another tool. The change can leave X and Y at another place.
     pub new_tool: bool,
-    /// The post is one that goes across at its safe height, not at the clearance height. That height can be
-    /// under the top of the travel, so this acquits nothing. It is a part of the mark of a fixture that cannot be read.
-    pub at_top: bool,
     /// The work or the head turns on the way in or out, so no straight line gives that way.
     pub turned: bool,
     /// The machine goes from cut to cut over the work (`operation::goes_over`).
@@ -90,19 +83,18 @@ impl Section {
 type File = (Option<usize>, Option<String>);
 
 /// The sections of the program, in the order in which they post through the mounted posts, or
-/// through `script`. A folder that the post refuses leaves its members at their own place: the
+/// through one script that is given at the post. A folder that the post refuses leaves its members at their own place: the
 /// pattern clause of the gate says why.
-pub(crate) fn sections(world: &World, ops: &[(String, Entity)], script: Option<&ScriptOf<'_>>) -> Vec<Section> {
+pub(crate) fn sections(world: &World, ops: &[(String, Entity)], mounted: bool) -> Vec<Section> {
     let alone = || ops.iter().map(|(name, entity)| pattern::Unit { name: name.clone(), entity: *entity, offsets: Vec::new(), last: true }).collect();
     let units = pattern::plan(world, ops).unwrap_or_else(|_| alone());
-    let afters = afters(world, ops, script.is_none());
+    let afters = afters(world, ops, mounted);
     let options = setup_post_options::in_force(world);
-    let mounts = setup_mount::program_mounts(world, script.is_none());
+    let mounts = setup_mount::program_mounts(world, mounted);
     let file = |here: &Option<String>| -> File {
         let mount = mounts.iter().position(|m| m.setups.contains(&here.clone().unwrap_or_default()));
         (mount, here.clone().filter(|_| options.between_setups == BetweenSetups::FilePerSetup))
     };
-    let mut tops: HashMap<Option<String>, bool> = HashMap::new();
     let mut out: Vec<Section> = Vec::with_capacity(units.len());
     // What the program does after each section of `out`. None: nobody can read it.
     let mut done: Vec<Option<AfterOperation>> = Vec::with_capacity(units.len());
@@ -111,10 +103,6 @@ pub(crate) fn sections(world: &World, ops: &[(String, Entity)], script: Option<&
             continue; // the post refuses a lost operation by name
         };
         let here = setup::effective(world, op.setup.as_deref());
-        let at_top = *tops.entry(here.clone()).or_insert_with(|| {
-            let text = script.and_then(|s| s(op.setup.as_deref()));
-            operation::crosses_at_top(world, op.setup.as_deref(), text.as_deref())
-        });
         let over = operation::goes_over(world, &op, &cache.path);
         let clearance = operation::resolve_params(world, op.setup.as_deref(), Some(&op.src), &op.params).map_or(f64::NAN, |h| h.clearance);
         let path = pattern::path_for(&unit, &cache.path, clearance).map(std::borrow::Cow::into_owned);
@@ -133,7 +121,7 @@ pub(crate) fn sections(world: &World, ops: &[(String, Entity)], script: Option<&
             Some(_) => Some(AfterOperation::None),
             None => None,
         });
-        out.push(Section { name: unit.name, entity: unit.entity, op, here, path, offsets: unit.offsets, clearance, start, new_tool, at_top, turned, over });
+        out.push(Section { name: unit.name, entity: unit.entity, op, here, path, clearance, start, new_tool, turned, over });
     }
     out
 }

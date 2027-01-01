@@ -42,11 +42,19 @@ pub(crate) fn found(state: &State) -> Found {
     }
 }
 
+/// One button for a yes. Where a yes covers none of the fixtures, it goes to the first one, to repair it.
+fn fix_of(q: &Question) -> Fix {
+    match (q.covered().next(), q.uncovered().next()) {
+        (None, Some(unread)) => Fix::ShowFixture(unread.fixture.clone()),
+        _ => Fix::FixturesOff(q.setup.clone().unwrap_or_default()),
+    }
+}
+
 pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let row = |q: &Question| IssueRow {
         level: Level::Failed,
         cause: q.text(),
-        fix: Fix::FixturesOff(q.setup.clone().unwrap_or_default()),
+        fix: fix_of(q),
         op: None,
         say: Say::stops(),
     };

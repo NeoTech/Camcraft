@@ -222,7 +222,7 @@ fn no_question((job, post, owner, still, line): Row) -> Option<String> {
     let (refused, body) = c.call("post", json!({ "output": out.display().to_string(), "post": post }));
     if refused {
         let why = body.as_str().unwrap_or_default();
-        assert!(why.contains("stand where") && why.contains(&format!("'Jaw' ({owner})")), "{post}: another refusal: {why}");
+        assert!(why.contains("Are they all off the machine") && why.contains(&format!("'Jaw' ({owner})")), "{post}: another refusal: {why}");
         return None;
     }
     let text = std::fs::read_to_string(&out).expect("the program");

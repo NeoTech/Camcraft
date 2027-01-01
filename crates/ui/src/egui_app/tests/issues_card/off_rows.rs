@@ -4,8 +4,8 @@
 //! Provenance: our own tests over our own UI; no HSMWorks material.
 
 use camcraft_app::accessory::Accessory;
-use camcraft_app::commands::{AccessoryPlacement, ActivateSetup, CreateSetup, InsertAccessory};
-use camcraft_app::geometry::Point3;
+use camcraft_app::commands::{AccessoryPlacement, ActivateSetup, CreateSetup, ImportModel, InsertAccessory, TagFixture};
+use camcraft_app::geometry::{Mesh, Point3};
 use camcraft_app::schema::Location;
 
 use super::gap_rows::{fixture, job};
@@ -52,6 +52,19 @@ fn the_question_has_one_row_and_its_button_is_one_undo_step() {
     h.undo(w);
     st.doc_version += 1;
     assert_eq!(off_rows(&st).len(), 1);
+}
+
+/// No yes covers a body with no shape, so its row has no button for a yes and goes to the body.
+#[test]
+fn a_fixture_that_nobody_can_read_has_no_button_for_a_yes() {
+    let mut st = with_a_post(200.0);
+    let (w, h) = (&st.world, &mut st.history);
+    h.execute(w, ImportModel::from_mesh("Lost", Mesh::from_facets(Vec::new())));
+    h.execute(w, TagFixture::new(w, "Lost", Some("Setup2")).expect("the tag"));
+    st.doc_version += 1;
+    assert!(off_rows(&st).is_empty());
+    let rows: Vec<_> = rows::collect(&st).into_iter().filter(|r| r.cause.contains("No yes covers 'Lost' (Setup2)")).collect();
+    assert!(rows.len() == 1 && rows[0].fix == Fix::ShowFixture("Lost".into()) && rows[0].level == Level::Failed, "{rows:?}");
 }
 
 /// The paths are read once for each change of the document.

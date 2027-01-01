@@ -338,6 +338,10 @@ mod no_proof;
 mod past_the_proof;
 #[path = "setup_align_hole_kinds/reach.rs"]
 mod reach;
+#[path = "setup_align_hole_kinds/turned_jobs.rs"]
+mod turned_jobs;
+#[path = "setup_align_hole_kinds/turned_asks.rs"]
+mod turned_asks;
 #[path = "setup_align_hole_kinds/random_job.rs"]
 mod random_job;
 #[path = "setup_align_hole_kinds/random_jobs.rs"]

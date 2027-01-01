@@ -1,5 +1,5 @@
 //! #10170: how long a yes holds. It covers exactly the fixtures that the question named, each with its shape
-//! and its place, while the setup stands where it did. A cut, a tool, the order, the stock and the machine
+//! and its place, while the setup stands where it did. A cut, a tool, the order of the cuts, the stock and the machine
 //! decide only which fixtures are named.
 //! Provenance: the five rules of the lead on pull request #10402, over the job of `one_question`.
 use super::at_the_post::{slot_at, waiting};
@@ -12,7 +12,7 @@ use super::version_into_casting::{at, move_to, reopened};
 use super::version_places::update;
 use super::version_places_stock::block;
 use super::*;
-use camcraft_app::commands::{DeleteEntity, ImportFixture, LoadMachine, SetSetupWorkOffset, SetWcsFlip, SetWcsOrigin, TagFixture};
+use camcraft_app::commands::{DeleteEntity, ImportFixture, LoadMachine, SetSetupWorkOffset, SetWcsFlip, SetWcsOrigin};
 use camcraft_app::fixture_elsewhere::questions;
 
 type Change = fn(&World, &mut History);
@@ -157,24 +157,6 @@ fn a_yes_covers_what_its_own_question_named() {
     settled(&world, &mut h);
     program(&world, &mut h).expect_err("this yes was about one jaw");
     assert_eq!(waiting(&world), [[JAW, "More"]]);
-}
-
-/// Nobody can say that a shape with a lost number is still the one of the question. So its yes is for the
-/// program of that moment, and the yes for a readable jaw beside it stays.
-#[test]
-fn a_fixture_that_nobody_can_read_asks_again_after_each_change() {
-    let (world, mut h) = job();
-    let mut lost = at(400.0, 400.0, block(8.0, 8.0, 14.0));
-    lost[0].a.x = f64::NAN;
-    h.execute(&world, ImportModel::from_mesh("Lost", Mesh::from_facets(lost)));
-    h.execute(&world, TagFixture::new(&world, "Lost", Some("Setup2")).expect("the tag"));
-    settled(&world, &mut h);
-    program(&world, &mut h).expect_err("the question");
-    yes(&world, &mut h, "Setup1");
-    program(&world, &mut h).expect("the same program");
-    floor(&world, 5.5);
-    program(&world, &mut h).expect_err("another cut");
-    assert_eq!(waiting(&world), [["Lost"]]);
 }
 
 /// The file keeps what the yes covers, and no more.

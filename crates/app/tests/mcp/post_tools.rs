@@ -392,6 +392,9 @@ fn a_live_session_asks_before_a_post_file_write_or_a_post_choice() {
     use camcraft_app::mcp::{requires_approval, GateKind};
     assert_eq!(requires_approval("save_post_script", &json!({ "file": "a", "source": "" })), Some(GateKind::FileWrite));
     assert_eq!(requires_approval("select_post", &json!({ "post": "Haas" })), Some(GateKind::LimitEdit));
+    // #10170: only a person says that a fixture is off the machine.
+    let answer = requires_approval("confirm_fixtures_off", &json!({ "setup": "Setup1", "off": true }));
+    assert!(answer == Some(GateKind::PersonAnswer) && !GateKind::PersonAnswer.allows_auto_approve());
     assert_eq!(requires_approval("preview_post", &json!({ "path": "/x.cps" })), Some(GateKind::FilePathAccess));
     assert_eq!(requires_approval("preview_post", &json!({ "source": "" })), None);
     assert_eq!(requires_approval("list_posts", &json!({})), None);

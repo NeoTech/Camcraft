@@ -1,5 +1,6 @@
 //! The user's word that the fixtures of the other setups are off the machine while a setup runs
-//! (#10170): one undo step, for the fixtures that `fixture_elsewhere` names now and no other.
+//! (#10170): one undo step, for the fixtures that `fixture_elsewhere` names now and no other. One that
+//! cannot be read is not covered.
 //!
 //! Provenance: our own command over our own setup record.
 
@@ -23,13 +24,19 @@ impl ConfirmFixturesOff {
     ///
     /// # Errors
     /// Refused by name: no such setup, a program that cannot be read yet, or no question of this
-    /// setup that waits for an answer.
+    /// setup that waits for an answer that a yes can give.
     pub fn yes(world: &World, name: &str) -> Result<Self, CommandError> {
         let prev = stored(world, name)?;
         posting::program_ops(world).map_err(CommandError::Invalid)?;
         let open = fixture_elsewhere::questions(world).into_iter().find(|q| q.setup.as_deref() == Some(name) && !q.answered);
         let q = open.ok_or_else(|| CommandError::Invalid(format!("'{name}' has no question about fixtures of other setups that waits for an answer")))?;
-        Ok(Self { setup: name.to_owned(), fixtures: q.fixtures, prev, next: Some(q.marks) })
+        let fixtures: Vec<Stands> = q.covered().cloned().collect();
+        let next: Vec<String> = q.marks.iter().flatten().cloned().collect();
+        let has = |m: &String| prev.as_ref().is_some_and(|p| p.contains(m));
+        if next.iter().all(has) {
+            return Err(CommandError::Invalid(q.text()));
+        }
+        Ok(Self { setup: name.to_owned(), fixtures, prev, next: Some(next) })
     }
 
     /// No: the yes that is stored for the setup goes.
@@ -44,7 +51,7 @@ impl ConfirmFixturesOff {
         Ok(Self { setup: name.to_owned(), fixtures: Vec::new(), prev, next: None })
     }
 
-    /// The fixtures that the yes is about.
+    /// The fixtures that the yes covers.
     #[must_use]
     pub fn fixtures(&self) -> &[Stands] {
         &self.fixtures

@@ -17,6 +17,7 @@
 
 use crate::clock::Instant;
 use super::live::{is_live_refused, requires_approval, ApprovedCall};
+use super::live_answers::{named, Named};
 use super::live_approval_paths::{describe, resolved_targets};
 use super::tool_err;
 use serde_json::{json, Value};
@@ -33,6 +34,8 @@ pub struct Window<'a> {
     pub document: Option<&'a Path>,
     /// The window's working folder: a relative path opens against it.
     pub base: Option<&'a Path>,
+    /// The open document, to show the question that a yes answers (#10170).
+    pub world: Option<&'a flecs_ecs::prelude::World>,
     /// False while another prompt covers the approval prompt.
     pub can_ask: bool,
 }
@@ -48,6 +51,7 @@ pub struct ApprovalRequest {
     lines: Vec<String>,
     destination: Option<String>,
     resolved: Vec<PathBuf>,
+    named: Option<Named>,
 }
 
 impl ApprovalRequest {
@@ -174,7 +178,7 @@ impl LiveApproval {
             // #8343: bind the grant to the resolved file target shown to the
             // operator, not just the raw path text (guards against swapped links).
             if resolved_targets(&tool, &args, window.base).ok().as_deref() == Some(granted.resolved.as_slice()) {
-                return Verdict::Run(Some(ApprovedCall::new(&tool, args)));
+                return Verdict::Run(Some(ApprovedCall::new(&tool, args).showing(granted.named)));
             }
             let text = format!(
                 "{tool}: refused, the resolved target path changed since approval. \
@@ -227,6 +231,10 @@ impl LiveApproval {
         let doc_line = document
             .as_ref()
             .map_or_else(|| "Document: not saved yet".to_owned(), |d| format!("Document: {}", d.display()));
+        let named = window.world.and_then(|world| named(world, tool, &args));
+        if let Some(named) = &named {
+            lines.insert(1, format!("Your yes answers: {}", named.text()));
+        }
         let at = lines.len().saturating_sub(1);
         lines.insert(at, doc_line);
         self.next_serial = self.next_serial.wrapping_add(1);
@@ -240,6 +248,7 @@ impl LiveApproval {
             lines,
             destination: shown.destination,
             resolved: shown.resolved,
+            named,
         });
         text
     }

@@ -4,26 +4,28 @@
 //! stock and to the paths than the widest part of the tool. What the post writes, with which options, and
 //! where the tool is after a stop do not matter for that, so nothing of it is read. Where a number is not
 //! known, or the posted place is not the drawn one (a mirrored work offset), each fixture is near.
+//! The same where something can turn the part ([`holds_still`]): the steel goes round with the work, or the work
+//! comes round to it, and each sum for that had a gap.
 //! [`struck`] can only add a fixture that stands further out.
 //!
 //! Provenance: our own design (the decisions on #10170 and #10402), over our own workholding laws
-//! (`fixture_struck`) and the rigid motion about a fixed line. No vendor material.
+//! (`fixture_struck`). No vendor material.
 
 use std::slice;
 
 use flecs_ecs::prelude::World;
 
 use super::Steel;
-use crate::cl::{Toolpath as ClPath, is_vertical};
+use crate::cl::{Move, Toolpath as ClPath, is_vertical};
 use crate::fixture::{self, FixtureBox, MAX_FIXTURE_DIM, MeshedFixture};
 use crate::fixture_clash::{PENETRATION_MM, Solid};
 use crate::fixture_struck::{op_hits_by, steel_stack_of};
 use crate::geometry::{Point3, Triangle};
 use crate::machine::{self, Kind, Machine};
-use crate::operation::rotary_first_law::FirstTurns;
-use crate::posting::{sections::{Section, Start}, swing_pivot};
+use crate::operation::{Family, rotary_first_law::FirstTurns};
+use crate::posting::{self, sections::{Section, Start}};
 use crate::verify::SteelBand;
-use crate::{model, part_in_spindle, setup_wcs_flip};
+use crate::{fixture_housing, model, part_in_spindle, setup_wcs_flip, smoothing};
 
 /// An arc is read by its chords, this near, mm.
 const CHORD_MM: f64 = 0.1;
@@ -99,49 +101,99 @@ fn meets(world: &World, cut: &Section, path: &ClPath, body: &Body) -> bool {
     frames.iter().any(|steel| joints.iter().any(|j| hits(*steel, *j)))
 }
 
+/// Is it proved that nothing turns the part while the section runs? An axis that nobody can read is no proof.
+fn holds_still(world: &World, s: &Section) -> bool {
+    let setup = s.op.setup.as_deref();
+    let turning = matches!(part_in_spindle::work_kind(world, setup), Kind::Lathe | Kind::MillTurn);
+    if turning || part_in_spindle::of(world, setup).is_some() || s.op.params.kind().info().family() == Family::Turn {
+        return false;
+    }
+    let head = match machine::of_setup(world, setup) {
+        (_, Some(m)) if no_table(&m) => m.axes.iter().any(|a| a.rotary),
+        // With no machine the post takes the default one.
+        (file, None) if file.is_empty() && default_has_slides_only() => false,
+        _ => return false,
+    };
+    // A tilted tool on a machine with no head that tilts is a part that somebody turns.
+    let still = |m: &Move| m.rotary.is_none() && (head || m.axis.is_none_or(|a| is_vertical(&a)));
+    s.path.as_ref().is_ok_and(|p| p.moves.iter().all(still))
+}
+
+/// The machine states its slides, and each of its rotaries carries the head.
+fn no_table(m: &Machine) -> bool {
+    !m.unread_part && m.axes.iter().any(|a| !a.rotary) && m.axes.iter().all(|a| !a.rotary || a.turns_part == Some(false))
+}
+
+fn default_has_slides_only() -> bool {
+    let machine = posting::default_machine();
+    let axes = machine.pointer("/kinematics/static/axes").and_then(serde_json::Value::as_array);
+    axes.is_some_and(|all| !all.is_empty() && all.iter().all(|a| matches!(a.get("letter").and_then(serde_json::Value::as_str), Some("X" | "Y" | "Z"))))
+}
+
 /// The space that the tools of a setup reach: the stock, each path and the places that the tool comes from,
 /// as wide as the stack of the tool. It is one box, so each straight way between two of them is in it.
 pub(super) struct Reach {
     lo: [f64; 3],
     hi: [f64; 3],
+    /// The lowest place of a spindle whose size the machine does not state. The report names steel over it.
+    head: f64,
 }
 
 impl Reach {
-    /// None: nobody can say how far the tools reach, so each fixture is near. `all`: the whole program.
-    pub(super) fn of(world: &World, here: Option<&str>, stock: Option<&[Triangle]>, mine: &[&Section], all: &[Section]) -> Option<Self> {
+    /// None: nobody can say how far the tools reach, or something can turn the part. Then each fixture is
+    /// near. `all`: the whole program.
+    pub(super) fn of(world: &World, stock: Option<&[Triangle]>, mine: &[&Section], all: &[Section]) -> Option<Self> {
         // A flipped axis of one setup is another place for the tool in each setup that shares its offset.
         if all.iter().any(|s| setup_wcs_flip::of_setup(world, s.op.setup.as_deref()).contains(&true)) {
             return None;
         }
-        let mut out = Self { lo: [f64::INFINITY; 3], hi: [f64::NEG_INFINITY; 3] };
+        if !mine.iter().all(|s| holds_still(world, s)) {
+            return None;
+        }
+        let mut out = Self { lo: [f64::INFINITY; 3], hi: [f64::NEG_INFINITY; 3], head: f64::INFINITY };
         stock?.iter().flat_map(|t| [t.a, t.b, t.c]).for_each(|p| out.hold(p));
-        let (mut side, mut up, mut down) = (0.0_f64, 0.0_f64, 0.0_f64);
+        let (mut side, mut down) = (0.0_f64, 0.0_f64);
         for s in mine {
+            // The control can leave the path by this much, to each side and down.
+            let off = smoothing::deviation_of(world, &s.op);
             for m in &s.path.as_ref().ok()?.moves {
-                m.segments3(CHORD_MM).into_iter().for_each(|(p, q)| [p, q].into_iter().for_each(|p| out.hold(p)));
+                for p in m.segments3(CHORD_MM).into_iter().flat_map(|(p, q)| [p, q]) {
+                    out.hold(p);
+                    out.hold(Point3::new(p.x, p.y, p.z - off));
+                }
             }
+            // A probe that finds nothing goes on to the end of its overtravel.
+            s.path.as_ref().ok()?.probes.iter().for_each(|p| out.hold(p.target));
             if let Start::At(p) = s.start {
                 out.hold(p);
             }
             let stack = stack_of(world, s)?;
-            let wide = CHORD_MM + stack.iter().fold(0.0, |w: f64, b| w.max(b.r));
-            let long = stack.iter().fold(0.0, |l: f64, b| l.max(b.hi));
-            let (x, u, d) = match part_in_spindle::work_kind(world, s.op.setup.as_deref()) {
-                _ if s.stands_upright(world) => (wide, f64::INFINITY, 0.0),
-                // The guides are over the work and under it, and nobody states their size.
-                Kind::WireEdm => (wide + long, f64::INFINITY, f64::INFINITY),
-                Kind::Lathe | Kind::MillTurn if !s.over => (wide + long, wide + long, wide + long),
-                Kind::Lathe | Kind::MillTurn | Kind::Mill | Kind::SinkerEdm | Kind::Plasma | Kind::Waterjet | Kind::Laser => (wide + long, f64::INFINITY, wide + long),
-            };
-            (side, up, down) = (side.max(x), up.max(u), down.max(d));
-        }
-        for s in mine {
-            out.turn(world, here, machine_of(world, s).as_ref())?;
+            // `f64::max` drops a number that is none.
+            if !stack.iter().all(|b| b.r.is_finite() && b.hi.is_finite()) {
+                return None;
+            }
+            let top = stack.iter().fold(0.0, |l: f64, b| l.max(b.hi));
+            let wide = CHORD_MM + off + stack.iter().fold(0.0, |w: f64, b| w.max(b.r));
+            let long = wide + top;
+            let upright = s.stands_upright(world);
+            if fixture_housing::gap_of(machine_of(world, s).as_ref()).is_some() {
+                let path = s.path.as_ref().ok()?;
+                let low = path.moves.iter().map(|m| m.to.z).chain(path.probes.iter().map(|p| p.target.z));
+                // A head that tilts can lie at each height.
+                out.head = if upright { low.fold(out.head, |h, z| h.min(z - off + top)) } else { f64::NEG_INFINITY };
+            }
+            side = side.max(if upright { wide } else { long });
+            down = down.max(match part_in_spindle::work_kind(world, s.op.setup.as_deref()) {
+                // The wire, the jet, the arc or the beam goes out under the work, and nobody states how far.
+                Kind::WireEdm | Kind::Waterjet | Kind::Plasma | Kind::Laser => f64::INFINITY,
+                _ if upright => 0.0,
+                _ => long,
+            });
         }
         let known = out.lo.iter().chain(&out.hi).all(|v| v.is_finite()) && side.is_finite();
-        // Steel that ends at the foot of the stock is under it.
+        // Steel that ends at the foot of the stock is under it. The head and the spindle come from above.
         out.lo = [out.lo[0] - side, out.lo[1] - side, out.lo[2] - down + PENETRATION_MM];
-        out.hi = [out.hi[0] + side, out.hi[1] + side, out.hi[2] + up];
+        out.hi = [out.hi[0] + side, out.hi[1] + side, f64::INFINITY];
         known.then_some(out)
     }
 
@@ -153,25 +205,9 @@ impl Reach {
         }
     }
 
-    /// The work goes round with a table: each point keeps its distance from the line. Two lines that do
-    /// not meet move a point by two times the way between them at most. None: the place of the lines is
-    /// not stated.
-    fn turn(&mut self, world: &World, here: Option<&str>, machine: Option<&Machine>) -> Option<()> {
-        let tables = machine.into_iter().flat_map(|m| &m.axes).filter(|a| a.rotary && a.turns_part != Some(false));
-        let apart: Vec<f64> = tables.map(|a| [a.pivot, a.offset].iter().flatten().map(|v| v[0].hypot(v[1]).hypot(v[2])).sum()).collect();
-        if apart.is_empty() {
-            return Some(());
-        }
-        let about = swing_pivot::about(world, here);
-        if !about.stated {
-            return None;
-        }
-        let far = (0..3).map(|k| (self.hi[k] - about.point[k]).abs().max((self.lo[k] - about.point[k]).abs())).fold(0.0, f64::hypot);
-        let r = far + 2.0 * apart.iter().sum::<f64>();
-        for k in 0..3 {
-            (self.lo[k], self.hi[k]) = (self.lo[k].min(about.point[k] - r), self.hi[k].max(about.point[k] + r));
-        }
-        Some(())
+    /// Can a spindle whose size the machine does not state come to this steel?
+    pub(super) fn under_head(&self, steel: &FixtureBox) -> bool {
+        steel.max.z > self.head
     }
 
     /// Does this steel stand in the space? A number that is none is near.

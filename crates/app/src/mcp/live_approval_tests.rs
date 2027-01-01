@@ -32,7 +32,7 @@ fn save(path: &str) -> Value {
     json!({ "path": path })
 }
 
-const WIN: Window<'static> = Window { document: None, base: None, can_ask: true };
+const WIN: Window<'static> = Window { document: None, base: None, world: None, can_ask: true };
 
 fn doc(path: &Path) -> Window<'_> {
     Window { document: Some(path), ..WIN }
@@ -296,8 +296,8 @@ fn a_grant_is_refused_when_the_resolved_target_changes_after_approval() {
     let mut a = LiveApproval::default();
     let now = Instant::now();
     let call = line(1, "save_project", &save("out.camproj"));
-    let win_a = Window { document: None, base: Some(&dir_a), can_ask: true };
-    let win_b = Window { document: None, base: Some(&dir_b), can_ask: true };
+    let win_a = Window { document: None, base: Some(&dir_a), world: None, can_ask: true };
+    let win_b = Window { document: None, base: Some(&dir_b), world: None, can_ask: true };
     let pending = text(a.gate(&call, &win_a, now));
     assert!(pending.contains("approval pending"), "{pending}");
     assert!(click(&mut a, None, now));

@@ -162,7 +162,8 @@ fn import_shape(world: &World, h: &mut History, shape: Vec<Triangle>) {
 }
 
 /// #10199: a shape that is no closed solid. Its box is the steel, and a flat one has no end on the
-/// axis where it is flat. One with a number that is not finite can be in each place.
+/// axis where it is flat. One with a number that is not finite can be in each place,
+/// and no yes covers it.
 #[test]
 fn a_shape_that_nobody_can_read_is_never_clear() {
     // From X-160 to X-10, with no facet that has its centre in the casting.
@@ -171,8 +172,6 @@ fn a_shape_that_nobody_can_read_is_never_clear() {
     let mut twice = open.clone();
     twice.extend(open.iter().map(|t| Triangle::new(t.a, t.c, t.b)));
     let facet = |z: f64| vec![Triangle::new(p(-150.0, -120.0, z), p(-150.0, 120.0, z), p(0.0, 0.0, z))];
-    let mut lost = at(400.0, 400.0, block(8.0, 8.0, 14.0));
-    lost[0].a.x = f64::NAN;
     let rows = [
         ("a shell with a gap", open),
         ("a shell with a gap, drawn on both sides", twice),
@@ -180,7 +179,6 @@ fn a_shape_that_nobody_can_read_is_never_clear() {
         ("one facet 4 mm under the slot", facet(2.0)),
         ("a facet with no area", vec![Triangle::new(p(-150.0, 0.0, 6.0), p(0.0, 0.0, 6.0), p(-75.0, 0.0, 6.0))]),
         ("a facet on two points", vec![Triangle::new(p(-150.0, 0.0, 6.0), p(-150.0, 0.0, 6.0), p(0.0, 0.0, 6.0))]),
-        ("a number that is not finite, far away", lost),
     ];
     let mut bad = Vec::new();
     for (what, shape) in rows {
@@ -191,6 +189,13 @@ fn a_shape_that_nobody_can_read_is_never_clear() {
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
+    let mut lost = at(400.0, 400.0, block(8.0, 8.0, 14.0));
+    lost[0].a.x = f64::NAN;
+    let (world, mut h) = job();
+    import_shape(&world, &mut h, lost);
+    settled(&world, &mut h);
+    let why = program(&world, &mut h).expect_err("a number that is not finite, far away");
+    assert!(why.contains(&format!("No yes covers '{JAW}' (Setup2)")), "{why}");
 }
 
 /// An open shell asks in the stock as each other body does, and asks nothing far from the work.

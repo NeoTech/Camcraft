@@ -339,8 +339,8 @@ fn standing_steel_the_swing_cannot_read_is_named_not_judged() {
     assert!(line.contains("standing fixture tailstock: it reaches across the A centerline"), "{line}");
 }
 
-/// #10170: a fixture of another setup can still be on the machine. The post asks when the swing of
-/// this setup meets it, riding on the table or standing beside it, and no cut comes near it.
+/// #10170: a fixture of another setup can still be on the machine, and this machine turns the work. So the
+/// post asks for each one, wherever it stands.
 #[test]
 fn a_fixture_of_another_setup_in_the_swing_asks() {
     use camcraft_app::commands::ActivateSetup;
@@ -351,18 +351,16 @@ fn a_fixture_of_another_setup_in_the_swing_asks() {
     let near = -(bar_swept() + MARGIN_MM - 2.0);
     const FAR: &str = "stands 2 m along the A line";
     let rows = [
-        ("rides, and swings up to the tip", long, (-58.0, -40.0), false, Some(90.0), true),
-        // These are clear and near, so the post asks all the same (#10402).
-        ("rides, and passes under the tip", short, (-58.0, -40.0), false, Some(90.0), true),
-        ("stands, and the bar passes it", short, (-40.0, near - 4.0), true, Some(90.0), true),
-        ("rides, and no path tilts", long, (-58.0, -40.0), false, None, true),
-        ("rides, and swings into the face", short, (-78.0, -60.0), false, Some(90.0), true),
-        ("stands, and the bar swings to it", short, (-40.0, near), true, Some(90.0), true),
-        // It can ride on the table too, and then it swings up to the tool from there.
-        ("stands far under the bar", short, (-540.0, -500.0), true, Some(90.0), true),
-        (FAR, short, (-58.0, -40.0), false, Some(90.0), false),
+        ("rides, and swings up to the tip", long, (-58.0, -40.0), false, Some(90.0)),
+        ("rides, and passes under the tip", short, (-58.0, -40.0), false, Some(90.0)),
+        ("stands, and the bar passes it", short, (-40.0, near - 4.0), true, Some(90.0)),
+        ("rides, and no path tilts", long, (-58.0, -40.0), false, None),
+        ("rides, and swings into the face", short, (-78.0, -60.0), false, Some(90.0)),
+        ("stands, and the bar swings to it", short, (-40.0, near), true, Some(90.0)),
+        ("stands far under the bar", short, (-540.0, -500.0), true, Some(90.0)),
+        (FAR, short, (-58.0, -40.0), false, Some(90.0)),
     ];
-    for (what, len, (lo, hi), still, a, asks) in rows {
+    for (what, len, (lo, hi), still, a) in rows {
         let x = if what == FAR { -2000.0 } else { 0.0 };
         let world = doc(shipped(ARC4), len, a);
         let mut h = History::default();
@@ -374,8 +372,8 @@ fn a_fixture_of_another_setup_in_the_swing_asks() {
             h.execute(&world, ok(SetFixtureFixed::new(&world, "Jaw", true), "fixed"));
         }
         let names: Vec<String> = camcraft_app::fixture_elsewhere::questions(&world).into_iter().flat_map(|q| q.fixtures).map(|f| f.fixture).collect();
-        assert_eq!(!names.is_empty(), asks, "{what}: {names:?}");
-        let held = verification_gate(&world).iter().any(|p| p.contains("stand where Setup1 cuts, or close to it: 'Jaw' (Setup2)"));
-        assert_eq!(held, asks, "{what}");
+        assert_eq!(names, ["Jaw"], "{what}");
+        let held = verification_gate(&world).iter().any(|p| p.contains(": 'Jaw' (Setup2). Are they all off the machine while Setup1 runs?"));
+        assert!(held, "{what}");
     }
 }

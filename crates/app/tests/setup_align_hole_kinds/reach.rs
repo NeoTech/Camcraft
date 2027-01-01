@@ -1,8 +1,8 @@
-//! #10170: how far the space goes in which a fixture of another setup asks: under the work, over it, and round
-//! the line about which a rotary turns it. Each test has a fixture that asks, and one further out that does not.
+//! #10170: how far the space goes in which a fixture of another setup asks: under the work, over it and
+//! beside it. Where something can turn the work there is no such space (`turned_asks`).
 //! Provenance: our own jobs, over the rule in `docs/decisions/10170-one-question-at-the-post.md`.
 use super::between_cuts::{body, made, select};
-use super::no_proof::{document, slot, stock, tool, turned, with_a_rotary};
+use super::no_proof::{document, slot, stock, tool};
 use super::past_the_proof::SMALL;
 use super::*;
 use camcraft_app::commands::{LoadMachine, SetStockSourceOnly};
@@ -28,11 +28,10 @@ fn plain(clear: f64) -> (World, History) {
     (world, h)
 }
 
-/// The turret of a lathe is beside the bar at each height. An upright tool never goes under its lowest cut.
+/// An upright tool never goes under its lowest cut.
 #[test]
-fn the_space_goes_under_the_bar_of_a_lathe_and_not_under_a_milled_block() {
-    assert!(asks(turned("Lathe", 40.0), 0.0, (-20.0, -5.0)), "5 mm under the bar");
-    assert!(!asks(turned("Lathe", 40.0), 0.0, (-2000.0, -1990.0)), "2 m under the bar");
+fn the_space_does_not_go_under_a_milled_block() {
+    assert!(asks(plain(30.0), 0.0, (-5.0, 5.0)), "in the block");
     assert!(!asks(plain(30.0), 0.0, (-20.0, -5.0)), "5 mm under the block on a mill");
 }
 
@@ -43,16 +42,8 @@ fn steel_high_over_the_work_asks() {
     assert!(!asks(plain(30.0), 3000.0, (300.0, 310.0)), "3 m beside it");
 }
 
-/// The clearance height is 400 mm over the line about which the rotary turns the work, so that place goes round
-/// at 400 mm and more. The jaw stands at X350.
+/// A clearance height of 400 mm makes the space no wider.
 #[test]
-fn the_space_goes_round_with_the_work_of_a_rotary() {
-    let rotary = || {
-        let (world, mut h) = plain(400.0);
-        with_a_rotary(&world, &mut h);
-        (world, h)
-    };
-    assert!(asks(rotary(), 350.0, (0.0, 20.0)), "the rotary");
-    assert!(!asks(rotary(), 3000.0, (0.0, 20.0)), "far from the rotary");
-    assert!(!asks(plain(400.0), 350.0, (0.0, 20.0)), "no rotary");
+fn a_high_clearance_makes_the_space_no_wider() {
+    assert!(!asks(plain(400.0), 350.0, (0.0, 20.0)), "350 mm beside the work");
 }

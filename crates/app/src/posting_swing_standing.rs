@@ -51,7 +51,7 @@
 //!   too: a strike there refuses by name, else it stays named not judged.
 //! - **The margin.** [`MARGIN_MM`], the same as the tool's.
 
-use super::index_swing::{Guest, MARGIN_MM, RotaryLine, Swept, Verdict, index_angle, rotary_line, swept, verdict};
+use super::index_swing::{MARGIN_MM, RotaryLine, Swept, Verdict, index_angle, rotary_line, swept, verdict};
 use crate::{fixture, model};
 use flecs_ecs::prelude::World;
 
@@ -145,8 +145,8 @@ fn note(out: &mut Standing, line: String) {
     }
 }
 
-/// The clause, in program order. `guest`: a fixture of another setup that is read as well (#10170).
-pub(super) fn standing_problems(world: &World, guest: Option<&Guest<'_>>) -> Standing {
+/// The clause, in program order.
+pub(super) fn standing_problems(world: &World) -> Standing {
     let mut out = Standing::default();
     let Ok(ops) = super::program_ops(world) else {
         return out; // the post refuses the program by name first
@@ -192,10 +192,10 @@ pub(super) fn standing_problems(world: &World, guest: Option<&Guest<'_>>) -> Sta
         let pivot = super::swing_pivot::about(world, op.setup.as_deref());
         let (origin, s) = match &chain {
             Some(cm) => {
-                let c = super::swing_chain::swept_chain(world, op.setup.as_deref(), wcs, cm, guest);
+                let c = super::swing_chain::swept_chain(world, op.setup.as_deref(), wcs, cm);
                 (c.origin, c.swept)
             }
-            None => (pivot.point, swept(world, op.setup.as_deref(), pivot.point, (!stacked).then_some(line), guest)),
+            None => (pivot.point, swept(world, op.setup.as_deref(), pivot.point, (!stacked).then_some(line))),
         };
         let about = match &chain {
             Some(cm) => format!("the {letter} centerline through every {} turn", cm.child.name),
@@ -228,11 +228,10 @@ pub(super) fn standing_problems(world: &World, guest: Option<&Guest<'_>>) -> Sta
             )),
             Some(_) => {}
         }
-        let own = fixture::tagged(world, op.setup.as_deref()).into_iter();
-        // One that turns with the work is part of the sweep.
-        let own = own.filter(|(_, fe)| fixture::def_of(world, fe).is_some_and(|d| d.fixed));
-        let other = guest.filter(|g| g.still && g.stands_in(world, op.setup.as_deref())).map(|g| (g.name.to_owned(), g.entity));
-        for (fname, fe) in own.chain(other) {
+        for (fname, fe) in fixture::tagged(world, op.setup.as_deref()) {
+            if !fixture::def_of(world, &fe).is_some_and(|d| d.fixed) {
+                continue; // it turns with the work: part of the sweep
+            }
             match fixed_strike(world, &fe, &s, origin, (!stacked).then_some((line, letter.as_str()))) {
                 Ok(None) => {}
                 Ok(Some(d)) => out.problems.push(format!(
@@ -247,7 +246,7 @@ pub(super) fn standing_problems(world: &World, guest: Option<&Guest<'_>>) -> Sta
                     // track still can - a strike there is certain.
                     let across = chain.as_ref().and_then(|cm| {
                         let op_at = (name.as_str(), &e);
-                        super::swing_chain::across_strike(world, op_at, op.setup.as_deref(), wcs, cm, (&fname, &fe), guest)
+                        super::swing_chain::across_strike(world, op_at, op.setup.as_deref(), wcs, cm, (&fname, &fe))
                     });
                     match across {
                         Some(p) => out.problems.push(p),

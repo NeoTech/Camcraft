@@ -69,9 +69,9 @@ pub(super) struct Swept {
 /// The highest point of the setup's turning bodies above `origin`, in
 /// that setup's frame: the work as the table holds it in the setup's pose
 /// (0 with nothing stated, infinite for a vertex nobody can place).
-pub(super) fn highest(world: &World, declared: Option<&str>, origin: [f64; 3], guest: Option<&Guest<'_>>) -> f64 {
+pub(super) fn highest(world: &World, declared: Option<&str>, origin: [f64; 3]) -> f64 {
     let mut top: f64 = 0.0;
-    for e in turning_bodies(world, declared, guest) {
+    for e in turning_bodies(world, declared) {
         for t in setup_align::facets_in(world, &e, declared).unwrap_or_default() {
             for p in [t.a, t.b, t.c] {
                 let h = p.z - origin[2];
@@ -84,8 +84,8 @@ pub(super) fn highest(world: &World, declared: Option<&str>, origin: [f64; 3], g
 
 /// The farthest point of the setup's turning bodies from `line` (or,
 /// None, from `origin`), and their span along it.
-pub(super) fn swept(world: &World, declared: Option<&str>, origin: [f64; 3], line: Option<[f64; 3]>, guest: Option<&Guest<'_>>) -> Swept {
-    let bodies = turning_bodies(world, declared, guest);
+pub(super) fn swept(world: &World, declared: Option<&str>, origin: [f64; 3], line: Option<[f64; 3]>) -> Swept {
+    let bodies = turning_bodies(world, declared);
     let mut out = Swept { r: 0.0, span: None };
     for e in bodies {
         for t in setup_align::facets_in(world, &e, declared).unwrap_or_default() {
@@ -128,36 +128,9 @@ fn norm(a: [f64; 3]) -> f64 {
     dot(a, a).sqrt()
 }
 
-/// #10170: a fixture of another setup that is read as one of the setup `here`: it can still be on
-/// the machine there.
-pub(crate) struct Guest<'a> {
-    pub here: Option<&'a str>,
-    pub name: &'a str,
-    pub entity: Entity,
-    /// It stands still, and does not turn with the work.
-    pub still: bool,
-}
-
-/// Does the index swing of a setup, or the work that it sweeps, meet the guest? The two clauses then
-/// have a problem with it that they do not have without it, or they cannot judge it.
-pub(crate) fn guest_strikes(world: &World, guest: &Guest<'_>) -> bool {
-    let count = |g| {
-        let standing = super::swing_standing::standing_problems(world, g);
-        super::index_swing::index_swing_problems(world, g).len() + standing.problems.len() + standing.not_judged.len()
-    };
-    count(Some(guest)) > count(None)
-}
-
-impl Guest<'_> {
-    /// Is this the setup that the guest is in?
-    pub(super) fn stands_in(&self, world: &World, declared: Option<&str>) -> bool {
-        setup::effective(world, declared).as_deref() == self.here
-    }
-}
-
 /// The bodies that turn with the work: the setup's stock, its parts and
 /// the tagged fixtures not declared fixed (the one-line clause's list).
-pub(super) fn turning_bodies(world: &World, declared: Option<&str>, guest: Option<&Guest<'_>>) -> Vec<Entity> {
+pub(super) fn turning_bodies(world: &World, declared: Option<&str>) -> Vec<Entity> {
     let mut bodies: Vec<Entity> = Vec::new();
     bodies.extend(setup::stock_entity(world, declared));
     bodies.extend(model::model_entities(world).into_iter().filter(|(_, e)| setup_align::is_part(world, e)).map(|(_, e)| e));
@@ -167,7 +140,6 @@ pub(super) fn turning_bodies(world: &World, declared: Option<&str>, guest: Optio
             .filter(|(_, e)| !fixture::def_of(world, e).is_some_and(|d| d.fixed))
             .map(|(_, e)| e),
     );
-    bodies.extend(guest.filter(|g| !g.still && g.stands_in(world, declared)).map(|g| g.entity));
     bodies
 }
 
@@ -196,11 +168,11 @@ fn reach(cm: &ChainMachine, a: [f64; 3], o_c: [f64; 3], p: [f64; 3]) -> (f64, (f
 
 /// The setup's turning bodies swept on the chain about the A line of a
 /// setup whose WCS origin is `wcs`.
-pub(super) fn swept_chain(world: &World, declared: Option<&str>, wcs: [f64; 3], cm: &ChainMachine, guest: Option<&Guest<'_>>) -> ChainSweep {
+pub(super) fn swept_chain(world: &World, declared: Option<&str>, wcs: [f64; 3], cm: &ChainMachine) -> ChainSweep {
     let [root, _] = cm.lines(wcs);
     let a = [root.origin.x, root.origin.y, root.origin.z];
     let mut out = Swept { r: 0.0, span: None };
-    for e in turning_bodies(world, declared, guest) {
+    for e in turning_bodies(world, declared) {
         for t in setup_align::facets_in(world, &e, declared).unwrap_or_default() {
             for v in [t.a, t.b, t.c] {
                 let (r, (lo, hi)) = reach(cm, a, wcs, [v.x, v.y, v.z]);
@@ -256,14 +228,13 @@ pub(super) fn across_strike(
     wcs: [f64; 3],
     cm: &ChainMachine,
     (fname, steel): (&str, &Entity),
-    guest: Option<&Guest<'_>>,
 ) -> Option<String> {
     let path = model::toolpath_of(world, op_entity)?.path;
     let chain = crate::fixture::chain_turning_of(world, op_entity, &path, cm, wcs);
     if chain.track.is_empty() {
         return None;
     }
-    let work: Vec<FixtureBox> = turning_bodies(world, declared, guest)
+    let work: Vec<FixtureBox> = turning_bodies(world, declared)
         .iter()
         .filter_map(|e| model::entity_world_aabb(world, e))
         .map(|b| FixtureBox { min: b.min, max: b.max })

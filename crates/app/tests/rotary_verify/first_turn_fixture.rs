@@ -219,7 +219,8 @@ fn a_fixed_clamp_with_no_stated_pivot_is_not_judged() {
 /// only, so the question of the post reads the first turn too.
 #[test]
 fn a_clamp_of_a_later_setup_on_the_first_turn_asks_one_question() {
-    // The block on the other side is clear of the turn, and no proof reads a rotary: it asks too (#10402).
+    // The block on the other side is clear of the turn, and it is near. The head tilts and the work stands
+    // still, so a far one does not ask (#10402).
     let far = [[100.0, -900.0, -30.0], [130.0, -850.0, 15.0]];
     for (at, asks) in [(CLAMP, true), (OTHER_SIDE, true), (far, false)] {
         let (world, mut h) = measured("Fanuc", 17.7);
@@ -233,7 +234,7 @@ fn a_clamp_of_a_later_setup_on_the_first_turn_asks_one_question() {
         let found = problems(&world);
         assert_eq!(found.len(), usize::from(asks), "{at:?}: {found:?}");
         if asks {
-            assert!(found[0].contains("where Setup1 cuts, or close to it: 'clamp' (Setup2)"), "{found:?}");
+            assert!(found[0].contains(": 'clamp' (Setup2). Are they all off the machine while Setup1 runs?"), "{found:?}");
             blocks(&world, "ft-later-clamp");
             h.execute(&world, ConfirmFixturesOff::yes(&world, "Setup1").expect("the question waits"));
         }

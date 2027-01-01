@@ -133,10 +133,13 @@ fn not_asked(what: Job, world: &World, text: &str) -> Vec<String> {
     places.sort_by(|a, b| a.partial_cmp(b).expect("numbers"));
     places.dedup();
     assert!(places.len() > 5, "{what:?}: the text has moves");
+    // The corners of the box round all places: a straight way between two of them can cross each one.
+    let end = |k: usize, least: bool| places.iter().map(|p| p[k]).reduce(if least { f64::min } else { f64::max }).expect("a place");
+    let corners = (0..8).map(|c| [end(0, c & 1 == 0), end(1, c & 2 == 0), end(2, c & 4 == 0)]);
     // A jaw under the tip, and one that the shank or the holder meets.
-    for [x, y, z] in places.iter().step_by((places.len() / 12).max(1)) {
+    for [x, y, z] in places.iter().step_by((places.len() / 12).max(1)).copied().chain(corners) {
         for heights in [(z - 2.0, z + 1.0), (z + 60.0, z + 62.0)] {
-            if !asks(world, [*x, *y], heights) {
+            if !asks(world, [x, y], heights) {
                 bad.push(format!("a jaw at X{x} Y{y} from Z{} to Z{}", heights.0, heights.1));
             }
         }

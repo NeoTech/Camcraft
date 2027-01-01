@@ -71,7 +71,7 @@ pub fn start_live_generate(
     };
     let args = msg.get("params").and_then(|p| p.get("arguments")).cloned().unwrap_or_else(|| json!({}));
     let args = if args.is_null() { json!({}) } else { args };
-    if let Some(refused) = refuse_before_dispatch(&msg, "generate", &args, options) {
+    if let Some(refused) = refuse_before_dispatch(world, &msg, "generate", &args, options) {
         return LiveStart::Answered(refused);
     }
     let env = live_env(world, std::mem::take(history), doc_path, options);

@@ -1,10 +1,11 @@
 //! What a yes to the question of a setup covers (#10170): one mark for each fixture that the question names.
 //!
-//! - **The mark is for the fixture, where it stands, in this setup**: its name, its shape and place, and the
-//!   place of the setup ([`place`]). No cut, feed, tool, order, stock, machine or post is in it: they only
-//!   decide which fixtures are named, and a fixture with no mark asks.
-//! - **What cannot be read is covered for one state only.** The mark of a fixture with no readable shape, or
-//!   of a setup whose place is no number, has the stock and the whole program of the setup in it too.
+//! - **The mark is for the fixture, where it stands, in this setup**: its name, its setup and whether that
+//!   one runs before this one, its shape and place, and the place of the setup that cuts ([`place`]). No cut,
+//!   feed, tool, order of the cuts, stock, machine or post is in it: they only decide which fixtures are
+//!   named, and a fixture with no mark asks.
+//! - **What cannot be read has no mark**: a fixture with no readable shape, and each fixture where the place
+//!   of the setup is no number. So no yes covers it.
 //!
 //! Provenance: our own design (the decision of the lead on #10402); no vendor material.
 
@@ -14,31 +15,29 @@ use flecs_ecs::prelude::World;
 use super::Steel;
 use crate::cl::lattice;
 use crate::geometry::Triangle;
-use crate::posting::{part_turn, sections::{Section, Start}, swing_pivot, wcs_context};
+use crate::posting::{part_turn, swing_pivot, wcs_context};
 use crate::schema::SetupDef;
 use crate::{model, setup, setup_wcs_flip};
 
-/// The mark of each fixture for the setup `here`, in the order of `met`. `readable` is for its shape.
-pub(super) fn marks(world: &World, here: Option<&str>, met: &[(&Steel, bool)], stock: Option<&[Triangle]>, mine: &[&Section]) -> Vec<String> {
+/// The mark of each fixture for the setup `here`, in the order of `met`. The flag there says that its shape can
+/// be read. None: no yes covers it.
+pub(super) fn marks(world: &World, here: Option<&str>, met: &[(&Steel, bool)]) -> Vec<Option<String>> {
     let place = place(world, here);
-    // Read one time, and only where something cannot be read.
-    let mut whole: Option<String> = None;
+    let order = setup::names(world);
+    let at = |s: Option<&str>| order.iter().position(|n| Some(n.as_str()) == s);
     met.iter()
         .map(|(f, readable)| {
+            let place = place.as_ref().filter(|_| *readable)?;
             let mut all = Sha256::new();
-            all.update(b"camcraft-fixtures-off-v5");
+            all.update(b"camcraft-fixtures-off-v6");
             text(&mut all, here.unwrap_or_default());
             text(&mut all, &f.name);
+            text(&mut all, f.setup.as_deref().unwrap_or_default());
+            // A setup that ran before can have left it on the machine.
+            all.update(&[u8::from(at(f.setup.as_deref()) < at(here))]);
             text(&mut all, &shape(model::world_facets(world, &f.entity).as_deref()));
-            match &place {
-                Some(place) if *readable => text(&mut all, place),
-                _ => {
-                    all.update(&[1]);
-                    text(&mut all, place.as_deref().unwrap_or_default());
-                    text(&mut all, whole.get_or_insert_with(|| program(world, stock, mine)));
-                }
-            }
-            all.finish_hex()
+            text(&mut all, place);
+            Some(all.finish_hex())
         })
         .collect()
 }
@@ -108,31 +107,6 @@ impl Numbers {
         self.digest.update(&[u8::from(all.is_some())]);
         self.put(all.unwrap_or_default());
     }
-}
-
-/// The digest of the stock and of the program of a setup: its sections in their order, with the clearance
-/// height and the place that each one comes from.
-fn program(world: &World, stock: Option<&[Triangle]>, mine: &[&Section]) -> String {
-    let mut all = Sha256::new();
-    text(&mut all, &shape(stock));
-    for section in mine {
-        let tp = model::toolpath_of(world, &section.entity);
-        all.update(&tp.as_ref().map_or(0, crate::schema::Toolpath::path_sig).to_le_bytes());
-        all.update(&tp.as_ref().map_or(0, crate::schema::Toolpath::pose_sig).to_le_bytes());
-        all.update(&(section.offsets.len() as u64).to_le_bytes());
-        section.offsets.iter().flatten().for_each(|v| put(&mut all, *v));
-        put(&mut all, section.clearance);
-        all.update(&[section.new_tool, section.over, section.at_top].map(u8::from));
-        match section.start {
-            Start::At(p) => {
-                all.update(&[1]);
-                [p.x, p.y, p.z].into_iter().for_each(|v| put(&mut all, v));
-            }
-            Start::Unknown => all.update(&[0]),
-            Start::AfterStop => all.update(&[2]),
-        }
-    }
-    all.finish_hex()
 }
 
 /// The digest of a solid where it stands.
