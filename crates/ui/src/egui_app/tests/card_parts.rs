@@ -13,7 +13,6 @@ use egui_kittest::kittest::NodeT;
 use super::pane_fold::H;
 use super::structural::painted;
 use super::*;
-use crate::egui_app::fields::numeric::at_least;
 use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_HEIGHTS};
 
 const KIND: camcraft_app::operation::OpType = camcraft_app::operation::OpType::Contour;
@@ -155,13 +154,6 @@ fn long_words_of_a_check_box_stand_whole_and_switch_it() {
     h.get_by_role_and_label(Role::CheckBox, words).click();
     h.run_steps(2);
     assert!(!*h.state(), "and a click on the box switches it back");
-}
-
-#[test]
-fn a_length_has_three_decimals_and_more_only_where_it_has_more() {
-    for (n, text) in [(25.0, "25.000"), (0.0125, "0.0125"), (1.0 / 3.0, "0.333"), (-5.0, "-5.000"), (-0.000_000_000_1, "0.000"), (0.0, "0.000")] {
-        assert_eq!(at_least(n, 3), text);
-    }
 }
 
 /// The words of each header start at one place, and the end of a header's line is the end of

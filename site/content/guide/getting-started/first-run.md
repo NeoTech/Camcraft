@@ -70,7 +70,7 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     that the view gains the room. Each name still opens its menu, and the name
     **Setup** adds the next setup, as its button does. **Open
     ribbon** brings the buttons back. CamCraft keeps the choice for the next
-    start.
+    start. **View > Comfortable rows** makes the rows of the Properties pane taller, and is kept too.
   - The **machine type** button stands at the left of the row, always. It
     names the machine type of the active setup (Milling, Turning, Wire EDM and
     so on), and its list changes that setup's machine. If the setup has
@@ -108,8 +108,6 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     its operations use, with their tool numbers.
   - A setup without a machine has a warning mark; its page opens at **Choose
     machine…**. The **Stock** row reads **not set** while the setup has no stock.
-  - **Comfortable rows** in the **View** menu makes the rows of the
-    Properties pane taller. CamCraft keeps the choice.
   - The same state, warning count and post-refusal count show in the
     Properties band, the pills, the browser row and the status line. An
     operation that the post refuses never reads "Up to date".

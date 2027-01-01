@@ -62,17 +62,6 @@ pub fn prop_row_wide<R>(ui: &mut Ui, label: &str, ctrl_w: f32, add: impl FnOnce(
     kit_row::row(ui, label, w, None, |ui| super::card::several(ui, add)).0
 }
 
-/// A small result line under a [`prop_row_wide`] row, at the indent of its
-/// control column (`ctrl_w` wide), in `ink` (#5502: a height's resolved Z).
-/// It wraps; it is never cut.
-pub fn row_result(ui: &mut Ui, text: &str, ink: egui::Color32, ctrl_w: f32) {
-    ui.horizontal(|ui| {
-        let indent = (ui.available_width() - ctrl_w).max(0.0);
-        ui.add_space(indent);
-        ui.add(Label::new(RichText::new(text).small().color(ink)).wrap());
-    });
-}
-
 /// [`prop_row`] with its help as the label's hover tooltip.
 pub fn prop_row_hint<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     searched_row(ui, label, Some(help), add)

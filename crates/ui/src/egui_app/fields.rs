@@ -150,20 +150,20 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
         .with_main_align(egui::Align::Min)
         .with_cross_align(egui::Align::Min);
     let layout = super::layout::number_layout(ui, layout);
+    let length = super::layout::in_card(ui) && suffix.trim() == u.suffix();
     if u == Unit::Millimeters {
         // #4603: the SolidCraft kit's number field under CamCraft's
         // numeric commit policy (fields_numeric).
         ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
             // A length reads "25.000 mm" in a card.
-            let length = super::layout::in_card(ui) && suffix.trim() == u.suffix();
             numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field { suffix, at_least: length.then_some(3), ..numeric::Field::new(0.1) })
         })
         .inner
     } else {
-        origin::kept(ui, v, origin::Slot::Field, 0, |v| format!("{:.prec$}", units::to_display(v, u)), |ui, v| {
+        origin::kept(ui, v, origin::Slot::Field, 0, |v| if length { numeric::fixed(units::to_display(v, u), prec) } else { format!("{:.prec$}", units::to_display(v, u)) }, |ui, v| {
             let mut d = units::to_display(*v, u);
             let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
-                let field = numeric::Field { suffix, decimals: Some(prec), ..numeric::Field::new(0.1 / 25.4) };
+                let field = numeric::Field { suffix, decimals: Some(prec), at_least: length.then_some(prec), ..numeric::Field::new(0.1 / 25.4) };
                 numeric::add(ui, &mut d, numeric::UNBOUNDED, field)
             })
             .inner;

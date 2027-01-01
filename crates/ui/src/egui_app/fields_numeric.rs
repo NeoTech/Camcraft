@@ -29,7 +29,8 @@ pub(in crate::egui_app) struct Field<'s> {
     /// `max_decimals`); `None` keeps egui's count from the speed.
     pub max_decimals: Option<usize>,
     /// This many decimals in the shown text, and more only where the number
-    /// itself has more (a typed 0.0125 reads so).
+    /// itself has more (a typed 0.0125 reads so). Beside `decimals`: a number
+    /// that is not zero does not read as zero.
     pub at_least: Option<usize>,
 }
 
@@ -292,7 +293,8 @@ fn draw<T: Numeric>(ui: &mut Ui, draft: &mut T, range: RangeInclusive<T>, field:
     let styled = field.decimals.is_some() || field.max_decimals.is_some() || field.at_least.is_some();
     let place = |ui: &mut Ui| {
         if let Some(prec) = field.decimals {
-            ui.style_mut().number_formatter = NumberFormatter::new(move |n, _| format!("{n:.prec$}"));
+            let length = field.at_least.is_some();
+            ui.style_mut().number_formatter = NumberFormatter::new(move |n, _| if length { fixed(n, prec) } else { format!("{n:.prec$}") });
         } else if let Some(max) = field.max_decimals {
             ui.style_mut().number_formatter =
                 NumberFormatter::new(move |n, d| egui::emath::format_with_decimals_in_range(n, (*d.start()).min(max)..=max));
@@ -318,7 +320,8 @@ fn draw<T: Numeric>(ui: &mut Ui, draft: &mut T, range: RangeInclusive<T>, field:
 /// number text is never longer than this.
 fn shown_text(n: f64, field: &Field<'_>) -> String {
     let text = match (field.decimals, field.max_decimals, field.at_least) {
-        (Some(prec), _, _) => format!("{n:.prec$}"),
+        (Some(prec), _, Some(_)) => fixed(n, prec),
+        (Some(prec), _, None) => format!("{n:.prec$}"),
         (None, Some(max), _) => egui::emath::format_with_decimals_in_range(n, max.min(1)..=max),
         (None, None, Some(least)) => at_least(n, least),
         (None, None, None) => egui::emath::format_with_decimals_in_range(n, 1..=4),
@@ -326,17 +329,43 @@ fn shown_text(n: f64, field: &Field<'_>) -> String {
     format!("{text}{}", field.suffix)
 }
 
-/// `n` with `least` decimals, or with as many up to six as it needs to be
-/// itself. A number that six do not hold (a third) reads with `least`.
+/// The most digits that a typed number has for certain: an `f64` gives each of
+/// them back. A number that needs more is a fraction (a third) or a sum with the
+/// noise of its last digit.
+const TYPED_DIGITS: usize = 15;
+
+/// `n` with `least` decimals, or with as many as it needs to be itself, so a
+/// typed 0.1234567 reads so. A fraction that no typed digits hold reads with
+/// `least`, and a number that is not zero never reads as zero ("1e-9").
 #[must_use]
 pub(in crate::egui_app) fn at_least(n: f64, least: usize) -> String {
-    let text = (least..=6).map(|d| format!("{n:.d$}")).find(|t| t.parse::<f64>().is_ok_and(|v| (v - n).abs() < 1e-9));
-    let text = text.unwrap_or_else(|| format!("{n:.least$}"));
-    // A number that rounds to nothing has no sign.
-    match text.strip_prefix('-') {
-        Some(rest) if !rest.bytes().any(|b| (b'1'..=b'9').contains(&b)) => rest.to_owned(),
-        _ => text,
+    let exact = n.to_string();
+    let digits = exact.trim_start_matches(['-', '0', '.']).bytes().filter(u8::is_ascii_digit).count();
+    let places = exact.split_once('.').map_or(0, |(_, d)| d.len());
+    // The noise of a sum ("53.71999999999998") is no digit of the number.
+    let quiet = |d: &usize| format!("{n:.d$}").parse::<f64>().is_ok_and(|v| (v - n).abs() <= n.abs() * 1e-15);
+    let places = if digits <= TYPED_DIGITS { places.max(least) } else { (least..=6).find(quiet).unwrap_or(least) };
+    // More than eight zeros before its first digit are not read, but counted.
+    if places > 9 && n.abs() < 1e-7 { short(n) } else { fixed(n, places) }
+}
+
+/// `n` with `places` decimals, or short with its power of ten where that would
+/// read as zero and `n` is not zero.
+#[must_use]
+pub(in crate::egui_app) fn fixed(n: f64, places: usize) -> String {
+    let text = format!("{n:.places$}");
+    match text.bytes().any(|b| (b'1'..=b'9').contains(&b)) {
+        true => text,
+        false if n != 0.0 && n.is_finite() => short(n),
+        // No sign on a zero.
+        false => text.trim_start_matches('-').to_owned(),
     }
+}
+
+/// "1e-9", "-2.5e-8": its digits and its power of ten, rounded where there are more than seven.
+fn short(n: f64) -> String {
+    let exact = format!("{n:e}");
+    if exact.split('e').next().is_some_and(|m| m.trim_start_matches('-').len() <= 8) { exact } else { format!("{n:.2e}") }
 }
 
 /// `value` inside `range`, for either order of the range's ends. A NaN

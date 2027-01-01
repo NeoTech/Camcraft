@@ -125,7 +125,7 @@ pub(super) fn height_number<R>(ui: &mut Ui, u: units::Unit, offset: &mut f64, sh
     use super::fields::{numeric, origin};
     let shown = |v: f64| match u {
         units::Unit::Millimeters => denoised(v - shift).to_string(),
-        units::Unit::Inches => format!("{:.4}", units::to_display(v - shift, u)),
+        units::Unit::Inches => numeric::fixed(units::to_display(v - shift, u), 4),
     };
     origin::kept(ui, offset, origin::Slot::Height, shift.to_bits(), shown, |ui, offset| {
         numeric::in_frame(ui, shift.to_bits(), |ui| shifted_field(offset, shift, |v| draw(ui, v)))

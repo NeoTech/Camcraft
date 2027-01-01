@@ -104,6 +104,17 @@ pub fn result(ui: &mut Ui, text: &str) {
     });
 }
 
+/// A small result line under a [`super::prop_row_wide`] row, at the indent of its
+/// control column (`ctrl_w` wide), in `ink` (#5502: a height's resolved Z).
+/// It wraps; it is never cut.
+pub fn row_result(ui: &mut Ui, text: &str, ink: egui::Color32, ctrl_w: f32) {
+    ui.horizontal(|ui| {
+        let indent = (ui.available_width() - ctrl_w).max(0.0);
+        ui.add_space(indent);
+        ui.add(Label::new(RichText::new(text).small().color(ink)).wrap());
+    });
+}
+
 /// The dot of a typed value in the left edge of `field`; `words` say what it means.
 pub fn typed_dot(ui: &Ui, field: Rect, words: &str) {
     let t = solidcraft_theme::Tokens::get();

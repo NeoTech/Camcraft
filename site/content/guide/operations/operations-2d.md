@@ -170,16 +170,10 @@ not a guarantee that every true touch or nested curve will generate.
 
 ## Floor stock
 
-The page shows each height with a short name: **Clearance**, **Top**,
-**Bottom**, **Cut**. This guide and the messages say Clearance Z, Top Z,
-Bottom Z and Cut Z.
-
-On **Heights** in **Face**, **2D Contour** or **2D Pocket**, set **Floor
-stock** to adjust the last cutting level. A positive value leaves material
-above **Bottom Z** or **Cut Z**. A negative value cuts below that height
-where the part, stock and fixture checks permit it. Zero keeps the usual
-cutting levels. **Stock to leave** still sets the radial wall allowance.
-CamCraft refuses a last level at or above the operation's **Top Z**.
+The page shows short names of the heights: **Clearance**, **Top**, **Bottom** and **Cut** are Clearance Z, Top Z, Bottom Z and Cut Z here and in the messages.
+On **Heights** in **Face**, **2D Contour** or **2D Pocket**, set **Floor stock** to adjust the last cutting level. A positive value leaves material
+above **Bottom Z** or **Cut Z**. A negative value cuts below that height where the part, stock and fixture checks permit it. Zero keeps the usual
+cutting levels. **Stock to leave** still sets the radial wall allowance. CamCraft refuses a last level at or above the operation's **Top Z**.
 For a nonzero **Face** allowance, turn on **Stage down to Cut** and set
 **Top Z** and **Stepdown**. **Top Z** gives CamCraft an explicit limit for
 the last cut. For a single-plane **Face** without **Top Z**, leave **Floor

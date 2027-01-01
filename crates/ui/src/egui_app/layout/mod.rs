@@ -25,7 +25,7 @@ mod card_parts;
 pub(in crate::egui_app) mod short_names;
 use card_facts::note_row;
 pub(crate) use card_facts::reads_as;
-pub use card_facts::{beside_short, fact, fits_beside, line, plain_row, short_line, result, typed_dot};
+pub use card_facts::{beside_short, fact, fits_beside, line, plain_row, short_line, result, row_result, typed_dot};
 pub use card::{card, CHEVRON_X, WORDS_X, compact, in_card, number_layout, number_size, set_compact, space};
 pub(crate) use card_parts::note_dropdown;
 pub use kit_row::end_rows;

@@ -84,6 +84,29 @@ fn one_drag_is_one_step_back() {
     assert_eq!(stored(&h), before);
 }
 
+/// Two pulls on the page before one Apply are one step back: the page is one draft.
+#[test]
+fn two_drags_and_one_apply_are_one_step_back() {
+    let mut h = page();
+    let stored = |h: &H| {
+        let w = &h.state().state.world;
+        stepdown(&model::find_by_name(w, "Contour1").and_then(|e| model::operation_of(w, &e)).expect("op").params)
+    };
+    let (before, steps) = (stored(&h), h.state().state.history.done_len());
+    pull(&mut h, "Stepdown", 20.0, egui::Modifiers::NONE);
+    let first = stepdown(&h.state().state.op_ui.params);
+    pull(&mut h, "Stepdown", 10.0, egui::Modifiers::NONE);
+    let second = stepdown(&h.state().state.op_ui.params);
+    assert!(before < first && first < second, "{before}, then {first}, then {second}");
+    assert_eq!((stored(&h), h.state().state.history.done_len()), (before, steps), "nothing is stored before Apply");
+    h.get_by_role_and_label(Role::Button, "Apply").click();
+    h.run_steps(3);
+    assert_eq!((stored(&h), h.state().state.history.done_len()), (second, steps + 1), "one Apply is one step");
+    let st = &mut h.state_mut().state;
+    assert!(st.history.undo(&st.world));
+    assert_eq!(stored(&h), before, "one undo gives the number before the first pull");
+}
+
 /// The small arrows that are painted inside `at`.
 fn arrows<S>(h: &Harness<'static, S>, at: egui::Rect) -> Vec<egui::Rect> {
     let mut out = Vec::new();
