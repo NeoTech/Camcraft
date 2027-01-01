@@ -25,7 +25,10 @@ use crate::egui_app::layout::short_names::probe;
 use crate::setup_groups::HomeGroup;
 use crate::state::{CommandKind, SetupPage, UiTarget};
 
+mod faults;
 mod widths;
+
+use faults::faults;
 
 type H = Harness<'static, ShellUi>;
 
@@ -40,6 +43,19 @@ pub(super) struct Text {
     cut: bool,
     /// A line of it ends inside a word.
     broken: bool,
+    pub ink: egui::Color32,
+}
+
+impl Text {
+    /// The part of it that its clip lets through.
+    pub fn shown(&self) -> egui::Rect {
+        self.at.intersect(self.clip)
+    }
+}
+
+fn ink(t: &egui::epaint::TextShape) -> egui::Color32 {
+    let own = t.galley.job.sections.first().map_or(egui::Color32::PLACEHOLDER, |s| s.format.color);
+    t.override_text_color.unwrap_or(if own == egui::Color32::PLACEHOLDER { t.fallback_color } else { own })
 }
 
 /// Whether a line of `galley` ends inside a word.
@@ -55,7 +71,7 @@ pub(super) fn texts<S>(h: &Harness<'static, S>) -> Vec<Text> {
     fn take(shape: &egui::Shape, clip: egui::Rect, out: &mut Vec<Text>) {
         match shape {
             egui::Shape::Text(t) if !t.galley.text().trim().is_empty() => {
-                out.push(Text { words: t.galley.text().to_owned(), at: t.visual_bounding_rect(), clip, cut: t.galley.elided, broken: broken(&t.galley) });
+                out.push(Text { words: t.galley.text().to_owned(), at: t.visual_bounding_rect(), clip, cut: t.galley.elided, broken: broken(&t.galley), ink: ink(t) });
             }
             egui::Shape::Vec(v) => v.iter().for_each(|s| take(s, clip, out)),
             _ => {}
@@ -74,6 +90,25 @@ const MOST: usize = 1007;
 
 /// One fault: its kind, the page, and the words of the row, the text or the field.
 type Fault = (&'static str, String, String);
+
+/// How often a fault stands on its page at most, in each language that has it, and the first place.
+type Place = (BTreeMap<&'static str, usize>, String);
+
+/// The page as the list names it: with the number of times where that is not one, for each
+/// language where they differ or one has no such fault: "2D Contour x3", "Face [en] x1".
+fn token(page: &str, langs: &BTreeMap<&'static str, usize>) -> String {
+    let first = langs.values().next().copied().unwrap_or(0);
+    if langs.len() == camcraft_i18n::Lang::ALL.len() && langs.values().all(|n| *n == first) {
+        return if first == 1 { page.to_owned() } else { format!("{page} x{first}") };
+    }
+    let each: Vec<String> = langs.iter().map(|(lang, n)| format!("{page} [{lang}] x{n}")).collect();
+    each.join("; ")
+}
+
+/// The fields that are a length, a feed or an angle on each page that has them.
+const WITH_UNIT: [&str; 15] = [
+    "Stepdown", "Stepover", "Stock to leave", "Floor stock", "Tab width", "Tab height", "Lead length", "Feed", "Plunge feed", "Max ramp angle", "Offset", "Length (X)", "Width (Y)", "Height (Z)", "X origin",
+];
 
 /// The kinds of fault, as the list names them.
 const EDGE: &str = "edge";
@@ -101,105 +136,7 @@ struct Seen {
     words: usize,
     fields: usize,
     rows: usize,
-}
-
-/// What is wrong with the pane as it is drawn now.
-fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Fault, String>) {
-    let pane = h.get_by_role_and_label(Role::Pane, "Properties");
-    let room = pane.rect();
-    let mut bad = |kind: &'static str, words: &str, at: String| {
-        out.entry((kind, page.to_owned(), words.replace(['|', ';', '\n'], " "))).or_insert(at);
-    };
-    let drawn = probe::drawn();
-    let inputs: Vec<(Role, String, egui::Rect)> = pane
-        .children_recursive()
-        .filter(|n| matches!(n.accesskit_node().role(), Role::SpinButton | Role::ComboBox | Role::TextInput | Role::MultilineTextInput | Role::CheckBox | Role::Slider))
-        .filter(|n| n.accesskit_node().bounding_box().is_some())
-        .map(|n| (n.accesskit_node().role(), n.accesskit_node().label().unwrap_or_default(), n.rect()))
-        .collect();
-    let mine: Vec<Text> = texts(h).into_iter().filter(|t| room.expand(SLACK).contains(t.at.center()) && t.clip.intersects(t.at)).collect();
-    // The one button that changes the unit of its field has that unit for its name.
-    let changes_the_unit = |at: egui::Pos2| drawn.rows.iter().any(|r| r.label == "Spindle speed" && r.control.contains(at));
-    for t in &mine {
-        // A table that scrolls sideways shows a part of its next column.
-        let scrolls = t.words.parse::<f64>().is_ok() && t.clip.right() < room.right() - 8.0;
-        if t.cut || t.broken || !scrolls && t.at.right() > t.clip.right() + 1.5 || t.at.right() > room.right() + SLACK || t.at.bottom() > t.clip.bottom() + SLACK {
-            bad(CUT, &t.words, format!("{:?} in {:?}", t.at, t.clip));
-        }
-        // A list that shows no word of its name says nothing.
-        if t.words.trim() == "\u{2026}" && inputs.iter().any(|(_, _, r)| r.contains(t.at.center())) {
-            bad(CUT, "a list shows no word", format!("{:?}", t.at));
-        }
-        let in_a_field = inputs.iter().any(|(role, _, r)| *role != Role::CheckBox && r.contains(t.at.center()));
-        if UNITS.contains(&t.words.trim()) && !in_a_field && !changes_the_unit(t.at.center()) {
-            bad(UNIT, &t.words, format!("{:?}", t.at));
-        }
-    }
-    for t in mine.iter().filter(|t| t.words.starts_with("  ")) {
-        if !inputs.iter().any(|(_, _, r)| r.contains(t.at.center())) {
-            bad(EDGE, t.words.trim(), format!("{:?} starts with spaces", t.at));
-        }
-    }
-    for (i, a) in mine.iter().enumerate() {
-        for b in mine.iter().skip(i + 1) {
-            let both = a.at.intersect(b.at);
-            if both.width() > 2.0 && both.height() > 4.0 && (a.words != b.words || a.at.min.distance(b.at.min) > 1.0) {
-                bad(OVER, &format!("{} / {}", a.words, b.words), format!("{:?} and {:?}", a.at, b.at));
-            }
-        }
-    }
-    // Two texts of one page never have the same short form.
-    let mut forms = BTreeMap::<&str, BTreeSet<&str>>::new();
-    for (whole, shown) in &drawn.forms {
-        forms.entry(shown).or_default().insert(whole);
-    }
-    // A header with no room for a fact beside its title has "..." or nothing there: no name to mix up.
-    for (shown, whole) in forms.iter().filter(|(shown, whole)| whole.len() > 1 && !matches!(shown.trim(), "" | "\u{2026}")) {
-        bad(SAME, shown, format!("{whole:?}"));
-    }
-    // Most rows give the edge of the page; the others are named.
-    let edge = |r: &probe::Row| (r.control.left() * 2.0).round() as i64;
-    let mut edges = BTreeMap::<i64, usize>::new();
-    for r in &drawn.rows {
-        *edges.entry(edge(r)).or_default() += 1;
-    }
-    let first = edges.iter().max_by_key(|(_, n)| **n).map_or(0, |(x, _)| *x);
-    for r in &drawn.rows {
-        if (edge(r) - first).abs() > 1 {
-            bad(EDGE, &r.label, format!("starts at {:.0}, the others at {:.0}", r.control.left(), first as f32 / 2.0));
-        }
-        // The field itself starts where its row gives it the place.
-        let inside = inputs.iter().filter(|(_, _, at)| r.control.expand(1.0).contains(at.center())).map(|(_, _, at)| at.left()).fold(f32::INFINITY, f32::min);
-        if inside.is_finite() && (inside - r.control.left()).abs() > 0.6 {
-            bad(EDGE, &r.label, format!("the field starts at {inside:.1}, its row gives {:.1}", r.control.left()));
-        }
-        if names_a_unit(&r.label) {
-            bad(UNIT, &r.label, "the unit is in the label".into());
-        }
-        if !r.help && !r.label.is_empty() {
-            bad(HELP, &r.label, String::new());
-        }
-    }
-    for n in pane.children_recursive().filter(|n| n.accesskit_node().role() == Role::Button && n.accesskit_node().bounding_box().is_some()) {
-        if n.rect().right() > room.right() + SLACK || n.rect().left() < room.left() - SLACK {
-            bad(CUT, &format!("button {}", n.accesskit_node().label().unwrap_or_default()), format!("{:?} in {room:?}", n.rect()));
-        }
-    }
-    for (role, label, at) in &inputs {
-        if label.trim().is_empty() {
-            bad(NAME, &format!("{role:?}"), format!("{at:?}"));
-        }
-        // A field stands in a row, and is the shared number, list or text field.
-        let row = drawn.rows.iter().any(|r| r.control.expand(1.0).contains(at.center()));
-        let shared = matches!(role, Role::CheckBox | Role::Slider) || drawn.fields.iter().any(|f| f.expand(1.0).contains(at.center()));
-        if !row || !shared {
-            bad(OWN, &format!("{role:?} {label}"), format!("{} {at:?}", if row { "not the shared field" } else { "in no row" }));
-        }
-    }
-    seen.pages += 1;
-    seen.words += mine.len();
-    seen.fields += inputs.len();
-    seen.rows += drawn.rows.len();
+    with_unit: BTreeSet<&'static str>,
 }
 
 /// The widths of the pane, in points: a new one, a narrow one where
@@ -241,7 +178,7 @@ fn show(h: &mut H, target: UiTarget) {
 }
 
 /// Each kind of operation, then a tool and a model.
-fn operations(look: Look, seen: &mut Seen, out: &mut BTreeMap<Fault, String>) {
+fn operations(look: Look, seen: &mut Seen, out: &mut BTreeMap<Fault, Place>) {
     let mut h = window(look, ShellUi::seeded());
     super::super::op_page::advanced::open_all(&h.ctx);
     for (ki, k) in KindInfo::ALL.iter().enumerate() {
@@ -277,8 +214,8 @@ fn operations(look: Look, seen: &mut Seen, out: &mut BTreeMap<Fault, String>) {
 
 /// Each group of the setup page with its "Advanced" part: a job in a vise, then a setup on the
 /// machine of each mode.
-fn setups(look: Look, seen: &mut Seen, out: &mut BTreeMap<Fault, String>) {
-    let groups = |h: &mut H, what: &str, seen: &mut Seen, out: &mut BTreeMap<Fault, String>| {
+fn setups(look: Look, seen: &mut Seen, out: &mut BTreeMap<Fault, Place>) {
+    let groups = |h: &mut H, what: &str, seen: &mut Seen, out: &mut BTreeMap<Fault, Place>| {
         h.state_mut().state.setup_groups.all_more = true;
         show(h, UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
         for group in HomeGroup::ALL {
@@ -352,20 +289,28 @@ fn every_card_keeps_the_layout_law() {
                 let (mut seen, mut out) = (Seen::default(), BTreeMap::new());
                 if ops { operations(look, &mut seen, &mut out) } else { setups(look, &mut seen, &mut out) }
                 let at = format!("{:.0} points, {:?}, {}", look.pane, look.unit, look.lang.tag());
-                out.values_mut().for_each(|v| *v = format!("{at}: {v}"));
+                out.values_mut().for_each(|v| v.1 = format!("{at}: {}", v.1));
                 (look, ops, seen, out)
             })
         })
         .collect();
-    let mut found = BTreeMap::new();
+    let mut all = BTreeMap::<Fault, Place>::new();
+    let mut with_unit = BTreeSet::new();
     for walk in walks {
         let (look, ops, seen, out) = walk.expect("a thread").join().unwrap_or_else(|e| std::panic::resume_unwind(e));
         let (pages, words, fields, rows) = if ops { (60, 2000, 600, 600) } else { (40, 400, 100, 100) };
         assert!(seen.pages >= pages && seen.words > words && seen.fields > fields && seen.rows > rows, "the walk reached only {} pages, {} texts, {} fields and {} rows at {}", seen.pages, seen.words, seen.fields, seen.rows, look.pane);
-        for (fault, at) in out {
-            found.entry(fault).or_insert(at);
+        for (fault, (langs, at)) in out {
+            let place = all.entry(fault).or_insert_with(|| (BTreeMap::new(), at));
+            for (lang, n) in langs {
+                let most = place.0.entry(lang).or_default();
+                *most = n.max(*most);
+            }
         }
+        with_unit.extend(seen.with_unit);
     }
+    assert_eq!(with_unit.len(), WITH_UNIT.len(), "the walk reads the unit of {with_unit:?} only");
+    let found: BTreeMap<Fault, String> = all.iter().flat_map(|((kind, page, words), (langs, at))| token(page, langs).split("; ").map(|p| ((*kind, p.to_owned(), words.clone()), at.clone())).collect::<Vec<_>>()).collect();
     let known = known();
     let new = lines(found.iter().filter(|(f, _)| !known.contains(*f)).map(|(f, at)| (f, at.clone())));
     let gone = lines(known.iter().filter(|f| !found.contains_key(*f)).map(|f| (f, "is good now: take it out of the list".into())));

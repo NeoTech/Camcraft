@@ -12,7 +12,7 @@ fn a_few_pages_keep_the_law_at_each_width() {
     let look = Look { pane: 296.0, comfortable: false, unit: Unit::Millimeters, dark: true, lang: camcraft_i18n::Lang::En };
     let widths = || (0..=65).map(|n| workspace::CARD_MIN_WIDTH + 4.0 * n as f32);
     let ops = ["2D Contour", "2D Pocket", "Face", "Drill", "3D Finish", "Rotary Contour", "Profile Rough"];
-    let mut walks: Vec<Box<dyn FnOnce() -> BTreeMap<Fault, String> + Send>> = Vec::new();
+    let mut walks: Vec<Box<dyn FnOnce() -> BTreeMap<Fault, Place> + Send>> = Vec::new();
     for label in ops {
         walks.push(Box::new(move || {
             let (mut h, mut seen, mut out) = (window(look, ShellUi::seeded()), Seen::default(), BTreeMap::new());
@@ -50,12 +50,12 @@ fn a_few_pages_keep_the_law_at_each_width() {
         }));
     }
     let walks: Vec<_> = walks.into_iter().map(|walk| std::thread::Builder::new().stack_size(16 << 20).spawn(walk)).collect();
-    let known = known();
+    assert!(known().iter().all(|f| f.0 == HELP), "the list has help texts only");
     let mut new = BTreeMap::new();
     for walk in walks {
         let out = walk.expect("a thread").join().unwrap_or_else(|e| std::panic::resume_unwind(e));
-        // A help text has no width: the other walk judges it.
-        new.extend(out.into_iter().filter(|(f, _)| f.0 != HELP && !known.contains(f)));
+        // A help text has no width: the other walk judges it. No other fault is on the list.
+        new.extend(out.into_iter().filter(|(f, _)| f.0 != HELP).map(|(f, (_, at))| (f, at)));
     }
     assert!(new.is_empty(), "{} faults:\n{}", new.len(), lines(new.iter().map(|(f, at)| (f, at.clone()))));
 }
