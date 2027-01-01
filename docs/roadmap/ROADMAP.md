@@ -7,7 +7,7 @@ Each cut has a label, such as `v0.35.0`, on its issues and pull requests, and th
 | Cut | Status | Entries | What it brings |
 |---|---|---|---|
 | [Cut 0.35.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.35.0) | active | 394 | The open P1 and P2 defects, the pull requests that are already written, the P3 defects of wrong paths and missed checks, and 2D Contour complete on Pathplanner V2. |
-| [Cut 0.36.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.36.0) | next | 229 | Pathplanner V2 for all 2D operations (2D Pocket, 2D Adaptive, 2D Offset and the other kinds), the P2 and P3 defects that are left, and safe G-code for the common controls. The defects of the old path planner are one group: what V2 replaces can be closed. |
+| [Cut 0.36.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.36.0) | next | 231 | Pathplanner V2 for all 2D operations (2D Pocket, 2D Adaptive, 2D Offset and the other kinds), the P2 and P3 defects that are left, and safe G-code for the common controls. The defects of the old path planner are one group: what V2 replaces can be closed. |
 | [Cut 0.37.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.37.0) | later | 215 | Simulation and verify, import, setup and workspace, 3D quality, one command path for the app (Session API), and Pathplanner V2 for drilling, probing and sheet profiles. |
 | [Cut 0.38.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.38.0) | later | 208 | Pathplanner V2 for turning, 3D Finish, EDM and multi-axis, then turning and mill-turn, sheet cutting and nesting, multi-axis, MCP, build and process. |
 | [Cut 0.39.0](https://github.com/NeoTech/Camcraft/issues?q=label%3Av0.39.0) | later | 69 | The defects of wrong or refused paths that are left, everyday 2D milling and drilling (Peck cycle, entries, Face and Contour passes, Do not touch), a verify that holds only a real strike, the check of a G-code file, and faster test gates. |
@@ -104,7 +104,7 @@ The 2D operations are the most used ones, and V2 (#4023) blocks the 3D, turning 
 - Train 36-43 (safety): Added after the plan (P3, P6) [turning, 2D, simulation, 3D, multi-axis, app] (9)
 - Train 36-44 (safety): Added after the plan [simulation, multi-axis] (3)
 - Train 36-45 (safety): Added after the plan [turning] (2)
-- Train 36-46 (safety): Added after the plan [simulation, 3D] (5)
+- Train 36-46 (safety): Added after the plan [simulation, 3D, multi-axis] (7)
 
 ## Cut 0.37.0
 
@@ -279,13 +279,13 @@ Open issues that no cut has, by subject, then by priority, then the oldest first
 
 - Path kernel and 2D milling (40, and 30 parked)
 - Safe G-code for the common controls (22, and 19 parked)
-- Simulation and verify that tell the truth (37, and 16 parked)
-- Finish a job in the app: import, setup, workspace (11, and 32 parked)
+- Simulation and verify that tell the truth (38, and 16 parked)
+- Finish a job in the app: import, setup, workspace (12, and 32 parked)
 - 3D pocket and finish (7, and 8 parked)
 - Turning and mill-turn (10, and 2 parked)
 - Multi-axis and rotary (7, and 10 parked)
 - MCP, scripting and AI (1, and 4 parked)
-- Release, CI and process (4, and 11 parked)
+- Release, CI and process (5, and 11 parked)
 - No subject yet (5, and 2 parked)
 
 ## When a cut is done

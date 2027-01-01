@@ -414,8 +414,8 @@ issues = [10381, 10382]
 
 [[area.milestone]]
 id = "cut-0-36-0-t46"
-name = "Train 36-46 (safety): Added after the plan [simulation, 3D]"
-issues = [10398, 10399, 10414, 10429, 10393]
+name = "Train 36-46 (safety): Added after the plan [simulation, 3D, multi-axis]"
+issues = [10398, 10399, 10414, 10429, 10393, 10435, 10437]
 
 # ---------------------------------------------------------------- 3
 [[area]]
@@ -1237,7 +1237,7 @@ exit_criteria = []
 [[area.milestone]]
 id = "later-sim-verify"
 name = "Simulation and verify that tell the truth"
-issues = [8536, 9024, 9141, 9278, 9314, 9339, 9393, 9551, 9821, 9853, 9896, 9969, 10143, 10154, 10175, 10229, 10234, 10241, 10250, 10302, 10304, 10305, 10310, 10315, 10338, 10372, 10385, 10388, 10389, 10390, 10392, 10406, 10423, 10428, 10370, 4125, 4128]
+issues = [8536, 9024, 9141, 9278, 9314, 9339, 9393, 9551, 9821, 9853, 9896, 9969, 10143, 10154, 10175, 10229, 10234, 10241, 10250, 10302, 10304, 10305, 10310, 10315, 10338, 10372, 10385, 10388, 10389, 10390, 10392, 10406, 10423, 10428, 10370, 4125, 4128, 10438]
 
 [[area.parked]]
 issues = [5406]
@@ -1262,7 +1262,7 @@ exit_criteria = []
 [[area.milestone]]
 id = "later-workflow-ui"
 name = "Finish a job in the app: import, setup, workspace"
-issues = [7629, 9071, 9093, 9094, 9204, 9557, 10400, 10410, 10413, 6159, 10319]
+issues = [7629, 9071, 9093, 9094, 9204, 9557, 10400, 10410, 10413, 6159, 10319, 10433]
 
 [[area.parked]]
 issues = [853, 1956, 1957, 1998]
@@ -1379,7 +1379,7 @@ exit_criteria = []
 [[area.milestone]]
 id = "later-release-process"
 name = "Release, CI and process"
-issues = [10396, 10408, 4743, 3437]
+issues = [10396, 10408, 4743, 3437, 10436]
 
 [[area.parked]]
 issues = [7807]
