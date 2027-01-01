@@ -32,6 +32,8 @@ mod bodies_10189;
 mod random_bodies_10189;
 #[path = "tap_sim/shapes_10189.rs"]
 mod shapes_10189;
+#[path = "tap_sim/smaller_hole_on_top_10398.rs"]
+mod smaller_hole_on_top_10398;
 
 const TOP: f64 = 20.0;
 const BOTTOM: f64 = -10.0;

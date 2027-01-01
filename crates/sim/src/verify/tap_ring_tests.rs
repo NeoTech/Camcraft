@@ -250,10 +250,12 @@ fn each_random_step_is_found_and_no_plain_hole_is() {
         let round = |p: Point3| Point3::new((p.x * unit).round() / unit, (p.y * unit).round() / unit, p.z);
         let model: Vec<_> = model.iter().map(|t| Triangle::new(round(t.a), round(t.b), round(t.c))).collect();
         let radius = if g.pick(2) == 0 { own } else { own + 0.6 };
-        // The record ends at the end of the tap, or at the end of a length. The
-        // hole that is meant is the widest one down to there, else the record's.
+        // The record ends at the end of the tap, or at the end of a length.
         let floor = [4.0, cuts[1].max(4.0)][g.pick(2)];
-        let meant = drawn.iter().filter(|d| d.0 > floor).map(|d| d.1).reduce(f64::max).unwrap_or(radius);
+        // The record names its wall along the whole way of the tap first (#10398);
+        // otherwise the widest one down to `floor`, else the record's.
+        let named = drawn.iter().find(|d| d.0 > 4.0 && (d.1 - radius).abs() <= WALL_TOL).map(|d| d.1);
+        let meant = named.or_else(|| drawn.iter().filter(|d| d.0 > floor).map(|d| d.1).reduce(f64::max)).unwrap_or(radius);
         let is_step = drawn.iter().any(|d| d.0 > 4.0 && d.1 < meant);
         // Sides deeper than 0.05 mm (or than those of an 18-gon) beside a different
         // mesh of the circle are not proven: held. One near the line is not judged.

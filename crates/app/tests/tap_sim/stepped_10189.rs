@@ -9,7 +9,7 @@ use camcraft_app::commands::{ActivateSetup, AlignPartToSetup, CreatePatternFolde
 use camcraft_app::posting;
 use camcraft_app::schema::PatternKind;
 
-const STEP: f64 = 12.0;
+pub(super) const STEP: f64 = 12.0;
 
 /// A round block (r 18, z -10 to 20) turned from `profile`, the (r, z)
 /// points of its section from the outside wall to the end of the bore.
@@ -39,7 +39,7 @@ fn turned(profile: &[(f64, f64)]) -> Mesh {
 
 /// Upper hole `up` over lower hole `low` (diameters), the step at z 12. The
 /// lower hole ends at `floor`, or goes through at z -10.
-fn stepped(up: f64, low: f64, floor: f64) -> Mesh {
+pub(super) fn stepped(up: f64, low: f64, floor: f64) -> Mesh {
     let (u, l) = (up / 2.0, low / 2.0);
     let mut p = vec![(18.0, BOTTOM), (18.0, TOP), (u, TOP), (u, STEP), (l, STEP), (l, floor)];
     if floor > BOTTOM {
@@ -64,7 +64,7 @@ fn tool(name: &str) -> Tool {
 /// The tap `Op1` (M8 x 1.25) to `bottom` in the hole `r`/`floor` of `part`.
 /// `drill`: a box stock and a drill of that diameter to z 1 (through where the
 /// part's hole is); `None`: the stock is the part, holes and all.
-fn job(part: Mesh, drill: Option<(f64, f64)>, r: f64, floor: f64, bottom: f64) -> World {
+pub(super) fn job(part: Mesh, drill: Option<(f64, f64)>, r: f64, floor: f64, bottom: f64) -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, AddTool::new(&world, "TAP-M8", tool("TAP-M8")).expect("tap"));

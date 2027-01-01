@@ -131,21 +131,27 @@ impl TappedHole {
         let every: Vec<&Triangle> = near.iter().copied().filter(|f| is_wall(f) && top(f) > self.bottom_z + WALL_TOL).collect();
         let end = self.floor_z.max(self.bottom_z);
         let walls = every.iter().copied().filter(|f| top(f) > end + WALL_TOL && f.a.z.min(f.b.z).min(f.c.z) < self.entry_z - WALL_TOL);
-        // The widest wall that the thread can meet, never the narrowest: of
-        // two holes the narrow one is the metal that must hold the post.
+        // Look for a round wall on the declared radius along the whole way of
+        // the tap first (#10398); use the span over the floor only when there
+        // is none.
         let reach = self.reach();
         let on = |r: f64| (r - self.radius).abs() <= WALL_TOL;
-        let read = rings(walls, self.xy, reach);
-        let named = read.iter().filter(|w| w.r <= reach && is_round(w)).reduce(|a, b| {
-            let first = match (on(a.r), on(b.r)) {
-                (true, false) => true,
-                (false, true) => false,
-                _ if (a.r - b.r).abs() > SAME_R => a.r > b.r,
-                _ => a.cover >= b.cover,
-            };
-            if first { a } else { b }
-        });
         let all = rings(every.iter().copied(), self.xy, reach);
+        let way: Vec<&Triangle> = every.iter().copied().filter(|f| f.a.z.min(f.b.z).min(f.c.z) < self.entry_z - WALL_TOL).collect();
+        let way_rings = rings(way.iter().copied(), self.xy, reach);
+        let declared = way_rings.iter().filter(|w| on(w.r) && is_round(w)).max_by_key(|w| w.cover);
+        let read = rings(walls, self.xy, reach);
+        let named = declared.or_else(|| {
+            read.iter().filter(|w| w.r <= reach && is_round(w)).reduce(|a, b| {
+                let first = match (on(a.r), on(b.r)) {
+                    (true, false) => true,
+                    (false, true) => false,
+                    _ if (a.r - b.r).abs() > SAME_R => a.r > b.r,
+                    _ => a.cover >= b.cover,
+                };
+                if first { a } else { b }
+            })
+        });
         // Where no round wall stands in the span (the plate over the floor is
         // away, or it has a wide counterbore only), the declared radius is the
         // wall, on the axis of the hole under the floor.
