@@ -144,7 +144,12 @@ pub(super) fn fold_tilted_features(body: &mut Body, thin: &[Feature], turn: Fram
     let (floor, top): (Vec<f64>, Vec<f64>) = found.into_iter().unzip();
     let stock_z = top.iter().copied().filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
     match Body::from_parts(Dexel::from_grid(x0, y0, c, nx, ny, stock_z, top), floor, body.floor_judged()) {
-        Ok(seen) => *body = seen,
+        Ok(mut seen) => {
+            seen.dex.history = body.dex.history.clone();
+            seen.memory = std::sync::Arc::clone(&body.memory);
+            seen.blank_xy = body.blank_xy;
+            *body = seen;
+        }
         Err(e) => tracing::warn!("#9670: the thin metal of a tilted stock is not in its columns: {e}"),
     }
 }

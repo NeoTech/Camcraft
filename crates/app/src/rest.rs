@@ -344,6 +344,10 @@ impl PriorPlan {
     }
 }
 
+#[cfg(test)]
+#[path = "rest/thin_skin_turn_tests.rs"]
+mod thin_skin_turn_tests;
+
 /// Cut `ahead` into `held`, each through its own atom.
 fn sweep(held: &mut Held, ahead: &[Ahead]) -> Result<(), String> {
     let tips = nose_tips(ahead);

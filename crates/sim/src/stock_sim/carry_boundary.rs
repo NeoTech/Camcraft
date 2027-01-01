@@ -115,14 +115,16 @@ impl Body {
     /// Whether this body carries continuous stock and cut provenance.
     #[must_use]
     pub fn has_continuous_history(&self) -> bool {
-        self.dex.history.is_some()
+        self.dex.history.as_ref().is_some_and(|h| !h.search_only)
     }
 
-    /// Whether the columns are only a hull of the stock: no history, or a side-on turn
-    /// that was not read exactly (a stock mesh, or past the budget of the read).
+    /// Whether the columns are only a hull of the stock: no history, a tilt
+    /// whose cuts are kept only for the thin-metal search (#10273), or a
+    /// side-on turn that was not read exactly (a stock mesh, or past the
+    /// budget of the read).
     #[must_use]
     pub fn is_hull(&self) -> bool {
-        self.dex.history.as_ref().is_none_or(|h| h.side_hull && !h.active)
+        self.dex.history.as_ref().is_none_or(|h| h.search_only || (h.side_hull && !h.active))
     }
 
     /// Whether grid column `k` needs continuous history rather than the
@@ -131,6 +133,9 @@ impl Body {
     #[must_use]
     pub fn needs_continuous_column(&self, k: usize) -> bool {
         let Some(h) = &self.dex.history else { return false };
+        if h.search_only {
+            return false;
+        }
         if h.mesh.is_some() || h.active || h.side_hull || h.cylinder.is_some() || h.laid.is_some() {
             return true;
         }

@@ -38,10 +38,12 @@
 //!   (a part seated on a riser reads its contact); a wall moves out at
 //!   most one cell past its column's cell. A lattice past the per-axis
 //!   limit is refused by name.
-//! - **The tilted body keeps its columns, not the turned history.** The
-//!   sub-pitch boundary reads (#1580) take quarter-turn frames, so the
-//!   carried body is a floor and a top per column: a cavity inside a
-//!   column is filled, never dropped.
+//! - **The tilted body keeps its columns, not a turned history the program
+//!   cuts.** The sub-pitch boundary reads (#1580) take quarter-turn frames,
+//!   so the carried body is a floor and a top per column: a cavity inside a
+//!   column is filled, never dropped. The cuts stay on the body only for the
+//!   thin-metal search (#10273): inactive, so the next setup can find a skin
+//!   no column centre meets. That record is not a continuous history.
 //! - **The floor is not judged after the turn**, as after a side-on turn.
 //! - **The field engine does not carry a tilt yet**
 //!   ([`FIELD_TILT_CARRY_REFUSAL`]).
@@ -104,8 +106,9 @@ impl TiltTurn {
 impl Body {
     /// The same body seen through any rigid turn (the module law): the
     /// retained cuts read exactly along each new column's slanted line,
-    /// the turned history not kept; without them, past the read's budgets
-    /// or over a stock mesh, the column hull.
+    /// then kept only for the thin-metal search; without them, past the
+    /// read's budgets or over a stock mesh, the column hull, which keeps
+    /// the same search record.
     ///
     /// # Errors
     /// A turned lattice past the per-axis limit, or an exact read that
@@ -119,11 +122,17 @@ impl Body {
     pub(super) fn tilted_and_exact(&self, turn: &TiltTurn) -> Result<(Body, bool), String> {
         match self.exact_turned(Frame::tilted(turn)) {
             Some(Ok(mut body)) => {
-                body.dex.history = None;
+                body.retain_for_search();
                 Ok((body, true))
             }
             Some(Err(e)) if e != READ_BUDGET && e != RAY_SPENT && e != SLANTED_MESH => Err(e),
-            _ => Ok((self.column_tilted(turn)?, false)),
+            _ => {
+                let mut body = self.column_tilted(turn)?;
+                if let Some(h) = self.history_for_search(turn) {
+                    body.dex.history = Some(h);
+                }
+                Ok((body, false))
+            }
         }
     }
 

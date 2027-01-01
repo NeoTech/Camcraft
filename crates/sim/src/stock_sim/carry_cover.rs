@@ -132,7 +132,9 @@ fn records_level(h: &History) -> bool {
 impl Body {
     /// Is each face proven level or upright in this frame (the module law)?
     fn level_faced(&self) -> bool {
-        self.lean() == 0.0 && self.dex.history.as_deref().is_some_and(records_level)
+        // A search-only record is not the continuous solid, so a tilt keeps
+        // the margin it had when the history was dropped (#10273).
+        self.lean() == 0.0 && self.dex.history.as_deref().is_some_and(|h| !h.search_only && records_level(h))
     }
 
     /// Each column out to its five by five block, and `cells` cells more.
@@ -146,7 +148,11 @@ impl Body {
         let floor = spread(floors, n, f64::min).into_iter().map(|z| z - margin).collect();
         let stock_z = top.iter().copied().filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
         let stock_z = if stock_z.is_finite() { stock_z } else { 0.0 };
-        Body::from_parts(Dexel::from_grid(d.x0, d.y0, d.cell, d.nx, d.ny, stock_z, top), floor, self.floor_judged())
+        let mut out = Body::from_parts(Dexel::from_grid(d.x0, d.y0, d.cell, d.nx, d.ny, stock_z, top), floor, self.floor_judged())?;
+        // The thin-metal search reads the cuts the columns just spread (#10273).
+        out.dex.history = self.dex.history.clone();
+        out.blank_xy = self.blank_xy;
+        Ok(out)
     }
 }
 

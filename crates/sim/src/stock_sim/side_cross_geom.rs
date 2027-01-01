@@ -14,6 +14,10 @@ use crate::geometry::Point3;
 const EPS: f64 = 1e-9;
 /// A rib that is not wider than this is the rounding of two walls on one line, mm.
 const RIB: f64 = 0.002;
+/// `sin` of the angle at which two walls are still one rib. `1e-6` is a few
+/// thousandths of a degree: a setup turned by 0.02° leaves a skin the
+/// crossing test never sees, because the walls meet past the blank (#10273).
+const NEAR_PARALLEL: f64 = 1e-3;
 
 #[derive(Clone, Copy)]
 pub(super) enum Bound2d {
@@ -211,9 +215,11 @@ pub(super) type Place = ((f64, f64), bool);
 
 /// Where the two walls cross in the cell `[x0, x1, y0, y1]`, and the middle of the rib
 /// between two straight ones less than `gap` apart.
-pub(super) fn crossings(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], out: &mut Vec<Place>) {
+pub(super) fn crossings(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], on_high: [bool; 2], out: &mut Vec<Place>) {
     let mut cross = |x: f64, y: f64| {
-        if x >= cell[0] && x < cell[1] && y >= cell[2] && y < cell[3] {
+        // The high edge belongs to the next cell, except on the last cell of
+        // the blank: a side that lands on it was in no cell (#10273).
+        if in_span(x, cell[0], cell[1], on_high[0]) && in_span(y, cell[2], cell[3], on_high[1]) {
             out.push(((x, y), false));
         }
     };
@@ -221,13 +227,18 @@ pub(super) fn crossings(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], out: &mut 
         (Bound2d::Seg { ax, ay, dx, dy, len }, Bound2d::Seg { ax: bx, ay: by, dx: ex, dy: ey, len: other }) => {
             let det = dx * ey - dy * ex;
             if det.abs() <= 1e-6 {
-                rib(a, b, gap, cell, out);
+                rib(a, b, gap, cell, on_high, out);
                 return;
             }
             let (rx, ry) = (bx - ax, by - ay);
             let (t, u) = ((rx * ey - ry * ex) / det, (rx * dy - ry * dx) / det);
             if t >= -1e-4 && t <= len + 1e-4 && u >= -1e-4 && u <= other + 1e-4 {
                 cross(ax + t * dx, ay + t * dy);
+            }
+            // Short of parallel, but closer than a column. The rib's places
+            // that are not metal are dropped by the spans of the blank.
+            if det.abs() <= NEAR_PARALLEL {
+                rib(a, b, gap, cell, on_high, out);
             }
         }
         (Bound2d::Seg { ax, ay, dx, dy, len }, Bound2d::Circle { cx, cy, rad, sweep }) | (Bound2d::Circle { cx, cy, rad, sweep }, Bound2d::Seg { ax, ay, dx, dy, len }) => {
@@ -263,10 +274,15 @@ pub(super) fn crossings(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], out: &mut 
     }
 }
 
+/// `v` is in `[lo, hi)`, or in `[lo, hi]` when `include_hi` (the last cell, #10273).
+fn in_span(v: f64, lo: f64, hi: f64, include_hi: bool) -> bool {
+    v >= lo && if include_hi { v <= hi } else { v < hi }
+}
+
 /// The middle line of the rib between two walls that look at each other: a place in each
 /// half `gap` of it in the cell. Each column that the rib crosses after a turn gets one
 /// (#9887): with places further apart, the metal between two of them was in no column.
-fn rib(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], out: &mut Vec<Place>) {
+fn rib(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], on_high: [bool; 2], out: &mut Vec<Place>) {
     let (Bound2d::Seg { ax, ay, dx, dy, len }, Bound2d::Seg { ax: bx, ay: by, dx: ex, dy: ey, len: other }) = (a.bound, b.bound) else {
         return;
     };
@@ -279,9 +295,9 @@ fn rib(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], out: &mut Vec<Place>) {
     let last = first + other * (dx * ex + dy * ey);
     let (mut from, mut to) = (first.min(last).max(0.0), first.max(last).min(len));
     let (x, y) = (ax + 0.5 * wide * a.out.0, ay + 0.5 * wide * a.out.1);
-    for (at, d, lo, hi) in [(x, dx, cell[0], cell[1]), (y, dy, cell[2], cell[3])] {
+    for (at, d, lo, hi, include) in [(x, dx, cell[0], cell[1], on_high[0]), (y, dy, cell[2], cell[3], on_high[1])] {
         if d.abs() < EPS {
-            if at < lo || at >= hi {
+            if !in_span(at, lo, hi, include) {
                 return;
             }
         } else {
@@ -292,5 +308,46 @@ fn rib(a: &Wall, b: &Wall, gap: f64, cell: [f64; 4], out: &mut Vec<Place>) {
     if to > from {
         let n = ((to - from) / (0.5 * gap)).ceil().clamp(1.0, 4e4) as u32;
         out.extend((0..n).map(|i| from + (to - from) * (f64::from(i) + 0.5) / f64::from(n)).map(|t| ((x + t * dx, y + t * dy), true)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wall(cut: usize, ax: f64, ay: f64, dx: f64, dy: f64, len: f64, out: (f64, f64)) -> Wall {
+        Wall { cut, bound: Bound2d::Seg { ax, ay, dx, dy, len }, edge: 0.0, out }
+    }
+
+    /// A crossing on x = 1 is the high edge of the cell `[0, 1]`. The next cell
+    /// would own it; the last cell of the blank has no next cell (#10273).
+    #[test]
+    fn a_crossing_on_the_high_edge_of_the_last_cell_is_kept() {
+        let a = wall(0, 0.0, 0.5, 1.0, 0.0, 2.0, (0.0, 1.0));
+        let b = wall(1, 1.0, 0.0, 0.0, 1.0, 1.0, (-1.0, 0.0));
+        let cell = [0.0, 1.0, 0.0, 1.0];
+        let mut dropped = Vec::new();
+        crossings(&a, &b, 0.375, cell, [false, false], &mut dropped);
+        assert!(dropped.is_empty(), "an interior cell leaves the high edge to the next one: {dropped:?}");
+        let mut kept = Vec::new();
+        crossings(&a, &b, 0.375, cell, [true, false], &mut kept);
+        assert!(
+            kept.iter().any(|((x, y), _)| (*x - 1.0).abs() < 1e-9 && (*y - 0.5).abs() < 1e-9),
+            "the last cell keeps the side: {kept:?}"
+        );
+    }
+
+    /// The rib's line sits on the high edge. The same rule as a crossing.
+    #[test]
+    fn a_rib_on_the_high_edge_of_the_last_cell_is_kept() {
+        let a = wall(0, 0.99, 0.0, 0.0, 1.0, 1.0, (1.0, 0.0));
+        let b = wall(1, 1.01, 0.0, 0.0, 1.0, 1.0, (-1.0, 0.0));
+        let cell = [0.0, 1.0, 0.0, 1.0];
+        let mut dropped = Vec::new();
+        crossings(&a, &b, 0.375, cell, [false, false], &mut dropped);
+        assert!(dropped.is_empty(), "the rib is on the high edge: {dropped:?}");
+        let mut kept = Vec::new();
+        crossings(&a, &b, 0.375, cell, [true, false], &mut kept);
+        assert!(kept.iter().any(|((x, _), _)| (*x - 1.0).abs() < 1e-9), "the last cell keeps the rib: {kept:?}");
     }
 }

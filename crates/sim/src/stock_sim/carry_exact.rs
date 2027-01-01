@@ -243,11 +243,38 @@ impl Body {
     pub(super) fn exact_turned(&self, frame: Frame) -> Option<Result<Body, String>> {
         self.dex.history.as_ref().filter(|h| h.record).map(|h| {
             let mut h = h.turned(frame);
+            // The read itself uses the cuts. The body it returns keeps them
+            // only for the next thin-metal search (#10273).
+            h.search_only = false;
             h.active = true;
             h.entry = None;
             h.entry = Some(Arc::new(h.clone()));
             h.read(false)
         })
+    }
+
+    /// The retained cuts after a tilt, unread: the next setup's thin-metal
+    /// search reads them, and the columns stay what the program cuts.
+    /// A record-free prior (#8212) carries no receipts through.
+    pub(super) fn history_for_search(&self, turn: &TiltTurn) -> Option<Arc<History>> {
+        self.dex.history.as_ref().filter(|h| h.record).map(|h| {
+            let mut h = h.turned(Frame::tilted(turn));
+            h.active = false;
+            h.search_only = true;
+            h.side_hull = false;
+            h.entry = None;
+            Arc::new(h)
+        })
+    }
+
+    /// Mark the history the exact read just wrote as a search record.
+    pub(super) fn retain_for_search(&mut self) {
+        if let Some(arc) = &mut self.dex.history {
+            let h = Arc::make_mut(arc);
+            h.active = false;
+            h.search_only = true;
+            h.entry = None;
+        }
     }
 
     /// The retained cuts seen through a side-on turn, unread: the column
