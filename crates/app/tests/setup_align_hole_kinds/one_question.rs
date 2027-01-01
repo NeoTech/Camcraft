@@ -42,7 +42,7 @@ pub(super) fn yes(world: &World, h: &mut History, setup: &str) {
 
 /// Is the post held by the question about this fixture of Setup2?
 pub(super) fn held(world: &World, h: &mut History, body: &str) -> bool {
-    program(world, h).is_err_and(|why| why.contains(&format!("where Setup1 cuts: '{body}' (Setup2)")) && why.contains(NO_ANSWER)) && waiting(world) == [[body.to_owned()]]
+    program(world, h).is_err_and(|why| why.contains(&format!("where Setup1 cuts, or close to it: '{body}' (Setup2)")) && why.contains(NO_ANSWER)) && waiting(world) == [[body.to_owned()]]
 }
 
 /// Where a body of CamCraft must stand to end at X`end`, with its middle at Y0 and its top at Z`top`.
@@ -274,7 +274,7 @@ fn three_jaws_and_five_cuts_are_one_question() {
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert_eq!(
         asked[0].text(),
-        "These fixtures of other setups stand where Setup1 cuts: 'Jaw 1' (Setup2), 'Jaw 2' (Setup2), 'Chuck' (Setup3). Are they all off the machine while Setup1 runs?"
+        "These fixtures of other setups stand where Setup1 cuts, or close to it: 'Jaw 1' (Setup2), 'Jaw 2' (Setup2), 'Chuck' (Setup3). Are they all off the machine while Setup1 runs?"
     );
     let post = |w: &World| posting::post_setup_unwritten(w).map(|p| p.program).map_err(|e| e.to_string());
     let why = post(&world).expect_err("no answer, no program");

@@ -94,7 +94,8 @@ OPTIONS:
     --cps <name|file.cps>       the post to use (takes effect with -o)
     --post-option <k=v>         override a post script option (repeatable; with -o)
     --fixtures-off <setup>      you state that each fixture of another setup that stands where
-                                this setup cuts is off the machine (repeatable; no default)
+                                this setup cuts, or close to it, is off the machine
+                                (repeatable; no default)
     --planner <v1|v2>           the planner of this run (default v1; v2: DEBUGGING V2 PATHS)
     -h, --help                  print this usage and exit 0
 

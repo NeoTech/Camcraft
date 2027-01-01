@@ -375,7 +375,7 @@ fn a_fixture_of_another_setup_in_the_swing_asks() {
         }
         let names: Vec<String> = camcraft_app::fixture_elsewhere::questions(&world).into_iter().flat_map(|q| q.fixtures).map(|f| f.fixture).collect();
         assert_eq!(!names.is_empty(), asks, "{what}: {names:?}");
-        let held = verification_gate(&world).iter().any(|p| p.contains("stand where Setup1 cuts: 'Jaw' (Setup2)"));
+        let held = verification_gate(&world).iter().any(|p| p.contains("stand where Setup1 cuts, or close to it: 'Jaw' (Setup2)"));
         assert_eq!(held, asks, "{what}");
     }
 }

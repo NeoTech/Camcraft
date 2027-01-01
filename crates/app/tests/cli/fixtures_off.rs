@@ -35,7 +35,7 @@ fn job_with(tag: &str, height: f64) -> PathBuf {
     path
 }
 
-const QUESTION: &str = "stand where Setup1 cuts";
+const QUESTION: &str = "stand where Setup1 cuts, or close to it";
 
 #[test]
 fn the_process_lane_needs_one_explicit_answer() {

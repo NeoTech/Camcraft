@@ -345,5 +345,5 @@ fn a_script_that_reaches_a_jaw_which_the_mounted_posts_do_not_is_held_for_itself
     let dir = folder("one-script");
     let one = posting::post_script(&world, &dir.join("one.nc"), posting::builtin_post_text("LinuxCNC").expect("the post")).map(|_| ());
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(one.as_ref().is_err_and(|why| why.contains("where Setup3 cuts: 'Jaw' (Setup2)") && why.contains("select that post first")), "{one:?}");
+    assert!(one.as_ref().is_err_and(|why| why.contains("where Setup3 cuts, or close to it: 'Jaw' (Setup2)") && why.contains("select that post first")), "{one:?}");
 }

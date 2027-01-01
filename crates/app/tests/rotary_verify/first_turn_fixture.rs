@@ -233,7 +233,7 @@ fn a_clamp_of_a_later_setup_on_the_first_turn_asks_one_question() {
         let found = problems(&world);
         assert_eq!(found.len(), usize::from(asks), "{at:?}: {found:?}");
         if asks {
-            assert!(found[0].contains("where Setup1 cuts: 'clamp' (Setup2)"), "{found:?}");
+            assert!(found[0].contains("where Setup1 cuts, or close to it: 'clamp' (Setup2)"), "{found:?}");
             blocks(&world, "ft-later-clamp");
             h.execute(&world, ConfirmFixturesOff::yes(&world, "Setup1").expect("the question waits"));
         }

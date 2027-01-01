@@ -283,10 +283,11 @@ answer, because its round sides are known to about half a millimetre only. What
 is further off is held with its distance. MCP: `seat_fixture`.
 
 A jaw, a clamp, a vise or a plate of one setup can stand where another setup
-cuts. The tool then hits it, or it is not on the machine yet: CamCraft cannot
-know. So the post asks one question for the setup, with the name of each such
-fixture: "These fixtures of other setups stand where Setup1 cuts: ... Are they
-all off the machine while Setup1 runs?" There is no program before you answer.
+cuts, or close to it. The tool can then hit it, or it is not on the machine yet:
+CamCraft cannot know. So the post asks one question for the setup, with the name
+of each such fixture: "These fixtures of other setups stand where Setup1 cuts,
+or close to it: ... Are they all off the machine while Setup1 runs?" There is no
+program before you answer.
 Press **All are off** in **Issues** only when each of them is off the machine.
 If one is on the machine, move it or change the cut. Your yes covers exactly the
 fixtures in the question, each with its shape and its place. You can change a
@@ -315,7 +316,7 @@ Soft jaws for op 2 are an accessory in the second setup. See
 | Placed a fixture inside the part or stock | warning: the part "would sit inside the fixture", or the stock "would sink into the fixture" | re-place it or re-mate |
 | Posted with a fixture drawn in the part or in the uncut stock | fixture "is drawn inside" the part or the stock, with a point | put the fixture where it stands on the machine, or correct its size, the model or the stock |
 | Fixture of a later setup drawn in stock that an earlier setup can have cut | "not checked for steel inside the work", with the fixture and the stock | make sure that the fixture stands where the stock is cut away |
-| Fixture of another setup where this setup cuts, or near it | "stand where Setup1 cuts", with the name of each fixture | press **All are off** in Issues if they are off the machine; if not, move the fixture or change the cut |
+| Fixture of another setup where this setup cuts, or close to it | "stand where Setup1 cuts, or close to it", with the name of each fixture | press **All are off** in Issues if they are off the machine; if not, move the fixture or change the cut |
 | Chuck jaw inside a carried setup's stock | fixture "stands inside the stock carried from" the earlier setup | move the fixture |
 | A fixture is modelled over a gap | fixture "is modelled N mm over fixture ... and stands on nothing" | correct the heights, or press **Gap is right** in Issues |
 | Vise fitted before the earlier setup faced its seat side | "the stock that 'NAME' leaves starts N mm over its floor" | **Put the part in the vise** on its row in Issues |

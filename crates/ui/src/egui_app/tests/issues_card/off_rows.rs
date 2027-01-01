@@ -40,7 +40,7 @@ fn the_question_has_one_row_and_its_button_is_one_undo_step() {
     let mut st = with_a_post(0.0);
     let found = off_rows(&st);
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].level == Level::Failed && found[0].cause.contains("stand where Setup1 cuts"), "{found:?}");
+    assert!(found[0].level == Level::Failed && found[0].cause.contains("stand where Setup1 cuts, or close to it"), "{found:?}");
     assert_eq!(fixture(&st), Verdict::Failed);
     let gate = camcraft_app::posting::verification_gate(&st.world);
     assert_eq!(gate.iter().filter(|p| p.starts_with(found[0].cause.as_str())).count(), 1, "the post says the same: {gate:?}");

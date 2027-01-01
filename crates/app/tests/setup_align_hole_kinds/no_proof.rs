@@ -386,7 +386,7 @@ fn a_script_for_two_setups_asks_for_the_same_jaw_and_has_the_same_yes() {
         one
     };
     let held = one();
-    assert!(held.as_ref().is_err_and(|why| why.contains("where Setup3 cuts: 'Jaw' (Setup2)")), "{held:?}");
+    assert!(held.as_ref().is_err_and(|why| why.contains("where Setup3 cuts, or close to it: 'Jaw' (Setup2)")), "{held:?}");
     for setup in ["Setup1", "Setup3"] {
         super::one_question::yes(&world, &mut h, setup);
     }

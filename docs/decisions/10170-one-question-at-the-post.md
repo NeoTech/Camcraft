@@ -1,8 +1,8 @@
 ## #10170 - One question at the post for the fixtures of the other setups
 
 **What was decided.** The maintainer chose one question for the whole setup, at the post. When a
-fixture of another setup stands where a setup cuts, the post gate (`fixture_elsewhere`) holds the
-program and names each such fixture in one question: are they all off the machine while this setup
+fixture of another setup stands where a setup cuts, or close to it, the post gate (`fixture_elsewhere`)
+holds the program and names each such fixture in one question: are they all off the machine while this setup
 runs? A yes is one undoable command
 (`ConfirmFixturesOff`), with one button in Issues, one MCP tool (`confirm_fixtures_off`) and one
 option of `camcraft-cli process` (`--fixtures-off <setup>`). No has the same effect as no answer:
@@ -112,7 +112,8 @@ does not depend on the command. One question also replaces one review for each o
 
 **Limits.** A build with the same file version and without this check has neither the check nor the
 notes that went. Most questions are needless, and a person who sees many of them can say yes with no look at
-the machine. The text says that the fixtures stand where the setup cuts, and some of them only stand near. A
+the machine. The text says that the fixtures "stand where Setup1 cuts, or close to it"
+(https://github.com/NeoTech/Camcraft/pull/10402#issuecomment-8286962959), and not which of them only stand close. A
 fixture further out than the tools reach is no question, also in a program that stops: an operator who moves
 the axes that far has to look. The report names such a fixture by the height of the rapids that the document
 states, and not after a stop that only the post writes.

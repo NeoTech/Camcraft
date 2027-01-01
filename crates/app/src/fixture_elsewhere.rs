@@ -73,7 +73,7 @@ impl Question {
     pub fn text(&self) -> String {
         let here = self.setup.as_deref().unwrap_or("the program");
         let named: Vec<String> = self.fixtures.iter().map(|f| format!("'{}' ({})", f.fixture, f.setup)).collect();
-        format!("These fixtures of other setups stand where {here} cuts: {}. Are they all off the machine while {here} runs?", named.join(", "))
+        format!("These fixtures of other setups stand where {here} cuts, or close to it: {}. Are they all off the machine while {here} runs?", named.join(", "))
     }
 }
 
