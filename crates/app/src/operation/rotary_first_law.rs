@@ -249,7 +249,7 @@ fn problems(world: &World, t: &Turning) -> Vec<String> {
     let work = rotary_law::axis_or_fit(job.rotary_axis.0.as_ref(), part).ok_or_else(|| "its axis cannot be read".to_owned()).and_then(|ax| {
         let mut clear_ways: Vec<bool> = rounds
             .iter()
-            .map(|way| FirstTurnLaw::stays_out(&way.turn, &each(&way.turn), &ax, stock, part, &cutter, housing, &law) == Some(true))
+            .map(|way| FirstTurnLaw::stays_out(&way.turn, &each(&way.turn), &ax, stock, part, (&cutter, housing), &law) == Some(true))
             .collect();
         if clear_ways.iter().all(|c| *c) && struck.names.is_empty() {
             return Ok(None);

@@ -184,7 +184,7 @@ impl FirstTurnLaw {
     /// the work: the cheap door before a field is built.
     /// `None`: this cannot be read.
     #[must_use]
-    pub fn stays_out(turn: &FirstTurn, ways: &[TurnWay], ax: &RotaryAxis, stock: Stock<'_>, part: &[Triangle], cutter: &Cutter, housing: Option<(f64, f64, f64)>, law: &RotaryLaw) -> Option<bool> {
+    pub fn stays_out(turn: &FirstTurn, ways: &[TurnWay], ax: &RotaryAxis, stock: Stock<'_>, part: &[Triangle], (cutter, housing): (&Cutter, Option<(f64, f64, f64)>), law: &RotaryLaw) -> Option<bool> {
         let reach = Reach::new(ax, stock, part, cutter, law.step)?.with_housing(housing).filter(|_| readable(turn, ways))?;
         Some(ways.iter().all(|way| reach.read(turn, way, &mut |_, _| true).is_ok()))
     }

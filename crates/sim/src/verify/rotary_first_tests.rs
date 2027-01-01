@@ -51,7 +51,7 @@ fn every_way(t: &FirstTurn) -> Vec<TurnWay> {
 }
 
 fn stays_out(t: &FirstTurn, stock: Option<&[Triangle]>) -> Option<bool> {
-    FirstTurnLaw::stays_out(t, &every_way(t), &AX, (stock, None), &bar(6.0), &cutter(), None, &LAW)
+    FirstTurnLaw::stays_out(t, &every_way(t), &AX, (stock, None), &bar(6.0), (&cutter(), None), &LAW)
 }
 
 #[test]
@@ -158,7 +158,7 @@ fn the_true_round_of_the_stock_is_read() {
     for (round, want) in [(None, None), (Some(round), Some(FirstTurnHit { part: false, housing: false }))] {
         let read = FirstTurnLaw::new(&AX, (Some(&mesh), round), &bar(6.0), &cutter(), None, &LAW).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(read.strikes(&t, &every_way(&t)), Ok(want), "{round:?}");
-        let out = FirstTurnLaw::stays_out(&t, &every_way(&t), &AX, (Some(&mesh), round), &bar(6.0), &cutter(), None, &LAW);
+        let out = FirstTurnLaw::stays_out(&t, &every_way(&t), &AX, (Some(&mesh), round), &bar(6.0), (&cutter(), None), &LAW);
         assert_eq!(out, Some(false), "the door is not shut on either");
     }
 }
@@ -182,7 +182,7 @@ fn what_cannot_be_read_is_never_clear() {
     let flat = RotaryAxis { origin: Point3::ZERO, dir: [0.0; 3] };
     assert!(FirstTurnLaw::new(&flat, (None, None), &bar(6.0), &cutter(), None, &LAW).is_err());
     // No work at all is not a clear turn.
-    assert_eq!(FirstTurnLaw::stays_out(&t, &every_way(&t), &AX, (None, None), &[], &cutter(), None, &LAW), None);
+    assert_eq!(FirstTurnLaw::stays_out(&t, &every_way(&t), &AX, (None, None), &[], (&cutter(), None), &LAW), None);
 }
 
 #[test]
@@ -191,8 +191,8 @@ fn a_strike_of_the_spindle_housing_alone_is_named_as_the_housing() {
     let t = FirstTurn { to: Point3::new(-150.0, 0.0, 18.0), from_z: 30.0, joints: [0.0, 90.0], a_outer: true };
     let ways = turn_ways(travel(&t), [Some(1000.0), Some(1000.0), Some(1000.0)]);
     let housing = Some((70.0, 25.0, 120.0));
-    assert_eq!(FirstTurnLaw::stays_out(&t, &ways, &AX, (None, None), &part, &cutter(), None, &LAW), Some(true));
-    assert_eq!(FirstTurnLaw::stays_out(&t, &ways, &AX, (None, None), &part, &cutter(), housing, &LAW), Some(false));
+    assert_eq!(FirstTurnLaw::stays_out(&t, &ways, &AX, (None, None), &part, (&cutter(), None), &LAW), Some(true));
+    assert_eq!(FirstTurnLaw::stays_out(&t, &ways, &AX, (None, None), &part, (&cutter(), housing), &LAW), Some(false));
     let bare = FirstTurnLaw::new(&AX, (None, None), &part, &cutter(), None, &LAW).unwrap_or_else(|e| panic!("{e}"));
     let with_h = FirstTurnLaw::new(&AX, (None, None), &part, &cutter(), housing, &LAW).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(bare.strikes(&t, &ways), Ok(None));
