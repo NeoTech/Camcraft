@@ -31,3 +31,7 @@ pins two `Gouge` moves (0 and 2) and two separate `RapidInPart` moves (1 and 3).
 The UI test `spot_to_two_gouges_and_two_rapids_in_issues` reads those same real
 findings and checks both `on 2 moves` lines. Set `CAMCRAFT_10427_SHOTS_OUT` to
 capture `10427-issues.png`; the PNG is evidence, not a golden snapshot.
+The UI test `spot_to_floor_refusal_and_opt_in_screenshots` also captures
+`10427-before.png` (the real default floor refusal) and `10427-after.png`
+(the opt-in checked and the same operation generated without warnings).
+These three PNGs live under `docs/decisions/10427-drill-spot-to-diameter/`.
