@@ -44,7 +44,7 @@ mod debug_info;
 pub(crate) mod operation_graph; // #7534: the Operation graph dock panel (View > Panels).
 mod report; // #1696: the Report door - the new-issue form window and its screenshot.
 mod report_scrub; // #2744: the shared report names each path by its last component only.
-mod status_alert;
+pub(crate) mod status_alert;
 mod stock_info;
 mod browser_open;
 mod donate;
