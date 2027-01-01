@@ -140,6 +140,10 @@ pub struct GenJob {
     /// The mounted machine's Z stroke, mm (#2987): the tool-change height
     /// over the table top for the 3+2 first-traverse law.
     pub(super) z_stroke: Option<f64>,
+    /// The mounted machine's linear Z feed limit, mm/min (#10340).
+    pub(super) z_max_feed: Option<f64>,
+    /// The operation's posted spindle speed, rpm (#10340).
+    pub(super) thread_rpm: f64,
     /// `fixtures` split by whether the steel turns with the part
     /// (M13.8 (2)): `.0` rides the rotary, `.1` stands still (the
     /// declared-fixed models, then the machine table) - the post gate's
@@ -621,6 +625,8 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         .and_then(crate::machine::AxisLimits::program_travel)
         .map(|(lo, hi)| (hi - lo).abs())
         .filter(|s| s.is_finite());
+    let z_max_feed = mounted.as_ref().and_then(super::thread_z_feed::z_feed_limit);
+    let thread_rpm = crate::posting::posted_rpm_in(world, op, &tool);
     let sinker_gap = match &op.params {
         OpParams::SinkerBurn(p) => Some(super::sinker_op::burn_gap(world, setup, p)),
         // #545: the side burn's gap, once its allowance holds under it.
@@ -706,6 +712,8 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         unread_steel,
         z_ceiling,
         z_stroke,
+        z_max_feed,
+        thread_rpm,
         workholding,
         fixture_meshes,
         rotary_axis: (rotary_axis, crate::fixture::a_turn_short_of(world, setup)),
