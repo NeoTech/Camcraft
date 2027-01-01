@@ -271,8 +271,6 @@ fn non_centre_cutting_ramp_with_arc_transition_refuses_by_name() {
     let part = square(0.0, 0.0, 60.0, 60.0);
     let mut p = contour_params(Entry3D::Ramp, Link::Clearance, Some(Entry3D::Arc));
     p.links.approach.center_cutting = false;
-    // From a corner arc of the ring the arc goes down beside the cut above. On a straight side (#8273) it is over the end of that cut.
-    let p = super::contour_arc_start_side::from_the_old_start(&part, &p);
     let err = contour(&part, &p).expect_err("non-centre-cutting plunge at arc start must refuse").to_string();
     assert!(err.contains(CENTER_CUT_REFUSAL), "{err}");
 }

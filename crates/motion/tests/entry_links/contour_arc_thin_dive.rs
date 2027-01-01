@@ -16,8 +16,6 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
 use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
 
-use super::contour_arc_start_side::{assert_no_dive_into_material, from_the_old_start};
-
 const TOP: f64 = 25.0;
 /// A floor so near to Top Z that the level at Top Z is the only deep one.
 const ONE_LEVEL: f64 = TOP - 1e-3;
@@ -109,15 +107,11 @@ fn a_drop_in_air_is_not_refused() {
 
 /// The arc of the level above ran higher than the plane that the next drop
 /// goes to, so a part of the column stands. That is the law under a stock to
-/// Top Z; the stock over Top Z reads by the same one. The start is picked on a corner arc: on a straight side (#8273) the next drop is over
-/// the end of the cut above.
+/// Top Z; the stock over Top Z reads by the same one.
 #[test]
 fn the_drop_to_a_lower_level_reads_one_law_with_and_without_stock_over_top_z() {
     for (stock, bottom) in [(None, 15.0), (Some(28.0), 24.0)] {
-        let p = params(Side::Outside, stock, bottom, 0.0, false);
-        assert!(refused(&from_the_old_start(&square(40.0), &p)), "stock {stock:?}, bottom Z{bottom}: two levels");
-        let t = contour(&square(40.0), &p).expect("on a straight side the lane is open");
-        assert_no_dive_into_material(&format!("stock {stock:?}, bottom Z{bottom}"), &t, stock.unwrap_or(TOP), p.tool_diameter);
+        assert!(refused(&params(Side::Outside, stock, bottom, 0.0, false)), "stock {stock:?}, bottom Z{bottom}: two levels");
     }
 }
 

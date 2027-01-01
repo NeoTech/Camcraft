@@ -114,6 +114,14 @@ fn partial_rim_overlap_and_missing_stock_still_refuse() {
         let interior_stock = box_region(dive.x - 5.0, dive.y - 5.0, dive.x + 5.0, dive.y + 5.0);
         for (label, stock) in [("rim_overlap", clipping_stock), ("interior", interior_stock)] {
             let mut p = non_cc_params(entry, lead, Some(stock.clone()));
+            // With no pick the Plunge entry is refused, and the Arc entry goes down on a side that has no stock at its way down.
+            match contour(&boss, &p) {
+                Ok(t) => {
+                    let at = first_plunge_xy(&t);
+                    assert!(entry == Entry3D::Arc && (at.x - dive.x).hypot(at.y - dive.y) > 50.0, "{label} {entry:?}: {at:?}");
+                }
+                Err(e) => assert!(entry == Entry3D::Plunge && e.to_string().contains(CENTER_CUT_REFUSAL), "{label} {entry:?}: {e}"),
+            }
             p.picks.start = vec![PathPick::xy(Point2::new(dive.x.clamp(-65.0, 65.0), dive.y.clamp(-65.0, 65.0)))];
             let err = contour(&boss, &p)
                 .expect_err("overlapping stock must refuse")

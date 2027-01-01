@@ -6,24 +6,35 @@
 //!
 //! Gate map: covers camcraft_motion::machining2d (contour, contour_start_arc, contour_start, contour_comp, lead_fit, contour_entry_arc).
 
-use camcraft_motion::approach::{CENTER_CUT_REFUSAL, Compensation};
+use camcraft_motion::approach::Compensation;
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
+use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::Link;
-use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
+use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour, contour_avoid};
 use camcraft_motion::path_picks::{PathPick, PathPicks};
+use camcraft_motion::tools::ToolGeom;
+use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
+use super::contour_arc_start_stock::dives;
 use super::contour_arc_transition_depth::{assert_within_stepdown, contour_params, square};
 
 const LEVELS: usize = 4;
-const LEADS: [Lead; 2] = [Lead::Arc { radius: 3.0 }, Lead::Linear { length: 5.0 }];
+
+pub(super) const LEADS: [Lead; 2] = [Lead::Arc { radius: 3.0 }, Lead::Linear { length: 5.0 }];
 
 /// The plate of the issue, 100 x 60 with corners R8 of `n` chords.
-fn plate(n: usize) -> Region {
+pub(super) fn plate(n: usize) -> Region {
     let corners = [(42.0, 22.0, 0.0), (-42.0, 22.0, 90.0), (-42.0, -22.0, 180.0), (42.0, -22.0, 270.0)];
     let arc = |(x, y, from): (f64, f64, f64)| (0..=n).map(move |k| { let a = (from + 90.0 * k as f64 / n as f64).to_radians(); Point2::new(x + 8.0 * a.cos(), y + 8.0 * a.sin()) });
     Region::new(vec![Loop::new(corners.into_iter().flat_map(arc).collect()).unwrap()]).unwrap()
+}
+
+/// 100 x 60 with a notch of 14 mm from above, down to Y-10.
+pub(super) fn notched() -> Region {
+    let at = [(7, 30), (7, -10), (-7, -10), (-7, 30), (-50, 30), (-50, -30), (50, -30), (50, 30)].map(|(x, y)| Point2::new(f64::from(x), f64::from(y)));
+    Region::new(vec![Loop::new(at.to_vec()).unwrap()]).unwrap()
 }
 
 /// `part` turned about the origin.
@@ -34,12 +45,12 @@ fn turned(part: &Region, degrees: f64) -> Region {
 }
 
 /// D6 from Z20 to Z12 in steps of 2, down on the Arc entry.
-fn job(lead: Lead) -> ContourParams {
+pub(super) fn job(lead: Lead) -> ContourParams {
     let p = contour_params(Entry3D::Arc, Link::Retract, None);
     ContourParams { lead, clearance_z: 40.0, retract_z: 30.0, top_z: 20.0, bottom_z: 12.0, stepdown: 2.0, ..p }
 }
 
-fn cut(part: &Region, p: &ContourParams) -> Toolpath {
+pub(super) fn cut(part: &Region, p: &ContourParams) -> Toolpath {
     let t = contour(part, p).expect("a contour");
     assert!(t.is_chained() && t.all_finite());
     t
@@ -50,58 +61,42 @@ fn down(t: &Toolpath) -> Vec<&Move> {
 }
 
 /// Where the ring starts: the end of the lead-in is the first point of the ring, and each job here has a lead with one move.
-fn starts(t: &Toolpath) -> Vec<(f64, f64)> {
+pub(super) fn starts(t: &Toolpath) -> Vec<(f64, f64)> {
     let flat = |m: &Move| m.kind == MoveKind::Feed && m.from.z == m.to.z;
     (1..t.moves.len()).filter(|&i| flat(&t.moves[i]) && !flat(&t.moves[i - 1])).map(|i| (t.moves[i].to.x, t.moves[i].to.y)).collect()
 }
 
-/// The start without the rule: a plunge does not move it.
-fn old_starts(part: &Region, p: &ContourParams) -> Vec<(f64, f64)> {
+/// The job with a plunge, which does not move the start.
+pub(super) fn plunged(part: &Region, p: &ContourParams) -> Toolpath {
     let mut p = p.clone();
     p.links.approach.center_cutting = true;
     (p.entry, p.links.transition) = (Entry3D::Plunge, None);
-    starts(&cut(part, &p))
+    cut(part, &p)
+}
+
+/// The start without the rule.
+pub(super) fn old_starts(part: &Region, p: &ContourParams) -> Vec<(f64, f64)> {
+    starts(&plunged(part, p))
+}
+
+/// Where the first ring starts: the tool comes back to it. A link of a plunge in a bore and an extension can come before the lead-in, so the third
+/// move is read first.
+pub(super) fn ring_start(t: &Toolpath) -> (f64, f64) {
+    let flat: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z).collect();
+    let ends: Vec<_> = flat.iter().take_while(|m| m.to.z == flat[0].to.z).map(|m| (m.to.x, m.to.y)).collect();
+    let again = |i: usize| ends[i + 1..].iter().any(|q| (q.0 - ends[i].0).hypot(q.1 - ends[i].1) < 1e-6);
+    ends[(0..3).rev().find(|&i| again(i)).expect("a closed ring")]
 }
 
 /// The job with its start picked where it was without the rule.
 pub(super) fn from_the_old_start(part: &Region, p: &ContourParams) -> ContourParams {
-    let (x, y) = old_starts(part, p)[0];
+    let (x, y) = ring_start(&plunged(part, p));
     ContourParams { picks: PathPicks { start: vec![PathPick::xy(Point2::new(x, y))], ..Default::default() }, ..p.clone() }
 }
 
-/// How much material stands under the tool on its deepest straight way down, mm. Read on a grid of 0.5 mm, from a block up to `top`.
-fn deepest_dive(t: &Toolpath, top: f64, tool: f64) -> f64 {
-    let mut deepest = 0.0_f64;
-    const CELL: f64 = 0.5;
-    let mut left: std::collections::HashMap<(i64, i64), f64> = std::collections::HashMap::new();
-    for m in &t.moves {
-        let straight = m.kind != MoveKind::Rapid && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z;
-        for (a, b) in m.segments3(0.01) {
-            let steps = ((b.x - a.x).hypot(b.y - a.y) / (0.5 * CELL)).ceil().max(1.0) as usize;
-            for k in 0..=steps {
-                let f = k as f64 / steps as f64;
-                let (x, y, z) = (a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f);
-                // 0.1 mm less than the radius: a column on the edge of the cut is not one of the dive.
-                let r = 0.5 * tool - if straight { 0.1 } else { 0.0 };
-                let cells = |c: f64| ((c - r) / CELL).ceil() as i64..=((c + r) / CELL).floor() as i64;
-                for (ix, iy) in cells(x).flat_map(|ix| cells(y).map(move |iy| (ix, iy))) {
-                    if (ix as f64 * CELL - x).hypot(iy as f64 * CELL - y) <= r {
-                        let h = left.entry((ix, iy)).or_insert(top);
-                        if straight {
-                            deepest = deepest.max(*h - z);
-                        }
-                        *h = h.min(z);
-                    }
-                }
-            }
-        }
-    }
-    deepest
-}
-
-pub(super) fn assert_no_dive_into_material(what: &str, t: &Toolpath, top: f64, tool: f64) {
-    let dive = deepest_dive(t, top, tool);
-    assert!(dive <= 1e-6, "{what}: a straight way down goes through {dive:.3} mm: {:?}", t.notes);
+fn assert_no_dive_into_material(what: &str, t: &Toolpath, p: &ContourParams) {
+    let dives = dives(t, p);
+    assert!(dives.is_empty(), "{what}: a straight way down goes through {dives:.3?} mm: {:?}", t.notes);
 }
 
 fn is_chords(t: &Toolpath) -> bool {
@@ -129,41 +124,6 @@ fn each_level_of_the_reported_plate_goes_down_on_one_arc() {
     }
 }
 
-/// The drop to the next level is over the end of the cut above, so a tool that does not cut at its centre can take it.
-#[test]
-fn an_arc_down_to_the_next_level_cuts_one_stepdown_with_a_tool_that_may_not_plunge() {
-    let part = square(0.0, 0.0, 60.0, 60.0);
-    let mut posted = Vec::new();
-    for entry in [Entry3D::Ramp, Entry3D::Helix] {
-        for level in [Link::Clearance, Link::Retract] {
-            for lead in LEADS {
-                let mut p = ContourParams { lead, ..contour_params(entry, level, Some(Entry3D::Arc)) };
-                p.links.approach.center_cutting = false;
-                let what = format!("{entry:?}, {level:?}, {lead:?}");
-                match contour(&part, &p) {
-                    Ok(t) => {
-                        assert_within_stepdown(&what, &t, &p);
-                        assert_no_dive_into_material(&what, &t, p.top_z, p.tool_diameter);
-                        posted.push(what);
-                    }
-                    Err(e) => assert!(e.to_string().contains(CENTER_CUT_REFUSAL), "{what}: {e}"),
-                }
-            }
-        }
-    }
-    // With an arc lead the way down is across the ring, beside the cut above, so those stay refused.
-    assert_eq!(posted.len(), 4, "{posted:#?}");
-}
-
-/// The reading above finds a dive: from the old start, a tool that may plunge goes down through more than 3 mm of the stepdown of 4.
-#[test]
-fn from_the_old_start_the_same_job_dives_into_material() {
-    let part = square(0.0, 0.0, 60.0, 60.0);
-    let p = from_the_old_start(&part, &contour_params(Entry3D::Ramp, Link::Clearance, Some(Entry3D::Arc)));
-    let dive = deepest_dive(&cut(&part, &p), p.top_z, p.tool_diameter);
-    assert!(dive > 3.0, "{dive}");
-}
-
 #[test]
 fn a_part_with_no_side_along_an_axis_keeps_its_start() {
     for lead in LEADS {
@@ -176,13 +136,16 @@ fn a_part_with_no_side_along_an_axis_keeps_its_start() {
 }
 
 /// A second plate stands beyond the long side at Y-30. At 8 mm the lead has no room there. At 11 mm the lead has it, and the arc over the lead,
-/// which goes 6 mm farther out, has not. The start goes on a side that has room for the two.
+/// which goes 4.5 mm farther out, has not. The start goes on a side that has room for the two.
 #[test]
 fn a_side_with_no_room_for_the_lead_is_not_taken() {
     let two = |gap: f64| Region::new([plate(24).loops(), square(-50.0, -90.0, 50.0, -30.0 - gap).loops()].concat()).unwrap();
     let p = job(Lead::Arc { radius: 3.0 });
-    let far = starts(&cut(&two(40.0), &p));
-    assert!(far.contains(&(0.0, -33.0)), "with room: {far:?}");
+    // At 14 mm the arc has 5 mm: more than its length in the plane, and less than its radius of 6 mm.
+    for gap in [14.0, 40.0] {
+        let far = starts(&cut(&two(gap), &p));
+        assert!(far.contains(&(0.0, -33.0)), "with room at {gap} mm: {far:?}");
+    }
     for gap in [8.0, 11.0] {
         let near = cut(&two(gap), &p);
         assert!(!starts(&near).iter().any(|s| s.1 == -33.0), "{gap} mm: {:?}", starts(&near));
@@ -194,6 +157,44 @@ fn a_side_with_no_room_for_the_lead_is_not_taken() {
     assert!(starts(&cut(&two(17.0), &p)).contains(&(0.0, -33.0)), "a lead-out of 3 mm");
     let near = starts(&cut(&two(17.0), &long_out));
     assert!(!near.iter().any(|s| s.1 == -33.0), "a lead-out of 16 mm: {near:?}");
+    // The arc is over the extension of the lead-in, so with 4 mm of it the arc has no room there.
+    let mut extended = p.clone();
+    extended.links.approach.ext_in = 4.0;
+    let near = starts(&cut(&two(17.0), &extended));
+    assert!(!near.iter().any(|s| s.1 == -33.0), "an extension of 4 mm: {near:?}");
+}
+
+/// 95 mm deep, each level of a bore goes down on one arc of the same radius. A start that has such an arc already stays, also where the bore has no
+/// room for one arc over the whole depth: 13 mm are free over the lower side of the notched part.
+#[test]
+fn a_deep_bore_goes_down_on_one_arc_on_each_level() {
+    for (part, want) in [(plate(24), None), (notched(), Some((0.0, -27.0)))] {
+        let p = ContourParams { side: Side::Inside, climb: false, bottom_z: -75.0, stepdown: 5.0, ..job(LEADS[0]) };
+        let (t, old) = (cut(&part, &p), ring_start(&plunged(&part, &p)));
+        assert_eq!(starts(&t).len(), 19);
+        assert!(!is_chords(&t) && down(&t).iter().all(|m| m.kind == MoveKind::Plunge || m.arc.is_some_and(|a| !a.plane.is_xy())), "{:?}", t.notes);
+        // The notched one starts in the middle of a side already, for the room of its lead, and says so.
+        assert_eq!(t.notes.iter().any(|n| n.contains("the ring starts mid-run")), want.is_some(), "{:?}", t.notes);
+        assert!(want.map_or(ring_start(&t) != old, |w| ring_start(&t) == w && old == w), "{:?}, {old:?}", ring_start(&t));
+        assert_within_stepdown("a deep bore", &t, &p);
+    }
+}
+
+/// An arc between two levels counts too, where the first level has another entry. In a bore no level opened the column for it, and it is one arc.
+#[test]
+fn a_transition_on_an_arc_goes_down_on_one_arc() {
+    for (side, climb, want) in [(Side::Outside, true, (0.0, -33.0)), (Side::Inside, false, (0.0, 27.0))] {
+        for entry in [Entry3D::Ramp, Entry3D::Helix, Entry3D::Plunge] {
+            let mut p = ContourParams { side, climb, entry, bottom_z: 0.0, stepdown: 4.0, ..job(LEADS[0]) };
+            (p.links.transition, p.links.approach.plunge_height) = (Some(Entry3D::Arc), 1.0);
+            let t = cut(&plate(24), &p);
+            let what = format!("{side:?}, {entry:?}: {:?}", t.notes);
+            assert_eq!(starts(&t).last(), Some(&want), "{what}");
+            assert!(down_arcs(&t) >= 4 && !is_chords(&t), "{} arcs down, {what}", down_arcs(&t));
+            assert!(side == Side::Outside || !t.notes.iter().any(|n| n.contains("Arc entry is not taken")), "{what}");
+            assert_within_stepdown(&what, &t, &p);
+        }
+    }
 }
 
 /// The wall of a pocket of the same size. In climb milling the old start goes along the lower side already, so it stays.
@@ -255,25 +256,6 @@ fn a_job_with_tabs_keeps_the_start_of_each_level() {
     }
 }
 
-/// The way down at the old start, beside the lower right corner, is over air. A sheet that ends at X30 leaves the right side over air too, so
-/// the start goes there and not to the longer lower side. A stock with an arm at the middle of each side leaves none, so the start stays.
-#[test]
-fn a_way_down_over_air_does_not_go_over_stock() {
-    let part = plate(24);
-    let on = |stock: Region| ContourParams { stock_footprint: Some(stock), ..job(LEADS[0]) };
-    let arms = [(-20, -60), (20, -60), (20, -15), (80, -15), (80, 15), (20, 15), (20, 60), (-20, 60), (-20, 15), (-80, 15), (-80, -15), (-20, -15)];
-    let arms = Region::new(vec![Loop::new(arms.map(|(x, y)| Point2::new(f64::from(x), f64::from(y))).to_vec()).unwrap()]).unwrap();
-    let old = old_starts(&part, &on(arms.clone()))[0];
-    assert!(old.0 > 42.0 && old.1 < -32.9, "beside the lower right corner: {old:?}");
-    for (stock, want) in [(square(-70.0, -60.0, 120.0, 60.0), (0.0, -33.0)), (square(-70.0, -60.0, 30.0, 60.0), (53.0, 0.0)), (arms, old)] {
-        let mut p = on(stock);
-        assert_eq!(starts(&cut(&part, &p))[0], want);
-        // A tool that may not plunge has its job over air, and keeps it.
-        p.links.approach.center_cutting = false;
-        assert_eq!(contour(&part, &p).is_ok(), want.1 != -33.0, "{want:?}");
-    }
-}
-
 /// Outside with no lead-in the arc is not taken, so the start has no reason to move.
 #[test]
 fn with_no_lead_in_the_start_stays() {
@@ -298,6 +280,22 @@ fn a_bore_with_no_lead_goes_down_on_one_arc_along_the_wall() {
         assert!(down.iter().all(|m| m.to.y.abs() == 27.0 && m.from.y == m.to.y), "climb {climb}: {down:?}");
         let what = format!("a bore with no lead, climb {climb}");
         assert_within_stepdown(&what, &t, &p);
-        assert_no_dive_into_material(&what, &t, p.top_z, p.tool_diameter);
+        assert_no_dive_into_material(&what, &t, &p);
+        // A clamp stands beside the bore, 6 mm from it.
+        let t = contour_avoid(&plate(24), &p, &clamp()).expect("a bore beside a clamp");
+        assert!(down_arcs(&t) == LEVELS && !is_chords(&t), "{what}, beside a clamp: {:?}", t.notes);
+        assert_no_dive_into_material(&what, &t, &p);
     }
+}
+
+fn down_arcs(t: &Toolpath) -> usize {
+    down(t).iter().filter(|m| m.arc.is_some_and(|a| !a.plane.is_xy())).count()
+}
+
+fn clamp() -> AvoidSpec {
+    let v = |i: usize| Point3::new([-10.0, 10.0][i & 1], [-60.0, -36.0][(i >> 1) & 1], [0.0, 24.0][(i >> 2) & 1]);
+    let quad = |[a, b, c, d]: [usize; 4]| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    let tris = [[4, 5, 7, 6], [0, 2, 3, 1], [0, 1, 5, 4], [2, 6, 7, 3], [1, 3, 7, 5], [2, 0, 4, 6]].into_iter().flat_map(quad).collect();
+    let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 25.0, shank_radius: 3.0, shank_len: 20.0, holder_radius: 10.0, holder_len: 20.0 };
+    AvoidSpec { items: vec![AvoidItem { label: "clamp".into(), tris, edges: vec![] }], cutter: Cutter::flat(&tool), clearance: 1.0 }
 }
