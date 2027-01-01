@@ -73,9 +73,10 @@ the place where a click starts typing. It gives way where the field has no room 
 stand beside the number where both have room, measured from the text that is there, and under the field
 where they have not. A refused text says so in a line under its row, because a row is one line high.
 
-**Nothing moves under a pressed button.** While a pointer button is down no row comes, goes or moves
-(`layout/settled.rs`): the page takes its new state at the release. A word that loses its room in that time is
-not painted until then. Before, a pull that made the page refuse put a line above the pulled field.
+**A warning never waits.** When a pull makes the page refuse, the line stands over the fields at once, and
+the rows under it move by a line. Considered and dropped: to hold the rows still while a mouse button is
+down. That held back refusals too: after a cancelled touch, when another document came, or when the group
+folded before the release. A row that moves is better than a late warning.
 
 **Dropped.** A fixed label column that cuts a long label; a line under each field for the Z; the kit's
 `section` for the parts of a group, because it writes its title in capitals; the disabled "Pass starts

@@ -35,9 +35,8 @@ pub(super) fn under<R>(ui: &mut Ui, row: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 /// The lines `words` of `field`, each in its ink: under its row, or under the field where there
-/// is no row. They come and go at a release, not at a press (`settled`).
+/// is no row. Each is there as soon as it is true, also while a mouse button is down.
 pub(in crate::egui_app) fn say(ui: &mut Ui, field: Id, words: Vec<(Color32, String)>) {
-    let words = super::settled::settled(ui, field.with("says"), words);
     for (i, (ink, words)) in words.into_iter().enumerate() {
         let field = field.with(i);
         if OPEN.get() > 0 {

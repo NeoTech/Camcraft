@@ -1,4 +1,4 @@
-//! Each height of each kind opens from Issues, and a pull moves no row.
+//! Each height of each kind opens from Issues, and a pull says at once that the page refuses.
 //! Provenance: our own tests; no vendor material.
 
 use super::*;
@@ -58,9 +58,9 @@ fn the_row_of_each_height_opens_the_group() {
     assert!(tried.len() > 60, "the walk opens {} heights", tried.len());
 }
 
-/// While the button of the mouse is down no row above the pulled field comes or goes.
+/// A pull takes the number past what the tool can cut: the page says so while the button is down.
 #[test]
-fn a_pull_that_makes_the_page_refuse_moves_no_row() {
+fn a_pull_that_makes_the_page_refuse_says_so_at_once() {
     let mut h = super::super::structural::pocket_fit::pocket_of_12(0.0);
     h.set_size(Vec2::new(1366.0, 1400.0));
     h.state_mut().dock.set_width(&Tab::Properties, 420.0);
@@ -68,25 +68,19 @@ fn a_pull_that_makes_the_page_refuse_moves_no_row() {
     st.op_groups.show_only(OpType::Pocket, SEC_PASSES);
     st.op_tab = SEC_PASSES;
     h.run_steps(5);
-    let field = |h: &H| h.query_all_by_role_and_label(Role::SpinButton, "Stock to leave").next().expect("the field").rect();
     let leave = |h: &H| if let OpParams::Pocket { stock_to_leave, .. } = h.state().state.op_ui.params { stock_to_leave } else { f64::NAN };
     let refuses = |h: &H| says(h, "Generate will be refused");
     assert!(!refuses(&h) && leave(&h) == 0.0);
-    let (before, from) = (field(&h), field(&h).left_center() + Vec2::new(20.0, 0.0));
+    let from = h.query_all_by_role_and_label(Role::SpinButton, "Stock to leave").next().expect("the field").rect().left_center() + Vec2::new(20.0, 0.0);
     h.event(egui::Event::PointerMoved(from));
     h.run_steps(2);
     h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
     h.run_steps(1);
-    let mut to = from;
-    for _ in 0..40 {
-        to.y -= 4.0;
-        h.event(egui::Event::PointerMoved(to));
+    for i in 1..=40 {
+        h.event(egui::Event::PointerMoved(from - Vec2::new(0.0, 4.0 * i as f32)));
         h.run_steps(2);
-        assert_eq!(field(&h).top(), before.top(), "the pulled field stands still at {}", leave(&h));
-        assert!(!refuses(&h), "the line waits for the release");
+        // A pocket of 12 and a tool of 10: 1 on each wall is the most.
+        assert_eq!(refuses(&h), leave(&h) > 1.0, "{} on each wall", leave(&h));
     }
     assert!(leave(&h) > 1.0, "{}", leave(&h));
-    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
-    h.run_steps(4);
-    assert!(refuses(&h), "the page refuses {} after the release", leave(&h));
 }

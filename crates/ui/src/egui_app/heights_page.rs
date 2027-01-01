@@ -21,7 +21,7 @@ use super::heights_row::{field_shift, height_number, radius_echo};
 use crate::operations::{height_echo, offset_label};
 
 use super::fields::{combo, num_at};
-use super::layout::{Beside, check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout, row_result};
+use super::layout::{check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout, row_result};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -313,10 +313,10 @@ fn says_the_height(ui: &mut Ui, field: &egui::Response, echo: &str, zero: Option
         let words = words.strip_prefix("= ").unwrap_or(words);
         // The zero stays beside the Z where the offset alone does not name it.
         let short = zero.and_then(|z| words.strip_suffix(z)).unwrap_or(words);
-        match super::layout::beside(ui, field.rect, short) {
-            Beside::Inside => super::layout::beside_short(ui, field, short, echo),
-            Beside::Under => super::layout::line(ui, echo, ui.visuals().weak_text_color()),
-            Beside::Waits => {}
+        if super::layout::fits_beside(ui, field.rect, short) {
+            super::layout::beside_short(ui, field, short, echo);
+        } else {
+            super::layout::line(ui, echo, ui.visuals().weak_text_color());
         }
         hint(ui, echo);
         return;
@@ -324,10 +324,10 @@ fn says_the_height(ui: &mut Ui, field: &egui::Response, echo: &str, zero: Option
     if unresolved && super::layout::in_card(ui) && super::issues_card::page_reasons::has_height_reason(ui, echo) {
         const MARK: &str = "unresolved";
         let ink = warn.unwrap_or(ui.visuals().warn_fg_color);
-        match super::layout::beside(ui, field.rect, MARK) {
-            Beside::Inside => super::layout::beside_ink(ui, field, MARK, echo, ink),
-            Beside::Under => super::layout::short_line(ui, "unresolved - see Issues", echo, ink),
-            Beside::Waits => {}
+        if super::layout::fits_beside(ui, field.rect, MARK) {
+            super::layout::beside_ink(ui, field, MARK, echo, ink);
+        } else {
+            super::layout::short_line(ui, "unresolved - see Issues", echo, ink);
         }
         return;
     }

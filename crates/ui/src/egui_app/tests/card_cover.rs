@@ -93,7 +93,7 @@ fn a_press_on_the_way_back_to_automatic_never_changes_the_number() {
 }
 
 /// A long text stands in the field: the way back is under it, and its click counts also when the
-/// press ends the typing and the number gets shorter. While it is pressed nothing moves.
+/// press ends the typing and the button goes back into the field.
 #[test]
 fn a_click_on_the_way_back_counts_while_a_long_text_ends() {
     for text in ["0.1234567890123", "000000000000007", "7", "-"] {
@@ -108,16 +108,9 @@ fn a_click_on_the_way_back_counts_while_a_long_text_ends() {
         assert_eq!(back.top() >= field.bottom() - 1.0, text.len() > 10, "{text}: {back:?} and {field:?}");
         let at = back.center();
         h.event(egui::Event::PointerMoved(at));
-        let next = h.get_by_role_and_label(Role::SpinButton, "Peck depth").rect();
         for pressed in [true, false] {
             h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
-            for _ in 0..if pressed { 2 } else { 1 } {
-                h.run_steps(1);
-                if pressed {
-                    assert_eq!(h.get_by_role_and_label(Role::CheckBox, "Default").rect(), back, "{text}: it stands still while it is pressed");
-                    assert_eq!(h.get_by_role_and_label(Role::SpinButton, "Peck depth").rect(), next, "{text}: so does the row under it");
-                }
-            }
+            h.run_steps(if pressed { 2 } else { 1 });
         }
         h.run_steps(2);
         assert_eq!(h.state().opt, None, "{text}: automatic again");
@@ -125,6 +118,10 @@ fn a_click_on_the_way_back_counts_while_a_long_text_ends() {
 }
 
 const PANES: [f32; 3] = [160.0, 226.0, 296.0];
+
+fn pane_of(h: &H) -> egui::Rect {
+    h.get_by_role_and_label(Role::Pane, "Properties").rect()
+}
 
 /// Each line of `words` is drawn, and nothing of it is outside its clip or the pane.
 fn whole(h: &H, words: &str, what: &str) {
@@ -242,6 +239,58 @@ fn the_z_of_a_height_never_lies_over_its_number() {
         }
     }
     assert!(inside > 20 && under > 4, "the walk has both forms: {inside} inside and {under} under");
+}
+
+fn button_down(h: &mut H, pos: egui::Pos2, pressed: bool) {
+    h.event(egui::Event::PointerMoved(pos));
+    h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    h.run_steps(2);
+}
+
+/// A refusal is there as soon as it is true: also while a mouse button is down, and after a
+/// touch that was cancelled and never had a release.
+#[test]
+fn a_refusal_never_waits_for_a_release() {
+    // The press on another header ends the typing: the refusal is drawn before the group folds.
+    let mut h = heights(296.0, Unit::Millimeters, 0.0);
+    type_text(&mut h, "Stepdown", "-");
+    let header = texts(&h).into_iter().find(|t| t.words == "Passes").expect("a header").at.center();
+    button_down(&mut h, header, true);
+    whole(&h, NO_NUMBER, "while the button is down");
+    button_down(&mut h, header, false);
+    // A touch that is cancelled.
+    let mut h = setup_page(296.0, HomeGroup::Stock, false);
+    let empty = pane_of(&h).right_bottom() - Vec2::new(30.0, 60.0);
+    button_down(&mut h, empty, true);
+    h.event(egui::Event::PointerGone);
+    h.run_steps(2);
+    let label = crate::egui_app::setup_sheet_job_row::ALLOWANCE_LABEL;
+    field(&h, label).focus();
+    h.run_steps(2);
+    field(&h, label).type_text("9");
+    h.run_steps(2);
+    h.key_press(Key::Tab);
+    h.run_steps(4);
+    whole(&h, "Enter a number from 0 to 5 mm", "after a cancelled touch");
+}
+
+/// A pull gives a new number: the refusal and the number of before are gone at once.
+#[test]
+fn a_pull_shows_no_line_of_before() {
+    let mut h = heights(160.0, Unit::Millimeters, -0.123_456_789_012_345);
+    type_text(&mut h, "Value", "-");
+    h.key_press(Key::Tab);
+    h.run_steps(4);
+    whole(&h, NO_NUMBER, "the bottom");
+    let from = field(&h, "Value").rect().left_center() + Vec2::new(20.0, 0.0);
+    button_down(&mut h, from, true);
+    for i in 1..=5 {
+        h.event(egui::Event::PointerMoved(from - Vec2::new(0.0, 4.0 * i as f32)));
+        h.run_steps(1);
+    }
+    h.run_steps(1);
+    let all: Vec<String> = texts(&h).into_iter().map(|t| t.words).collect();
+    assert!(!all.iter().any(|t| t == NO_NUMBER || t.contains("-0.123456789012345")), "{all:?}");
 }
 
 /// A refused text leaves the number that stays, whole, above the refusal.

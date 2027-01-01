@@ -96,28 +96,11 @@ pub fn small_width(ui: &Ui, text: &str) -> f32 {
     ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::proportional(t.font_small), t.form_dim).size().x
 }
 
-/// Where a quiet word of a number field stands.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Beside {
-    /// At the right end of the field, clear of its number.
-    Inside,
-    /// Under the field: it has no room beside the number.
-    Under,
-    /// Inside, and not painted: the number took its room while a pointer button is down.
-    Waits,
-}
-
-/// Where the quiet `text` stands for the number field that was drawn just now in `field`. It
-/// never lies over the number, and it changes its place at a release only (`settled`).
+/// Whether the quiet `text` has its room in the place `field` of the number field that was drawn
+/// just now, clear of its number.
 #[must_use]
-pub fn beside(ui: &Ui, field: Rect, text: &str) -> Beside {
-    let fits = crate::egui_app::fields::numeric::drag::fits(ui, field, small_width(ui, text) + 2.0);
-    let key = ui.scope_id().with(("beside", ui.next_auto_id()));
-    match (super::settled::settled(ui, key, !fits), fits) {
-        (true, _) => Beside::Under,
-        (false, true) => Beside::Inside,
-        (false, false) => Beside::Waits,
-    }
+pub fn fits_beside(ui: &Ui, field: Rect, text: &str) -> bool {
+    crate::egui_app::fields::numeric::drag::fits(ui, field, small_width(ui, text) + 2.0)
 }
 
 /// The row of a dim line: in a card it is as high as its text, not as a field.
