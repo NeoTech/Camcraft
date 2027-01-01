@@ -207,6 +207,9 @@ fn ask(seed: u64, odds: Option<[u64; 2]>) -> Option<Said> {
     m.h.execute(&m.w, made.ok()?);
     let path = GenerateOperation::new(&m.w, "Cut").map(|g| m.h.execute(&m.w, g)).err().map(|e| e.to_string());
     super::steel::reviewed(&m.w, &mut m.h);
+    // The steel of the last setup stands near the cuts before it, and the user says that it is off there (#10170).
+    let steel_of_last: Vec<String> = fixture::tagged(&m.w, Some(LAST)).into_iter().map(|f| f.0).collect();
+    yes_to_each(&m.w, &mut m.h, &steel_of_last.iter().map(String::as_str).collect::<Vec<_>>());
     // One file for each machine.
     let dir = tempfile::tempdir().ok()?;
     let post = posting::post_mounts(&m.w, &dir.path().join("a.nc")).err();
