@@ -49,12 +49,12 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     let os = entity.as_ref().filter(|_| exists).map(|e| OperationState::read(state, e));
     let mut details = Vec::new();
     let mut details_open = false;
-    let holds = crate::frame_cost::time("ui/properties.op.unresolved", || page_reasons::holds(state));
+    let (holds, fit_waits) = crate::frame_cost::time("ui/properties.op.unresolved", || page_reasons::look(state));
     page_reasons::keep_reason(ui, &holds);
     match &os {
         Some(os) => {
             let (_, tone, lines) = status_text(state, target);
-            let b = band::band(state, target, os, tone, lines).held(!holds.is_empty());
+            let b = band::band(state, target, os, tone, lines).held(!holds.is_empty()).waits(fit_waits && holds.is_empty());
             // The sub line's own scroll: at most 40 percent of the page, and
             // never so tall that the scroll minimum and the action band
             // (its measured height) leave the card.
@@ -126,7 +126,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             let edits = if open { 0 } else { edited.iter().filter(|m| m.section == Some(sec)).count() };
             let mut text = (group.summary)(state);
             // The Tool header keeps T, S and F where there is little room.
-            let mut short = if group.id == GroupId::Tool { super::summary::short_tool(&text) } else { Vec::new() };
+            let mut short = if group.id == GroupId::Tool { super::summary::short_tool(&text, super::summary::tool_number(state)) } else { Vec::new() };
             if edits > 0 {
                 for t in std::iter::once(&mut text).chain(&mut short) {
                     *t = format!("{edits} not applied \u{b7} {t}");

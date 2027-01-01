@@ -81,10 +81,6 @@ const MAX_GROWTH: u8 = 2;
 struct Book {
     frame: u64,
     rows: HashMap<Id, Entry>,
-    /// The pass the counts are for, and how many rows of each label each
-    /// ui drew so far in that pass (the n of a row's key).
-    count_pass: u64,
-    counts: HashMap<Id, u32>,
 }
 
 fn book_id() -> Id {
@@ -111,24 +107,6 @@ fn with_book<R>(ui: &Ui, f: impl FnOnce(&mut Book, u64) -> R) -> R {
 thread_local! {
     /// How often this thread handed the kit a hover text (the per-frame pin).
     pub(super) static TIPS_HANDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-/// The key of a row labelled `label` drawn now in `ui`: the ui, the label
-/// and the count of earlier rows of that label in the ui this pass.
-fn row_key(ui: &Ui, label: &str) -> Id {
-    let base = ui.scope_id().with(("camcraft.form.row", label));
-    let pass = ui.ctx().cumulative_pass_nr();
-    let n = with_book(ui, |b, _| {
-        if b.count_pass != pass {
-            b.count_pass = pass;
-            b.counts.clear();
-        }
-        let n = b.counts.entry(base).or_insert(0);
-        let this = *n;
-        *n = n.saturating_add(1);
-        this
-    });
-    base.with(n)
 }
 
 /// The height and growth count of the one row the book holds (the growth
@@ -163,15 +141,12 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     // The number field that this row holds names itself by it (`fields_numeric`).
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("row_label"), label.to_owned()));
     // This row keeps to the visible pane, also when a wider row widened the page.
-    super::row_line::under(ui, |ui| super::in_pane(ui, |ui| row_in(ui, label, label_w, tip, add)))
+    // Its identity is of the place where it stands, not of the widgets before it (`row_id`).
+    let (own, key) = super::row_id::take(ui, label);
+    super::row_line::under(ui, |ui| super::in_pane(ui, |ui| row_in(ui, label, label_w, tip, (own, key), add)))
 }
 
-fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
-    // The row's key: its ui, its label and how many rows of that label the
-    // ui drew before it in this pass. Two rows with one label keep their own
-    // hints and height, and a widget added or removed above keeps the key
-    // (#6472 pre-review).
-    let key = row_key(ui, label);
+fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, (own, key): (Id, Id), add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
     let tip = tip.filter(|t| !t.is_empty());
     let (kept, tall, grown) = with_book(ui, |b, frame| match b.rows.get_mut(&key) {
         Some(e) => {
@@ -231,7 +206,7 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
         let draw = |ui: &mut Ui| {
             kit::sized_row(ui, shown, height, |ui| {
                 let control = ui.max_rect();
-                let r = super::row_name::kit_row_controls(ui, |ui| super::kit_fill::controls(ui, key, add));
+                let r = super::row_name::kit_row_controls(ui, |ui| super::kit_fill::controls(ui, (own, key), add));
                 (r.inner, control, r.response.rect.height())
             })
         };

@@ -84,3 +84,66 @@ fn a_pull_that_makes_the_page_refuse_says_so_at_once() {
     }
     assert!(leave(&h) > 1.0, "{}", leave(&h));
 }
+
+/// Two rows of one page have two names, also those under a box that is off at first.
+#[test]
+fn the_dwell_of_a_corner_has_a_name_of_its_own() {
+    use camcraft_app::operation::KindInfo;
+    for wide in [160.0, 296.0] {
+        let mut h = heights(wide);
+        let ki = KindInfo::ALL.iter().position(|k| k.label == "Plasma Profile").expect("the kind");
+        let st = &mut h.state_mut().state;
+        st.op_ui.params = crate::operations::retype(&st.op_ui.params.clone(), ki);
+        st.op_tab = SEC_PASSES;
+        h.run_steps(4);
+        for name in ["Corner rule", "Corner dwell"] {
+            h.get_by_role_and_label(Role::CheckBox, name).click_accesskit();
+            h.run_steps(3);
+        }
+        let all: Vec<String> = said(&h).into_iter().map(|t| t.words).collect();
+        assert_eq!(all.iter().filter(|t| *t == "Corner dwell").count(), 1, "{wide}: {all:?}");
+        assert!(all.iter().any(|t| t == "Dwell time"), "{wide}: {all:?}");
+    }
+}
+
+/// The list of the materials beside a button is narrow: no two of them read the same.
+#[test]
+fn two_materials_beside_a_button_never_read_the_same() {
+    use camcraft_app::tools::WorkMaterial;
+    let names: Vec<&'static str> = WorkMaterial::ALL.iter().map(|m| m.label()).collect();
+    let names: &'static [&'static str] = names.leak();
+    for width in [148.0, 214.0] {
+        let shown: Vec<String> = (0..names.len()).map(|at| {
+            let mut h = Harness::builder().with_size(Vec2::new(500.0, 100.0)).build_ui_state(
+                move |ui, idx: &mut usize| {
+                    ui.set_max_width(width);
+                    layout::card(ui, |ui| ui.horizontal(|ui| {
+                        let r = crate::egui_app::fields_search::search_combo(ui, "material", idx, names);
+                        fields::named(r, "Material");
+                        layout::small_button(ui, "Remove");
+                    }));
+                },
+                at,
+            );
+            h.run_steps(3);
+            let all = texts(&h);
+            let list = h.get_by_role(Role::ComboBox).rect();
+            let t = all.iter().find(|t| list.contains(t.at.center())).expect("the closed list");
+            assert!(t.shown().contains_rect(t.at.shrink(1.0)), "{width}: {:?} is cut", t.words);
+            // What the widget itself cuts is not in the words of the text.
+            if t.elided() { format!("{} cut by the widget", t.words.chars().take(6).collect::<String>()) } else { t.words.clone() }
+        }).collect();
+        for (i, a) in shown.iter().enumerate() {
+            assert!(!shown[i + 1..].contains(a), "{width}: {a:?} stands for two materials of {names:?}");
+        }
+    }
+}
+
+#[test]
+fn a_step_of_a_whole_number_is_a_whole_number() {
+    use crate::egui_app::fields::numeric::drag::steps;
+    assert_eq!(steps(1.0, "", true), "up is more \u{b7} step 1 \u{b7} Shift is slower");
+    assert_eq!(steps(0.1, "", true), "up is more \u{b7} step 1 \u{b7} Shift is slower");
+    assert_eq!(steps(10.0, " rpm", true), "up is more \u{b7} step 10 rpm \u{b7} Shift 1 rpm");
+    assert_eq!(steps(0.1, " mm", false), "up is more \u{b7} step 0.1 mm \u{b7} Shift 0.01 mm");
+}

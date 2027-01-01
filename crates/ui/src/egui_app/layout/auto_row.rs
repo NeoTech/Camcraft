@@ -104,8 +104,10 @@ fn automatic_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str) -> bool 
         switch(ui, r.id, toggle, derived, true);
         r.clicked()
     });
-    if let Some(words) = under {
-        super::fact(ui, words);
+    match under {
+        Some(words) => super::fact(ui, words),
+        // The widgets below keep their ids in both forms.
+        None => ui.skip_ahead_auto_ids(1),
     }
     clicked
 }
@@ -121,7 +123,8 @@ fn typed_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str, edit: impl F
         let row = ui.min_rect();
         egui::Rect::from_min_max(egui::pos2(from, row.top()), row.max)
     });
-    super::typed_dot(ui, field, &format!("typed: {toggle} at the right of the field gives the automatic value back"));
+    let id = super::row_id::of(ui, &format!("{label}, automatic"));
+    super::typed_dot(ui, id, field, &format!("typed: {toggle} at the right of the field gives the automatic value back"));
     let t = solidcraft_theme::Tokens::get();
     let words = RichText::new(toggle).size(t.font_small).color(t.form_dim).underline();
     // A press that starts on the button is the button's, also when it is pulled: the number
@@ -139,7 +142,9 @@ fn typed_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str, edit: impl F
     };
     // One button in both places: a press that ends the typing, and with it the longer text, is
     // still its click.
-    let r = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(side)).add(back).on_hover_text(format!("Back to automatic: {derived}"));
+    #[cfg(test)]
+    super::short_names::probe::id(ui, id, id);
+    let r = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(side).scope_id(id)).add(back).on_hover_text(format!("Back to automatic: {derived}"));
     if !inside {
         ui.advance_cursor_after_rect(room);
         // The widgets below keep their ids in both forms.

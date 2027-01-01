@@ -80,8 +80,12 @@ pub fn next_line(ui: &mut Ui, text: &str) {
 /// The row `label` of a button with the words `text`: in the column of the fields, or from the
 /// left edge where that column is too narrow for the words.
 pub fn button_row<R>(ui: &mut Ui, label: &str, text: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let id = super::row_id::of(ui, text);
+    let add = |ui: &mut Ui| super::row_id::keep(ui, id, add);
     let column = super::pane_cut(ui).width() - consequence_indent(ui);
     if !super::in_card(ui) || super::card::words_width(ui, text) + 2.0 * ui.spacing().button_padding.x + 4.0 <= column {
+        // The row has an identity of its own: the button in it is not the row.
+        super::row_id::is(id.with("row"));
         return super::prop_row(ui, label, add);
     }
     if !label.is_empty() {
@@ -146,6 +150,8 @@ pub fn fact(ui: &mut Ui, text: &str) {
 /// A row whose controls keep their own names (buttons, a choice of words): the label in the
 /// label column, the controls from the field column on.
 pub fn plain_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let id = super::row_id::of(ui, label);
+    let add = |ui: &mut Ui| super::row_id::keep(ui, id, add);
     if super::stacks(ui) {
         ui.label(label);
         return super::in_pane(ui, |ui| ui.horizontal(add).inner);
@@ -181,12 +187,16 @@ pub fn row_result(ui: &mut Ui, text: &str, ink: egui::Color32, ctrl_w: f32) {
     });
 }
 
-/// The dot of a typed value in the left edge of `field`; `words` say what it means.
-pub fn typed_dot(ui: &Ui, field: Rect, words: &str) {
+/// The dot of a typed value in the left edge of the field `field` of the row `id`; `words` say what
+/// it means.
+pub fn typed_dot(ui: &Ui, id: egui::Id, field: Rect, words: &str) {
     let t = solidcraft_theme::Tokens::get();
     let r = t.space_2;
     let at = egui::pos2(field.left() + r + 1.0, field.center().y);
     ui.painter().circle_filled(at, r, t.pref_note);
     let hit = Rect::from_center_size(at, egui::vec2(2.0 * r + 4.0, field.height()));
-    ui.interact(hit, ui.scope_id().with(("typed-dot", words)), Sense::hover()).on_hover_text(words);
+    let id = id.with("typed-dot");
+    #[cfg(test)]
+    super::short_names::probe::id(ui, id, id);
+    ui.interact(hit, id, Sense::hover()).on_hover_text(words);
 }

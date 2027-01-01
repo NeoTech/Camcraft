@@ -44,8 +44,15 @@ pub(crate) fn matching(items: &[SearchItem], filter: &str) -> Vec<usize> {
 /// the response (`name_by_row` / `named`, #1119).
 pub(crate) fn searchable_combo(ui: &mut Ui, id: &str, shown: &str, width: f32, items: &[SearchItem]) -> (Response, Option<usize>) {
     let mut pick = None;
+    // The closed text tells its name from the others of the list, as the other lists do.
+    let whole = shown;
+    let names: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
+    let shown = super::short_form::short_form(whole, &names, &|t| super::menu_holds(ui, t, width));
+    #[cfg(test)]
+    super::short_names::probe::form(ui, whole, &shown);
+    let cut = shown != whole;
     let state_id = ui.make_persistent_id(("searchable_combo", id));
-    let r = egui::ComboBox::from_id_salt(id).width(width).truncate().selected_text(shown).show_ui(ui, |ui| {
+    let r = egui::ComboBox::from_id_salt(id).width(width).truncate().selected_text(&*shown).show_ui(ui, |ui| {
         let pass = ui.ctx().cumulative_pass_nr();
         let mut st: Open = ui.data_mut(|d| d.get_temp(state_id)).unwrap_or_default();
         let fresh = st.last_pass + 1 < pass;
@@ -106,7 +113,8 @@ pub(crate) fn searchable_combo(ui: &mut Ui, id: &str, shown: &str, width: f32, i
     });
     #[cfg(test)]
     super::short_names::probe::field(ui, r.response.rect);
-    (r.response, pick)
+    r.response.ctx.accesskit_node_builder(r.response.id, |b| b.set_value(whole));
+    (if cut { r.response.on_hover_text(whole) } else { r.response }, pick)
 }
 
 #[cfg(test)]

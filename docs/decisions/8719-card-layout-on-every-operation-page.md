@@ -73,14 +73,28 @@ the place where a click starts typing. It gives way where the field has no room 
 stand beside the number where both have room, measured from the text that is there, and under the field
 where they have not. A refused text says so in a line under its row, because a row is one line high.
 
+**What the user holds stays.** The card changes its layout while the user types, pulls or has a list open: by the
+width of the pane, by a line that comes, by higher rows. A field has its identity from its place: the part of the
+page, the whole name of its row, the open page (the setup, its stock, its work zero), the thing that the page edits
+(the document and its operation, setup, tool or fixture), and no count of the widgets before it (`layout/row_id.rs`). In one place there is
+one row of a name, and a test holds that, so a row that goes never leaves its text to its neighbour. Considered and
+dropped: the count of egui, where a label on a line of its own made the field another field and the text was lost.
+
 **A warning never waits.** When a pull makes the page refuse, the line stands over the fields at once, and
 the rows under it move by a line. Considered and dropped: to hold the rows still while a mouse button is
 down. That held back refusals too: after a cancelled touch, when another document came, or when the group
 folded before the release. A row that moves is better than a late warning.
 
+**One advice waits for the end of a pull.** The advice that a tool is too wide for its 2D Pocket builds the
+outline of the job. On an outline of thousands of points that takes longer than a frame. An answer that took
+8 ms or less stays live. A longer one waits while a number is pulled, and only then: the page shows the last
+warning, or one line that says so. The release, Esc, a lost pointer, a lost window and another page end the
+wait in the same frame. A typed number never waits. Generate and the post judge for themselves at each time.
+Considered and dropped: to keep the outline and to compare only the number with it. With a boundary the
+outline itself follows the stock to leave, so that would be a second copy of the rules of Generate.
+
 **Dropped.** A fixed label column that cuts a long label; a line under each field for the Z; the kit's
-`section` for the parts of a group, because it writes its title in capitals; the disabled "Pass starts
-at" row on a kind that has no order of passes.
+`section` for the parts of a group, because it writes its title in capitals.
 
 **Cost to change later.** The rules are in `layout/card.rs`, `card_parts.rs` and `card_facts.rs`. The
 pages only name their rows.

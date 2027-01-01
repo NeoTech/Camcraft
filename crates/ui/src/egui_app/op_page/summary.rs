@@ -47,15 +47,23 @@ fn tool_line(state: &State, feed: f64) -> String {
     format!("{s}{DOT}F {}{DOT}{}", units::feed(feed, u), state.op_ui.coolant.label())
 }
 
-/// The shorter forms of a [`tool_line`]: without the coolant, then without the
-/// name of the tool. T, S and F stay.
-pub(crate) fn short_tool(line: &str) -> Vec<String> {
+/// The T number that the program gets for the tool of the draft, if it gets one.
+pub(super) fn tool_number(state: &State) -> Option<u32> {
+    let op = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e))?;
+    let op = state.drafted_operation(&state.op_ui.name, op);
+    camcraft_app::tool_numbers::shown_in(&state.world, op.setup.as_deref(), &state.op_ui.tool)
+}
+
+/// The shorter forms of a [`tool_line`] of the tool `number`: without the coolant, then without
+/// the name of the tool. T, S and F stay. A tool that has no number keeps its name, also where
+/// the name starts as a number does ("T5 drill").
+pub(crate) fn short_tool(line: &str, number: Option<u32>) -> Vec<String> {
     let Some((most, _)) = line.rsplit_once(DOT) else { return Vec::new() };
     let mut forms = vec![most.to_owned()];
-    if let Some((tool, rest)) = most.split_once(DOT)
-        && let Some((number, _)) = tool.split_once(' ').filter(|(t, _)| t.strip_prefix('T').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
+    if let Some((_, rest)) = most.split_once(DOT)
+        && let Some(number) = number
     {
-        forms.push(format!("{number}{DOT}{rest}"));
+        forms.push(format!("T{number}{DOT}{rest}"));
     }
     forms
 }

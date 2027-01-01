@@ -125,6 +125,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
     let ctx = name.as_deref();
     state.setup_groups.armed = crate::pick_collectors::current(state).and_then(crate::pick_collectors::Collector::group);
     let to = state.setup_groups.follow(target, ctx.unwrap_or_default());
+    // The page without the name of its setup, which a rename changes: the owner has the setup.
+    let which = if let UiTarget::SetupNode(_, group) = target { format!("{group:?}") } else { format!("{target:?}") };
     ask(state, target, ctx);
     menu::header(ui, state, ctx, pal);
     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -160,7 +162,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
             }
             let open = state.setup_groups.is_open(group.id);
             if open {
-                ui.push_id(group.title, |ui| body(ui, state, ctx, group, lines));
+                layout::row_id::on_page(&which, || ui.push_id(group.title, |ui| body(ui, state, ctx, group, lines)));
                 ui.add_space(6.0);
                 spans.push((group.id, top..ui.cursor().top()));
             }

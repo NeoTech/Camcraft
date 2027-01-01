@@ -8,6 +8,9 @@ use camcraft_app::stock::StockShape;
 use super::*;
 use crate::height_memo::pocket_fit::builds;
 
+#[path = "pocket_pull.rs"]
+mod pocket_pull;
+
 const POCKET: &str = "P1";
 const TOOL: &str = "EM-1000-4FL";
 const WARNING: &str = concat!(
@@ -137,6 +140,27 @@ fn pocket_fit_advice_stays_while_the_boundary_is_edited() {
     h.run_steps(3);
     assert!(h.state().state.has_page_edits());
     assert!(told_warning(&h).is_some(), "the kind cuts inside of its own");
+}
+
+/// The boundary is edited and another tool is picked, which is too wide: the page says so, and a
+/// still frame asks for nothing again.
+#[test]
+fn pocket_fit_advice_sees_a_wide_tool_beside_an_edit_of_the_boundary() {
+    let mut h = pocket_of_12(0.0);
+    assert_eq!(told_warning(&h), None, "a tool of 10 fits in 12");
+    let (_, tool) = camcraft_app::tools::catalog().into_iter().find(|(name, _)| *name == "EM-1000-4FL").expect("the tool");
+    let wide = camcraft_app::tools::Tool { diameter: 16.0, ..tool };
+    let st = &mut h.state_mut().state;
+    st.run(CommandKind::AddTool { name: "WIDE".into(), tool: wide });
+    st.op_ui.area.containment = None;
+    h.run_steps(3);
+    assert_eq!(told_warning(&h), None, "the edit of the boundary alone says nothing");
+    h.state_mut().state.op_ui.tool = "WIDE".into();
+    h.run_steps(3);
+    assert!(told_warning(&h).is_some_and(|t| t.contains("'WIDE' is 16.000 mm wide")), "{:?}", told_warning(&h));
+    let before = builds();
+    h.run_steps(3);
+    assert_eq!(builds(), before, "still frames keep the warning");
 }
 
 /// Generate applies the page first: the advice is that of the numbers on the page, in both ways.

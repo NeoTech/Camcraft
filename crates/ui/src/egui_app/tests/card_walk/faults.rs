@@ -61,6 +61,21 @@ pub(super) fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Faul
             }
         }
     }
+    // Two rows of one name in one place would share what the user typed when one of them goes.
+    for name in &drawn.twice {
+        bad(TWICE, name, "two rows of this name in one place".into());
+    }
+    // No identity is given two times in a frame: egui says so for what takes a click, and each row
+    // for what it gives out itself.
+    for t in texts(h).iter().filter(|t| t.words.contains(" ID ") && [" use of widget", " use of "].iter().any(|w| t.words.contains(w))) {
+        bad(TWICE, "an identity", format!("{} at {:?}", t.words, t.at));
+    }
+    let mut ids = BTreeMap::new();
+    for (id, of) in &drawn.ids {
+        if let Some(first) = ids.insert(id.value(), of) {
+            bad(TWICE, "an identity", format!("{id:?} of {first:?} and of {of:?}"));
+        }
+    }
     // Two texts of one page never have the same short form.
     let mut forms = BTreeMap::<&str, BTreeSet<&str>>::new();
     for (whole, shown) in &drawn.forms {

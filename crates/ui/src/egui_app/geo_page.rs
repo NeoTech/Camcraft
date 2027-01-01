@@ -103,6 +103,9 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     let buttons = super::layout::segments_fit(ui, "Click selects", &opts, Look::Inline);
     if buttons {
         list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
+    } else {
+        // The widgets below keep their ids in both forms.
+        ui.skip_ahead_auto_ids(1);
     }
     kit_segments(ui, "Click selects", &mut state.geo_pick, &opts, Look::Inline);
     if !buttons {

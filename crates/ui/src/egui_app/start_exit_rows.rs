@@ -207,14 +207,15 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
         };
         // Where the column has no room for both, the word stands under the buttons.
         let beside = super::layout::stacks(ui) || super::layout::pane_cut(ui).width() > 270.0;
+        let id = super::layout::row_id::of(ui, which);
         super::layout::plain_row(ui, title, |ui| {
             if beside {
                 says(ui);
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), &mut buttons);
+            super::layout::row_id::keep(ui, id, |ui| ui.with_layout(Layout::right_to_left(Align::Center), &mut buttons));
         });
         if !beside {
-            super::layout::plain_row(ui, "", says);
+            ui.push_id(which, |ui| super::layout::plain_row(ui, "", says));
         }
     } else {
         head(ui, title, buttons);

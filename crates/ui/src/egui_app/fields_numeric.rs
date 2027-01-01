@@ -142,16 +142,6 @@ pub(super) fn typed_number(ui: &Ui) -> Option<f64> {
     ui.data(|d| d.get_temp::<f64>(typed_number_key()))
 }
 
-/// Where a field keeps that its last text was no number.
-pub(super) fn refusal_key(id: Id) -> Id {
-    id.with("numeric_refusal")
-}
-
-/// A rejected text edit still needs a correction before the form can submit.
-pub(super) fn refused(ui: &Ui, id: Id) -> bool {
-    ui.data(|d| d.get_temp::<bool>(refusal_key(id))).unwrap_or(false)
-}
-
 /// Draw the kit number field for `value`. Typed text stays in the field
 /// until Enter, Tab or focus loss; Escape drops it. Invalid text never
 /// enters the draft and names its refusal. A drag, an arrow step or an
@@ -222,7 +212,10 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
         ui.data_mut(|d| d.insert_temp(typed_key, text));
     }
     let id = response.id;
+    // A refusal belongs to the row, which more than one page can show.
+    let at = crate::egui_app::layout::row_id::field().unwrap_or(id);
     ui.data_mut(|d| d.insert_temp(edit_key, id));
+    super::refused::belongs(ui, id, at);
     let focus = ui.memory(|m| m.has_focus(id));
     if drops && !focus {
         draft = *value;
@@ -239,10 +232,10 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
             d.remove::<Pending>(pending_key);
             d.remove_temp::<String>(typed_key)
         });
-        let refusal = refusal_key(id);
+        let refusal = super::refused::key_of(at);
         if pending.is_some() && escape {
             commit = false;
-            super::refused::ended(ui, id, false);
+            super::refused::ended(ui, at, false);
         } else if pending.is_some() || typed.is_some() {
             // The end of a text edit: its last text decides.
             let was_typed = typed.is_some();
@@ -253,14 +246,14 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
                 ui.data_mut(|d| d.insert_temp(typed_number_key(), number));
             }
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
-            super::refused::ended(ui, id, invalid);
+            super::refused::ended(ui, at, invalid);
             if !invalid && was_typed {
                 ui.data_mut(|d| d.insert_temp(text_commit_key(), true));
             }
         } else if commit {
             // A drag or an AccessKit value also supplies a new number.
             ui.data_mut(|d| d.remove::<bool>(refusal));
-            super::refused::ended(ui, id, false);
+            super::refused::ended(ui, at, false);
         }
     }
     if focus && let Some(text) = ui.data(|d| d.get_temp::<String>(typed_key)) {
@@ -278,8 +271,8 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
         // More digits than the field has room for: the whole number stands under it, first.
         says.push((ui.visuals().weak_text_color(), shown_text(value.to_f64(), &field)));
     }
-    if refused(ui, id) {
-        super::refused::drew(ui, id);
+    if super::refused::stands(ui, id) {
+        super::refused::drew(ui, at);
         says.push((ui.visuals().error_fg_color, "Enter a finite number; previous value kept.".to_owned()));
     } else if ui.data(|d| d.get_temp::<bool>(said_key)).unwrap_or(false) {
         says.push((ui.visuals().warn_fg_color, FRAME_CHANGED.to_owned()));
@@ -315,7 +308,7 @@ fn draw<T: Numeric>(ui: &mut Ui, draft: &mut T, range: RangeInclusive<T>, field:
     };
     #[cfg(test)]
     crate::egui_app::layout::short_names::probe::field(ui, r.rect);
-    drag::show(ui, &r, &shown_text(draft.to_f64(), &field), field.suffix, field.speed);
+    drag::show(ui, &r, &shown_text(draft.to_f64(), &field), field.suffix, field.speed, T::INTEGRAL || field.decimals.or(field.max_decimals) == Some(0));
     r
 }
 

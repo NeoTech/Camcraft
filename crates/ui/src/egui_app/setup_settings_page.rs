@@ -75,10 +75,11 @@ pub(super) fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
         // The value first, "Change..." at the end of the row; the short name (the
         // group header has the long one), the whole name in the hover.
         let shown = if words == super::panes::status_chips::NO_POST { words.clone() } else { short_name(&words, maker) };
-        let change = |ui: &mut Ui| {
+        let id = super::layout::row_id::of(ui, &format!("Change {which}"));
+        let change = |ui: &mut Ui| super::layout::row_id::keep(ui, id, |ui| {
             let change = ui.link("Change...").on_hover_text(format!("Open the {which} window for {name}"));
             super::fields::named(change, &format!("Change {which}")).clicked()
-        };
+        });
         if super::layout::stacks(ui) {
             // The name has the whole line, and the link the next one.
             super::layout::prop_row(ui, which, |ui| {

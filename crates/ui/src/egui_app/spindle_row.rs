@@ -296,6 +296,7 @@ fn field_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operation, tool
         });
     });
     if under {
+        super::layout::row_id::is(super::layout::row_id::of(ui, "Clear the speed"));
         clear = prop_row(ui, "", clear_button);
     }
     vc_row(ui, own.unwrap_or(of_tool), diameter, turns(op), u);

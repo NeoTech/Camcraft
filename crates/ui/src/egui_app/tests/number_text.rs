@@ -132,3 +132,57 @@ fn a_field_that_is_left_as_it_was_stores_the_same_number() {
         }
     }
 }
+
+/// A number is half typed, and the card gets narrow or its rows get higher: the field that has
+/// the keys is the same field, each digit is kept, and Apply is one step back.
+#[test]
+fn a_typed_number_survives_a_change_of_the_layout() {
+    use camcraft_app::operation::{OpParams, OpType};
+    use crate::egui_app::op_tabs::SEC_HEIGHTS;
+    let number = |p: &OpParams| match p {
+        OpParams::Contour { stepdown, .. } => *stepdown,
+        _ => panic!("the seeded contour"),
+    };
+    for (wide, comfortable) in [(160.0, false), (296.0, true), (160.0, true)] {
+        let mut h = super::contour_page::contour();
+        h.set_size(Vec2::new(1366.0, 2600.0));
+        h.state_mut().dock.set_width(&Tab::Properties, 296.0);
+        let st = &mut h.state_mut().state;
+        st.session_prefs.library.comfortable_rows = false;
+        st.op_groups.show_only(OpType::Contour, SEC_HEIGHTS);
+        st.op_tab = SEC_HEIGHTS;
+        h.run_steps(5);
+        let name = h.state().state.op_ui.name.clone();
+        let stored = |h: &Harness<'static, ShellUi>| {
+            let w = &h.state().state.world;
+            let e = camcraft_app::model::find_by_name(w, &name).expect("the operation");
+            number(&camcraft_app::model::operation_of(w, &e).expect("stored operation").params)
+        };
+        let before = stored(&h);
+        let steps = h.state().state.history.done_len();
+        h.get_by_role_and_label(Role::SpinButton, "Stepdown").click();
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        h.run_steps(2);
+        let typed = "0.1234567890123";
+        h.get_by_role_and_label(Role::SpinButton, "Stepdown").type_text(typed);
+        h.run_steps(2);
+        assert_eq!(stored(&h), before, "typing alone does not write the document");
+        // The layout changes under the caret, with no key and no click.
+        h.state_mut().dock.set_width(&Tab::Properties, wide);
+        h.state_mut().state.session_prefs.library.comfortable_rows = comfortable;
+        h.run_steps(4);
+        h.key_press(Key::Enter);
+        h.run_steps(4);
+        let want = typed.parse::<f64>().expect("the typed number");
+        assert_eq!(number(&h.state().state.op_ui.params).to_bits(), want.to_bits(), "width {wide}, comfortable {comfortable}: the typed number stays");
+        assert_eq!(stored(&h), before, "the number is a page draft until Apply");
+        h.get_by_role_and_label(Role::Button, "Apply").click();
+        h.run_steps(4);
+        assert_eq!(stored(&h).to_bits(), want.to_bits(), "each digit is applied");
+        assert_eq!(h.state().state.history.done_len(), steps + 1, "one Apply is one history step");
+        let st = &mut h.state_mut().state;
+        assert!(st.history.undo(&st.world));
+        assert_eq!(stored(&h).to_bits(), before.to_bits(), "one undo gives the number before");
+    }
+}

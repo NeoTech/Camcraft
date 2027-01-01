@@ -21,9 +21,10 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
     }
     // Where the column is too narrow the two buttons stand under each other.
     let under = layout::in_card(ui) && ROLES.iter().any(|(_, _, pick, clear)| !layout::buttons_fit(ui, pick, clear));
-    layout::prop_grid(ui, &format!("wcs_features_{setup}_{under}"), |ui| {
+    layout::prop_grid(ui, &format!("wcs_features_{setup}"), |ui| {
         for (role, label, pick_label, clear_label) in ROLES {
             let lines = if under { Ui::vertical } else { Ui::horizontal };
+            layout::row_id::two_lines(under);
             let name = layout::grid_row(ui, label, |ui| lines(ui, |ui: &mut Ui| {
                 let draft = state.wcs_pick.as_ref().filter(|d| d.setup == setup);
                 let armed = draft.is_some_and(|d| d.picking && d.role == role);

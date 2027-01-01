@@ -38,7 +38,8 @@ pub(super) fn sub_group<R>(ui: &mut Ui, id: Id, title: &str, default_open: bool,
         ui.ctx().data_mut(|d| d.insert_persisted(id, open));
     }
     ui.ctx().accesskit_node_builder(r.id, |b| b.set_expanded(open));
-    open.then(|| add(ui))
+    // Each part is a place of its own: "Type" of the entry is not "Type" of the lead out.
+    open.then(|| ui.push_id(id, add).inner)
 }
 
 /// The painted title of a part. A height has the same short name on every kind ("Clearance",
@@ -54,6 +55,7 @@ fn short_title(title: &str) -> String {
 pub(super) fn switched_group<R>(ui: &mut Ui, id: Id, title: &str, on: &mut bool, tip: &str, default_open: bool, add: impl FnOnce(&mut Ui) -> R) -> (bool, Option<R>) {
     let mut open = form::fold_open(ui.ctx(), id, default_open);
     let was = *on;
+    super::row_id::is(super::row_id::of(ui, title));
     let ((changed, mut fold), field) = kit_row::row(ui, "", card::LABEL_W, None, |ui| {
         let r = solidcraft_ui_kit::checkbox(ui, "", on).on_hover_text(tip);
         // #1122: the box has no words of its own.
@@ -63,6 +65,8 @@ pub(super) fn switched_group<R>(ui: &mut Ui, id: Id, title: &str, on: &mut bool,
         let words = ui.add(words.sense(if was { Sense::click() } else { Sense::hover() }));
         (r.changed(), words.clicked())
     });
+    #[cfg(test)]
+    super::short_names::probe::form(ui, title, title);
     #[cfg(test)]
     super::short_names::probe::words(ui, title, !tip.is_empty());
     if was {
@@ -78,7 +82,7 @@ pub(super) fn switched_group<R>(ui: &mut Ui, id: Id, title: &str, on: &mut bool,
         open = !open;
         ui.ctx().data_mut(|d| d.insert_persisted(id, open));
     }
-    (changed, (open && *on).then(|| add(ui)))
+    (changed, (open && *on).then(|| ui.push_id(id, add).inner))
 }
 
 /// The kit's semibold face, or the plain one where the theme's fonts are not bound.
@@ -96,7 +100,9 @@ pub(super) fn long_check(ui: &mut Ui, label: &str, value: &mut bool) -> Option<R
     }
     // A row keeps the height that it grew to: words on two lines are another row than on one.
     let two_lines = card::words_width(ui, label) + 28.0 > super::pane_cut(ui).width() - super::form::consequence_indent(ui);
-    let (r, _) = ui.push_id((label, two_lines), |ui| kit_row::row(ui, "", card::LABEL_W, None, |ui| {
+    super::row_id::is(super::row_id::of(ui, label));
+    super::row_id::two_lines(two_lines);
+    let (r, _) = kit_row::row(ui, "", card::LABEL_W, None, |ui| {
         let mut r = solidcraft_ui_kit::checkbox(ui, "", value);
         let t = solidcraft_theme::Tokens::get();
         // The box carries the name; its words are paint and a place to click.
@@ -113,7 +119,9 @@ pub(super) fn long_check(ui: &mut Ui, label: &str, value: &mut bool) -> Option<R
             ui.ctx().request_repaint();
         }
         r
-    })).inner;
+    });
+    #[cfg(test)]
+    super::short_names::probe::form(ui, label, label);
     #[cfg(test)]
     super::short_names::probe::words(ui, label, false);
     r.ctx.accesskit_node_builder(r.id, |b| b.set_label(label));

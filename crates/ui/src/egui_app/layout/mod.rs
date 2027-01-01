@@ -22,6 +22,7 @@ mod card;
 mod card_facts;
 // The parts of a card that are more than a row.
 mod card_parts;
+pub(in crate::egui_app) mod row_id;
 pub(in crate::egui_app) mod row_line;
 pub(in crate::egui_app) mod short_form;
 pub(in crate::egui_app) mod short_names;

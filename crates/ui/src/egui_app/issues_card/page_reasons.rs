@@ -58,15 +58,23 @@ pub(crate) struct Hold {
 /// resolve, and a tool that is wider than its pocket. The page has the state word and a
 /// mark at the group; the words are Issues rows ([`rows`]).
 pub(crate) fn holds(state: &State) -> Vec<Hold> {
+    look(state).0
+}
+
+/// The word of the page while the fit of the tool waits for the end of a pull.
+pub(crate) const FIT_WAITS: &str = "The fit of the tool is checked at the end of the pull";
+
+/// [`holds`], and whether the fit of the tool waits for the end of a pull ([`FIT_WAITS`]).
+pub(crate) fn look(state: &State) -> (Vec<Hold>, bool) {
     use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS};
     use camcraft_app::{machining2d::GenError, model};
     let mut out = Vec::new();
-    let UiTarget::Operation(n) = state.pane_target() else { return out };
+    let UiTarget::Operation(n) = state.pane_target() else { return (out, false) };
     if n != state.op_ui.name {
-        return out;
+        return (out, false);
     }
     let Some(live) = model::find_by_name(&state.world, &n).and_then(|e| model::operation_of(&state.world, &e)) else {
-        return out;
+        return (out, false);
     };
     if let Some(why) = crate::operations::unresolved_note(&state.world, live.setup.as_deref(), Some(&state.op_ui.src()), &state.op_ui.params) {
         let names = [
@@ -83,14 +91,24 @@ pub(crate) fn holds(state: &State) -> Vec<Hold> {
         out.push(Hold { section: SEC_HEIGHTS, field, why });
     }
     // Generate applies the edits of the page first, so the advice reads the page. The boundary is
-    // read from the document: with an edit of it the advice is that of the stored operation, as
-    // one too many is better than none.
+    // read from the document: with an edit of it the advice is that of the stored operation, and
+    // also that of the page in the stored boundary. One too many is better than none.
+    use crate::height_memo::pocket_fit::{self, Asks};
+    let fit = |op: &camcraft_app::schema::Operation, asks| pocket_fit::advice(&state.world, &n, op, asks);
     let area_edited = state.op_ui.base.as_ref().is_some_and(|b| b.area != state.op_ui.area);
-    let page = if area_edited { live } else { camcraft_app::schema::Operation { tool: state.op_ui.tool.clone(), src: state.op_ui.src(), params: state.op_ui.params.clone(), ..live } };
-    if let Some(why) = crate::height_memo::pocket_fit::advice(&state.world, &n, &page) {
-        out.push(Hold { section: SEC_GEO, field: None, why });
-    }
-    out
+    let stored = if area_edited { fit(&live, Asks::Stored).note } else { None };
+    let page = camcraft_app::schema::Operation { tool: state.op_ui.tool.clone(), src: state.op_ui.src(), params: state.op_ui.params.clone(), ..live };
+    let pulled = pocket_fit::is_pulled(|| crate::egui_app::pages::page_id::of(state));
+    let (why, waits) = match stored {
+        Some(why) => (Some(why), false),
+        None => {
+            let now = fit(&page, Asks::Page { pulled });
+            (now.note, now.waits)
+        }
+    };
+    let waits = waits && why.is_none();
+    out.extend(why.map(|why| Hold { section: SEC_GEO, field: None, why }));
+    (out, waits)
 }
 
 /// Where a page keeps the reason of its unresolved height that is an Issues row.

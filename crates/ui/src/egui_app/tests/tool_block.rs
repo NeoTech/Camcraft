@@ -315,9 +315,13 @@ fn each_label_of_the_tool_block_explains_itself() {
 #[test]
 fn the_tool_header_says_t_s_and_f() {
     let line = "T2 EM-1000-4FL \u{b7} S 5889 \u{b7} F 1413 \u{b7} Flood";
-    let short = crate::egui_app::op_page::short_tool(line);
+    let short = crate::egui_app::op_page::short_tool(line, Some(2));
     assert_eq!(short, ["T2 EM-1000-4FL \u{b7} S 5889 \u{b7} F 1413", "T2 \u{b7} S 5889 \u{b7} F 1413"]);
-    assert_eq!(crate::egui_app::op_page::short_tool("no tool \u{b7} F 100 \u{b7} Off"), ["no tool \u{b7} F 100"], "no number, no short form of it");
+    assert_eq!(crate::egui_app::op_page::short_tool("no tool \u{b7} F 100 \u{b7} Off", None), ["no tool \u{b7} F 100"], "no number, no short form of it");
+    // A name that starts as a number does is no number.
+    let named = "T5 drill \u{b7} S 3000 \u{b7} F 100 \u{b7} Flood";
+    assert_eq!(crate::egui_app::op_page::short_tool(named, None), ["T5 drill \u{b7} S 3000 \u{b7} F 100"]);
+    assert_eq!(crate::egui_app::op_page::short_tool(&format!("T12 {named}"), Some(12)).last().map(String::as_str), Some("T12 \u{b7} S 3000 \u{b7} F 100"));
 
     let mut h = tool_group("2D Contour", "MILL", 520.0, |_| {});
     let st = h.state_mut();

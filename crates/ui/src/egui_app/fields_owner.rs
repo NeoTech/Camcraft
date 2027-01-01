@@ -5,8 +5,8 @@
 //! same fields in the same place. So a page that edits a named thing draws
 //! inside [`owned`], its number fields take the thing into their ids, and a
 //! number that was typed for one thing never gets to the next one (#8935).
-//! Only the number fields do: the scroll, the groups and the tabs of a page
-//! stay as the user left them. A typed number whose field went away
+//! The controls of a row in a card do too (`layout::row_id`); the scroll, the groups
+//! and the tabs of a page stay as the user left them. A typed number whose field went away
 //! before it got to its draft is not applied, and [`left_behind`] says so.
 //! Provenance: our own rule over egui's documented ids; no vendor material.
 
@@ -51,7 +51,7 @@ pub(in crate::egui_app) fn owned<R>(ui: &mut Ui, id: &str, name: &str, add: impl
 }
 
 /// The id of the thing that draws now; empty for a field that nothing owns.
-pub(super) fn id_of(ui: &Ui) -> String {
+pub(in crate::egui_app) fn id_of(ui: &Ui) -> String {
     ui.data(|d| d.get_temp::<Owner>(owner_key())).map(|(id, _)| id).unwrap_or_default()
 }
 

@@ -17,7 +17,7 @@ const SHORT: &[(&str, &str)] = &[
     ("Contour overrides", "Overrides"),
     ("Control point height", "Point height"),
     ("Control point radius", "Point radius"),
-    ("Corner dwell time", "Corner dwell"),
+    ("Corner dwell time", "Dwell time"),
     ("Corner under angle", "Corner under"),
     ("Decrement per peck", "Peck decrement"),
     ("Depth below edge", "Below the edge"),
@@ -101,6 +101,10 @@ pub(in crate::egui_app) mod probe {
         pub fields: Vec<Rect>,
         /// Each text that may have a short form: the whole one, and what stands on the page.
         pub forms: Vec<(String, String)>,
+        /// The names that two rows of one place have.
+        pub twice: Vec<String>,
+        /// The identities that rows gave out, each with the row that it is of.
+        pub ids: Vec<(egui::Id, egui::Id)>,
     }
 
     thread_local! {
@@ -145,6 +149,16 @@ pub(in crate::egui_app) mod probe {
     /// The shared number, list or text field was drawn at `at`.
     pub(in crate::egui_app) fn field(ui: &Ui, at: Rect) {
         with(ui, |d| d.fields.push(at));
+    }
+
+    /// The row `of` gave `id` to its controls.
+    pub(in crate::egui_app::layout) fn id(ui: &Ui, id: egui::Id, of: egui::Id) {
+        with(ui, |d| d.ids.push((id, of)));
+    }
+
+    /// A second row `name` was drawn in one place.
+    pub(in crate::egui_app::layout) fn twice(ui: &Ui, name: &str) {
+        with(ui, |d| d.twice.push(name.to_owned()));
     }
 
     /// `whole` stands on the page as `shown`.

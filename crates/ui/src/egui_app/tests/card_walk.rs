@@ -2,7 +2,7 @@
 //! each kind of operation with every group and every "Advanced" part open, the setup page of
 //! each kind of machine, and the pages of a tool and a model. Each is drawn in a wide and in the
 //! narrowest pane, in both densities, in millimetres and in inches, dark and light, and in each
-//! language that ships. A page fails by name on a field that does not start at the left edge
+//! language that ships; first as it opens, and then with each box on. A page fails by name on a field that does not start at the left edge
 //! of its page, a word that is cut, a unit outside its field, a field that is not the shared one,
 //! two texts with the same short form, and a row without a help text; and on two texts over each other and a field without a name.
 //! What is wrong today stands in `card_walk_known.txt`, with its reason. That list gets shorter only.
@@ -47,6 +47,11 @@ pub(super) struct Text {
 }
 
 impl Text {
+    /// Whether its widget cut it.
+    pub fn elided(&self) -> bool {
+        self.cut
+    }
+
     /// The part of it that its clip lets through.
     pub fn shown(&self) -> egui::Rect {
         self.at.intersect(self.clip)
@@ -86,7 +91,7 @@ pub(super) fn texts<S>(h: &Harness<'static, S>) -> Vec<Text> {
 
 /// The list of today, and how many faults it may have: a number that only goes down.
 const KNOWN: &str = include_str!("card_walk_known.txt");
-const MOST: usize = 1007;
+const MOST: usize = 1194;
 
 /// One fault: its kind, the page, and the words of the row, the text or the field.
 type Fault = (&'static str, String, String);
@@ -127,7 +132,8 @@ const HELP: &str = "help";
 const OVER: &str = "overlap";
 const NAME: &str = "name";
 const SAME: &str = "same";
-const KINDS: [&str; 8] = [EDGE, CUT, UNIT, OWN, HELP, OVER, NAME, SAME];
+const TWICE: &str = "twice";
+const KINDS: [&str; 9] = [EDGE, CUT, UNIT, OWN, HELP, OVER, NAME, SAME, TWICE];
 
 /// The units that a field writes after its number.
 const UNITS: [&str; 18] = ["mm", "in", "rpm", "mm/min", "in/min", "mm/rev", "in/rev", "m/min", "SFM", "\u{b0}", "deg", "%", "s", "ms", "kg", "kW", "mm/tooth", "in/tooth"];
@@ -185,6 +191,26 @@ fn show(h: &mut H, target: UiTarget) {
     h.run_steps(5);
 }
 
+/// Switch each box of the pane on that is off, and then those that this brought: the rows of the
+/// optional parts are on the page. Each box is clicked one time.
+fn switch_on(h: &mut H) {
+    let mut tried = BTreeSet::new();
+    while let Some(id) = {
+        let pane = h.get_by_role_and_label(Role::Pane, "Properties");
+        pane.children_recursive()
+            .filter(|n| matches!(n.accesskit_node().role(), Role::CheckBox) && n.accesskit_node().bounding_box().is_some() && !n.accesskit_node().is_disabled())
+            .find(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::False) && !tried.contains(&format!("{:?}", n.accesskit_node().id())))
+            .map(|n| {
+                n.click_accesskit();
+                format!("{:?}", n.accesskit_node().id())
+            })
+    } {
+        tried.insert(id);
+        h.run_steps(2);
+    }
+    h.run_steps(2);
+}
+
 /// Each kind of operation, then a tool and a model.
 fn operations(look: Look, seen: &mut Seen, out: &mut BTreeMap<Fault, Place>) {
     let mut h = window(look, ShellUi::seeded());
@@ -202,12 +228,16 @@ fn operations(look: Look, seen: &mut Seen, out: &mut BTreeMap<Fault, Place>) {
         }
         faults(&h, k.label, seen, out);
         if crate::op_groups::plan_b(kind) {
+            switch_on(&mut h);
+            faults(&h, k.label, seen, out);
             continue;
         }
         for (sec, name) in super::super::op_tabs::SECTIONS.iter().enumerate() {
             if super::super::op_tabs::has_section(kind, sec) {
                 h.state_mut().state.op_tab = sec;
                 h.run_steps(3);
+                faults(&h, &format!("{}, {name}", k.label), seen, out);
+                switch_on(&mut h);
                 faults(&h, &format!("{}, {name}", k.label), seen, out);
             }
         }
@@ -231,6 +261,8 @@ fn setups(look: Look, seen: &mut Seen, out: &mut BTreeMap<Fault, Place>) {
             HomeGroup::ALL.iter().for_each(|g| folds.set_open(*g, false));
             folds.set_open(group, true);
             h.run_steps(5);
+            faults(h, &format!("Setup on {what}, {group:?}"), seen, out);
+            switch_on(h);
             faults(h, &format!("Setup on {what}, {group:?}"), seen, out);
         }
     };

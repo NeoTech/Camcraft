@@ -7,7 +7,7 @@
 
 use std::cell::Cell;
 
-use egui::{Color32, CursorIcon, FontId, Pos2, Rect, Response, Shape, Stroke, Ui, Vec2, layers::ShapeIdx};
+use egui::{Color32, CursorIcon, FontId, Id, Pos2, Rect, Response, Shape, Stroke, Ui, Vec2, layers::ShapeIdx};
 
 /// The room of the mark at the right end of a field, in points.
 const MARK_W: f32 = 12.0;
@@ -39,11 +39,37 @@ pub(in crate::egui_app) fn step(v: f64) -> String {
     format!("{v:.1e}").parse::<f64>().unwrap_or(v).to_string()
 }
 
+/// The label of a pull. A step of a whole number is a whole number; with Shift it only goes slower.
+pub(in crate::egui_app) fn steps(speed: f64, suffix: &str, whole: bool) -> String {
+    let fine = speed / 10.0;
+    if whole && fine.fract() != 0.0 {
+        return format!("up is more \u{b7} step {}{suffix} \u{b7} Shift is slower", step(speed.round().max(1.0)));
+    }
+    format!("up is more \u{b7} step {}{suffix} \u{b7} Shift {}{suffix}", step(speed), step(fine))
+}
+
+fn pulled_key() -> Id {
+    Id::unique("numeric-pulled")
+}
+
+/// Whether the number of a field is pulled now. Not any more from the frame on that has the
+/// release, Esc, a pointer that is gone or a window that lost the keys, and where the field
+/// was not drawn in the last pass.
+pub(in crate::egui_app) fn pulled(ctx: &egui::Context) -> bool {
+    let Some((field, pass)) = ctx.data(|d| d.get_temp::<(Id, u64)>(pulled_key())) else { return false };
+    ctx.cumulative_pass_nr() <= pass.saturating_add(1) && ctx.dragged_id() == Some(field) && ctx.input(|i| i.focused && i.pointer.latest_pos().is_some())
+}
+
 /// Show that the number of the field `r` is changed by a drag of `speed` for each point.
-/// `shown` is the text of the field with its unit `suffix`.
-pub(super) fn show(ui: &Ui, r: &Response, shown: &str, suffix: &str, speed: f64) {
+/// `shown` is the text of the field with its unit `suffix`; a `whole` number has no decimals.
+pub(super) fn show(ui: &Ui, r: &Response, shown: &str, suffix: &str, speed: f64, whole: bool) {
     LAST.set(None);
     typing(ui, r.rect, shown);
+    // From the pointer over it on: the first frame of a pull is one of the pull too.
+    if r.hovered() || r.is_pointer_button_down_on() || r.dragged() {
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.data_mut(|d| d.insert_temp(pulled_key(), (r.id, pass)));
+    }
     if !r.enabled() || r.has_focus() {
         return;
     }
@@ -52,7 +78,7 @@ pub(super) fn show(ui: &Ui, r: &Response, shown: &str, suffix: &str, speed: f64)
         ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
     }
     if r.dragged() {
-        r.show_tooltip_text(format!("up is more \u{b7} step {}{suffix} \u{b7} Shift {}{suffix}", step(speed), step(speed / 10.0)));
+        r.show_tooltip_text(steps(speed, suffix, whole));
     }
     let t = solidcraft_theme::Tokens::get();
     let field = r.rect;

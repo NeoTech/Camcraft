@@ -117,7 +117,7 @@ pub(crate) fn shell_layout(
     // The live theme, read once per pass: the strips and every pane below
     // share one token table, so the widget path and the painted ink cannot
     // disagree on a retheme (M6.1 A).
-    let pal = theme::current();
+    let pal = theme::current(); crate::height_memo::pocket_fit::pulled_on(super::fields::numeric::drag::pulled(ui.ctx()).then(|| pages::page_id::of(state)));
     // The checkmarks of View > Panels read the dock as it stands; a toggle
     // lands right after the ribbon, before the dock lays out.
     dock.settle(state);

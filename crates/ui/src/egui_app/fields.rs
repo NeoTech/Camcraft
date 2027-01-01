@@ -103,7 +103,7 @@ pub(super) fn num_at(ui: &mut Ui, u: Unit, v: &mut f64) -> egui::Response {
 /// Like `num`, with the field's text validity for explicit submit buttons.
 pub(super) fn num_valid(ui: &mut Ui, u: Unit, v: &mut f64) -> bool {
     let response = num_prec(ui, u, v, 4, u.suffix());
-    !numeric::refused(ui, response.id)
+    !refused::stands(ui, response.id)
 }
 
 /// The unit-lens widget law (M1.1): in mm mode the historical number
@@ -219,7 +219,7 @@ pub(crate) fn num_plain(ui: &mut Ui, v: &mut f64) {
 /// Like `num_plain`, with the field's text validity for explicit submit buttons.
 pub(super) fn num_plain_valid(ui: &mut Ui, v: &mut f64) -> bool {
     let response = plain_drag(ui, v);
-    !numeric::refused(ui, response.id)
+    !refused::stands(ui, response.id)
 }
 
 /// [`num`] with an accessible name (#1119), for inline fields without a
