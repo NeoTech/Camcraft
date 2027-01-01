@@ -29,6 +29,8 @@ use camcraft_app::world::new_world;
 
 #[path = "block_in_an_empty_vise/soft_jaw_alone.rs"]
 mod soft_jaw_alone;
+#[path = "block_in_an_empty_vise/fine_outline_nest.rs"]
+mod fine_outline_nest;
 
 const CENTRED: &str = "125 mm self-centering";
 const STRIKES: &str = "strikes a fixture";

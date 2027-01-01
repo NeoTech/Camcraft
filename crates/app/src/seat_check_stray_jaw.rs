@@ -89,27 +89,32 @@ impl Prism {
         self.faces.iter().chain(&o.faces).copied().chain(edges)
     }
 
-    /// Do the two share more than a touch?
+    /// Do the two share more than a touch? Take `TOL` off `self` (the piece),
+    /// not off each thin triangle `o` of a fine soft jaw nest (#10414).
     fn meets(&self, o: &Self) -> bool {
         self.sides(o).all(|n| {
             let (a, b) = (self.along(n), o.along(n));
-            a.1.min(b.1) - a.0.max(b.0) > TOL
+            let (a0, a1) = if a.1 - a.0 > 2.0 * TOL { (a.0 + TOL, a.1 - TOL) } else { (a.0, a.1) };
+            a1.min(b.1) - a0.max(b.0) > 0.0
         })
     }
 
     /// Between which distances along the unit direction `d` it is in `o`.
+    /// Side tests (`rate ≈ 0`) shrink the piece `self` by `TOL` so thin
+    /// triangles of a fine nest still register (#10414), while the exit range
+    /// along `d` stays unshrunk so the stated distance is exact.
     fn meets_along(&self, o: &Self, d: Point3) -> Option<Range> {
         let mut in_it = (f64::NEG_INFINITY, f64::INFINITY);
         for n in self.sides(o) {
             let (a, b, rate) = (self.along(n), o.along(n), dot(d, n));
-            let (near, far) = (b.0 - a.1, b.1 - a.0);
             if rate.abs() < 1e-9 {
-                // It moves along this side. A touch of the side is no contact.
-                if near >= -TOL || far <= TOL {
+                let (a0, a1) = if a.1 - a.0 > 2.0 * TOL { (a.0 + TOL, a.1 - TOL) } else { (a.0, a.1) };
+                if b.0 - a1 >= 0.0 || b.1 - a0 <= 0.0 {
                     return None;
                 }
                 continue;
             }
+            let (near, far) = (b.0 - a.1, b.1 - a.0);
             let (p, q) = (near / rate, far / rate);
             in_it = (in_it.0.max(p.min(q)), in_it.1.min(p.max(q)));
             if in_it.1 <= in_it.0 {
