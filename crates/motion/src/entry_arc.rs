@@ -1,7 +1,8 @@
 //! The arc entry (M11.1): a circular ramp in the vertical plane of the
-//! first cut, tangent to it at the bottom - posted as ONE true G18 / G19
-//! arc when that plane is axis-aligned (M11.2 B), as a chord fan when it
-//! is oblique.
+//! first cut, tangent to it at the bottom - posted as a true G18 / G19
+//! arc when that plane is axis-aligned (M11.2 B; split in two at the
+//! `plunge_feed / feed` slope point when steep, #9437), as a chord fan
+//! when it is oblique.
 //!
 //! Provenance: the tangential arc lead-in of general machining practice
 //! (circular interpolation in a vertical plane, RS-274 / ISO 6983 G18 /
@@ -11,8 +12,9 @@
 //!
 //! How it is posted (M11.2 B): the CL arc carries its plane
 //! (`cl::ArcPlane`, M11.2 A), so an entry whose first cut runs along X
-//! is one XZ (G18) arc and one along Y is one YZ (G19) arc, center
-//! straight above the tangent point, sense by RS-274's view from the
+//! is an XZ (G18) arc and one along Y is a YZ (G19) arc (two consecutive
+//! arcs when the upper part is steeper than `plunge_feed / feed`, #9437),
+//! center straight above the tangent point, sense by RS-274's view from the
 //! plane's +normal (`PathBuilder::push_arc_in` splits it at a Z
 //! extremum, which a tangent-at-the-bottom quarter never passes). A
 //! cut direction that is neither has no standard plane: those arcs keep
@@ -35,7 +37,7 @@
 //! ramp's chord law (one chord test at the destination level, the
 //! islands superset covers every plane above) certifies the arc too.
 
-use crate::cl::{lattice, ArcPlane, MoveKind, PathBuilder};
+use crate::cl::{lattice, MoveKind, PathBuilder};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -329,68 +331,16 @@ pub(crate) fn push_arc_lead(
 pub const OBLIQUE_ARC_NOTE: &str =
     "entry: oblique vertical arc posted as chords - no standard plane";
 
-/// How far (mm) the lead's own radius may sit from the radius the
-/// builder's actual start reads before the true arc is distrusted: the
-/// lattice snaps put the two within a micron; anything wider means the
-/// caller stood somewhere the lead was not planned from, and the
-/// certified fan is posted instead.
-const RADIUS_SLACK: f64 = 1e-4;
-
-/// Cap a descending feed chord to `plunge_feed` when its downward speed
-/// component at `feed` would exceed `plunge_feed` (#9437), keeping `feed`
-/// on the flatter part of the arc.
-fn chord_feed(prev: Point3, next: Point3, feed: f64, plunge_feed: f64) -> f64 {
-    if !(plunge_feed.is_finite() && plunge_feed > 0.0 && feed.is_finite() && feed > plunge_feed) {
-        return feed;
-    }
-    let dz = prev.z - next.z;
-    if !dz.is_finite() || dz <= 0.0 {
-        return feed;
-    }
-    let len = (next.x - prev.x).hypot(next.y - prev.y).hypot(dz);
-    if !(len > 0.0 && len.is_finite()) {
-        return plunge_feed;
-    }
-    if feed * (dz / len) > plunge_feed { plunge_feed } else { feed }
-}
-
-/// Optional split point on a true vertical arc (`at -> end`, center straight
-/// above `end` by `lead.radius`) where its downward slope crosses
-/// `plunge_feed / feed` (#9437). Returns `(Some(mid), plunge_feed)` when the
-/// steep upper part `at -> mid` must run at `plunge_feed` before `mid -> end`
-/// runs at `feed`, or `(None, whole_feed)` when one arc suffices.
-fn arc_split(at: Point3, lead: &ArcLead, end: Point3, plane: ArcPlane, feed: f64, plunge_feed: f64) -> (Option<Point3>, f64) {
-    if !(plunge_feed.is_finite() && plunge_feed > 0.0 && feed.is_finite() && feed > plunge_feed) {
-        return (None, feed);
-    }
-    let r = lead.radius;
-    let theta0 = ((end.z + r - at.z) / r).clamp(-1.0, 1.0).acos();
-    let ratio = (plunge_feed / feed) * (1.0 - 1e-6);
-    let theta_flat = ratio.clamp(0.0, 1.0).asin();
-    if theta0 <= theta_flat {
-        return (None, feed);
-    }
-    let s = r * theta_flat.sin();
-    let z = lattice(end.z + r * (1.0 - theta_flat.cos()));
-    let (ux, uy) = match plane {
-        ArcPlane::Xz => ((end.x - at.x).signum(), 0.0),
-        ArcPlane::Yz => (0.0, (end.y - at.y).signum()),
-        ArcPlane::Xy => return (None, feed),
-    };
-    let mid = Point3::new(coord(end.x, ux, -s), coord(end.y, uy, -s), z);
-    if !(mid.z < at.z && mid.z > end.z) || (mid.x == at.x && mid.y == at.y) || (mid.x == end.x && mid.y == end.y) {
-        return (None, plunge_feed);
-    }
-    (Some(mid), plunge_feed)
-}
+#[path = "entry_arc_feed.rs"]
+mod feed;
 
 /// THE one place a vertical-plane arc is emitted (M11.2 C): every arc
 /// entry, wall arc and arc level transition posts through here. M11.2
-/// B: an axis-aligned lead is one G18 (cut along X) or G19 (along Y)
-/// arc onto the pass entry; an oblique one is the certified chord fan,
-/// named once in the path's notes. The builder must stand at
-/// `lead.start` on the arc's top plane. Steep parts whose downward speed
-/// at `feed` would pass `plunge_feed` run at `plunge_feed` (#9437).
+/// B: an axis-aligned lead is a G18 (cut along X) or G19 (along Y) arc
+/// onto the pass entry (split in two when steep, #9437); an oblique one
+/// is the certified chord fan, named once in the path's notes. The builder
+/// must stand at `lead.start` on the arc's top plane. Steep parts whose
+/// downward speed at `feed` would pass `plunge_feed` run at `plunge_feed` (#9437).
 pub(crate) fn push_vertical_arc(b: &mut PathBuilder, lead: &ArcLead, feed: f64, plunge_feed: f64) {
     let Some(&end) = lead.fan.last() else {
         return;
@@ -403,8 +353,8 @@ pub(crate) fn push_vertical_arc(b: &mut PathBuilder, lead: &ArcLead, feed: f64, 
         b.push(MoveKind::Plunge, Point3::new(at.x, at.y, lead.top), Some(plunge_feed));
     }
     let start = b.at();
-    match true_arc(start, lead, end) {
-        Ok((plane, center, ccw)) => match arc_split(start, lead, end, plane, feed, plunge_feed) {
+    match feed::true_arc(start, lead, end) {
+        Ok((plane, center, ccw)) => match feed::arc_split(start, lead, end, plane, feed, plunge_feed) {
             (Some(mid), steep) => {
                 b.push_arc_in(MoveKind::Feed, mid, Some(steep), center, ccw, plane);
                 b.push_arc_in(MoveKind::Feed, end, Some(feed), center, ccw, plane);
@@ -417,41 +367,10 @@ pub(crate) fn push_vertical_arc(b: &mut PathBuilder, lead: &ArcLead, feed: f64, 
             }
             let mut prev = start;
             for q in &lead.fan {
-                let f = chord_feed(prev, *q, feed, plunge_feed);
+                let f = feed::chord_feed(prev, *q, feed, plunge_feed);
                 b.push(MoveKind::Feed, *q, Some(f));
                 prev = *q;
             }
         }
     }
-}
-
-/// The axis plane, word-order center and G3 sense of the lead's arc
-/// from `at` (the lead's start on its top plane) to `end` (the tangent
-/// point). `Err(true)`: the plane is oblique; `Err(false)`: the builder
-/// does not stand where the lead starts, or the geometry is degenerate
-/// - either way the fan is posted.
-fn true_arc(at: Point3, lead: &ArcLead, end: Point3) -> Result<(ArcPlane, Point2, bool), bool> {
-    if at.x != lead.start.x || at.y != lead.start.y {
-        return Err(false);
-    }
-    let plane = match (at.x == end.x, at.y == end.y) {
-        (false, true) => ArcPlane::Xz,
-        (true, false) => ArcPlane::Yz,
-        (true, true) => return Err(false),
-        (false, false) => return Err(true),
-    };
-    // Tangent at the bottom: the center is straight above `end`.
-    let c = Point3::new(end.x, end.y, end.z + lead.radius);
-    let (cu, cv, _) = plane.uvw(c);
-    let (u0, v0, _) = plane.uvw(at);
-    let (u1, v1, _) = plane.uvw(end);
-    let (a, e) = ((u0 - cu, v0 - cv), (u1 - cu, v1 - cv));
-    let ra = a.0.hypot(a.1);
-    // At most a quarter turn: the cross product's sign is the sense.
-    let cross = a.0 * e.1 - a.1 * e.0;
-    let fits = (ra - lead.radius).abs() <= RADIUS_SLACK;
-    if !(fits && cross.is_finite() && cross != 0.0) {
-        return Err(false);
-    }
-    Ok((plane, plane.words(c), cross > 0.0))
 }

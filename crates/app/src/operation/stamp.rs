@@ -274,6 +274,7 @@ fn stamp_full(
     super::stamp_9382::write(params, &mut h); // #9382: the rapid to a Ramp level transition of that ladder
     super::stamp_9407::write(params, &mut h); // #9407: keep-down hop rapid stops at plunge height over floor
     super::stamp_10184::write(params, &mut h); // #10184: the 3D ladder's Ramp with no angle holds the default ramp angle
+    super::stamp_9437::write(params, &mut h); // #9437: Entry Arc caps steep downward moves at plunge_feed
     super::stamp_6594::write(world, src, params, &mut h); // #6594: exact edge loops
     super::stamp_8105::write_picks(src, params, &mut h); // #8105: the finish clip keeps arcs
     super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes

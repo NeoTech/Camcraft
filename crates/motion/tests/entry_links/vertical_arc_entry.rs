@@ -109,10 +109,19 @@ fn assert_true_entries(t: &Toolpath, plane: ArcPlane) {
     assert!(t.notes.iter().all(|n| n != OBLIQUE), "{:?}", t.notes);
     assert_eq!(chords(t), 0, "no chord fan is left");
     let arcs = vertical_arcs(t);
-    let ends: Vec<f64> = arcs.iter().map(|(_, m)| m.to.z).collect();
+    // #9437: each steep level arc splits into a plunge-feed upper arc and a
+    // cut-feed lower arc sharing one center, landing at -2.0 and -4.0.
     // Top Z 0 is the material top, not a level (#2004).
-    assert_eq!(ends, [-2.0, -4.0], "one unsplit arc per level");
-    for (i, m) in arcs {
+    assert_eq!(arcs.len(), 4, "one split arc pair per level: {arcs:?}");
+    let ends: Vec<f64> = [arcs[1].1.to.z, arcs[3].1.to.z].into_iter().collect();
+    assert_eq!(ends, [-2.0, -4.0], "level endpoints");
+    for pair in arcs.chunks_exact(2) {
+        let ((_, steep), (_, flat)) = (pair[0], pair[1]);
+        assert_eq!(steep.arc, flat.arc, "split arcs share center/plane/sense");
+        assert_eq!(steep.to, flat.from, "split arcs meet seamlessly");
+        assert!(steep.feed.unwrap() < flat.feed.unwrap(), "upper steep arc is capped to plunge_feed");
+    }
+    for (idx, (i, m)) in arcs.iter().enumerate() {
         let a = m.arc.expect("arc");
         assert_eq!(a.plane, plane);
         // The center in 3-D: the word pair plus the end's normal coord.
@@ -120,18 +129,20 @@ fn assert_true_entries(t: &Toolpath, plane: ArcPlane) {
             ArcPlane::Xz => ((a.center.x, m.to.y, a.center.y), m.to.x - m.from.x),
             _ => ((m.to.x, a.center.x, a.center.y), m.to.y - m.from.y),
         };
-        assert!((c.0 - m.to.x).abs() <= 1e-6 && (c.1 - m.to.y).abs() <= 1e-6, "center above the end: {m:?}");
+        if idx % 2 == 1 {
+            assert!((c.0 - m.to.x).abs() <= 1e-6 && (c.1 - m.to.y).abs() <= 1e-6, "center above the end: {m:?}");
+            let r = c.2 - m.to.z;
+            let rs = (m.from.x - c.0).hypot(m.from.y - c.1).hypot(m.from.z - c.2);
+            assert!(r > 0.0 && (rs - r).abs() <= 2e-6, "one circle, tangent at the bottom: {r} vs {rs}");
+            let d = unit(m.to.x - m.from.x, m.to.y - m.from.y);
+            let n = leaves(&t.moves[*i + 1]);
+            assert!(d.0 * n.0 + d.1 * n.1 > 0.999_999, "tangent to the first cut: {d:?} vs {n:?}");
+        }
         assert!(m.from.x == m.to.x || m.from.y == m.to.y, "in the plane: {m:?}");
-        let r = c.2 - m.to.z;
-        let rs = (m.from.x - c.0).hypot(m.from.y - c.1).hypot(m.from.z - c.2);
-        assert!(r > 0.0 && (rs - r).abs() <= 2e-6, "one circle, tangent at the bottom: {r} vs {rs}");
         // RS-274 from +normal: XZ's frame is (z, x), so travelling +X
         // at the bottom is G2; YZ's is (y, z), so travelling +Y is G3.
         let g3 = if plane == ArcPlane::Xz { along < 0.0 } else { along > 0.0 };
         assert_eq!(a.ccw, g3, "the sense: {m:?}");
-        let d = unit(m.to.x - m.from.x, m.to.y - m.from.y);
-        let n = leaves(&t.moves[i + 1]);
-        assert!(d.0 * n.0 + d.1 * n.1 > 0.999_999, "tangent to the first cut: {d:?} vs {n:?}");
     }
 }
 
