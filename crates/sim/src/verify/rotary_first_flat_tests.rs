@@ -5,7 +5,8 @@
 //! law. Provenance: our own fixtures; the bars, the poses and the holder are
 //! those of issue #10108. The rates are inputs, not those of a machine.
 
-use super::super::super::rotary_geom::Shape;
+use super::super::super::rotary_geom::{add_s, cross, dot, shapes, sub, unit, Shape};
+use super::super::hull::Hull;
 use super::*;
 
 /// Half the length of each bar of the issue, mm.
@@ -46,7 +47,7 @@ fn pose_at((w, h, half): Size, (a, b, a_outer): (f64, f64, bool)) -> FirstTurn {
 
 fn law_on((w, h, half): Size) -> FirstTurnLaw {
     let coarse = RotaryLaw { cell: 2.0, ..LAW };
-    FirstTurnLaw::new(&AX, (None, None), &long_box(w, -h / 2.0, h / 2.0, half), &wide(), &coarse).unwrap_or_else(|e| panic!("{e}"))
+    FirstTurnLaw::new(&AX, (None, None), &long_box(w, -h / 2.0, h / 2.0, half), &wide(), None, &coarse).unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn proof_on((w, h, half): Size, housing: Option<(f64, f64, f64)>) -> FirstTurnProof {
@@ -164,7 +165,7 @@ fn the_other_way_round_is_a_turn_of_its_own() {
 /// metal. The planes do not free a tool there: it is held, as before.
 #[test]
 fn a_tool_between_the_work_and_its_line_is_held() {
-    let law = FirstTurnLaw::new(&AX, (None, None), &boxed(20.0, -40.0, -30.0), &cutter(), &LAW).unwrap_or_else(|e| panic!("{e}"));
+    let law = FirstTurnLaw::new(&AX, (None, None), &boxed(20.0, -40.0, -30.0), &cutter(), None, &LAW).unwrap_or_else(|e| panic!("{e}"));
     let t = FirstTurn { to: Point3::new(0.0, 0.0, -20.0), from_z: 30.0, joints: [0.0, 0.0], a_outer: true };
     assert!(matches!(law.strikes(&t, &[TurnWay::Stops(vec![[1.0; 3]])]), Ok(Some(_))));
     let proof = FirstTurnProof::new(&AX, (None, None), &boxed(20.0, -40.0, -30.0), &cutter(), None).expect("a proof");
@@ -257,7 +258,7 @@ fn a_turn_that_is_clear_at_its_middle_is_not_proven() {
     let a = FirstTurn { to: Point3::new(0.0, 60.0, 30.0), joints: [180.0, 0.0], ..b };
     for (t, dir) in [(b, [1.0, 0.0, 0.0]), (a, [0.0, 1.0, 0.0])] {
         let ax = RotaryAxis { origin: Point3::ZERO, dir };
-        let law = FirstTurnLaw::new(&ax, (None, None), &work, &tool, &LAW).unwrap_or_else(|e| panic!("{e}"));
+        let law = FirstTurnLaw::new(&ax, (None, None), &work, &tool, None, &LAW).unwrap_or_else(|e| panic!("{e}"));
         let proof = FirstTurnProof::new(&ax, (None, None), &work, &tool, None).expect("a proof");
         let (tip, axis) = t.place([1.0, 0.5, 0.5]);
         assert!(law.reach.apart(tip, axis), "{t:?}: clear at its middle");

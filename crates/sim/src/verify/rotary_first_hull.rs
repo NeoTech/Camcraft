@@ -16,7 +16,7 @@
 use crate::geometry::{Point3, Triangle};
 
 use super::super::rotary_geom::{add_s, cross, dot, p3, shapes, sub, unit, Shape, V3};
-use super::super::probe::{Atom, Cutter, Prof};
+use super::super::probe::Cutter;
 use super::super::rotary::RotaryAxis;
 use super::{FirstTurn, Reach, Stock, MOST_PLACES};
 
@@ -126,15 +126,7 @@ impl FirstTurnProof {
     /// tool or the housing cannot be read, so nothing is proven.
     #[must_use]
     pub fn new(ax: &RotaryAxis, stock: Stock<'_>, part: &[Triangle], cutter: &Cutter, housing: Option<(f64, f64, f64)>) -> Option<Self> {
-        let mut reach = Reach::new(ax, stock, part, cutter, 1.0)?.with_hull(stock, part);
-        if let Some((z0, r, len)) = housing {
-            let (z1, far) = (z0 + len, (z0 + len).hypot(r));
-            if !(far.is_finite() && z0 >= 0.0 && r >= 0.0 && len >= 0.0) {
-                return None;
-            }
-            reach.atoms.push(Atom { z0, z1, prof: Prof::Flat(r), cap: false, seat: false });
-            reach.far = reach.far.max(far);
-        }
+        let reach = Reach::new(ax, stock, part, cutter, 1.0)?.with_housing(housing)?.with_hull(stock, part);
         Some(Self { reach })
     }
 

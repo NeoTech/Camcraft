@@ -10,7 +10,6 @@ use crate::machine::Machine;
 use crate::verify::{FirstTurn, Unread};
 
 use super::rotary_first_law::{unstated, NO_TURN};
-use super::rotary_first_steel::rounds;
 
 /// Why a turn is not judged, against the work or a fixture, and what the user
 /// can do. Too many places come from a rate that is not stated: with each rate
@@ -26,14 +25,13 @@ pub(super) fn why_unread(machine: &Machine, turn: &FirstTurn, why: Unread) -> St
     }
 }
 
-/// [`why_unread`] for the work. With each rate stated the work is read on the
-/// posted way only, and a fixture on each way round: the text says so where a
-/// table can wrap, so that the step it names is not taken for a check of both.
-pub(super) fn why_work_unread(machine: &Machine, turn: &FirstTurn, why: Unread) -> String {
+/// [`why_unread`] for the work, naming `other` when the posted way was clear
+/// and only another way round of a table could not be read (#10282).
+pub(super) fn why_work_unread(machine: &Machine, turn: &FirstTurn, why: Unread, other: Option<&str>) -> String {
     let said = why_unread(machine, turn, why);
-    match rounds(machine, turn).into_iter().find_map(|way| way.other) {
-        Some(other) if why == Unread::TooManyPlaces => format!("{said}. With each rate stated the work is still not read on {other}"),
-        _ => said,
+    match other {
+        Some(way) => format!("{said}, on {way}"),
+        None => said,
     }
 }
 

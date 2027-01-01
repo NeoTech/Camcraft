@@ -24,16 +24,18 @@
 use crate::cl::tilt_chain::chain_axis;
 use crate::geometry::{Point3, Triangle};
 
-use super::probe::{Atom, Cutter};
-use super::rotary::{lerp, pose, RotaryAxis, RotaryLaw, MAX_SAMPLES};
+use super::probe::Cutter;
+use super::rotary::{lerp, pose, RotaryAxis, RotaryLaw};
 use super::rotary_field::Field;
-use super::rotary_geom::{add_s, cross, dot, p3, shapes, sub, unit, V3};
+use super::rotary_geom::{add_s, cross, dot, p3, sub, V3};
 use super::RoundBar;
 
 #[path = "rotary_first_hull.rs"]
 mod hull;
-use hull::{halves, span, Hull};
 pub use hull::FirstTurnProof;
+#[path = "rotary_first_reach.rs"]
+mod reach;
+use reach::{Reach, Stop};
 
 /// The largest turn between two samples, degrees (the letters' law too).
 const TURN_STEP: f64 = 2.0;
@@ -161,140 +163,13 @@ pub enum Unread {
     TooManyPlaces,
 }
 
-/// Why the reading of a way stopped before its end.
-enum Stop {
-    /// The reader has what it needs.
-    Found,
-    /// More places than [`MOST_PLACES`].
-    TooMany,
-}
-
-/// The tool, and the cylinder on the line of the work that holds all the
-/// work. It tells with no field how far the tool is from the work.
-struct Reach {
-    origin: V3,
-    dir: V3,
-    round: f64,
-    /// Where the work starts and ends along the line.
-    ends: (f64, f64),
-    atoms: Vec<Atom>,
-    pilot: f64,
-    /// The planes about the work: a place in front of one is not looked up.
-    hull: Option<Hull>,
-    /// The way from the tip to the farthest point of the tool.
-    far: f64,
-    step: f64,
-}
-
-impl Reach {
-    /// `None`: the work or the tool cannot be read.
-    fn new(ax: &RotaryAxis, (stock, bar): Stock<'_>, part: &[Triangle], cutter: &Cutter, step: f64) -> Option<Self> {
-        let (atoms, dir, origin) = (cutter.atoms(), unit(ax.dir)?, p3(ax.origin));
-        let off = |p: Point3| {
-            let v = across(sub(p3(p), origin), dir);
-            dot(v, v).sqrt()
-        };
-        let corners = || stock.unwrap_or(&[]).iter().chain(part).flat_map(|t| [t.a, t.b, t.c]);
-        let round = corners().map(off).chain(bar.map(|b| b.farthest(off))).try_fold(0.0f64, |most, r| r.is_finite().then_some(most.max(r)))?;
-        let spans = corners().map(|p| dot(sub(p3(p), origin), dir)).map(|v| (v, v)).chain(bar.map(|b| b.along(origin, dir)));
-        let ends = spans.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| (lo.min(a), hi.max(b)));
-        let far = atoms.iter().map(|a| a.z1.hypot(a.rho_peak(a.z0, a.z1))).fold(0.0, f64::max);
-        let known = !atoms.is_empty() && ends.0 <= ends.1 && far.is_finite() && step.is_finite() && step > 0.0;
-        known.then(|| Self { origin, dir, round, ends, atoms, pilot: cutter.pilot_band(), hull: None, far, step })
-    }
-
-    fn with_hull(self, stock: Stock<'_>, part: &[Triangle]) -> Self {
-        let axis = [self.ends.0, self.ends.1].map(|v| add_s(self.origin, self.dir, v));
-        Self { hull: Hull::of(axis, self.dir, stock, part), ..self }
-    }
-
-    /// The most that a point of the tool moves over the travel of each axis, mm.
-    fn travel(&self, turn: &FirstTurn) -> [f64; 3] {
-        let swing = turn.joints.map(|deg| self.far * deg.to_radians().abs());
-        [(turn.to.z - turn.from_z).abs(), swing[0], swing[1]]
-    }
-
-    /// The way from the tool to the cylinder of the work, mm. It is never more
-    /// than the true one.
-    fn gap(&self, tip: Point3, axis: V3) -> f64 {
-        let pieces = shapes(&self.atoms, tip, axis, 0.0, self.pilot);
-        let least = pieces.iter().map(|(s, ..)| {
-            let (a, b, r) = s.ends();
-            let (wa, wb) = (sub(a, self.origin), sub(b, self.origin));
-            // The nearest point of the piece's middle line to the axis.
-            let (pa, pb) = (across(wa, self.dir), across(wb, self.dir));
-            let d = sub(pb, pa);
-            let t = if dot(d, d) > 1e-18 { (-dot(pa, d) / dot(d, d)).clamp(0.0, 1.0) } else { 0.0 };
-            let near = add_s(pa, d, t);
-            // Beside the work, or past one of its ends.
-            let (va, vb) = (dot(wa, self.dir), dot(wb, self.dir));
-            (dot(near, near).sqrt() - self.round).max(self.ends.0 - va.max(vb)).max(va.min(vb) - self.ends.1) - r
-        });
-        least.fold(f64::INFINITY, f64::min)
-    }
-
-    /// Gives `found` each place of `way` with the tool in the cylinder of the
-    /// work and not in front of a plane, until it says that it has what it needs.
-    fn read(&self, turn: &FirstTurn, way: &TurnWay, found: &mut dyn FnMut(Point3, V3) -> bool) -> Result<(), Stop> {
-        match way {
-            TurnWay::Stops(stops) => self.along(turn, stops, found),
-            TurnWay::Within(times) => self.within(turn, times, found),
-        }
-    }
-
-    fn along(&self, turn: &FirstTurn, stops: &[[f64; 3]], found: &mut dyn FnMut(Point3, V3) -> bool) -> Result<(), Stop> {
-        let mut from = [0.0; 3];
-        for &to in stops {
-            let down = ((to[0] - from[0]) * (turn.to.z - turn.from_z)).abs();
-            let deg = ((to[1] - from[1]) * turn.joints[0]).abs() + ((to[2] - from[2]) * turn.joints[1]).abs();
-            let n = (down / self.step).max(deg / TURN_STEP).max(self.far * deg.to_radians() / SWING_STEP).ceil();
-            let n = (n as usize).clamp(1, MAX_SAMPLES);
-            for k in 0..=n {
-                let s = k as f64 / n as f64;
-                let (tip, axis) = turn.place([0, 1, 2].map(|i| from[i] + (to[i] - from[i]) * s));
-                if self.gap(tip, axis) <= 0.0 && !self.apart(tip, axis) && found(tip, axis) {
-                    return Err(Stop::Found);
-                }
-            }
-            from = to;
-        }
-        Ok(())
-    }
-
-    /// [`TurnWay::Within`], the large parts first: each is halved until the tool
-    /// cannot get to the work in it, or until one place stands for it.
-    fn within(&self, turn: &FirstTurn, times: &[Option<f64>; 3], found: &mut dyn FnMut(Point3, V3) -> bool) -> Result<(), Stop> {
-        let travel = self.travel(turn);
-        let mut parts = std::collections::VecDeque::from([([0.0; 4], [1.0; 4])]);
-        let mut places = 0usize;
-        while let Some((lo, hi)) = parts.pop_front() {
-            places += 1;
-            if places > MOST_PLACES {
-                return Err(Stop::TooMany);
-            }
-            let (at, by) = span(times, &lo, &hi);
-            let (tip, axis) = turn.place(at);
-            let moved = [0, 1, 2].map(|k| by[k] * travel[k]);
-            let most: f64 = moved.iter().sum();
-            let gap = self.gap(tip, axis);
-            if gap > most {
-                continue;
-            }
-            if gap <= 0.0 && !self.apart(tip, axis) && found(tip, axis) {
-                return Err(Stop::Found);
-            }
-            if most <= PLACE {
-                continue;
-            }
-            parts.extend(halves(times, lo, hi, moved));
-        }
-        Ok(())
-    }
-}
-
-/// The part of `v` that is square to the unit `dir`.
-fn across(v: V3, dir: V3) -> V3 {
-    add_s(v, dir, -dot(v, dir))
+/// What a first turn strikes on the work (#9914, #10282).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FirstTurnHit {
+    /// Whether the part itself was struck (false means stock alone).
+    pub part: bool,
+    /// Whether the strike came from the spindle housing (false means the tool).
+    pub housing: bool,
 }
 
 /// The work of one operation before its first cut, and the tool that comes.
@@ -309,36 +184,52 @@ impl FirstTurnLaw {
     /// the work: the cheap door before a field is built.
     /// `None`: this cannot be read.
     #[must_use]
-    pub fn stays_out(turn: &FirstTurn, ways: &[TurnWay], ax: &RotaryAxis, stock: Stock<'_>, part: &[Triangle], cutter: &Cutter, law: &RotaryLaw) -> Option<bool> {
-        let reach = Reach::new(ax, stock, part, cutter, law.step).filter(|_| readable(turn, ways))?;
+    pub fn stays_out(turn: &FirstTurn, ways: &[TurnWay], ax: &RotaryAxis, stock: Stock<'_>, part: &[Triangle], (cutter, housing): (&Cutter, Option<(f64, f64, f64)>), law: &RotaryLaw) -> Option<bool> {
+        let reach = Reach::new(ax, stock, part, cutter, law.step)?.with_housing(housing).filter(|_| readable(turn, ways))?;
         Some(ways.iter().all(|way| reach.read(turn, way, &mut |_, _| true).is_ok()))
     }
 
     /// The uncut field of the work.
     ///
     /// # Errors
-    /// The work or the tool cannot be read: the caller refuses, never passes.
-    pub fn new(ax: &RotaryAxis, stock: Stock<'_>, part: &[Triangle], cutter: &Cutter, law: &RotaryLaw) -> Result<Self, &'static str> {
+    /// The work, the tool or the spindle housing cannot be read: the caller
+    /// refuses, never passes.
+    pub fn new(ax: &RotaryAxis, stock: Stock<'_>, part: &[Triangle], cutter: &Cutter, housing: Option<(f64, f64, f64)>, law: &RotaryLaw) -> Result<Self, &'static str> {
         const NO_WORK: &str = "the work about its axis cannot be read";
         if cutter.atoms().is_empty() || !(law.step.is_finite() && law.step > 0.0) {
             return Err("its tool has no shape to judge");
         }
         let field = Field::build(ax, stock.0, stock.1, part, law.cell).ok_or(NO_WORK)?;
-        let reach = Reach::new(ax, stock, part, cutter, law.step).ok_or(NO_WORK)?.with_hull(stock, part);
+        let reach = Reach::new(ax, stock, part, cutter, law.step).ok_or(NO_WORK)?;
+        let reach = reach.with_housing(housing).ok_or("its spindle housing cannot be read")?.with_hull(stock, part);
         Ok(Self { field, reach, law: *law })
     }
 
-    /// What the tool goes through on `turn`, in one of `ways`: `Some(true)`
-    /// for the part, `Some(false)` for the stock, `None` when each way is
-    /// clear.
+    /// What goes through the work on `turn`, in one of `ways`: the part or
+    /// stock alone, by the tool or the spindle housing; `None` when each way
+    /// is clear.
     ///
     /// # Errors
     /// The turn cannot be read to its end: the caller refuses, never passes.
-    pub fn strikes(&self, turn: &FirstTurn, ways: &[TurnWay]) -> Result<Option<bool>, Unread> {
+    pub fn strikes(&self, turn: &FirstTurn, ways: &[TurnWay]) -> Result<Option<FirstTurnHit>, Unread> {
         if !readable(turn, ways) {
             return Err(Unread::NotKnown);
         }
-        let mut struck = None;
+        let (tool, housing) = self.reach.atoms.split_at(self.reach.tool_atoms);
+        let hit_at = |tip, axis| {
+            let on_tool = self.field.check(tool, tip, axis, 0.0, self.reach.pilot, self.law.rapid_allow);
+            if on_tool.is_some_and(|h| h.part) {
+                return Some(FirstTurnHit { part: true, housing: false });
+            }
+            let on_housing = (!housing.is_empty()).then(|| self.field.check(housing, tip, axis, 0.0, 0.0, self.law.rapid_allow)).flatten();
+            match (on_tool, on_housing) {
+                (_, Some(h)) if h.part => Some(FirstTurnHit { part: true, housing: true }),
+                (Some(_), _) => Some(FirstTurnHit { part: false, housing: false }),
+                (None, Some(_)) => Some(FirstTurnHit { part: false, housing: true }),
+                (None, None) => None,
+            }
+        };
+        let mut struck: Option<FirstTurnHit> = None;
         for way in ways {
             // On a line the part is looked for behind the stock too. In the
             // places between the lines the first metal holds the post.
@@ -347,9 +238,14 @@ impl FirstTurnLaw {
                 continue;
             }
             let read = self.reach.read(turn, way, &mut |tip, axis| {
-                let hit = self.field.check(&self.reach.atoms, tip, axis, 0.0, self.reach.pilot, self.law.rapid_allow);
-                struck = hit.map(|h| h.part).or(struck);
-                struck.is_some_and(|part| part || !line)
+                if let Some(h) = hit_at(tip, axis) {
+                    struck = Some(match struck {
+                        Some(prev) if prev.part && !h.part => prev,
+                        Some(prev) if prev.part == h.part && !prev.housing => prev,
+                        _ => h,
+                    });
+                }
+                struck.is_some_and(|h| h.part || !line)
             });
             match read {
                 Ok(()) => {}

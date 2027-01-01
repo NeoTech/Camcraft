@@ -187,17 +187,16 @@ fn a_fixture_with_too_many_places_names_the_rates_to_state() {
     assert_eq!(why(&m), "plate: the turn has too many places to read");
 }
 
-/// #10108: the refusal of the work tells of the other way round only where a
-/// table can take it, and only where stating the rates is the step.
+/// #10108 / #10282: when the posted way was clear and another way round of a
+/// table was unread, the refusal names that way.
 #[test]
-fn the_other_way_round_is_told_only_where_a_table_can_take_it() {
+fn the_other_way_round_is_named_when_that_way_is_unread() {
     use super::super::rotary_first_words::why_work_unread;
     use crate::verify::Unread;
-    let (mut m, t) = (with([Some(true); 2]), turn([60.0, 180.0], false));
-    for (rollover, why, told) in [(None, Unread::TooManyPlaces, true), (Some(true), Unread::TooManyPlaces, true), (Some(false), Unread::TooManyPlaces, false), (None, Unread::NotKnown, false)] {
-        rotary_mut(&mut m, "B").rollover = rollover;
-        let said = why_work_unread(&m, &t, why);
-        assert_eq!(said.contains("still not read on the other way round of table B"), told, "{rollover:?}: {said}");
-        assert!(said.starts_with(&why_unread(&m, &t, why)), "{said}");
+    let (m, t) = (with([Some(true); 2]), turn([60.0, 180.0], false));
+    for (other, told) in [(None, false), (Some("the other way round of table B"), true)] {
+        let said = why_work_unread(&m, &t, Unread::TooManyPlaces, other);
+        assert_eq!(said.contains("on the other way round of table B"), told, "{other:?}: {said}");
+        assert!(said.starts_with(&why_unread(&m, &t, Unread::TooManyPlaces)), "{said}");
     }
 }

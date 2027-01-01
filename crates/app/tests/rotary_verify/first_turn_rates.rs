@@ -29,6 +29,15 @@ fn stating(rates: [f64; 3], mask: u8) -> String {
     m.to_string()
 }
 
+fn stating_without_housing(rates: [f64; 3], mask: u8) -> String {
+    let mut m: Value = serde_json::from_str(&stating(rates, mask)).expect("mch");
+    for key in ["body_diameter", "body_length"] {
+        let spindle = m.pointer_mut("/kinematics/default/parts/0/parts/1/parts/0/parts/0/parts/0/spindle").expect("a spindle");
+        assert!(spindle.as_object_mut().expect("keys").remove(key).is_some(), "{key}");
+    }
+    m.to_string()
+}
+
 /// Mounts the machine file. The post of the document is Fanuc by default.
 fn mount(world: &World, h: &mut History, mch: &str) {
     let file = tempfile::Builder::new().suffix(".mch").tempfile().expect("temp file");
@@ -102,7 +111,7 @@ fn a_strike_is_held_with_each_rate_taken_out_of_the_machine_file() {
     let words = ["", " Z", " A", " Z and A", " B", " Z and B", " A and B", " Z and A and B"];
     let mut red = Vec::new();
     for mask in 0..8 {
-        mount(&world, &mut h, &stating(RATES, mask));
+        mount(&world, &mut h, &stating_without_housing(RATES, mask));
         let found = first_turns(&world);
         // The way in proportion strikes nothing here, so the rate is the cure.
         let cure = format!("states no rapid rate for{}, ", words[usize::from(!mask & 7)]);
@@ -123,7 +132,7 @@ fn the_last_digit_of_the_first_pose_does_not_turn_the_verdict() {
     let (world, mut h) = unmounted(&flat_bar(120.0), 60.0, 0.0, contour(7.5, CLEAR));
     let mut red = Vec::new();
     for mask in [6, 7] {
-        mount(&world, &mut h, &stating(RATES, mask));
+        mount(&world, &mut h, &stating_without_housing(RATES, mask));
         // The depth in the bar, from points of the tool and not from the law:
         // 6.7, 0.7, -0.3 and -1.8 mm.
         for (a, strikes) in [(-33.75, true), (61.875, true), (67.5, false), (78.75, false)] {
@@ -282,14 +291,9 @@ fn a_turn_with_the_spindle_housing_in_the_bar_is_not_proven_clear() {
     let (world, mut h) = bar_job((20.0, 100.0, 400.0), 45.0, -1.0);
     mount(&world, &mut h, &stating(RATES, 0));
     let found = first_turns(&world);
-    assert!(matches!(found.as_slice(), [w] if w.contains("cannot be judged: the machine states no rapid rate for Z and A and B")), "{found:?}");
+    assert!(matches!(found.as_slice(), [w] if w.contains("spindle housing goes through the ") && w.contains("states no rapid rate for Z and A and B")), "{found:?}");
     blocks(&world, "ftr-housing");
-    let mut bare: Value = serde_json::from_str(&stating(RATES, 0)).expect("mch");
-    for key in ["body_diameter", "body_length"] {
-        let spindle = bare.pointer_mut("/kinematics/default/parts/0/parts/1/parts/0/parts/0/parts/0/spindle").expect("a spindle");
-        assert!(spindle.as_object_mut().expect("keys").remove(key).is_some(), "{key}");
-    }
-    mount(&world, &mut h, &bare.to_string());
+    mount(&world, &mut h, &stating_without_housing(RATES, 0));
     assert_eq!(first_turns(&world), Vec::<String>::new(), "the tool alone is clear");
 }
 
@@ -312,9 +316,8 @@ fn a_table_that_can_go_the_other_way_round_is_proven_on_both() {
     for (rollover, clear) in [(Some(false), true), (None, false), (Some(true), false)] {
         let (world, _) = bar_on(Some(&horizontal(rollover)), (60.0, 40.0, 120.0), 60.0, 1.0);
         let found = first_turns(&world);
-        // The step that the text names does not make the other way read.
-        let more = "state it in the machine file. With each rate stated the work is still not read on the other way round of table B, not the posted one (if the control always turns B the posted way, state rollover false and the travel for B in the machine file)";
-        let refused = matches!(found.as_slice(), [w] if w.contains("cannot be judged: the machine states no rapid rate for Z and A and B") && w.contains(more));
+        let more = "on the other way round of table B, not the posted one (if the control always turns B the posted way, state rollover false and the travel for B in the machine file)";
+        let refused = matches!(found.as_slice(), [w] if w.contains("goes through the ") && w.contains(more));
         assert!(if clear { found.is_empty() } else { refused }, "rollover {rollover:?}: {found:?}");
         if !clear {
             blocks(&world, "ftr-round");

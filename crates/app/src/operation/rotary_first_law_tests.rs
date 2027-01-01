@@ -4,7 +4,7 @@
 //! Provenance: our own fixtures, an r 6 bar along X and the built-in tilt head.
 
 use super::*;
-use crate::geometry::Triangle;
+use crate::geometry::{Point3, Triangle};
 use crate::verify::{Cutter, RotaryAxis, RotaryLaw};
 
 /// The built-in tilt head (A carries B) with an A travel of 200 degrees and
@@ -32,7 +32,7 @@ fn read() -> FirstTurnLaw {
     let cutter = Cutter { radius: 3.0, corner_r: 3.0, tip_angle: 0.0, flute_len: 10.0, shank_radius: 3.0, shank_len: 40.0, holder_radius: 10.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None, outline: None };
     let ax = RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] };
     let law = RotaryLaw { cell: 0.5, step: 0.25, allow: 0.01, rapid_allow: 0.1 };
-    FirstTurnLaw::new(&ax, (Some(&bar(7.0)), None), &bar(6.0), &cutter, &law).unwrap_or_else(|e| panic!("{e}"))
+    FirstTurnLaw::new(&ax, (Some(&bar(7.0)), None), &bar(6.0), &cutter, None, &law).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The turn to A `deg` with the tip at radius 12, from the clearance Z30.
@@ -159,7 +159,7 @@ fn a_start_that_is_proven_clear_can_be_named() {
     let cutter = Cutter { radius: 3.0, corner_r: 3.0, tip_angle: 0.0, flute_len: 10.0, shank_radius: 3.0, shank_len: 90.0, holder_radius: 31.5, holder_len: 60.0, body: None, neck: None, undercut: None, pilot: None, outline: None };
     let ax = RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] };
     let law = RotaryLaw { cell: 2.0, step: 0.25, allow: 0.01, rapid_allow: 0.1 };
-    let read = FirstTurnLaw::new(&ax, (None, None), &part, &cutter, &law).unwrap_or_else(|e| panic!("{e}"));
+    let read = FirstTurnLaw::new(&ax, (None, None), &part, &cutter, None, &law).unwrap_or_else(|e| panic!("{e}"));
     let proof = FirstTurnProof::new(&ax, (None, None), &part, &cutter, None).expect("a proof");
     let mut m = machine(None, 1000.0);
     for a in &mut m.axes {
