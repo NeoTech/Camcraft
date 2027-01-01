@@ -24,10 +24,10 @@ use super::{ChainSide, FeatureSel, GeoSel, OpParams, SrcRef};
 /// A closed contour of a source drawing that the operation does not pick.
 #[derive(Clone, Debug)]
 pub(super) struct Unpicked {
-    entity: String,
-    label: String,
-    pts: Vec<Point2>,
-    error: f64,
+    pub(super) entity: String,
+    pub(super) label: String,
+    pub(super) pts: Vec<Point2>,
+    pub(super) error: f64,
 }
 
 /// The closed contours of the drawings of `items` that `items` does not have.

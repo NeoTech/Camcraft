@@ -83,3 +83,54 @@ fn a_window_with_a_gap_is_told_to_be_closed_and_the_closed_one_is_cut_right() {
     assert!(text.contains("a gap of 0.050 mm") && text.contains("Close the gap in the drawing. ") && !text.contains("per-chain"), "{text}");
     assert_eq!(job("closed", &drawing(&(rest + &sides("holes", window, 0.0))), &l, false), Ok(Vec::new()));
 }
+
+/// #10294: picking a small hole (r=14) without picking the island inside it
+/// (r=5 or r=3) must refuse naming the unpicked island; without an island it
+/// produces identical moves; adding an island afterward marks the saved path
+/// `Stale` and blocks posting.
+#[test]
+fn small_hole_refuses_unpicked_island_and_keeps_alone_hole_identical() {
+    let circle = |layer: &str, r: f64| {
+        format!("0\nCIRCLE\n8\n{layer}\n10\n80\n20\n60\n40\n{r}\n")
+    };
+    let plate = sides("cut", [20.0, 20.0, 140.0, 100.0], 0.0);
+    for r in [5.0, 3.0] {
+        let dxf = drawing(&(plate.clone() + &circle("holes", 14.0) + &circle("stays", r)));
+        let (dir, world, mut h) = setup_sketch_plasma_world(&format!("10294-r{r}"), &dxf);
+        let _ = std::fs::remove_dir_all(&dir);
+        let (_, sk) = sketch::find(&world, "plate").expect("plate");
+        let hole = sk.data.chains().closed.iter().find(|c| c.layer == "holes").expect("hole");
+        let picks = vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(hole.id) }];
+        h.execute(&world, CreateOperation::new(&world, "Cut", TORCH, SrcRef::Selection(picks), OpParams::PlasmaProfile(stock_plasma_op())).expect("op"));
+        let err = match GenerateOperation::new(&world, "Cut") {
+            Err(e) => e.to_string(),
+            Ok(_) => panic!("island r={r} inside small hole must refuse"),
+        };
+        assert!(err.contains("unpicked contour") && err.contains("small hole"), "r={r}: {err}");
+    }
+
+    // Hole with no island inside generates, posts, and matches the same moves.
+    let no_island = drawing(&(plate.clone() + &circle("holes", 14.0)));
+    let (dir, world, mut h) = setup_sketch_plasma_world("10294-clear", &no_island);
+    let _ = std::fs::remove_dir_all(&dir);
+    let (_, sk) = sketch::find(&world, "plate").expect("plate");
+    let hole = sk.data.chains().closed.iter().find(|c| c.layer == "holes").expect("hole");
+    let picks = vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(hole.id) }];
+    h.execute(&world, CreateOperation::new(&world, "Cut", TORCH, SrcRef::Selection(picks), OpParams::PlasmaProfile(stock_plasma_op())).expect("op"));
+    h.execute(&world, GenerateOperation::new(&world, "Cut").expect("clear small hole generates"));
+    let op_e = model::find_by_name(&world, "Cut").expect("op");
+    assert_eq!(operation::status_of(&world, &op_e), OpStatus::Ok);
+    let _ = posting::post_setup_unwritten(&world).expect("clear small hole posts");
+
+    // Replacing the drawing with an island inside the hole marks the saved path Stale and blocks posting.
+    h.execute(&world, camcraft_app::commands::DeleteEntity::new(&world, "plate").expect("delete"));
+    let with_island = drawing(&(plate + &circle("holes", 14.0) + &circle("stays", 5.0)));
+    h.execute(
+        &world,
+        camcraft_app::commands::ImportDxf::from_bytes(&world, None, "plate.dxf", with_island.as_bytes(), &camcraft_app::commands::DxfOptions::default())
+            .expect("reimport"),
+    );
+    assert_eq!(operation::status_of(&world, &op_e), OpStatus::Stale);
+    let why = posting::post_setup_unwritten(&world).expect_err("stale path through island must not post");
+    assert!(why.contains("regenerate before posting") || why.contains("Cut"), "{why}");
+}

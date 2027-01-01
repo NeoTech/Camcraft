@@ -29,6 +29,8 @@ pub(super) struct SketchPlasmaPlan {
     pub(super) loop_overrides: Vec<ContourOverride>,
     pub(super) chains: Vec<Vec<Point2>>,
     pub(super) notes: Vec<String>,
+    /// #10294: closed contours of the same drawings that are not picked.
+    pub(super) others: Vec<super::contour_sketch_clear::Unpicked>,
 }
 
 impl SketchPlasmaPlan {
@@ -111,12 +113,14 @@ pub(super) fn resolve_plan(
             "plasma: {open_reversed} open sketch chain(s) reverse direction by per-chain override"
         ));
     }
+    let others = super::contour_sketch_clear::unpicked(world, &items, SKETCH_CHORD_TOL)?;
     Ok(SketchPlasmaPlan {
         items,
         loops,
         loop_overrides,
         chains,
         notes,
+        others,
     })
 }
 
@@ -150,6 +154,68 @@ pub(super) fn validate_plan(plan: &SketchPlasmaPlan, control_comp: bool) -> Resu
         }
     }
     Ok(())
+}
+
+/// #10294: refuse a picked small hole that encloses an unpicked closed contour
+/// of the same drawing, since Plasma's small-hole rule pierces at the hole's
+/// centre and cuts straight out to the wall.
+pub(super) fn check_small_hole_islands(
+    plan: &SketchPlasmaPlan,
+    p: &crate::plasma::PlasmaParams,
+) -> Result<(), GenError> {
+    if plan.others.is_empty() {
+        return Ok(());
+    }
+    for item in plan.items.iter().filter(|i| i.closed && i.eff_side == Some(Side::Inside)) {
+        let Ok(hole) = Region::new(vec![Loop::new(item.pts.clone())?]) else { continue };
+        let area = hole.area().abs();
+        let eq_d = 2.0 * (area / std::f64::consts::PI).sqrt();
+        if eq_d >= p.small_hole_dia && eq_d >= crate::plasma::SMALL_HOLE_THICKNESS * p.thickness {
+            continue;
+        }
+        for u in plan.others.iter().filter(|u| u.entity == item.entity) {
+            let Ok(u_reg) = Loop::new(u.pts.clone()).and_then(|l| Region::new(vec![l])) else { continue };
+            if u_reg.area().abs() < area && !hole.intersect(&u_reg)?.is_empty() {
+                return Err(GenError::Invalid(format!(
+                    "plasma profile: {} is a small hole that contains unpicked contour {} - \
+                     the torch pierces at the centre of a small hole and cuts straight to its edge; \
+                     pick {} as well",
+                    item.label, u.label, u.label
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// #10294: salt a saved Plasma Profile cache when a picked closed Inside chain
+/// contains an unpicked closed contour of the same drawing, so a pre-fix path
+/// piercing through the island reads `Stale` and does not post.
+pub(super) fn stamp_island(
+    world: &World,
+    src: &SrcRef,
+    params: &OpParams,
+    hash: &mut std::hash::DefaultHasher,
+) {
+    use std::hash::Hasher;
+    if !is_sketch_plasma(world, src, params) {
+        return;
+    }
+    let Ok(plan) = resolve_plan(world, src, params) else { return };
+    if plan.others.is_empty() {
+        return;
+    }
+    for item in plan.items.iter().filter(|i| i.closed && i.eff_side == Some(Side::Inside)) {
+        let Ok(hole) = Loop::new(item.pts.clone()).and_then(|l| Region::new(vec![l])) else { continue };
+        let area = hole.area().abs();
+        if plan.others.iter().filter(|u| u.entity == item.entity).any(|u| {
+            let Ok(u_reg) = Loop::new(u.pts.clone()).and_then(|l| Region::new(vec![l])) else { return false };
+            u_reg.area().abs() < area && hole.intersect(&u_reg).is_ok_and(|r| !r.is_empty())
+        }) {
+            hash.write(b"plasma-small-hole-island-10294");
+            return;
+        }
+    }
 }
 
 /// Summary notes + early-door refusal for UI property pages (`selection_memo`).
