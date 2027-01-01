@@ -15,7 +15,11 @@ use egui::Ui;
 
 use super::layout;
 use super::settings_rows::block;
+#[cfg(not(target_arch = "wasm32"))]
+use super::gpu_memory;
 use solidcraft_ui_kit::{Segments, checkbox, segmented as segments_kit};
+#[cfg(not(target_arch = "wasm32"))]
+use solidcraft_ui_kit::{Button, button};
 use super::settings_window::{
     ADAPTER, ANTIALIAS, BACKEND, LINE_WIDTH, SAMPLES, antialias_refusal, device_of, samples_line,
 };
@@ -91,10 +95,17 @@ pub(crate) fn defaults(state: &mut State) {
 }
 
 /// The label of the backend choice (#8396).
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const GRAPHICS_SYSTEM: &str = "Graphics system";
+/// The row of the backends that lost the device, and its button (#8396).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const LOST_SYSTEMS: &str = "Lost the device";
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const TRY_AGAIN: &str = "Try again";
 
 /// The choices of this computer: the stored value and its words. The empty
 /// value is automatic.
+#[cfg(not(target_arch = "wasm32"))]
 fn systems(os: &str) -> &'static [(&'static str, &'static str)] {
     match os {
         "windows" => &[("", "Automatic"), ("dx12", "Direct3D 12"), ("vulkan", "Vulkan"), ("gl", "OpenGL")],
@@ -104,25 +115,27 @@ fn systems(os: &str) -> &'static [(&'static str, &'static str)] {
 }
 
 /// Keep the backend choice; `""` is automatic.
+#[cfg(not(target_arch = "wasm32"))]
 fn set_system(state: &mut State, id: &str) {
-    state.gpu_backend = (!id.is_empty()).then(|| id.to_owned());
-    state.persist_prefs();
+    let next = (!id.is_empty()).then(|| id.to_owned());
+    if next != state.gpu_backend {
+        state.gpu_backend = next;
+        state.persist_prefs();
+    }
 }
 
 /// Restore page defaults: the automatic choice.
 pub(crate) fn device_defaults(state: &mut State) {
+    #[cfg(not(target_arch = "wasm32"))]
     set_system(state, "");
+    #[cfg(target_arch = "wasm32")]
+    let _ = state;
 }
 
-/// The graphics device the viewport runs on (read-only), and the system
-/// that the next start asks for.
-pub(crate) fn device(ui: &mut Ui, state: &mut State) {
-    let (adapter, backend) = device_of(state.gpu_line.as_deref())
-        .unwrap_or_else(|| ("Not known".to_owned(), "Not known".to_owned()));
-    block(ui, ADAPTER, None, |ui| named(ADAPTER, ui, &adapter));
-    block(ui, BACKEND, None, |ui| named(BACKEND, ui, &backend));
-    let help = "The anti-aliasing sample counts that this device offers.";
-    block(ui, SAMPLES, Some(help), |ui| named(SAMPLES, ui, &samples_line(&state.samples_offered)));
+/// The choice of the next start, and the way out of the memory of a lost
+/// device. A browser chooses its own system, so it draws neither.
+#[cfg(not(target_arch = "wasm32"))]
+fn system_rows(ui: &mut Ui, state: &mut State) {
     let stored = state.gpu_backend.as_deref().unwrap_or("");
     let choices = systems(std::env::consts::OS);
     let current = choices.iter().map(|c| c.0).find(|&id| id == stored).unwrap_or("");
@@ -137,6 +150,33 @@ pub(crate) fn device(ui: &mut Ui, state: &mut State) {
     if pick != current {
         set_system(state, pick);
     }
+    let Some(file) = state.prefs_store.as_deref().map(gpu_memory::beside) else { return };
+    let lost = gpu_memory::load(&file);
+    if lost.is_empty() {
+        return;
+    }
+    let names: Vec<&str> = lost.iter().map(|&b| crate::egui_app::gpu::backend_name(b)).collect();
+    let help = "These systems are tried last, because the graphics device was lost with them.";
+    let again = block(ui, LOST_SYSTEMS, Some(help), |ui| {
+        ui.label(names.join(", "));
+        button(ui, TRY_AGAIN, Button::Small).clicked()
+    });
+    if again {
+        gpu_memory::forget(&file);
+    }
+}
+
+/// The graphics device the viewport runs on (read-only), and the system
+/// that the next start asks for.
+pub(crate) fn device(ui: &mut Ui, state: &mut State) {
+    let (adapter, backend) = device_of(state.gpu_line.as_deref())
+        .unwrap_or_else(|| ("Not known".to_owned(), "Not known".to_owned()));
+    block(ui, ADAPTER, None, |ui| named(ADAPTER, ui, &adapter));
+    block(ui, BACKEND, None, |ui| named(BACKEND, ui, &backend));
+    let help = "The anti-aliasing sample counts that this device offers.";
+    block(ui, SAMPLES, Some(help), |ui| named(SAMPLES, ui, &samples_line(&state.samples_offered)));
+    #[cfg(not(target_arch = "wasm32"))]
+    system_rows(ui, state);
     layout::hint(ui, "The device is chosen when CamCraft starts: a change counts at the next start.");
 }
 

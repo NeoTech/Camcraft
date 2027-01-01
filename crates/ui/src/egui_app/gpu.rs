@@ -101,16 +101,25 @@ pub fn attempts(pick: &GpuPick) -> Vec<(&'static str, wgpu::Backends)> {
     chain
 }
 
-/// #8396: the chain of a start after a lost device. Every backend that did
-/// not lose it comes first; a step that names only lost backends goes last.
+/// #8396: the chain of a start after a lost device. A choice that did not
+/// lose the device stays first. Then each backend that did not lose it, the
+/// primary ones before GL. A step that names only lost backends goes last.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub fn attempts_after_loss(pick: &GpuPick, lost: &[wgpu::Backend]) -> Vec<(&'static str, wgpu::Backends)> {
     let chain = attempts(pick);
     if lost.is_empty() {
         return chain;
     }
     let avoid = lost.iter().fold(wgpu::Backends::empty(), |m, &b| m | mask(b));
+    let mut out = Vec::new();
+    if let GpuPick::Prefer(b) = pick
+        && !lost.contains(b)
+    {
+        out.push((backend_name(*b), mask(*b)));
+    }
+    out.push(("primary after a lost device", wgpu::Backends::PRIMARY - avoid));
+    out.push(("all after a lost device", wgpu::Backends::all() - avoid));
     let (last, rest): (Vec<_>, Vec<_>) = chain.into_iter().partition(|(_, m)| avoid.contains(*m));
-    let mut out = vec![("after a lost device", wgpu::Backends::all() - avoid)];
     out.extend(rest);
     out.extend(last);
     out

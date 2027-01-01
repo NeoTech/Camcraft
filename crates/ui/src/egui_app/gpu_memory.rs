@@ -42,13 +42,13 @@ pub(crate) fn record(path: &Path, backend: Backend) {
     }
     lost.push(backend);
     let text: String = lost.iter().map(|&b| format!("{}\n", gpu::backend_name(b))).collect();
-    let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);
-    if let Err(err) = made.and_then(|()| std::fs::write(path, text)) {
+    if let Err(err) = camcraft_app::machine::store::write_atomic(path, &text) {
         diag_warn!("gpu: the lost device could not be kept ({err})");
     }
 }
 
-/// Forget each lost backend: the person made a new choice.
+/// Forget each lost backend: the person made a new choice, or asked to try
+/// them again.
 pub(crate) fn forget(path: &Path) {
     if let Err(err) = std::fs::remove_file(path)
         && err.kind() != std::io::ErrorKind::NotFound
@@ -74,8 +74,8 @@ pub(crate) fn note(asked: &GpuPick, lost: &[Backend]) -> Option<String> {
     }
     let names: Vec<&str> = lost.iter().map(|&b| gpu::backend_name(b)).collect();
     Some(format!(
-        "The graphics device was lost with {}, so it is tried last. To try it again, choose it in Settings, Graphics device.",
-        names.join(" and ")
+        "The graphics device was lost with {}, which is now tried last. To try again, see Settings, Graphics device.",
+        names.join(", ")
     ))
 }
 
@@ -116,7 +116,11 @@ mod tests {
         assert_eq!(plan(&flag, Some("vulkan"), &lost), gpu::attempts(&flag));
         assert_eq!(note(&flag, &lost), None);
         assert_eq!(plan(&GpuPick::Auto, Some("vulkan"), &[])[0].1, Backends::VULKAN);
-        assert_eq!(plan(&GpuPick::Auto, Some("vulkan"), &lost)[1..].first().map(|a| a.1), Some(Backends::VULKAN));
+        assert_eq!(plan(&GpuPick::Auto, Some("vulkan"), &lost)[0].1, Backends::VULKAN, "a choice that is not lost");
+        assert_eq!(plan(&GpuPick::Auto, Some("gl"), &lost)[0].1, Backends::GL);
+        let auto = plan(&GpuPick::Auto, None, &lost);
+        assert_eq!(auto[0].1, Backends::PRIMARY - Backends::DX12, "the primary ones before GL");
+        assert_eq!(auto[1].1, Backends::all() - Backends::DX12);
         let chosen_lost = plan(&GpuPick::Auto, Some("dx12"), &lost);
         assert_eq!(chosen_lost.last().map(|a| a.1), Some(Backends::DX12), "{chosen_lost:?}");
         assert_eq!(plan(&GpuPick::Auto, Some("nonsense"), &[]), gpu::attempts(&GpuPick::Auto));

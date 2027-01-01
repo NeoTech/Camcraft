@@ -7,7 +7,7 @@
 use super::snapshot::pick;
 use super::*;
 use crate::egui_app::gpu_memory;
-use crate::egui_app::settings_graphics::GRAPHICS_SYSTEM;
+use crate::egui_app::settings_graphics::{GRAPHICS_SYSTEM, TRY_AGAIN};
 
 #[test]
 fn a_graphics_system_is_kept_on_apply_and_forgets_the_lost_backends() {
@@ -31,4 +31,16 @@ fn a_graphics_system_is_kept_on_apply_and_forgets_the_lost_backends() {
     press(&mut h, settings::OK);
     assert_eq!(prefs::load(&file).0.gpu_backend, None, "the reset is kept");
     assert!(h.state().state.pending.is_empty(), "a setting, never a command");
+}
+
+/// The way out for a person on Automatic: no new choice is needed.
+#[test]
+fn try_again_empties_the_record_and_keeps_the_choice() {
+    let dir = temp_dir("graphics-try-again");
+    let lost = gpu_memory::beside(&dir.join(prefs::FILE_NAME));
+    std::fs::write(&lost, "vulkan\n").expect("the record of the test");
+    let mut h = open_on(&dir, Section::Device);
+    press(&mut h, TRY_AGAIN);
+    assert!(!lost.exists(), "each system is tried again");
+    assert_eq!(h.state().state.gpu_backend, None);
 }
