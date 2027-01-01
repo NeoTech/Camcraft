@@ -13,6 +13,11 @@ use super::*;
 
 /// The facing job of the suite, and a block of Setup2 up through its stock.
 fn job(tag: &str) -> PathBuf {
+    job_with(tag, 25.0)
+}
+
+/// The same with a block from Z0 up to this height. The cut is at Z19.5.
+fn job_with(tag: &str, height: f64) -> PathBuf {
     let world = fixture_proj();
     let mut h = History::default();
     for name in ["Setup1", "Setup2"] {
@@ -21,7 +26,7 @@ fn job(tag: &str) -> PathBuf {
         }
     }
     h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
-    let block = Accessory::Block { length: 10.0, width: 10.0, height: 25.0 };
+    let block = Accessory::Block { length: 10.0, width: 10.0, height };
     let place = AccessoryPlacement::At(Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() });
     h.execute(&world, InsertAccessory::new(&world, &block, Some("Setup2"), place).expect("the block"));
     h.execute(&world, GenerateOperation::new(&world, "Face1").expect("the path"));
@@ -88,4 +93,26 @@ fn the_mcp_tool_needs_a_stated_yes_or_no() {
     for p in [path, nc] {
         let _ = std::fs::remove_file(p);
     }
+}
+
+/// The block ends 9.5 mm under the cut. An option that is given for one run has the same answer as the
+/// defaults of the post: the question, on the command line and in the preview.
+#[test]
+fn an_option_of_one_run_asks_as_the_program_with_none() {
+    let (path, nc) = (job_with("fixtures-off-option", 10.0), tmp("fixtures-off-option", "nc"));
+    for more in [&[][..], &["--post-option", "optionalStop=true"]] {
+        let mut args = vec!["process", path.to_str().expect("utf-8"), "-o", nc.to_str().expect("utf-8")];
+        args.extend(more);
+        let o = cli_str(&args);
+        let why = String::from_utf8_lossy(&o.stderr).into_owned();
+        assert!(code(&o) == 1 && why.contains(QUESTION) && !nc.exists(), "{more:?}: {why}");
+    }
+    let source = camcraft_app::posting::builtin_post_text("Fanuc").expect("the post");
+    let mut s = Server::new();
+    call(&mut s, "open_project", json!({ "path": path })).expect("open");
+    for args in [json!({ "source": source }), json!({ "source": source, "post_options": { "optionalStop": true } })] {
+        let why = call(&mut s, "preview_post", args.clone()).map_or_else(|why| why, |v| v.to_string());
+        assert!(why.contains(QUESTION), "{}: {why}", args["post_options"]);
+    }
+    let _ = std::fs::remove_file(path);
 }

@@ -190,7 +190,7 @@ fn through(world: &World, kind: Kind, name: &str, program: &str, jaw: &Jaw) -> b
         let stop = |l: &str| stops && ["M0", "M00", "M1", "M01"].iter().any(|m| l.split(' ').any(|w| w == *m));
         let text: Vec<&str> = program.lines().map(|l| if stop(l) { "G28" } else { l }).collect();
         let text = in_iso(name, &text.join("\n"));
-        can_strike(world, &text, false) || strikes(world, &text) == Some(true)
+        can_strike(world, &text) || strikes(world, &text) == Some(true)
     };
     match kind {
         // The bar turns, and the tip goes at Y0 with X as a diameter.

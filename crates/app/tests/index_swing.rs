@@ -352,7 +352,7 @@ fn a_fixture_of_another_setup_in_the_swing_asks() {
     const FAR: &str = "stands 2 m along the A line";
     let rows = [
         ("rides, and swings up to the tip", long, (-58.0, -40.0), false, Some(90.0), true),
-        // These are clear, and no proof reads a rotary: the question stays (#10402).
+        // These are clear and near, so the post asks all the same (#10402).
         ("rides, and passes under the tip", short, (-58.0, -40.0), false, Some(90.0), true),
         ("stands, and the bar passes it", short, (-40.0, near - 4.0), true, Some(90.0), true),
         ("rides, and no path tilts", long, (-58.0, -40.0), false, None, true),

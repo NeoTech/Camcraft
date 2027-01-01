@@ -107,8 +107,8 @@ fn folder(order: PatternOrder, xs: &[f64], members: &[&str]) -> (World, History)
     (world, h)
 }
 
-/// The jaw is at X0 and each cut is 20 mm or more beside it. With the flag, one path has the way
-/// over the jaw.
+/// The jaw is at X0 in the stock, and each cut is 20 mm or more beside it: the post always asks. With the
+/// flag, one path has the way over the jaw.
 const LAYOUTS: [(&str, bool, Layout); 5] = [
     ("a slot and its copy, by tool", true, || folder(PatternOrder::ByTool, &[-35.0], &["Slot"])),
     ("a slot and its copy, by part", false, || folder(PatternOrder::ByPart, &[-35.0], &["Slot"])),
@@ -133,7 +133,7 @@ fn read(world: &World, h: &mut History) -> Result<(bool, Option<bool>), String> 
 }
 
 #[test]
-fn a_jaw_between_two_cuts_asks_when_the_program_goes_through_it() {
+fn a_jaw_between_two_cuts_asks_also_when_the_program_misses_it() {
     let mut bad = Vec::new();
     for name in POSTS {
         for (what, in_one_path, layout) in LAYOUTS {
@@ -143,8 +143,8 @@ fn a_jaw_between_two_cuts_asks_when_the_program_goes_through_it() {
                 select(&world, &mut h, name);
                 let through = hi > 35.0 && (in_one_path || name != "Haas");
                 let got = read(&world, &mut h);
-                if got != Ok((through, Some(through))) {
-                    bad.push(format!("{name}, {what}, jaw Z{lo} to Z{hi}: must be {through}, (asks, goes through): {got:?}"));
+                if got != Ok((true, Some(through))) {
+                    bad.push(format!("{name}, {what}, jaw Z{lo} to Z{hi}: must ask, and go through={through}: {got:?}"));
                 }
             }
         }
@@ -206,11 +206,10 @@ fn a_yes_is_for_the_order_and_the_heights_of_one_program() {
     }
 }
 
-/// The first rapid of a program comes from a place that no document has. A jaw over its height asks when
-/// it stands in the stock, or between the stock and the first place. One that stands far out is named in
-/// the report, and a low one is nothing.
+/// The first rapid of a program comes from a place that no document has. A jaw in the stock asks at each
+/// height. One that stands far out is named in the report when it is over the height of that rapid.
 #[test]
-fn the_first_rapid_of_a_program_asks_for_a_jaw_in_its_way() {
+fn the_first_rapid_of_a_program_names_a_tall_jaw_far_out() {
     let job = |x: f64, hi: f64, name: &str| {
         let (world, mut h) = slots(&[cut(-35.0, 35.0)]);
         body(&world, &mut h, "Jaw", (x, 0.0), (12.0, 40.0), (0.0, hi));
@@ -219,24 +218,25 @@ fn the_first_rapid_of_a_program_asks_for_a_jaw_in_its_way() {
         let named = posting::verification_report(&world).not_judged.unwrap_or_default();
         (waiting(&world).len(), post(&world).is_ok(), named.contains("'Jaw' (Setup2)") && named.contains("first rapid"))
     };
-    for name in ["Fanuc", "LinuxCNC", "Mach4"] {
+    // Haas goes across at the safe height that the machine states. It can be under the top of the travel.
+    for name in ["Fanuc", "LinuxCNC", "Mach4", "Haas"] {
         assert_eq!(job(0.0, 50.0, name), (1, false, false), "{name}: in the stock");
         assert_eq!(job(300.0, 50.0, name), (0, true, true), "{name}: far and tall");
-        assert_eq!(job(0.0, 30.0, name), (0, true, false), "{name}: low");
+        assert_eq!(job(0.0, 30.0, name), (1, false, false), "{name}: low, in the stock");
+        assert_eq!(job(300.0, 30.0, name), (0, true, false), "{name}: far and low");
     }
-    // That post goes across at the top of the travel.
-    assert_eq!(job(0.0, 50.0, "Haas"), (0, true, false));
 }
 
-/// Haas goes over the jaw at the safe Z, and asks nothing. A script that is given at the post goes
-/// across at the clearance height: only that program is held.
+/// The yes is for the mounted Haas post. A script that is given at the post goes another way, so that program
+/// is held for itself.
 #[test]
 fn a_script_that_goes_another_way_is_held_for_itself() {
     let (world, mut h) = two(SMALL);
     body(&world, &mut h, "Jaw", (0.0, 0.0), (12.0, 40.0), IN_IT);
     select(&world, &mut h, "Haas");
     made(&world, &mut h);
-    post(&world).expect("the mounted post is clear");
+    yes(&world, &mut h, "Setup1");
+    post(&world).expect("the mounted post has its yes");
     let out = std::env::temp_dir().join(format!("camcraft_10170_{}.nc", std::process::id()));
     let through = |name: &str| posting::post_script(&world, &out, posting::builtin_post_text(name).expect("a shipped post")).map(|_| ());
     let (fanuc, haas) = (through("Fanuc"), through("Haas"));

@@ -2,7 +2,7 @@
 //! asks for a review, as a move to that place does (#9754). The world has the old shape
 //! when the update is made, so only the old shape was read, and the old program posted.
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
-use super::at_the_post::{asked, right_in_the_stock, settled_post};
+use super::at_the_post::{asked, asks_where_near, right_in_the_stock, settled_post, waiting};
 use super::turn_casting::{floor, high};
 use super::turn_fixture_casting::{casting, program};
 use super::turn_into_casting::carried;
@@ -21,20 +21,19 @@ pub(super) fn at(x: f64, y: f64, tris: Vec<Triangle>) -> Vec<Triangle> {
 }
 
 /// The new version comes in, then the path and the post. A version that asks nothing, and
-/// the undo, give the first answer of the post again. A row that is wrong gives its text.
+/// the undo, give the first answer of the post again, or the question for a fixture that is near. A row that is wrong gives its text.
 fn wrong(world: &World, h: &mut History, body: &str, new: Vec<Triangle>, asks: bool) -> Option<String> {
     wrong_after(world, h, |w, h| update(w, h, body, new), asks, &[VERSION])
 }
 
 /// [`wrong`], for each step that gives a body a new shape. With `asks` the body is in the stock
-/// after the step: a note of `by` holds the post, or the question of the post where a cut meets
-/// the body (#10170). The notes and the question before the step are answered.
+/// after the step: a note of `by` holds the post, or the question of the post (#10170). The notes and the question before the step are answered.
 pub(super) fn wrong_after(world: &World, h: &mut History, step: impl FnOnce(&World, &mut History), asks: bool, by: &[&str]) -> Option<String> {
     let first = settled_post(world, h);
     step(world, h);
     let said = own_notes(world, "Slot");
     let end = program(world, h);
-    let right = if asks { right_in_the_stock(world, &said, &end, by) } else { said.is_empty() && end == first };
+    let right = if asks { right_in_the_stock(world, &said, &end, by) } else { said.is_empty() && asks_where_near(world, &end) && (end == first || !waiting(world).is_empty()) };
     // The path, then the version.
     let back = h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == first;
     (!right || !back).then(|| format!("{said:?}, {}, undo={back}", end.err().unwrap_or_else(|| "it posts".into())))
@@ -209,8 +208,7 @@ pub(super) fn end_and_middle(tris: &[Triangle]) -> (f64, f64) {
 }
 
 /// A larger plate or vise of CamCraft is one still, as after a move into the casting: it
-/// gives no note. The post asks about the one and about the very same shape as an import,
-/// where a cut meets it (#10171).
+/// gives no note. The post asks about the one and about the very same shape as an import (#10171).
 #[test]
 fn a_larger_plate_or_vise_of_camcraft_gives_no_note_in_the_casting() {
     let mut bad = Vec::new();
@@ -227,7 +225,8 @@ fn a_larger_plate_or_vise_of_camcraft_gives_no_note_in_the_casting() {
         let (end, middle) = end_and_middle(&small.expect("the small mesh"));
         let pos = Point3::new(-55.0 - end, -middle, 12.0);
         let body = if plate { insert_plate(&world, &mut h, pos) } else { insert_vise(&world, &mut h, pos) };
-        program(&world, &mut h).expect("posts before");
+        // It is near, so there is a question before the step too.
+        settled_post(&world, &mut h).expect("posts before");
         let step = |w: &World, h: &mut History| match (own, plate) {
             (true, true) => h.execute(w, SetPlate::new(w, &body, plate_of("400 x 300 mm")).expect("the larger plate")),
             (true, false) => h.execute(w, SetVise::new(w, &body, vise_of("8 in")).expect("the larger vise")),

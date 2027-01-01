@@ -82,6 +82,16 @@ fn fixture_verdict(st: &State) -> (Verdict, String) {
     (row.verdict, row.cause)
 }
 
+/// The vise of Setup2 stands beside what Setup1 cuts, so Setup1 asks if it is off the
+/// machine (#10170). Nothing else holds the check: the yes of the user takes it to a pass.
+fn only_the_question_of_setup1_is_left(st: &mut State) {
+    let (verdict, cause) = fixture_verdict(st);
+    assert!(verdict == Verdict::Failed && cause.contains("Setup1"), "{cause}");
+    crate::egui_app::issues_card::apply(st, Fix::FixturesOff("Setup1".into()));
+    let (verdict, cause) = fixture_verdict(st);
+    assert_eq!(verdict, Verdict::Passed, "{cause}");
+}
+
 #[test]
 fn a_vise_at_the_raw_block_has_a_row_that_seats_it_and_the_check_does_not_pass() {
     let (mut st, name) = job();
@@ -96,9 +106,10 @@ fn a_vise_at_the_raw_block_has_a_row_that_seats_it_and_the_check_does_not_pass()
     crate::egui_app::issues_card::apply(&mut st, fix.clone());
     assert!(z(&st, &name).abs() < 1e-6, "{}", z(&st, &name));
     assert!(!rows::collect(&st).iter().any(|r| r.fix == fix));
-    assert_eq!(fixture_verdict(&st).0, Verdict::Passed);
+    only_the_question_of_setup1_is_left(&mut st);
 
-    assert!(st.history.undo(&st.world));
+    assert!(st.history.undo(&st.world), "the yes");
+    assert!(st.history.undo(&st.world), "the seat");
     st.doc_version += 1;
     assert_eq!(z(&st, &name), -2.0, "one undo step");
     assert!(rows::collect(&st).iter().any(|r| r.fix == fix), "and the row is back");
@@ -132,7 +143,7 @@ fn the_user_says_that_the_part_hangs_and_the_row_goes() {
     crate::egui_app::issues_card::apply(&mut st, Fix::ConfirmHang(name.clone()));
     assert_eq!(z(&st, &name), -2.0, "the word moves nothing");
     assert_eq!(about(&st), 0, "{:?}", rows::collect(&st));
-    assert_eq!(fixture_verdict(&st).0, Verdict::Passed);
+    only_the_question_of_setup1_is_left(&mut st);
 }
 
 /// The Workholding group of the setup page has no tick while a row says that the vise

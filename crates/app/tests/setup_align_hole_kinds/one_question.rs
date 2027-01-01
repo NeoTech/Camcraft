@@ -303,14 +303,15 @@ fn with_no_answer_no_file_is_written() {
 #[test]
 fn a_change_of_the_state_asks_again_and_another_change_does_not() {
     type Change = fn(&World, &mut History);
-    let rows: [(&str, Change, bool); 7] = [
+    let rows: [(&str, Change, bool); 8] = [
         ("a deeper cut", |w, _| floor(w, 5.5), true),
         // The same number of moves at another place.
         ("a cut 1 mm beside the old one", |w, _| slot_at(w, -29.0, 0.0), true),
         ("another shape of the jaw", |w, h| update(w, h, JAW, at(-30.0, 0.0, block(9.0, 8.0, 14.0))), true),
         ("another stock", |w, h| casting_of(w, h, 104.0), true),
         ("a second jaw in the slot", |w, h| h.execute(w, ImportFixture::new(w, ImportModel::from_mesh("More", Mesh::from_facets(jaw(-26.0))), Some("Setup2")).expect("a jaw")), true),
-        ("a jaw that no cut meets", |w, h| h.execute(w, ImportFixture::new(w, ImportModel::from_mesh("More", Mesh::from_facets(jaw(20.0))), Some("Setup2")).expect("a jaw")), false),
+        ("a jaw in the stock that no cut meets", |w, h| h.execute(w, ImportFixture::new(w, ImportModel::from_mesh("More", Mesh::from_facets(jaw(20.0))), Some("Setup2")).expect("a jaw")), true),
+        ("a jaw far from the work", |w, h| h.execute(w, ImportFixture::new(w, ImportModel::from_mesh("More", Mesh::from_facets(jaw(200.0))), Some("Setup2")).expect("a jaw")), false),
         ("the turn of the other setup", |w, h| turn(w, h, "Setup2", 90.0), false),
     ];
     let mut bad = Vec::new();
@@ -330,21 +331,23 @@ fn a_change_of_the_state_asks_again_and_another_change_does_not() {
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// Jobs that ask nothing: the program is the one of the same job with no fixture.
+/// Each fixture that is near asks, also where no cut meets it: nobody reads the program, so nobody can say
+/// that it is clear. After the yes the program is the one of the same job with no fixture. The own jaw of the
+/// setup and a jaw further out than the tool reaches ask nothing.
 #[test]
-fn a_fixture_that_no_cut_meets_asks_nothing() {
-    let rows: [(&str, Brings); 6] = [
-        ("one setup, with its own jaw", |w, h| { plain_jaw(w, h, -80.0); tag_for(w, h, "Setup1"); JAW.into() }),
-        ("a jaw in the stock beside the cut", |w, h| { jaw_of_setup2(w, h, 0.0); JAW.into() }),
-        ("a jaw beside the stock", |w, h| { jaw_of_setup2(w, h, -80.0); JAW.into() }),
-        ("a jaw that only touches the stock, and no cut goes there", |w, h| { jaw_of_setup2(w, h, -54.0); JAW.into() }),
-        ("a vise of the next setup below the cut", |w, h| {
+fn a_fixture_that_no_cut_meets_asks_where_it_is_near() {
+    let rows: [(&str, bool, Brings); 6] = [
+        ("one setup, with its own jaw", false, |w, h| { plain_jaw(w, h, -80.0); tag_for(w, h, "Setup1"); JAW.into() }),
+        ("a jaw in the stock beside the cut", true, |w, h| { jaw_of_setup2(w, h, 0.0); JAW.into() }),
+        ("a jaw beside the stock", false, |w, h| { jaw_of_setup2(w, h, -80.0); JAW.into() }),
+        ("a jaw that only touches the stock, and no cut goes there", true, |w, h| { jaw_of_setup2(w, h, -54.0); JAW.into() }),
+        ("a vise of the next setup below the cut", true, |w, h| {
             let body = insert_vise_in(w, h, "Setup2", FAR);
             let pos = ends_at(w, &body, 60.0, 5.0);
             stand(w, h, &body, pos);
             body
         }),
-        ("a plate of the next setup below the cut", |w, h| {
+        ("a plate of the next setup below the cut", true, |w, h| {
             let body = insert_plate_in(w, h, "Setup2", FAR);
             let pos = ends_at(w, &body, 150.0, 5.0);
             stand(w, h, &body, pos);
@@ -352,15 +355,20 @@ fn a_fixture_that_no_cut_meets_asks_nothing() {
         }),
     ];
     let mut bad = Vec::new();
-    for (what, brings) in rows {
+    for (what, asks, brings) in rows {
         let (world, mut h) = job();
         let clear = program(&world, &mut h).expect("posts with no fixture");
         let (world, mut h) = job();
         brings(&world, &mut h);
         settled(&world, &mut h);
+        let held = program(&world, &mut h).is_err();
+        let waits = !waiting(&world).is_empty();
+        if waits {
+            yes(&world, &mut h, "Setup1");
+        }
         let end = program(&world, &mut h);
-        if !questions(&world).is_empty() || end.as_ref() != Ok(&clear) {
-            bad.push(format!("{what}: {:?}, {:?}", waiting(&world), end.err()));
+        if (held, waits) != (asks, asks) || end.as_ref() != Ok(&clear) {
+            bad.push(format!("{what}: held={held}, a question={waits}, then {:?}", end.err()));
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));

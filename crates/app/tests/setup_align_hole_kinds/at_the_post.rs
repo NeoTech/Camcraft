@@ -1,7 +1,7 @@
 //! What the older suites of the review notes need since #10170: the post asks one question about
-//! a fixture of another setup, and only where a cut meets it. The reading of the cut here is our
-//! own second one, so a job that posts with a cut through a fixture is a red row.
-//! Provenance: a cylinder along the path against the box of the body.
+//! a fixture of another setup, where it stands near the work. The reading of that here is our own
+//! second one, so a job that posts with a near fixture and no question is a red row.
+//! Provenance: the box of the stock and of the path, as wide as the tool, against the box of the body.
 use super::turn_casting::reviewed;
 use super::turn_fixture_casting::program;
 use super::*;
@@ -31,12 +31,6 @@ pub(super) fn slot_at(world: &World, x: f64, y: f64) {
     e.entity_view(world).set(op);
 }
 
-/// The slot 20 mm beside a jaw at this point, so that no cut meets the jaw. A cut that does meet it
-/// asks beside the stock too (`one_question`).
-pub(super) fn slot_beside(world: &World, x: f64, y: f64) {
-    slot_at(world, x + 20.0, y);
-}
-
 /// The post of a new path, where the user says yes to a question that waits. The notes stay.
 pub(super) fn with_a_yes(world: &World, h: &mut History) -> Result<String, String> {
     let first = program(world, h);
@@ -56,56 +50,50 @@ pub(super) fn settled_post(world: &World, h: &mut History) -> Result<String, Str
     with_a_yes(world, h)
 }
 
-/// The fixtures of other setups whose box the tool of the Slot goes through.
-pub(super) fn met(world: &World) -> Vec<String> {
-    nearer_than(world, -0.05)
+/// A box that holds these points.
+fn box_of(points: impl Iterator<Item = Point3>) -> [(f64, f64); 3] {
+    points.fold([(f64::INFINITY, f64::NEG_INFINITY); 3], |b, p| {
+        let p = [p.x, p.y, p.z];
+        [0, 1, 2].map(|k| (b[k].0.min(p[k]), b[k].1.max(p[k])))
+    })
 }
 
-/// The fixtures of other setups whose box is nearer to the tool of the Slot than `gap_to` in mm.
-/// Below zero: that deep in the box.
-fn nearer_than(world: &World, gap_to: f64) -> Vec<String> {
+/// Is a fixture of another setup nearer to the stock and to the way of the Slot than the widest part of
+/// its tool, and not under both? `more`: so many mm further out.
+fn near(world: &World, more: f64) -> bool {
     let e = model::find_by_name(world, "Slot").expect("the operation");
     let op = model::operation_of(world, &e).expect("params");
     let tool = model::tool_of(world, &model::find_by_name(world, &op.tool).expect("the tool")).expect("a tool");
-    let (r, path) = (tool.diameter / 2.0, model::toolpath_of(world, &e).expect("its path").path);
+    let wide = tool.diameter.max(tool.shank_d).max(tool.holder_d) / 2.0 + more;
     let here = setup::effective(world, op.setup.as_deref());
-    let points: Vec<Point3> = path
-        .moves
-        .windows(2)
-        .flat_map(|m| {
-            let (a, b) = (m[0].to, m[1].to);
-            let long = (b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z);
-            let steps = (long / 0.25).ceil().max(1.0);
-            (0..=steps as usize).map(move |i| {
-                let t = i as f64 / steps;
-                Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
-            })
-        })
-        .collect();
-    let through = |tris: &[Triangle]| {
-        let corners = || tris.iter().flat_map(|t| [t.a, t.b, t.c]);
-        let side = |of: fn(&Point3) -> f64| corners().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(of(&p)), hi.max(of(&p))));
-        let (x, y, z) = (side(|p| p.x), side(|p| p.y), side(|p| p.z));
-        let gap = |v: f64, (lo, hi): (f64, f64)| (lo - v).max(v - hi).max(0.0);
-        points.iter().any(|p| p.z < z.1 + gap_to && gap(p.x, x).hypot(gap(p.y, y)) < r + gap_to)
+    let stock = camcraft_app::setup_stock::effective_stock_facets(world, op.setup.as_deref()).expect("the stock");
+    let way = model::toolpath_of(world, &e).expect("its path").path;
+    let corners = |tris: &[Triangle]| tris.iter().flat_map(|t| [t.a, t.b, t.c]).collect::<Vec<_>>();
+    let work = box_of(corners(&stock).into_iter().chain(way.moves.iter().flat_map(|m| [m.from, m.to])));
+    let meets = |tris: Vec<Triangle>| {
+        let b = box_of(corners(&tris).into_iter());
+        (0..2).all(|k| b[k].0 < work[k].1 + wide && b[k].1 > work[k].0 - wide) && b[2].1 > work[2].0 - more
     };
     model::model_entities(world)
         .into_iter()
         .filter(|(_, b)| fixture::def_of(world, b).is_some_and(|d| setup::effective(world, d.setup.as_deref()) != here))
-        .filter(|(_, b)| model::world_facets(world, b).is_some_and(|tris| through(&tris)))
-        .map(|(name, _)| name)
-        .collect()
+        // A cut on the fixture itself is on purpose.
+        .filter(|(name, _)| !matches!(&op.src, SrcRef::Entity(on) if on == name))
+        .any(|(_, b)| model::world_facets(world, &b).is_some_and(|tris| meets(tris.to_vec())))
 }
 
-/// Is the end of the post right for a fixture in the stock? A note of `by` can hold it, and the
-/// question does where a cut meets the fixture, and only there: a cut along its face, with no gap,
-/// meets it. Without the two, no cut may meet one. The new path must be there.
+/// The post asks where a fixture of another setup is near, and only there. `end`: what the post did.
+pub(super) fn asks_where_near(world: &World, end: &Result<String, String>) -> bool {
+    // Nobody is asked about 1.5 mm: an arc goes that far out of the ends of its move.
+    if waiting(world).is_empty() { end.is_err() || !near(world, -1.5) || !questions(world).is_empty() } else { end.is_err() && near(world, 1.5) }
+}
+
+/// Is the end of the post right for a fixture that came into the stock? A note of `by` holds it, or the
+/// question does.
 pub(super) fn right_in_the_stock(world: &World, said: &[String], end: &Result<String, String>, by: &[&str]) -> bool {
-    let noted = !said.is_empty();
     let held_by_note = end.as_ref().is_err_and(|why| why.contains("Slot") && by.iter().any(|note| why.contains(note)));
-    let waits = !waiting(world).is_empty();
     said.iter().all(|note| by.contains(&note.as_str()))
-        && (!noted || held_by_note)
-        && (!waits || (end.is_err() && !nearer_than(world, 0.05).is_empty()))
-        && (noted || waits || (end.is_ok() && met(world).is_empty()))
+        && (said.is_empty() || held_by_note)
+        && (!said.is_empty() || end.is_ok() || !waiting(world).is_empty())
+        && asks_where_near(world, end)
 }

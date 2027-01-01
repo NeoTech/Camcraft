@@ -54,6 +54,7 @@ fn a_vise_and_its_parallels_go_up_together() {
     let cmd = SeatFixture::new(&world, &vise).expect("seats");
     h.execute(&world, cmd);
     assert!(near(pose(&world, &vise).z, -5.0) && near(pose(&world, &rails).z, -5.0));
+    assert_eq!(yes_to_each(&world, &mut h, &[&vise, &rails]), ["Setup1"], "#10170");
     // The real jaw top is Z 20 now, 18 before.
     assert!(posting::verification_gate(&world).is_empty(), "{:?}", posting::verification_gate(&world));
 }

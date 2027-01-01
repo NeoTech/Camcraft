@@ -8,26 +8,31 @@ runs? A yes is one undoable command
 option of `camcraft-cli process` (`--fixtures-off <setup>`). No has the same effect as no answer:
 no program.
 
-**The question is the default, and only a proof takes it away** (decided in
-https://github.com/NeoTech/Camcraft/pull/10402#issuecomment-8275049887, after three rounds of reviews that
-each found ways in that the check did not know). A fixture of another setup asks when it stands in the
-stock of the setup, or nearer than the tools reach: the stock and each path, as wide as the cutter, the
-shank, the holder with its body and the spindle where the machine states it. Where a rotary turns the work,
-the space has the turn of the work too. This holds for each kind of operation, of machine and of post.
+**A near fixture always asks** (the default is decided in
+https://github.com/NeoTech/Camcraft/pull/10402#issuecomment-8275049887, and the lead permitted this way in
+https://github.com/NeoTech/Camcraft/pull/10402#issuecomment-8278106635). A fixture of another setup asks when
+it stands in the stock of the setup, or nearer than the tools reach: the stock, each path and the places that
+the tool comes from, as wide as the cutter, the shank, the holder with its body and the spindle where the
+machine states it. Where a rotary turns the work, the space has the turn of the work too. This holds for each
+kind of operation, of machine, of post and of option.
 
-- **The one proof** is the reading of milling: each move of the path and each way in that a shipped mill
-  post takes, and none of them meets the fixture. It counts for a milling operation with an upright tool,
-  on a machine with no rotary axis, through an unchanged mill post of ours with no option of its own, and
-  not after a stop.
-- **No proof, so the question stays:** a lathe, turning and milling on a mill-turn, a wire machine, a
-  probe, `M0`, `M1`, the pause between two setups, each section on a machine with a rotary (also an upright
-  one, because the post turns the table from an angle that nobody states), a post or an option of a user, no
-  stock, a path, a clearance height or a shape that nobody can read, and stops that nobody can read.
-- **A new kind asks by itself.** The code names each kind of operation, of machine and of stop, and each
-  post option, with no wildcard (`posting_way_read`). A new one does not compile before somebody says if it
-  was read, and a new value has no proof.
-- **The price** is more needless questions on a lathe, a wire machine, a rotary and after a stop. A finer
-  reading for the lathe and the wire machine is #10438.
+- **There is no proof that a near fixture is clear.** An earlier version of this change had one: it read each
+  move of milling and each way in of the shipped posts, and took the question away when none of them met the
+  fixture. It read the settings of the document, and a program has more in it. These ways past it were found
+  and are tests now (`past_the_proof`, `random_posts`, `no_proof`): a stop that a post writes at a tool
+  change or for a tool that is loaded by hand, a stop after a probe in the setup before, an option of one run,
+  an option of a post that is named at the post, a setup that is not the active one and has its own settings,
+  one file for each operation, a mirrored setup on the same work offset, and a stated safe height under the
+  top of the travel.
+- **Nothing is read from the post for the question**, so a new post, option or stop cannot take it away.
+- **The price** is more needless questions. In 1,600 random mill jobs, 443 programs are clear of each
+  fixture, and the question holds 328 of them (74 %). With the proof it was 79 (18 %). Those jobs put most
+  fixtures near the work on purpose. The usual job with two vises asks too: the drawn vise of Setup2 stands
+  beside the block that Setup1 faces (`carried_vise_seat`). One yes answers the whole setup until its state
+  changes.
+- **Where nobody can say what is near, each fixture asks**: no stock, a path or a tool that cannot be read, a
+  rotary with no stated place, and a program that has a mirrored setup in it (`set_wcs_flip`), because the
+  posted place is not the drawn one there.
 
 These points were open, and the writer took them:
 
@@ -47,53 +52,29 @@ These points were open, and the writer took them:
   body with no shape, or with a coordinate that is not a finite number, always counts. Where nobody can
   say how far the tools reach (no stock, no readable path or tool, a rotary with no stated place), each
   fixture of another setup counts. The first two are readings of the stopped branch of #10199.
-- **For a job with a proof the path decides, not the stock.** The words of the decision are "inside the stock". The
-  pre-read of #10208 has a job where a jaw only touches the stock and a cut runs out into it: the
-  program posts through the jaw. So a fixture that a path meets counts in the stock, against it and
-  beside it. A cut along the face of a jaw, with no gap, meets it. A jaw that no move meets asks
-  nothing: a review note held some of those jobs before.
-- **The program decides, not the paths alone.** The two reviews of #10402 found a rapid from copy to
-  copy, from operation to operation and from part to part that went through a jaw with no question.
-  Those moves are in no path of an operation. The check reads the sections of the post
-  (`posting::sections`: the plan and the joined copies are those of the streams) and the moves beside
-  them (`posting_way_in`).
-- **Each way in that a post of ours takes is read, for each post.** The first version believed one way:
-  across at the clearance height, or at the first point if that is higher. The posts take others.
-  LinuxCNC and Tormach go across at the clearance height also where the R plane of a drill is higher, and
-  Fanuc and Doosan go down to it first. Centroid goes across at the height where the last cut ended, or at
-  the top of the travel after a tool change, and then straight down. So the check reads the way across at each height from the lowest of these to
-  the highest, the whole way down over the last place and over the first one, and the lift. There is no
-  branch for each post. Only the shipped Haas post (on a machine that states its safe Z) and Klartext are
-  read at the top of the travel: they always go across there.
-- **The posted text is the proof.** The test `every_post` posts jobs through every shipped mill post and
-  compares each move of the text with what the check read. A new post is in it with no further step. It
-  found the height of the last cut on Centroid, which no review had named.
-- **The real way counts, not the clearance height.** The law for the own fixtures of a setup refuses
-  each clearance height under the top of a fixture. A review counted 112 of 334 clear jobs that it
-  would hold here. A fixture of another setup is mostly off the machine, so the check reads the real
-  way of the cutter, the shank and the holder.
-- **A rapid from a place that no document has gives no proof** (decided in
-  https://github.com/NeoTech/Camcraft/pull/10402#issuecomment-8271502134). These are the first rapid of
-  a file, one after a trip home, one in a new work offset and one after a tool change: a post can send X
-  and Y to a stored point for the change (`G30` of Tormach), and an operator can move the axes. A fixture
-  over the height of that rapid asks when it stands in the stock, or nearer than the tools reach. One that
-  stands further out is named in the report and does not hold the post. After a stop the height is not
-  known too, so the height of the fixture does not matter there.
+- **A fixture that only touches the stock, or stands beside it, is near too.** The words of the decision are
+  "inside the stock". The pre-read of #10208 has a job where a jaw only touches the stock and a cut runs out
+  into it.
+- **Further out, a fixture asks only when something meets it**: a path, the turn of the work or the head, or
+  the first turn of a rotary. The space of the tools is one box round the stock, the paths and the places
+  that the tool comes from, so each straight way between two of them is in it.
+- **A rapid from a place that no document has** (decided in
+  https://github.com/NeoTech/Camcraft/pull/10402#issuecomment-8271502134): the first rapid of a file, one
+  after a trip home, one in a new work offset and one after a tool change. A fixture that stands further out
+  than the tools reach, and over the height of that rapid, is named in the report and does not hold the post.
+  A safe height that the machine states is no reason to leave it out of the report.
 - **How the steel of another setup stands here is not known**, so it is read as steel that turns with
   the work and as steel that stands still on the table. Its own mark is for its own setup. Steel that
   reaches across the rotary line cannot be judged by the swing, and counts.
 - **The swing before an index is read** by the two clauses for the own fixtures (`index_swing`,
   `swing_standing`), with the fixture of the other setup as a guest. So one that stands further out than
   the tools reach asks too when the work or the head can meet it. Between a tilted cut and the next one no straight line gives the way: a fixture that stands over the
-  clearance height counts there. A lower one is read against each height of the way down and of the lift,
-  in each pose from the upright one to the tilted one, over the place where the first move starts and over
-  the one where it ends.
-- **X and Y home and the program end need no reading**: the posts move X and Y home, or to a place for
-  the tool change, at the top of the travel only, and the lift to it is read.
+  clearance height counts there, at each distance.
 - **The first turn of a rotary operation counts** as a path (#9993), for the mounted post and for
   each other one.
-- **A script that is given at the post** can go across at another height than the mounted post. What
-  only that script does holds the post, with the words "select that post first", as #9876 does.
+- **A yes is for the mounted post.** A script that is given at the post, and that puts the setups in other
+  files or goes across at another height, holds the post for itself, with the words "select that post
+  first", as #9876 does.
 - **An operation on the fixture itself**, or on a stock that is made from it, makes no question.
 - **The review notes that had only this reason go.** A note stays when the body stood in the stock
   before the step (it can be the part), when places are stored, and for a fixture of the same setup.
@@ -111,16 +92,19 @@ does not depend on the command. One question also replaces one review for each o
 - A refusal with no answer: a usual second setup holds the part on faces that the first one cut.
 - An answer that stays after a change: the person did not see the new state.
 - A version step of the file: the lost key only asks again.
-- A second list of the moves between the cuts, apart from the post: the two could drift.
+- A proof from the settings of the document: see above.
+- A proof from the program that is really written. It needs a second run of the post for each answer, a reader
+  for the words of each mill post, and the place of the tool after each trip home and each tool change. It is
+  too big for this release and can come later: it can only take needless questions away.
 - A hold for the first rapid of a program for each high fixture: it would ask also where the fixture
   stands far from each cut.
-- One branch of the check for each post: a new post, or a change of one, would open the hole again.
 
 **Limits.** A build with the same file version and without this check has neither the check nor the
-notes that went. The proof is for the ways in that the shipped posts write, and a post that a user wrote has
-no proof. A fixture can ask because another post would meet it: a question too many is smaller than a strike
-with no question. In 1,600 random mill jobs, 443 programs are clear of each fixture. The question holds 30 of them with no stop
-in the program, and 49 where the program pauses before a further setup.
+notes that went. Most questions are needless, and a person who sees many of them can say yes with no look at
+the machine. The text says that the fixtures stand where the setup cuts, and some of them only stand near. A
+fixture further out than the tools reach is no question, also in a program that stops: an operator who moves
+the axes that far has to look. The report names such a fixture by the height of the rapids that the document
+states, and not after a stop that only the post writes.
 
 **Cost to change later.** Small. The check is one module and one gate kind. Another state in the
 digest needs a new prefix of the digest, and each stored yes is then asked again.

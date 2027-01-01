@@ -3,6 +3,7 @@
 //! from then on. So the import asks each operation that cuts the casting with the new shape
 //! in it, also one with its places on the part.
 //! Provenance: the two jobs of the pre-read of #10132, over the job of `turn_fixture_casting`.
+use super::at_the_post::{asks_where_near, waiting};
 use super::import_into_casting::{JAW, jaw, source, typed_heights};
 use super::turn_fixture_casting::{casting, program};
 use super::version_into_casting::{at, end_and_middle, insert_plate_in, insert_vise_in, wrong_after};
@@ -19,7 +20,7 @@ const KINDS: [OpType; 4] = [OpType::Slot, OpType::Face, OpType::Pocket, OpType::
 enum Then {
     /// The operation asks, and the post is held by the note.
     Asks,
-    /// Nothing asks, and the program posts.
+    /// No note, and the program posts. The post asks where the fixture is near.
     Posts,
     /// Nothing asks, and a check of the own setup holds the post.
     Refused,
@@ -41,7 +42,9 @@ fn wrong_import(world: &World, h: &mut History, (body, setup): (&str, &str), sha
     let said = own_notes(world, "Slot");
     let end = program(world, h);
     let right = match &end {
-        Ok(_) => then == Then::Posts,
+        Ok(_) => then == Then::Posts && asks_where_near(world, &end),
+        // A fixture that is near asks one question at the post (#10170).
+        Err(_) if then == Then::Posts => !waiting(world).is_empty() && asks_where_near(world, &end),
         Err(why) => then == Then::Refused && ![LOOSE, VERSION].iter().any(|note| why.contains(note)),
     };
     (!said.is_empty() || !right).then(|| format!("{said:?}, {}", end.err().unwrap_or_else(|| "it posts".into())))

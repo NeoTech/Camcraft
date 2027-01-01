@@ -2,7 +2,7 @@
 //! jaw when the jaw changes. Here the casting moves, gets a larger version, or turns with its
 //! setup, and an operation with its places on the part cuts it all the same.
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
-use super::at_the_post::{asked, right_in_the_stock, settled_post, slot_at, slot_beside};
+use super::at_the_post::{asked, right_in_the_stock, settled_post, slot_at};
 use super::import_into_casting::{JAW, jaw_of_setup2, plain_jaw, source, tag_for, typed_heights};
 use super::into_casting_round_part::in_the_part;
 use super::turn_casting::{floor, reviewed};
@@ -142,21 +142,19 @@ pub(super) fn turn(world: &World, h: &mut History, setup: &str, angle: f64) {
     h.execute(world, AlignPartToSetup::new(world, setup, turned_by(angle)).expect("turn the setup"));
 }
 
-/// The step gives no note, and the question reads the cut alone, wherever the step puts the casting:
-/// a slot into the jaw at this point asks, and a slot beside it does not.
+/// The step gives no note, wherever it puts the casting, and the post asks about a slot into the jaw at this
+/// point.
 fn wrong_at_the_jaw(world: &World, h: &mut History, (x, y): (f64, f64)) -> Option<String> {
     let said = own_notes(world, "Slot");
-    slot_beside(world, x, y);
-    let beside = asked(world, h);
     slot_at(world, x, y);
     let into = asked(world, h);
-    (!said.is_empty() || !beside.is_empty() || into != [[JAW]]).then(|| format!("{said:?}, beside the jaw {beside:?}, into it {into:?}"))
+    (!said.is_empty() || into != [[JAW]]).then(|| format!("{said:?}, into the jaw {into:?}"))
 }
 
 /// The casting is 100 mm in X and 60 mm in Y. The jaw at Y-42 is beside it, and a quarter turn
 /// of the setup puts the casting on it. Setup1 has the casting, or Setup2 takes it from Setup1.
 #[test]
-fn a_turn_of_the_setup_leaves_the_question_to_the_cut() {
+fn a_turn_of_the_setup_leaves_the_question_to_the_post() {
     let rows = [("onto the jaw", -42.0, 90.0), ("a half turn beside it", -42.0, 180.0), ("a quarter turn beside it", -70.0, 90.0)];
     let mut bad = Vec::new();
     for ((what, y, angle), carries) in rows.into_iter().flat_map(|r| [(r, false), (r, true)]) {
@@ -181,7 +179,7 @@ fn a_turn_of_the_setup_leaves_the_question_to_the_cut() {
 /// P6f of #10149: a half turn of Setup1 puts the casting on a jaw of Setup2 that stands still, or
 /// beside it (X-100).
 #[test]
-fn a_half_turn_leaves_the_question_to_the_cut() {
+fn a_half_turn_leaves_the_question_to_the_post() {
     for (src, x) in [("part", -42.0), ("next part", -42.0), ("part", -100.0)] {
         let (world, mut h) = casting();
         floor(&world, 6.0);
@@ -233,7 +231,7 @@ fn box_job(x: f64, last: &str, others: bool) -> (World, History) {
 /// still. The box is fitted again, or stays in the axes of its setup, so the Slot cuts another
 /// block. The jaw of Setup4 stands still, beside the old one.
 #[test]
-fn a_box_that_changes_below_a_setup_that_stands_still_leaves_the_question_to_the_cut() {
+fn a_box_that_changes_below_a_setup_that_stands_still_leaves_the_question_to_the_post() {
     let locate: Step = |w, h| h.execute(w, AlignPartToSetup::locating(w, "Setup1", turned_by(180.0)).expect("locate"));
     let half: Step = |w, h| turn(w, h, "Setup1", 180.0);
     let quarter: Step = |w, h| turn(w, h, "Setup1", 90.0);
@@ -258,8 +256,7 @@ fn a_box_that_changes_below_a_setup_that_stands_still_leaves_the_question_to_the
     for (what, last, x, others, (jx, jy), step) in rows {
         let (world, mut h) = box_job(x, last, others);
         jaw_at(&world, &mut h, jx, jy, "Setup4");
-        reviewed(&world, &mut h);
-        let before = program(&world, &mut h);
+        let before = settled_post(&world, &mut h);
         step(&world, &mut h);
         bad.extend(before.err().map(|why| format!("{what}, before: {why}")));
         bad.extend(wrong_at_the_jaw(&world, &mut h, (jx, jy)).map(|why| format!("{what}: {why}")));
@@ -295,8 +292,8 @@ fn a_carried_casting_is_read_as_the_setup_of_the_operation_holds_it() {
         for (step, note) in [(casting_to as fn(&World, &mut History, f64), LOOSE), (casting_of, VERSION)] {
             step(&world, &mut h, if note == LOOSE { -40.0 } else { 180.0 });
             bad.extend(wrong_at_the_jaw(&world, &mut h, (x, y)).map(|why| format!("{what}, {note}: {why}")));
-            // The two paths, then the step.
-            assert!(h.undo(&world) && h.undo(&world) && h.undo(&world), "{what}: undo");
+            // The path, then the step.
+            assert!(h.undo(&world) && h.undo(&world), "{what}: undo");
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));

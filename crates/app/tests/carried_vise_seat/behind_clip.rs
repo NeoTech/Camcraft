@@ -178,9 +178,8 @@ fn the_vise_stands_under_the_part_that_the_program_brings_in() {
         assert!(holds(&world).is_empty(), "{mid:?}: {:?}", holds(&world));
         // The jaws reach 12 mm over it. 1 mm over them is clear, and 1 mm under their top is steel.
         outline(&world, &mut h, z + 13.0);
-        // What Setup2 does starts after the pause for the next setup, and a probe is not read: no proof that the way is
-        // clear of the vise, so it asks (#10170).
-        let asks: &[&str] = if matches!(mid, Mid::Probe | Mid::Cuts | Mid::Drills) { &["Setup2"] } else { &[] };
+        // The vise stands beside what each setup before it cuts, so each of them asks (#10170).
+        let asks: &[&str] = if matches!(mid, Mid::Probe | Mid::Cuts | Mid::Drills) { &["Setup1", "Setup2"] } else { &["Setup1"] };
         assert_eq!(yes_to_each(&world, &mut h, &[&name]), asks, "{mid:?}");
         let post = || posting::post_setup_unwritten(&world).err().map(|e| e.to_string());
         // The rest chain reads the block of Setup2 where that is another one, or where Setup2 cuts. A hold by it
@@ -340,6 +339,7 @@ fn the_way_past_the_clip_is_read_once() {
     let undo = cmd.name().to_owned();
     h.execute(&world, cmd);
     outline(&world, &mut h, 12.5);
+    assert_eq!(yes_to_each(&world, &mut h, &[&undo]), ["Setup1"], "#10170");
     let before = seat_check::judgements();
     assert!(posting::post_setup_unwritten(&world).is_ok());
     let _ = posting::post_setup_unwritten(&world);

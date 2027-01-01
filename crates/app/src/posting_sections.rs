@@ -1,11 +1,11 @@
-//! The program as it posts, for a law that reads each move of it (#10170): the sections in their
-//! order, each with the path that the post writes (`pattern::plan` and `pattern::path_for`, as
-//! `streams` calls them), and the moves that are in no path. The post script writes those: the way
-//! from the end of a section to the start of the next one, and the lift after the last cut.
+//! The program as the document states it (#10170): the sections in their order, each with its path and
+//! the copies of it (`pattern::plan` and `pattern::path_for`, as `streams` calls them), and the place
+//! that the tool comes from.
 //!
-//! Those moves are in `way_in`.
+//! This is no reading of the program that is written: a post can write a stop, a turn of the axes or a
+//! trip home that no setting names. So nothing here can say that a fixture is clear.
 //!
-//! Provenance: our own reading of our own posts (`xyFirst` in `assets/posts`); no vendor material.
+//! Provenance: our own reading of our own document and posts; no vendor material.
 
 use std::collections::HashMap;
 
@@ -17,11 +17,6 @@ use crate::geometry::Point3;
 use crate::post::AfterOperation;
 use crate::schema::{BetweenSetups, Operation};
 use crate::{model, operation, program_entry, setup, setup_mount, setup_post_options};
-
-#[path = "posting_way_in.rs"]
-mod way_in;
-#[path = "posting_way_read.rs"]
-mod way_read;
 
 /// The script that writes the program for the setup that an operation declares.
 pub(crate) type ScriptOf<'a> = dyn Fn(Option<&str>) -> Option<String> + 'a;
@@ -54,15 +49,41 @@ pub(crate) struct Section {
     pub start: Start,
     /// The section before has another tool. The change can leave X and Y at another place.
     pub new_tool: bool,
-    /// The post goes across at the top of the travel, not at the clearance height.
+    /// The post is one that goes across at its safe height, not at the clearance height. That height can be
+    /// under the top of the travel, so this is a part of the state of an answer and acquits nothing.
     pub at_top: bool,
     /// The work or the head turns on the way in or out, so no straight line gives that way.
     pub turned: bool,
     /// The machine goes from cut to cut over the work (`operation::goes_over`).
     pub over: bool,
-    /// The path and [`Section::beside`] are each move that the post writes here (`way_read`): only then
-    /// can a law prove that a body is clear. False for each kind of section that nobody read.
-    pub read: bool,
+}
+
+impl Section {
+    /// The lowest height at which a post goes across into this section. NaN when nobody can say.
+    fn low(&self) -> f64 {
+        let last = match self.start {
+            Start::At(a) => a.z,
+            Start::Unknown => f64::NAN,
+            // Nobody says where the operator left Z.
+            Start::AfterStop => return f64::NAN,
+        };
+        if self.clearance.is_nan() { f64::NAN } else { self.clearance.min(last) }
+    }
+
+    /// Does the section go across from a place that the document does not state, under `top`?
+    pub(crate) fn comes_from_nowhere(&self, top: f64) -> bool {
+        let low = self.low();
+        (!matches!(self.start, Start::At(_)) || self.new_tool) && (top > low || low.is_nan())
+    }
+
+    /// Does the tool stand upright over the work in each move, also in those between the cuts? A machine
+    /// that is named and that nobody could read says nothing about a rotary.
+    pub(crate) fn stands_upright(&self, world: &World) -> bool {
+        let setup = self.op.setup.as_deref();
+        let (path, machine) = setup_mount::machine_of(world, setup);
+        let no_rotary = (machine.is_some() || path.is_empty()) && !setup_mount::has_rotary(world, setup);
+        self.over && no_rotary && self.path.as_ref().is_ok_and(|p| p.moves.iter().all(upright))
+    }
 }
 
 /// Which file of the post a section goes to.
@@ -112,9 +133,7 @@ pub(crate) fn sections(world: &World, ops: &[(String, Entity)], script: Option<&
             Some(_) => Some(AfterOperation::None),
             None => None,
         });
-        let mut section = Section { name: unit.name, entity: unit.entity, op, here, path, offsets: unit.offsets, clearance, start, new_tool, at_top, turned, over, read: false };
-        section.read = way_read::is_read(world, &section, script);
-        out.push(section);
+        out.push(Section { name: unit.name, entity: unit.entity, op, here, path, offsets: unit.offsets, clearance, start, new_tool, at_top, turned, over });
     }
     out
 }

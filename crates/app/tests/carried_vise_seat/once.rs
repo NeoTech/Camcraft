@@ -8,13 +8,14 @@ use camcraft_app::commands::{CreatePatternFolder, EditPatternFolder, MoveFixture
 use camcraft_app::schema::{PatternKind, PatternOrder};
 use camcraft_app::seat_check::judgements;
 
-/// The faced job in a right vise with a cut in Setup2.
+/// The faced job in a right vise with a cut in Setup2. The user said that it is off the machine in Setup1 (#10170).
 fn right_job() -> (World, History, String) {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let cmd = InsertVise::new(&world, &low_vise(12.0).with_opening(53.72), Some("Setup2"), VisePlacement::At(at(0.0, 26.86, 0.0))).expect("vise");
     let name = cmd.name().to_owned();
     h.execute(&world, cmd);
     op(&world, &mut h, "Outline", part(), contour(27.0, 15.0));
+    assert_eq!(yes_to_each(&world, &mut h, &[&name]), ["Setup1"]);
     (world, h, name)
 }
 

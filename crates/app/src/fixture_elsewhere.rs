@@ -10,18 +10,17 @@
 //!
 //! - **The state at the post, no command.** It does not matter which step brought the fixture,
 //!   the stock or the operation there, or if the file came from an older version.
-//! - **The default is the question.** A fixture of another setup that stands in the stock of this setup,
-//!   or nearer than the tools reach, is in the question: for each kind of operation and of machine.
-//! - **Only a proof takes it out** (`fixture_elsewhere_proof`): no move of the program that posts
-//!   (`posting::sections`) meets it. There is a proof only for what somebody read (`posting_way_read`):
-//!   milling with an upright tool, on a machine with no rotary, through a mill post of ours, and not
-//!   after a stop. A lathe, a wire, a stop, a rotary, a missing stock, a number that nobody can read:
-//!   no proof. A new kind of operation or of post option asks by itself.
-//! - **The real way decides**, of the cutter, the shank, the holder with its body, and the spindle. A
-//!   clearance height under the top of a fixture that stands beside each move asks nothing.
+//! - **A near fixture always asks**: one that stands in the stock of this setup, or nearer than the tools
+//!   reach (`fixture_elsewhere_reach`). This is so for each kind of operation, machine, post and option.
+//! - **There is no proof that a near fixture is clear.** A program has more in it than the document says: a
+//!   stop that the post writes, an option of one run, a probe, a safe height under the top of the travel.
+//!   Each way to read that was open at one of them. A yes of a person takes its place.
+//! - **Further out** a fixture asks when a path, a turn of the work or the first turn of a rotary meets it,
+//!   and when nobody can say how far the tools reach: no stock, a number that cannot be read, a setup with
+//!   a mirrored work offset in the program. Else it asks nothing.
 //! - **A place that no document has**: the first rapid of a program, one after a trip home, one in a new
-//!   work offset and one after a tool change come from there. There is no proof for a fixture over the
-//!   height of that rapid. One that stands further out than the tools reach is named in the report.
+//!   work offset and one after a tool change come from there. A fixture further out that stands over the
+//!   height of that rapid is named in the report.
 //! - **The other setup does not say how the steel stands here**: it is read as steel that turns with the
 //!   work and as steel that stands still on the table, whatever its own setup says.
 //! - **Each steel body counts**, a vise and a plate of CamCraft as well.
@@ -36,16 +35,16 @@ use camcraft_geometry::solidcraft::Sha256;
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::cl::lattice;
-use crate::geometry::{Point3, Triangle};
+use crate::geometry::Triangle;
 use crate::operation::{SrcRef, rotary_first_law::FirstTurns};
 use crate::posting::sections::{ScriptOf, Section, Start, sections};
 use crate::schema::Operation;
 use crate::stock::StockShape;
 use crate::{fixture, model, posting, setup, setup_stock};
 
-#[path = "fixture_elsewhere_proof.rs"]
-mod proof;
-use proof::{Body, Reach};
+#[path = "fixture_elsewhere_reach.rs"]
+mod reach;
+use reach::{Body, Reach};
 
 /// What the post says after a question that nobody answered with yes.
 pub const NO_ANSWER: &str = "there is no program before a person says yes (Issues: 'All are off'; MCP: confirm_fixtures_off; command line: --fixtures-off <setup>)";
@@ -165,8 +164,7 @@ pub(crate) fn script_problems(world: &World, script: &ScriptOf<'_>) -> Vec<Strin
 
 /// The question of a setup, and the fixtures far from its work that a move from an unknown place can meet.
 ///
-/// The question is the default. Only a proof ([`proof::clear`]) takes a fixture out of it, or a place so
-/// far away that the tools do not reach it ([`Reach`]).
+/// Only a place so far away that the tools do not reach it ([`Reach`]) takes a fixture out of it.
 fn question_of(world: &World, here: &Option<String>, steel: &[Steel], all: &[Section], turns: &FirstTurns) -> (Option<Question>, Vec<String>) {
     let declared = here.as_deref();
     let made_from = setup_stock::effective_stock_entity(world, declared).and_then(|e| model::stock_def_of(world, &e));
@@ -177,22 +175,21 @@ fn question_of(world: &World, here: &Option<String>, steel: &[Steel], all: &[Sec
     let mine: Vec<&Section> = all.iter().filter(|s| s.here == *here).collect();
     let stock = setup_stock::effective_stock_facets(world, declared).filter(|tris| !tris.is_empty());
     let (mut met, mut open): (Vec<&Steel>, Vec<String>) = (Vec::new(), Vec::new());
-    let mut reach: Option<Option<Reach>> = None;
+    let mut near: Option<Option<Reach>> = None;
     for f in steel.iter().filter(|f| f.setup != *here && source != Some(f.name.as_str())) {
         // An operation on the fixture itself cuts it on purpose.
         let cuts: Vec<&Section> = mine.iter().filter(|s| !is_on(&s.op, &f.name)).copied().collect();
-        let body = Body::of(world, f);
-        if cuts.is_empty() || proof::clear(world, stock.as_deref(), &cuts, body.as_ref(), turns).is_some() {
+        if cuts.is_empty() {
             continue;
         }
-        let reach = reach.get_or_insert_with(|| Reach::of(world, declared, stock.as_deref(), &mine));
-        let (Some(body), Some(reach)) = (body, reach) else {
+        let near = near.get_or_insert_with(|| Reach::of(world, declared, stock.as_deref(), &mine, all));
+        let (Some(body), Some(near)) = (Body::of(world, f), near) else {
             met.push(f);
             continue;
         };
         // Nobody says if it turns with the work here or stands still on the table.
         let swung = || [false, true].into_iter().any(|still| posting::guest_strikes(world, &posting::Guest { here: declared, name: &f.name, entity: f.entity, still }));
-        if reach.holds(&body.steel) || cuts.iter().any(|s| proof::struck(world, s, &body, turns)) || swung() {
+        if near.holds(&body.steel) || cuts.iter().any(|s| reach::struck(world, s, &body, turns)) || swung() {
             met.push(f);
         } else if cuts.iter().any(|s| s.comes_from_nowhere(body.steel.max.z)) {
             open.push(format!("'{}' ({})", f.name, f.setup.as_deref().unwrap_or_default()));
@@ -222,7 +219,7 @@ fn state_of(world: &World, met: &[&Steel], stock: Option<&[Triangle]>, mine: &[&
     let mut bodies: Vec<String> = met.iter().map(|f| shape(model::world_facets(world, &f.entity).as_deref())).collect();
     bodies.sort_unstable();
     let mut all = Sha256::new();
-    all.update(b"camcraft-fixtures-off-v3");
+    all.update(b"camcraft-fixtures-off-v4");
     all.update(&(bodies.len() as u64).to_le_bytes());
     bodies.iter().for_each(|b| all.update(b.as_bytes()));
     all.update(shape(stock).as_bytes());
@@ -234,7 +231,7 @@ fn state_of(world: &World, met: &[&Steel], stock: Option<&[Triangle]>, mine: &[&
         all.update(&(section.offsets.len() as u64).to_le_bytes());
         section.offsets.iter().flatten().for_each(|v| put(&mut all, *v));
         put(&mut all, section.clearance);
-        all.update(&[section.new_tool, section.over, section.at_top, section.read].map(u8::from));
+        all.update(&[section.new_tool, section.over, section.at_top].map(u8::from));
         match section.start {
             Start::At(p) => {
                 all.update(&[1]);
@@ -259,30 +256,4 @@ fn shape(tris: Option<&[Triangle]>) -> String {
 /// One number on the lattice; a zero has no sign.
 fn put(h: &mut Sha256, v: f64) {
     h.update(&(lattice(v) + 0.0).to_bits().to_le_bytes());
-}
-
-/// What the check reads of one section of the program, for the test that holds it against the posted
-/// text of each mill post.
-#[doc(hidden)]
-pub struct Believed {
-    pub operation: String,
-    pub tool: String,
-    /// The path and the moves beside it, each from a place to a place.
-    pub moves: Vec<[Point3; 2]>,
-    /// A rapid can come in from a place that nobody stated, under `top`.
-    pub from_nowhere: bool,
-    /// The lowest height of such a rapid; no end below where nobody can say.
-    pub lowest: f64,
-}
-
-/// The program for steel of any setup that ends at Z `top`.
-#[doc(hidden)]
-#[must_use]
-pub fn believed(world: &World, top: f64) -> Vec<Believed> {
-    let read = |s: Section| {
-        let paths = s.path.iter().cloned().chain(proof::beside(world, &s, top));
-        let moves = paths.flat_map(|p| p.moves).map(|m| [m.from, m.to]).collect();
-        Believed { operation: s.name.clone(), tool: s.op.tool.clone(), moves, from_nowhere: s.comes_from_nowhere(top), lowest: Some(s.low()).filter(|z| !z.is_nan()).unwrap_or(f64::NEG_INFINITY) }
-    };
-    sections(world, &posting::program_ops(world).unwrap_or_default(), None).into_iter().map(read).collect()
 }

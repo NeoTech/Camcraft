@@ -1,22 +1,21 @@
-//! #10170: what the check of the fixtures believes of a program, against the posted text of EVERY mill
-//! post that we ship, each with its own first approach, tool change and change of the work offset. A
-//! place or a height that the text goes to and that the check did not read is red. A new post is in
-//! this test with no further step: where it refuses each job, the test is red too.
+//! #10170: the posted text of EVERY mill post that we ship, each with its own first approach, tool
+//! change, stop and change of the work offset. A fixture of another setup at a place that the text goes to
+//! asks, for each such place, and so does one in the stock that no move meets. A new post is in this test
+//! with no further step: where it refuses each job, the test is red too.
 //! Provenance: our own jobs, and the words of RS-274 / ISO 6983 (`posted_moves`, `posted_words`).
 use super::between_cuts::{Cut, copied, cut, made, post, select, slots};
-use super::posted_moves::{HOME, Step, read};
+use super::posted_moves::{HOME, read};
 use super::posted_words::in_iso;
+use super::version_places_stock::block;
 use super::*;
-use camcraft_app::commands::{ActivateSetup, DeleteEntity, SetOperationSetup, SetSetupMachine, SetSetupWorkOffset};
+use camcraft_app::commands::{ActivateSetup, CreateSetup, DeleteEntity, ImportFixture, SetOperationSetup, SetSetupMachine, SetSetupWorkOffset};
 use camcraft_app::drilling::Hole;
-use camcraft_app::fixture_elsewhere::{Believed, believed};
+use camcraft_app::fixture_elsewhere::questions;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::machine::Kind;
 use camcraft_app::schema::PatternOrder;
 use flecs_ecs::prelude::*;
 
-/// The posted words have three decimals, and a length that goes through an inch has less.
-const SAME: f64 = 2e-3;
 const LARGE: &str = "EM-1000-4FL";
 
 /// Two holes, with the clearance height and the R plane of the operation.
@@ -76,6 +75,9 @@ fn job(name: &str, what: Job) -> World {
         h.execute(&world, CreateOperation::new(&world, "Slot 9", "EM-0400-2FL", SrcRef::Stock, op.params).expect("a slot"));
         h.execute(&world, SetOperationSetup::new(&world, "Slot 9", Some("Setup2")).expect("the setup"));
     }
+    // The jaw belongs to a setup that cuts nothing.
+    h.execute(&world, CreateSetup::new(&world, Some("Setup3"), None).expect("a setup for the jaw"));
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
     mount(&world, &mut h, name);
     made(&world, &mut h);
     world
@@ -97,53 +99,12 @@ pub(super) fn mount(world: &World, h: &mut History, name: &str) {
     select(world, h, name);
 }
 
-/// Is the point on one of these moves?
-fn on(moves: &[[Point3; 2]], p: Point3) -> bool {
-    moves.iter().any(|[a, b]| {
-        let d = [b.x - a.x, b.y - a.y, b.z - a.z];
-        let v = [p.x - a.x, p.y - a.y, p.z - a.z];
-        let long = d.iter().map(|c| c * c).sum::<f64>();
-        let k = if long > 0.0 { ((0..3).map(|i| d[i] * v[i]).sum::<f64>() / long).clamp(0.0, 1.0) } else { 0.0 };
-        (0..3).all(|i| (v[i] - k * d[i]).abs() <= SAME)
-    })
-}
-
-/// Did the check read this move of the section? An arc is in a path only.
-fn is_read(section: &Believed, step: &Step) -> bool {
-    if step.arc.is_some() {
-        return true;
-    }
-    if step.from.is_none() {
-        let lands = step.to[0].is_nan() || on(&section.moves, Point3::new(step.to[0], step.to[1], step.to[2]));
-        return section.from_nowhere && step.to[2] >= section.lowest - SAME && lands;
-    }
-    step.points().into_iter().all(|p| on(&section.moves, p))
-}
-
-/// The first move of the text that the check did not read, or a section that the text has not.
-fn not_read(steps: &[Step], sections: &[Believed], numbers: &[(String, u32)]) -> Option<String> {
-    let tool_of = |s: &Believed| numbers.iter().find(|(name, _)| *name == s.tool).map_or(0, |(_, n)| *n);
-    let mut at = 0;
-    // Before its first tool change, and on the way to one, the program goes home only.
-    for step in steps.iter().filter(|s| s.from_z < HOME || s.to[2] < HOME) {
-        // The sections come in their order.
-        match (at..sections.len()).take(2).find(|i| tool_of(&sections[*i]) == step.tool && is_read(&sections[*i], step)) {
-            Some(i) => at = i,
-            None => return Some(format!("after '{}' starts: {step:?}", sections[at].operation)),
-        }
-    }
-    (at + 1 != sections.len()).then(|| format!("the text ends in '{}'", sections[at].operation))
-}
-
-/// A job, its text, what the check read, and the tool numbers.
-type Posted = (Job, String, Vec<Believed>, Vec<(String, u32)>);
-
-/// Each job that this post writes.
-fn jobs_of(name: &str) -> Vec<Posted> {
+/// The jobs of this post, each with its text.
+fn jobs_of(name: &str) -> Vec<(Job, World, String)> {
     let posted = |what: Job| {
         let world = job(name, what);
         let text = post(&world).map_err(|why| format!("{name}, {what:?}: {why}"))?;
-        Ok::<_, String>((what, in_iso(name, &text), believed(&world, HOME - 1.0), camcraft_app::tool_numbers::numbers(&world).expect("the tool numbers")))
+        Ok::<_, String>((what, world, in_iso(name, &text)))
     };
     let mut why = Vec::new();
     for jobs in [&[Job::Whole][..], &[Job::OneSetup], &[Job::Slots, Job::Holes]] {
@@ -152,7 +113,42 @@ fn jobs_of(name: &str) -> Vec<Posted> {
             Err(no) => why.push(no),
         }
     }
-    panic!("no job posts, so nobody compared this post:\n{}", why.join("\n"));
+    panic!("no job posts, so nobody read this post:\n{}", why.join("\n"));
+}
+
+/// Does the program ask for a jaw of 2 mm about this point, from Z `lo` to Z `hi`?
+fn asks(world: &World, [x, y]: [f64; 2], (lo, hi): (f64, f64)) -> bool {
+    let mut h = History::default();
+    let solid = moved(block(2.0, 2.0, hi - lo), Point3::new(x, y, f64::midpoint(lo, hi)), [0.0, 0.0, 0.0, 1.0]);
+    h.execute(world, ImportFixture::new(world, ImportModel::from_mesh("Jaw", Mesh::from_facets(solid)), Some("Setup3")).expect("the jaw"));
+    let asked = questions(world).iter().any(|q| !q.answered && q.fixtures.iter().any(|f| f.fixture == "Jaw"));
+    h.execute(world, DeleteEntity::new(world, "Jaw").expect("no jaw"));
+    asked
+}
+
+/// What is wrong with one job of this post.
+fn not_asked(what: Job, world: &World, text: &str) -> Vec<String> {
+    let mut bad = Vec::new();
+    let mut places: Vec<[f64; 3]> = read(text).iter().map(|s| s.to).filter(|p| p[2] < HOME && p.iter().all(|v| v.is_finite())).collect();
+    places.sort_by(|a, b| a.partial_cmp(b).expect("numbers"));
+    places.dedup();
+    assert!(places.len() > 5, "{what:?}: the text has moves");
+    // A jaw under the tip, and one that the shank or the holder meets.
+    for [x, y, z] in places.iter().step_by((places.len() / 12).max(1)) {
+        for heights in [(z - 2.0, z + 1.0), (z + 60.0, z + 62.0)] {
+            if !asks(world, [*x, *y], heights) {
+                bad.push(format!("a jaw at X{x} Y{y} from Z{} to Z{}", heights.0, heights.1));
+            }
+        }
+    }
+    // In the stock and in no cut, and further from it than each tool reaches.
+    if !asks(world, [45.0, -25.0], (-5.0, 5.0)) {
+        bad.push("a jaw in the stock beside each cut".into());
+    }
+    if asks(world, [3000.0, 0.0], (-5.0, 5.0)) {
+        bad.push("a jaw 3 m from the work asks".into());
+    }
+    bad.into_iter().map(|b| format!("{what:?}: {b}")).collect()
 }
 
 pub(super) fn mill_posts() -> Vec<&'static str> {
@@ -160,35 +156,18 @@ pub(super) fn mill_posts() -> Vec<&'static str> {
 }
 
 #[test]
-fn the_check_reads_each_move_of_the_text_of_every_mill_post() {
+fn a_fixture_where_the_text_of_any_mill_post_goes_asks() {
     let posts = mill_posts();
     let lanes: Vec<Vec<&str>> = (0..4).map(|k| posts.iter().copied().skip(k).step_by(4).collect()).collect();
     let one = |name: &str| -> Vec<String> {
         let all = jobs_of(name);
         println!("{name}: {:?}", all.iter().map(|(what, ..)| what).collect::<Vec<_>>());
-        all.iter().filter_map(|(what, text, sections, numbers)| not_read(&read(text), sections, numbers).map(|why| format!("{name}, {what:?}: {why}"))).collect()
+        all.iter().flat_map(|(what, world, text)| not_asked(*what, world, text)).map(|why| format!("{name}, {why}")).collect()
     };
     let bad: Vec<String> = std::thread::scope(|s| {
         let lanes: Vec<_> = lanes.iter().map(|l| s.spawn(|| l.iter().flat_map(|name| one(name)).collect::<Vec<_>>())).collect();
         lanes.into_iter().flat_map(|l| l.join().expect("a lane")).collect()
     });
     println!("{} mill posts", posts.len());
-    assert!(posts.len() >= 19 && bad.is_empty(), "{} posts, {} go where the check does not look:\n{}", posts.len(), bad.len(), bad.join("\n"));
-}
-
-/// The judge of this test sees a height that is not read: the text goes 1 mm lower, or beside.
-#[test]
-fn a_height_that_the_check_did_not_read_is_found() {
-    for (what, text, sections, numbers) in jobs_of("LinuxCNC") {
-        let steps = read(&text);
-        assert_eq!(not_read(&steps, &sections, &numbers), None, "{what:?}");
-        let across = |s: &&Step| s.from.is_some_and(|[x, y]| (x - s.to[0]).hypot(y - s.to[1]) > 10.0) && s.to[2] < HOME;
-        let i = steps.iter().position(|s| across(&s)).expect("a way across");
-        let mut lower = steps.clone();
-        (lower[i].from_z, lower[i].to[2]) = (lower[i].from_z - 1.0, lower[i].to[2] - 1.0);
-        assert!(not_read(&lower, &sections, &numbers).is_some(), "{what:?}: {:?}", lower[i]);
-        let mut beside = steps;
-        beside[i].to[1] += 1.0;
-        assert!(not_read(&beside, &sections, &numbers).is_some(), "{what:?}: {:?}", beside[i]);
-    }
+    assert!(posts.len() >= 19 && bad.is_empty(), "{} posts, {} rows:\n{}", posts.len(), bad.len(), bad.join("\n"));
 }

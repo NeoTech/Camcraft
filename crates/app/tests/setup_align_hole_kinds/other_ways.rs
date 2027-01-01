@@ -193,18 +193,19 @@ fn a_shape_that_nobody_can_read_is_never_clear() {
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// An open shell whose box no path meets asks nothing.
+/// An open shell asks in the stock as each other body does, and asks nothing far from the work.
 #[test]
-fn an_open_shape_that_no_cut_meets_asks_nothing() {
+fn an_open_shape_asks_near_the_work_only() {
     let mut open = block(30.0, 30.0, 14.0);
     open.pop();
-    for (x, y) in [(-400.0, 0.0), (40.0, 25.0)] {
+    for (x, y, asks) in [(-400.0, 0.0, false), (40.0, 25.0, true)] {
         let (world, mut h) = job();
         let clear = program(&world, &mut h).expect("posts with no fixture");
         import_shape(&world, &mut h, open.clone());
         move_to(&world, &mut h, JAW, x, y);
         settled(&world, &mut h);
-        assert_eq!(program(&world, &mut h), Ok(clear), "X{x} Y{y}");
-        assert!(questions(&world).is_empty(), "X{x} Y{y}");
+        assert_eq!(program(&world, &mut h).is_err(), asks, "X{x} Y{y}");
+        assert_eq!(questions(&world).len(), usize::from(asks), "X{x} Y{y}");
+        assert_eq!(super::at_the_post::with_a_yes(&world, &mut h), Ok(clear), "X{x} Y{y}: the same program");
     }
 }

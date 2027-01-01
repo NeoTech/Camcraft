@@ -1,7 +1,6 @@
-//! #10170: jobs where nobody reads the way of the tool. There is no proof that a fixture of another setup
-//! is clear, so the post asks: a lathe, turning on a mill-turn, a wire machine, and a table that is
-//! turned by its post and not by a path. And the control: one clear milling job, which asks when one part
-//! of its proof is not there.
+//! #10170: a near fixture of another setup asks for each kind of work: a lathe, turning on a mill-turn, a
+//! wire machine, a table that is turned by its post and not by a path, and a milling job that is clear of
+//! it, whatever its machine, post, option or stop is. The control: the same fixture far away asks nothing.
 //! Provenance: the cases of the third pre-read of pull request #10402, as our own jobs.
 use super::between_cuts::{body, made, select};
 use super::version_places_stock::block;
@@ -272,13 +271,17 @@ fn with_a_file(world: &World, h: &mut History) {
     h.execute(world, SelectPost::new(world, PostRef::File(path.display().to_string())).expect("the post"));
 }
 
+/// The text of the made-up machine with no rotary.
+fn with_no_rotary(text: &str) -> String {
+    let at = |part: &str| text.find(part).expect("the part of the machine");
+    let (from, to) = (at(",\n      { \"id\": \"cradle\""), at(",\n      { \"id\": \"head\""));
+    format!("{}{}", &text[..from], &text[to..])
+}
+
 /// The made-up machine with no rotary. It states these sizes of its spindle too.
 fn with_a_spindle(world: &World, h: &mut History, sizes: &str) {
     let wide = TRUNNION.replace("\"max_speed\": 15000.0", &format!("\"max_speed\": 15000.0{sizes}"));
-    let (from, to) = (wide.find(r#",
-      { "id": "cradle""#).expect("the cradle"), wide.find(r#",
-      { "id": "head""#).expect("the head"));
-    let text = format!("{}{}", &wide[..from], &wide[to..]);
+    let text = with_no_rotary(&wide);
     let load = LoadMachine::new(world, "wide.mch".into(), Some(parse_mch(&text).expect("the machine"))).expect("load");
     h.execute(world, load);
 }
@@ -304,35 +307,59 @@ fn the_body_of_the_spindle_reaches_further_than_the_holder() {
 
 /// The jaw in the stock is 40 mm and more from each move.
 #[test]
-fn a_clear_milling_job_asks_when_a_part_of_its_proof_is_not_there() {
-    type Change = (&'static str, bool, fn(&World, &mut History));
-    let changes: [Change; 9] = [
-        ("nothing", false, |_, _| {}),
-        ("a trip home", false, |w, h| {
+fn a_clear_milling_job_asks_for_a_near_jaw_and_not_for_a_far_one() {
+    type Change = (&'static str, fn(&World, &mut History));
+    let changes: [Change; 11] = [
+        ("nothing", |_, _| {}),
+        ("a trip home", |w, h| {
             select(w, h, "Haas");
             after_a(w, h, AfterOperation::GoHome);
         }),
-        ("M0", true, |w, h| after_a(w, h, AfterOperation::ProgramStop)),
-        ("M1", true, |w, h| after_a(w, h, AfterOperation::OptionalStop)),
-        ("a machine with a rotary", true, with_a_rotary),
-        ("a machine file that nobody could read", true, |w, h| {
+        ("M0", |w, h| after_a(w, h, AfterOperation::ProgramStop)),
+        ("M1", |w, h| after_a(w, h, AfterOperation::OptionalStop)),
+        ("M0 on a post that goes across at its safe height", |w, h| {
+            select(w, h, "Haas");
+            after_a(w, h, AfterOperation::ProgramStop);
+        }),
+        ("M1 on that post", |w, h| {
+            select(w, h, "Haas");
+            after_a(w, h, AfterOperation::OptionalStop);
+        }),
+        ("a machine with a rotary", with_a_rotary),
+        ("a machine file that nobody could read", |w, h| {
             h.execute(w, LoadMachine::new(w, "gone.mch".into(), None).expect("load"));
         }),
-        ("another post of ours", false, |w, h| select(w, h, "Haas")),
-        ("an option of that post", true, with_an_option),
-        ("a post of a user", true, with_a_file),
+        ("another post of ours", |w, h| select(w, h, "Haas")),
+        ("an option of that post", with_an_option),
+        ("a post of a user", with_a_file),
     ];
     let mut bad = Vec::new();
-    for (what, needs, change) in changes {
-        for (place, at, asks) in [("in the stock", (35.0, 0.0), needs), ("far away", (3000.0, 0.0), false)] {
+    for (what, change) in changes {
+        for (place, at, asks) in [("in the stock", (35.0, 0.0), true), ("far away", (3000.0, 0.0), false)] {
             bad.extend(wrong(&milled(change, at, 5.0), asks).map(|how| format!("{what}, {place}: {how}")));
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }
 
+/// The made-up machine with no rotary and a safe height 300 mm under its Z0, which is 800 mm under the top of
+/// its travel. The Haas post goes across there.
+pub(super) fn with_a_low_safe_height(world: &World, h: &mut History) {
+    let text = with_no_rotary(TRUNNION).replace("\"safe_retract\": 0.0", "\"safe_retract\": -300.0");
+    assert!(text.contains("-300.0"), "the machine states the low height");
+    h.execute(world, LoadMachine::new(world, "low.mch".into(), Some(parse_mch(&text).expect("the machine"))).expect("load"));
+    select(world, h, "Haas");
+}
+
+/// A tower up to Z60 can be in the way across at that height.
+#[test]
+fn a_safe_height_under_the_top_of_the_travel_is_no_proof() {
+    assert_eq!(wrong(&milled(with_a_low_safe_height, (0.0, 0.0), 60.0), true), None, "the tower in the stock");
+    assert_eq!(wrong(&milled(with_a_low_safe_height, (3000.0, 0.0), 60.0), false), None, "the tower far away");
+}
+
 /// Each of two setups has its own post, so they are two files and nothing stops. One script for both of them
-/// writes one file, with a pause between the two.
+/// writes one file, with a pause between the two: the yes for the two files is not for that program.
 #[test]
 fn a_script_for_two_setups_has_the_pause_that_their_own_posts_have_not() {
     let (world, mut h) = document(|w| LoadMachine::builtin(w, "VMC 3-axis").expect("the machine"));
@@ -352,7 +379,9 @@ fn a_script_for_two_setups_has_the_pause_that_their_own_posts_have_not() {
         }
     }
     made(&world, &mut h);
-    assert_eq!(camcraft_app::fixture_elsewhere::questions(&world), [], "each file is clear");
+    for setup in ["Setup1", "Setup3"] {
+        super::one_question::yes(&world, &mut h, setup);
+    }
     let out = std::env::temp_dir().join(format!("camcraft_10402_{}.nc", std::process::id()));
     let one = posting::post_script(&world, &out, posting::builtin_post_text("LinuxCNC").expect("the post")).map(|_| ());
     let _ = std::fs::remove_file(&out);

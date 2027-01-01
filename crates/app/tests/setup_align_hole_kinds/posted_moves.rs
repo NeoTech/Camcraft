@@ -73,6 +73,8 @@ pub(super) fn read(program: &str) -> Vec<Step> {
         }
         let (x, y, to_z) = (all('X').next(), all('Y').next(), all('Z').next());
         if [28.0, 30.0, 53.0].iter().any(|g| has('G', *g)) {
+            // Another height of the machine can be under the bodies: the judge does not know the work offset.
+            assert!(!has('G', 53.0) || to_z.is_none_or(|z| z.abs() < 1e-9), "the judge reads machine Z0 only: {line}");
             if to_z.is_some() {
                 out.push(Step { tool, from: xy, from_z: z, to: [xy.map_or(f64::NAN, |p| p[0]), xy.map_or(f64::NAN, |p| p[1]), HOME], arc: None });
                 z = HOME;
@@ -259,8 +261,8 @@ pub(super) fn strikes(world: &World, program: &str) -> Option<bool> {
 
 /// A rapid that comes from a place that the program does not state can go through a fixture of Setup2:
 /// one that stands higher, in the space over the stock and the place that the rapid goes to, as wide as
-/// each part of the tool. With `at_changes` a tool change leaves X and Y at such a place too.
-pub(super) fn can_strike(world: &World, program: &str, at_changes: bool) -> bool {
+/// each part of the tool.
+pub(super) fn can_strike(world: &World, program: &str) -> bool {
     let numbers = camcraft_app::tool_numbers::numbers(world).expect("the tool numbers");
     let (_, zero) = posting::wcs_context(world, Some("Setup1"));
     let from_zero = |p: Point3| Point3::new(p.x - zero[0], p.y - zero[1], p.z - zero[2]);
@@ -268,18 +270,12 @@ pub(super) fn can_strike(world: &World, program: &str, at_changes: bool) -> bool
     let stock: Vec<Point3> = stock.iter().flat_map(|t| [t.a, t.b, t.c]).map(from_zero).collect();
     let tris: Vec<[Point3; 3]> = bodies(world).into_iter().map(|t| t.map(from_zero)).collect();
     let steps = read(program);
-    let (mut last, mut lost) = (0, false);
     for (i, step) in steps.iter().enumerate() {
-        lost |= at_changes && last != 0 && step.tool != last;
-        last = step.tool;
-        let [x, y, z] = step.to;
-        let goes = step.from.is_some_and(|[fx, fy]| (fx - x).hypot(fy - y) > 1e-6);
-        if (step.from.is_some() && !lost) || z >= HOME {
-            lost &= !goes;
+        let z = step.to[2];
+        if step.from.is_some() || z >= HOME {
             continue;
         }
-        let place = if lost && !goes { steps[i..].iter().find(|s| s.from.is_none_or(|[fx, fy]| (fx - s.to[0]).hypot(fy - s.to[1]) > 1e-6)) } else { steps[i..].iter().find(|s| !s.to[0].is_nan()) };
-        lost &= !goes;
+        let place = steps[i..].iter().find(|s| !s.to[0].is_nan());
         let Some(place) = place else { continue };
         let name = numbers.iter().find(|(_, n)| *n == step.tool).map(|(name, _)| name);
         let Some(tool) = name.and_then(|n| model::tool_of(world, &model::find_by_name(world, n)?)) else { continue };

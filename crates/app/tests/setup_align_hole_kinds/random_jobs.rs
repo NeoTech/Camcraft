@@ -1,6 +1,6 @@
 //! #10170: random jobs with fixtures of another setup, against a judge of our own. No program
-//! posts with no question while the tool goes through such a fixture, and the question holds no
-//! clear program but for two reasons, which it counts. The judge reads the posted program, with the
+//! posts with no question while the tool goes through such a fixture. It counts the clear programs that the
+//! question holds too: that is the price of a question that reads no program. The judge reads the posted program, with the
 //! moves between the cuts and the rapids from a place that it does not state (`posted_moves`), through
 //! each mill post that we ship. The default count is small; `cargo --config "env.CAMCRAFT_RANDOM_JOBS='1600'"`
 //! reads more, and it prints the counts.
@@ -45,14 +45,8 @@ struct Counts {
     left_out: [usize; 3],
     /// The program goes through a fixture, and it posts with no word, or after the notes only.
     wrong: Vec<String>,
-    /// The program is clear, and the question holds it: no rapid after a tool change can meet the
-    /// fixture, so it stands in the way that another post takes, or beside the stock.
+    /// The program is clear, and the question holds it: the fixture is near, and nobody reads the program.
     needless: Vec<String>,
-    /// The same, and a rapid after a tool change can: nobody says where the change leaves X and Y.
-    after_a_change: Vec<String>,
-    /// The same, in a job where the program pauses before a further setup: a stop has no proof, so each
-    /// fixture near the work of that setup asks.
-    after_a_pause: Vec<String>,
     /// The last refusal of each job that has no program.
     refused: Vec<String>,
     /// The jobs by the post: through a fixture, clear.
@@ -86,7 +80,7 @@ fn read(seed: u64, all: &mut Counts) {
             return;
         }
     };
-    let hit = match (can_strike(&world, &program, false), strikes(&world, &program)) {
+    let hit = match (can_strike(&world, &program), strikes(&world, &program)) {
         (true, _) | (_, Some(true)) => true,
         (_, Some(false)) => false,
         (_, None) => {
@@ -111,10 +105,7 @@ fn read(seed: u64, all: &mut Counts) {
         all.wrong.push(format!("job {seed}: {said}"));
     }
     if !hit && waits {
-        let to = if said.contains("a slot of Setup3") {
-            &mut all.after_a_pause
-        } else if can_strike(&world, &program, true) { &mut all.after_a_change } else { &mut all.needless };
-        to.push(format!("job {seed}: {said}"));
+        all.needless.push(format!("job {seed}: {said}"));
     }
 }
 
@@ -137,8 +128,6 @@ fn no_random_job_posts_through_a_fixture_of_another_setup_with_no_word() {
             (0..3).for_each(|i| all.left_out[i] += one.left_out[i]);
             all.wrong.extend(one.wrong);
             all.needless.extend(one.needless);
-            all.after_a_change.extend(one.after_a_change);
-            all.after_a_pause.extend(one.after_a_pause);
             all.refused.extend(one.refused);
             for (name, n) in one.by_post {
                 let to = all.by_post.entry(name).or_default();
@@ -150,14 +139,9 @@ fn no_random_job_posts_through_a_fixture_of_another_setup_with_no_word() {
     println!("of these with a fixture between two cuts: through a fixture {:?}, clear {:?}", all.between[0], all.between[1]);
     println!("too near to say, not made, no program after each answer: {:?}", all.left_out);
     println!("through a fixture with no question: {}\n{}", all.wrong.len(), all.wrong.join("\n"));
-    println!("clear, and held for a rapid after a tool change: {}\n{}", all.after_a_change.len(), all.after_a_change.join("\n"));
-    println!("clear, and held with a pause before a further setup: {}\n{}", all.after_a_pause.len(), all.after_a_pause.join("\n"));
-    println!("clear, and held for the way of another post: {}\n{}", all.needless.len(), all.needless.join("\n"));
+    println!("clear, and held: {} of {}", all.needless.len(), all.end[1].iter().sum::<usize>());
     println!("no program: {}", all.refused.join("\n"));
     println!("by post [through a fixture, clear]: {:#?}", all.by_post);
     assert!(all.end[0][1] > 0 && all.end[1][0] > 0, "the jobs say something");
     assert!(all.wrong.is_empty(), "{} go through a fixture with no question", all.wrong.len());
-    // The needless questions of milling with no stop are few: each fifth clear program at most.
-    let (needless, clear) = (all.needless.len() + all.after_a_change.len(), all.end[1].iter().sum::<usize>());
-    assert!(needless * 5 <= clear, "{needless} of {clear} clear programs are held");
 }

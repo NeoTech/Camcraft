@@ -1,10 +1,10 @@
-//! The one proof that a fixture of another setup is clear of the program of a setup (#10170), and how
-//! near a fixture must stand for the question when there is no proof.
+//! How near a fixture of another setup must stand for the question of a setup (#10170).
 //!
-//! The default is the question. [`clear`] gives a proof or nothing, and nothing else makes one: a stock
-//! that is not there, a shape, a path or a number that nobody can read, a kind of operation, a stop or a
-//! rotary that nobody read each end with no proof. The reading behind the proof is the one for milling
-//! (`posting::sections`): each move of the path, and each way in that a shipped mill post takes.
+//! No fixture is proved clear here. One that stands in [`Reach`] asks: in the stock, or nearer to the
+//! stock and to the paths than the widest part of the tool. What the post writes, with which options, and
+//! where the tool is after a stop do not matter for that, so nothing of it is read. Where a number is not
+//! known, or the posted place is not the drawn one (a mirrored work offset), each fixture is near.
+//! [`struck`] can only add a fixture that stands further out.
 //!
 //! Provenance: our own design (the decisions on #10170 and #10402), over our own workholding laws
 //! (`fixture_struck`) and the rigid motion about a fixed line. No vendor material.
@@ -21,22 +21,12 @@ use crate::fixture_struck::{op_hits_by, steel_stack_of};
 use crate::geometry::{Point3, Triangle};
 use crate::machine::{self, Kind, Machine};
 use crate::operation::rotary_first_law::FirstTurns;
-use crate::posting::{sections::Section, swing_pivot};
+use crate::posting::{sections::{Section, Start}, swing_pivot};
 use crate::verify::SteelBand;
-use crate::{model, part_in_spindle};
+use crate::{model, part_in_spindle, setup_wcs_flip};
 
 /// An arc is read by its chords, this near, mm.
 const CHORD_MM: f64 = 0.1;
-
-/// No move of the program meets the fixture. Only [`clear`] makes one.
-pub(super) struct Clear(());
-
-/// The proof that each of these sections is clear of the fixture, or nothing.
-pub(super) fn clear(world: &World, stock: Option<&[Triangle]>, cuts: &[&Section], body: Option<&Body>, turns: &FirstTurns) -> Option<Clear> {
-    let (_, body) = (stock?, body?);
-    let passes = |s: &&Section| s.read && !s.comes_from_nowhere(body.steel.max.z) && !struck(world, s, body, turns);
-    cuts.iter().all(passes).then_some(Clear(()))
-}
 
 /// The steel of a fixture as the laws read it.
 pub(super) struct Body {
@@ -83,20 +73,13 @@ fn stack_of(world: &World, section: &Section) -> Option<Vec<SteelBand>> {
     steel_stack_of(world, &section.op, &machine_of(world, section).unwrap_or_default()).ok().flatten().filter(|s| !s.is_empty())
 }
 
-/// The moves of the section beside its path, for steel that ends at Z `top`.
-pub(super) fn beside(world: &World, section: &Section, top: f64) -> Vec<ClPath> {
-    let long = stack_of(world, section).unwrap_or_default().iter().map(|b| b.hi - b.lo).filter(|l| *l > 0.0).fold(f64::INFINITY, f64::min);
-    section.beside(top, long)
-}
-
-/// Does the section meet the fixture: with its path, or with a move that the post writes beside it?
+/// Does a path of the section, or the first turn of a rotary, meet the fixture? A yes counts also out of
+/// [`Reach`]. A no says nothing: the post writes more moves than the path has.
 pub(super) fn struck(world: &World, section: &Section, body: &Body, turns: &FirstTurns) -> bool {
     // A copy that cannot be made counts, and so does a clearance height that cannot be read.
     let (Ok(path), true) = (&section.path, section.clearance.is_finite()) else { return true };
-    let top = body.steel.max.z;
-    (section.turned && top > section.clearance)
+    (section.turned && body.steel.max.z > section.clearance)
         || meets(world, section, path, body)
-        || beside(world, section, top).iter().any(|way| meets(world, section, way, body))
         || turns.meet(world, &section.name, &body.steel, body.mesh.as_ref())
 }
 
@@ -116,22 +99,29 @@ fn meets(world: &World, cut: &Section, path: &ClPath, body: &Body) -> bool {
     frames.iter().any(|steel| joints.iter().any(|j| hits(*steel, *j)))
 }
 
-/// The space that the tools of a setup reach: the stock and each path, as wide as the stack of the tool.
-/// With no proof a fixture in it asks. One that stands further out does not: no tool comes there.
+/// The space that the tools of a setup reach: the stock, each path and the places that the tool comes from,
+/// as wide as the stack of the tool. It is one box, so each straight way between two of them is in it.
 pub(super) struct Reach {
     lo: [f64; 3],
     hi: [f64; 3],
 }
 
 impl Reach {
-    /// None: nobody can say how far the tools reach, so each fixture is near.
-    pub(super) fn of(world: &World, here: Option<&str>, stock: Option<&[Triangle]>, mine: &[&Section]) -> Option<Self> {
+    /// None: nobody can say how far the tools reach, so each fixture is near. `all`: the whole program.
+    pub(super) fn of(world: &World, here: Option<&str>, stock: Option<&[Triangle]>, mine: &[&Section], all: &[Section]) -> Option<Self> {
+        // A flipped axis of one setup is another place for the tool in each setup that shares its offset.
+        if all.iter().any(|s| setup_wcs_flip::of_setup(world, s.op.setup.as_deref()).contains(&true)) {
+            return None;
+        }
         let mut out = Self { lo: [f64::INFINITY; 3], hi: [f64::NEG_INFINITY; 3] };
         stock?.iter().flat_map(|t| [t.a, t.b, t.c]).for_each(|p| out.hold(p));
         let (mut side, mut up, mut down) = (0.0_f64, 0.0_f64, 0.0_f64);
         for s in mine {
             for m in &s.path.as_ref().ok()?.moves {
                 m.segments3(CHORD_MM).into_iter().for_each(|(p, q)| [p, q].into_iter().for_each(|p| out.hold(p)));
+            }
+            if let Start::At(p) = s.start {
+                out.hold(p);
             }
             let stack = stack_of(world, s)?;
             let wide = CHORD_MM + stack.iter().fold(0.0, |w: f64, b| w.max(b.r));
