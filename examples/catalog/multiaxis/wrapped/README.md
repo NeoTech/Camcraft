@@ -28,6 +28,7 @@ Rotary Parallel uses Top and Bottom as radii about the axis.
 `Wrap rough` uses a 0.25 mm radial stepdown and requests 0.1 mm of radial stock to leave.
 The recorded cutting tip radii are 9.842 to 10.851 mm.
 The lowest level on the plain skin is at 10.1 mm, over the nominal 10 mm skin.
+Each level on the plain skin goes to both end planes of the model, X−10 and X10.
 The next level, at 9.85 mm, fits only in the groove: its cuts stay within 0.4 mm of X0.
 The cutting tip radii of the groove level are 9.842 to 9.851 mm.
 A roughing level must fit the full 6 mm tool width plus the stock to leave.

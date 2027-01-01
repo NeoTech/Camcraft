@@ -515,6 +515,13 @@ before Rotary Contour or Rotary Parallel.
 | Lead in / Lead out | Entry | Plunge, down the radial (also Ramp, Helix, Arc) |
 | Lead in / Lead out | Level end | Straight lift (also Arc) |
 
+**The ends of the bar.** On each level above the skin of the part, the
+centre of the ball goes to both end planes of the model, and not past them.
+Where the stock goes on past an end, the ball thus cuts up to one tool
+radius into that stock: keep the chuck jaws and the tailstock at least that
+far from the model. A fixed Top Z or Bottom Z inside the model limits the
+edge of the tool there.
+
 **Entry and level end.** With **Entry** set to **Plunge**, each level starts
 with a dive down the radial into the stock. **Ramp** and **Helix** go down
 into each level along the cut or around a bore. The ramp angle and the

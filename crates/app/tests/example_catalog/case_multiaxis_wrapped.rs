@@ -54,8 +54,9 @@ mod catalog_multiaxis_wrapped {
 
         // Round-off can change posted coordinates by a few last digits (#4604).
         // The heavy tests compare the full program.
-        // This one is a clearance rapid over the groove (#6168).
-        let rapid = [('X', 0.092), ('Y', 0.0), ('Z', 19.992), ('A', -75.658)];
+        // This one is a clearance rapid over the groove (#6168). It comes
+        // from the end of the bar, at X10 since #10435.
+        let rapid = [('X', 0.107), ('Y', 0.0), ('Z', 19.992), ('A', -75.658)];
         let reference = nc.lines().any(|line| {
             let mut words = line.split_ascii_whitespace();
             words.next() == Some("G0")
