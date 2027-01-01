@@ -18,6 +18,7 @@ through the thin skin had no finding.
   now stays, and only for that search: it is inactive, it is not a continuous
   history, and a cavity stays filled. A side turn keeps its own history. A miss
   of the read budget keeps the same search record, so that path is not blind.
+  That record does not clip the columns, so the hull's volume stays the hull's.
 - The covering body and the folded features copy that record. Without the copy
   the search would see a fresh grid and miss the skin again.
 - Two walls that meet just past the blank were not a rib. The old test treated
