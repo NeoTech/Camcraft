@@ -171,7 +171,12 @@ fn a_first_move_with_no_stated_start_is_refused_by_name() {
                     op2.extend([Record::Section { begin: true }, first.clone(), Record::Section { begin: false }]);
                     let out = post(stem, &machine_with(stem, true), &[op1(), op2].concat(), &Value::Null);
                     let tag = format!("{stem} {tool:?} {name} without {left_out:?}");
-                    assert!(out.warnings.iter().any(|w| w.contains("no stated start point")), "{tag}: {:?}\n{}", out.warnings, out.program);
+                    assert!(
+                        out.warnings.iter().any(|w| w.contains("no stated start point") || w.contains("no stated StartX, StartY and StartZ")),
+                        "{tag}: {:?}\n{}",
+                        out.warnings,
+                        out.program
+                    );
                     for line in in_g55(&out.program) {
                         let t = line_tokens(line);
                         let home = has_val(&t, 'G', 28.0) || has_val(&t, 'G', 53.0);

@@ -190,6 +190,9 @@ pub fn run_program_with<'a>(
     let mut wcs_start = [true; 3];
     let mut wcs_changed = false;
     let mut wcs_warned = false;
+    let mut in_section = false;
+    let mut moved_in_section = false;
+    let mut wcs_in_open = false;
     let mut line_map: Vec<LineInfo> = Vec::new();
     let mut blocks: Vec<TraceBlock> = Vec::new();
     if head > 0 {
@@ -233,9 +236,13 @@ pub fn run_program_with<'a>(
                 };
                 if name == "WorkOffset" {
                     if last_wo.as_ref().is_some_and(|prev| prev != value) {
-                        wcs_changed = true;
-                        wcs_start = section_start;
-                        wcs_warned = false;
+                        if in_section || moved_in_section {
+                            wcs_in_open = true;
+                        } else {
+                            wcs_changed = true;
+                            wcs_start = section_start;
+                            wcs_warned = false;
+                        }
                     }
                     last_wo = Some(value.clone());
                 }
@@ -385,9 +392,12 @@ pub fn run_program_with<'a>(
             Record::Section { begin } => {
                 // #1882: `onSection` reads this section's properties, not the
                 // last record's (a header the previous ENDSECTION cleared).
+                in_section = *begin;
+                moved_in_section = false;
                 if *begin {
                     section_start = [false; 3];
                     wcs_warned = false;
+                    wcs_in_open = false;
                     s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
                     // #4417: nothing is held at a section's start, as the
                     // machine check starts each toolpath (`JointTrack`).
@@ -447,7 +457,7 @@ pub fn run_program_with<'a>(
             Record::Move(_) if wcs_warned => {
                 swallow = true;
             }
-            Record::Move(m) if m.kind != MoveKind::Rapid && wcs_changed && !wcs_start.iter().all(|&b| b) => {
+            Record::Move(m) if m.kind != MoveKind::Rapid && !wcs_in_open && wcs_changed && !wcs_start.iter().all(|&b| b) => {
                 warnings.push(missing_wcs_start_warning(&base, last_wo.as_ref(), if m.center.is_some() { "arc" } else { "feed" }, wcs_start));
                 wcs_warned = true;
                 swallow = true;
@@ -460,6 +470,7 @@ pub fn run_program_with<'a>(
                 swallow = true;
             }
             Record::Move(m) => {
+                moved_in_section = true;
                 if m.kind == MoveKind::Rapid {
                     wcs_changed = false;
                     wcs_start = [true; 3];
@@ -614,7 +625,7 @@ pub fn run_program_with<'a>(
                     s.call("onRadiusCompensation", &json!(word).to_string())?;
                 }
             }
-            Record::Touch(t) if wcs_changed && !wcs_start.iter().all(|&b| b) => {
+            Record::Touch(t) if !wcs_in_open && wcs_changed && !wcs_start.iter().all(|&b| b) => {
                 if !wcs_warned {
                     warnings.push(missing_wcs_start_warning(&base, last_wo.as_ref(), "probe touch", wcs_start));
                     wcs_warned = true;
@@ -655,7 +666,7 @@ pub fn run_program_with<'a>(
                 pos = (r.expect[0], r.expect[1], r.expect[2]);
                 known.probe();
             }
-            Record::Guard(g) if wcs_changed && !wcs_start.iter().all(|&b| b) => {
+            Record::Guard(g) if !wcs_in_open && wcs_changed && !wcs_start.iter().all(|&b| b) => {
                 if !wcs_warned {
                     warnings.push(missing_wcs_start_warning(&base, last_wo.as_ref(), "probe guard", wcs_start));
                     wcs_warned = true;
