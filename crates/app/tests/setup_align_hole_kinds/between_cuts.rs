@@ -163,14 +163,15 @@ fn a_jaw_in_the_second_part_of_a_folder_asks() {
 }
 
 /// A larger tool comes down over the end of the last cut, X-36 Y-8, before it goes to its own cut.
-/// The box is 4 mm beside that point: beside the flutes and the shank of the small tool.
+/// The box is 4 mm beside that point: beside the flutes and the shank of the small tool. It stands over
+/// the stock and over the height of the first rapid of the program, so the post asks for both.
 #[test]
 fn the_way_down_of_the_next_tool_over_the_last_cut_counts() {
     for (tool, through) in [(LARGE, true), (SMALL, false)] {
         let (world, mut h) = slots(&[cut(-35.0, 35.0), Cut { tool, ..cut(35.0, 35.0) }]);
         body(&world, &mut h, "Jaw", (-45.0, -8.0), (10.0, 4.0), (36.0, 37.0));
         select(&world, &mut h, "Fanuc");
-        assert_eq!(read(&world, &mut h), Ok((through, Some(through))), "{tool}");
+        assert_eq!(read(&world, &mut h), Ok((true, Some(through))), "{tool}");
     }
 }
 
@@ -205,21 +206,26 @@ fn a_yes_is_for_the_order_and_the_heights_of_one_program() {
     }
 }
 
-/// The first rapid of a program comes from a place that no document has. It does not hold the post,
-/// and the report says that it is not judged.
+/// The first rapid of a program comes from a place that no document has. A jaw over its height asks when
+/// it stands in the stock, or between the stock and the first place. One that stands far out is named in
+/// the report, and a low one is nothing.
 #[test]
-fn the_first_rapid_of_a_program_is_named_as_not_judged() {
-    let report = |hi: f64| {
+fn the_first_rapid_of_a_program_asks_for_a_jaw_in_its_way() {
+    let job = |x: f64, hi: f64, name: &str| {
         let (world, mut h) = slots(&[cut(-35.0, 35.0)]);
-        body(&world, &mut h, "Jaw", (0.0, 0.0), (12.0, 40.0), (0.0, hi));
-        select(&world, &mut h, "Fanuc");
+        body(&world, &mut h, "Jaw", (x, 0.0), (12.0, 40.0), (0.0, hi));
+        select(&world, &mut h, name);
         made(&world, &mut h);
-        assert!(waiting(&world).is_empty() && post(&world).is_ok(), "a clear job posts");
-        posting::verification_report(&world).not_judged.unwrap_or_default()
+        let named = posting::verification_report(&world).not_judged.unwrap_or_default();
+        (waiting(&world).len(), post(&world).is_ok(), named.contains("'Jaw' (Setup2)") && named.contains("first rapid"))
     };
-    let (high, low) = (report(50.0), report(30.0));
-    assert!(high.contains("'Jaw' (Setup2)") && high.contains("first rapid"), "{high}");
-    assert!(!low.contains("Jaw"), "{low}");
+    for name in ["Fanuc", "LinuxCNC", "Mach4"] {
+        assert_eq!(job(0.0, 50.0, name), (1, false, false), "{name}: in the stock");
+        assert_eq!(job(300.0, 50.0, name), (0, true, true), "{name}: far and tall");
+        assert_eq!(job(0.0, 30.0, name), (0, true, false), "{name}: low");
+    }
+    // That post goes across at the top of the travel.
+    assert_eq!(job(0.0, 50.0, "Haas"), (0, true, false));
 }
 
 /// Haas goes over the jaw at the safe Z, and asks nothing. A script that is given at the post goes

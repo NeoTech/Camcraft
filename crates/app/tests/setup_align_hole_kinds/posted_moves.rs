@@ -9,19 +9,19 @@ use super::*;
 /// Less than this, mm, is no answer of the judge: the step along the move, and the laws round up.
 const NEAR: f64 = 0.25;
 /// The height of a return to the machine reference: over each body of these jobs.
-const HOME: f64 = 200.0;
+pub(super) const HOME: f64 = 200.0;
 
 /// One posted move of the tool with this number.
 #[derive(Clone, Debug)]
 pub(super) struct Step {
     pub tool: u32,
     /// None: the program does not say where X and Y are.
-    from: Option<[f64; 2]>,
-    from_z: f64,
+    pub from: Option<[f64; 2]>,
+    pub from_z: f64,
     /// X and Y are no number while the program does not say where they are.
-    to: [f64; 3],
+    pub to: [f64; 3],
     /// The middle of an arc, and is it counterclockwise?
-    arc: Option<([f64; 2], bool)>,
+    pub arc: Option<([f64; 2], bool)>,
 }
 
 /// The words of a block, with no comment.
@@ -47,10 +47,12 @@ fn words(line: &str) -> Vec<(char, f64)> {
     out.into_iter().filter_map(|(c, n)| n.parse().ok().map(|v| (c, v))).collect()
 }
 
-/// The moves of a milling program in mm (Fanuc, Haas, LinuxCNC, Mach4).
+/// The moves of a milling program in mm, of each post with the words of RS-274.
 pub(super) fn read(program: &str) -> Vec<Step> {
     let (mut xy, mut z): (Option<[f64; 2]>, f64) = (None, HOME);
     let (mut next, mut tool, mut motion) = (0, 0, 0);
+    // The R plane of the drilling cycle that is on.
+    let mut cycle: Option<f64> = None;
     let mut out = Vec::new();
     for line in program.lines() {
         let block = words(line);
@@ -63,14 +65,22 @@ pub(super) fn read(program: &str) -> Vec<Step> {
         if has('M', 6.0) {
             tool = next;
         }
-        for g in all('G').filter(|g| (0.0..=3.0).contains(g)) {
-            motion = g as u32;
+        for g in all('G').filter(|g| [0.0, 1.0, 2.0, 3.0].contains(g)) {
+            (motion, cycle) = (g as u32, None);
+        }
+        if has('G', 80.0) {
+            cycle = None;
         }
         let (x, y, to_z) = (all('X').next(), all('Y').next(), all('Z').next());
         if [28.0, 30.0, 53.0].iter().any(|g| has('G', *g)) {
             if to_z.is_some() {
                 out.push(Step { tool, from: xy, from_z: z, to: [xy.map_or(f64::NAN, |p| p[0]), xy.map_or(f64::NAN, |p| p[1]), HOME], arc: None });
                 z = HOME;
+            }
+            // With no axis word each axis goes, X and Y to the stored place.
+            if x.is_none() && y.is_none() && to_z.is_none() && !has('G', 53.0) {
+                out.push(Step { tool, from: xy, from_z: z, to: [xy.map_or(f64::NAN, |p| p[0]), xy.map_or(f64::NAN, |p| p[1]), HOME], arc: None });
+                (xy, z) = (None, HOME);
             }
             if x.is_some() || y.is_some() {
                 assert!(z >= HOME, "X and Y go home over each body: {line}");
@@ -89,6 +99,21 @@ pub(super) fn read(program: &str) -> Vec<Step> {
             (None, None, None) => None,
             _ => panic!("one of X and Y from an unknown place: {line}"),
         };
+        if all('G').any(|g| (73.0..80.0).contains(&g) || (81.0..=89.0).contains(&g)) {
+            cycle = Some(all('R').next().unwrap_or_else(|| panic!("a cycle states its R plane: {line}")));
+        }
+        if let (Some(r), Some([x, y])) = (cycle, end) {
+            let depth = to_z.expect("a cycle states its depth");
+            // Up to the R plane where that is higher, over the hole, down, and back to the R plane.
+            let places = [(xy, z.max(r)), (end, z.max(r)), (end, depth), (end, if has('G', 98.0) { z.max(r) } else { r })];
+            for (to, to_z) in places {
+                let [tx, ty] = to.unwrap_or([f64::NAN; 2]);
+                out.push(Step { tool, from: if to.is_none() { None } else { xy }, from_z: z, to: [tx, ty, to_z], arc: None });
+                (xy, z) = (to, to_z);
+            }
+            assert_eq!(xy, Some([x, y]));
+            continue;
+        }
         let arc = (motion > 1).then(|| {
             let from = xy.unwrap_or_else(|| panic!("an arc from an unknown place: {line}"));
             assert!(all('R').next().is_none(), "the judge reads I and J: {line}");
@@ -107,7 +132,7 @@ type At = Box<dyn Fn(f64) -> (f64, f64)>;
 impl Step {
     /// The points of the move, 0.2 mm apart. Of a move from an unknown place only its end, and
     /// nothing of one that goes up or down at an unknown place.
-    fn points(&self) -> Vec<Point3> {
+    pub(super) fn points(&self) -> Vec<Point3> {
         let [x, y, z] = self.to;
         if x.is_nan() || y.is_nan() {
             return Vec::new();
@@ -201,7 +226,7 @@ pub(super) fn strikes(world: &World, program: &str) -> Option<bool> {
         }
         let name = numbers.iter().find(|(_, n)| *n == step.tool).map(|(name, _)| name);
         let Some(tool) = name.and_then(|n| model::tool_of(world, &model::find_by_name(world, n)?)) else {
-            assert!(step.tool == 0 && step.to[2] >= HOME, "a move with no tool: {step:?}");
+            assert!(step.tool == 0 && step.to[2] >= HOME, "a move with no tool: {step:?}\n{}", program.chars().take(600).collect::<String>());
             continue;
         };
         let shank = tool.flute_len + tool.shank_len;
@@ -230,4 +255,47 @@ pub(super) fn strikes(world: &World, program: &str) -> Option<bool> {
         }
     }
     (!near).then_some(false)
+}
+
+/// A rapid that comes from a place that the program does not state can go through a fixture of Setup2:
+/// one that stands higher, in the space over the stock and the place that the rapid goes to, as wide as
+/// each part of the tool. With `at_changes` a tool change leaves X and Y at such a place too.
+pub(super) fn can_strike(world: &World, program: &str, at_changes: bool) -> bool {
+    let numbers = camcraft_app::tool_numbers::numbers(world).expect("the tool numbers");
+    let (_, zero) = posting::wcs_context(world, Some("Setup1"));
+    let from_zero = |p: Point3| Point3::new(p.x - zero[0], p.y - zero[1], p.z - zero[2]);
+    let stock = camcraft_app::setup_stock::effective_stock_facets(world, Some("Setup1")).unwrap_or_default();
+    let stock: Vec<Point3> = stock.iter().flat_map(|t| [t.a, t.b, t.c]).map(from_zero).collect();
+    let tris: Vec<[Point3; 3]> = bodies(world).into_iter().map(|t| t.map(from_zero)).collect();
+    let steps = read(program);
+    let (mut last, mut lost) = (0, false);
+    for (i, step) in steps.iter().enumerate() {
+        lost |= at_changes && last != 0 && step.tool != last;
+        last = step.tool;
+        let [x, y, z] = step.to;
+        let goes = step.from.is_some_and(|[fx, fy]| (fx - x).hypot(fy - y) > 1e-6);
+        if (step.from.is_some() && !lost) || z >= HOME {
+            lost &= !goes;
+            continue;
+        }
+        let place = if lost && !goes { steps[i..].iter().find(|s| s.from.is_none_or(|[fx, fy]| (fx - s.to[0]).hypot(fy - s.to[1]) > 1e-6)) } else { steps[i..].iter().find(|s| !s.to[0].is_nan()) };
+        lost &= !goes;
+        let Some(place) = place else { continue };
+        let name = numbers.iter().find(|(_, n)| *n == step.tool).map(|(name, _)| name);
+        let Some(tool) = name.and_then(|n| model::tool_of(world, &model::find_by_name(world, n)?)) else { continue };
+        let shank = tool.flute_len + tool.shank_len;
+        let side = |of: &dyn Fn(&Point3) -> f64, ps: &[Point3]| ps.iter().map(of).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        let (sx, sy) = (side(&|p| p.x, &stock), side(&|p| p.y, &stock));
+        let space = ((sx.0.min(place.to[0]), sx.1.max(place.to[0])), (sy.0.min(place.to[1]), sy.1.max(place.to[1])));
+        let bands = [(0.0, tool.diameter / 2.0), (tool.flute_len, tool.shank_d / 2.0), (shank, tool.holder_d / 2.0)];
+        let meets = |t: &[Point3; 3]| {
+            let (tx, ty, tz) = (side(&|p| p.x, t), side(&|p| p.y, t), side(&|p| p.z, t));
+            let in_space = |r: f64| tx.0 < space.0.1 + r && tx.1 > space.0.0 - r && ty.0 < space.1.1 + r && ty.1 > space.1.0 - r;
+            bands.iter().any(|(from, r)| tz.1 > z + from && in_space(*r))
+        };
+        if tris.iter().any(meets) {
+            return true;
+        }
+    }
+    false
 }

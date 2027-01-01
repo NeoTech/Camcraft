@@ -337,8 +337,7 @@ fn post_each(
     };
     report.add_first(GateProblemKind::PostServes, unserved);
     for m in &mounts {
-        // Not read here yet: a mount's post options, so a trunnion that
-        // indexes still refuses a shared offset over several mounts.
+        // Not read here yet: a mount's post options, so a trunnion that indexes still refuses a shared offset over several mounts.
         report.add(GateProblemKind::SharedOffsetWord, wcs_slot::shared_word_problems_in(world, Some(&m.setups), false));
     }
     if !report.problems.is_empty() {

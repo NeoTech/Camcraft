@@ -5,7 +5,7 @@
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
 use super::at_the_post::{settled_post, slot_at};
 use super::import_into_casting::{JAW, jaw, jaw_of_setup2, plain_jaw, source, tag_for, turned_casting, typed_heights};
-use super::turn_casting::reviewed;
+use super::turn_casting::{high, reviewed};
 use super::turn_fixture_casting::{casting, program};
 use super::turn_into_casting::carried;
 use super::version_into_casting::{at, import_over, move_to, pair_at_a_deeper_box, wrong_after};
@@ -173,6 +173,7 @@ fn a_jaw_that_is_fitted_again_asks_the_operation_on_the_part() {
     for (deep, asks) in [(-2.0, false), (3.0, true), (15.0, true)] {
         let (world, mut h) = casting();
         typed_heights(&world, OpType::Slot);
+        high(&world);
         source(&world, "part");
         let jaw = pair_at_a_deeper_box(&world, &mut h, depths, deep - 30.0 - end);
         settled_post(&world, &mut h).expect("posts before");

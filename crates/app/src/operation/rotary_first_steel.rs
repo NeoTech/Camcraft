@@ -79,15 +79,14 @@ impl Fixtures {
         Self::with(world, op, machine, all, fixture::meshes_for(world, setup)).map(Some)
     }
 
-    /// One steel body that is no fixture of the setup (#10170). One that stands `still` in its own
-    /// setup is read in the two frames.
+    /// One steel body that is no fixture of the setup (#10170). Nobody says if it turns with the part or
+    /// stands still, so it is read in the two frames.
     ///
     /// # Errors
     /// By name: a tool body that cannot be read.
-    pub(super) fn of_steel(world: &World, op: &Operation, machine: &Machine, steel: &FixtureBox, mesh: Option<&MeshedFixture>, still: bool) -> Result<Self, String> {
+    pub(super) fn of_steel(world: &World, op: &Operation, machine: &Machine, steel: &FixtureBox, mesh: Option<&MeshedFixture>) -> Result<Self, String> {
         let name = mesh.map_or_else(String::new, |m| m.name.clone());
-        let frames: &[bool] = if still { &[false, true] } else { &[false] };
-        let all = frames.iter().map(|fixed| Fixture { name: name.clone(), steel: *steel, fixed: *fixed }).collect();
+        let all = [false, true].into_iter().map(|fixed| Fixture { name: name.clone(), steel: *steel, fixed }).collect();
         let meshes = mesh.map(|m| MeshedFixture::new(m.name.clone(), m.aabb, m.triangles().into())).into_iter().collect();
         Self::with(world, op, machine, all, meshes)
     }

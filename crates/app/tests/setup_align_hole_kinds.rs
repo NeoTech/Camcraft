@@ -326,6 +326,12 @@ mod other_ways;
 mod between_cuts;
 #[path = "setup_align_hole_kinds/posted_moves.rs"]
 mod posted_moves;
+#[path = "setup_align_hole_kinds/posted_words.rs"]
+mod posted_words;
+#[path = "setup_align_hole_kinds/every_post.rs"]
+mod every_post;
+#[path = "setup_align_hole_kinds/random_job.rs"]
+mod random_job;
 #[path = "setup_align_hole_kinds/random_jobs.rs"]
 mod random_jobs;
 #[path = "setup_align_hole_kinds/import_over_fixture.rs"]

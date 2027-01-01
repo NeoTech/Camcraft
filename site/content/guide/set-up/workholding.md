@@ -282,9 +282,11 @@ If one is on the machine, move it or change the cut. When one of these fixtures,
 the stock, a path, the order of the cuts or a clearance height of the setup
 changes, CamCraft asks again. The question also covers a cut that runs out of
 the stock into a jaw that only touches it, and the rapids from one cut or copy to
-the next one. A fixture that the tool does not meet asks nothing. The first rapid
-of a program comes from a place that CamCraft does not know: the post report
-names a fixture that stands over its height. MCP: `confirm_fixtures_off`. Command line:
+the next one. A fixture that the tool cannot meet asks nothing. The first rapid
+of a program, and the one after a tool change or in a new work offset, come from
+a place that CamCraft does not know. A fixture that is higher than that rapid asks
+when it stands in the stock, close beside it, or between the stock and the first
+cut. The post report names one that stands further away. MCP: `confirm_fixtures_off`. Command line:
 `camcraft-cli process job.camproj -o out.nc --fixtures-off Setup1`.
 
 Soft jaws for op 2 are an accessory in the second setup. See

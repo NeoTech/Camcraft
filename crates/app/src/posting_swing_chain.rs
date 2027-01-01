@@ -139,9 +139,12 @@ pub(crate) struct Guest<'a> {
 }
 
 /// Does the index swing of a setup, or the work that it sweeps, meet the guest? The two clauses then
-/// have a problem with it that they do not have without it.
+/// have a problem with it that they do not have without it, or they cannot judge it.
 pub(crate) fn guest_strikes(world: &World, guest: &Guest<'_>) -> bool {
-    let count = |g| super::index_swing::index_swing_problems(world, g).len() + super::swing_standing::standing_problems(world, g).problems.len();
+    let count = |g| {
+        let standing = super::swing_standing::standing_problems(world, g);
+        super::index_swing::index_swing_problems(world, g).len() + standing.problems.len() + standing.not_judged.len()
+    };
     count(Some(guest)) > count(None)
 }
 

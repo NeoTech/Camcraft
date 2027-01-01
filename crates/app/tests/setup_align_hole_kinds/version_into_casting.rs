@@ -3,7 +3,7 @@
 //! when the update is made, so only the old shape was read, and the old program posted.
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
 use super::at_the_post::{asked, right_in_the_stock, settled_post};
-use super::turn_casting::floor;
+use super::turn_casting::{floor, high};
 use super::turn_fixture_casting::{casting, program};
 use super::turn_into_casting::carried;
 use super::turn_profile_casting::on_the_line;
@@ -217,6 +217,7 @@ fn a_larger_plate_or_vise_of_camcraft_gives_no_note_in_the_casting() {
     for (plate, own) in [(true, true), (true, false), (false, true), (false, false)] {
         let (world, mut h) = casting();
         floor(&world, 6.0);
+        high(&world);
         let (small, large) = if plate {
             (plate_of("300 x 300 mm").mesh(), plate_of("400 x 300 mm").mesh())
         } else {
@@ -289,6 +290,7 @@ fn a_jaw_that_is_fitted_again_into_the_casting_asks() {
         for deep in [-2.0, 1.0, 3.0, 6.0, 10.0, 15.0] {
             let (world, mut h) = casting();
             floor(&world, 6.0);
+            high(&world);
             let jaw = pair_at_a_deeper_box(&world, &mut h, depths, deep - 30.0 - end);
             // The insert of a jaw of Setup2 gives the Slot of Setup1 no note (#10170).
             assert!(own_notes(&world, "Slot").is_empty(), "box {depths:?}, {deep} mm in: the insert");

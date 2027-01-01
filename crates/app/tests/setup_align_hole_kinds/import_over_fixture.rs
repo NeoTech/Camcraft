@@ -126,6 +126,7 @@ fn an_import_of_the_same_shape_over_a_vise_asks_for_another_setup() {
             let (reach, middle) = end_and_middle(&shape);
             let (world, mut h) = casting();
             typed_heights(&world, OpType::Slot);
+            super::turn_casting::high(&world);
             if part {
                 source(&world, "part");
             }

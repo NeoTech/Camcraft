@@ -12,15 +12,19 @@
 //!   the stock or the operation there, or if the file came from an older version.
 //! - **The program as it posts** (`posting::sections`): the sections in their order, each path with
 //!   its pattern copies and the way between them, and the moves that the post script writes and no
-//!   path has: the lift after a cut, the way down with the next tool, the way across at the clearance
-//!   height, the first turn of a rotary operation, and the swing of the work before an index.
+//!   path has: the lift after a cut, each way down and across to the next one that a post of ours takes
+//!   (`posting_way_in`), the first turn of a rotary operation, and the swing of the work before an index.
 //! - **A pair** is a fixture of another setup that the program of this setup meets. It counts in the
 //!   stock, against the stock and beside it: a cut that runs out into a jaw strikes it in each place.
-//!   A fixture that nothing meets is no pair, also when it stands in the stock.
+//!   A fixture that nothing can meet is no pair, also when it stands in the stock.
 //! - **The real way decides**, of the cutter, the shank and the holder. A clearance height under the
 //!   top of a fixture that stands beside each move asks nothing.
-//! - **A place that no document has** is not judged, and the report names it: the first rapid of a
-//!   program, one after a trip home and one in a new work offset come from there.
+//! - **A place that no document has**: the first rapid of a program, one after a trip home, one in a new
+//!   work offset and one after a tool change come from there. A fixture over the height of that rapid
+//!   asks when it stands in the stock, against it, or over the way from the stock to the first place
+//!   ([`on_the_way`]). One that stands further out is named in the report and asks nothing.
+//! - **The other setup does not say how the steel stands here**: it is read as steel that turns with the
+//!   work and as steel that stands still on the table, whatever its own setup says.
 //! - **Each steel body counts**, a vise and a plate of CamCraft as well.
 //! - **What cannot be judged counts**: a body that is no closed solid is read by its box, and a flat
 //!   one has no end on the axis where it is flat (#10199). One with no shape, or with a number that is
@@ -40,7 +44,7 @@ use crate::cl::{Toolpath as ClPath, is_vertical, lattice};
 use crate::fixture::{FixtureBox, MAX_FIXTURE_DIM, MeshedFixture};
 use crate::fixture_clash::{PENETRATION_MM, Solid};
 use crate::fixture_struck::op_hits_by;
-use crate::geometry::Triangle;
+use crate::geometry::{Point3, Triangle};
 use crate::operation::{SrcRef, rotary_first_law::FirstTurns};
 use crate::posting::sections::{ScriptOf, Section, Start, sections};
 use crate::schema::Operation;
@@ -147,7 +151,7 @@ pub(crate) fn judge(world: &World) -> Judged {
     let (asked, open) = read(world, None);
     let not_judged = (!open.is_empty()).then(|| {
         format!(
-            "the first rapid of a program, one after a trip home and one in a new work offset come from a place that the document does not state: they are not judged against these fixtures of other setups, which stand over the clearance height: {}",
+            "the first rapid of a program, one after a trip home, one in a new work offset and one after a tool change come from a place that the document does not state: they are not judged against these fixtures of other setups, which stand over the clearance height and beside the stock: {}",
             open.join(", ")
         )
     });
@@ -173,21 +177,27 @@ fn question_of(world: &World, here: &Option<String>, steel: &[Steel], all: &[Sec
     };
     let mine: Vec<&Section> = all.iter().filter(|s| s.here == *here).collect();
     let swings = mine.iter().any(|s| s.path.as_ref().is_ok_and(|p| p.moves.iter().any(|m| m.axis.is_some_and(|a| !is_vertical(&a)))));
+    let stock = setup_stock::effective_stock_facets(world, declared).filter(|tris| !tris.is_empty());
     let (mut met, mut open): (Vec<&Steel>, Vec<String>) = (Vec::new(), Vec::new());
     for f in steel.iter().filter(|f| f.setup != *here && source != Some(f.name.as_str())) {
         let body = Body::of(world, f);
         let strikes = |s: &&Section| !is_on(&s.op, &f.name) && body.as_ref().is_none_or(|b| struck(world, s, b, turns));
-        let swung = || swings && posting::guest_strikes(world, &posting::Guest { here: declared, name: &f.name, entity: f.entity, still: is_still(world, f) });
+        // Nobody says if it turns with the work here or stands still on the table.
+        let swung = || swings && [false, true].into_iter().any(|still| posting::guest_strikes(world, &posting::Guest { here: declared, name: &f.name, entity: f.entity, still }));
+        let nowhere = |b: &Body| mine.iter().filter(|s| !is_on(&s.op, &f.name) && s.comes_from_nowhere(b.steel.max.z)).copied().collect::<Vec<_>>();
         if mine.iter().any(strikes) || swung() {
             met.push(f);
-        } else if body.is_some_and(|b| mine.iter().any(|s| s.comes_from_nowhere(b.steel.max.z))) {
-            open.push(format!("'{}' ({})", f.name, f.setup.as_deref().unwrap_or_default()));
+        } else if let Some(from) = body.as_ref().map(nowhere).filter(|from| !from.is_empty()) {
+            if body.is_some_and(|b| from.iter().any(|s| on_the_way(world, s, &b.steel, stock.as_deref()))) {
+                met.push(f);
+            } else {
+                open.push(format!("'{}' ({})", f.name, f.setup.as_deref().unwrap_or_default()));
+            }
         }
     }
     if met.is_empty() {
         return (None, open);
     }
-    let stock = setup_stock::effective_stock_facets(world, declared).filter(|tris| !tris.is_empty());
     let state = state_of(world, &met, stock.as_deref(), &mine);
     let answered = declared.and_then(|s| setup::def_of(world, s)).is_some_and(|d| d.fixtures_off.as_ref() == Some(&state));
     let fixtures = met.into_iter().map(|f| Stands { fixture: f.name.clone(), setup: f.setup.clone().unwrap_or_default() }).collect();
@@ -199,8 +209,6 @@ struct Body {
     steel: FixtureBox,
     /// None: the box is the steel. The mesh of a body that is no closed solid acquits nothing.
     mesh: Option<MeshedFixture>,
-    /// The mark "stands still" of its own setup.
-    still: bool,
 }
 
 impl Body {
@@ -212,14 +220,10 @@ impl Body {
         }
         let steel = fixture::steel_box(world, &f.entity)?;
         if !Solid::new(&tris).sure() {
-            return Some(Self { steel: with_no_flat_side(steel), mesh: None, still: is_still(world, f) });
+            return Some(Self { steel: with_no_flat_side(steel), mesh: None });
         }
-        Some(Self { steel, mesh: fixture::mesh_of(world, f.name.clone(), &f.entity), still: is_still(world, f) })
+        Some(Self { steel, mesh: fixture::mesh_of(world, f.name.clone(), &f.entity) })
     }
-}
-
-fn is_still(world: &World, f: &Steel) -> bool {
-    fixture::def_of(world, &f.entity).is_some_and(|d| d.fixed)
 }
 
 /// The box of an open shape. A flat one does not say how thick the steel is on that axis.
@@ -244,6 +248,32 @@ fn is_on(op: &Operation, body: &str) -> bool {
     }
 }
 
+/// A rapid comes into this section from a place that nobody stated, under the top of this steel. Is the
+/// steel in the stock, against it, or over the way from there to the first place? The tool comes over
+/// the work then. On a machine that does not go over the work only steel in the stock is.
+fn on_the_way(world: &World, section: &Section, steel: &FixtureBox, stock: Option<&[Triangle]>) -> bool {
+    let corners = stock.unwrap_or_default().iter().flat_map(|t| [t.a, t.b, t.c]);
+    let first = section.first_places();
+    let over = section.over;
+    let points: Vec<Point3> = corners.chain(first.into_iter().filter(|_| over)).collect();
+    let apart = |of: fn(&Point3) -> f64, grow: f64| {
+        let (lo, hi) = points.iter().map(of).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        of(&steel.max) < lo - grow || of(&steel.min) > hi + grow
+    };
+    let grow = if over { tool_of(world, section).map_or(0.0, |t| t.diameter.max(t.shank_d).max(t.holder_d) / 2.0) } else { -PENETRATION_MM };
+    !(apart(|p| p.x, grow) || apart(|p| p.y, grow) || (!over && apart(|p| p.z, grow)))
+}
+
+fn tool_of(world: &World, section: &Section) -> Option<crate::tools::Tool> {
+    model::find_by_name(world, &section.op.tool).and_then(|t| model::tool_of(world, &t))
+}
+
+/// The moves of the section beside its path, for steel that ends at Z `top`.
+fn beside(world: &World, section: &Section, top: f64) -> Vec<ClPath> {
+    let parts = tool_of(world, section).map_or([1.0; 3], |t| [t.flute_len, t.shank_len, t.holder_len]);
+    section.beside(top, parts.into_iter().filter(|l| *l > 0.0).fold(f64::INFINITY, f64::min))
+}
+
 /// Does the section meet the fixture: with its path, or with a move that the post writes beside it?
 fn struck(world: &World, section: &Section, body: &Body, turns: &FirstTurns) -> bool {
     // A copy that cannot be made counts, and so does a clearance height that cannot be read.
@@ -251,20 +281,21 @@ fn struck(world: &World, section: &Section, body: &Body, turns: &FirstTurns) -> 
     let top = body.steel.max.z;
     (section.turned && top > section.clearance)
         || meets(world, section, path, body)
-        || section.beside(top).iter().any(|way| meets(world, section, way, body))
-        || turns.meet(world, &section.name, &body.steel, body.mesh.as_ref(), body.still)
+        || beside(world, section, top).iter().any(|way| meets(world, section, way, body))
+        || turns.meet(world, &section.name, &body.steel, body.mesh.as_ref())
 }
 
 /// Does the path meet the fixture, by the laws that read the tool of a setup against its own fixtures?
 fn meets(world: &World, cut: &Section, path: &ClPath, body: &Body) -> bool {
     // Those laws find no hit for a tool that is not there.
-    if model::find_by_name(world, &cut.op.tool).and_then(|t| model::tool_of(world, &t)).is_none() {
+    if tool_of(world, cut).is_none() {
         return true;
     }
     let (meshes, one) = (body.mesh.as_slice(), slice::from_ref(&body.steel));
-    // The mark "stands still" is about the own setup of the fixture, and the post can write the
-    // joints of the solver or not: a hit in one of the readings counts.
-    let frames: &[_] = if body.still { &[(&[][..], one), (one, &[][..])] } else { &[(one, &[][..])] };
+    // The post can write the joints of the solver or not, and the steel can turn with the work or stand
+    // still: a hit in one of the readings counts.
+    let turns = path.moves.iter().any(|m| m.rotary.is_some() || m.axis.is_some_and(|a| !is_vertical(&a)));
+    let frames: &[_] = if turns { &[(&[][..], one), (one, &[][..])] } else { &[(one, &[][..])] };
     let joints: &[bool] = if path.moves.iter().any(|m| m.axis.is_some()) { &[true, false] } else { &[true] };
     let hits = |steel, joints| op_hits_by(world, Some(&cut.entity), &cut.op, path, steel, meshes, joints).map_or(true, |hits| !hits.is_empty());
     frames.iter().any(|steel| joints.iter().any(|j| hits(*steel, *j)))
@@ -288,12 +319,12 @@ fn state_of(world: &World, met: &[&Steel], stock: Option<&[Triangle]>, mine: &[&
         all.update(&(section.offsets.len() as u64).to_le_bytes());
         section.offsets.iter().flatten().for_each(|v| put(&mut all, *v));
         put(&mut all, section.clearance);
-        // A section from an unknown place is judged on its way down only, at each post.
+        all.update(&[u8::from(section.new_tool), u8::from(section.over)]);
         if let Start::At(p) = section.start {
             all.update(&[1, u8::from(section.at_top)]);
             [p.x, p.y, p.z].into_iter().for_each(|v| put(&mut all, v));
         } else {
-            all.update(&[0]);
+            all.update(&[0, u8::from(section.at_top)]);
         }
     }
     all.finish_hex()
@@ -311,4 +342,30 @@ fn shape(tris: Option<&[Triangle]>) -> String {
 /// One number on the lattice; a zero has no sign.
 fn put(h: &mut Sha256, v: f64) {
     h.update(&(lattice(v) + 0.0).to_bits().to_le_bytes());
+}
+
+/// What the check reads of one section of the program, for the test that holds it against the posted
+/// text of each mill post.
+#[doc(hidden)]
+pub struct Believed {
+    pub operation: String,
+    pub tool: String,
+    /// The path and the moves beside it, each from a place to a place.
+    pub moves: Vec<[Point3; 2]>,
+    /// A rapid can come in from a place that nobody stated, under `top`.
+    pub from_nowhere: bool,
+    /// The lowest height of such a rapid.
+    pub lowest: f64,
+}
+
+/// The program for steel of any setup that ends at Z `top`.
+#[doc(hidden)]
+#[must_use]
+pub fn believed(world: &World, top: f64) -> Vec<Believed> {
+    let read = |s: Section| {
+        let paths = s.path.iter().cloned().chain(beside(world, &s, top));
+        let moves = paths.flat_map(|p| p.moves).map(|m| [m.from, m.to]).collect();
+        Believed { operation: s.name.clone(), tool: s.op.tool.clone(), moves, from_nowhere: s.comes_from_nowhere(top), lowest: s.low() }
+    };
+    sections(world, &posting::program_ops(world).unwrap_or_default(), None).into_iter().map(read).collect()
 }

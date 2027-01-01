@@ -1,9 +1,7 @@
-//! Stable kind names for the post gate's problems and for the
-//! non-blocking warnings of a written post (#5859, item I2). Each clause
-//! of the gate names the kind of the problems that it adds; the texts and
-//! the blocking decision (`problems` not empty) do not change. As JSON, a
-//! problem or a warning has the shape of the verify tool's findings:
-//! `op`, `move`, `kind`, `message`, `blocks_post`.
+//! Stable kind names for the post gate's problems and for the non-blocking warnings of a written
+//! post (#5859, item I2). Each clause of the gate names the kind of the problems that it adds; the
+//! texts and the blocking decision (`problems` not empty) do not change. As JSON, a problem or a
+//! warning has the shape of the verify tool's findings: `op`, `move`, `kind`, `message`, `blocks_post`.
 //! Provenance: our own names for our own gate clauses (issue #5859).
 
 use super::{GateWarning, Posted};
@@ -98,8 +96,7 @@ pub enum GateProblemKind {
 }
 
 impl GateProblemKind {
-    /// Every kind, in the order of the gate's clauses (#5859 I2 pins the
-    /// names and their order).
+    /// Every kind, in the order of the gate's clauses (#5859 I2 pins the names and their order).
     pub const ALL: [Self; 41] = [
         Self::ModelFidelity, Self::MissingSetup, Self::MigrationReview, Self::Waterjet, Self::ThreadCallout, Self::StockSim, Self::Plasma,
         Self::Wire, Self::SuppressedCut, Self::RotatedWcs, Self::WcsFlip, Self::OffsetRange, Self::PostOptions, Self::WorkholdingRpm, Self::SheetJob, Self::PartInSpindle,
