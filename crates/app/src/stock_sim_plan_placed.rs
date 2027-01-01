@@ -54,7 +54,7 @@ pub(crate) fn plan_placed_ops(world: &World, ops: &[(String, Entity)]) -> Result
     let mut copies_by_name: HashMap<String, usize> = HashMap::new();
     let mut folder_moves: usize = 0;
 
-    for (name, _, shifts) in crate::posting::pattern::placed_sections(world, ops) {
+    for (name, entity, shifts) in crate::posting::pattern::placed_sections(world, ops) {
         if active_empty.contains(&name) {
             continue;
         }
@@ -67,6 +67,7 @@ pub(crate) fn plan_placed_ops(world: &World, ops: &[(String, Entity)]) -> Result
         if *count > MOST_PLACED_COPIES {
             return Err(format!("pattern folder for '{name}' exceeds {MOST_PLACED_COPIES} copies"));
         }
+        let op = base.iter().any(|p| p.drill).then(|| crate::model::operation_of(world, &entity)).flatten();
         for shift in shifts {
             for p in base {
                 if is_folder {
@@ -76,7 +77,14 @@ pub(crate) fn plan_placed_ops(world: &World, ops: &[(String, Entity)]) -> Result
                         return Err(format!("pattern copies for '{name}' exceed {MOST_PLACED_MOVES} moves"));
                     }
                 }
-                out.push(if shift == [0.0; 3] { p.clone() } else { shift_planned(p, shift)? });
+                let mut copy = if shift == [0.0; 3] { p.clone() } else { shift_planned(p, shift)? };
+                if shift != [0.0; 3]
+                    && p.drill
+                    && let Some(op) = op.as_ref()
+                {
+                    copy.tap_bores = crate::operation::tap_pair::tap_bores_at(world, &name, op, p.radius, p.cone.unwrap_or(0.0), &p.moves, shift);
+                }
+                out.push(copy);
             }
         }
     }
@@ -204,5 +212,72 @@ mod tests {
         h.execute(&world, folder);
         let err = plan_placed_ops(&world, &[("Face1".to_owned(), e)]).err().expect("over 1M moves must refuse");
         assert!(err.contains("Face1") && err.contains("1000000"), "{err}");
+    }
+
+    #[test]
+    fn plan_placed_ops_scopes_tap_bores_to_threaded_copies() {
+        let world = crate::world::new_world();
+        let mut h = crate::commands::History::default();
+        crate::commands::CreateSetup::new(&world, None, None).map(|c| h.execute(&world, c)).expect("setup");
+        let stock = crate::stock::StockShape::Box { dx: 80.0, dy: 40.0, dz: 20.0 };
+        h.execute(&world, crate::commands::SetStock::new(&world, stock, Default::default()).expect("stock"));
+        let cat = crate::tools::catalog();
+        let base_drill = cat.iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t.clone()).expect("DR-0600");
+        let drill = crate::tools::Tool { diameter: 6.8, shank_d: 6.8, ..base_drill.clone() };
+        let tap1 = crate::tools::Tool { kind: crate::tools::ToolKind::Tap, diameter: 8.0, shank_d: 6.0, pitch: 1.25, flute_len: 20.0, ..base_drill.clone() };
+        let tap2 = crate::tools::Tool { kind: crate::tools::ToolKind::Tap, diameter: 7.9375, shank_d: 6.0, pitch: 25.4 / 24.0, flute_len: 20.0, ..base_drill };
+        for (name, tool) in [("D68", drill), ("T125", tap1), ("T100", tap2)] {
+            h.execute(&world, crate::commands::AddTool::new(&world, name, tool).expect("tool"));
+        }
+        let mk_drill = |x: f64, cycle| crate::operation::OpParams::Drill {
+            clearance_z: crate::operation::Height::fixed(25.0),
+            retract_z: Some(crate::operation::Height::fixed(22.0)),
+            top_z: crate::operation::Height::fixed(20.0),
+            bottom_z: None,
+            cycle,
+            peck: 0.0,
+            dwell: 0.0,
+            feed: 200.0,
+            plunge_feed: 100.0,
+            holes: vec![crate::drilling::Hole { xy: crate::geo2d::Point2::new(x, 0.0), radius: 3.3235, entry_z: 20.0, floor_z: 0.0, through: true, stepped: false }],
+            cross: Vec::new(),
+            break_through: None,
+            break_through_from: Default::default(),
+            picks: Default::default(),
+            deep_peck: None,
+        };
+        let d_op = crate::commands::CreateOperation::new(&world, "Drill1", "D68", crate::operation::SrcRef::Stock, mk_drill(0.0, crate::drilling::CycleChoice::Drill)).expect("Drill1");
+        let t_op = crate::commands::CreateOperation::new(&world, "Tap1", "T125", crate::operation::SrcRef::Stock, mk_drill(0.0, crate::drilling::CycleChoice::Tap)).expect("Tap1");
+        h.execute(&world, d_op);
+        h.execute(&world, t_op);
+        let de = crate::model::find_by_name(&world, "Drill1").expect("Drill1");
+        let te = crate::model::find_by_name(&world, "Tap1").expect("Tap1");
+        let path = vec![Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 20.0), Point3::new(0.0, 0.0, -1.0), Some(100.0))];
+        de.entity_view(&world).set(crate::schema::Toolpath::new(Toolpath::new(path.clone()), Vec::new()));
+        te.entity_view(&world).set(crate::schema::Toolpath::new(Toolpath::new(path.clone()), Vec::new()));
+        let kind = crate::schema::PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 36.0 };
+        h.execute(&world, crate::commands::CreatePatternFolder::new(&world, &kind, crate::schema::PatternOrder::ByTool, &["Drill1".to_owned()]).expect("folder"));
+
+        // Copy 2 has no thread: only copy 1 gets tap_bores.
+        let ops = vec![("Drill1".to_owned(), de), ("Tap1".to_owned(), te)];
+        let planned = plan_placed_ops(&world, &ops).expect("plan");
+        let drill_copies: Vec<_> = planned.iter().filter(|p| p.name == "Drill1").collect();
+        assert_eq!(drill_copies.len(), 2);
+        assert_eq!(drill_copies[0].tap_bores.len(), 1);
+        assert!(drill_copies[1].tap_bores.is_empty(), "unthreaded copy 2 must have no tap_bores");
+
+        // Second tap at copy 2 (pitch 1.0): copy 2 gets Tap2's pitch and bottom.
+        let mut p2 = mk_drill(36.0, crate::drilling::CycleChoice::Tap);
+        if let crate::operation::OpParams::Drill { bottom_z, .. } = &mut p2 {
+            *bottom_z = Some(crate::operation::Height::fixed(8.0));
+        }
+        h.execute(&world, crate::commands::CreateOperation::new(&world, "Tap2", "T100", crate::operation::SrcRef::Stock, p2).expect("Tap2"));
+        let t2e = crate::model::find_by_name(&world, "Tap2").expect("Tap2");
+        t2e.entity_view(&world).set(crate::schema::Toolpath::new(Toolpath::new(path), Vec::new()));
+        let planned = plan_placed_ops(&world, &ops).expect("plan with Tap2");
+        let drill_copies: Vec<_> = planned.iter().filter(|p| p.name == "Drill1").collect();
+        assert_eq!(drill_copies[0].tap_bores[0].wall.pitch, 1.25);
+        assert_eq!(drill_copies[1].tap_bores.len(), 1);
+        assert_eq!((drill_copies[1].tap_bores[0].x, drill_copies[1].tap_bores[0].wall.pitch, drill_copies[1].tap_bores[0].wall.thread[0]), (36.0, 25.4 / 24.0, 8.0));
     }
 }

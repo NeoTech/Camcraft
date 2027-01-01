@@ -428,3 +428,57 @@ fn a_paired_drill_that_an_older_version_saved_is_asked_again() {
     e.entity_view(&world).set(op);
     assert_eq!(drill_status(&world), OpStatus::Stale);
 }
+
+#[test]
+fn a_pattern_copy_of_a_tap_drill_with_no_thread_is_refused() {
+    let (first, second) = ([0.0, 0.0], [36.0, 0.0]);
+    let part = |r1: f64| [block(first, 8.0, &straight(R_M8), 96), block(second, 8.0, &straight(r1), 96)].concat();
+    let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 36.0 };
+
+    // 1. Drill only in the folder, tap at copy 1 only, copy 2 at D1 -> post refused.
+    let (world, mut h) = job(part(R_M8), &[Threaded { at: first, by: By::Tap(8.0, 1.25) }], 6.8, DRILL_FLOOR);
+    h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Drill1".to_owned()]).expect("folder"));
+    generate(&world, &mut h, "Drill1");
+    generate(&world, &mut h, "Thread0");
+    assert!(blocking(&world, "Drill1") > 0 && !verdict(&world).0.is_empty(), "copy 2 has no thread: post must refuse");
+
+    // 2. Drill and tap in the folder -> posts.
+    let (world, mut h) = job(part(R_M8), &[Threaded { at: first, by: By::Tap(8.0, 1.25) }], 6.8, DRILL_FLOOR);
+    h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Drill1".to_owned(), "Thread0".to_owned()]).expect("folder"));
+    generate(&world, &mut h, "Drill1");
+    generate(&world, &mut h, "Thread0");
+    assert_posts(&world, "drill and tap in the same folder");
+
+    // 3. Drill only in the folder, second tap at copy 2 -> posts; suppressing it marks Drill1 stale and refuses.
+    let (world, mut h) = job(part(R_M8), &[Threaded { at: first, by: By::Tap(8.0, 1.25) }, Threaded { at: second, by: By::Tap(8.0, 1.25) }], 6.8, DRILL_FLOOR);
+    h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Drill1".to_owned()]).expect("folder"));
+    generate(&world, &mut h, "Drill1");
+    generate(&world, &mut h, "Thread0");
+    generate(&world, &mut h, "Thread1");
+    assert_posts(&world, "drill in folder with a second tap at copy 2");
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "Thread1", true).expect("suppress Thread1"));
+    assert_eq!(drill_status(&world), OpStatus::Stale, "suppressing copy 2 thread must stale Drill1");
+    generate(&world, &mut h, "Drill1");
+    assert!(blocking(&world, "Drill1") > 0, "after Thread1 suppressed copy 2 has no thread");
+
+    // 4. Drill in one folder and tap in another folder with the same copies -> posts.
+    let (world, mut h) = job(part(R_M8), &[Threaded { at: first, by: By::Tap(8.0, 1.25) }], 6.8, DRILL_FLOOR);
+    h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Drill1".to_owned()]).expect("drill folder"));
+    h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Thread0".to_owned()]).expect("tap folder"));
+    generate(&world, &mut h, "Drill1");
+    generate(&world, &mut h, "Thread0");
+    assert_posts(&world, "drill and tap in separate folders with the same copies");
+
+    // 5. Drill only in the folder, tap at copy 1 only, copy 2 at drill size 3.4 -> posts.
+    let (world, mut h) = job(part(3.4), &[Threaded { at: first, by: By::Tap(8.0, 1.25) }], 6.8, DRILL_FLOOR);
+    h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Drill1".to_owned()]).expect("folder"));
+    generate(&world, &mut h, "Drill1");
+    generate(&world, &mut h, "Thread0");
+    assert_posts(&world, "copy 2 drawn at the drill's own radius 3.4");
+
+    // 6. Drill in folder, copy 2 has a smaller M6 x 1 tap -> Over at copy 2 refuses.
+    let (world, mut h) = job(part(R_M8), &[Threaded { at: first, by: By::Tap(8.0, 1.25) }, Threaded { at: second, by: By::Tap(6.0, 1.0) }], 6.8, DRILL_FLOOR);
+    h.execute(&world, CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Drill1".to_owned()]).expect("folder"));
+    generate(&world, &mut h, "Drill1");
+    assert!(blocking(&world, "Drill1") > 0, "drill 6.8 is over M6 x 1 band at copy 2");
+}
