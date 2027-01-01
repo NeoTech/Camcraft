@@ -58,7 +58,7 @@ pub(super) static FACE: &[Group] = &[
 ];
 
 /// The 2D Pocket (flow slice 14): the entry, the links and the start and
-/// exit (not taken: the planner places them) on Entry and exit.
+/// exit points (#3325: typed or picked) on Entry and exit.
 pub(super) static POCKET: &[Group] = &[
     Group {
         id: GroupId::Tool,

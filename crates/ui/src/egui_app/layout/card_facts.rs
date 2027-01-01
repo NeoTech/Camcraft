@@ -1,32 +1,15 @@
-//! What a card says beside its fields: a dim fact inside a number field ("Vc 185"), a
-//! result line under one ("= T2 · flat end mill"), the dot of a typed value, and a value
-//! that is read only, with a link to where it is edited. Kit gap: the kit has no component
-//! for the first three, so they are painted with its tokens.
+//! What a card says beside its fields: a dim fact inside a number field ("Z +47.000"), a
+//! result line under one ("= T2 · flat end mill"), and the dot of a typed value. Kit gap: the
+//! kit has no component for them, so they are painted with its tokens.
 //! Provenance: our own layout rules over the SolidCraft kit's rows and tokens; no vendor
 //! material.
 
 use egui::{Align, Label, Layout, Rect, RichText, Sense, Ui, UiBuilder};
 
-use super::{CTRL_W, consequence_indent, prop_row};
+use super::consequence_indent;
 
-/// `text`, dim, at the right end inside the number field `field`, with `help` on hover.
-/// Where the text `own` of the field needs the room, and while the field has the keys, it is
-/// in the hover of the row.
-pub fn beside(ui: &mut Ui, field: &egui::Response, own: &str, text: &str, help: &str) {
-    let t = solidcraft_theme::Tokens::get();
-    let at = field.rect;
-    if field.has_focus() || !fits_beside(ui, field, own, text) {
-        super::hint(ui, text);
-        return;
-    }
-    let mark = crate::egui_app::fields::numeric::drag::make_room(ui, at, small_width(ui, text) + 6.0);
-    let room = Rect::from_min_max(egui::pos2(at.left() + 12.0, at.top()), egui::pos2(at.right() - 6.0 - mark, at.bottom()));
-    let mut child = ui.new_child(UiBuilder::new().max_rect(room).layout(Layout::right_to_left(Align::Center)));
-    // Hover only: a click there is one in the field.
-    child.add(Label::new(RichText::new(text).size(t.font_small).color(t.form_dim)).selectable(false).sense(Sense::hover())).on_hover_text(help);
-}
-
-/// [`beside`] for a short form of the line `whole`, which a screen reader reads.
+/// `text`, dim, at the right end inside the number field `field`: a short form of the line
+/// `whole`, which is on hover and which a screen reader reads.
 pub fn beside_short(ui: &mut Ui, field: &egui::Response, text: &str, whole: &str) {
     let t = solidcraft_theme::Tokens::get();
     let mark = crate::egui_app::fields::numeric::drag::make_room(ui, field.rect, small_width(ui, text) + 6.0);
@@ -129,18 +112,4 @@ pub fn typed_dot(ui: &Ui, field: Rect, words: &str) {
     ui.painter().circle_filled(at, r, t.pref_note);
     let hit = Rect::from_center_size(at, egui::vec2(2.0 * r + 4.0, field.height()));
     ui.interact(hit, ui.scope_id().with(("typed-dot", words)), Sense::hover()).on_hover_text(words);
-}
-
-/// A read-only value with the link `link` at the right of its row. Was it clicked?
-pub fn value_link(ui: &mut Ui, label: &str, value: &str, link: &str) -> bool {
-    prop_row(ui, label, |ui| {
-        // The link takes its place first: a long value wraps in what is left.
-        let width = ui.available_width().max(CTRL_W);
-        ui.allocate_ui_with_layout(egui::vec2(width, ui.spacing().interact_size.y), Layout::right_to_left(Align::Center), |ui| {
-            let clicked = ui.link(format!("{link} \u{203a}")).clicked();
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(value).wrap()));
-            clicked
-        })
-        .inner
-    })
 }

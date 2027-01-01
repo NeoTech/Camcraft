@@ -64,9 +64,12 @@ fn the_fields_of_the_cutting_data_end_with_the_others() {
     let h = of(OpType::Contour, ToolKind::EndMill, SEC_FEEDS, |_| {});
     let right = |label: &str| h.get_by_role_and_label(Role::SpinButton, label).rect().right();
     let feed = right("Feed");
-    for label in ["Spindle speed", "Feed per tooth (fz)", "Plunge fz"] {
+    for label in ["Feed per tooth (fz)", "Plunge fz"] {
         assert!((right(label) - feed).abs() < 2.0, "{label} ends at {}, Feed at {feed}", right(label));
     }
+    // The unit of the speed is a button behind the number.
+    let unit = h.get_by_role_and_label(Role::Button, "rpm").rect().right();
+    assert!((unit - feed).abs() < 2.0, "the unit ends at {unit}, Feed at {feed}");
 }
 
 #[test]
@@ -98,10 +101,10 @@ fn a_typed_x_of_a_picked_point_drops_its_z() {
 fn a_feed_that_a_tap_does_not_read_never_stops_apply() {
     let mut h = of(OpType::Drill, ToolKind::Tap, SEC_PASSES, |_| {});
     let was = drill_feeds(&h);
-    drill(&mut h.state_mut().state.op_ui.by_user(), |c, _, _, feed, plunge| (*c, *feed, *plunge) = (CycleChoice::Drill, 0.0, 0.0));
+    drill(&mut h.state_mut().state.op_ui.params, |c, _, _, feed, plunge| (*c, *feed, *plunge) = (CycleChoice::Drill, 0.0, 0.0));
     h.run_steps(2);
     assert_eq!(drill_feeds(&h), (0.0, 0.0), "a drill cycle shows the field, and it keeps what was typed");
-    drill(&mut h.state_mut().state.op_ui.by_user(), |c, _, _, _, _| *c = CycleChoice::Tap);
+    drill(&mut h.state_mut().state.op_ui.params, |c, _, _, _, _| *c = CycleChoice::Tap);
     h.run_steps(2);
     assert_eq!(drill_feeds(&h), was);
 }
@@ -141,7 +144,7 @@ fn the_header_of_a_waterline_names_its_stated_stepdown() {
     });
     let s = says(&h, SEC_PASSES);
     assert!(s.contains("levels of 2") && !s.contains("levels from the cusp"), "{s}");
-    if let OpParams::Finish3D { stepdown, .. } = &mut *h.state_mut().state.op_ui.by_user() {
+    if let OpParams::Finish3D { stepdown, .. } = &mut h.state_mut().state.op_ui.params {
         *stepdown = None;
     }
     assert!(says(&h, SEC_PASSES).contains("levels from the cusp"));
@@ -151,7 +154,7 @@ fn the_header_of_a_waterline_names_its_stated_stepdown() {
 fn a_refusal_folds_no_group_that_holds_an_edit() {
     let mut h = page(TALL, &[SEC_FEEDS, SEC_LEADS, SEC_PASSES]);
     let s = &mut h.state_mut().state;
-    if let OpParams::Contour { feed, .. } = &mut *s.op_ui.by_user() {
+    if let OpParams::Contour { feed, .. } = &mut s.op_ui.params {
         *feed += 1.0;
     }
     h.run_steps(2);
@@ -171,7 +174,7 @@ fn the_same_feed_per_tooth_typed_again_writes_both_feeds() {
     let t = model::find_by_name(&s.world, &s.op_ui.tool).and_then(|e| model::tool_of(&s.world, &e)).expect("the drill");
     // A feed whose feed per tooth reads whole.
     let plunge = 0.05 * t.rpm * f64::from(t.flutes.expect("flutes"));
-    drill(&mut h.state_mut().state.op_ui.by_user(), |_, _, _, _, p| *p = plunge);
+    drill(&mut h.state_mut().state.op_ui.params, |_, _, _, _, p| *p = plunge);
     h.run_steps(2);
     let f = h.get_by_role_and_label(Role::SpinButton, "Plunge fz");
     f.focus();

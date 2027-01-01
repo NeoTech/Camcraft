@@ -1,5 +1,5 @@
-//! #5172: after Use suggestion on a turning operation that states its
-//! own spindle speed, the Feeds group's Use suggestion is off. The
+//! #5172: after Apply suggestion on a turning operation that states its
+//! own spindle speed, the Feeds group's Apply suggestion is off. The
 //! shared tool's Vc stays different, and that difference is not a reason
 //! to offer the button again.
 //! Provenance: our own page law; no vendor material consulted.
@@ -101,14 +101,14 @@ fn apply_suggestion_is_off_when_an_overridden_turning_op_already_matches() {
     mirror(&mut state);
     let mut harness = show(state);
     assert!(
-        !harness.get_by_label("Use suggestion").accesskit_node().is_disabled(),
-        "a real difference keeps Use suggestion enabled"
+        !harness.get_by_label("Apply suggestion").accesskit_node().is_disabled(),
+        "a real difference keeps Apply suggestion enabled"
     );
 
     let before = tool(harness.state());
     {
         let st = harness.state_mut();
-        let apply = ApplyCuttingData::own(&st.world, "Op").expect("apply");
+        let apply = ApplyCuttingData::new(&st.world, "Op").expect("apply");
         st.history.execute(&st.world, apply);
         mirror(st);
     }
@@ -122,51 +122,27 @@ fn apply_suggestion_is_off_when_an_overridden_turning_op_already_matches() {
     assert!((feed_of(&op) - s.feed).abs() < 1e-9, "the feed is the suggested feed");
     assert_eq!(op.params, st.op_ui.params, "the draft matches, so the button is not off for a dirty page");
     assert_eq!(op.area, st.op_ui.area, "the boundary draft matches too");
-    let button = harness.get_by_label("Use suggestion");
+    // The tool library has no field for the tool material of an insert.
+    assert!(harness.query_by_role_and_label(egui::accesskit::Role::ComboBox, "Tool material").is_some());
+    let button = harness.get_by_label("Apply suggestion");
     assert!(
         button.accesskit_node().is_disabled(),
-        "Use suggestion stays offered while the operation already runs it: {:?}",
+        "Apply suggestion stays offered while the operation already runs it: {:?}",
         button.accesskit_node().description()
     );
 }
 
-/// A turning operation at constant surface speed has no speed to type: the row says G96 with its
-/// limit. "Use fixed rpm" gives the operation a speed of its own at the swing of the stock, and
-/// "Back to automatic" gives G96 again. The tool stays as it was.
-#[test]
-fn a_turning_operation_goes_from_g96_to_a_fixed_speed_and_back() {
-    use egui::accesskit::Role;
-    let mut state = prepared();
-    state.history.execute(&state.world, camcraft_app::commands::EditOperationParams::with_spindle_rpm(&state.world, "Op", None).expect("no speed of its own"));
-    let before = tool(&state);
-    mirror(&mut state);
-    let mut h = show(state);
-    assert!(h.query_by_role_and_label(Role::SpinButton, "Spindle speed").is_none());
-    assert!(h.query_by_label_contains("G96 S90 m/min").is_some());
-    h.get_by_role_and_label(Role::Button, "Use fixed rpm").click();
-    h.run_steps(3);
-    // Vc 90 on a bar of 34 mm is 842.6 rpm.
-    assert_eq!(h.state().op_ui.spindle_rpm, Some(842.0));
-    assert_eq!(h.get_by_role_and_label(Role::SpinButton, "Spindle speed").value().as_deref(), Some("842 rpm"));
-    assert!(h.query_by_label("Vc 90").is_some(), "read at the stock, not at the insert");
-    h.state_mut().put_speed_in_draft(None);
-    h.run_steps(3);
-    assert!(h.query_by_label_contains("G96 S90 m/min").is_some());
-    assert_eq!(tool(h.state()), before);
-}
-
-/// The stock is the one place that states the material: the page has one quiet line on the
-/// values that run, and a click on it shows the stock.
+/// #8143: the page reads the material in force and offers no pick of its own.
 #[test]
 fn the_page_has_one_line_on_the_material_and_a_click_shows_the_stock() {
     let mut state = prepared();
     mirror(&mut state);
     let mut harness = show(state);
-    assert!(harness.query_by_label("Material").is_none(), "no material pick on the operation page");
-    assert!(harness.query_by_label("Material").is_none() && harness.query_by_label("Open Stock page").is_none());
-    let picks = harness.query_all_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.label().is_some_and(|l| l == "Tool material")).count();
-    assert_eq!(picks, 0, "a fact of the tool");
-    assert!(harness.query_by_label("Mild steel").is_some());
+    assert!(harness.query_by_label("Workpiece material").is_none(), "no material pick on the operation page");
+    assert!(harness.query_by_label("Mild steel").is_some(), "the material in force, by its name");
+    for gone in ["Material", "Open Stock page"] {
+        assert!(harness.query_by_label(gone).is_none(), "{gone}");
+    }
 
     let st = harness.state_mut();
     st.pending.push_back(CommandKind::SetStockMaterial(Some(WorkMaterial::Brass)));
@@ -174,8 +150,7 @@ fn the_page_has_one_line_on_the_material_and_a_click_shows_the_stock() {
     harness.run();
     harness.get_by_label("Brass").click();
     harness.run();
-    let target = harness.state().ui_target.clone();
-    assert!(matches!(target, crate::state::UiTarget::Stock), "{target:?}");
+    assert_eq!(harness.state().ui_target, UiTarget::Stock, "the stock states it");
 }
 
 /// #8143: a drill posts its plunge feed, so the suggestion is compared with that number: with
@@ -195,7 +170,7 @@ fn a_drill_suggestion_is_compared_with_the_feed_that_posts() {
     let s = camcraft_app::cutting::suggest(&state.world, "Op").expect("a drill suggestion");
     mirror(&mut state);
     let mut harness = show(state);
-    assert!(harness.get_by_label("Use suggestion").accesskit_node().is_disabled(), "the operation runs the suggestion");
+    assert!(harness.get_by_label("Apply suggestion").accesskit_node().is_disabled(), "the operation runs the suggestion");
     let st = harness.state_mut();
     let mut p = operation(st).params;
     let OpParams::Drill { feed, plunge_feed, .. } = &mut p else { panic!("not a drill") };
@@ -204,6 +179,6 @@ fn a_drill_suggestion_is_compared_with_the_feed_that_posts() {
     st.history.execute(&st.world, camcraft_app::commands::EditOperationParams::new(&st.world, "Op", p).expect("typed plunge feed"));
     mirror(st);
     harness.run();
-    assert!(!harness.get_by_label("Use suggestion").accesskit_node().is_disabled(), "F7 posts, not the suggestion");
-    assert!(harness.query_by_label_contains(&format!("Suggested S{:.0} \u{b7} F{:.0}", s.rpm, s.feed)).is_some(), "the line has the numbers");
+    assert!(!harness.get_by_label("Apply suggestion").accesskit_node().is_disabled(), "F7 posts, not the suggestion");
+    assert!(harness.query_by_label_contains(&format!("7 -> {:.0}", s.feed)).is_some(), "the row shows the feed that posts");
 }

@@ -24,7 +24,7 @@ pub(super) fn geometry(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     // The walk of 22 Dec: a hole kind machines its hole list, so the Holes
     // rows come first, and the model-pick rows (what a click selects, the
     // stock contour) show only while picks are stored, to remove them.
-    let holes = crate::hole_pick::takes(state.op_ui.params());
+    let holes = crate::hole_pick::takes(&state.op_ui.params);
     if holes {
         params_fields(ui, state, GroupId::Geometry.section());
     }
@@ -60,15 +60,14 @@ pub(super) fn leads(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
 pub(super) fn pick_groups(ui: &mut Ui, state: &mut State) {
     let kind = state.op_ui.params.kind();
     let u = state.units();
-    let mut params = state.op_ui.by_user();
-    sinker_pick_rows::sinker_pick_groups(ui, u, &mut params);
-    start_exit_rows::hole_order_groups(ui, u, &mut params);
-    start_exit_rows::closed_loop_groups(ui, u, &mut params);
-    offset_pick_rows::offset_groups(ui, u, &mut params);
-    offset_pick_rows::circular_groups(ui, u, &mut params);
-    offset_pick_rows::surface_groups(ui, u, &mut params);
+    sinker_pick_rows::sinker_pick_groups(ui, u, &mut state.op_ui.params);
+    start_exit_rows::hole_order_groups(ui, u, &mut state.op_ui.params);
+    start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
+    offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
+    offset_pick_rows::circular_groups(ui, u, &mut state.op_ui.params);
+    offset_pick_rows::surface_groups(ui, u, &mut state.op_ui.params);
     start_exit_rows::not_taken_groups(ui, kind);
-    turning_start_exit_rows::meridian_groups(ui, u, &mut params);
+    turning_start_exit_rows::meridian_groups(ui, u, &mut state.op_ui.params);
 }
 
 pub(super) fn accuracy(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {

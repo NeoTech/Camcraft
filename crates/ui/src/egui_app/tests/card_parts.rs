@@ -2,7 +2,7 @@
 //! its Z inside the field, both densities have the same controls and the choice is kept,
 //! and long words of a check box stand whole and switch it.
 //! Gate map: covers ui::egui_app::layout (card, card_parts, card_facts),
-//! ui::egui_app::heights_page and ui::egui_app::browser_pane (the switch).
+//! ui::egui_app::heights_page and ui::egui_app::panes (view_menus: the switch).
 //! Provenance: our own page law; no vendor material.
 
 use std::collections::BTreeSet;
@@ -126,12 +126,8 @@ fn the_view_menu_has_the_switch_of_the_rows() {
     let mut h = shell_harness();
     h.run();
     for on in [true, false] {
-        open_view_menu(&mut h);
-        h.get_by_label("Comfortable rows").click();
-        h.run_steps(2);
+        super::view_menu::pick(&mut h, crate::egui_app::panes::COMFORTABLE);
         assert_eq!(h.state().state.session_prefs.library.comfortable_rows, on);
-        h.key_press(egui::Key::Escape);
-        h.run_steps(3);
     }
 }
 

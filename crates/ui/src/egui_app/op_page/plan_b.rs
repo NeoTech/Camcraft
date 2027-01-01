@@ -78,7 +78,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
 
     // C. Notes that never fold.
     let inks = text_inks(ui, &state.session_prefs);
-    if !start_exit_pick::pick_tab(state.op_ui.params()).is_some_and(|t| state.op_groups.is_open(kind, t)) {
+    if !start_exit_pick::pick_tab(&state.op_ui.params).is_some_and(|t| state.op_groups.is_open(kind, t)) {
         start_exit_pick::disarm(state);
     }
     let collecting = start_exit_pick::collecting(state);
@@ -132,7 +132,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
                     *t = format!("{edits} not applied \u{b7} {t}");
                 }
             }
-            let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec), short: &short }, open);
+            let marks = groups::Marks { warn: warn.as_deref(), field: marked == Some(sec), check: None, short: &short };
+            let r = groups::header(ui, pal, inks.warn, title, &text, &marks, open);
             ui.ctx().accesskit_node_builder(r.id, |b| b.set_label(group.id.name()));
             if scroll_to == Some(sec) {
                 // Only as far as it takes to show it: a header already in

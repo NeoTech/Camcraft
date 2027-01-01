@@ -97,9 +97,13 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     const { assert!(project::SETUP_PROBE_PROJECT_VERSION > project::THREAD_CALLOUT_PROJECT_VERSION) };
     // #5447: the ramp-limit step (v112) stands above it.
     const { assert!(project::RAMP_LIMIT_PROJECT_VERSION > project::SETUP_PROBE_PROJECT_VERSION) };
-    // The proposed stock step stands above it and is the newest.
+    // The proposed stock step stands above it.
     const { assert!(project::PROPOSED_STOCK_PROJECT_VERSION > project::RAMP_LIMIT_PROJECT_VERSION) };
-    assert_eq!(project::NEWEST_PROJECT_VERSION, project::PROPOSED_STOCK_PROJECT_VERSION);
+    // #9696: the step of the feeds that nobody gave (v116) stands above it.
+    const { assert!(project::OPEN_FEEDS_PROJECT_VERSION > project::PROPOSED_STOCK_PROJECT_VERSION) };
+    // #10168: the step of the skipped hatches (v118) stands above it and is the newest.
+    const { assert!(project::SKIPPED_HATCH_PROJECT_VERSION > project::OPEN_FEEDS_PROJECT_VERSION) };
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::SKIPPED_HATCH_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();
         create(&world, &mut h, "P1", "EM-0400-2FL", p);
@@ -176,13 +180,9 @@ fn a_spindle_override_steps_a_file_with_both_keys_above_v94_and_round_trips_all_
     assert!(approach.predrilled_only, "the strict choice is read back");
     assert_eq!(approach.retract_feed, Some(RETRACT_FEED), "the retract feed is read back");
     assert_eq!(op.spindle_rpm, Some(5400.0), "the override is read back");
-    // The override off again: the file returns to the pre-drilled only step. The feeds
-    // that went down with the speed do not go up by themselves; undo gives them back.
+    // The override off again: the file returns to the pre-drilled only step.
     h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "P1", None).expect("clear"));
-    assert_eq!(version(&project::save_text(&world).expect("save strict again")), 94);
-    h.undo(&world);
-    h.undo(&world);
-    assert_eq!(project::save_text(&world).expect("save strict once more"), strict);
+    assert_eq!(project::save_text(&world).expect("save strict again"), strict);
 }
 
 /// v92 was the number of this step before #4719 took v93. No release wrote

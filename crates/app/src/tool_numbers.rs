@@ -105,25 +105,21 @@ pub fn number_of(world: &World, tool: &str) -> Option<u32> {
     numbers(world).ok()?.into_iter().find(|(n, _)| n == tool).map(|(_, t)| t)
 }
 
-/// The number that a program of the setup `declared` posts `tool` as, for a page that shows
-/// it. `None`: no number, or one with which the post refuses the tool on the machine of that
-/// setup (another tool has it too, the machine keeps it for itself, or its table ends below
-/// it).
+/// The number that a program of the setup `declared` posts `tool` as, for a page that shows it. `None`: no
+/// number, or one with which the post refuses the tool on the machine of that setup: another tool of the
+/// program has it there, the machine keeps it for itself, or its table ends below it.
 #[must_use]
 pub fn shown_in(world: &World, declared: Option<&str>, tool: &str) -> Option<u32> {
     let all = numbers(world).ok()?;
-    let number = all.iter().find(|(n, _)| n == tool).map(|(_, t)| *t)?;
-    if all.iter().any(|(n, t)| n != tool && *t == number) {
-        return None;
-    }
-    if let Some(machine) = crate::machine::of_setup(world, declared).1 {
-        let kind = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))?.kind;
-        let fits = machine.max_tool_number.is_none_or(|max| number <= max);
-        if !fits || crate::tool_reservations::on_machine(&machine, tool, kind, number).is_err() {
-            return None;
-        }
-    }
-    Some(number)
+    let of = |name: &str| all.iter().find(|(n, _)| n == name).map(|(_, t)| *t);
+    let number = of(tool)?;
+    let here = crate::machine::of_setup(world, declared);
+    let taken = model::named_entities(world).iter().filter_map(|(_, e)| model::stored_operation_of(world, e)).any(|op| {
+        op.tool != tool && !op.suppressed && of(&op.tool) == Some(number) && crate::machine::of_setup(world, op.setup.as_deref()) == here
+    });
+    let kind = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))?.kind;
+    let fits = here.1.is_none_or(|m| m.max_tool_number.is_none_or(|max| number <= max) && crate::tool_reservations::on_machine(&m, tool, kind, number).is_ok());
+    (!taken && fits).then_some(number)
 }
 
 /// The clash law for one program: among the tools it uses (`used`, names,

@@ -14,32 +14,8 @@ pub(crate) const CHOOSE: &str = "Choose from library\u{2026}";
 /// the tool half and the link half (#5502: the plan-B page puts each half
 /// in its own fold group).
 pub(super) fn header_rows(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>, exists: bool) {
-    prop_grid(ui, "op_header_tool", |ui| {
-        tool_row(ui, state, exists);
-        ui.end_row();
-        let setup = live.and_then(|o| o.setup.as_deref());
-        if state.op_ui.params.kind().info().mounts_tool() {
-            if let Some(words) = super::tool_card::tool_words(state, setup) {
-                labelled(ui, "", "", |ui| list_row(ui, egui::RichText::new(words).weak()));
-                ui.end_row();
-            }
-            if exists {
-                labelled(ui, "", "", |ui| library_door(ui, state));
-            }
-            ui.end_row();
-        }
-        coolant_row(ui, state, live);
-    });
-    kept_line(ui, state);
+    prop_grid(ui, "op_header_tool", |ui| tool_rows(ui, state, live, exists));
     prop_grid(ui, "op_header_link", |ui| link_rows(ui, state, target, live));
-}
-
-/// What another tool kept of this operation, while those numbers stand.
-pub(super) fn kept_line(ui: &mut Ui, state: &State) {
-    if let Some(words) = state.kept_words() {
-        layout::end_rows(ui);
-        layout::list_row_wrapped(ui, words.to_owned());
-    }
 }
 
 /// One row of the header: a kit row in a card, else a cell pair of the
@@ -51,6 +27,26 @@ fn labelled<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&mut Ui) -
     let l = list_row(ui, label);
     let l = if help.is_empty() { l } else { l.on_hover_text(help) };
     named_by(ui, l.id, add)
+}
+
+/// The Tool and Coolant rows (call inside a property grid).
+fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>, exists: bool) {
+    tool_row(ui, state, exists);
+    if state.op_ui.params.kind().info().mounts_tool() {
+        ui.end_row();
+        if let Some(words) = super::tool_card::tool_words(state, live.and_then(|op| op.setup.as_deref())) {
+            labelled(ui, "", "", |ui| list_row(ui, egui::RichText::new(format!("= {words}")).weak()));
+            ui.end_row();
+        }
+        if exists {
+            labelled(ui, "", "", |ui| library_door(ui, state));
+        }
+        ui.end_row();
+    }
+    // It stands under the feed (`op_page`); a kind without feeds has it here.
+    if !super::super::op_tabs::has_section(state.op_ui.params.kind(), super::super::op_tabs::SEC_FEEDS) {
+        coolant_row(ui, state, live);
+    }
 }
 
 /// The Tool row (call inside a property grid, or in a card).
@@ -77,7 +73,7 @@ pub(super) fn tool_row(ui: &mut Ui, state: &mut State, exists: bool) {
         let mut t_idx = tools.iter().position(|t| *t == state.op_ui.tool).unwrap_or(0);
         let before = t_idx;
         // #1119: the combo is named by the row's label.
-        let control = labelled(ui, "Tool", "", |ui| ui.horizontal(|ui| { super::super::tool_icons::named_glyph(ui, &state.world, &state.op_ui.tool); super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut t_idx, &tools); }).response.rect);
+        let control = labelled(ui, "Tool", "The tool that cuts this operation, from the tools of the document.", |ui| ui.horizontal(|ui| { super::super::tool_icons::named_glyph(ui, &state.world, &state.op_ui.tool); super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut t_idx, &tools); }).response.rect);
         // An issue whose cause is the tool lands here (flow design 2.7).
         // A card's row does that itself.
         if !layout::in_card(ui) {
@@ -112,7 +108,7 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
         Some(o) => o.setup.clone(),
         None => camcraft_app::setup::active(&state.world),
     };
-    let mut src_items = super::super::op_source::source_items(&state.world, op_setup.as_deref(), state.op_ui.params());
+    let mut src_items = super::super::op_source::source_items(&state.world, op_setup.as_deref(), &state.op_ui.params);
     let models: Vec<String> = src_items.iter().skip(1).cloned().collect();
     let mut s_idx: usize = if state.op_ui.src_kind == 2 {
         src_items.push("Selection".to_owned());
@@ -131,7 +127,7 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
     };
     // #7195: Engrave's list ends with "New text…", which opens the text
     // form under this row and leaves the Source as it is.
-    let text_entry = super::super::engrave_text::offers_text(state.op_ui.params()).then(|| {
+    let text_entry = super::super::engrave_text::offers_text(&state.op_ui.params).then(|| {
         src_items.push(super::super::engrave_text::NEW_TEXT.to_owned());
         src_items.len() - 1
     });

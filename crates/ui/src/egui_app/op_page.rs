@@ -27,7 +27,7 @@ mod actions;
 pub(super) mod advanced; // ops proposal 3.1
 mod band;
 mod bodies;
-mod groups;
+pub(super) mod groups;
 mod header;
 #[cfg(test)]
 pub(crate) use header::CHOOSE;
@@ -36,8 +36,8 @@ mod menu;
 mod page_fit;
 mod plan_b;
 mod summary;
-mod tool_card;
 pub(crate) mod table;
+mod tool_card;
 #[cfg(test)]
 pub(crate) use band::{Band, band as band_of};
 #[cfg(test)]
@@ -48,7 +48,7 @@ pub(crate) use plan_b::{GONE, feeds_warn};
 pub(crate) use summary::short_tool;
 #[cfg(test)]
 pub(crate) use table::{names_of, summary_of as group_summary};
-use super::layout::{button, group, list_row, status_banner_located};
+use super::layout::{button, group, list_row, prop_grid, status_banner_located};
 use super::op_tabs::{SEC_FEEDS, SEC_GEO, SEC_LEADS, SEC_MACHINE, SEC_PASSES};
 use super::theme::Tokens;
 
@@ -67,33 +67,13 @@ const BAR_RESERVE: f32 = 112.0;
 /// The key of the action bar's measured height.
 const BAND: &str = "op_page";
 
-/// The empty state of the properties pane when nothing is targeted and
-/// nothing is selected (M9.1): the kind comes from the button you
-/// pressed, so this page points at the doors that press it.
-pub(super) fn no_operation_page(ui: &mut Ui, state: &mut State) {
-    ui.add_space(8.0);
-    ui.heading("No operation selected");
-    ui.add_space(4.0);
-    list_row(ui, "Select an operation in the browser to edit its parameters, or create a new one.");
-    ui.add_space(10.0);
-    super::first_steps::guide(ui, state);
-    ui.add_space(4.0);
-    list_row(ui, "Create an operation from the ribbon (2D, 3D, Drill, or Multi-axis).");
-    list_row(ui, "Pick geometry, adjust parameters, then Generate and Simulate.");
-    ui.add_space(8.0);
-    ui.small("Tip: keep the Browser and Properties panes open while you work.");
-}
-
 pub(super) fn operation_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
+    let _frame = camcraft_app::looked_up::frame();
     let pane = ui.available_rect_before_wrap();
     state.sync_ops_ui();
     super::issues_card::refusal_field::pump(ui.ctx(), state, name); // #6442: a Show field click
     keys::mark(ui.ctx(), state, name);
     draw_page(ui, state, name, pal);
-    // The numbers that nobody typed go with the one that was typed: draw them too.
-    if state.follow_typed() {
-        ui.ctx().request_repaint();
-    }
     keys::note(ui, state, pane);
 }
 
@@ -156,7 +136,7 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
         // (`State::op_tab`), never a command, never saved.
         let kind = state.op_ui.params.kind();
         let tab = super::op_tabs::tab_bar(ui, kind, &mut state.op_tab);
-        if start_exit_pick::pick_tab(state.op_ui.params()) != Some(tab) {
+        if start_exit_pick::pick_tab(&state.op_ui.params) != Some(tab) {
             start_exit_pick::disarm(state);
         }
         if let Some(role) = state.op_ui.start_exit_pick.filter(|_| start_exit_pick::collecting(state)) {
@@ -185,7 +165,12 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
         let fields = crate::frame_cost::span("ui/properties.op.fields");
         match title {
             Some(t) => {
-                group(ui, t, None, |ui| super::params_page::params_fields(ui, state, tab));
+                group(ui, t, None, |ui| {
+                    if tab == SEC_FEEDS {
+                        super::feeds_page::speed(ui, state, &target);
+                    }
+                    super::params_page::params_fields(ui, state, tab);
+                });
             }
             None => super::params_page::params_fields(ui, state, tab),
         }
@@ -211,7 +196,9 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
         }
         if tab == SEC_FEEDS {
             // M13.2: material, edge, flutes and the suggestion.
-            super::feeds_page::cutting_group(ui, state, &target);
+            super::feeds_page::source(ui, state, &target);
+            prop_grid(ui, "op_coolant", |ui| header::coolant_row(ui, state, live.as_ref()));
+            super::feeds_page::rest(ui, state, &target);
         }
         if tab == SEC_GEO {
             // The Boundary group (M11.5): how far the area reaches, under

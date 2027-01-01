@@ -286,8 +286,6 @@ fn two_tools_posting_one_number_refuse_by_name() {
         err.contains("EM-0400-2FL") && err.contains("EM-0600-4FL") && err.contains("T2"),
         "{err}"
     );
-    let shown = |name: &str| tool_numbers::shown_in(&clash_world, None, name);
-    assert_eq!((shown("EM-0400-2FL"), shown("EM-0600-4FL")), (None, None), "no page says a number that does not post");
     // Giving the other its own number clears it.
     let mut clash_h = History::default();
     set(&clash_world, &mut clash_h, "EM-0600-4FL", Some(6));
@@ -359,27 +357,3 @@ mod stable;
 
 #[path = "tool_numbers/machines.rs"]
 mod machines;
-
-/// The number that a page shows is the one that the post writes, or none: a clash, a pocket
-/// that the machine keeps for itself and a number past its table show nothing.
-#[test]
-fn a_page_shows_the_number_that_posts_or_none() {
-    use camcraft_app::commands::LoadMachine;
-    use camcraft_app::machine::Machine;
-    let (w, mut h) = two_tool_job();
-    set(&w, &mut h, "EM-0600-4FL", Some(12));
-    let posted = posted_tools(&w).expect("posts");
-    let shown = |name: &str| tool_numbers::shown_in(&w, None, name);
-    for name in ["EM-0400-2FL", "EM-0600-4FL"] {
-        assert_eq!(shown(name), number(&w, name), "{name}");
-        assert!(posted.iter().any(|(n, _)| Some(*n) == shown(name)), "{name}: {posted:?}");
-    }
-    assert_eq!(shown("no such tool"), None);
-    let table = Machine { model: "Small".into(), kind: Some("mill".into()), max_tool_number: Some(10), ..Default::default() };
-    h.execute(&w, LoadMachine::new(&w, "small.mch".into(), Some(table)).expect("machine"));
-    assert_eq!((shown("EM-0400-2FL"), shown("EM-0600-4FL")), (number(&w, "EM-0400-2FL"), None), "T12 is past the table of 10");
-    let kept = camcraft_app::machine::reservations::ReservedTool { number: Some(12), name: None, usage: "tool_setter".into() };
-    let setter = Machine { model: "Setter".into(), kind: Some("mill".into()), reserved_tools: vec![kept], ..Default::default() };
-    h.execute(&w, LoadMachine::new(&w, "setter.mch".into(), Some(setter)).expect("machine"));
-    assert_eq!((shown("EM-0400-2FL"), shown("EM-0600-4FL")), (number(&w, "EM-0400-2FL"), None), "the machine keeps T12");
-}

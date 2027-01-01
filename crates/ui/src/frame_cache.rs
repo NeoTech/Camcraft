@@ -77,7 +77,7 @@ pub(crate) struct FrameCache {
     pub(crate) rest_sources: rest_sources_cache::RestSourcesCache,
     /// #6370: the Drill page's depth summary lines.
     pub(crate) drill_tip: drill_tip_cache::DrillTipCache,
-    /// The swing diameter that a fixed speed of a turning page is read at.
+    /// The swing diameter that the speed of a turning page is read at.
     pub(crate) turning_diameter: turning_diameter_cache::TurningDiameterCache,
     /// Each body's world bounds, for the triad and the floor (#5933).
     pub(crate) extents: crate::body_extent::BodyExtents,

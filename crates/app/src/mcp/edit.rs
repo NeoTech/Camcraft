@@ -13,6 +13,7 @@ pub(super) use crate::commands::operation::params_patch::merge;
 use super::tools::{opt_str, req_str};
 use crate::commands::{AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks, HolderPick};
 use crate::model;
+use crate::open_feeds::{self, OpenFeeds};
 use crate::operation::{self, KindInfo, OpParams, SrcRef};
 use crate::commands::operation::params_patch;
 use crate::project;
@@ -138,6 +139,8 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     operation::seed_condition(env.session.world(), tool, &mut params);
     // #6883: the patch is read and checked by the command's own door.
     let cmd = CreateOperation::with_params_patch(env.session.world(), &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
+    // A feed that the patch does not name is one that nobody gave.
+    let cmd = crate::commands::WithOpenFeeds::new(cmd, &name, OpenFeeds::BOTH.without(a.get("params").map(open_feeds::named).unwrap_or_default()));
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
@@ -148,7 +151,6 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     if let Some(act) = after {
         out["after"] = json!(act);
     }
-    recipe_words(env, &name, &mut out);
     clearance_warning(env, &name, &mut out);
     Ok(out)
 }
@@ -178,29 +180,7 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
     // #6123: the same word as get_job (a refusal, `incomplete` with its count).
     super::do_not_touch::put_status(env.session.world(), &e, crate::operation::status_of(env.session.world(), &e), &mut out);
     clearance_warning(env, &key, &mut out);
-    // A stated speed raises no feed with it: what the tool gives more is named.
-    let kept = operation::feed_hold::left_behind(env.session.world(), |name, _| name == key);
-    if !kept.is_empty() {
-        out["kept"] = json!(kept);
-    }
     Ok(out)
-}
-
-/// Which values the operation runs for the material of its stock, and the warning where its
-/// tool has none for it.
-fn recipe_words(env: &Env, key: &str, out: &mut Value) {
-    let world = env.session.world();
-    let Some(op) = model::find_by_name(world, key).and_then(|e| model::operation_of(world, &e)) else { return };
-    let Some(t) = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e)) else { return };
-    if let Some(line) = operation::recipe::line(world, &op, &t) {
-        out["values_from"] = json!(line);
-    }
-    if let Some(why) = operation::recipe::missing(world, &op, &t) {
-        out["no_values"] = json!(why.text());
-    }
-    if op.spindle_rpm.is_some() {
-        out["spindle_rpm"] = json!(op.spindle_rpm);
-    }
 }
 
 /// #2121: a clearance plane set inside raw stock is said when the
@@ -229,12 +209,8 @@ pub(super) fn set_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     let key = find_op(env, req_str(a, "operation")?)?;
     let tool = req_str(a, "tool")?;
     let cmd = EditOperationLinks::new(env.session.world(), &key, Some(tool), None).map_err(cmd_err)?;
-    let kept = cmd.kept().map(str::to_owned);
     env.session.execute(cmd);
     let mut out = json!({ "operation": key, "tool": tool });
-    if let Some(kept) = kept {
-        out["kept"] = json!(kept);
-    }
     clearance_warning(env, &key, &mut out);
     Ok(out)
 }

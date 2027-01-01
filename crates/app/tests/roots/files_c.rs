@@ -5,8 +5,6 @@
 // Each file declares the shared helpers that it uses, as it did when it was a binary of its own.
 #![allow(clippy::duplicate_mod)]
 
-#[path = "../catalog_feeds.rs"]
-mod f0_catalog_feeds;
 #[path = "../c_axis_fixture.rs"]
 mod f0_c_axis_fixture;
 #[path = "../c_axis_live.rs"]
@@ -45,6 +43,8 @@ mod f0_carried_fixture_side_contact;
 mod f0_carried_fixture_side_exact;
 #[path = "../carried_fixtures_cache.rs"]
 mod f0_carried_fixtures_cache;
+#[path = "../carried_slot_9102.rs"]
+mod f0_carried_slot_9102;
 #[path = "../carried_stock_entry.rs"]
 mod f0_carried_stock_entry;
 #[path = "../carried_turned_cache.rs"]

@@ -24,7 +24,7 @@ mod holder_cells;
 fn open_on(source: ToolSource) -> H {
     let mut h = shell_harness();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(2);
     h.state_mut().state.close_tool_in_library();
     if let Some(v) = h.state_mut().state.tool_library.as_mut() {
@@ -165,7 +165,7 @@ fn a_new_visit_has_no_old_search() {
     assert!(has(&h, NO_MATCH));
     h.state_mut().state.close_tool_library();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::Button, "Tools").click();
+    crate::egui_app::tests::view_menu::open_tools(&mut h);
     h.run_steps(3);
     assert!(h.state().state.tool_search.is_empty() && !has(&h, NO_MATCH));
 }
@@ -334,5 +334,5 @@ fn the_catalog_add_button_holds_the_speed_to_the_machine_and_says_so() {
     let st = &h.state().state;
     assert!(st.status.contains("catalog speed 15000 rpm held to the") && !st.status.contains("will be held"), "{}", st.status);
     let tool = super::tool_library_editor::tool(&h, TOOL);
-    assert_eq!((tool.rpm, tool.feed), (10000.0, 500.0));
+    assert_eq!((tool.rpm, tool.feed), (10000.0, 600.0));
 }

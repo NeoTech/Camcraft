@@ -101,8 +101,8 @@ fn layout_page_operation_pocket_at_1366() {
     }
 }
 
-/// #6632: the suggestion and the surface speed beside the speed are numbers that
-/// the user goes by, so each is painted whole inside the
+/// #6632: the Feeds tab's Suggested, Spindle and Feed read-outs are the
+/// numbers that Apply writes, so each is painted whole inside the
 /// Properties pane at the default pane width: it wraps, it is not cut at
 /// the pane's right edge. The window is tall, so no row is under the fold.
 #[test]
@@ -123,11 +123,11 @@ fn layout_page_feeds_suggestion_at_1366() {
     let all = texts(&h);
     let readouts: Vec<_> = all
         .iter()
-        .filter(|(t, ..)| t.starts_with("Vc ") || t.contains("Suggested"))
+        .filter(|(t, ..)| t.starts_with("Vc ") || t.contains(" -> "))
         .collect();
     assert!(
-        readouts.len() >= 2 && readouts.iter().any(|(t, ..)| t.starts_with("Vc ")),
-        "the seeded op shows its surface speed and the suggestion; painted: {:?}",
+        readouts.len() >= 3,
+        "the seeded op shows the Suggested, Spindle and Feed read-outs; painted: {:?}",
         all.iter().map(|(t, ..)| t.as_str()).collect::<Vec<_>>()
     );
     for (text, rect, clip, elided) in readouts {

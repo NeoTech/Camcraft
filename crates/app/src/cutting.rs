@@ -202,15 +202,15 @@ pub struct TurnPlan {
     pub max_rpm: Option<f64>,
 }
 
+/// Why there is no suggestion without a material. The window states it on the Stock page alone; an agent has the
+/// document too, and MCP says so.
+pub const NO_MATERIAL: &str = "no workpiece material is stated - state it on the Stock page";
+
 /// Compute the suggestion for operation `name`, or say by name why the
 /// table cannot speak for it.
 pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     let e = model::find_by_name(world, name).ok_or_else(|| format!("no operation named '{name}'"))?;
     let op = model::operation_of(world, &e).ok_or_else(|| format!("'{name}' is not an operation"))?;
-    suggest_op(world, &op)
-}
-
-fn suggest_op(world: &World, op: &crate::schema::Operation) -> Result<Suggestion, String> {
     // #1110: a kind that mounts no library tool (a wire cut) has no tool
     // for the table to read - said so, not "tool  is not in the library".
     if !op.params.kind().info().mounts_tool() {
@@ -230,36 +230,11 @@ fn suggest_op(world: &World, op: &crate::schema::Operation) -> Result<Suggestion
     }
     // #8143: the material in force on the operation's setup - its stock's, else the document's.
     let material = crate::stock_material::in_force(world, op.setup.as_deref())
-        .ok_or("no workpiece material is stated - state it on the Stock page or the document")?;
-    suggest_for(world, op, &tool, material)
-}
-
-/// [`suggest`] as operation `name` alone can run it (`cutting_hole::held_to_tool`): what "Use
-/// suggestion" states, and what the page shows.
-pub fn suggest_own(world: &World, name: &str) -> Result<Suggestion, String> {
-    let e = model::find_by_name(world, name).ok_or_else(|| format!("no operation named '{name}'"))?;
-    let op = model::operation_of(world, &e).ok_or_else(|| format!("'{name}' is not an operation"))?;
-    suggest_own_op(world, &op)
-}
-
-/// [`suggest_own`] for the operation `op` as it is given: a page asks for what it shows.
-///
-/// # Errors
-/// As [`suggest`].
-pub fn suggest_own_op(world: &World, op: &crate::schema::Operation) -> Result<Suggestion, String> {
-    let s = suggest_op(world, op)?;
-    Ok(match model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) {
-        Some(tool) => crate::cutting_hole::held_to_tool(world, op, &tool, s),
-        None => s,
-    })
-}
-
-/// [`suggest`] for `op` as it is given, with `tool` in `material`.
-pub(crate) fn suggest_for(world: &World, op: &crate::schema::Operation, tool: &Tool, material: WorkMaterial) -> Result<Suggestion, String> {
+        .ok_or(NO_MATERIAL)?;
     if crate::cutting_turn::css_op(&op.params) {
-        return crate::cutting_turn::suggest(world, op, tool, material);
+        return crate::cutting_turn::suggest(world, &op, &tool, material);
     }
-    if crate::cutting_hole::tabulated(tool.kind) { return crate::cutting_hole::suggest(world, op, tool, material).map(|mut s| { crate::operation::chip_limit::hold_suggestion(&mut s, tool); s }); }
+    if crate::cutting_hole::tabulated(tool.kind) { return crate::cutting_hole::suggest(world, &op, &tool, material); }
     if !tabulated(tool.kind) {
         return Err(format!("the cutting-data table does not speak for a {}", tool.kind));
     }
@@ -268,9 +243,8 @@ pub(crate) fn suggest_for(world: &World, op: &crate::schema::Operation, tool: &T
         .ok_or_else(|| format!("tool {} states no tool material (HSS or carbide)", op.tool))?;
     let z = tool.flutes.ok_or_else(|| format!("tool {} states no flute count", op.tool))?;
     let (machine, default) = crate::cutting_limits::judged_machine(world, op.setup.as_deref());
-    let mut s = compute(&op.tool, tool, z, tm, material, adaptive_load(&op.params), machine.as_ref())?;
+    let mut s = compute(&op.tool, &tool, z, tm, material, adaptive_load(&op.params), machine.as_ref())?;
     crate::cutting_limits::hold_to_driven_axes(&mut s, &op.params, machine.as_ref());
-    crate::operation::chip_limit::hold_suggestion(&mut s, tool);
     if default {
         for n in &mut s.notes {
             *n = n.replace("the machine's", "the default machine's");

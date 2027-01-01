@@ -110,7 +110,7 @@ fn field(width: f32, word: &'static str, enabled: bool) -> Harness<'static, f64>
                 ui.add_enabled_ui(enabled, |ui| {
                     let r = layout::prop_row(ui, "Offset", |ui| fields::num_at(ui, Unit::Millimeters, v));
                     if !word.is_empty() && layout::fits_beside(ui, &r, &format!("{v:.3} mm"), word) {
-                        layout::beside(ui, &r, &format!("{v:.3} mm"), word, "help");
+                        layout::beside_short(ui, &r, word, word);
                     }
                 });
             });

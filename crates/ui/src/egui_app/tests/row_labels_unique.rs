@@ -4,7 +4,7 @@
 //! "Spindle": two rows of one group carried one label, so a reader of the
 //! pane and a screen reader could not tell them apart. This pins the rule
 //! on the drawn page: every row of the group carries a label of its own.
-//! Gate map: covers ui::egui_app::feeds_page and op_page::tool_card.
+//! Gate map: covers ui::egui_app::feeds_page (the suggestion read-outs).
 //! Provenance: our own test; no vendor material involved.
 //!
 //! # The row read is a layout proxy, and why there is no name-based route
@@ -15,9 +15,10 @@
 //! `layout/kit_row.rs::link_names`). A read-out row is not: its control is a
 //! plain text label (`list_row`, `list_row_wrapped`, `readout`) that carries
 //! its value as its name, so `link_names` finds no control named by the
-//! row's text and writes no `labelled_by` back to the row's caption. "Tool
-//! material" is such a row, and so were the two that #7529 renamed, so a
-//! name-based read would not see them. Nor has the drawn tree a node for a group of its
+//! row's text and writes no `labelled_by` back to the row's caption. Both
+//! rows that #7529 renamed - "Suggested feed" and "Suggested speed" -
+//! are read-out rows, so a name-based read would not see the very rows
+//! this pin exists for. Nor has the drawn tree a node for a group of its
 //! own: the header is a button and its body is drawn in a sibling ui, so no
 //! subtree can be found under the header's name either. So this test reads
 //! the pane's leftmost text column - the group's one label column, with
@@ -36,9 +37,9 @@ use camcraft_app::tools::WorkMaterial;
 
 const KIND: OpType = OpType::Contour;
 
-/// The two fields whose labels the read-outs of the suggestion once repeated (the
-/// suggestion is one line without a label now), a read-out row and a row under the fold.
-const WANTED: [&str; 4] = ["Feed", "Spindle speed", "Tool material", "Feed per tooth"];
+/// The rows of the group that #7529 names: the two fields whose labels the
+/// suggestion's read-outs once repeated, and the two read-outs themselves.
+const WANTED: [&str; 4] = ["Feed", "Spindle speed", "Suggested feed", "Suggested speed"];
 
 /// The labels of the rows of the group "Tool and cutting data", with the
 /// top of the row each one labels.
@@ -144,3 +145,7 @@ fn render_row_labels_evidence_7529() {
         h.run_steps(1);
     }
 }
+
+/// Where the rows start, and what is cut off.
+#[path = "row_edges.rs"]
+mod row_edges;

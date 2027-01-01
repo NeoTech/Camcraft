@@ -9,12 +9,12 @@
 
 use egui::{RichText, Ui};
 
-use camcraft_app::commands::FaceToSizeSpec;
+use camcraft_app::commands::{FaceToSizeSpec, face_to_size_feeds};
 use camcraft_app::model;
 
 use crate::state::{CommandKind, State};
 
-use super::fields::{combo_owned, num_feed_named, num_named};
+use super::fields::{combo_owned, feed_of_text, num_feed_named, num_named};
 use super::layout::{grid_row, prop_grid};
 
 /// The group title, pinned by the page tests.
@@ -65,8 +65,8 @@ fn first_draft(state: &State, tools: &[String]) -> FaceToSizeSpec {
         0.5,
         stepover,
         true,
-        1200.0,
-        300.0,
+        None, // The feeds of the tool, until the user types one (#9636).
+        None,
     )
 }
 
@@ -129,12 +129,20 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
         let mut climb = d.spec.climb();
         grid_row(ui, "Climb cut", |ui| super::fields::named(ui.checkbox(&mut climb, ""), "Climb cut"));
         d.spec.set_climb(climb);
-        let mut feed = d.spec.feed();
-        grid_row(ui, "Feed", |ui| num_feed_named(ui, u, &mut feed, "Feed"));
-        d.spec.set_feed(feed);
-        let mut plunge_feed = d.spec.plunge_feed();
-        grid_row(ui, "Plunge feed", |ui| num_feed_named(ui, u, &mut plunge_feed, "Plunge feed"));
-        d.spec.set_plunge_feed(plunge_feed);
+        // A feed that the user did not type shows, and stays, that of the tool.
+        let (shown, _) = face_to_size_feeds(&state.world, &d.spec).unwrap_or_default();
+        let mut feed = shown;
+        let typed = grid_row(ui, "Feed", |ui| feed_of_text(ui, u, |ui| num_feed_named(ui, u, &mut feed, "Feed")));
+        if typed.is_some() || feed != shown {
+            // A given one has the rule of each field: the shown number typed again keeps it.
+            d.spec.set_feed(typed.filter(|_| d.spec.feed().is_none()).unwrap_or(feed));
+        }
+        let (_, shown) = face_to_size_feeds(&state.world, &d.spec).unwrap_or_default();
+        let mut plunge_feed = shown;
+        let typed = grid_row(ui, "Plunge feed", |ui| feed_of_text(ui, u, |ui| num_feed_named(ui, u, &mut plunge_feed, "Plunge feed")));
+        if typed.is_some() || plunge_feed != shown {
+            d.spec.set_plunge_feed(typed.filter(|_| d.spec.plunge_feed().is_none()).unwrap_or(plunge_feed));
+        }
     });
     d.spec.set_stock(set_stock.then_some(d.size));
     let passes = ((d.spec.top_z() - d.spec.final_z()) / d.spec.stepdown()).ceil();

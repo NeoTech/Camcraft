@@ -8,10 +8,9 @@ pub mod accessory;
 // #6884: the finite-angle law every degrees/radians entry asks first.
 pub mod angles;
 pub mod batch;
-mod follow;
 mod history_read;
 mod history_undo;
-pub mod builtin_vise; pub mod seat_fixture; // #8305
+pub mod builtin_vise; pub mod seat_fixture; mod rehearsal; mod vise_edges; pub mod vise_follow; pub mod vise_raise; pub mod vise_refit; pub mod vise_turn_place; // #8305, #7910
 pub mod cutting_data;
 pub mod delete_entity;
 pub mod duplicate_model;
@@ -66,7 +65,7 @@ pub mod select_entity;
 pub mod set_stock;
 pub mod wcs_follow_stock;
 pub mod stock_source_only;
-pub mod stock_material;
+pub mod stock_material; pub mod piece_material;
 pub mod setup;
 pub mod setup_delete;
 pub mod turn_places;
@@ -182,11 +181,11 @@ pub use locate::{Locate, LocateFixture, LocatePart};
 pub use align_model::AlignModelToZPlane;
 pub use move_model::MoveModel;
 pub use operation::{
-    remember, ApplyCutRecipe, EditOperationPage, PageEdit, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
+    ApplyCutRecipe, EditOperationPage, PageEdit, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
     EditOperationParams, FinishedRound, GenRead, GenerateOperation, MarkOperationReviewed, PasteOperation,
     record_refusal, RecordGenerationFailure, RegenerateAll, RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation,
     FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram,
-    PickFilter, SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration,
+    PickFilter, SetOperationDoNotTouch, SetOperationGeometry, StagedGeneration, WithOpenFeeds,
 };
 // #4444: the live progress of a background generation, for the UI.
 pub use camcraft_motion::progress::Progress as GenerationProgress;
@@ -210,7 +209,7 @@ pub use ribbon_pins::SetRibbonPins;
 pub use select_entity::SelectEntity;
 pub use set_stock::SetStock;
 pub use stock_source_only::SetStockSourceOnly;
-pub use stock_material::SetStockMaterial; pub use follow::Move;
+pub use stock_material::SetStockMaterial;
 pub use setup::{ActivateSetup, CreateSetup, DeleteSetup, SetOperationSetup};
 pub use setup_align::AlignPartToSetup;
 pub use setup_wcs::SetSetupWorkOffset;
@@ -223,7 +222,7 @@ pub use setup_wcs_pivot::SetSetupWcsFromPivot;
 pub use setup_workholding::SetSetupWorkholdingRpm;
 pub use sheet_job::SetSheetJob;
 pub use part_in_spindle::{SetPartInSpindle, SetTableStation};
-pub use face_to_size::{FaceToSize, FaceToSizeSpec};
+pub use face_to_size::{FaceToSize, FaceToSizeSpec, face_to_size_feeds};
 pub use setup_relative::SetSetupRelative;
 pub use setup_stock::SetSetupStockSource;
 pub use set_units::SetUnits;
@@ -360,7 +359,6 @@ pub struct History {
     identity: u64,
     saved: Option<usize>,
     revision: Revision,
-    followed: Vec<Move>,
 }
 
 impl Default for History {
@@ -372,21 +370,24 @@ impl Default for History {
             saved: Some(0),
             identity: next_history_id(),
             revision: Revision::next(),
-            followed: Vec::new(),
         }
     }
 }
 
 impl History {
     pub fn execute(&mut self, world: &World, command: impl Command + 'static) {
-        tracing::debug!(command = command_name(&command), "execute");
+        let _fresh = crate::looked_up::fresh(); tracing::debug!(command = command_name(&command), "execute");
         self.keep_state_before_group_change();
         if self.saved.is_some_and(|depth| depth > self.done.len()) {
             self.saved = None;
         }
-        let (command, followed) = follow::apply(world, command);
-        self.done.push(HistoryEntry { id: next_history_id(), label: None, command });
-        (self.followed, _) = (followed, self.redo.clear());
+        command.apply(world);
+        self.done.push(HistoryEntry {
+            id: next_history_id(),
+            label: None,
+            command: Box::new(command),
+        });
+        self.redo.clear();
         self.bump_revision();
     }
 
@@ -397,7 +398,7 @@ impl History {
 
     /// Run a command without touching either stack (the selection is session state, #6894).
     pub fn execute_ephemeral(world: &World, command: impl Command) {
-        command.apply(world);
+        let _fresh = crate::looked_up::fresh(); command.apply(world);
     }
 
     /// Drop all history when a document (blank or loaded) replaces this one; it starts clean.

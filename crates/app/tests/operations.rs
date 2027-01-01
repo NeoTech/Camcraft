@@ -39,6 +39,7 @@ mod rotary_flow_spiral;
 mod rotary_guided;
 #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
 #[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; // #7175
+#[path = "operations/rotary_contour_holder.rs"] mod rotary_contour_holder; // #9098
 #[path = "operations/rotary_flow_no_arc_on_a.rs"] mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
 mod rotary_flow_lean; // #7342
@@ -48,6 +49,9 @@ mod contour_finish;
 // #5447: a tool's maximum ramp angle names the steeper entries into stock.
 #[path = "operations/ramp_limit.rs"]
 mod ramp_limit;
+// #10184: a 3D Pocket's Ramp with no angle goes down at the default angle.
+#[path = "operations/ramp_default_3d.rs"]
+mod ramp_default_3d;
 // #5978: a 2D Contour tab taller than the cut depth is refused.
 #[path = "operations/contour_tab_depth.rs"]
 mod contour_tab_depth;
@@ -81,12 +85,17 @@ mod finish3d_boundary_pass;
 mod do_not_touch_support;
 #[path = "operations/thread_bore_exit.rs"]
 mod thread_bore_exit;
+#[path = "operations/thread_bore_lower_feature.rs"]
+mod thread_bore_lower_feature;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
 #[path = "operations/rotary_flow_exit.rs"]
 mod rotary_flow_exit;
 #[path = "operations/contour_dive_stock.rs"]
 mod contour_dive_stock;
+// #9441: no declared stock - the part's own metal above Top of Part is read by law (d4).
+#[path = "operations/no_stock_plunge_9441.rs"]
+mod no_stock_plunge_9441;
 #[path = "operations/contour_helix_floor.rs"]
 mod contour_helix_floor;
 #[path = "operations/circular_vault_helix.rs"]
@@ -94,8 +103,14 @@ mod circular_vault_helix;
 // #9318: lifted Circular ring links across the uncut centre core.
 #[path = "operations/circular_core_rapid.rs"]
 mod circular_core_rapid;
+#[path = "operations/lying_bar_core_9421.rs"]
+mod lying_bar_core_9421;
 #[path = "operations/circular_vault_neighbor_helix.rs"]
 mod circular_vault_neighbor_helix;
+#[path = "operations/pocket3d_keep_down_hop.rs"]
+mod pocket3d_keep_down_hop;
+#[path = "operations/circular_vault_over_stock.rs"]
+mod circular_vault_over_stock;
 #[path = "operations/contour_dive_carried.rs"]
 mod contour_dive_carried;
 #[path = "operations/carried_stock_depths.rs"]
@@ -110,6 +125,12 @@ mod contour_picked_air_level;
 // #9038: the Arc transition under carried stock that no entry dives into.
 #[path = "operations/contour_carried_arc.rs"]
 mod contour_carried_arc;
+// #9114: the entry rapids of a tilted frame read the stock's own top.
+#[path = "operations/contour_tilted_entry_stock.rs"]
+mod contour_tilted_entry_stock;
+// #9114: the way round of the blocker job, split out under the 400-line rule.
+#[path = "operations/contour_tilted_way_round.rs"]
+mod contour_tilted_way_round;
 // #9115: the axial drop to the Arc entry in stock over Top Z.
 #[path = "operations/contour_arc_thin_dive.rs"]
 mod contour_arc_thin_dive;
@@ -1852,7 +1873,7 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None, origins: Default::default(),
+        suppressed: false, spindle_rpm: None,
     };
     assert_eq!(operation::region_z(&world, None, None, &trace.params), Some(10.0));
     let region = operation::region_of(&world, &trace).expect("a box sections cleanly at 10 mm");
@@ -1894,7 +1915,7 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None, origins: Default::default(),
+        suppressed: false, spindle_rpm: None,
     };
     assert_eq!(operation::region_z(&world, None, None, &face.params), Some(19.5));
     assert!(
@@ -1913,7 +1934,7 @@ fn region_of_is_the_preview_of_what_generate_would_cut() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None, origins: Default::default(),
+        suppressed: false, spindle_rpm: None,
     };
     assert_eq!(operation::region_of(&world, &ghost), None);
 }
@@ -2079,7 +2100,7 @@ fn a_vertical_or_tilted_pick_refuses_with_the_fix_in_the_message() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None, origins: Default::default(),
+        suppressed: false, spindle_rpm: None,
     };
     // Facing a wall: refused, and the message says what to pick instead.
     let face = op(face_sel_params());
@@ -2115,7 +2136,7 @@ fn closed_chain_rims_bound_and_double_picks_collapse_to_one_loop() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None, origins: Default::default(),
+        suppressed: false, spindle_rpm: None,
     };
     let region = operation::region_of(&world, &op).expect("the rim chain bounds the disc");
     assert_eq!(region.loops().len(), 1);
@@ -2223,7 +2244,7 @@ fn pocket_refuses_an_open_run() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None, origins: Default::default(),
+        suppressed: false, spindle_rpm: None,
     };
     assert_eq!(operation::region_of(&world, &op), None, "nothing to draw");
     let err = operation::generate(&world, &op, "").expect_err("pocket refuses");
@@ -2541,7 +2562,7 @@ fn two_open_runs_stitch_into_one_boundary() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None, origins: Default::default(),
+        suppressed: false, spindle_rpm: None,
     };
     // The hand-test's exact failure ("nothing in the selection bounds an
     // area") is gone: two picked runs that spell one loop bound one area.
@@ -2586,7 +2607,7 @@ fn stitching_is_order_independent() {
             area: Default::default(),
             coolant: Default::default(),
             after: Default::default(),
-            suppressed: false, spindle_rpm: None, origins: Default::default(),
+            suppressed: false, spindle_rpm: None,
         }
     };
     let ab = operation::region_of(&world, &pick([0, 1])).expect("first, then second");
@@ -2621,7 +2642,7 @@ fn a_single_arc_stays_open() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None, origins: Default::default(),
+        suppressed: false, spindle_rpm: None,
     };
     assert!(
         operation::region_of(&world, &op).is_none(),
@@ -2666,7 +2687,7 @@ fn duplicate_seam_points_do_not_break_push_loop() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None, origins: Default::default(),
+        suppressed: false, spindle_rpm: None,
     };
     let region = operation::region_of(&world, &op).expect("the ring survives the doubled seam");
     assert_eq!(
@@ -3041,7 +3062,7 @@ fn sel_op(world: &World, items: Vec<GeoSel>, params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false, spindle_rpm: None, origins: Default::default(),
+        suppressed: false, spindle_rpm: None,
     }
 }
 
