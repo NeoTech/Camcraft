@@ -134,8 +134,9 @@ impl<'a> Revolved<'a> {
 
     /// The hole's radius at station `s`: 0 when the axis is inside the
     /// body (an odd ray parity on either side of the station, in any
-    /// direction), else the nearest wall any ray meets (`INFINITY`
-    /// when none meets one - no material on that station).
+    /// direction), else the nearest wall any ray meets or any facet
+    /// crossing the station plane reaches (`INFINITY` when none meets
+    /// one - no material on that station).
     fn inner(&self, s: f64) -> f64 {
         if let Some(r) = self.inner.borrow().get(&s.to_bits()) {
             return *r;
@@ -143,6 +144,11 @@ impl<'a> Revolved<'a> {
         let mut best = f64::INFINITY;
         'sides: for s in [s - NUDGE, s + NUDGE] {
             let o = Point3::new(self.origin.x + self.dir.x * s, self.origin.y + self.dir.y * s, self.origin.z + self.dir.z * s);
+            for (t, &(lo, hi)) in self.facets.iter().zip(&self.spans) {
+                if s >= lo && s <= hi {
+                    best = best.min(self.slice_min_radius(s, t));
+                }
+            }
             for a in ANGLES {
                 let (c, n) = (a.cos(), a.sin());
                 let d = Point3::new(self.e1.x * c + self.e2.x * n, self.e1.y * c + self.e2.y * n, self.e1.z * c + self.e2.z * n);
@@ -166,6 +172,47 @@ impl<'a> Revolved<'a> {
         self.inner.borrow_mut().insert(s.to_bits(), best);
         best
     }
+
+    /// Least radial distance from the spindle axis to triangle `t` in the
+    /// plane at station `s` (`INFINITY` when the triangle does not cross it).
+    fn slice_min_radius(&self, s: f64, t: &Triangle) -> f64 {
+        let proj = |q: Point3| {
+            let d = q - self.origin;
+            ((d.dot(self.e1), d.dot(self.e2)), d.dot(self.dir) - s)
+        };
+        let (v0, v1, v2) = (proj(t.a), proj(t.b), proj(t.c));
+        let mut pts = [(0.0, 0.0); 6];
+        let mut n = 0usize;
+        for ((pa, sa), (pb, sb)) in [(v0, v1), (v1, v2), (v2, v0)] {
+            if !((sa <= 0.0 && sb >= 0.0) || (sa >= 0.0 && sb <= 0.0)) {
+                continue;
+            }
+            let ds = sb - sa;
+            if ds.abs() <= 1e-12 {
+                pts[n] = pa;
+                pts[n + 1] = pb;
+                n += 2;
+            } else {
+                let u = (-sa / ds).clamp(0.0, 1.0);
+                pts[n] = (pa.0 + (pb.0 - pa.0) * u, pa.1 + (pb.1 - pa.1) * u);
+                n += 1;
+            }
+        }
+        match n {
+            0 => f64::INFINITY,
+            1 => pts[0].0.hypot(pts[0].1),
+            2 => seg_origin_dist(pts[0], pts[1]),
+            _ => (0..n).map(|i| seg_origin_dist(pts[i], pts[(i + 1) % n])).fold(f64::INFINITY, f64::min),
+        }
+    }
+}
+
+/// Minimum distance from `(0, 0)` to the 2D segment `a..b`.
+fn seg_origin_dist(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let dd = dx * dx + dy * dy;
+    let u = if dd <= 1e-24 { 0.0 } else { (-(a.0 * dx + a.1 * dy) / dd).clamp(0.0, 1.0) };
+    (a.0 + dx * u).hypot(a.1 + dy * u)
 }
 
 /// The distance along unit `d` from `o` to triangle `t`, if the ray
@@ -232,5 +279,30 @@ mod tests {
         let s = Revolved::of(&solid, &f).expect("readable");
         assert!(s.solid(f.station_of(0.0), 0.0, 0.01), "a bar with no bore is solid to the axis");
         assert!(!s.solid(f.station_of(60.0), 0.0, 0.01), "past its end is air");
+    }
+
+    #[test]
+    fn narrow_lugs_and_closer_tooth_between_rays_give_true_inner_radius() {
+        let box_lug = |x0: f64, x1: f64, y0: f64, y1: f64, z0: f64, z1: f64| {
+            crate::geometry::cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)).facets.to_vec()
+        };
+        let mut lugs = revolve(&[(0.0, -40.0), (20.0, -40.0), (20.0, 0.0), (10.0, 0.0), (10.0, 20.0), (0.0, 20.0)]);
+        lugs.extend(box_lug(13.0, 19.0, -4.0, 4.0, 0.0, 30.0));
+        lugs.extend(box_lug(-19.0, -13.0, -4.0, 4.0, 0.0, 30.0));
+        let solid = revolve(&[(0.0, -40.0), (20.0, -40.0), (20.0, 20.0), (0.0, 20.0)]);
+        let f = Frame::about(&solid).expect("a revolve");
+        let r = Revolved::of(&lugs, &f).expect("readable");
+        let s = f.station_of(25.0);
+        let (hole, skin) = r.annulus(s);
+        assert!((hole - 13.0).abs() < 0.05 && skin > 19.0, "hole {hole}, skin {skin}");
+        assert!(r.solid(s, 15.0, 0.01) && !r.solid(s, 5.0, 0.01));
+
+        // Ray-hit lug along 0.37 rad at r 13..19 plus a closer lug at 0 rad at r 8..19.
+        let mut mixed = lugs;
+        mixed.extend(box_lug(12.0, 18.0, 4.0, 10.0, 0.0, 30.0));
+        mixed.extend(box_lug(8.0, 12.0, -2.0, 2.0, 0.0, 30.0));
+        let r2 = Revolved::of(&mixed, &f).expect("readable");
+        let hole2 = r2.annulus(s).0;
+        assert!((hole2 - 8.0).abs() < 0.05, "hole read too wide: {hole2}");
     }
 }
