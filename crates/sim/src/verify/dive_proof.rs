@@ -200,6 +200,9 @@ pub fn acquit_dives_by_proof(path: &Toolpath, proof: &DiveProof<'_>, warns: &mut
     });
 }
 
+/// Whether no metal is proved to stand over a height in the disc (centre, radius).
+pub type CutAhead<'a> = dyn Fn(Point2, f64, f64) -> bool + 'a;
+
 /// A square of the footprint, with the numbers of the ways and the facets that come into it.
 struct Square {
     c: Point2,
@@ -211,6 +214,17 @@ struct Square {
 }
 
 impl DiveProof<'_> {
+    /// The same proof for a disc of any size, for a law that reads a tool that leans
+    /// (#9395). The cuts of the path itself are not in it.
+    pub fn cut_ahead(&self) -> impl Fn(Point2, f64, f64) -> bool + '_ {
+        let read: Vec<_> = self.places.iter().map(|p| (p, SureCuts::of(&p.cuts))).collect();
+        move |q, r, over| {
+            // The smallest square is the largest that the proof permits.
+            let disc = DiveProof { radii: (r + 4.0 * SMALLEST.0, r), ..*self };
+            !read.is_empty() && read.iter().all(|(place, cuts)| place.top.is_some_and(|top| top <= over) || disc.clear(place, [(cuts, usize::MAX), (&SureCuts::of(&[]), 0)], q, over))
+        }
+    }
+
     /// Whether no metal is over `tip` in the footprint about `q`.
     fn clear(&self, place: &Place<'_>, cuts: [(&SureCuts<'_>, usize); 2], q: Point2, tip: f64) -> bool {
         let (radius, d) = self.radii;

@@ -73,9 +73,14 @@ fn set_stock_material(env: &mut Env, args: &Map<String, Value>) -> Result<Value,
     Ok(json!({ "stock": stock, "stock_material": next.map(WorkMaterial::word), "operations_seeded": seeded }))
 }
 
+/// An agent can state the material on the document too (`set_work_material`).
+fn or_the_document(why: String) -> String {
+    if why.ends_with(cutting::NO_MATERIAL) { format!("{why} or the document") } else { why }
+}
+
 fn suggest_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(args, "operation")?;
-    let s = cutting::suggest(env.session.world(), name)?;
+    let s = cutting::suggest(env.session.world(), name).map_err(or_the_document)?;
     let mut out = view(&s);
     out["operation"] = json!(name);
     Ok(out)
@@ -83,7 +88,7 @@ fn suggest_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Valu
 
 fn apply_cutting_data(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(args, "operation")?;
-    let cmd = ApplyCuttingData::new(env.session.world(), name).map_err(cmd_err)?;
+    let cmd = ApplyCuttingData::new(env.session.world(), name).map_err(|e| or_the_document(cmd_err(e)))?;
     let mut out = view(cmd.suggestion());
     out["operation"] = json!(name);
     env.session.execute(cmd);

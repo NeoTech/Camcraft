@@ -21,6 +21,8 @@ use camcraft_app::world::Entity;
 
 use crate::state::State;
 
+#[path = "causes_way_up.rs"]
+mod way_up;
 #[path = "causes_words.rs"]
 mod words;
 use words::{BODY, FLUTES, Said, at_least, at_most, said, said_on_a_turn};

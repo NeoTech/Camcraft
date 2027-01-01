@@ -69,7 +69,9 @@
 use super::laws::xy;
 use super::midpose;
 use super::probe::Cutter;
+use super::rapids_capsule::{Ground, uncut_in_capsule};
 use super::rapids_posed::{self, PartIndex};
+use super::rapids_posed_bar;
 use super::rapids_radial;
 use super::rest::Rest;
 use super::round_bar::RoundBar;
@@ -204,7 +206,9 @@ pub(super) fn rapids_in_stock(
                     })
                 });
             let bad = marched
-                || (!above && super::rapids_capsule::uncut_in_capsule(rest, cutter, a, b, low, d, i))
+                || (!above && uncut_in_capsule(rest, cutter, Ground::Outline, (a, b), low, d, i))
+                // #9421: the metal of a lying bar over its mesh and beside the outline.
+                || (!above && bar.is_some_and(|round| uncut_in_capsule(rest, cutter, Ground::Bar(round), (a, b), low + cx.z_tol, d, i)))
                 || (!above
                     && !crate::stop::cut_short()
                     && sliced.as_ref().is_some_and(|s| s.uncut_in_capsule(rest, cutter, a, b, (low, f64::INFINITY, d), i)))
@@ -216,11 +220,18 @@ pub(super) fn rapids_in_stock(
                 continue;
             }
             let pose = poses.get(i).copied().unwrap_or((m.axis, m.axis));
-            if rapids_posed::leaning(pose) && !rapids_posed::in_rest(m, i, pose, cx, rest, cutter, &mut part) {
-                continue; // the solid reading cleared what the column misread
-            }
-            if rest.law_failed() {
+            let cleared = rapids_posed::leaning(pose)
+                && !rapids_posed::in_rest(m, i, pose, cx, rest, cutter, &mut part)
+                // #9421: that reading knows the mesh of the bar only.
+                && !bar.is_some_and(|round| {
+                    let pieces = rapids_posed::pieces(m, pose, cutter, cx.gouge_tol);
+                    rapids_posed_bar::in_bar(rest, cutter, round, (&pieces, path, &poses), (a, b), d, i)
+                });
+            if rest.law_failed() || crate::stop::cut_short() {
                 return;
+            }
+            if cleared {
+                continue; // the solid reading cleared what the column misread
             }
             warns.push(Warning::RapidInStock { at: i });
         }

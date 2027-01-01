@@ -26,7 +26,7 @@ pub struct SketchChainInfo {
     pub layer: String,
     pub closed: bool,
     /// Natural `Side::Auto` side (`Some(Outside | Inside)`) for unambiguous closed chains,
-    /// `None` for open chains, ambiguous closed chains and those in a broken outline.
+    /// `None` for open chains, ambiguous closed chains and each chain of a drawing with an open contour.
     pub auto_side: Option<Side>,
 }
 
@@ -178,7 +178,7 @@ pub fn sketch_chain_infos_fresh(world: &World, src: &SrcRef) -> Vec<SketchChainI
     let mut infos = Vec::new();
     let mut auto = super::dxf_outline::AutoSides::default();
     let _ = visit_src_chains(world, src, |entity_name, _, chain, label| {
-        let sure = chain.nesting().filter(|_| auto.unsure(world, entity_name, chain.id()).is_none());
+        let sure = chain.nesting().filter(|_| auto.unsure_chain(world, entity_name, chain.id()).is_none());
         let auto_side = sure.and_then(|res| {
             res.as_ref().ok().map(|n| match n.role {
                 LoopRole::Outer => Side::Outside,
@@ -276,12 +276,11 @@ pub(super) fn collect_chains(
         } else {
             natural_auto = true;
             if let Some(nest) = chain.nesting() {
-                let unsure = nest.is_ok().then(|| auto.unsure(world, entity_name, chain_id)).flatten();
+                let unsure = nest.is_ok().then(|| auto.unsure_chain(world, entity_name, chain_id)).flatten();
                 match (nest, unsure) {
-                    // #9580: the nesting does not know an outline that is broken.
-                    (Ok(_), Some(why)) => {
-                        let way_out = super::dxf_outline::SIDE_WAY_OUT;
-                        auto_role_err = Some(format!("{label}: cannot determine inside vs outside automatically ({why}) - {way_out}"));
+                    // #9580, #9675, #10168: the nesting does not know a contour that is not closed or not drawn.
+                    (Ok(_), Some((why, way_out))) => {
+                        auto_role_err = Some(format!("{label}: cannot determine inside vs outside automatically, because {why} {way_out}"));
                     }
                     (Ok(n), None) => {
                         parent = n.parent;
@@ -292,7 +291,8 @@ pub(super) fn collect_chains(
                     }
                     (Err(e), _) => {
                         auto_role_err = Some(format!(
-                            "{label}: cannot determine inside vs outside automatically ({e}) - set a per-chain side override"
+                            "{label}: cannot determine inside vs outside automatically ({e}). {}",
+                            super::dxf_way_out::CROSSING
                         ));
                     }
                 }

@@ -90,7 +90,12 @@ impl InsertAccessory {
             step_source: None,
             profile: None,
         };
-        let inner = InsertFixture::new(world, &entry, setup, pick)?.with_accessory(params);
+        // The flats that we draw on a chuck and its bar are no steel in the work, as in `fixture_in_work`.
+        let steel = accessory::chuck::open_shells(&params, crate::fixture_in_work::bar_of(world, setup));
+        let mut inner = InsertFixture::new(world, &entry, setup, pick)?.with_accessory(params);
+        if let Some(steel) = steel {
+            inner = inner.asked_with(world, &steel);
+        }
         let mut new = Self { inner, lift, marks: Marks::default() };
         if let Some((vise, whole)) = fitted {
             let then = after(world, &new);

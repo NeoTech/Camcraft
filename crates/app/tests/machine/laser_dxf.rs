@@ -24,6 +24,10 @@ use camcraft_tools::laser::laser_tool;
 
 use super::laser_profile::{laser_op, path, HEAD};
 
+// #9675: a ring beside an open contour.
+#[path = "laser_open_contours.rs"]
+mod laser_open_contours;
+
 const MACHINE: &str = "Grbl laser cutter (template)";
 const POST: &str = "Grbl 1.1 Laser";
 /// Where `MoveSketch` places the profile.
@@ -45,7 +49,11 @@ fn plate_dxf(inner: &str) -> String {
 /// The shipped laser cutter, the head, a sheet, the plate with `inner`
 /// placed at `AT`, and a Laser Profile on the whole profile.
 fn dxf_doc(inner: &str) -> (World, History) {
-    let dxf = plate_dxf(inner);
+    doc_of(&plate_dxf(inner))
+}
+
+/// [`dxf_doc`] with the drawing `dxf` as it is.
+fn doc_of(dxf: &str) -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, LoadMachine::builtin(&world, MACHINE).expect("the shipped laser cutter mounts"));

@@ -671,6 +671,16 @@ function holeMove(rapid) {
     return false;
   }
   if (!hole.native) return false;
+  // #9651: the generator's approach to the R plane is the chain's own first
+  // rapid, and with the clearance at or below R the builder states it
+  // zero-length at the seed - `Cycle::cut` steps past it, so the post does
+  // the same. The tool already stands at R: consume that leading opening
+  // rapid before the first step of the hole. A real move to R cannot match
+  // (after the plunge the tool stands at the hole's bottom), so a malformed
+  // stream still refuses at the check below.
+  if (rapid && hole.steps.length && Math.abs(p.Z - hole.r) <= CYCLE_TOL &&
+      Math.abs(p.X - lastPoint[0]) <= CYCLE_TOL && Math.abs(p.Y - lastPoint[1]) <= CYCLE_TOL &&
+      Math.abs(p.Z - lastPoint[2]) <= CYCLE_TOL) { motion(); return true; }
   // The tool stands at R after the cycle: a rapid there (the hop when the
   // hop plane is R) moves nothing.
   if (!hole.steps.length && rapid && Math.abs(p.Z - hole.r) <= CYCLE_TOL) { motion(); return true; }

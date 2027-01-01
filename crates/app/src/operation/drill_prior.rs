@@ -47,6 +47,10 @@ impl ProgramAhead for PriorPlan {
     fn setup_sure(&self) -> Result<Dexel, String> {
         self.simulate_setup_sure()
     }
+
+    fn upright_sure(&self) -> Result<Dexel, String> {
+        self.simulate_upright_sure()
+    }
 }
 
 impl PriorCell {
@@ -92,6 +96,12 @@ impl PriorCell {
     /// cut, or no such grid can be read.
     pub(super) fn setup_sure(&mut self) -> Option<&Dexel> {
         self.0.setup_sure()
+    }
+
+    /// #9395: the grid that the upright operations ahead SURELY cut, when a
+    /// leaning one ahead leaves no other ([`PriorPlan::simulate_upright_sure`]).
+    pub(super) fn upright_sure(&mut self) -> Option<&Dexel> {
+        self.0.upright_sure()
     }
 
     /// #5641: `raw` lowered by the left-standing grid over `region`

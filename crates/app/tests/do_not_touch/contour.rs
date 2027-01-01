@@ -54,7 +54,8 @@ fn reach_the_plate(c: &mut super::do_not_touch_support::Client) {
 fn pick_each_chain(c: &mut super::do_not_touch_support::Client, operation: &str) {
     let listed = c.ok("list_features", json!({ "model": "sk", "kinds": ["chains"] }));
     let picks: Vec<_> = listed["chains"].as_array().expect("sketch chains").iter()
-        .map(|chain| json!({ "model": "sk", "id": chain["id"] })).collect();
+        // #9675: beside the open line Auto asks, so the square states its side.
+        .map(|chain| json!({ "model": "sk", "id": chain["id"], "side": if chain["closed"] == json!(true) { json!("outside") } else { json!(null) } })).collect();
     assert_eq!(picks.len(), 2, "the square and the open line: {listed}");
     c.ok("set_operation_geometry", json!({ "operation": operation, "picks": picks }));
 }

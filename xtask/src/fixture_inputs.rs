@@ -1,4 +1,5 @@
-//! Provenance: issue #2740 and our gate law: changed fixtures and importers select their readers.
+//! Provenance: issues #2740 and #10205 and our gate law: changed fixtures, guide pages and importers
+//! select their readers.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -15,6 +16,9 @@ fn fixture_component(path: &Path) -> bool {
     })
 }
 
+/// The guide pages of the site: tests read them by path (#10205).
+const PAGES: &str = "site/content/";
+
 // Lexical resolution also works for deleted inputs; canonicalize would lose their readers.
 fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
@@ -30,7 +34,7 @@ fn normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// Adds the readers of each changed fixture. Returns the changed fixtures that have a reader.
+/// Adds the readers of each changed fixture and guide page. Returns the changed fixtures that have a reader.
 pub fn map(
     root: &Path,
     changed: &[String],
@@ -60,9 +64,14 @@ pub fn map(
         }
     }
 
+    // A fixture selects the readers of its folder; a guide page, the readers of
+    // the page itself or of a folder above it.
     let inputs: Vec<_> = changed
         .iter()
         .filter_map(|file| {
+            if file.starts_with(PAGES) {
+                return Some((file, normalize(&root.join(file))));
+            }
             let path = Path::new(file);
             let parent = path.parent()?;
             fixture_component(parent).then(|| (file, normalize(&root.join(parent))))
@@ -100,7 +109,12 @@ pub fn map(
                     let prefix = value.split('{').next().unwrap_or(&value);
                     let path = Path::new(prefix);
                     // Bare "..", "tests" or an error message must not select every input.
-                    if !fixture_component(path) {
+                    // A literal names a fixture folder, a path of the guide, or both.
+                    let fixture = fixture_component(path);
+                    let page = prefix.contains("site")
+                        && prefix.contains("content")
+                        && normalize(path).components().collect::<Vec<_>>().windows(2).any(|w| w[0].as_os_str() == "site" && w[1].as_os_str() == "content");
+                    if !page && !fixture {
                         continue;
                     }
                     for base in [
@@ -109,10 +123,15 @@ pub fn map(
                         source.path.parent().unwrap_or(root),
                     ] {
                         let reference = normalize(&base.join(path));
-                        for (file, input) in &inputs {
+                        for (file, input) in inputs.iter().filter(|(file, _)| if file.starts_with(PAGES) { page } else { fixture }) {
                             if reference.starts_with(input) || input.starts_with(&reference) {
                                 hit.get_or_insert_with(|| (*file).clone());
-                                read.insert((*file).clone());
+                                // A fixture that only a literal under `site/content` names gets its
+                                // reader, but does not count as read: `wide::map_inputs` then still
+                                // runs each suite of its crate.
+                                if file.starts_with(PAGES) || !page {
+                                    read.insert((*file).clone());
+                                }
                             }
                         }
                     }
@@ -128,9 +147,16 @@ pub fn map(
                     format!("{dir}:lib")
                 };
                 why.entry(key)
-                    .or_insert_with(|| format!("fixture directory read by suite: {file}"));
+                    .or_insert_with(|| {
+                    let what = if file.starts_with(PAGES) { "guide page" } else { "fixture directory" };
+                    format!("{what} read by suite: {file}")
+                });
             }
         }
     }
     Ok(read)
 }
+
+#[cfg(test)]
+#[path = "page_readers_tests.rs"]
+mod page_readers_tests;

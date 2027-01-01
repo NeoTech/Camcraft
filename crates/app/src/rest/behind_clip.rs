@@ -116,9 +116,9 @@ impl BehindClip {
     }
 
     /// The blocks go into the stamp `h` where one of `places` can have a block of its own by them. So copies that are all on the
-    /// first block make no operation out of date.
-    pub(crate) fn write(&self, world: &World, places: impl IntoIterator<Item = V>, h: &mut std::hash::DefaultHasher) {
-        if self.is_empty() || places.into_iter().all(|v| self.one_block(v)) {
+    /// first block make no operation out of date. Where an earlier setup `cut` the part, its uncut shape does not say so (#9809).
+    pub(crate) fn write(&self, world: &World, places: impl IntoIterator<Item = V>, cut: bool, h: &mut std::hash::DefaultHasher) {
+        if self.is_empty() || places.into_iter().all(|v| if cut { near(v, [0.0; 3]) } else { self.one_block(v) }) {
             return;
         }
         h.write(b"blocks-behind-a-clip-9445");
