@@ -59,6 +59,16 @@ pub fn note(ui: &mut Ui, text: impl Into<String>) -> Response {
     ui.add(Label::new(RichText::new(text).weak()).wrap())
 }
 
+/// The kit's single-line text field in a row: it fills the column of the fields, and is `width`
+/// wide elsewhere. `hint` stands in it while it is empty.
+pub fn row_text(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> Response {
+    let size = Vec2::new(super::field_width(ui, width), solidcraft_ui_kit::row_height());
+    let r = ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, text, hint, 0.0).1).inner;
+    #[cfg(test)]
+    super::short_names::probe::field(ui, r.rect);
+    r
+}
+
 /// A number field inside a `prop_row`, at its own width: the kit number
 /// field under the seam's commit policy (`fields::numeric`, #5038), so
 /// focus that leaves without typing writes nothing. It joins the pane's

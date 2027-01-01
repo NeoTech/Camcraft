@@ -240,25 +240,23 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
     }
     let id = ui.scope_id().with((if stock { "orient_stock" } else { "orient_model" }, setup));
     let mut point: BoxPoint = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || BoxPoint::Corner));
-    let words = ui.horizontal(|ui| {
+    super::layout::prop_row_hint(ui, "Box point", "Which reading of the box the origin takes.", |ui| {
         let rows: Vec<_> = [BoxPoint::Corner, BoxPoint::Centre].into_iter().map(|p| (p, p.label().to_string(), None)).collect();
-        let r = kit_choice(ui, id, &mut point, &rows, 110.0)
-            .on_hover_text("Which reading of the box the origin takes.");
-        // #1119: no row label beside it, so the combo carries a plain name.
-        let _ = super::fields::named(r, "Box point");
-        ui.data_mut(|m| m.insert_temp(id, point));
-        if stock {
-            let found = crate::stock_corner_cache::read(state, Some(setup));
-            camcraft_app::stock_corner::words_of(&found, Some(setup))
-        } else {
-            match camcraft_app::setup_align::part_aabb_in(&state.world, Some(setup)) {
-                Some(b) => camcraft_app::stock_corner::format_box(&b),
-                None => "there is no model to read a box from - import one first".to_owned(),
-            }
-        }
+        let r = kit_choice(ui, id, &mut point, &rows, 110.0);
+        super::layout::name_by_row(ui, r);
     });
+    ui.data_mut(|m| m.insert_temp(id, point));
+    let words = if stock {
+        let found = crate::stock_corner_cache::read(state, Some(setup));
+        camcraft_app::stock_corner::words_of(&found, Some(setup))
+    } else {
+        match camcraft_app::setup_align::part_aabb_in(&state.world, Some(setup)) {
+            Some(b) => camcraft_app::stock_corner::format_box(&b),
+            None => "there is no model to read a box from - import one first".to_owned(),
+        }
+    };
     // On its own line, so it wraps inside the pane.
-    super::layout::note(ui, words.inner);
+    super::layout::note(ui, words);
     let at = if stock { OriginAt::StockBox(point) } else { OriginAt::ModelBox(point) };
     if ui.button("Place origin").clicked() {
         state.pending.push_back(CommandKind::PlaceSetupOrigin {

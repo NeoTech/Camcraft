@@ -229,7 +229,7 @@ fn box_anchor(ui: &mut Ui, state: &mut State) {
     if let Some(note) = crate::wcs_anchor_z::z_level_note(state, state.wcs_ui.anchor_z != before) {
         ui.label(note);
     }
-    if ui.checkbox(&mut state.wcs_ui.pick_anchor, "Pick markers in viewport").changed() && state.wcs_ui.pick_anchor {
+    if super::layout::check_row(ui, "Pick markers in viewport", &mut state.wcs_ui.pick_anchor).changed() && state.wcs_ui.pick_anchor {
         crate::wcs_circle_pick::arm_anchor(state);
     }
     if state.wcs_ui.pick_anchor {

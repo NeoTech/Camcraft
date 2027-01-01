@@ -4,7 +4,7 @@
 or the dropdown takes the rest, and the unit stands in the field. A titled part inside a group is one
 line in sentence case that folds. A height is such a part with **From** and **Offset**, and the Z that
 comes out stands in the field of the offset. The pages with tabs, the page of a tool and the page of a
-model use the same card. The rows are low; **Comfortable rows** in the View menu of the Browser keeps
+model use the same card, and so does the setup page. The rows are low; **Comfortable rows** in the View menu of the window keeps
 the taller ones, and the choice is stored for the user.
 
 **Why.** The heights of a Contour stood on one row each, with a dropdown and a number: the names were
@@ -17,7 +17,10 @@ its list have all of it. A header leaves out whole parts from the right; on the 
 stay. A test walks every kind of operation in the narrowest pane and fails on a cut word.
 
 **Numbers.** A length shows three decimals, and more only where the number has more: a typed 0.0125
-reads 0.0125 and not 0.013. The stored number never changes by a look.
+reads 0.0125 and not 0.013. That holds for each number of up to 15 digits. A fraction such as a third
+has no last digit and reads with three. A number that is not zero never reads as zero: a very small one
+reads with its power of ten ("1e-12"), and the field takes that text back. An inch field keeps its four
+decimals. The stored number never changes by a look.
 
 **An optional part** ("Tilted plane (3+2)", "Rest machining") is one row with its box in the field
 column, and its rows stand under it while it is on. The heading with a triangle of its own was one
@@ -27,6 +30,20 @@ more look for the same thing.
 (`layout/short_names.rs`), so each field of a page starts at one place. The help of the row, a screen
 reader, the search and a refusal keep the whole name. A wider column for one row was the first
 version; it moved the fields of a page out of their line.
+
+**A test holds the layout.** `tests/card_walk.rs` draws each kind of operation, the setup page on each
+kind of machine, and the pages of a tool and a model, in two widths, both units and each language that
+ships. It fails by name on a field off the edge of its page, a cut word, a unit outside its field, a
+field that is not the shared one, and a label without a help text. What is wrong today stands in
+`tests/card_walk_known.txt`; that list gets shorter only. On this day it has help texts only: the owner
+of the UI reads the words first. One button may have a unit for its name: the one that changes the unit
+of the spindle speed.
+
+**The ribbon keeps its places.** The Setup group shows the name of the active setup in the width of its
+button, and its hover has the machine type too. With the whole caption the group grew with the second
+setup, and each button right of it moved under the pointer.
+
+**The picture of the tool** stands inside the Tool field. Beside it, it moved the field off the edge.
 
 **Reasons in Issues.** A Pocket that is narrower than its tool and a height that does not resolve are
 Issues rows from the same functions that wrote the words on the page. The page has a state word and

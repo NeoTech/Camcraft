@@ -212,11 +212,11 @@ fn a_lathe_setup_draws_the_largest_speed() {
     h.run_steps(3);
     let row = ROW_LABEL.trim_end();
     assert!(top(&h, HOLDING_BODY) < top(&h, HOLDING_GROUP), "under the fixtures");
-    assert_between(&h, HOLDING_GROUP, f32::INFINITY, &[row, "Apply rpm", "      No workholding limit stated"]);
+    assert_between(&h, HOLDING_GROUP, f32::INFINITY, &[row, "Apply rpm", "No workholding limit stated"]);
     gone(&h, "Clear rpm");
     h.get_by_label("Apply rpm").click();
     h.run_steps(3);
-    assert_between(&h, HOLDING_GROUP, f32::INFINITY, &[row, "Apply rpm", "Clear rpm", "      Stated: 2000 rpm"]);
+    assert_between(&h, HOLDING_GROUP, f32::INFINITY, &[row, "Apply rpm", "Clear rpm", "Stated: 2000 rpm"]);
 }
 
 /// Arming each pick draws its extra controls inside "Part orientation" - the rows that appear only once armed.
@@ -298,7 +298,7 @@ fn the_sheet_job_checklist_applies_one_undoable_step() {
     use crate::egui_app::setup_sheet_job_row::{ALLOWANCE_LABEL, APPLY, CLEAR, GROUP};
     let mut h = setups(1, "Setup1");
     open(&mut h, "Setup1");
-    assert_group(&h, GROUP, ORIENTATION, &["    Sheet length (X)", ALLOWANCE_LABEL, APPLY]);
+    assert_group(&h, GROUP, ORIENTATION, &["Sheet length (X)", ALLOWANCE_LABEL, APPLY]);
     assert!(h.query_by_label_contains("No sheet job stated").is_some());
     gone(&h, CLEAR);
     state_allowance(&mut h, "0.3");

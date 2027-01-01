@@ -1,1 +1,192 @@
-# What is wrong today on the pages that draw a card (card_walk.rs).
+# What is wrong today on the pages that draw a card (card_walk.rs): kind | words | pages | reason.
+# It gets shorter only: take a fault out when its page is good, and put MOST down.
+help | 4-axis (upper and lower profiles) | Wire Contour; Wire Contour, Geometry | words wait for the UI owner
+help | A X | Slot; Slot Undercut; Trochoidal slot | words wait for the UI owner
+help | A Y | Slot; Slot Undercut; Trochoidal slot | words wait for the UI owner
+help | Above the jaws | Setup on a vise, Workholding | words wait for the UI owner
+help | After lead-out | 2D Contour | words wait for the UI owner
+help | Anchor on | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Approach clearance | Probe, Passes | words wait for the UI owner
+help | Arc turns at corners | 2D Adaptive; 2D Contour; 2D Offset | words wait for the UI owner
+help | Arc turns at corners and links | 2D Pocket | words wait for the UI owner
+help | Arc turns at row ends | Face; Slot | words wait for the UI owner
+help | B X | Slot; Slot Undercut; Trochoidal slot | words wait for the UI owner
+help | B Y | Slot; Slot Undercut; Trochoidal slot | words wait for the UI owner
+help | Back-off | Probe, Passes | words wait for the UI owner
+help | Before lead-in | 2D Contour | words wait for the UI owner
+help | Between levels | 2D Adaptive; 2D Contour; 2D Offset; 2D Pocket; 3D Pocket; Bore; Circular; Multi-Axis Rough, Lead in / Lead out; Rotary Offset, Lead in / Lead out; Slot | words wait for the UI owner
+help | Between passes | 2D Adaptive; 2D Contour; 2D Offset; 2D Pocket; 3D Pocket; Bore; Circular; Multi-Axis Rough, Lead in / Lead out; Rotary Offset, Lead in / Lead out; Slot | words wait for the UI owner
+help | Bottom radius | Rotary Contour, Heights; Rotary Parallel, Heights | words wait for the UI owner
+help | Break mode | Deburr; Multi-Axis Deburr, Geometry | words wait for the UI owner
+help | Break profile | Deburr; Multi-Axis Deburr, Geometry | words wait for the UI owner
+help | Break-through from | Drill | words wait for the UI owner
+help | Burn at X | Sinker Burn, Geometry; Sinker Side Burn, Geometry | words wait for the UI owner
+help | Burn at Y | Sinker Burn, Geometry; Sinker Side Burn, Geometry | words wait for the UI owner
+help | Burn wall | Sinker Side Burn, Passes | words wait for the UI owner
+help | Center X | Circular | words wait for the UI owner
+help | Center Y | Circular | words wait for the UI owner
+help | Chamfer width | 2D Chamfer | words wait for the UI owner
+help | Clamp / screw clearance | Setup on a vise, Stock | words wait for the UI owner
+help | Clearance | 2D Chamfer; Rotary Guided, Geometry; Rotary Parallel, Geometry; Slot | words wait for the UI owner
+help | Clearance radius | Rotary Contour, Heights; Rotary Offset, Heights; Rotary Parallel, Heights | words wait for the UI owner
+help | Climb milling | 2D Adaptive; 2D Chamfer; 2D Contour; 2D Offset; 2D Pocket; 3D Finish; 3D Pocket; 5-Axis Contour, Feeds; 5-Axis Flow; 5-Axis Flow, Feeds; 5-Axis Parallel; 5-Axis Parallel, Feeds; Advanced Swarf; Advanced Swarf, Feeds; Bore; Circular; Engrave; Multi-Axis Contour; Multi-Axis Contour, Feeds; Multi-Axis Rough; Multi-Axis Rough, Feeds; Rotary Contour; Rotary Contour, Feeds; Rotary Flow; Rotary Flow, Feeds; Rotary Offset; Rotary Offset, Feeds; Rotary Parallel; Rotary Parallel, Feeds; Slot; Slot Undercut; Swarf; Swarf, Feeds; Thread; Trace; Trochoidal slot | words wait for the UI owner
+help | Clockwise (G2) | 2D Adaptive; 2D Offset; 2D Pocket; 3D Pocket | words wait for the UI owner
+help | Compensation | Laser Profile, Geometry; Plasma Profile; Plasma Profile, Geometry; Waterjet Profile, Geometry | words wait for the UI owner
+help | Condition gap | Sinker Burn, Geometry; Sinker Side Burn, Geometry | words wait for the UI owner
+help | Condition undersize | Sinker Burn, Geometry; Sinker Side Burn, Geometry | words wait for the UI owner
+help | Corner loops | Laser Profile, Passes; Plasma Profile, Passes; Waterjet Profile, Passes | words wait for the UI owner
+help | Corner radius | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock; Tool | words wait for the UI owner
+help | Corner relief | 2D Adaptive; 2D Pocket | words wait for the UI owner
+help | Corner rule | Plasma Profile, Passes | words wait for the UI owner
+help | Corner start | Laser Profile, Lead in / Lead out; Plasma Profile, Lead in / Lead out; Waterjet Profile, Lead in / Lead out | words wait for the UI owner
+help | Cut feed | Laser Profile; Laser Profile, Feeds; Plasma Profile, Feeds; Waterjet Profile; Waterjet Profile, Feeds | words wait for the UI owner
+help | Cycle | Drill | words wait for the UI owner
+help | Depth | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock; Sinker Burn; Sinker Burn, Passes; Sinker Side Burn, Passes | words wait for the UI owner
+help | Depth below edge | Probe, Passes | words wait for the UI owner
+help | Depth from | Sinker Burn; Sinker Burn, Passes; Sinker Side Burn, Passes | words wait for the UI owner
+help | Diameter | Setup on Mill-turning, Stock; Setup on Turning, Stock; Tool | words wait for the UI owner
+help | Direction | Laser Profile, Geometry; Waterjet Profile, Geometry | words wait for the UI owner
+help | Dwell | Center Punch; Center Punch, Feeds | words wait for the UI owner
+help | Electrode pass | Sinker Burn; Sinker Burn, Passes | words wait for the UI owner
+help | Entry plunge feed | 2D Adaptive; 2D Contour; 2D Offset; 2D Pocket; 3D Pocket; Bore; Circular; Multi-Axis Rough, Lead in / Lead out; Rotary Offset, Lead in / Lead out; Slot | words wait for the UI owner
+help | Exit | 2D Adaptive; 5-Axis Flow, Geometry; Advanced Swarf, Geometry; Center Punch, Geometry; Laser Profile, Lead in / Lead out; Multi-Axis Contour, Geometry; Multi-Axis Deburr, Geometry; Multi-Axis Rough, Lead in / Lead out; Probe, Geometry; Rotary Contour, Lead in / Lead out; Rotary Flow, Lead in / Lead out; Rotary Guided, Lead in / Lead out; Rotary Offset, Lead in / Lead out; Rotary Parallel, Lead in / Lead out; Slot Undercut; Swarf, Geometry; Threading; Threading, Geometry; V-Carve | words wait for the UI owner
+help | Exit point stated | Boring, Geometry; Chamfering, Geometry; Facing, Geometry; Form Turning, Geometry; Groove Finish, Geometry; Groove Rough, Geometry; Multi-Pass Turning, Geometry; Parting, Geometry; Profile Finish, Geometry; Profile Rough, Geometry; Taper Turning, Geometry | words wait for the UI owner
+help | Extend past A | Slot | words wait for the UI owner
+help | Extend past B | Slot | words wait for the UI owner
+help | Find | Probe, Geometry | words wait for the UI owner
+help | Finishing pass depth | Thread | words wait for the UI owner
+help | Floor radius | Slot | words wait for the UI owner
+help | Floor stock | 2D Contour; 2D Pocket | words wait for the UI owner
+help | Flute length | Tool | words wait for the UI owner
+help | Forward step | Trochoidal slot | words wait for the UI owner
+help | From | 2D Adaptive; 2D Chamfer; 2D Contour; 2D Offset; 2D Pocket; 3D Finish; 3D Pocket; 5-Axis Contour, Heights; 5-Axis Flow, Heights; 5-Axis Parallel, Heights; Advanced Swarf, Heights; Bore; Boring, Heights; Center Punch, Heights; Chamfering, Heights; Circular; Deburr; Drill; Engrave; Face; Facing, Heights; Form Turning, Heights; Groove Finish, Heights; Groove Rough, Heights; Laser Profile, Heights; Multi-Axis Contour, Heights; Multi-Axis Deburr, Heights; Multi-Axis Rough, Heights; Multi-Pass Turning, Heights; Parting, Heights; Plasma Profile, Heights; Probe, Heights; Profile Finish, Heights; Profile Rough, Heights; Rotary Contour, Heights; Rotary Flow, Heights; Rotary Guided, Heights; Rotary Offset, Heights; Rotary Parallel, Heights; Sinker Burn, Heights; Sinker Side Burn, Heights; Slot; Slot Undercut; Swarf, Heights; Taper Turning, Heights; Thread; Threading, Heights; Trace; Trochoidal slot; V-Carve; Waterjet Profile, Heights; Wire Contour, Heights | words wait for the UI owner
+help | From radius | Rotary Contour, Heights; Rotary Offset, Heights; Rotary Parallel, Heights | words wait for the UI owner
+help | Gap (spacing) | Setup on a vise, Workholding | words wait for the UI owner
+help | Height | Setup on Mill-turning, Stock; Setup on Turning, Stock; Setup on a vise, Workholding | words wait for the UI owner
+help | Height (Y) | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Height (Z) | Setup on Laser cutting, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Helix angle | 2D Adaptive; 2D Offset; 2D Pocket; 3D Pocket | words wait for the UI owner
+help | Helix pitch | 2D Adaptive; 2D Offset; 2D Pocket; 3D Pocket | words wait for the UI owner
+help | Helix radius | 2D Adaptive; 2D Offset; 2D Pocket; 3D Pocket | words wait for the UI owner
+help | Hold with tabs | Laser Profile, Passes; Plasma Profile, Passes; Waterjet Profile, Passes; Wire Contour, Passes | words wait for the UI owner
+help | Holder | Tool | words wait for the UI owner
+help | Hole depth | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Hole diameter | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Hole tool | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Jaw opening | Setup on a vise, Workholding | words wait for the UI owner
+help | Keep the cut off the tool's tip | Rotary Flow, Passes; Rotary Guided, Passes | words wait for the UI owner
+help | Kerf width | Laser Profile, Geometry; Plasma Profile; Plasma Profile, Geometry; Waterjet Profile, Geometry | words wait for the UI owner
+help | Layer step | Sinker Burn; Sinker Burn, Passes; Sinker Side Burn, Passes | words wait for the UI owner
+help | Lead in/out | 2D Contour; Rotary Contour, Lead in / Lead out; Rotary Parallel, Lead in / Lead out | words wait for the UI owner
+help | Lead length | 2D Contour | words wait for the UI owner
+help | Lead-in length | Laser Profile, Lead in / Lead out; Plasma Profile, Lead in / Lead out; Waterjet Profile, Lead in / Lead out | words wait for the UI owner
+help | Lead-in rule | Plasma Profile, Lead in / Lead out | words wait for the UI owner
+help | Lead-in style | Laser Profile, Lead in / Lead out; Plasma Profile, Lead in / Lead out; Waterjet Profile, Lead in / Lead out | words wait for the UI owner
+help | Lead-out style | Laser Profile, Lead in / Lead out; Plasma Profile, Lead in / Lead out; Waterjet Profile, Lead in / Lead out | words wait for the UI owner
+help | Length | Setup on a vise, Workholding | words wait for the UI owner
+help | Length (X) | Setup on Laser cutting, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Load bar before the cut | Parting, Machine | words wait for the UI owner
+help | Lock THC on small holes | Plasma Profile, Passes | words wait for the UI owner
+help | Loop width | Trochoidal slot | words wait for the UI owner
+help | Machine | Setup on Laser cutting, Machine; Setup on Mill-turning, Machine; Setup on Milling, Machine; Setup on Plasma cutting, Machine; Setup on Sinker EDM, Machine; Setup on Turning, Machine; Setup on Wire EDM, Machine; Setup on a vise, Machine | words wait for the UI owner
+help | Material group | Tool | words wait for the UI owner
+help | Max ramp angle | 2D Contour | words wait for the UI owner
+help | Measure feed | Probe; Probe, Feeds | words wait for the UI owner
+help | Measured wear | Sinker Burn; Sinker Burn, Passes; Sinker Side Burn, Passes | words wait for the UI owner
+help | Microlift height | Trochoidal slot | words wait for the UI owner
+help | Minimum diameter | Center Punch, Geometry | words wait for the UI owner
+help | Minimum radius | 2D Adaptive; 2D Offset; 2D Pocket; 3D Pocket | words wait for the UI owner
+help | Offset | 2D Adaptive; 2D Chamfer; 2D Contour; 2D Offset; 2D Pocket; 3D Finish; 3D Pocket; 5-Axis Contour, Heights; 5-Axis Flow, Heights; 5-Axis Parallel, Heights; Advanced Swarf, Heights; Bore; Boring, Heights; Center Punch, Heights; Chamfering, Heights; Circular; Deburr; Drill; Engrave; Facing, Heights; Form Turning, Heights; Groove Finish, Heights; Groove Rough, Heights; Laser Profile, Heights; Multi-Axis Contour, Heights; Multi-Axis Deburr, Heights; Multi-Axis Rough, Heights; Multi-Pass Turning, Heights; Parting, Heights; Plasma Profile, Heights; Probe, Heights; Profile Finish, Heights; Profile Rough, Heights; Rotary Contour, Heights; Rotary Offset, Heights; Rotary Parallel, Heights; Sinker Burn, Heights; Sinker Side Burn, Heights; Slot; Slot Undercut; Swarf, Heights; Taper Turning, Heights; Thread; Threading, Heights; Trace; Trochoidal slot; V-Carve; Waterjet Profile, Heights; Wire Contour, Heights | words wait for the UI owner
+help | Open run side | Laser Profile, Geometry; Waterjet Profile, Geometry | words wait for the UI owner
+help | Operation | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Orbit | Sinker Burn; Sinker Burn, Passes | words wait for the UI owner
+help | Orientation point | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Origin | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Overcut | Laser Profile, Passes; Plasma Profile, Passes; Waterjet Profile, Passes | words wait for the UI owner
+help | Overlap past the start | 2D Contour | words wait for the UI owner
+help | Part turned | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock; Setup on a vise, Workholding | words wait for the UI owner
+help | Pass starts at | Face; Slot; Trochoidal slot | words wait for the UI owner
+help | Pattern | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Pick markers in viewport | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Pierce delay | Plasma Profile, Feeds | words wait for the UI owner
+help | Pierce height | Plasma Profile, Heights | words wait for the UI owner
+help | Pierce time | Waterjet Profile; Waterjet Profile, Feeds | words wait for the UI owner
+help | Plane orientation | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Position | Setup on a vise, Workholding | words wait for the UI owner
+help | Post | Setup on Laser cutting, Machine; Setup on Mill-turning, Machine; Setup on Milling, Machine; Setup on Plasma cutting, Machine; Setup on Sinker EDM, Machine; Setup on Turning, Machine; Setup on Wire EDM, Machine; Setup on a vise, Machine | words wait for the UI owner
+help | Power | Laser Profile; Laser Profile, Feeds | words wait for the UI owner
+help | Probe distance | Probe, Passes | words wait for the UI owner
+help | Profile shape | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Quarter turn X | Model | words wait for the UI owner
+help | Quarter turn Y | Model | words wait for the UI owner
+help | Radius | Circular | words wait for the UI owner
+help | Ramp / helix / arc feed | 2D Adaptive; 2D Contour; 2D Offset; 2D Pocket; 3D Pocket; Bore; Circular; Multi-Axis Rough, Lead in / Lead out; Rotary Offset, Lead in / Lead out; Slot | words wait for the UI owner
+help | Resolved rotation axis | Rotary Contour, Passes; Rotary Flow, Passes; Rotary Guided, Passes; Rotary Offset, Passes; Rotary Parallel, Passes | words wait for the UI owner
+help | Result | Probe, Machine | words wait for the UI owner
+help | Retract radius | Rotary Contour, Heights; Rotary Parallel, Heights | words wait for the UI owner
+help | Return | Trochoidal slot | words wait for the UI owner
+help | Return feed | Trochoidal slot | words wait for the UI owner
+help | Run-out clearance | Wire Contour; Wire Contour, Geometry | words wait for the UI owner
+help | Seek feed | Probe; Probe, Feeds | words wait for the UI owner
+help | Servo feed | Sinker Burn, Feeds; Sinker Side Burn; Sinker Side Burn, Feeds | words wait for the UI owner
+help | Set Top | Face | words wait for the UI owner
+help | Shank diameter | Tool | words wait for the UI owner
+help | Shank outside the holder | Tool | words wait for the UI owner
+help | Sheet length (X) | Setup on a vise, Stock | words wait for the UI owner
+help | Sheet thickness | Setup on a vise, Stock | words wait for the UI owner
+help | Sheet width (Y) | Setup on a vise, Stock | words wait for the UI owner
+help | Side | Wire Contour; Wire Contour, Geometry | words wait for the UI owner
+help | Side move exit stated | Sinker Side Burn, Geometry | words wait for the UI owner
+help | Side move start stated | Sinker Side Burn, Geometry | words wait for the UI owner
+help | Size | Model | words wait for the UI owner
+help | Slot width | Slot; Trochoidal slot | words wait for the UI owner
+help | Small hole below | Plasma Profile, Passes | words wait for the UI owner
+help | Small hole feed | Plasma Profile, Passes | words wait for the UI owner
+help | Smoothing radius | Trochoidal slot | words wait for the UI owner
+help | Source | 2D Adaptive; 2D Chamfer; 2D Contour; 2D Offset; 2D Pocket; 3D Finish; 3D Pocket; 5-Axis Contour; 5-Axis Contour, Feeds; 5-Axis Contour, Geometry; 5-Axis Contour, Heights; 5-Axis Contour, Passes; 5-Axis Flow; 5-Axis Flow, Feeds; 5-Axis Flow, Geometry; 5-Axis Flow, Heights; 5-Axis Flow, Passes; 5-Axis Parallel; 5-Axis Parallel, Feeds; 5-Axis Parallel, Geometry; 5-Axis Parallel, Heights; 5-Axis Parallel, Passes; Advanced Swarf; Advanced Swarf, Feeds; Advanced Swarf, Geometry; Advanced Swarf, Heights; Advanced Swarf, Passes; Bore; Boring; Boring, Feeds; Boring, Geometry; Boring, Heights; Boring, Passes; Center Punch; Center Punch, Feeds; Center Punch, Geometry; Center Punch, Heights; Chamfering; Chamfering, Feeds; Chamfering, Geometry; Chamfering, Heights; Chamfering, Passes; Circular; Deburr; Drill; Engrave; Face; Facing; Facing, Feeds; Facing, Geometry; Facing, Heights; Facing, Passes; Form Turning; Form Turning, Feeds; Form Turning, Geometry; Form Turning, Heights; Form Turning, Passes; Groove Finish; Groove Finish, Feeds; Groove Finish, Geometry; Groove Finish, Heights; Groove Finish, Passes; Groove Rough; Groove Rough, Feeds; Groove Rough, Geometry; Groove Rough, Heights; Groove Rough, Passes; Laser Profile; Laser Profile, Feeds; Laser Profile, Geometry; Laser Profile, Heights; Laser Profile, Lead in / Lead out; Laser Profile, Passes; Multi-Axis Contour; Multi-Axis Contour, Feeds; Multi-Axis Contour, Geometry; Multi-Axis Contour, Heights; Multi-Axis Deburr; Multi-Axis Deburr, Feeds; Multi-Axis Deburr, Geometry; Multi-Axis Deburr, Heights; Multi-Axis Deburr, Passes; Multi-Axis Rough; Multi-Axis Rough, Feeds; Multi-Axis Rough, Geometry; Multi-Axis Rough, Heights; Multi-Axis Rough, Lead in / Lead out; Multi-Axis Rough, Passes; Multi-Pass Turning; Multi-Pass Turning, Feeds; Multi-Pass Turning, Geometry; Multi-Pass Turning, Heights; Multi-Pass Turning, Passes; Parting; Parting, Feeds; Parting, Geometry; Parting, Heights; Parting, Machine; Parting, Passes; Plasma Profile; Plasma Profile, Feeds; Plasma Profile, Geometry; Plasma Profile, Heights; Plasma Profile, Lead in / Lead out; Plasma Profile, Passes; Probe; Probe, Feeds; Probe, Geometry; Probe, Heights; Probe, Machine; Probe, Passes; Profile Finish; Profile Finish, Feeds; Profile Finish, Geometry; Profile Finish, Heights; Profile Finish, Passes; Profile Rough; Profile Rough, Feeds; Profile Rough, Geometry; Profile Rough, Heights; Profile Rough, Passes; Rotary Contour; Rotary Contour, Feeds; Rotary Contour, Geometry; Rotary Contour, Heights; Rotary Contour, Lead in / Lead out; Rotary Contour, Passes; Rotary Flow; Rotary Flow, Feeds; Rotary Flow, Geometry; Rotary Flow, Heights; Rotary Flow, Lead in / Lead out; Rotary Flow, Passes; Rotary Guided; Rotary Guided, Feeds; Rotary Guided, Geometry; Rotary Guided, Heights; Rotary Guided, Lead in / Lead out; Rotary Guided, Passes; Rotary Offset; Rotary Offset, Feeds; Rotary Offset, Geometry; Rotary Offset, Heights; Rotary Offset, Lead in / Lead out; Rotary Offset, Passes; Rotary Parallel; Rotary Parallel, Feeds; Rotary Parallel, Geometry; Rotary Parallel, Heights; Rotary Parallel, Lead in / Lead out; Rotary Parallel, Passes; Sinker Burn; Sinker Burn, Feeds; Sinker Burn, Geometry; Sinker Burn, Heights; Sinker Burn, Passes; Sinker Side Burn; Sinker Side Burn, Feeds; Sinker Side Burn, Geometry; Sinker Side Burn, Heights; Sinker Side Burn, Passes; Slot; Slot Undercut; Swarf; Swarf, Feeds; Swarf, Geometry; Swarf, Heights; Swarf, Passes; Taper Turning; Taper Turning, Feeds; Taper Turning, Geometry; Taper Turning, Heights; Taper Turning, Passes; Thread; Threading; Threading, Feeds; Threading, Geometry; Threading, Heights; Threading, Passes; Trace; Trochoidal slot; V-Carve; Waterjet Profile; Waterjet Profile, Feeds; Waterjet Profile, Geometry; Waterjet Profile, Heights; Waterjet Profile, Lead in / Lead out; Waterjet Profile, Passes; Wire Contour; Wire Contour, Geometry; Wire Contour, Heights; Wire Contour, Passes | words wait for the UI owner
+help | Spindle | Thread | words wait for the UI owner
+help | Spindle rpm | Tool | words wait for the UI owner
+help | Spot drill first | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Spring passes | Thread | words wait for the UI owner
+help | Start | 5-Axis Flow, Geometry; Advanced Swarf, Geometry; Center Punch, Geometry; Laser Profile, Lead in / Lead out; Multi-Axis Contour, Geometry; Multi-Axis Deburr, Geometry; Multi-Axis Rough, Lead in / Lead out; Probe, Geometry; Rotary Contour, Lead in / Lead out; Rotary Flow, Lead in / Lead out; Rotary Guided, Lead in / Lead out; Rotary Offset, Lead in / Lead out; Rotary Parallel, Lead in / Lead out; Slot Undercut; Swarf, Geometry; Threading; Threading, Geometry; V-Carve | words wait for the UI owner
+help | Start point stated | Boring, Geometry; Chamfering, Geometry; Facing, Geometry; Form Turning, Geometry; Groove Finish, Geometry; Groove Rough, Geometry; Multi-Pass Turning, Geometry; Parting, Geometry; Profile Finish, Geometry; Profile Rough, Geometry; Taper Turning, Geometry | words wait for the UI owner
+help | Stepdown | 2D Adaptive; 2D Contour; 2D Offset; 2D Pocket; 3D Pocket; Bore; Circular; Engrave; Multi-Axis Rough, Heights; Slot; Trace; Trochoidal slot; V-Carve | words wait for the UI owner
+help | Stepover | 2D Offset; 2D Pocket; 3D Pocket; Circular; Multi-Axis Rough, Passes; Slot | words wait for the UI owner
+help | Stock to leave | 2D Adaptive; 2D Contour; 2D Offset; 2D Pocket; 3D Finish; 3D Pocket; Bore; Circular; Multi-Axis Rough, Passes; Slot; Trochoidal slot | words wait for the UI owner
+help | Strategy | 3D Pocket; Rotary Offset, Passes | words wait for the UI owner
+help | Tab count | 2D Contour | words wait for the UI owner
+help | Tab height | 2D Contour | words wait for the UI owner
+help | Tab width | 2D Contour | words wait for the UI owner
+help | Table | Setup on Mill-turning, Machine; Setup on Milling, Machine; Setup on Plasma cutting, Machine | words wait for the UI owner
+help | Table top | Setup on Mill-turning, Machine; Setup on Milling, Machine; Setup on Plasma cutting, Machine | words wait for the UI owner
+help | Thickness | Setup on a vise, Workholding | words wait for the UI owner
+help | Through | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Through-cut allowance into spoilboard | Setup on a vise, Stock | words wait for the UI owner
+help | Tilt about X (roll) | Model; Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Tilt about Y (pitch) | Model; Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Tolerance | 2D Chamfer; 2D Contour | words wait for the UI owner
+help | Tool | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Tool number | Tool | words wait for the UI owner
+help | Top radius | Rotary Contour, Heights; Rotary Parallel, Heights | words wait for the UI owner
+help | Touch toward | Probe, Geometry | words wait for the UI owner
+help | Turn about Z (yaw) | Model; Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Turn over | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Type | Tool | words wait for the UI owner
+help | Use the nozzle's recipe | Waterjet Profile; Waterjet Profile, Feeds | words wait for the UI owner
+help | Vertical lead-in height | 2D Contour | words wait for the UI owner
+help | Wall moves by | Sinker Side Burn, Passes | words wait for the UI owner
+help | Width (X) | Setup on Laser cutting, Stock; Setup on Mill-turning, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Turning, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Width (Y) | Setup on Laser cutting, Stock; Setup on Milling, Stock; Setup on Plasma cutting, Stock; Setup on Sinker EDM, Stock; Setup on Wire EDM, Stock; Setup on a vise, Stock | words wait for the UI owner
+help | Work offset | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | X | Model; Probe, Geometry | words wait for the UI owner
+help | X axis | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | X origin | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | XY zero | Setup on a vise, Stock | words wait for the UI owner
+help | Y | Model; Probe, Geometry | words wait for the UI owner
+help | Y axis | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Y origin | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Z | Model | words wait for the UI owner
+help | Z axis | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Z level | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Z origin | Setup on Laser cutting, Tools; Setup on Laser cutting, WorkZero; Setup on Laser cutting, Workholding; Setup on Mill-turning, Tools; Setup on Mill-turning, WorkZero; Setup on Milling, Tools; Setup on Milling, WorkZero; Setup on Milling, Workholding; Setup on Plasma cutting, Tools; Setup on Plasma cutting, WorkZero; Setup on Plasma cutting, Workholding; Setup on Sinker EDM, Tools; Setup on Sinker EDM, WorkZero; Setup on Sinker EDM, Workholding; Setup on Turning, Tools; Setup on Turning, WorkZero; Setup on Wire EDM, Tools; Setup on Wire EDM, WorkZero; Setup on Wire EDM, Workholding; Setup on a vise, Tools; Setup on a vise, WorkZero | words wait for the UI owner
+help | Z zero | Setup on a vise, Stock | words wait for the UI owner

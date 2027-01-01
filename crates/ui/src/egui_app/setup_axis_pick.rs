@@ -141,14 +141,11 @@ fn axis_row(ui: &mut Ui, state: &mut State, setup: &str, axis: InPlaneAxis) {
                 axis_pick::arm(state, setup, axis);
             }
         }
-        if ui
-            .checkbox(&mut flip, format!("Flip {name}"))
-            .on_hover_text("Take the pick the other way (end to start).")
-            .changed()
-        {
-            axis_pick::draft_for(state, setup).slot(axis).flip = flip;
-        }
     });
+    if super::layout::check_row(ui, &format!("Flip {name}"), &mut flip).changed() {
+        axis_pick::draft_for(state, setup).slot(axis).flip = flip;
+    }
+    super::layout::hint(ui, "Take the pick the other way (end to start).");
     // Its own line, so it is never cut short: what and where, in the
     // document's units, never a feature id (#557 hand check).
     let text = crate::axis_pick::picks_text(&state.world, &picks, camcraft_app::units::of(&state.world));

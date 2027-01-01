@@ -57,7 +57,7 @@ pub(super) fn texts<S>(h: &Harness<'static, S>) -> Vec<Text> {
 
 /// The list of today, and how many faults it may have: a number that only goes down.
 const KNOWN: &str = include_str!("card_walk_known.txt");
-const MOST: usize = 0;
+const MOST: usize = 1207;
 
 /// One fault: its kind, the page, and the words of the row, the text or the field.
 type Fault = (&'static str, String, String);
@@ -104,6 +104,8 @@ fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Fault, String>)
         .map(|n| (n.accesskit_node().role(), n.accesskit_node().label().unwrap_or_default(), n.rect()))
         .collect();
     let mine: Vec<Text> = texts(h).into_iter().filter(|t| room.expand(SLACK).contains(t.at.left_center()) && t.clip.intersects(t.at)).collect();
+    // The one button that changes the unit of its field has that unit for its name.
+    let changes_the_unit = |at: egui::Pos2| drawn.rows.iter().any(|r| r.label == "Spindle speed" && r.control.contains(at));
     for t in &mine {
         // A table that scrolls sideways shows a part of its next column.
         let scrolls = t.words.parse::<f64>().is_ok() && t.clip.right() < room.right() - 8.0;
@@ -111,7 +113,7 @@ fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Fault, String>)
             bad(CUT, &t.words, format!("{:?} in {:?}", t.at, t.clip));
         }
         let in_a_field = inputs.iter().any(|(role, _, r)| *role != Role::CheckBox && r.contains(t.at.center()));
-        if UNITS.contains(&t.words.trim()) && !in_a_field {
+        if UNITS.contains(&t.words.trim()) && !in_a_field && !changes_the_unit(t.at.center()) {
             bad(UNIT, &t.words, format!("{:?}", t.at));
         }
     }
@@ -133,6 +135,11 @@ fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Fault, String>)
     for r in &drawn.rows {
         if (edge(r) - first).abs() > 1 {
             bad(EDGE, &r.label, format!("starts at {:.0}, the others at {:.0}", r.control.left(), first as f32 / 2.0));
+        }
+        // The field itself starts where its row gives it the place.
+        let inside = inputs.iter().filter(|(_, _, at)| r.control.expand(1.0).contains(at.center())).map(|(_, _, at)| at.left()).fold(f32::INFINITY, f32::min);
+        if inside.is_finite() && (inside - r.control.left()).abs() > 0.6 {
+            bad(EDGE, &r.label, format!("the field starts at {inside:.1}, its row gives {:.1}", r.control.left()));
         }
         if names_a_unit(&r.label) {
             bad(UNIT, &r.label, "the unit is in the label".into());
@@ -298,6 +305,8 @@ fn every_card_keeps_the_layout_law() {
             std::thread::Builder::new().stack_size(16 << 20).spawn(move || {
                 let (mut seen, mut out) = (Seen::default(), BTreeMap::new());
                 if ops { operations(look, &mut seen, &mut out) } else { setups(look, &mut seen, &mut out) }
+                let at = format!("{:.0} points, {:?}, {}", look.width, look.unit, look.lang.tag());
+                out.values_mut().for_each(|v| *v = format!("{at}: {v}"));
                 (look, ops, seen, out)
             })
         })

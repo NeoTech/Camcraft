@@ -32,7 +32,7 @@ pub(crate) const HINT_ROW: f32 = 18.0;
 const BOTTOM_MARGIN: f32 = 6.0 + HINT_ROW;
 /// The Display button is wider than the others: its icon, the word
 /// "Display" and a caret (#5231, as revD).
-pub(crate) const DISPLAY_W: f32 = 74.0;
+pub(crate) const DISPLAY_W: f32 = 86.0;
 /// The word on the Display button.
 pub(crate) const DISPLAY_WORD: &str = "Display";
 /// The pill's two widths (#5497). Full: the Display button and revD's four

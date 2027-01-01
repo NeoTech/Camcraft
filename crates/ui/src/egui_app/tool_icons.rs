@@ -6,7 +6,7 @@
 
 use camcraft_app::model;
 use camcraft_app::tools::{Tool, ToolKind};
-use egui::{ComboBox, Image, Ui, Vec2};
+use egui::{Image, Ui, Vec2};
 use flecs_ecs::prelude::World;
 
 use super::icons::{Icon, IconSet};
@@ -87,20 +87,28 @@ pub(crate) fn named_glyph(ui: &mut Ui, world: &World, name: &str) {
 }
 
 /// The tool picker: `combo_owned`'s dropdown with each document tool's
-/// glyph in front of its name. The items keep their names (the accessible
-/// labels are unchanged); the glyph is decoration.
+/// glyph in front of its name, in the field too. The items keep their names
+/// (the accessible labels are unchanged); the glyph is decoration.
 pub(crate) fn tool_combo(ui: &mut Ui, world: &World, id: &str, idx: &mut usize, names: &[String]) {
     let cur: String = names.get((*idx).min(names.len().saturating_sub(1))).cloned().unwrap_or_default();
-    let r = super::layout::dropdown(ui, CTRL_W, |ui, w| ComboBox::from_id_salt(id).width(w).selected_text(cur).show_ui(ui, |ui| {
+    let icon_of = |name: &str| picker_item_icon(model::find_by_name(world, name).and_then(|e| model::tool_of(world, &e)).as_ref());
+    let own = icon_of(&cur).filter(|_| IconSet::from_ctx(ui.ctx()).is_some());
+    // The field keeps the place of its glyph free with spaces.
+    let space = ui.painter().layout_no_wrap(" ".repeat(10), egui::TextStyle::Button.resolve(ui.style()), ui.visuals().text_color()).size().x / 10.0;
+    let lead = if own.is_some() && space > 0.0 { " ".repeat((20.0 / space).ceil().min(20.0) as usize) } else { String::new() };
+    let r = super::layout::card_menu(ui, id, (&lead, &cur), CTRL_W, |ui| {
         for (i, n) in names.iter().enumerate() {
             ui.horizontal(|ui| {
-                let tool = model::find_by_name(world, n).and_then(|e| model::tool_of(world, &e));
-                if let Some(icon) = picker_item_icon(tool.as_ref()) {
+                if let Some(icon) = icon_of(n) {
                     glyph(ui, icon);
                 }
                 ui.selectable_value(idx, i, n.as_str());
             });
         }
-    }));
-    super::layout::name_by_row(ui, r.response);
+    });
+    if let Some(icon) = own {
+        let at = egui::Rect::from_center_size(egui::pos2(r.rect.left() + 14.0, r.rect.center().y), Vec2::splat(16.0));
+        ui.new_child(egui::UiBuilder::new().max_rect(at)).add_enabled_ui(true, |ui| glyph(ui, icon));
+    }
+    super::layout::name_by_row(ui, r);
 }

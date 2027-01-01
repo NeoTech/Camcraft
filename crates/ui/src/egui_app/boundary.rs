@@ -33,7 +33,7 @@ use crate::state::{BoundaryPick, GeoPick, State};
 
 use super::colorvision::{ink, palette_of, text_inks};
 use super::fields::{combo, named, num};
-use super::layout::{auto_value, choice_button_enabled, consequence, group, group_open, hint, list_row, list_row_wrapped, named_by, prop_row, prop_row_hint, small_button, small_button_enabled};
+use super::layout::{auto_value, choice_button_enabled, consequence, group, group_open, hint, list_row, list_row_wrapped, prop_row, prop_row_hint, small_button, small_button_enabled};
 
 /// One line each: what the roles do and how to pick (the user's "very
 /// unclear how the open boundary selection works") - the hover of the
@@ -345,14 +345,12 @@ fn do_not_touch_ui(ui: &mut Ui, state: &mut State, u: units::Unit, acts: &mut Ve
         list_row(ui, RichText::new(why).small().weak());
         return;
     }
-    // #655: wraps, so the pick button stays in the pane with the kit's
-    // wider buttons and SolidCraft's wider type.
-    ui.horizontal_wrapped(|ui| {
-        let clearance = list_row(ui, "Clearance");
-        named_by(ui, clearance.id, |ui| num(ui, u, &mut state.op_ui.area.do_not_touch.clearance));
-        if state.op_ui.area.do_not_touch.clearance < 0.0 || !state.op_ui.area.do_not_touch.clearance.is_finite() {
-            state.op_ui.area.do_not_touch.clearance = 0.0;
-        }
+    let clearance = &mut state.op_ui.area.do_not_touch.clearance;
+    prop_row(ui, "Clearance", |ui| num(ui, u, clearance));
+    if *clearance < 0.0 || !clearance.is_finite() {
+        *clearance = 0.0;
+    }
+    ui.horizontal(|ui| {
         let picking = state.boundary_pick == Some(BoundaryPick::DoNotTouch);
         let label = if picking { "Picking…" } else { "Pick protected" };
         if ui

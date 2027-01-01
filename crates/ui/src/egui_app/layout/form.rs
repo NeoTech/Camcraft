@@ -109,10 +109,7 @@ fn row_named<R>(ui: &mut Ui, label: &str, name: &str, tip: Option<&str>, add: im
 /// where no kit row gives a column. `id_salt` keeps its identity.
 pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, width: f32) -> Response {
     prop_row(ui, label, |ui| {
-        let size = Vec2::new(super::field_width(ui, width), solidcraft_ui_kit::row_height());
-        let r = ui.push_id(id_salt, |ui| ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, text, "", 0.0).1).inner).inner;
-        #[cfg(test)]
-        super::short_names::probe::field(ui, r.rect);
+        let r = ui.push_id(id_salt, |ui| super::row_text(ui, text, "", width)).inner;
         name_by_row(ui, r)
     })
 }

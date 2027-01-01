@@ -12,6 +12,7 @@ const SHORT: &[(&str, &str)] = &[
     ("Automatic tabs start offset", "Tabs start"),
     ("Axis point (setup frame)", "Axis point"),
     ("Break-through from", "Measured from"),
+    ("Clamp / screw clearance", "Clamp clearance"),
     ("Condition undersize", "Rated undersize"),
     ("Contour overrides", "Overrides"),
     ("Control point height", "Point height"),
@@ -49,11 +50,13 @@ const SHORT: &[(&str, &str)] = &[
     ("Shank outside the holder", "Shank outside"),
     ("Stepdown (radial)", "Radial stepdown"),
     ("Tab cut-off condition", "Cut-off"),
+    ("Through-cut allowance into spoilboard", "Into spoilboard"),
     ("Tilt about X (roll)", "Tilt about X"),
     ("Tilt about Y (pitch)", "Tilt about Y"),
     ("Turn about Z (yaw)", "Turn about Z"),
     ("Unreachable edges", "Unreachable"),
     ("Vertical lead-in height", "Lead-in height"),
+    ("Workholding max rpm", "Max rpm"),
 ];
 
 /// The name that the row `label` paints in `ui`: the short one in a card, unless the language

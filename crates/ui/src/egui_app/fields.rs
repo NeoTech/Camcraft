@@ -335,18 +335,9 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
     let before = *idx;
     if *idx >= names.len() {
         let label = missing.or_else(|| names.last().copied()).unwrap_or("");
-        // As wide as the kit's dropdown, and with the whole list. A text that is cut shows in full on a hover.
-        let text = ui.painter().layout_no_wrap(label.to_owned(), egui::TextStyle::Button.resolve(ui.style()), ui.visuals().text_color()).size().x;
-        let mut r = super::layout::dropdown(ui, CTRL_W, |ui, w| {
-            let combo = egui::ComboBox::from_id_salt(id).width(w).height(f32::INFINITY).truncate().selected_text(label);
-            combo.show_ui(ui, |ui| names.iter().enumerate().for_each(|(i, n)| { ui.selectable_value(idx, i, *n); })).response
-        });
+        let mut r = super::layout::card_menu(ui, id, ("", label), CTRL_W, |ui| names.iter().enumerate().for_each(|(i, n)| { ui.selectable_value(idx, i, *n); }));
         if *idx != before {
             r.mark_changed();
-        }
-        let room = r.rect.width() - ui.spacing().icon_width - ui.spacing().icon_spacing - 2.0 * ui.spacing().button_padding.x;
-        if text > room {
-            r = r.on_hover_text(label);
         }
         return super::layout::name_by_row(ui, r);
     }
