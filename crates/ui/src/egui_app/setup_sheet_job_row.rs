@@ -78,8 +78,7 @@ fn allowance_row(ui: &mut Ui, id: egui::Id, stated: bool, d: &mut f64) -> Option
     let mut text: String = ui.data_mut(|m| m.get_temp::<String>(text_id)).unwrap_or_default();
     let (mut out, mut refused) = (None, false);
     super::layout::prop_row(ui, ALLOWANCE_LABEL, |ui| {
-        let r = super::layout::row_text(ui, &mut text, ALLOWANCE_HINT, 80.0);
-        super::layout::beside_short(ui, &r, "mm", "mm");
+        let r = super::layout::row_text(ui, &mut text, (ALLOWANCE_HINT, "mm"), 80.0);
         let r = super::layout::name_by_row(ui, r);
         let typed = solidcraft_ui_kit::parse_number(text.trim()).filter(|v| v.is_finite() && (0.0..=MAX_ALLOWANCE).contains(v));
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {

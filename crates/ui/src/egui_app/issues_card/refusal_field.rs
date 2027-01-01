@@ -63,6 +63,11 @@ pub(super) fn find(kind: OpType, key: &str) -> Option<(&'static str, usize)> {
     height.or_else(|| FIELDS.iter().find(|(k, t, _)| *k == key && *t == kind).map(|&(k, _, section)| (k, section)))
 }
 
+/// The part of a height, for a page that has it.
+fn height(key: &str) -> Option<(&'static str, usize)> {
+    [CLEARANCE_FIELD, GenError::RETRACT_FIELD, GenError::BOTTOM_FIELD, field_mark::TOP, field_mark::CUT].into_iter().find(|k| *k == key).map(|k| (k, SEC_HEIGHTS))
+}
+
 /// The kinds whose Heights section draws a "Stepdown" row.
 const STEPDOWN_KINDS: &[OpType] =
     &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Circular, OpType::Bore, OpType::Pocket3D];
@@ -121,7 +126,8 @@ pub(crate) fn open(state: &mut State, ctx: &Context, name: &str, key_name: &str)
     if let Some(at) = operation::failure_of(&state.world, &entity).and_then(|f| f.at) {
         actions::frame_at(state, at);
     }
-    if let Some((label, section)) = target(&state.world, &entity, key_name) {
+    // A height that the page reads takes the click also on a kind whose generator never names it.
+    if let Some((label, section)) = target(&state.world, &entity, key_name).or_else(|| height(key_name)) {
         let want = Want { op: name.to_owned(), label, section, frame: ctx.cumulative_frame_nr() };
         ctx.data_mut(|d| d.insert_temp(key(), want));
     }

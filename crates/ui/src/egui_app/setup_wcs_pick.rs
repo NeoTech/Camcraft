@@ -24,6 +24,9 @@ fn offset_of(slot: Option<usize>) -> u32 {
     u32::try_from(slot.unwrap_or(0)).map_or(u32::MAX, |s| s.saturating_add(1))
 }
 
+/// The refusal of a pick that the post cannot write: it is never cut away.
+const NOT_ON_THIS_POST: &str = "not on this post";
+
 /// The combo text for a stored pick within the post's table - unset
 /// reads like an explicit offset 1. A pick beyond what the post can
 /// express says so; the post gate refuses it by setup name.
@@ -31,7 +34,7 @@ fn entry_text(t: &WorkOffsets, slot: Option<usize>) -> String {
     let n = offset_of(slot);
     let label = setup_offsets::entry_label(t, n);
     if n > t.max {
-        format!("{label} - not on this post")
+        format!("{label} - {NOT_ON_THIS_POST}")
     } else {
         label
     }
@@ -73,11 +76,14 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
     });
     let table = camcraft_app::setup::work_offset_names(&state.world, setup);
     let mut chosen = current;
-    super::layout::prop_row(ui, "Work offset", |ui| {
+    let refused = offset_of(current) > table.max;
+    let whole = super::layout::prop_row(ui, "Work offset", |ui| {
         // The rows are built only while the popup is open (#6302).
         // It fills the field column (#6132).
         let width = ui.available_width().max(0.0);
-        let r = super::layout::card_menu(ui, ("setup_wcs", setup.unwrap_or("")), ("", &entry_text(&table, current)), width, |ui| {
+        let shown = entry_text(&table, current);
+        let whole = super::layout::menu_holds(ui, &shown, width);
+        let r = super::layout::card_menu(ui, ("setup_wcs", setup.unwrap_or("")), ("", &shown), &[], width, |ui| {
             for i in entries(&table, current) {
                 let w = entry_text(&table, Some(i));
                 if ui.selectable_label(chosen == normalized(Some(i)), w).clicked() {
@@ -91,7 +97,11 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
             );
         // #1119: the row's label is the combo's accessible name.
         super::layout::name_by_row(ui, r);
+        whole
     });
+    if refused && !whole {
+        super::layout::line(ui, NOT_ON_THIS_POST, ui.visuals().warn_fg_color);
+    }
     if chosen != current {
         match setup {
             Some(s) => state.pending.push_back(CommandKind::SetSetupWorkOffset {

@@ -25,6 +25,8 @@ struct Mark {
 
 thread_local! {
     static LAST: Cell<Option<Mark>> = const { Cell::new(None) };
+    /// The field that was drawn last, and where its text ends.
+    static END: Cell<Option<(u64, Rect, f32)>> = const { Cell::new(None) };
 }
 
 fn width(ui: &Ui, text: &str) -> f32 {
@@ -32,17 +34,16 @@ fn width(ui: &Ui, text: &str) -> f32 {
     ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(t.font_label), t.form_ink).size().x
 }
 
-/// A step as the label says it: "0.1", "0.0039".
-fn step(v: f64) -> String {
-    let text = format!("{v:.4}");
-    let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { &text };
-    text.to_owned()
+/// A step as the label says it, with its first two digits at any size: "0.1", "0.0039", "0.00001".
+pub(in crate::egui_app) fn step(v: f64) -> String {
+    format!("{v:.1e}").parse::<f64>().unwrap_or(v).to_string()
 }
 
 /// Show that the number of the field `r` is changed by a drag of `speed` for each point.
 /// `shown` is the text of the field with its unit `suffix`.
 pub(super) fn show(ui: &Ui, r: &Response, shown: &str, suffix: &str, speed: f64) {
     LAST.set(None);
+    typing(ui, r.rect, shown);
     if !r.enabled() || r.has_focus() {
         return;
     }
@@ -62,6 +63,25 @@ pub(super) fn show(ui: &Ui, r: &Response, shown: &str, suffix: &str, speed: f64)
         [-1.0, 1.0].map(|down| ui.painter().add(arrow(at + Vec2::new(0.0, 3.5 * down), down, ink)))
     });
     LAST.set(Some(Mark { pass: ui.ctx().cumulative_pass_nr(), field, number_end, paint }));
+}
+
+/// The text of the field at `field` is `text` now, its number or what the user types there.
+pub(super) fn typing(ui: &Ui, field: Rect, text: &str) {
+    let end = field.left() + solidcraft_theme::Tokens::get().space_6 + width(ui, text);
+    END.set(Some((ui.ctx().cumulative_pass_nr(), field, end)));
+}
+
+/// Whether a word of `wide` points has its room at the right end of `field`, the row's place of
+/// the field that was drawn just now, and stays clear of each digit, the sign and the unit.
+#[must_use]
+pub(in crate::egui_app) fn fits(ui: &Ui, field: Rect, wide: f32) -> bool {
+    END.get().is_some_and(|(pass, at, end)| pass == ui.ctx().cumulative_pass_nr() && field.contains(at.center()) && end + GAP + wide + 4.0 <= field.right())
+}
+
+/// Whether the text of the field that was drawn just now is wider than the field.
+#[must_use]
+pub(super) fn cut() -> bool {
+    END.get().is_some_and(|(_, at, end)| end > at.right() - 2.0)
 }
 
 /// A small arrow at `at`, up for -1 and down for 1.

@@ -210,14 +210,14 @@ fn field(ui: &mut Ui, state: &mut State, vise: &str, setup: Option<&str>, label:
     }
 }
 
-/// A quiet word at the right end of a field, in place of a grey line under it. It is
-/// drawn only where the field has room beside its number.
+/// A quiet word at the right end of a field, or under it where the field has
+/// no room beside its number.
 fn quiet_word(ui: &mut Ui, field: Rect, word: &str, hover: &str) {
-    // The number with its unit, the word and the mark of the drag.
-    if field.width() < 136.0 {
+    if !super::layout::fits_beside(ui, field, word) {
+        super::layout::short_line(ui, word, hover, ui.visuals().weak_text_color());
         return;
     }
-    let mark = super::fields::numeric::drag::make_room(ui, field, 94.0);
+    let mark = super::fields::numeric::drag::make_room(ui, field, super::layout::small_width(ui, word) + 6.0);
     let room = Rect::from_min_max(egui::pos2(field.right() - 100.0, field.top()), egui::pos2(field.right() - 6.0 - mark, field.bottom()));
     let text = egui::RichText::new(word).small().color(ui.visuals().weak_text_color());
     let label = egui::Label::new(text).selectable(false).sense(egui::Sense::hover());

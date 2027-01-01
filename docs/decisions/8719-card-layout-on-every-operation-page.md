@@ -11,9 +11,12 @@ the taller ones, and the choice is stored for the user.
 cut ("Top of mo...") and the Z had a line of its own. Capital headings with a rule read as captions.
 A machinist reads down one column of labels and one of numbers.
 
-**No word is cut.** What has no room is never shortened inside a word. A label that is wider than the
-column has a short name (below). A long name in a dropdown shows its first whole words, and its hover and
-its list have all of it. A header leaves out whole parts from the right; on the Tool line T, S and F
+**No word is cut.** A label that is wider than the column has a short name (below). A long name in a
+dropdown shows its first whole words, and its hover and its list have all of it. Where no whole word
+fits, or another name of the same list would read the same, the middle goes and both ends stay
+("ROUGH_12...234"); names that differ only in the middle show that part. One function does this for the
+lists and the caption of the ribbon (`layout/short_form.rs`). Considered and dropped: whole words only,
+because two tools then both read "...". A header leaves out whole parts from the right; on the Tool line T, S and F
 stay. A test walks every kind of operation in the narrowest pane and fails on a cut word.
 
 **Numbers.** A length shows three decimals, and more only where the number has more: a typed 0.0125
@@ -54,7 +57,8 @@ setup, and each button right of it moved under the pointer.
 
 **Reasons in Issues.** A Pocket that is narrower than its tool and a height that does not resolve are
 Issues rows from the same functions that wrote the words on the page. The page has a state word and
-a mark. A reason that Issues does not name stays on the page.
+a mark. A reason that Issues does not name stays on the page, and
+each height that does not resolve says so on its own row in the warning colour.
 
 **Spacing.** A row and its gap take 24 points, with "Comfortable rows" 32. The words of each header
 start 16 points in, and its line ends where the fields end. The owner of the UI chose this from three
@@ -64,8 +68,11 @@ versions, and the taller one for the switch.
 end and a label with the step. The mark is paint, no button: small arrows to click would stand beside
 the place where a click starts typing. It gives way where the field has no room for it.
 
-**Dropped.** The line with the top, the floor and the depth of a pass on a Pocket, because each number
-stands in its field. A fixed label column that cuts a long label; a line under each field for the Z; the kit's
+**What stands in a field never covers the number.** The Z of a height, "Auto" and the unit of a text
+stand beside the number where both have room, measured from the text that is there, and under the field
+where they have not. A refused text says so in a line under its row, because a row is one line high.
+
+**Dropped.** A fixed label column that cuts a long label; a line under each field for the Z; the kit's
 `section` for the parts of a group, because it writes its title in capitals; the disabled "Pass starts
 at" row on a kind that has no order of passes.
 

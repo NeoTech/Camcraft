@@ -63,14 +63,14 @@ pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &
     }
 }
 
-/// [`kit_dropdown`] in a card: a shown name that the column would cut stands there in whole words.
+/// [`kit_dropdown`] in a card: a shown name that the column would cut stands there in its short form.
 pub(crate) fn card_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &[&str], width: f32) -> Response {
     let whole = names.get(*selected).copied().unwrap_or_default();
     if !super::in_card(ui) || text_want(ui, &[whole]) <= width {
         return kit_dropdown(ui, id, selected, names, width);
     }
     let mut pick = *selected;
-    let r = words_at(ui, id, ("", whole), width, |ui| {
+    let r = words_at(ui, id, ("", whole), names, width, |ui| {
         for (i, name) in names.iter().enumerate() {
             if ui.selectable_label(*selected == i, *name).clicked() {
                 pick = i;
@@ -81,33 +81,25 @@ pub(crate) fn card_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: 
     r
 }
 
-/// [`kit_menu`] for a list that shows the name `whole` after the room `lead` (spaces, for an icon).
-pub(crate) fn card_menu(ui: &mut Ui, id: impl egui::AsIdSalt, (lead, whole): (&str, &str), min_width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
+/// [`kit_menu`] for a list of `others` that shows the name `whole` after the room `lead` (spaces, for an icon).
+pub(crate) fn card_menu(ui: &mut Ui, id: impl egui::AsIdSalt, (lead, whole): (&str, &str), others: &[&str], min_width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
     let width = fit_width(ui, min_width, &[&format!("{lead}{whole}")]);
-    super::dropdown(ui, width, |ui, width| words_at(ui, id, (lead, whole), width, rows))
+    super::dropdown(ui, width, |ui, width| words_at(ui, id, (lead, whole), others, width, rows))
 }
 
-/// The menu of a name: where the column would cut it, it stands there in whole words with
-/// "..."; its hover has all of it, a screen reader too, and so has the list.
-fn words_at(ui: &mut Ui, id: impl egui::AsIdSalt, (lead, whole): (&str, &str), width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
-    let want = |text: &str| text_want(ui, &[&format!("{lead}{text}")]);
-    let cut = want(whole) > width;
-    let mut short = String::new();
-    for word in whole.split(' ').take_while(|_| cut) {
-        let more = if short.is_empty() { word.to_owned() } else { format!("{short} {word}") };
-        if want(&format!("{more} \u{2026}")) > width {
-            break;
-        }
-        short = more;
-    }
-    // An opened bracket is no whole word.
-    let end = short.rfind('(').filter(|at| !short[*at..].contains(')')).unwrap_or(short.len());
-    let shown = if cut { format!("{lead}{} \u{2026}", short[..end].trim_end_matches([' ', ',', '-'])) } else { format!("{lead}{whole}") };
+/// The menu of a name: where the column would cut it, it stands there in its short form
+/// (`short_form`), told apart from the `others` of its list; its hover has all of it, a screen reader too, and so has the list.
+fn words_at(ui: &mut Ui, id: impl egui::AsIdSalt, (lead, whole): (&str, &str), others: &[&str], width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
+    let short = super::short_form::short_form(whole, others, &|text| text_want(ui, &[&format!("{lead}{text}")]) <= width);
+    let (cut, shown) = (short != whole, format!("{lead}{short}"));
     #[cfg(test)] super::short_names::probe::form(ui, whole, &shown);
     let r = menu_at(ui, id, &shown, width, rows);
     r.ctx.accesskit_node_builder(r.id, |b| b.set_value(whole));
     if cut { r.on_hover_text(whole) } else { r }
 }
+
+/// Whether a menu of `width` points shows `text` whole.
+pub(crate) fn menu_holds(ui: &Ui, text: &str, width: f32) -> bool { text_want(ui, &[text]) <= width }
 
 /// The width a dropdown needs for `texts`: `min` at least, grown to the
 /// widest text plus the arrow and padding, never past the room left (#6302:

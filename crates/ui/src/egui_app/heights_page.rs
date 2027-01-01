@@ -298,18 +298,20 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
         }
         field
     });
-    let shown = format!("{} {}", units::len(h.offset - shift, u, if u == units::Unit::Inches { 4 } else { 3 }), u.suffix());
-    says_the_height(ui, &field, &shown, &echo, warn);
+    says_the_height(ui, &field, &echo, warn);
 }
 
-/// What the height of `field`, which shows `shown`, comes to (`echo`). In a low card it
+/// What the height of `field` comes to (`echo`). In a low card it
 /// stands inside the field ("Z +47.000") with the whole line in the help of the row; what does
 /// not fit there, or does not resolve (in the ink `warn`), has its line.
-fn says_the_height(ui: &mut Ui, field: &egui::Response, shown: &str, echo: &str, warn: Option<egui::Color32>) {
+fn says_the_height(ui: &mut Ui, field: &egui::Response, echo: &str, warn: Option<egui::Color32>) {
     let unresolved = echo.trim_start_matches('(').starts_with("unresolved");
     if super::layout::compact(ui) && !unresolved {
-        let short = echo.trim_start_matches(['(', '=', ' ']).trim_end_matches(')').split(" in ").next().unwrap_or(echo);
-        if !field.has_focus() && super::layout::fits_beside(ui, field, shown, short) {
+        let words = echo.trim_start_matches(['(', '=', ' ']).trim_end_matches(')');
+        // The offset stands beside the Z only where it is the offset of a named setup: two setups
+        // share it, and each has its own zero.
+        let short = words.split_once(" in ").filter(|(_, place)| !place.contains(" of ")).map_or(words, |(z, _)| z);
+        if super::layout::fits_beside(ui, field.rect, short) {
             super::layout::beside_short(ui, field, short, echo);
             hint(ui, echo);
             return;
@@ -317,8 +319,8 @@ fn says_the_height(ui: &mut Ui, field: &egui::Response, shown: &str, echo: &str,
     }
     if unresolved && super::layout::in_card(ui) && super::issues_card::page_reasons::has_height_reason(ui, echo) {
         const MARK: &str = "unresolved";
-        if !field.has_focus() && super::layout::fits_beside(ui, field, shown, MARK) {
-            super::layout::beside_short(ui, field, MARK, echo);
+        if super::layout::fits_beside(ui, field.rect, MARK) {
+            super::layout::beside_ink(ui, field, MARK, echo, warn.unwrap_or(ui.visuals().warn_fg_color));
         } else {
             super::layout::short_line(ui, "unresolved - see Issues", echo, warn.unwrap_or(ui.visuals().warn_fg_color));
         }

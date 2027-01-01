@@ -11,11 +11,16 @@ use super::consequence_indent;
 /// `text`, dim, at the right end inside the number field `field`: a short form of the line
 /// `whole`, which is on hover and which a screen reader reads.
 pub fn beside_short(ui: &mut Ui, field: &egui::Response, text: &str, whole: &str) {
+    beside_ink(ui, field, text, whole, solidcraft_theme::Tokens::get().form_dim);
+}
+
+/// [`beside_short`] in the colour `ink`.
+pub fn beside_ink(ui: &mut Ui, field: &egui::Response, text: &str, whole: &str, ink: egui::Color32) {
     let t = solidcraft_theme::Tokens::get();
     let mark = crate::egui_app::fields::numeric::drag::make_room(ui, field.rect, small_width(ui, text) + 6.0);
     let room = Rect::from_min_max(field.rect.min, egui::pos2(field.rect.right() - 6.0 - mark, field.rect.bottom()));
     let mut child = ui.new_child(UiBuilder::new().max_rect(room).layout(Layout::right_to_left(Align::Center)));
-    let r = child.add(Label::new(RichText::new(text).size(t.font_small).color(t.form_dim)).selectable(false).sense(Sense::hover()));
+    let r = child.add(Label::new(RichText::new(text).size(t.font_small).color(ink)).selectable(false).sense(Sense::hover()));
     reads_as(&r.on_hover_text(whole), whole);
 }
 
@@ -27,22 +32,13 @@ pub(crate) fn reads_as(r: &egui::Response, whole: &str) {
     });
 }
 
-/// `text` in `room` points: whole, or its first whole words with "\u{2026}". Nothing where not
-/// one word has its room. The caller gives the whole text on hover.
+/// `text` in `room` points by the one rule for a name that is too wide ([`short_form`]). The
+/// caller gives the whole text on hover.
+///
+/// [`short_form`]: super::short_form
 pub fn whole_words<'a>(ui: &Ui, text: &'a str, font: &egui::FontId, room: f32) -> std::borrow::Cow<'a, str> {
     let fits = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), font.clone(), solidcraft_theme::Tokens::get().form_dim).size().x <= room;
-    if fits(text) {
-        return text.into();
-    }
-    let mut rest = text;
-    while let Some((head, _)) = rest.rsplit_once(' ') {
-        let form = format!("{} \u{2026}", head.trim_end_matches([' ', '\u{b7}', ',', '(', ':']));
-        if fits(&form) {
-            return form.into();
-        }
-        rest = head;
-    }
-    if fits("\u{2026}") { "\u{2026}".into() } else { "".into() }
+    super::short_form::short_form(text, &[], &fits)
 }
 
 /// Whether a button with the words `text` and a small one with `small` stand beside each other in
@@ -60,9 +56,9 @@ fn buttons_over(ui: &Ui, texts: &[&str], room: f32) -> f32 {
 }
 
 /// The line of the buttons `texts` that `ui` draws next has its room: they give up the air
-/// beside their words, never a word.
-pub fn tighten(ui: &mut Ui, texts: &[&str]) {
-    let over = buttons_over(ui, texts, ui.available_width());
+/// beside their words, never a word. `keep` points stay free beside them.
+pub fn tighten(ui: &mut Ui, texts: &[&str], keep: f32) {
+    let over = buttons_over(ui, texts, ui.available_width() - keep);
     if over > 0.0 {
         let each = (over / (2.0 * texts.len() as f32)).ceil();
         let pad = &mut ui.spacing_mut().button_padding.x;
@@ -95,17 +91,16 @@ pub fn button_row<R>(ui: &mut Ui, label: &str, text: &str, add: impl FnOnce(&mut
 }
 
 /// The width of the quiet word `text`.
-fn small_width(ui: &Ui, text: &str) -> f32 {
+pub fn small_width(ui: &Ui, text: &str) -> f32 {
     let t = solidcraft_theme::Tokens::get();
     ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::proportional(t.font_small), t.form_dim).size().x
 }
 
-/// Whether `text` has its room in `field` after the text `own` of the field.
+/// Whether the quiet `text` has its room in the place `field` of the number field that was drawn
+/// just now, clear of its number.
 #[must_use]
-pub fn fits_beside(ui: &Ui, field: &egui::Response, own: &str, text: &str) -> bool {
-    let t = solidcraft_theme::Tokens::get();
-    let wide = |words: &str, size: f32| ui.painter().layout_no_wrap(words.to_owned(), egui::FontId::proportional(size), t.form_dim).size().x;
-    wide(own, t.font_label) + wide(text, t.font_small) + 16.0 <= field.rect.width()
+pub fn fits_beside(ui: &Ui, field: Rect, text: &str) -> bool {
+    crate::egui_app::fields::numeric::drag::fits(ui, field, small_width(ui, text) + 2.0)
 }
 
 /// The row of a dim line: in a card it is as high as its text, not as a field.

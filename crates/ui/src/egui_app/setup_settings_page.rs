@@ -38,28 +38,13 @@ fn short_name(words: &str, maker: &str) -> String {
     }
 }
 
-/// `name` as it fits the rest of the row: the middle goes, as the end of an
+/// `name` as it fits the rest of the row: its start and its end, as the end of an
 /// own name ("... copy 2.cps") tells two of them apart.
 fn cut_in_the_middle(ui: &Ui, name: &str) -> String {
     let font = egui::TextStyle::Body.resolve(ui.style());
     let room = ui.available_width();
     let fits = |t: &str| ui.painter().layout_no_wrap(t.to_owned(), font.clone(), egui::Color32::PLACEHOLDER).size().x <= room;
-    if fits(name) {
-        return name.to_owned();
-    }
-    let chars: Vec<char> = name.chars().collect();
-    let cut = |keep: usize| -> String {
-        let tail = keep / 2;
-        let head = chars.iter().take(keep - tail);
-        head.chain(std::iter::once(&'\u{2026}')).chain(chars.iter().skip(chars.len().saturating_sub(tail))).collect()
-    };
-    // The most characters that fit, by halves.
-    let (mut fit, mut not) = (0, chars.len());
-    while not > fit + 1 {
-        let half = fit + (not - fit) / 2;
-        if fits(&cut(half)) { fit = half } else { not = half }
-    }
-    let shown = cut(fit);
+    let shown = if name.len() < 200 && fits(name) { name.to_owned() } else { super::layout::short_form::both_ends(name, &[], &fits) };
     #[cfg(test)]
     super::layout::short_names::probe::form(ui, name, &shown);
     shown

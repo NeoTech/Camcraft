@@ -64,7 +64,8 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
         let layout = egui::Layout::right_to_left(egui::Align::Center);
         ui.allocate_ui_with_layout(row, layout, |ui| {
             let mut picked = None;
-            super::super::layout::tighten(ui, &[super::GENERATE, "Apply", "Close"]);
+            let line = state.esc_footer();
+            super::super::layout::tighten(ui, &[super::GENERATE, "Apply", "Close"], if line.is_some() { DOT_W } else { 0.0 });
             if kit_primary(ui, true, super::GENERATE).on_hover_text(generate).clicked() {
                 picked = Some(Verb::Generate);
             }
@@ -80,7 +81,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
                 picked = Some(Verb::Close);
             }
             // D34: the quiet line beside the buttons, only when it says something.
-            if let Some(line) = state.esc_footer() {
+            if let Some(line) = line {
                 esc_line(ui, &line);
             }
             picked
@@ -101,21 +102,33 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
     }
 }
 
-/// The quiet line in the room beside the buttons: its whole parts that fit, from the left. All
-/// of it is in the hover, and a screen reader reads it.
+/// The quiet line in the room beside the buttons: its whole parts that fit, from the left, then
+/// the count alone ("1 edit"), then a dot. All of it is in the hover, and a screen reader reads
+/// it: it never goes away.
 fn esc_line(ui: &mut Ui, line: &str) {
     let words = |text: &str| egui::RichText::new(text.to_owned()).small().weak();
     let room = ui.available_width();
+    let fits = |text: &str| egui::WidgetText::from(words(text)).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small).size().x <= room;
     let mut shown = line;
-    while egui::WidgetText::from(words(shown)).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small).size().x > room {
-        let Some((head, _)) = shown.rsplit_once(super::groups::DOT) else { return };
-        shown = head;
+    while !fits(shown) {
+        shown = match shown.rsplit_once(super::groups::DOT) {
+            Some((head, _)) => head,
+            None => shown.strip_suffix(" not applied").unwrap_or(EDITS_DOT),
+        };
+        if shown == EDITS_DOT {
+            break;
+        }
     }
-    let r = ui.add(egui::Label::new(words(shown)));
+    let r = ui.add(egui::Label::new(words(shown)).extend());
     if shown != line {
         super::super::layout::reads_as(&r.on_hover_text(line), line);
     }
 }
+
+/// What stands beside the buttons where no word of the line has its room.
+const EDITS_DOT: &str = "\u{2022}";
+/// The room of that dot.
+const DOT_W: f32 = 12.0;
 
 /// The one verb that was clicked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

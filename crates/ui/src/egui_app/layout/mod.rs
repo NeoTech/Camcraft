@@ -22,10 +22,12 @@ mod card;
 mod card_facts;
 // The parts of a card that are more than a row.
 mod card_parts;
+pub(in crate::egui_app) mod row_line;
+pub(in crate::egui_app) mod short_form;
 pub(in crate::egui_app) mod short_names;
 use card_facts::note_row;
 pub(crate) use card_facts::reads_as;
-pub use card_facts::{beside_short, fact, fits_beside, line, plain_row, button_row, buttons_fit, next_line, tighten, short_line, result, row_result, whole_words, typed_dot};
+pub use card_facts::{beside_short, fact, fits_beside, line, plain_row, beside_ink, button_row, buttons_fit, small_width, next_line, tighten, short_line, result, row_result, whole_words, typed_dot};
 pub use card::{card, CHEVRON_X, WORDS_X, compact, in_card, number_layout, number_size, set_compact, space, stacks};
 pub(crate) use card_parts::note_dropdown;
 pub use kit_row::end_rows;
@@ -68,7 +70,7 @@ pub(crate) use kit_text::KIT_CLOSE;
 pub(crate) use scroll_gutter::{band_reserve, in_pane, keep_scroll_gutter, note_band, pane_cut};
 pub(crate) use solidcraft::{
     kit_button, kit_checkbox, kit_choice, kit_frame_start, kit_menu,
-    card_dropdown, card_menu, kit_number_field_preserving, kit_primary, solidcraft_check_row,
+    card_dropdown, card_menu, menu_holds, kit_number_field_preserving, kit_primary, solidcraft_check_row,
 };
 #[cfg(test)]
 pub(crate) mod auto_probe;

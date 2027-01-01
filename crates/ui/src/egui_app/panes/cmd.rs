@@ -92,14 +92,23 @@ fn anchor(title: &'static str) -> Group {
 pub(in crate::egui_app) struct Group {
     /// The group's name: its key, and its caption unless `caption` is set.
     pub title: &'static str,
-    /// Another caption: a name (cut with "…" when it is long) and its tail.
-    pub caption: Option<(String, String)>,
+    /// Another caption than the title.
+    pub caption: Option<Caption>,
     /// The buttons, in row order.
     pub cells: Vec<Cmd>,
     /// Every command of the group, as its caption's menu lists it.
     pub menu: Vec<Cmd>,
     /// The operation family of the group, if it is one.
     pub section: Option<operation::Section>,
+}
+
+/// A caption with a name in it: the name (in its short form when it is long), its tail, and
+/// the names that it must be told apart from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::egui_app) struct Caption {
+    pub name: String,
+    pub tail: String,
+    pub others: Vec<String>,
 }
 
 /// The whole ribbon as data (M6.2's home law): the anchors, the user's

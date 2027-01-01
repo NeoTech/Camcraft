@@ -33,8 +33,9 @@ and not by the pages of `main`.
   help text. What is wrong today stands in its list, which gets shorter only.
 - **A narrow pane keeps the law.** A user can drag a card to 160 points. Under about
   260 points a row has two lines: its label, and its field over the whole width. A row
-  never widens its page. A shortened name has its whole text on the hover; a number
-  and its unit are never shortened.
+  never widens its page. A shortened name has its whole text on the hover, and no
+  two names of one list read the same; a number, its sign and its unit are never
+  shortened or covered. A refusal is never shortened away.
 - **The unit is in the field.** A value that belongs to it stands dim at the
   right end of the same field: "5889 rpm · Vc 185", "25.000 mm · Z +65.000".
 - **A height has two rows:** "From" and "Offset".

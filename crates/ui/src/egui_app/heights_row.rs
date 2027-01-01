@@ -339,7 +339,11 @@ pub(super) fn levels_line(world: &World, setup: Option<&str>, src: Option<&SrcRe
 /// tilt as the height rows do.
 pub(super) fn levels_readout(ui: &mut Ui, world: &World, setup: Option<&str>, levels: &Levels<'_>) {
     let text = levels_line(world, setup, op_src(ui).as_ref(), op_tilt(ui), levels);
-    ui.add(egui::Label::new(text).wrap().selectable(false));
+    if super::layout::in_card(ui) {
+        super::layout::note(ui, text);
+    } else {
+        ui.add(egui::Label::new(text).wrap().selectable(false));
+    }
 }
 
 #[cfg(test)]

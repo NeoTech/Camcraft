@@ -108,7 +108,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 };
                 let before = h_idx;
                 prop_row(ui, "Holes", |ui| {
-                    combo(ui, "f_holes", &mut h_idx, &["Lift over", "Cut across air", "Cut straight through"])
+                    combo(ui, "f_holes", &mut h_idx, &["Lift over", "Cut across air, lift over islands", "Cut straight through"])
                 });
                 if h_idx != before {
                     *holes = match h_idx {

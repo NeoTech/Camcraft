@@ -44,16 +44,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             }
             if tab == SEC_HEIGHTS {
                 orientation_editor(ui, u, tilt);
-                // #6369: the cut span in one line, whichever row is edited. In a card each
-                // of its numbers stands in its own field.
-                if !super::super::layout::in_card(ui) {
-                    super::super::heights_row::levels_readout(
-                        ui,
-                        world,
-                        op_ctx.as_deref(),
-                        &super::super::heights_row::Levels { top: top_z, floor: bottom_z, floor_stock: *floor_stock, stepdown: *stepdown },
-                    );
-                }
+                // #6369: the cut span in one line, whichever row is edited.
+                super::super::heights_row::levels_readout(
+                    ui,
+                    world,
+                    op_ctx.as_deref(),
+                    &super::super::heights_row::Levels { top: top_z, floor: bottom_z, floor_stock: *floor_stock, stepdown: *stepdown },
+                );
                 height_editor(
                     ui,
                     "Clearance Z",

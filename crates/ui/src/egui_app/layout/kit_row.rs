@@ -163,7 +163,7 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     // The number field that this row holds names itself by it (`fields_numeric`).
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("row_label"), label.to_owned()));
     // This row keeps to the visible pane, also when a wider row widened the page.
-    super::in_pane(ui, |ui| row_in(ui, label, label_w, tip, add))
+    super::row_line::under(ui, |ui| super::in_pane(ui, |ui| row_in(ui, label, label_w, tip, add)))
 }
 
 fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {

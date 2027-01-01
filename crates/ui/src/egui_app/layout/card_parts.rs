@@ -54,7 +54,7 @@ fn short_title(title: &str) -> String {
 pub(super) fn switched_group<R>(ui: &mut Ui, id: Id, title: &str, on: &mut bool, tip: &str, default_open: bool, add: impl FnOnce(&mut Ui) -> R) -> (bool, Option<R>) {
     let mut open = form::fold_open(ui.ctx(), id, default_open);
     let was = *on;
-    let ((changed, fold), field) = kit_row::row(ui, "", card::LABEL_W, None, |ui| {
+    let ((changed, mut fold), field) = kit_row::row(ui, "", card::LABEL_W, None, |ui| {
         let r = solidcraft_ui_kit::checkbox(ui, "", on).on_hover_text(tip);
         // #1122: the box has no words of its own.
         r.ctx.accesskit_node_builder(r.id, |b| b.set_label(format!("Use {title}")));
@@ -69,7 +69,10 @@ pub(super) fn switched_group<R>(ui: &mut Ui, id: Id, title: &str, on: &mut bool,
         let left = if card::stacks(ui) { field.right() - 2.0 * card::CHEVRON_X } else { field.left() - kit_row::label_gap() - card::LABEL_W };
         let ink = solidcraft_theme::Tokens::get().form_dim;
         crate::egui_app::icons::ensure_kit_icons();
-        solidcraft_ui_kit::disclosure(ui.painter(), egui::pos2(left + card::CHEVRON_X, field.center().y), open, ink);
+        let at = egui::pos2(left + card::CHEVRON_X, field.center().y);
+        solidcraft_ui_kit::disclosure(ui.painter(), at, open, ink);
+        let arrow = Rect::from_center_size(at, egui::vec2(2.0 * card::CHEVRON_X, field.height()));
+        fold |= ui.interact(arrow, id.with("arrow"), Sense::click()).clicked();
     }
     if fold || (changed && *on && !open) {
         open = !open;
@@ -138,8 +141,13 @@ pub(super) fn auto_word(ui: &mut Ui, note: &str) -> bool {
     if pass != ui.ctx().cumulative_pass_nr() || !(0.0..=8.0).contains(&(ui.cursor().top() - field.bottom())) {
         return false;
     }
-    let word = rest.split([':', '.']).next().unwrap_or(rest);
-    let word = format!("\u{b7} {}", word.split(" for ").next().unwrap_or(word).trim());
+    // The word, and what it was picked for where the note says a number ("Drill, depth 3.000").
+    let word = rest.split(": ").next().unwrap_or(rest).trim_end_matches('.');
+    let word = match word.split_once(" for ") {
+        Some((name, why)) => why.split_once("a depth of ").map_or_else(|| name.to_owned(), |(_, depth)| format!("{name}, depth {depth}")),
+        None => word.to_owned(),
+    };
+    let word = format!("\u{b7} {}", word.trim());
     if own + card::words_width(ui, &word) + ARROW_W + 20.0 > field.width() {
         return false;
     }

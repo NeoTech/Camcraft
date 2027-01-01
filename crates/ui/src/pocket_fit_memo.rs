@@ -33,7 +33,8 @@ thread_local! {
     static BUILDS: Cell<u64> = const { Cell::new(0) };
 }
 
-/// Use the committed operation, the same one the MCP advice reads.
+/// The advice for `op`: the operation `name` as its page shows it, with the edits that are not
+/// applied yet.
 pub(crate) fn advice(world: &World, name: &str, op: &Operation) -> Option<String> {
     if !matches!(op.params, OpParams::Pocket { .. }) {
         return None;
@@ -65,7 +66,7 @@ pub(crate) fn advice(world: &World, name: &str, op: &Operation) -> Option<String
         }
         let _span = crate::frame_cost::span("display/pocket_fit.advice");
         BUILDS.with(|n| n.set(n.get().saturating_add(1)));
-        let note = operation::pocket_fit_advice(world, name);
+        let note = operation::pocket_fit_advice_of(world, name, op);
         *memo = Some((inputs, note.clone()));
         note
     })

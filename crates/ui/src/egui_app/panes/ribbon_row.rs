@@ -15,7 +15,7 @@ use crate::egui_app::icons::IconSet;
 use crate::egui_app::painted::UV_FULL;
 use crate::egui_app::theme::Tokens;
 
-use super::cmd::{Cmd, Group, MORE_DOOR, access_name, text_of, tip_of};
+use super::cmd::{Caption, Cmd, Group, MORE_DOOR, access_name, text_of, tip_of};
 use super::gates::{enabled, follow_gate, icon_of, toggled};
 use super::ribbon_ids::id_of;
 use super::ribbon_layout::Cell;
@@ -119,23 +119,20 @@ pub(super) fn width_of(painter: &egui::Painter, c: Cmd) -> f32 {
 }
 
 /// The caption of `g` in the width of its buttons, so that a second setup, which gives the
-/// Setup group another caption, moves no button: whole, else the name of the setup, cut with
-/// "\u{2026}" where that is too long. The hover has the whole caption.
+/// Setup group another caption, moves no button: whole, else the name of the setup, in its
+/// short form where that is too long. The hover has the whole caption.
 fn caption<'a>(painter: &egui::Painter, g: &'a Group) -> Cow<'a, str> {
-    let Some((name, tail)) = &g.caption else { return Cow::Borrowed(g.title) };
+    let Some(Caption { name, tail, others }) = &g.caption else { return Cow::Borrowed(g.title) };
     let kt = solidcraft_theme::Tokens::get();
     // The label's inset (4) at each side.
     let room = kit::panel_width(&widths_of(painter, g)) - 8.0;
     let fits = |text: &str| painter.layout_no_wrap(text.to_owned(), egui::FontId::proportional(kt.font_caption), kt.text_dim).size().x <= room;
     let whole = format!("{name}{tail}");
-    if fits(&whole) {
+    if whole.len() < 100 && fits(&whole) {
         return Cow::Owned(whole);
     }
-    if fits(name) {
-        return Cow::Borrowed(name);
-    }
-    let cut = |n: usize| format!("{}\u{2026}", name.chars().take(n).collect::<String>().trim_end());
-    Cow::Owned((1..name.chars().count()).rev().map(cut).find(|text| fits(text)).unwrap_or_else(|| cut(1)))
+    let others: Vec<&str> = others.iter().map(String::as_str).collect();
+    crate::egui_app::layout::short_form::short_form(name, &others, &fits)
 }
 
 /// The button widths of `g`.
@@ -250,7 +247,7 @@ pub(in crate::egui_app) fn row(ui: &mut Ui, state: &mut State, pal: &Tokens, ico
     for (gi, _) in plan.iter().enumerate().filter(|(_, g)| g.menu.is_empty()) {
         if let Some(o) = out.groups.iter().find(|o| o.group == gi) {
             plain_label(ui, pal, o.label, &captions[gi]);
-            if let Some((name, tail)) = &plan[gi].caption {
+            if let Some(Caption { name, tail, .. }) = &plan[gi].caption {
                 let whole = format!("{name}{tail}");
                 o.label_response.clone().on_hover_text(&whole).on_disabled_hover_text(whole);
             }

@@ -11,7 +11,7 @@ use camcraft_app::{machine_modes, part_in_spindle, setup, setup_mount};
 use crate::ribbon_tabs::{Family, families, section_word};
 use crate::state::State;
 
-use super::cmd::{Cmd, Group};
+use super::cmd::{Caption, Cmd, Group};
 use super::table;
 
 /// Flow slice 20: the group pinned at the right of the ribbon.
@@ -27,6 +27,8 @@ pub(in crate::egui_app) struct RowFacts {
     pub setup: Option<(String, &'static str)>,
     /// How many setups the document has.
     pub setups: usize,
+    /// Their names, when it has more than one.
+    pub names: Vec<String>,
 }
 
 impl RowFacts {
@@ -41,6 +43,7 @@ impl RowFacts {
                 (name, kind_word(kind))
             }),
             setups: names.len(),
+            names: if names.len() > 1 { names } else { Vec::new() },
         }
     }
 }
@@ -56,7 +59,7 @@ fn kind_word(kind: Kind) -> &'static str {
 fn setup_group(facts: &RowFacts) -> Group {
     Group {
         title: table::SETUP,
-        caption: facts.setup.as_ref().map(|(name, kind)| (name.clone(), format!(" \u{b7} {kind}"))),
+        caption: facts.setup.as_ref().map(|(name, kind)| Caption { name: name.clone(), tail: format!(" \u{b7} {kind}"), others: facts.names.clone() }),
         cells: vec![Cmd::Setups],
         menu: Vec::new(),
         section: None,

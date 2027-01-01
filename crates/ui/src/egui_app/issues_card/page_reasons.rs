@@ -78,10 +78,15 @@ pub(crate) fn holds(state: &State) -> Vec<Hold> {
             ("Face floor stock", "Floor stock"),
         ];
         let field = names.into_iter().find(|(word, _)| why.starts_with(*word)).map(|(_, key)| key);
-        let field = field.filter(|key| super::refusal_field::find(live.params.kind(), key).is_some());
         out.push(Hold { section: SEC_HEIGHTS, field, why });
     }
-    if let Some(why) = crate::height_memo::pocket_fit::advice(&state.world, &n, &live) {
+    // Generate applies the edits of the page first, so the advice reads the page. The boundary is
+    // read from the document: with an edit of it there is no advice.
+    let area_edited = state.op_ui.base.as_ref().is_some_and(|b| b.area != state.op_ui.area);
+    let page = camcraft_app::schema::Operation { tool: state.op_ui.tool.clone(), src: state.op_ui.src(), params: state.op_ui.params.clone(), ..live };
+    if !area_edited
+        && let Some(why) = crate::height_memo::pocket_fit::advice(&state.world, &n, &page)
+    {
         out.push(Hold { section: SEC_GEO, field: None, why });
     }
     out

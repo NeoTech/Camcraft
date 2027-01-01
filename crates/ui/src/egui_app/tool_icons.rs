@@ -98,7 +98,8 @@ pub(crate) fn tool_combo(ui: &mut Ui, world: &World, id: &str, idx: &mut usize, 
     // The field keeps the place of its glyph free with spaces.
     let space = ui.painter().layout_no_wrap(" ".repeat(10), egui::TextStyle::Button.resolve(ui.style()), ui.visuals().text_color()).size().x / 10.0;
     let lead = if own.is_some() && space > 0.0 { " ".repeat((20.0 / space).ceil().min(20.0) as usize) } else { String::new() };
-    let r = super::layout::card_menu(ui, id, (&lead, &cur), CTRL_W, |ui| {
+    let all: Vec<&str> = names.iter().map(String::as_str).collect();
+    let r = super::layout::card_menu(ui, id, (&lead, &cur), &all, CTRL_W, |ui| {
         for (i, n) in names.iter().enumerate() {
             ui.horizontal(|ui| {
                 if let Some(icon) = icon_of(n) {

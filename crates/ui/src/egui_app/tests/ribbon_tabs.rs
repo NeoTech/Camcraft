@@ -23,7 +23,7 @@ mod steady;
 
 /// The commands of the row on `kind`: the buttons and the menus of all its groups.
 fn reach(kind: Kind, turns: bool) -> Vec<Cmd> {
-    let facts = RowFacts { families: families(kind, turns, &[]), setup: None, setups: 1 };
+    let facts = RowFacts { families: families(kind, turns, &[]), setup: None, setups: 1, names: Vec::new() };
     let mut plan = panes::left_groups(&facts, &[]);
     plan.push(panes::run_group());
     plan.into_iter().flat_map(|g| g.menu).chain([Cmd::Setups]).collect()

@@ -60,12 +60,17 @@ pub fn note(ui: &mut Ui, text: impl Into<String>) -> Response {
 }
 
 /// The kit's single-line text field in a row: it fills the column of the fields, and is `width`
-/// wide elsewhere. `hint` stands in it while it is empty.
-pub fn row_text(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> Response {
+/// wide elsewhere. `hint` stands in it while it is empty, and its `unit`, if it has one, at its
+/// right end in a room of its own.
+pub fn row_text(ui: &mut Ui, text: &mut String, (hint, unit): (&str, &str), width: f32) -> Response {
     let size = Vec2::new(super::field_width(ui, width), solidcraft_ui_kit::row_height());
-    let r = ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, text, hint, 0.0).1).inner;
+    let room = if unit.is_empty() { 0.0 } else { super::small_width(ui, unit) + 8.0 };
+    let r = ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, text, hint, room).1).inner;
     #[cfg(test)]
     super::short_names::probe::field(ui, r.rect);
+    if !unit.is_empty() {
+        super::beside_short(ui, &r, unit, unit);
+    }
     r
 }
 

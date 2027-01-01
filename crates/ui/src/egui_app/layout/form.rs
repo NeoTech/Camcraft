@@ -109,7 +109,7 @@ fn row_named<R>(ui: &mut Ui, label: &str, name: &str, tip: Option<&str>, add: im
 /// where no kit row gives a column. `id_salt` keeps its identity.
 pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, width: f32) -> Response {
     prop_row(ui, label, |ui| {
-        let r = ui.push_id(id_salt, |ui| super::row_text(ui, text, "", width)).inner;
+        let r = ui.push_id(id_salt, |ui| super::row_text(ui, text, ("", ""), width)).inner;
         name_by_row(ui, r)
     })
 }

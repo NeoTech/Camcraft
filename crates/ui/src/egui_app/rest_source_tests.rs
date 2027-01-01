@@ -129,13 +129,20 @@ fn the_heights_tab_shows_top_floor_and_max_depth_per_pass_together() {
     for v in [10.0, 5.0, 2.0] {
         assert!(shows(&h, v), "{v} of the opened pocket stands in a field");
     }
-    assert!(h.query_by_label_contains("Max depth per pass").is_none(), "and is not said twice");
+    let line = |h: &Harness<'static, State>| h.get_by_label_contains("Max depth per pass").accesskit_node().value().unwrap_or_default();
+    assert!(line(&h).ends_with("Max depth per pass 2.000"), "{}", line(&h));
     if let OpParams::Pocket { stepdown, bottom_z, .. } = &mut h.state_mut().op_ui.params {
         *stepdown = 1.0;
         *bottom_z = Height::fixed(4.0);
     }
     h.run_steps(2);
     assert!(shows(&h, 4.0) && shows(&h, 1.0), "the fields follow the draft");
+    assert!(line(&h).contains("Floor 4.000") && line(&h).ends_with("1.000"), "{}", line(&h));
+    if let OpParams::Pocket { stepdown, floor_stock, .. } = &mut h.state_mut().op_ui.params {
+        (*stepdown, *floor_stock) = (0.0, f64::NAN);
+    }
+    h.run_steps(2);
+    assert!(line(&h).contains("(floor stock not finite)") && line(&h).ends_with("not set"), "{}", line(&h));
 }
 
 #[path = "rest_sources_page_tests.rs"]

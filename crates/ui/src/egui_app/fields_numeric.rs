@@ -263,6 +263,9 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
             super::refused::ended(ui, id, false);
         }
     }
+    if focus && let Some(text) = ui.data(|d| d.get_temp::<String>(typed_key)) {
+        drag::typing(ui, response.rect, &text);
+    }
     let typed = focus && !commit && (moved || ui.data(|d| d.get_temp::<String>(typed_key)).is_some());
     super::owner::drew(ui, id, typed);
     response.flags.remove(egui::response::Flags::CHANGED);
@@ -275,16 +278,21 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
         line(ui, id, ui.visuals().error_fg_color, "Enter a finite number; previous value kept.");
     } else if ui.data(|d| d.get_temp::<bool>(said_key)).unwrap_or(false) {
         line(ui, id, ui.visuals().warn_fg_color, FRAME_CHANGED);
+    } else if !focus && drag::cut() && crate::egui_app::layout::in_card(ui) {
+        // More digits than the field has room for: the whole number stands under it.
+        line(ui, id, ui.visuals().weak_text_color(), &shown_text(value.to_f64(), &field));
     }
     response
 }
 
-/// The line of `field` under it. It takes no id from the page: the line comes in
-/// the frame that ends the field, and the button that was pressed must still be
+/// The line of `field` under its row, or under the field where there is no row. It takes no
+/// id from the page: the line comes in the frame that ends the field, and the button that was pressed must still be
 /// the same button in the next one.
 fn line(ui: &mut Ui, field: Id, ink: egui::Color32, words: &str) {
-    ui.push_id(field.with("line"), |ui| ui.colored_label(ink, words));
-    ui.skip_ahead_auto_ids(1_usize.wrapping_neg());
+    if !crate::egui_app::layout::row_line::keep(field, ink, words) {
+        ui.push_id(field.with("line"), |ui| ui.colored_label(ink, words));
+        ui.skip_ahead_auto_ids(1_usize.wrapping_neg());
+    }
 }
 
 /// The kit field at `field`'s size, with the fixed-decimal text of the
@@ -360,7 +368,9 @@ pub(in crate::egui_app) fn fixed(n: f64, places: usize) -> String {
         true => text,
         false if n != 0.0 && n.is_finite() => short(n),
         // No sign on a zero.
-        false => text.trim_start_matches('-').to_owned(),
+        false if n == 0.0 => text.trim_start_matches('-').to_owned(),
+        // Infinity keeps its sign.
+        false => text,
     }
 }
 

@@ -335,7 +335,7 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
     let before = *idx;
     if *idx >= names.len() {
         let label = missing.or_else(|| names.last().copied()).unwrap_or("");
-        let mut r = super::layout::card_menu(ui, id, ("", label), CTRL_W, |ui| names.iter().enumerate().for_each(|(i, n)| { ui.selectable_value(idx, i, *n); }));
+        let mut r = super::layout::card_menu(ui, id, ("", label), names, CTRL_W, |ui| names.iter().enumerate().for_each(|(i, n)| { ui.selectable_value(idx, i, *n); }));
         if *idx != before {
             r.mark_changed();
         }
