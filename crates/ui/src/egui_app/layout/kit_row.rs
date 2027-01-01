@@ -215,6 +215,8 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     // seam page); in any other layout the row hands the text every frame.
     let top_down = ui.layout().main_dir() == egui::Direction::TopDown;
     let row_rect = Rect::from_min_size(ui.cursor().min, egui::vec2(kit::dimension(ui.available_width()), height));
+    #[cfg(test)]
+    let has_help = kept.is_some() || tip.is_some();
     let wanted = start.is_some() || !top_down || ui.rect_contains_pointer(row_rect);
     let tip = kept.as_deref().or(tip).filter(|_| wanted);
     HELP.with(|h| h.replace(kept.clone()));
@@ -242,7 +244,7 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
         }
     });
     #[cfg(test)]
-    super::short_names::probe::note(ui, label, control.left());
+    super::short_names::probe::row(ui, label, control, has_help);
     if let Some(start) = start {
         link_names(ui, start, (label, shown), control);
     }

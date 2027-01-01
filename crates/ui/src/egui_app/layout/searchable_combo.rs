@@ -104,6 +104,8 @@ pub(crate) fn searchable_combo(ui: &mut Ui, id: &str, shown: &str, width: f32, i
             ui.close();
         }
     });
+    #[cfg(test)]
+    super::short_names::probe::field(ui, r.response.rect);
     (r.response, pick)
 }
 

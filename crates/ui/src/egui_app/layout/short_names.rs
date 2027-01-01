@@ -72,33 +72,66 @@ pub(in crate::egui_app) fn all() -> &'static [(&'static str, &'static str)] {
     SHORT
 }
 
-/// Where the fields of the rows of a card started in the last pass, for the test of the rule.
+/// What the rows of the cards drew in the last pass, for the tests of the page law.
 #[cfg(test)]
 pub(in crate::egui_app) mod probe {
     use std::cell::RefCell;
 
-    type Rows = (u64, Vec<(String, f32)>);
+    use egui::{Rect, Ui};
 
-    thread_local! {
-        static ROWS: RefCell<Rows> = const { RefCell::new((0, Vec::new())) };
+    /// One row: its whole name, the place of its controls, and whether its label has a help.
+    #[derive(Clone, Debug)]
+    pub(in crate::egui_app) struct Row {
+        pub label: String,
+        pub control: Rect,
+        pub help: bool,
     }
 
-    pub(in crate::egui_app::layout) fn note(ui: &egui::Ui, label: &str, x: f32) {
-        if !crate::egui_app::layout::in_card(ui) {
-            return;
+    /// The rows of one pass, and the shared fields that were drawn in it.
+    #[derive(Clone, Debug, Default)]
+    pub(in crate::egui_app) struct Drawn {
+        pass: u64,
+        pub rows: Vec<Row>,
+        pub fields: Vec<Rect>,
+    }
+
+    thread_local! {
+        static DRAWN: RefCell<Drawn> = RefCell::default();
+    }
+
+    fn with(ui: &Ui, note: impl FnOnce(&mut Drawn)) {
+        if crate::egui_app::layout::in_card(ui) {
+            let pass = ui.ctx().cumulative_pass_nr();
+            DRAWN.with_borrow_mut(|d| {
+                if d.pass != pass {
+                    *d = Drawn { pass, ..Drawn::default() };
+                }
+                note(d);
+            });
         }
-        let pass = ui.ctx().cumulative_pass_nr();
-        ROWS.with_borrow_mut(|(at, rows)| {
-            if *at != pass {
-                *at = pass;
-                rows.clear();
+    }
+
+    pub(in crate::egui_app::layout) fn row(ui: &Ui, label: &str, control: Rect, help: bool) {
+        with(ui, |d| d.rows.push(Row { label: label.to_owned(), control, help }));
+    }
+
+    /// The row that was drawn last has its words beside its box.
+    pub(in crate::egui_app::layout) fn words(ui: &Ui, label: &str, help: bool) {
+        with(ui, |d| {
+            if let Some(r) = d.rows.last_mut() {
+                label.clone_into(&mut r.label);
+                r.help |= help;
             }
-            rows.push((label.to_owned(), x));
         });
     }
 
-    /// The rows of the last pass that drew one.
-    pub(in crate::egui_app) fn rows() -> Vec<(String, f32)> {
-        ROWS.with_borrow(|(_, rows)| rows.clone())
+    /// The shared number, list or text field was drawn at `at`.
+    pub(in crate::egui_app) fn field(ui: &Ui, at: Rect) {
+        with(ui, |d| d.fields.push(at));
+    }
+
+    /// What the last pass with a card drew.
+    pub(in crate::egui_app) fn drawn() -> Drawn {
+        DRAWN.with_borrow(Clone::clone)
     }
 }

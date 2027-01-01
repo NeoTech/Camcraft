@@ -203,9 +203,9 @@ fn a_long_label_has_a_short_name_and_keeps_the_whole_one() {
         1.0,
     );
     h.run_steps(3);
-    let rows = layout::short_names::probe::rows();
+    let rows = layout::short_names::probe::drawn().rows;
     assert_eq!(rows.len(), all.len());
-    assert!(rows.iter().all(|(_, x)| (x - rows[0].1).abs() < 0.1), "one place for the fields: {rows:?}");
+    assert!(rows.iter().all(|r| (r.control.left() - rows[0].control.left()).abs() < 0.1), "one place for the fields: {rows:?}");
     let shown: Vec<String> = super::card_walk::texts(&h).into_iter().map(|t| t.words).collect();
     for (whole, short) in all {
         assert!(shown.iter().any(|t| t == short), "{short} is painted");

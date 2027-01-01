@@ -58,6 +58,8 @@ pub(super) fn switched_group<R>(ui: &mut Ui, id: Id, title: &str, on: &mut bool,
         let words = ui.add(words.sense(if was { Sense::click() } else { Sense::hover() }));
         (r.changed(), words.clicked())
     });
+    #[cfg(test)]
+    super::short_names::probe::words(ui, title, !tip.is_empty());
     if was {
         let left = field.left() - kit_row::label_gap() - card::LABEL_W;
         let ink = solidcraft_theme::Tokens::get().form_dim;
@@ -102,6 +104,8 @@ pub(super) fn long_check(ui: &mut Ui, label: &str, value: &mut bool) -> Option<R
         }
         r
     });
+    #[cfg(test)]
+    super::short_names::probe::words(ui, label, false);
     r.ctx.accesskit_node_builder(r.id, |b| b.set_label(label));
     Some(r)
 }

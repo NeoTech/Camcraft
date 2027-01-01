@@ -111,6 +111,8 @@ pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, widt
     prop_row(ui, label, |ui| {
         let size = Vec2::new(super::field_width(ui, width), solidcraft_ui_kit::row_height());
         let r = ui.push_id(id_salt, |ui| ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, text, "", 0.0).1).inner).inner;
+        #[cfg(test)]
+        super::short_names::probe::field(ui, r.rect);
         name_by_row(ui, r)
     })
 }

@@ -18,7 +18,7 @@ type H = Harness<'static, ShellUi>;
 
 /// The owner's job: a 64 x 53.72 x 29 stock in a 125 mm vise on 5 mm of
 /// parallels, the Setup page open with Stock, then Workholding.
-fn setup_page() -> H {
+pub(super) fn job() -> ShellUi {
     let mut sh = ShellUi::blank();
     let st = &mut sh.state;
     st.history.execute(&st.world, CreateSetup::new(&st.world, None, None).expect("Setup1"));
@@ -39,7 +39,11 @@ fn setup_page() -> H {
     st.ui_target = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
     st.properties_shown = true;
     st.panels_open.properties = true;
-    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).with_pixels_per_point(1.0).build_ui_state(frame, sh);
+    sh
+}
+
+fn setup_page() -> H {
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).with_pixels_per_point(1.0).build_ui_state(frame, job());
     h.run_steps(3);
     for g in [HomeGroup::Stock, HomeGroup::Workholding] {
         h.state_mut().state.setup_groups.set_open(g, true);

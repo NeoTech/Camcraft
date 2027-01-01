@@ -312,6 +312,8 @@ fn draw<T: Numeric>(ui: &mut Ui, draft: &mut T, range: RangeInclusive<T>, field:
         (None, true) => ui.scope(place).inner,
         (None, false) => place(ui),
     };
+    #[cfg(test)]
+    crate::egui_app::layout::short_names::probe::field(ui, r.rect);
     drag::show(ui, &r, &shown_text(draft.to_f64(), &field), field.suffix, field.speed);
     r
 }

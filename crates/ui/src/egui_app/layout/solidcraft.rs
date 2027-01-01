@@ -52,6 +52,8 @@ pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &
             solidcraft_ui_kit::dropdown(ui, id, selected, names)
         })
         .inner;
+    #[cfg(test)]
+    super::short_names::probe::field(ui, r.rect);
     clear_empty_name(&r);
     // A name that the column cuts shows in full on hover.
     match names.get(*selected) {
@@ -129,6 +131,8 @@ fn menu_at(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, width: f32, rows: 
     crate::egui_app::icons::ensure_kit_icons();
     let h = ui.spacing().interact_size.y;
     let r = ui.allocate_ui(Vec2::new(width, h), |ui| solidcraft_ui_kit::dropdown_menu(ui, id, shown, rows)).inner;
+    #[cfg(test)]
+    super::short_names::probe::field(ui, r.rect);
     clear_empty_name(&r);
     r
 }
