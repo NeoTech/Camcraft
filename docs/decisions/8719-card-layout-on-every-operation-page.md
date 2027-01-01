@@ -39,6 +39,13 @@ field that is not the shared one, and a label without a help text. What is wrong
 of the UI reads the words first. One button may have a unit for its name: the one that changes the unit
 of the spindle speed.
 
+**A narrow pane.** The workspace lets a user drag a card to 160 points, docked and floating. One row that
+was wider than the pane widened the whole page there, and each line after it ran past the edge. Now a row
+never widens its page. Where the two columns have no room for a number with its unit (under about 260
+points), a row has two lines. Considered and dropped: a larger least width for the Properties pane, because
+it takes room from the view on a small screen and changes the saved layouts; a smaller label column, because
+it cuts the labels.
+
 **The ribbon keeps its places.** The Setup group shows the name of the active setup in the width of its
 button, and its hover has the machine type too. With the whole caption the group grew with the second
 setup, and each button right of it moved under the pointer.

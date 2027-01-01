@@ -29,7 +29,7 @@ pub(super) fn profiles_group(ui: &mut Ui, state: &mut State) {
     };
     ui.horizontal_wrapped(|ui| {
         let add = ui
-            .add_enabled(disabled_help.is_none(), egui::Button::new(ADD_LABEL))
+            .add_enabled(disabled_help.is_none(), egui::Button::new(ADD_LABEL).wrap_mode(egui::TextWrapMode::Extend))
             .on_hover_text("Place a DXF drawing on the top of this stock, as a profile for 2D, plasma and wire EDM operations")
             .on_disabled_hover_text("make a stock first - a DXF profile is placed on the stock top");
         if add.clicked() {

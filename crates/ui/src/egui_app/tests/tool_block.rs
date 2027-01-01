@@ -158,13 +158,14 @@ fn the_unit_behind_the_number_is_a_button() {
 /// In a panel at its least width "Clear" is whole, under the field, and does its work.
 #[test]
 fn clear_is_whole_in_the_narrowest_panel() {
-    for width in [206.0, 300.0] {
+    // At 206 the field has the whole width, and "Clear" its room beside it.
+    for width in [206.0, 280.0, 340.0] {
         let mut h = tool_group("2D Contour", "MILL", width, |_| {});
         h.state_mut().op_ui.spindle_rpm = Some(4800.0);
         h.run_steps(4);
         let field = h.get_by_role_and_label(Role::SpinButton, "Spindle speed").rect();
         let clear = h.get_by_role_and_label(Role::Button, "Clear");
-        assert!(clear.rect().right() <= width - 8.0 && (clear.rect().top() > field.center().y) == (width < 250.0), "{width}: {field:?} {:?}", clear.rect());
+        assert!(clear.rect().right() <= width - 8.0 && (clear.rect().top() > field.center().y) == (width == 280.0), "{width}: {field:?} {:?}", clear.rect());
         clear.click();
         h.run_steps(3);
         assert_eq!(h.state().op_ui.spindle_rpm, None, "{width}");

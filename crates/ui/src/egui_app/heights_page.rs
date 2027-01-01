@@ -298,7 +298,7 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
         }
         field
     });
-    let shown = units::len(h.offset - shift, u, if u == units::Unit::Inches { 4 } else { 3 });
+    let shown = format!("{} {}", units::len(h.offset - shift, u, if u == units::Unit::Inches { 4 } else { 3 }), u.suffix());
     says_the_height(ui, &field, &shown, &echo, warn);
 }
 

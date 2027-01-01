@@ -100,13 +100,13 @@ pub(super) fn model_page(ui: &mut Ui, state: &mut State, name: String) {
     // #5933: the bounds come from the frame cache, not a walk per frame.
     if let Some(a) = crate::body_extent::world_bounds(state, &entity).filter(|b| b.any) {
         let size = format!(
-            "{} x {} x {} {}",
+            "{} x {} x {}\u{a0}{}",
             units::len(a.max[0] - a.min[0], u, 1),
             units::len(a.max[1] - a.min[1], u, 1),
             units::len(a.max[2] - a.min[2], u, 1),
             u.suffix()
         );
-        prop_row(ui, "Size", |ui| ui.label(size));
+        prop_row(ui, "Size", |ui| super::super::layout::list_row_wrapped(ui, size));
     }
     // #1339: a mesh of unknown fidelity can be vouched for: never behind a fold, as
     // it changes what the checks trust.

@@ -64,6 +64,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
         let layout = egui::Layout::right_to_left(egui::Align::Center);
         ui.allocate_ui_with_layout(row, layout, |ui| {
             let mut picked = None;
+            super::super::layout::tighten(ui, &[super::GENERATE, "Apply", "Close"]);
             if kit_primary(ui, true, super::GENERATE).on_hover_text(generate).clicked() {
                 picked = Some(Verb::Generate);
             }

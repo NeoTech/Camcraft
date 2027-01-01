@@ -27,6 +27,73 @@ pub(crate) fn reads_as(r: &egui::Response, whole: &str) {
     });
 }
 
+/// `text` in `room` points: whole, or its first whole words with "\u{2026}". Nothing where not
+/// one word has its room. The caller gives the whole text on hover.
+pub fn whole_words<'a>(ui: &Ui, text: &'a str, font: &egui::FontId, room: f32) -> std::borrow::Cow<'a, str> {
+    let fits = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), font.clone(), solidcraft_theme::Tokens::get().form_dim).size().x <= room;
+    if fits(text) {
+        return text.into();
+    }
+    let mut rest = text;
+    while let Some((head, _)) = rest.rsplit_once(' ') {
+        let form = format!("{} \u{2026}", head.trim_end_matches([' ', '\u{b7}', ',', '(', ':']));
+        if fits(&form) {
+            return form.into();
+        }
+        rest = head;
+    }
+    if fits("\u{2026}") { "\u{2026}".into() } else { "".into() }
+}
+
+/// Whether a button with the words `text` and a small one with `small` stand beside each other in
+/// the column of the fields.
+#[must_use]
+pub fn buttons_fit(ui: &Ui, text: &str, small: &str) -> bool {
+    let air = 4.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x;
+    super::card::words_width(ui, text) + small_width(ui, small) + air <= super::pane_cut(ui).width() - consequence_indent(ui)
+}
+
+/// How much wider than `room` a line of the buttons `texts` is.
+fn buttons_over(ui: &Ui, texts: &[&str], room: f32) -> f32 {
+    let (pad, gap) = (ui.spacing().button_padding.x, ui.spacing().item_spacing.x);
+    texts.iter().map(|t| super::card::words_width(ui, t) + 2.0 * pad + 2.0 + gap).sum::<f32>() - gap - room
+}
+
+/// The line of the buttons `texts` that `ui` draws next has its room: they give up the air
+/// beside their words, never a word.
+pub fn tighten(ui: &mut Ui, texts: &[&str]) {
+    let over = buttons_over(ui, texts, ui.available_width());
+    if over > 0.0 {
+        let each = (over / (2.0 * texts.len() as f32)).ceil();
+        let pad = &mut ui.spacing_mut().button_padding.x;
+        *pad = (*pad - each).max(1.0);
+    }
+}
+
+/// In a line of buttons of a narrow card, a button with the words `text` goes to the next line
+/// where the rest of this one is too narrow for it: its words are never broken.
+pub fn next_line(ui: &mut Ui, text: &str) {
+    if ui.layout().main_wrap() && super::stacks(ui) {
+        let wide = super::card::words_width(ui, text) + 2.0 * ui.spacing().button_padding.x;
+        if wide > ui.available_size_before_wrap().x {
+            ui.end_row();
+        }
+    }
+}
+
+/// The row `label` of a button with the words `text`: in the column of the fields, or from the
+/// left edge where that column is too narrow for the words.
+pub fn button_row<R>(ui: &mut Ui, label: &str, text: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let column = super::pane_cut(ui).width() - consequence_indent(ui);
+    if !super::in_card(ui) || super::card::words_width(ui, text) + 2.0 * ui.spacing().button_padding.x + 4.0 <= column {
+        return super::prop_row(ui, label, add);
+    }
+    if !label.is_empty() {
+        super::prop_row(ui, label, |_| {});
+    }
+    super::in_pane(ui, |ui| ui.horizontal(add).inner)
+}
+
 /// The width of the quiet word `text`.
 fn small_width(ui: &Ui, text: &str) -> f32 {
     let t = solidcraft_theme::Tokens::get();
@@ -47,7 +114,7 @@ pub(super) fn note_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         if super::in_card(ui) {
             ui.spacing_mut().interact_size.y = super::space().note;
         }
-        ui.horizontal(add).inner
+        super::in_pane(ui, |ui| ui.horizontal(add).inner)
     })
     .inner
 }
@@ -84,15 +151,19 @@ pub fn fact(ui: &mut Ui, text: &str) {
 /// A row whose controls keep their own names (buttons, a choice of words): the label in the
 /// label column, the controls from the field column on.
 pub fn plain_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if super::stacks(ui) {
+        ui.label(label);
+        return super::in_pane(ui, |ui| ui.horizontal(add).inner);
+    }
     let room = egui::vec2(super::pane_cut(ui).width(), ui.spacing().interact_size.y);
     let indent = consequence_indent(ui);
-    ui.allocate_ui_with_layout(room, Layout::left_to_right(Align::Center), |ui| {
+    super::in_pane(ui, |ui| ui.allocate_ui_with_layout(room, Layout::left_to_right(Align::Center), |ui| {
         let left = ui.cursor().left();
         ui.label(label);
         ui.add_space((left + indent - ui.cursor().left()).max(0.0));
         add(ui)
     })
-    .inner
+    .inner)
 }
 
 /// The result line "= text" under the row above, in the field column. It wraps.

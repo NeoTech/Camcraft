@@ -60,7 +60,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
     // Apply stay on screen in the narrow properties pane - one long row
     // ran them past its right edge at a 1280-wide window, out of reach.
     ui.horizontal(|ui| {
-        ui.label("    Lay on a plane - pick a face");
+        ui.label("Lay on a plane - pick a face");
         let pick_text = if armed { "Stop picking" } else { "Pick a face" };
         if super::pick_button::collect_button(ui, crate::pick_collectors::Collector::Plane, armed, pick_text)
             .on_hover_text("Click one flat face in the viewport; it is laid on the plane.")
@@ -74,7 +74,6 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
         }
     });
     ui.horizontal(|ui| {
-        ui.label("     ");
         let rows: Vec<_> = PLANES.into_iter().map(|p| (p, pick::plane_label(p).to_string(), None)).collect();
         let r = kit_choice(ui, ("setup_plane", setup), &mut d.plane, &rows, PICK_W)
             .on_hover_text("The plane the picked face is laid on.");
@@ -86,7 +85,6 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
         );
     });
     ui.horizontal(|ui| {
-        ui.label("     ");
         ui.checkbox(&mut d.place, "Face to plane level")
             .on_hover_text("Set the picked face onto the plane (e.g. Z 0 for G17); off keeps the part where it is.");
     });
@@ -108,9 +106,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
                 .collect();
             format!("{} ({})", names.join(", "), pick_words::selected(&picks))
         };
-        ui.label(RichText::new(format!("      Picked: {text}")).weak());
+        ui.label(RichText::new(format!("Picked: {text}")).weak());
         ui.horizontal(|ui| {
-            ui.label("     ");
             let tip = match &check {
                 Ok(()) => format!(
                     "Turn the part from where it sits now so the picked face lies on {} (one undo step).",
@@ -128,7 +125,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
             }
         });
         if let Some(side) = &side {
-            ui.label(RichText::new(format!("      {side}")).weak())
+            ui.label(RichText::new(side).weak())
                 .on_hover_text("The side of the pick taken as its outside: it faces down onto the plane (or up, with Face down off).");
         }
     }

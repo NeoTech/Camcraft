@@ -38,7 +38,14 @@ pub(super) fn header(ui: &mut Ui, state: &mut State, target: &str, label: &str, 
                 if let Some(op) = live {
                     kind_icon(ui, op, pal);
                 }
-                ui.add(Label::new(RichText::new(format!("Operation: {label}")).heading()).truncate());
+                // The word goes before a part of the name does; the hover has both.
+                let (whole, font) = (format!("Operation: {label}"), egui::TextStyle::Heading.resolve(ui.style()));
+                let fits = ui.painter().layout_no_wrap(whole.clone(), font, pal.text).size().x <= ui.available_width();
+                let r = ui.add(Label::new(RichText::new(if fits { &whole } else { label }).heading()).truncate());
+                if !fits {
+                    r.ctx.accesskit_node_builder(r.id, |b| b.set_value(whole.as_str()));
+                    r.on_hover_text(whole);
+                }
             });
         });
     });

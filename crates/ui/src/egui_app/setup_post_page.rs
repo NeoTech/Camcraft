@@ -5,7 +5,7 @@
 //! nothing enters the history (the setup-sheet law).
 //! Provenance: our own page law (issues #389, #1526); no vendor material consulted.
 
-use egui::{RichText, Ui};
+use egui::Ui;
 
 use camcraft_app::setup_post_options;
 
@@ -59,22 +59,18 @@ pub(super) fn options_target_line(name: &str, own: bool) -> String {
 
 /// The setup's own tool-list export row.
 pub(super) fn tool_list_export(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
-    ui.horizontal_wrapped(|ui| {
-        let why = state.browser_refusal_of(&CommandKind::ToolListExportDialog(None));
-        if crate::browser_files::button(ui, why, "Export tool list…", "") {
-            state.pending.push_back(CommandKind::ToolListExportDialog(ctx.map(str::to_owned)));
-        }
-        ui.label(RichText::new("(this setup's tools: CSV or text)").weak());
-    });
+    let why = state.browser_refusal_of(&CommandKind::ToolListExportDialog(None));
+    if crate::browser_files::button(ui, why, "Export tool list…", "") {
+        state.pending.push_back(CommandKind::ToolListExportDialog(ctx.map(str::to_owned)));
+    }
+    super::layout::note(ui, "(this setup's tools: CSV or text)");
 }
 
 /// #4590: the setup's sheet job report export row.
 pub(super) fn sheet_report_export(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
-    ui.horizontal_wrapped(|ui| {
-        let why = state.browser_refusal_of(&CommandKind::SheetReportExport { setup: None, path: None });
-        if crate::browser_files::button(ui, why, "Export job report…", "") {
-            state.pending.push_back(CommandKind::SheetReportExport { setup: ctx.map(str::to_owned), path: None });
-        }
-        ui.label(RichText::new("(CSV, HTML or JSON)").weak());
-    });
+    let why = state.browser_refusal_of(&CommandKind::SheetReportExport { setup: None, path: None });
+    if crate::browser_files::button(ui, why, "Export job report…", "") {
+        state.pending.push_back(CommandKind::SheetReportExport { setup: ctx.map(str::to_owned), path: None });
+    }
+    super::layout::note(ui, "(CSV, HTML or JSON)");
 }

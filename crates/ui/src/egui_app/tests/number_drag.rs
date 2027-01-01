@@ -148,7 +148,7 @@ fn field(width: f32, word: &'static str, enabled: bool) -> Harness<'static, f64>
 fn the_mark_gives_way_to_the_words_of_the_field() {
     let mut seen = [0, 0];
     for word in ["", "Z +65.000"] {
-        for width in (180..320).step_by(4) {
+        for width in (130..320).step_by(4) {
             let h = field(width as f32, word, true);
             let at = h.get_by_role_and_label(Role::SpinButton, "Offset").rect();
             let marks = arrows(&h, at);
@@ -169,7 +169,7 @@ fn the_mark_gives_way_to_the_words_of_the_field() {
 #[test]
 fn the_word_stays_and_the_mark_goes() {
     let mut without = 0;
-    for width in (180..320).step_by(2) {
+    for width in (130..320).step_by(2) {
         let h = field(width as f32, "Z +65.000", true);
         let at = h.get_by_role_and_label(Role::SpinButton, "Offset").rect();
         let shown = super::card_walk::texts(&h);

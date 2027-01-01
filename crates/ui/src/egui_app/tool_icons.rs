@@ -92,7 +92,9 @@ pub(crate) fn named_glyph(ui: &mut Ui, world: &World, name: &str) {
 pub(crate) fn tool_combo(ui: &mut Ui, world: &World, id: &str, idx: &mut usize, names: &[String]) {
     let cur: String = names.get((*idx).min(names.len().saturating_sub(1))).cloned().unwrap_or_default();
     let icon_of = |name: &str| picker_item_icon(model::find_by_name(world, name).and_then(|e| model::tool_of(world, &e)).as_ref());
-    let own = icon_of(&cur).filter(|_| IconSet::from_ctx(ui.ctx()).is_some());
+    // The name comes first: where the field has no room for both, there is no glyph.
+    let name_w = ui.painter().layout_no_wrap(cur.clone(), egui::TextStyle::Button.resolve(ui.style()), ui.visuals().text_color()).size().x;
+    let own = icon_of(&cur).filter(|_| IconSet::from_ctx(ui.ctx()).is_some() && name_w + 72.0 <= ui.available_width());
     // The field keeps the place of its glyph free with spaces.
     let space = ui.painter().layout_no_wrap(" ".repeat(10), egui::TextStyle::Button.resolve(ui.style()), ui.visuals().text_color()).size().x / 10.0;
     let lead = if own.is_some() && space > 0.0 { " ".repeat((20.0 / space).ceil().min(20.0) as usize) } else { String::new() };

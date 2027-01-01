@@ -213,7 +213,8 @@ fn field(ui: &mut Ui, state: &mut State, vise: &str, setup: Option<&str>, label:
 /// A quiet word at the right end of a field, in place of a grey line under it. It is
 /// drawn only where the field has room beside its number.
 fn quiet_word(ui: &mut Ui, field: Rect, word: &str, hover: &str) {
-    if field.width() < 110.0 {
+    // The number with its unit, the word and the mark of the drag.
+    if field.width() < 136.0 {
         return;
     }
     let mark = super::fields::numeric::drag::make_room(ui, field, 94.0);

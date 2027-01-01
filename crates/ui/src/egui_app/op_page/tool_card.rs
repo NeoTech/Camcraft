@@ -38,7 +38,7 @@ pub(super) fn tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
         return;
     }
     if state.op_ui.params.kind().info().mounts_tool() {
-        layout::prop_row(ui, "", |ui| header::library_door(ui, state));
+        layout::button_row(ui, "", header::CHOOSE, |ui| header::library_door(ui, state));
     }
     feeds_page::speed(ui, state, rows.target);
     let feeds = GroupId::Tool.section();

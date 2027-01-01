@@ -102,6 +102,11 @@ pub(super) fn controls<R>(ui: &mut Ui, key: Id, add: impl FnOnce(&mut Ui) -> R) 
     r
 }
 
+/// Whether the controls drawn now are those of a kit row.
+pub fn in_row() -> bool {
+    OPEN.get().is_some()
+}
+
 /// The width of a seam field drawn now: in a kit row, the room left in
 /// the control column (at least [`FIELD_MIN_W`]), or `fallback` (never more
 /// than the room left) when other controls follow the row's fields; outside

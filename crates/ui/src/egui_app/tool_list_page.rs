@@ -47,12 +47,10 @@ pub(super) fn times_and_exports(ui: &mut Ui, state: &mut State, ctx: Option<&str
 /// read of the document plus a file write - like posting - so the
 /// button queues the dialog arm and nothing touches the history.
 fn sheet_footer(ui: &mut Ui, state: &mut State) {
-    ui.horizontal(|ui| {
-        if crate::browser_files::button(ui, state.browser_refusal_of(&CommandKind::SetupSheetDialog), "Export setup sheets…", "") {
-            state.pending.push_back(CommandKind::SetupSheetDialog);
-        }
-        ui.label("(one page per setup, text)");
-    });
+    if crate::browser_files::button(ui, state.browser_refusal_of(&CommandKind::SetupSheetDialog), "Export setup sheets…", "") {
+        state.pending.push_back(CommandKind::SetupSheetDialog);
+    }
+    super::layout::note(ui, "(one page per setup, text)");
 }
 
 /// The heads of the time and travel readout.

@@ -20,13 +20,18 @@ pub(super) fn sub_group<R>(ui: &mut Ui, id: Id, title: &str, default_open: bool,
     let sp = card::space();
     let mut open = form::fold_open(ui.ctx(), id, default_open);
     ui.add_space(sp.part);
-    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), sp.title), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(super::pane_cut(ui).width(), sp.title), Sense::click());
     let t = solidcraft_theme::Tokens::get();
     let ink = if r.hovered() { t.form_ink } else { t.form_dim };
     crate::egui_app::icons::ensure_kit_icons();
+    let (font, short) = (semibold(ui, t.font_label), short_title(title));
+    let shown = super::whole_words(ui, &short, &font, rect.width() - card::WORDS_X);
+    #[cfg(test)]
+    super::short_names::probe::form(ui, &short, &shown);
+    let r = if shown == short { r } else { r.on_hover_text(&short) };
     let painter = ui.painter_at(rect);
     solidcraft_ui_kit::disclosure(&painter, egui::pos2(rect.left() + card::CHEVRON_X, rect.center().y), open, ink);
-    painter.text(egui::pos2(rect.left() + card::WORDS_X, rect.center().y), Align2::LEFT_CENTER, short_title(title), semibold(ui, t.font_label), ink);
+    painter.text(egui::pos2(rect.left() + card::WORDS_X, rect.center().y), Align2::LEFT_CENTER, &*shown, font, ink);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     if r.clicked() {
         open = !open;
@@ -61,7 +66,7 @@ pub(super) fn switched_group<R>(ui: &mut Ui, id: Id, title: &str, on: &mut bool,
     #[cfg(test)]
     super::short_names::probe::words(ui, title, !tip.is_empty());
     if was {
-        let left = field.left() - kit_row::label_gap() - card::LABEL_W;
+        let left = if card::stacks(ui) { field.right() - 2.0 * card::CHEVRON_X } else { field.left() - kit_row::label_gap() - card::LABEL_W };
         let ink = solidcraft_theme::Tokens::get().form_dim;
         crate::egui_app::icons::ensure_kit_icons();
         solidcraft_ui_kit::disclosure(ui.painter(), egui::pos2(left + card::CHEVRON_X, field.center().y), open, ink);
@@ -83,10 +88,12 @@ fn semibold(ui: &Ui, size: f32) -> egui::FontId {
 /// stands at the left of the field column and the words after it, whole. `None`: they fit,
 /// and the row is as every other one.
 pub(super) fn long_check(ui: &mut Ui, label: &str, value: &mut bool) -> Option<Response> {
-    if !card::in_card(ui) || card::words_width(ui, label) <= card::LABEL_W {
+    if !card::in_card(ui) || !card::stacks(ui) && card::words_width(ui, label) <= card::LABEL_W {
         return None;
     }
-    let (r, _) = kit_row::row(ui, "", card::LABEL_W, None, |ui| {
+    // A row keeps the height that it grew to: words on two lines are another row than on one.
+    let two_lines = card::words_width(ui, label) + 28.0 > super::pane_cut(ui).width() - super::form::consequence_indent(ui);
+    let (r, _) = ui.push_id((label, two_lines), |ui| kit_row::row(ui, "", card::LABEL_W, None, |ui| {
         let mut r = solidcraft_ui_kit::checkbox(ui, "", value);
         let t = solidcraft_theme::Tokens::get();
         // The box carries the name; its words are paint and a place to click.
@@ -103,7 +110,7 @@ pub(super) fn long_check(ui: &mut Ui, label: &str, value: &mut bool) -> Option<R
             ui.ctx().request_repaint();
         }
         r
-    });
+    })).inner;
     #[cfg(test)]
     super::short_names::probe::words(ui, label, false);
     r.ctx.accesskit_node_builder(r.id, |b| b.set_label(label));

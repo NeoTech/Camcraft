@@ -19,9 +19,12 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
     if !state.setup_pick_rows.iter().any(|s| s == setup) {
         state.setup_pick_rows.push(setup.to_owned());
     }
-    layout::prop_grid(ui, &format!("wcs_features_{setup}"), |ui| {
+    // Where the column is too narrow the two buttons stand under each other.
+    let under = layout::in_card(ui) && ROLES.iter().any(|(_, _, pick, clear)| !layout::buttons_fit(ui, pick, clear));
+    layout::prop_grid(ui, &format!("wcs_features_{setup}_{under}"), |ui| {
         for (role, label, pick_label, clear_label) in ROLES {
-            let name = layout::grid_row(ui, label, |ui| {
+            let lines = if under { Ui::vertical } else { Ui::horizontal };
+            let name = layout::grid_row(ui, label, |ui| lines(ui, |ui: &mut Ui| {
                 let draft = state.wcs_pick.as_ref().filter(|d| d.setup == setup);
                 let armed = draft.is_some_and(|d| d.picking && d.role == role);
                 let picked = draft.and_then(|d| d.picks.iter().find(|(_, r)| *r == role));
@@ -46,7 +49,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
                     d.picks.retain(|(_, r)| *r != role);
                 }
                 name
-            });
+            }).inner);
             layout::fact(ui, name.as_deref().unwrap_or("not set"));
         }
     });

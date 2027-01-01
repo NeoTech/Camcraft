@@ -80,7 +80,7 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         ui.spacing_mut().interact_size.y = sp.row;
         // Its first note is no help of the row above the card.
         super::end_rows(ui);
-        add(ui)
+        super::in_pane(ui, add)
     })
     .inner
 }
@@ -89,6 +89,17 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 #[must_use]
 pub fn in_card(ui: &Ui) -> bool {
     ui.stack().iter().any(|s| s.tags().contains(TAG))
+}
+
+/// The least column of the fields beside the labels: "Bottom of model" stands whole in its list.
+const FIELD_W: f32 = 134.0;
+
+/// Whether the rows drawn now stand in two lines: the label, and the controls under it over the
+/// whole width. A user can drag a pane so narrow that the two columns have no room for a name or
+/// for a number with its unit.
+#[must_use]
+pub fn stacks(ui: &Ui) -> bool {
+    in_card(ui) && super::pane_cut(ui).width() < LABEL_W + super::kit_row::label_gap() + FIELD_W
 }
 
 /// Draw `add` as a row of several controls: a dropdown there keeps its own

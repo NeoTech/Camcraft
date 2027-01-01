@@ -194,8 +194,8 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
     };
     if card {
         // One row: the title, "Automatic" and the buttons, which keep their whole names.
-        super::layout::plain_row(ui, title, |ui| {
-            let words = if picked { "picked" } else { AUTOMATIC };
+        let words = if picked { "picked" } else { AUTOMATIC };
+        let says = |ui: &mut Ui| {
             let r = list_row(ui, RichText::new(words).weak()).on_hover_text(w.auto);
             if !picked {
                 let whole = if w.seen { format!("{AUTOMATIC}{AUTO_DOT}{}", w.auto) } else { format!("{AUTOMATIC}{AUTO_DOT}{OWN} {which}") };
@@ -204,8 +204,18 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
                     b.set_value(whole);
                 });
             }
+        };
+        // Where the column has no room for both, the word stands under the buttons.
+        let beside = super::layout::stacks(ui) || super::layout::pane_cut(ui).width() > 270.0;
+        super::layout::plain_row(ui, title, |ui| {
+            if beside {
+                says(ui);
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), &mut buttons);
         });
+        if !beside {
+            super::layout::plain_row(ui, "", says);
+        }
     } else {
         head(ui, title, buttons);
     }

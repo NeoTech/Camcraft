@@ -35,11 +35,19 @@ fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>, exists: b
     if state.op_ui.params.kind().info().mounts_tool() {
         ui.end_row();
         if let Some(words) = super::tool_card::tool_words(state, live.and_then(|op| op.setup.as_deref())) {
-            labelled(ui, "", "", |ui| list_row(ui, egui::RichText::new(format!("= {words}")).weak()));
-            ui.end_row();
+            if layout::in_card(ui) {
+                layout::result(ui, &words);
+            } else {
+                labelled(ui, "", "", |ui| list_row(ui, egui::RichText::new(format!("= {words}")).weak()));
+                ui.end_row();
+            }
         }
         if exists {
-            labelled(ui, "", "", |ui| library_door(ui, state));
+            if layout::in_card(ui) {
+                layout::button_row(ui, "", CHOOSE, |ui| library_door(ui, state));
+            } else {
+                labelled(ui, "", "", |ui| library_door(ui, state));
+            }
         }
         ui.end_row();
     }

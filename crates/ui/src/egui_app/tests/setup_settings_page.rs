@@ -13,14 +13,14 @@ use crate::state::SetupPage;
 
 type H = Harness<'static, ShellUi>;
 
-const ALIGN: &str = "    Part alignment";
-const TURN: &str = "      Turn";
-const ABOUT: &str = "      about";
-const RELATIVE: &str = "    Relative to previous setup";
-const TURN_PREV: &str = "      Turn from previous";
-const PLANE: &str = "    Lay on a plane - pick a face";
-const POINTS: &str = "    Lay on a plane - pick three points";
-const AXES: &str = "    Part axes - pick an edge or two points for +Y and +X; +Z follows by the right-hand rule";
+const ALIGN: &str = "Part alignment";
+const TURN: &str = "Turn";
+const ABOUT: &str = "about";
+const RELATIVE: &str = "Relative to previous setup";
+const TURN_PREV: &str = "Turn from previous";
+const PLANE: &str = "Lay on a plane - pick a face";
+const POINTS: &str = "Lay on a plane - pick three points";
+const AXES: &str = "Part axes - pick an edge or two points for +Y and +X; +Z follows by the right-hand rule";
 /// The group under the part orientation.
 const AFTER: &str = "Set WCS from features";
 /// The first line under the Tools header.
@@ -122,7 +122,7 @@ fn a_later_setup_has_its_stock_source_and_its_part_orientation() {
         ORIENTATION,
         AFTER,
         &[
-            ORIENT_HELP, "Plane orientation", AXES, "      +Y", "+Y by Edge", "+Y by Two points", "Pick +Y edge", "Flip +Y", "      +X",
+            ORIENT_HELP, "Plane orientation", AXES, "+Y", "+Y by Edge", "+Y by Two points", "Pick +Y edge", "Flip +Y", "+X",
             "+X by Edge", "+X by Two points", "Pick +X edge", "Flip +X", "Orientation point", RELATIVE, TURN_PREV,
         ],
     );
@@ -227,7 +227,7 @@ fn the_armed_pick_rows_stay_inside_their_groups() {
     plane_method(&mut h, "Axes", "Face");
     h.get_by_label("Pick a face").click();
     h.run_steps(3);
-    assert_group(&h, ORIENTATION, AFTER, &[PLANE, "Stop picking", "Face down", "      Picked: nothing picked yet", "Apply face"]);
+    assert_group(&h, ORIENTATION, AFTER, &[PLANE, "Stop picking", "Face down", "Picked: nothing picked yet", "Apply face"]);
     plane_method(&mut h, "Face", "Points");
     h.get_by_label("Pick three points").click();
     h.run_steps(3);
@@ -235,7 +235,7 @@ fn the_armed_pick_rows_stay_inside_their_groups() {
         &h,
         ORIENTATION,
         AFTER,
-        &[POINTS, "Stop picking points", "Points down", "      Point 1: click a corner in the viewport", "      Point 2: -", "      Point 3: -",
+        &[POINTS, "Stop picking points", "Points down", "Point 1: click a corner in the viewport", "Point 2: -", "Point 3: -",
           "Remove last", "Clear points", "Apply points"],
     );
     h.get_by_label("Stop picking points").click(); // one armed pick at a time

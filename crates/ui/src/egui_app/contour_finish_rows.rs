@@ -36,9 +36,9 @@ pub(super) fn passes_rows(ui: &mut Ui, u: Unit, finish: &mut Option<ContourFinis
 /// operation while the sequence is off, where it changes no cut.
 pub(super) fn feed_rows(ui: &mut Ui, u: Unit, feed: f64, finish_feed: &mut Option<f64>) {
     let mut on = finish_feed.is_some();
-    // The box stands in the column of the fields, with its words behind it: they are wider than the label column.
     let help = "Off: the finishing and spring passes use Feed. On: they use Finish feed. No effect while \"Finish in this operation\" is off.";
-    prop_row(ui, "", |ui| super::layout::checkbox(ui, &mut on, "Override finish feed").on_hover_text(help));
+    super::layout::check_row(ui, "Override finish feed", &mut on);
+    super::layout::hint(ui, help);
     if on != finish_feed.is_some() {
         *finish_feed = on.then_some(feed);
     }

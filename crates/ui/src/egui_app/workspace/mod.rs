@@ -44,6 +44,9 @@ pub(crate) use test_hooks::{old_setup, Chrome, PaneSnapshot, Side};
 pub(crate) use cards::CARD_GAP;
 #[cfg(test)]
 pub(crate) use view_min::{VIEW_MIN_HEIGHT, VIEW_MIN_WIDTH};
+/// The least width of a card, docked and floating.
+#[cfg(test)]
+pub(crate) const CARD_MIN_WIDTH: f32 = engine::MIN_WIDTH;
 pub(crate) use fold::PaneFold;
 pub(crate) use cards::shadow as card_shadow;
 #[cfg(test)]

@@ -29,7 +29,8 @@ pub(crate) fn kit_checkbox(ui: &mut Ui, value: &mut bool, label: impl Into<Widge
 
 /// A button: normal or small, greyed out while `enabled` is false.
 pub(crate) fn kit_button(ui: &mut Ui, enabled: bool, small: bool, label: impl Into<WidgetText>) -> Response {
-    let kind = if small { Button::Small } else { Button::Normal };
+    let (label, kind) = (label.into(), if small { Button::Small } else { Button::Normal });
+    super::next_line(ui, label.text());
     ui.add_enabled_ui(enabled, |ui| solidcraft_ui_kit::button(ui, label, kind)).inner
 }
 
@@ -81,14 +82,14 @@ pub(crate) fn card_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: 
 }
 
 /// [`kit_menu`] for a list that shows the name `whole` after the room `lead` (spaces, for an icon).
-pub(crate) fn card_menu(ui: &mut Ui, id: &str, (lead, whole): (&str, &str), min_width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
+pub(crate) fn card_menu(ui: &mut Ui, id: impl egui::AsIdSalt, (lead, whole): (&str, &str), min_width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
     let width = fit_width(ui, min_width, &[&format!("{lead}{whole}")]);
     super::dropdown(ui, width, |ui, width| words_at(ui, id, (lead, whole), width, rows))
 }
 
 /// The menu of a name: where the column would cut it, it stands there in whole words with
 /// "..."; its hover has all of it, a screen reader too, and so has the list.
-fn words_at(ui: &mut Ui, id: &str, (lead, whole): (&str, &str), width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
+fn words_at(ui: &mut Ui, id: impl egui::AsIdSalt, (lead, whole): (&str, &str), width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
     let want = |text: &str| text_want(ui, &[&format!("{lead}{text}")]);
     let cut = want(whole) > width;
     let mut short = String::new();
@@ -102,6 +103,7 @@ fn words_at(ui: &mut Ui, id: &str, (lead, whole): (&str, &str), width: f32, rows
     // An opened bracket is no whole word.
     let end = short.rfind('(').filter(|at| !short[*at..].contains(')')).unwrap_or(short.len());
     let shown = if cut { format!("{lead}{} \u{2026}", short[..end].trim_end_matches([' ', ',', '-'])) } else { format!("{lead}{whole}") };
+    #[cfg(test)] super::short_names::probe::form(ui, whole, &shown);
     let r = menu_at(ui, id, &shown, width, rows);
     r.ctx.accesskit_node_builder(r.id, |b| b.set_value(whole));
     if cut { r.on_hover_text(whole) } else { r }

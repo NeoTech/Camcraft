@@ -87,7 +87,7 @@ pub(super) const DOT: &str = " \u{b7} ";
 /// of `short` that fits, else its first parts with "..." for the rest. A part is
 /// never cut while one part fits.
 fn fitting(ui: &Ui, summary: &str, short: &[String], room: f32) -> String {
-    let fits = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), FontId::proportional(SUMMARY_PT), egui::Color32::WHITE).size().x <= room;
+    let fits = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), FontId::proportional(SUMMARY_PT), solidcraft_theme::Tokens::get().form_dim).size().x <= room;
     if fits(summary) {
         return summary.to_owned();
     }
@@ -103,7 +103,7 @@ fn fitting(ui: &Ui, summary: &str, short: &[String], room: f32) -> String {
         rest = head;
     }
     // One part alone: what stands before its colon.
-    rest.split_once(": ").map(|(head, _)| format!("{head}: \u{2026}")).filter(|s| fits(s)).unwrap_or_else(|| rest.to_owned())
+    rest.split_once(": ").map(|(head, _)| format!("{head}: \u{2026}")).filter(|s| fits(s)).unwrap_or_else(|| if fits(rest) { rest.to_owned() } else if fits("\u{2026}") { "\u{2026}".to_owned() } else { String::new() })
 }
 
 /// One group header. `marks.warn` is the reason of the group's problem (a warn
@@ -112,7 +112,7 @@ fn fitting(ui: &Ui, summary: &str, short: &[String], room: f32) -> String {
 /// or opens it).
 pub(in crate::egui_app) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Color32, title: &str, summary: &str, marks: &Marks<'_>, open: bool) -> egui::Response {
     let h = layout::space().header;
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(layout::pane_cut(ui).width(), h), Sense::click());
     let painter = ui.painter_at(rect.expand2(Vec2::new(0.0, 1.0)));
     painter.hline(rect.x_range(), rect.top(), egui::Stroke::new(1.0, pal.border));
     let ink = if resp.hovered() { pal.text } else { pal.text_dim };
@@ -125,7 +125,10 @@ pub(in crate::egui_app) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Col
         paint_check(&painter, egui::pos2(title_x + 5.0, rect.center().y), check, pal, warn_ink);
         title_x += 16.0;
     }
-    let title_rect = painter.text(egui::pos2(title_x, rect.center().y), Align2::LEFT_CENTER, title, font.clone(), pal.text);
+    let shown_title = layout::whole_words(ui, title, &font, rect.right() - title_x);
+    #[cfg(test)]
+    layout::short_names::probe::header(ui, title, &shown_title);
+    let title_rect = painter.text(egui::pos2(title_x, rect.center().y), Align2::LEFT_CENTER, &*shown_title, font.clone(), pal.text);
     let mut left = title_rect.right() + 6.0;
     if let Some(why) = marks.warn {
         let g = painter.text(egui::pos2(left, rect.center().y), Align2::LEFT_CENTER, "\u{26A0}", font.clone(), warn_ink);
@@ -146,6 +149,8 @@ pub(in crate::egui_app) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Col
     if !summary.is_empty() {
         let room = (rect.right() - left).max(0.0);
         let shown = fitting(ui, summary, marks.short, room);
+        #[cfg(test)]
+        layout::short_names::probe::header(ui, summary, &shown);
         let mut job = egui::text::LayoutJob::single_section(shown.clone(), egui::TextFormat::simple(FontId::proportional(SUMMARY_PT), pal.text_dim));
         job.wrap = egui::text::TextWrapping::truncate_at_width(room);
         let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));

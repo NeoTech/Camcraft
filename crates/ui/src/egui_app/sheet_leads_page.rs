@@ -137,7 +137,7 @@ fn override_rows(ui: &mut Ui, u: Unit, kind: OpType, id: &str, rows: &mut Vec<Co
     if let Some(i) = remove {
         rows.remove(i);
     }
-    prop_row(ui, "Lead overrides", |ui| {
+    super::layout::button_row(ui, "Lead overrides", "Add lead override", |ui| {
         if button_enabled(ui, rows.len() < MAX_ROWS, "Add lead override").clicked() {
             let contour = (1..).find(|n| rows.iter().all(|c| c.contour != *n)).unwrap_or(1);
             rows.push(ContourLead { contour, ..ContourLead::default() });
@@ -161,7 +161,7 @@ fn sequence_rows(ui: &mut Ui, order: &mut Vec<usize>) {
     if let Some(i) = remove {
         order.remove(i);
     }
-    prop_row(ui, "Cut sequence", |ui| {
+    super::layout::button_row(ui, "Cut sequence", "Add to cut sequence", |ui| {
         if button_enabled(ui, order.len() < MAX_ROWS, "Add to cut sequence").clicked() {
             let next = (1..).find(|n| !order.contains(n)).unwrap_or(1);
             order.push(next);

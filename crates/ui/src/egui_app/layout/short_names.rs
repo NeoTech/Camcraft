@@ -66,7 +66,10 @@ pub(super) fn painted<'a>(ui: &Ui, label: &'a str) -> &'a str {
     if !super::in_card(ui) || solidcraft_ui_text::tr_label(label) != label {
         return label;
     }
-    SHORT.binary_search_by_key(&label, |(whole, _)| whole).ok().and_then(|i| SHORT.get(i)).map_or(label, |(_, short)| short)
+    let short = SHORT.binary_search_by_key(&label, |(whole, _)| whole).ok().and_then(|i| SHORT.get(i)).map_or(label, |(_, short)| short);
+    #[cfg(test)]
+    probe::form(ui, label, short);
+    short
 }
 
 /// Every short name with its whole one, for the test of the rule.
@@ -96,6 +99,8 @@ pub(in crate::egui_app) mod probe {
         pass: u64,
         pub rows: Vec<Row>,
         pub fields: Vec<Rect>,
+        /// Each text that may have a short form: the whole one, and what stands on the page.
+        pub forms: Vec<(String, String)>,
     }
 
     thread_local! {
@@ -104,14 +109,23 @@ pub(in crate::egui_app) mod probe {
 
     fn with(ui: &Ui, note: impl FnOnce(&mut Drawn)) {
         if crate::egui_app::layout::in_card(ui) {
-            let pass = ui.ctx().cumulative_pass_nr();
-            DRAWN.with_borrow_mut(|d| {
-                if d.pass != pass {
-                    *d = Drawn { pass, ..Drawn::default() };
-                }
-                note(d);
-            });
+            in_pass(ui, note);
         }
+    }
+
+    fn in_pass(ui: &Ui, note: impl FnOnce(&mut Drawn)) {
+        let pass = ui.ctx().cumulative_pass_nr();
+        DRAWN.with_borrow_mut(|d| {
+            if d.pass != pass {
+                *d = Drawn { pass, ..Drawn::default() };
+            }
+            note(d);
+        });
+    }
+
+    /// [`form`] for the header of a group, which stands over its card.
+    pub(in crate::egui_app) fn header(ui: &Ui, whole: &str, shown: &str) {
+        in_pass(ui, |d| d.forms.push((whole.to_owned(), shown.to_owned())));
     }
 
     pub(in crate::egui_app::layout) fn row(ui: &Ui, label: &str, control: Rect, help: bool) {
@@ -131,6 +145,11 @@ pub(in crate::egui_app) mod probe {
     /// The shared number, list or text field was drawn at `at`.
     pub(in crate::egui_app) fn field(ui: &Ui, at: Rect) {
         with(ui, |d| d.fields.push(at));
+    }
+
+    /// `whole` stands on the page as `shown`.
+    pub(in crate::egui_app) fn form(ui: &Ui, whole: &str, shown: &str) {
+        with(ui, |d| d.forms.push((whole.to_owned(), shown.to_owned())));
     }
 
     /// What the last pass with a card drew.

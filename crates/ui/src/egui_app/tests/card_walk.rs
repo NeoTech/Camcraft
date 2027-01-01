@@ -4,7 +4,7 @@
 //! narrowest pane, in both densities, in millimetres and in inches, dark and light, and in each
 //! language that ships. A page fails by name on a field that does not start at the left edge
 //! of its page, a word that is cut, a unit outside its field, a field that is not the shared one,
-//! and a row without a help text; and on two texts over each other and a field without a name.
+//! two texts with the same short form, and a row without a help text; and on two texts over each other and a field without a name.
 //! What is wrong today stands in `card_walk_known.txt`, with its reason. That list gets shorter only.
 //! Gate map: covers ui::egui_app::layout::card, card_parts, card_facts, auto_row, form, kit_row,
 //! op_page::groups, setup_home and the pages that draw a card.
@@ -25,6 +25,8 @@ use crate::egui_app::layout::short_names::probe;
 use crate::setup_groups::HomeGroup;
 use crate::state::{CommandKind, SetupPage, UiTarget};
 
+mod widths;
+
 type H = Harness<'static, ShellUi>;
 
 /// The dock clips its pane this far past the rect of the pane.
@@ -36,13 +38,24 @@ pub(super) struct Text {
     pub at: egui::Rect,
     clip: egui::Rect,
     cut: bool,
+    /// A line of it ends inside a word.
+    broken: bool,
+}
+
+/// Whether a line of `galley` ends inside a word.
+fn broken(galley: &egui::Galley) -> bool {
+    let lines: Vec<String> = galley.rows.iter().map(|r| r.text()).collect();
+    lines.windows(2).any(|l| {
+        let (end, start) = (l[0].chars().next_back(), l[1].chars().next());
+        end.zip(start).is_some_and(|(a, b)| a.is_alphanumeric() && (b.is_alphanumeric() || b == '\u{2026}'))
+    })
 }
 
 pub(super) fn texts<S>(h: &Harness<'static, S>) -> Vec<Text> {
     fn take(shape: &egui::Shape, clip: egui::Rect, out: &mut Vec<Text>) {
         match shape {
             egui::Shape::Text(t) if !t.galley.text().trim().is_empty() => {
-                out.push(Text { words: t.galley.text().to_owned(), at: t.visual_bounding_rect(), clip, cut: t.galley.elided });
+                out.push(Text { words: t.galley.text().to_owned(), at: t.visual_bounding_rect(), clip, cut: t.galley.elided, broken: broken(&t.galley) });
             }
             egui::Shape::Vec(v) => v.iter().for_each(|s| take(s, clip, out)),
             _ => {}
@@ -57,7 +70,7 @@ pub(super) fn texts<S>(h: &Harness<'static, S>) -> Vec<Text> {
 
 /// The list of today, and how many faults it may have: a number that only goes down.
 const KNOWN: &str = include_str!("card_walk_known.txt");
-const MOST: usize = 1207;
+const MOST: usize = 1007;
 
 /// One fault: its kind, the page, and the words of the row, the text or the field.
 type Fault = (&'static str, String, String);
@@ -70,7 +83,8 @@ const OWN: &str = "own field";
 const HELP: &str = "help";
 const OVER: &str = "overlap";
 const NAME: &str = "name";
-const KINDS: [&str; 7] = [EDGE, CUT, UNIT, OWN, HELP, OVER, NAME];
+const SAME: &str = "same";
+const KINDS: [&str; 8] = [EDGE, CUT, UNIT, OWN, HELP, OVER, NAME, SAME];
 
 /// The units that a field writes after its number.
 const UNITS: [&str; 18] = ["mm", "in", "rpm", "mm/min", "in/min", "mm/rev", "in/rev", "m/min", "SFM", "\u{b0}", "deg", "%", "s", "ms", "kg", "kW", "mm/tooth", "in/tooth"];
@@ -103,18 +117,27 @@ fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Fault, String>)
         .filter(|n| n.accesskit_node().bounding_box().is_some())
         .map(|n| (n.accesskit_node().role(), n.accesskit_node().label().unwrap_or_default(), n.rect()))
         .collect();
-    let mine: Vec<Text> = texts(h).into_iter().filter(|t| room.expand(SLACK).contains(t.at.left_center()) && t.clip.intersects(t.at)).collect();
+    let mine: Vec<Text> = texts(h).into_iter().filter(|t| room.expand(SLACK).contains(t.at.center()) && t.clip.intersects(t.at)).collect();
     // The one button that changes the unit of its field has that unit for its name.
     let changes_the_unit = |at: egui::Pos2| drawn.rows.iter().any(|r| r.label == "Spindle speed" && r.control.contains(at));
     for t in &mine {
         // A table that scrolls sideways shows a part of its next column.
         let scrolls = t.words.parse::<f64>().is_ok() && t.clip.right() < room.right() - 8.0;
-        if t.cut || !scrolls && t.at.right() > t.clip.right() + 1.5 || t.at.right() > room.right() + SLACK {
+        if t.cut || t.broken || !scrolls && t.at.right() > t.clip.right() + 1.5 || t.at.right() > room.right() + SLACK || t.at.bottom() > t.clip.bottom() + SLACK {
             bad(CUT, &t.words, format!("{:?} in {:?}", t.at, t.clip));
+        }
+        // A list that shows no word of its name says nothing.
+        if t.words.trim() == "\u{2026}" && inputs.iter().any(|(_, _, r)| r.contains(t.at.center())) {
+            bad(CUT, "a list shows no word", format!("{:?}", t.at));
         }
         let in_a_field = inputs.iter().any(|(role, _, r)| *role != Role::CheckBox && r.contains(t.at.center()));
         if UNITS.contains(&t.words.trim()) && !in_a_field && !changes_the_unit(t.at.center()) {
             bad(UNIT, &t.words, format!("{:?}", t.at));
+        }
+    }
+    for t in mine.iter().filter(|t| t.words.starts_with("  ")) {
+        if !inputs.iter().any(|(_, _, r)| r.contains(t.at.center())) {
+            bad(EDGE, t.words.trim(), format!("{:?} starts with spaces", t.at));
         }
     }
     for (i, a) in mine.iter().enumerate() {
@@ -124,6 +147,15 @@ fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Fault, String>)
                 bad(OVER, &format!("{} / {}", a.words, b.words), format!("{:?} and {:?}", a.at, b.at));
             }
         }
+    }
+    // Two texts of one page never have the same short form.
+    let mut forms = BTreeMap::<&str, BTreeSet<&str>>::new();
+    for (whole, shown) in &drawn.forms {
+        forms.entry(shown).or_default().insert(whole);
+    }
+    // A header with no room for a fact beside its title has "..." or nothing there: no name to mix up.
+    for (shown, whole) in forms.iter().filter(|(shown, whole)| whole.len() > 1 && !matches!(shown.trim(), "" | "\u{2026}")) {
+        bad(SAME, shown, format!("{whole:?}"));
     }
     // Most rows give the edge of the page; the others are named.
     let edge = |r: &probe::Row| (r.control.left() * 2.0).round() as i64;
@@ -148,6 +180,11 @@ fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Fault, String>)
             bad(HELP, &r.label, String::new());
         }
     }
+    for n in pane.children_recursive().filter(|n| n.accesskit_node().role() == Role::Button && n.accesskit_node().bounding_box().is_some()) {
+        if n.rect().right() > room.right() + SLACK || n.rect().left() < room.left() - SLACK {
+            bad(CUT, &format!("button {}", n.accesskit_node().label().unwrap_or_default()), format!("{:?} in {room:?}", n.rect()));
+        }
+    }
     for (role, label, at) in &inputs {
         if label.trim().is_empty() {
             bad(NAME, &format!("{role:?}"), format!("{at:?}"));
@@ -165,10 +202,15 @@ fn faults(h: &H, page: &str, seen: &mut Seen, out: &mut BTreeMap<Fault, String>)
     seen.rows += drawn.rows.len();
 }
 
-/// The window of one walk: its width, the density, the unit, the theme and the language.
+/// The widths of the pane, in points: a new one, a narrow one where
+/// a label gets its own line, and the least that a user can drag it to, in its column and as a card
+/// of its own (the workspace has one bound for both).
+const PANES: [f32; 3] = [296.0, 226.0, workspace::CARD_MIN_WIDTH];
+
+/// One walk: the width of the pane, the density, the unit, the theme and the language.
 #[derive(Clone, Copy)]
 struct Look {
-    width: f32,
+    pane: f32,
     comfortable: bool,
     unit: Unit,
     dark: bool,
@@ -178,13 +220,17 @@ struct Look {
 /// A window on `sh` that is tall enough to draw every row of a page.
 fn window(look: Look, sh: ShellUi) -> H {
     camcraft_i18n::set_lang(look.lang);
-    let mut h = Harness::builder().with_size(Vec2::new(look.width, 5200.0)).with_pixels_per_point(1.0).build_ui_state(frame, sh);
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 5600.0)).with_pixels_per_point(1.0).build_ui_state(frame, sh);
     h.run_steps(3);
     let st = &mut h.state_mut().state;
     st.session_prefs.library.comfortable_rows = look.comfortable;
     st.pending.push_back(CommandKind::SelectTheme(if look.dark { ThemeRef::Dark } else { ThemeRef::Named("light".into()) }));
     st.pending.push_back(CommandKind::SetUnits(look.unit));
+    h.state_mut().dock.set_width(&Tab::Properties, look.pane);
     h.run_steps(4);
+    let drawn = h.get_by_role_and_label(Role::Pane, "Properties").rect().width();
+    // The card keeps 6 points at each side.
+    assert!((drawn - (look.pane - 12.0)).abs() < 2.0, "the pane is {drawn} wide in a card of {}", look.pane);
     h
 }
 
@@ -258,14 +304,14 @@ fn setups(look: Look, seen: &mut Seen, out: &mut BTreeMap<Fault, String>) {
     }
 }
 
-/// The looks of one walk: each width with each unit, and the other choices in turn.
+/// The looks of one walk: each pane with each unit, and the other choices in turn.
 fn looks() -> Vec<Look> {
     let (mm, inch) = (Unit::Millimeters, Unit::Inches);
     let mut all = Vec::new();
     for lang in camcraft_i18n::Lang::ALL {
-        let base = [(1366.0, mm), (1366.0, inch), (730.0, mm), (730.0, inch)];
-        for (k, (width, unit)) in base.into_iter().enumerate() {
-            all.push(Look { width, comfortable: k % 2 == 1, unit, dark: k < 2, lang });
+        let base = PANES.into_iter().flat_map(|pane| [(pane, mm), (pane, inch)]);
+        for (k, (pane, unit)) in base.enumerate() {
+            all.push(Look { pane, comfortable: k % 2 == 1, unit, dark: k % 4 < 2, lang });
         }
     }
     all
@@ -305,7 +351,7 @@ fn every_card_keeps_the_layout_law() {
             std::thread::Builder::new().stack_size(16 << 20).spawn(move || {
                 let (mut seen, mut out) = (Seen::default(), BTreeMap::new());
                 if ops { operations(look, &mut seen, &mut out) } else { setups(look, &mut seen, &mut out) }
-                let at = format!("{:.0} points, {:?}, {}", look.width, look.unit, look.lang.tag());
+                let at = format!("{:.0} points, {:?}, {}", look.pane, look.unit, look.lang.tag());
                 out.values_mut().for_each(|v| *v = format!("{at}: {v}"));
                 (look, ops, seen, out)
             })
@@ -315,7 +361,7 @@ fn every_card_keeps_the_layout_law() {
     for walk in walks {
         let (look, ops, seen, out) = walk.expect("a thread").join().unwrap_or_else(|e| std::panic::resume_unwind(e));
         let (pages, words, fields, rows) = if ops { (60, 2000, 600, 600) } else { (40, 400, 100, 100) };
-        assert!(seen.pages >= pages && seen.words > words && seen.fields > fields && seen.rows > rows, "the walk reached only {} pages, {} texts, {} fields and {} rows at {}", seen.pages, seen.words, seen.fields, seen.rows, look.width);
+        assert!(seen.pages >= pages && seen.words > words && seen.fields > fields && seen.rows > rows, "the walk reached only {} pages, {} texts, {} fields and {} rows at {}", seen.pages, seen.words, seen.fields, seen.rows, look.pane);
         for (fault, at) in out {
             found.entry(fault).or_insert(at);
         }
@@ -323,7 +369,7 @@ fn every_card_keeps_the_layout_law() {
     let known = known();
     let new = lines(found.iter().filter(|(f, _)| !known.contains(*f)).map(|(f, at)| (f, at.clone())));
     let gone = lines(known.iter().filter(|f| !found.contains_key(*f)).map(|f| (f, "is good now: take it out of the list".into())));
-    assert!(new.is_empty(), "{} faults, {} known. New ones:\n{new}", found.len(), known.len());
+    assert!(new.is_empty(), "{} faults, {} known. New ones:\n{new}\nGood now:\n{gone}", found.len(), known.len());
     assert!(gone.is_empty(), "the list has faults that are gone:\n{gone}");
     assert!(known.len() <= MOST, "the list has {} faults and may have {MOST}: a new page obeys the law", known.len());
     assert_eq!(known.len(), MOST, "the list got shorter: put the number down too");

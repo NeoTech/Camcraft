@@ -13,7 +13,6 @@
 
 use egui::Ui;
 
-use super::layout::kit_menu;
 
 use camcraft_app::post::work_offset::WorkOffsets;
 use camcraft_app::setup_offsets;
@@ -78,7 +77,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: Option<&str>) {
         // The rows are built only while the popup is open (#6302).
         // It fills the field column (#6132).
         let width = ui.available_width().max(0.0);
-        let r = kit_menu(ui, ("setup_wcs", setup.unwrap_or("")), &entry_text(&table, current), width, |ui| {
+        let r = super::layout::card_menu(ui, ("setup_wcs", setup.unwrap_or("")), ("", &entry_text(&table, current)), width, |ui| {
             for i in entries(&table, current) {
                 let w = entry_text(&table, Some(i));
                 if ui.selectable_label(chosen == normalized(Some(i)), w).clicked() {

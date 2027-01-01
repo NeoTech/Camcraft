@@ -163,8 +163,7 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     // The number field that this row holds names itself by it (`fields_numeric`).
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("row_label"), label.to_owned()));
     // This row keeps to the visible pane, also when a wider row widened the page.
-    let room = super::pane_cut(ui);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| row_in(ui, label, label_w, tip, add)).inner
+    super::in_pane(ui, |ui| row_in(ui, label, label_w, tip, add))
 }
 
 fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
@@ -206,6 +205,9 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     let frame = ui.ctx().cumulative_frame_nr();
     ui.ctx().data_mut(|d| d.insert_temp(last_row_id(), (frame, key)));
     let start = layer_len(ui);
+    // In a pane at its least width the label has a line of its own.
+    let stacked = super::card::stacks(ui);
+    let label_w = if stacked { 0.0 } else { label_w };
     let line = kit::row_height();
     let height = line.max(tall);
     // The kit copies the hover text each time it gets one, so it gets one
@@ -224,6 +226,7 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     let shown = super::short_names::painted(ui, label);
     let whole = (wanted && shown != label).then(|| tip.map_or_else(|| label.to_owned(), |t| format!("{label}\n\n{t}")));
     let tip = whole.as_deref().or(tip);
+    let caption = (stacked && !label.is_empty()).then(|| caption(ui, shown, tip));
     let (out, control, used) = kit::settings_form(ui, label_w, |ui| {
         let draw = |ui: &mut Ui| {
             kit::sized_row(ui, shown, height, |ui| {
@@ -246,7 +249,7 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     #[cfg(test)]
     super::short_names::probe::row(ui, label, control, has_help);
     if let Some(start) = start {
-        link_names(ui, start, (label, shown), control);
+        link_names(ui, start, (label, shown), control, caption);
     }
     // A control taller than one line (a notes field) gets a row that holds
     // it: the kit row clips its controls to its height, so the height is
@@ -268,6 +271,19 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     (out, control)
 }
 
+/// The label of a row that stands over its controls: the words and the hover of the kit's label.
+fn caption(ui: &mut Ui, shown: &str, tip: Option<&str>) -> Id {
+    let t = solidcraft_theme::Tokens::get();
+    let words = egui::RichText::new(solidcraft_ui_text::tr_label(shown)).size(t.font_label).color(t.dialog_label);
+    let r = ui.add(egui::Label::new(words).wrap());
+    let id = r.id;
+    if let Some(tip) = tip {
+        r.ctx.accesskit_node_builder(id, |b| b.set_description(tip));
+        r.on_hover_text(tip);
+    }
+    id
+}
+
 /// The most widgets of one row that [`link_names`] looks at.
 const MAX_ROW_WIDGETS: usize = 32;
 
@@ -287,7 +303,7 @@ fn layer_len(ui: &Ui) -> Option<usize> {
 /// `labelled_by` the row's label node instead, as the seam's rows named
 /// their controls before the kit drew them. A screen reader reads one name,
 /// and a query by the name finds the control, not also its label.
-fn link_names(ui: &Ui, start: usize, (label, shown): (&str, &str), control: Rect) {
+fn link_names(ui: &Ui, start: usize, (label, shown): (&str, &str), control: Rect, own: Option<Id>) {
     let layer = ui.layer_id();
     let mut found = [(Id::NULL, Rect::NOTHING); MAX_ROW_WIDGETS];
     let n = ui.ctx().viewport(|v| {
@@ -303,7 +319,8 @@ fn link_names(ui: &Ui, start: usize, (label, shown): (&str, &str), control: Rect
     });
     let ctx = ui.ctx();
     let is_label = |id: Id| ctx.has_accesskit_node(id) && ctx.accesskit_node_builder(id, |b| b.role() == Role::Label).unwrap_or(false);
-    let Some(caption) = found[..n].iter().find(|(id, r)| r.right() <= control.left() + 0.5 && is_label(*id)).map(|f| f.0) else {
+    let beside = || found[..n].iter().find(|(id, r)| r.right() <= control.left() + 0.5 && is_label(*id)).map(|f| f.0);
+    let Some(caption) = own.or_else(beside) else {
         return;
     };
     if shown != label {

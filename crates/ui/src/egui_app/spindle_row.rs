@@ -275,7 +275,7 @@ fn field_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operation, tool
             // the unit is in the field and the menu changes it.
             let number = |tail: &str| text_width(ui, &format!("{v:.1}{tail}")) + 2.0 * ui.spacing().button_padding.x;
             let (sign, end) = (button_room(ui, unit), button_room(ui, "Clear"));
-            let has = |after: f32, tail: &str| ui.available_width() - after >= number(tail);
+            let has = |after: f32, tail: &str| ui.available_width() - after >= number(tail).max(layout::FIELD_MIN_W);
             let switch = diameter.is_some() && has(sign, "");
             let sign = if switch { sign } else { 0.0 };
             let word = if switch { String::new() } else { format!(" {unit}") };

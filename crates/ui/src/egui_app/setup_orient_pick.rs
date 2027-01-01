@@ -167,7 +167,7 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
     }
     let id = ui.scope_id().with(("setup_cylinder", setup));
     let mut d: CylDraft = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, CylDraft::default));
-    ui.label("    Pick the bore's or cylinder's curved wall - its facet normals name the axis");
+    ui.label("Pick the bore's or cylinder's curved wall - its facet normals name the axis");
     let mine = state.cylinder_pick.as_ref().is_some_and(|p| p.setup == setup);
     let armed = mine && crate::cylinder_pick::collecting(state);
     ui.horizontal(|ui| {
@@ -186,10 +186,10 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
     if let Some(p) = state.cylinder_pick.as_ref().filter(|p| p.setup == setup)
         && let Some(g) = &p.pick
     {
-        ui.label(format!("      wall: {}", camcraft_app::pick::geo_label(&state.world, g)));
+        ui.label(format!("wall: {}", camcraft_app::pick::geo_label(&state.world, g)));
     }
     ui.horizontal_wrapped(|ui| {
-        let lab = ui.label("      Lands on");
+        let lab = ui.label("Lands on");
         let rows: Vec<_> = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z].into_iter().map(|t| (t, t.label().to_string(), None)).collect();
         let r = kit_choice(ui, id.with("target"), &mut d.target, &rows, 80.0);
         // #1119: the row's label is the combo's accessible name.
@@ -215,7 +215,7 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
         Ok(()) => format!("applies the wall's axis onto {}", d.target.label()),
         Err(why) => why.to_string(),
     };
-    ui.label(RichText::new(format!("      {words}")).weak());
+    ui.label(RichText::new(&*words).weak());
     ui.horizontal(|ui| {
         if ui
             .add_enabled(check.is_ok(), egui::Button::new("Apply cylinder"))
@@ -271,7 +271,7 @@ fn vertex_panel(ui: &mut Ui, state: &mut State, setup: &str) {
     if !state.setup_pick_rows.iter().any(|s| s == setup) {
         state.setup_pick_rows.push(setup.to_owned()); // #664
     }
-    ui.label("    Pick a vertex in the viewport for the WCS origin");
+    ui.label("Pick a vertex in the viewport for the WCS origin");
     let mine = state.origin_pick.as_ref().is_some_and(|p| p.setup == setup);
     let armed = mine && crate::origin_pick::collecting(state);
     ui.horizontal(|ui| {
@@ -290,7 +290,7 @@ fn vertex_panel(ui: &mut Ui, state: &mut State, setup: &str) {
     if let Some(p) = state.origin_pick.as_ref().filter(|p| p.setup == setup)
         && let Some(g) = &p.pick
     {
-        ui.label(format!("      point: {}", camcraft_app::pick::geo_label(&state.world, g)));
+        ui.label(format!("point: {}", camcraft_app::pick::geo_label(&state.world, g)));
         if ui.button("Place origin").clicked() {
             state.pending.push_back(CommandKind::PlaceSetupOrigin {
                 setup: setup.to_owned(),

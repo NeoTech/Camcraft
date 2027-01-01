@@ -63,8 +63,8 @@ pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>
 pub(super) fn table_rows(ui: &mut Ui, state: &State, ctx: Option<&str>) {
     let Some(t) = fixture::table_box(&state.world, ctx) else { return };
     let u = state.units();
-    let span = format!("{} \u{d7} {} {}", units::len(t.max.x - t.min.x, u, 1), units::len(t.max.y - t.min.y, u, 1), u.suffix());
-    prop_row(ui, "Table", |ui| ui.label(span));
+    let span = format!("{} \u{d7} {}\u{a0}{}", units::len(t.max.x - t.min.x, u, 1), units::len(t.max.y - t.min.y, u, 1), u.suffix());
+    prop_row(ui, "Table", |ui| super::layout::list_row_wrapped(ui, span));
     prop_row(ui, "Table top", |ui| ui.label(format!("Z {} {}", units::len(t.max.z, u, 3), u.suffix())));
 }
 

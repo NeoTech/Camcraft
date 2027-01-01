@@ -15,6 +15,12 @@ pub(super) fn machine_grid(ui: &mut Ui, m: &Machine, unit: Unit, extra: &[(&str,
     let rows = m.rows(unit);
     let all = rows.iter().map(|(k, v)| (*k, v.as_str())).chain(extra.iter().map(|(k, v)| (*k, v.as_str())));
     for (label, value) in all {
-        value_row(ui, label, value);
+        if super::layout::stacks(ui) {
+            // The value has the whole line under its label: no word of it is broken.
+            super::layout::list_row(ui, label);
+            super::layout::list_row_wrapped(ui, value);
+        } else {
+            value_row(ui, label, value);
+        }
     }
 }

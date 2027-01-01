@@ -56,7 +56,7 @@ pub fn list_row_truncated(ui: &mut Ui, text: impl Into<WidgetText>) -> Response 
 /// A dimmed line that wraps, standing alone in a group (e.g. why a group
 /// is not taken). A line under a row uses `consequence`.
 pub fn note(ui: &mut Ui, text: impl Into<String>) -> Response {
-    ui.add(Label::new(RichText::new(text).weak()).wrap())
+    super::in_pane(ui, |ui| ui.add(Label::new(RichText::new(text).weak()).wrap()))
 }
 
 /// The kit's single-line text field in a row: it fills the column of the fields, and is `width`
@@ -92,7 +92,7 @@ fn seam_field(ui: &Ui, r: Response) -> Response {
 
 /// [`list_row`] that wraps at the width it has (a long reason line).
 pub fn list_row_wrapped(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
-    ui.add(Label::new(text).wrap())
+    super::in_pane(ui, |ui| ui.add(Label::new(text).wrap()))
 }
 
 /// A read-out that the user cannot select (an echo of a derived value).

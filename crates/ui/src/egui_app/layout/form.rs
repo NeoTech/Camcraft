@@ -154,7 +154,7 @@ pub fn hint(ui: &mut Ui, help: &str) {
 
 /// Where the control column of the rows drawn now starts, from their left edge.
 pub(super) fn consequence_indent(ui: &Ui) -> f32 {
-    super::card::label_width(ui, "", column(ui, CTRL_W)) + label_gap()
+    if super::stacks(ui) { 0.0 } else { super::card::label_width(ui, "", column(ui, CTRL_W)) + label_gap() }
 }
 
 /// A dimmed caption under a row - the ONE consequence line a safety rule
@@ -176,7 +176,7 @@ pub fn consequence(ui: &mut Ui, text: &str) {
 /// twice the lines and pushes the next section header out of the pane
 /// (#659, PR 4 at 1366 px).
 pub fn consequence_wide(ui: &mut Ui, text: &str) {
-    ui.add(Label::new(RichText::new(text).small().weak()).wrap());
+    super::in_pane(ui, |ui| ui.add(Label::new(RichText::new(text).small().weak()).wrap()));
 }
 
 /// A two-column property grid (label | control) for pages that draw
