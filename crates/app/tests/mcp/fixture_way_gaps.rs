@@ -59,9 +59,13 @@ fn drill(c: &mut Client, tool: &str, radius: f64) {
 
 /// A cutter of 50 mm on a shank of 10 mm.
 fn wide(c: &mut Client) {
-    c.ok("add_tool", json!({ "name": "WIDE", "definition": {
-        "kind": "end_mill", "diameter": 50.0, "corner_r": 0.0, "tip_angle": 0.0, "pitch": 0.0, "nose_radius": 0.0, "width": 0.0, "flute_len": 10.0,
-        "shank_d": 10.0, "shank_len": 80.0, "holder_d": 44.0, "holder_len": 35.0, "flutes": 4, "material_group": "aluminum", "tool_material": "carbide",
+    end_mill(c, "WIDE", 50.0, 10.0);
+}
+
+fn end_mill(c: &mut Client, name: &str, diameter: f64, shank: f64) {
+    c.ok("add_tool", json!({ "name": name, "definition": {
+        "kind": "end_mill", "diameter": diameter, "corner_r": 0.0, "tip_angle": 0.0, "pitch": 0.0, "nose_radius": 0.0, "width": 0.0, "flute_len": 10.0,
+        "shank_d": shank, "shank_len": 80.0, "holder_d": 44.0, "holder_len": 35.0, "flutes": 4, "material_group": "aluminum", "tool_material": "carbide",
         "rpm": 3000.0, "feed": 800.0 } }));
 }
 
@@ -117,19 +121,26 @@ fn mill_turn(dir: &std::path::Path) -> (Client, Box3) {
 }
 
 /// A 3+2 slot at the edge of the block, 60 degrees over, with the head that tilts.
-fn head_turns(dir: &std::path::Path) -> (Client, Box3) {
+fn tilted(dir: &std::path::Path, tool: &str) -> Client {
     let mut c = block(dir, Some("Tilt-head 5-axis"), 0.0);
     slot(&mut c, "A", "EM-0400-2FL", (-35.0, 8.0), 6.0, 50.0);
-    c.ok("add_operation", json!({ "kind": "Slot", "name": "T", "tool": "EM-0400-2FL", "source": "stock", "params": {
+    if tool == "LONG" {
+        end_mill(&mut c, tool, 4.0, 4.0);
+    }
+    c.ok("add_operation", json!({ "kind": "Slot", "name": "T", "tool": tool, "source": "stock", "params": {
         "a": [-8.0, 0.0], "b": [8.0, 0.0], "width": 6.0, "top_z": z(10.0), "bottom_z": z(8.0), "clearance_z": z(50.0), "retract_z": z(18.0),
         "tilt": { "basis_version": 1, "a_deg": 60.0, "b_deg": 0.0, "origin": [0.0, -30.0, 10.0] } } }));
-    (c, [[-12.0, -4.0], [-64.5, -58.0], [46.0, 49.5]])
+    c
+}
+
+/// Over the first place of the tilted slot.
+fn head_turns(dir: &std::path::Path) -> (Client, Box3) {
+    (tilted(dir, "EM-0400-2FL"), [[-12.0, -4.0], [-64.5, -58.0], [46.0, 49.5]])
 }
 
 /// Beside the upright tool and beside the last pose: the tool goes through it while it turns.
 fn while_the_head_turns(dir: &std::path::Path) -> (Client, Box3) {
-    let (c, _) = head_turns(dir);
-    (c, [[-12.0, -4.0], [-80.0, -76.0], [46.0, 49.5]])
+    (tilted(dir, "LONG"), [[-12.0, -4.0], [-74.0, -70.0], [46.0, 49.5]])
 }
 
 /// The bar of 19.05 mm square on the microARC 4, with one flat at A90.
