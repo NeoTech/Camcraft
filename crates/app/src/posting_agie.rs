@@ -274,6 +274,7 @@ pub(super) fn post(
     dest: &Path,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, Refusal> {
+    let _fresh = crate::looked_up::fresh();
     let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra, super::verification_report)?;
     let name = job_name(dest)?;
     let work = work(&round, &jobs, quality);
