@@ -83,6 +83,8 @@ nose that leans in it needs the solid of the stock after the cuts. They are name
   million moves (for each place, the moves of the operation times its copies). The first place is
   always read, so a strike that each copy has is held on each plate. The places after that are
   cleared by the uncut block or named: a strike that only one of them has is not held there.
+- An arc in a vertical plane (G18, G19) is read by chords that are 0.001 mm from it, and the nose is
+  put 0.001 mm lower there. An arc that needs 1024 chords or more for this is never proved clear.
 - The part is not read on its own. A part that stands out of its stock is not seen here.
 - Above the stated body nothing is known, except where the machine says that it states the
   nose only.

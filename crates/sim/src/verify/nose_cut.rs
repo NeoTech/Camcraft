@@ -21,7 +21,7 @@
 use super::nose_far::Far;
 use super::way_out::top;
 use super::Cutter;
-use crate::cl::{Move, MoveKind, Toolpath};
+use crate::cl::{Move, MoveKind, Toolpath, MAX_ARC_CHORDS};
 use crate::geometry::Point3;
 use crate::stock_sim::{check_ops, cut_surely, reach, rim_rise, subtract_moves, Dexel, SimOp};
 
@@ -36,7 +36,7 @@ const MOST_PARTS: f64 = 256.0;
 const STILL: f64 = 1e-8;
 /// The chord error of an arc, in cells.
 const ARC: f64 = 0.1;
-/// The chord error of an arc that is only read for its lowest point, mm.
+/// The chord error of an arc in a vertical plane, mm: there it is an error in the height too.
 const CHORD: f64 = 1e-3;
 
 /// The nose over a tool.
@@ -147,25 +147,31 @@ impl Nose {
             let m = if i == 0 && m.kind == MoveKind::Rapid { Move { from: m.to, arc: None, ..*m } } else { *m };
             // After a sure hit only a deeper one counts.
             let level = scan.meets.map_or(self.allow, |h| h.deep.max(self.allow));
-            if m.from.z.min(m.to.z) + self.foot + level >= high && m.arc.is_none_or(|a| a.plane.is_xy()) {
+            // An arc in a vertical plane goes up to `sink` under its chords.
+            let (dips, arc) = (dips(&m), if m.arc.is_some() { stock.cell * ARC } else { 0.0 });
+            let (chord, sink) = if dips { (CHORD, CHORD) } else { (arc, 0.0) };
+            if m.from.z.min(m.to.z) + self.foot + level >= high && !dips {
                 continue;
             }
-            let runs = m.segments3(stock.cell * ARC);
+            let runs = m.segments3(chord);
+            if sure && dips && runs.len() >= MAX_ARC_CHORDS {
+                // The chords can be longer than asked: no proof.
+                return None;
+            }
             if runs.iter().all(|(a, b)| a.z.min(b.z) >= lowest && scan.far.is_clear(*a, *b, reached)) {
                 continue;
             }
             for ahead in path.moves.get(cut..i).unwrap_or_default() {
-                scan.cut(ahead, 0.0);
+                scan.cut(ahead, 0.0, 0.0);
             }
             cut = i + 1;
-            let chord = if m.arc.is_some() { stock.cell * ARC } else { 0.0 };
             for (a, b) in runs {
                 for (a, b) in parts(a, b) {
-                    scan.run(i, m.kind, (a, b), chord)?;
+                    scan.run(i, m.kind, (a, b), chord, sink)?;
                     if sure && scan.near.is_some() {
                         return Some(scan);
                     }
-                    scan.cut(&Move::new(m.kind, a, b, None), chord);
+                    scan.cut(&Move::new(m.kind, a, b, None), chord, sink);
                 }
             }
         }
@@ -173,9 +179,15 @@ impl Nose {
     }
 }
 
-/// The lowest Z of the tip on `path`, but for the depth of an arc in a vertical plane.
+/// Is `m` an arc in a vertical plane? It can go under its two ends.
+fn dips(m: &Move) -> bool {
+    m.arc.is_some_and(|a| !a.plane.is_xy())
+}
+
+/// The lowest Z of the tip on `path`.
 fn lowest(path: &Toolpath) -> f64 {
-    path.moves.iter().map(|m| m.to.z).chain(start(path).map(|p| p.z)).fold(f64::INFINITY, f64::min)
+    let arcs = path.moves.iter().filter(|m| dips(m)).flat_map(|m| m.segments3(CHORD)).map(|(a, b)| a.z.min(b.z) - CHORD);
+    path.moves.iter().map(|m| m.to.z).chain(start(path).map(|p| p.z)).chain(arcs).fold(f64::INFINITY, f64::min)
 }
 
 /// Where the first move starts. A first rapid comes from a place that is not known.
@@ -210,8 +222,9 @@ struct Scan<'n> {
 }
 
 impl Scan<'_> {
-    /// Take the cut of `m`, which is within `chord` of what the tool does, out of the stock. A rapid takes nothing.
-    fn cut(&mut self, m: &Move, chord: f64) {
+    /// Take the cut of `m`, which is within `chord` of what the tool does and up to `sink` off in height, out of the stock. A rapid
+    /// takes nothing.
+    fn cut(&mut self, m: &Move, chord: f64, sink: f64) {
         let (Some(atom), Some(own)) = (&self.atom, self.own) else { return };
         if m.kind == MoveKind::Rapid {
             return;
@@ -222,8 +235,9 @@ impl Scan<'_> {
             return;
         }
         let mut m = *m;
-        m.from.z += own.lift;
-        m.to.z += own.lift;
+        let lift = own.lift + if self.sure { sink } else { 0.0 };
+        m.from.z += lift;
+        m.to.z += lift;
         let chord_tol = self.left.cell * 0.25;
         if self.sure {
             cut_surely(&mut self.left, atom, &m, chord);
@@ -237,8 +251,9 @@ impl Scan<'_> {
         }
     }
 
-    /// The nose on the straight run of move `at`, which is within `chord` of the move. `None`: a column has no height that is a number.
-    fn run(&mut self, at: usize, kind: MoveKind, (a, b): (Point3, Point3), chord: f64) -> Option<()> {
+    /// The nose on the straight run of move `at`, which is within `chord` of the move and up to `sink` over it. `None`: a column
+    /// has no height that is a number.
+    fn run(&mut self, at: usize, kind: MoveKind, (a, b): (Point3, Point3), chord: f64, sink: f64) -> Option<()> {
         let (dx, dy, cell) = (b.x - a.x, b.y - a.y, self.left.cell);
         let foot = self.nose.foot;
         let wide = self.nose.radius - self.nose.allow;
@@ -248,7 +263,7 @@ impl Scan<'_> {
         // On a feed the cutter takes the column down. It stays under the face of the nose, also where the run goes on down from there.
         // A plunge does not go away from its columns.
         let down = if dx.hypot(dy) < STILL { 0.0 } else { (b.z - a.z).abs() };
-        let under = self.rim + down <= foot;
+        let under = self.rim + down + 2.0 * sink <= foot;
         let own = self.own.filter(|_| kind != MoveKind::Rapid && under).map(|o| o.radius);
         if wide <= 0.0 {
             return Some(());
@@ -257,7 +272,7 @@ impl Scan<'_> {
         let around = reached + cell * BLOCK as f64;
         for (bx, by) in (y.0 / BLOCK..y.1.div_ceil(BLOCK)).flat_map(|by| (x.0 / BLOCK..x.1.div_ceil(BLOCK)).map(move |bx| (bx, by))) {
             // After a sure hit only a deeper one counts.
-            let level = a.z.min(b.z) + foot + self.meets.map_or(self.nose.allow, |h| h.deep.max(self.nose.allow));
+            let level = a.z.min(b.z) - sink + foot + self.meets.map_or(self.nose.allow, |h| h.deep.max(self.nose.allow));
             let mid = self.left.center(bx * BLOCK + BLOCK / 2, by * BLOCK + BLOCK / 2);
             if self.blocks.top(bx, by) <= level || reach(mid.x - a.x, mid.y - a.y, dx, dy, around).is_none() || self.blocks.read(&self.left, bx, by) <= level {
                 continue;
@@ -282,7 +297,7 @@ impl Scan<'_> {
                     if !top.is_finite() {
                         return None;
                     }
-                    note(&mut self.near, at, near, self.nose.allow);
+                    note(&mut self.near, at, near + sink, self.nose.allow);
                     if let Some(deep) = Some(wide - chord).filter(|r| *r > 0.0).and_then(|r| deep(r, chord)) {
                         note(&mut self.meets, at, deep, self.nose.allow);
                     }

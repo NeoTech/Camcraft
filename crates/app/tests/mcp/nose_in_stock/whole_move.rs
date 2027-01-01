@@ -149,6 +149,33 @@ fn a_suppressed_cut_of_the_later_setup_leaves_the_walls() {
     }
 }
 
+/// The way in of a contour goes down on an arc in XZ with R 100, from the wall X 108 to the tip at (58, -30, 5). The face is 30 mm over the
+/// tip, and the nose is over the wall until the tip is 5 mm before the end, at Z 5.125. So it is `high` - 35.125 deep in the wall.
+#[test]
+fn an_arc_on_the_way_in_is_read_where_it_goes() {
+    let arc = |tag: &str, high: f64| {
+        let mut job = Job::new(tag, Nose::Whole, 110.0, [400.0, 300.0, high]);
+        let stl = job.dir.join("part.stl");
+        super::super::write_box_stl(&stl);
+        job.c.ok("import_model", json!({ "path": stl.display().to_string(), "name": "part" }));
+        job.tool("F", "end_mill", 20.0, [30.0, 0.0, 0.0]);
+        job.op("slot", "LONG", "C1", [high, 15.0], json!({ "a": [0.0, -180.0], "b": [0.0, 180.0], "width": 216.0, "stepdown": 25.0 }));
+        let at = |z: f64| json!({ "reference": "fixed", "offset": z });
+        let params = json!({
+            "top_z": at(15.0), "bottom_z": at(5.0), "clearance_z": at(130.0), "retract_z": at(125.0), "stepdown": 10.0, "entry": "arc",
+            "picks": { "start": [[10.0, -20.0]] }, "links": { "approach": { "arc_radius": 100.0, "ext_in": 40.0 } }
+        });
+        job.c.ok("add_operation", json!({ "kind": "contour", "tool": "F", "name": "C2", "source": "part", "params": params }));
+        job.c.ok("generate", json!({ "name": "C2" }));
+        job
+    };
+    // 0.075 mm deep: less than a tenth of the cell of 1.25 mm.
+    arc("arc_low", 35.2).assert_held("C2", "0.1");
+    // 0.15 mm lower, the nose is 0.075 mm over the wall, and the program has the arc.
+    let nc = arc("arc_over", 35.05).assert_right();
+    assert!(nc.contains("G18") && nc.contains("K90."), "fixture: an arc in XZ: {nc}");
+}
+
 /// A copy in a pattern folder is where the nose goes too: over the stock that the setup before left past the block of this one, and
 /// with a tool that leans.
 #[test]
