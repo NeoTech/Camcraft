@@ -48,9 +48,11 @@
 //! - **The field engine does not carry a tilt yet**
 //!   ([`FIELD_TILT_CARRY_REFUSAL`]).
 
+use std::sync::Arc;
+
 use super::carry::Body;
 use super::carry_exact::{Frame, READ_BUDGET};
-use super::carry_history::{RAY_SPENT, SLANTED_MESH};
+use super::carry_history::{History, RAY_SPENT, SLANTED_MESH};
 use super::dexel::Dexel;
 use super::kernel::{cells_across, MAX_CELLS_PER_AXIS};
 use crate::geometry::Point3;
@@ -104,6 +106,30 @@ impl TiltTurn {
 }
 
 impl Body {
+    /// The retained cuts after a tilt, unread: the next setup's thin-metal
+    /// search reads them, and the columns stay what the program cuts.
+    /// A record-free prior (#8212) carries no receipts through.
+    pub(super) fn history_for_search(&self, turn: &TiltTurn) -> Option<Arc<History>> {
+        self.dex.history.as_ref().filter(|h| h.record).map(|h| {
+            let mut h = h.turned(Frame::tilted(turn));
+            h.active = false;
+            h.search_only = true;
+            h.side_hull = false;
+            h.entry = None;
+            Arc::new(h)
+        })
+    }
+
+    /// Mark the history the exact read just wrote as a search record.
+    pub(super) fn retain_for_search(&mut self) {
+        if let Some(arc) = &mut self.dex.history {
+            let h = Arc::make_mut(arc);
+            h.active = false;
+            h.search_only = true;
+            h.entry = None;
+        }
+    }
+
     /// The same body seen through any rigid turn (the module law): the
     /// retained cuts read exactly along each new column's slanted line,
     /// then kept only for the thin-metal search; without them, past the

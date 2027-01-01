@@ -96,6 +96,8 @@ pub use stock_state::{chain_misses, op_sweeps};
 pub(crate) use stock_state::reset as reset_stock_chain;
 #[cfg(test)]
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
+#[cfg(test)]
+mod thin_skin_turn_tests;
 pub use pilots::{drills_ahead, turned_ahead, turned_ahead_named, DrillAhead, DrillsAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
 pub(crate) use across::{standing_from, standing_start};
@@ -343,10 +345,6 @@ impl PriorPlan {
         Ok(dex)
     }
 }
-
-#[cfg(test)]
-#[path = "rest/thin_skin_turn_tests.rs"]
-mod thin_skin_turn_tests;
 
 /// Cut `ahead` into `held`, each through its own atom.
 fn sweep(held: &mut Held, ahead: &[Ahead]) -> Result<(), String> {
