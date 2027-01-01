@@ -23,7 +23,7 @@ https://github.com/NeoTech/Camcraft/pull/10402#issuecomment-8281117984). A fixtu
 it stands in the stock of the setup, or nearer than the tools reach: the stock, each path and the places that
 the tool comes from, as wide as the cutter, the shank, the holder with its body and the spindle. This holds for
 each kind of operation, of post and of option. The space goes further than the path by the deviation of the
-smoothing and by the overtravel of a probe. It has no floor for a wire, a waterjet, a plasma arc and a laser beam.
+smoothing and by the overtravel of a probe, and on a sheet machine by the offset of its marking head. It has no floor for a wire, a waterjet, a plasma arc and a laser beam.
 Where the machine does not state the size of its spindle, no question comes from it, and the report names each
 fixture that reaches over the lowest place of the head (decided in
 https://github.com/NeoTech/Camcraft/pull/10402#issuecomment-8288897613).

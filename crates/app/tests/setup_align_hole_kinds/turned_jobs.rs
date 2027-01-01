@@ -12,7 +12,7 @@ use camcraft_app::commands::{
 use camcraft_app::geo2d::Point2;
 use camcraft_app::machine::parse_mch;
 use camcraft_app::machining3d::Entry3D;
-use camcraft_app::operation::{JetLead, JetSide, LaserOp, PlasmaComp, PlasmaOp, Tilt, WaterjetOp};
+use camcraft_app::operation::{CenterPunchOp, JetLead, JetSide, LaserOp, MarkHead, PlasmaComp, PlasmaOp, Tilt, WaterjetOp};
 use camcraft_app::part_in_spindle::{ApproachSide, Holding, SpindleDir, TableStation};
 use camcraft_app::schema::PostOptions;
 use camcraft_tools::lathe_holder::LathePlacement;
@@ -216,6 +216,44 @@ pub(super) fn plasma() -> (World, History) {
     sheet(load, camcraft_app::tools::torch_tool(1.5), OpParams::PlasmaProfile(op))
 }
 
+/// A round plate of 40 x 5 mm with a hole of 6 mm. The punch takes a hole only when it is round enough.
+fn washer() -> Mesh {
+    const SIDES: usize = 48;
+    let at = |k: usize, (r, z): (f64, f64)| {
+        let (sin, cos) = (std::f64::consts::TAU * (k % SIDES) as f64 / SIDES as f64).sin_cos();
+        Point3::new(r * cos, r * sin, z)
+    };
+    let section = [(3.0, 0.0), (20.0, 0.0), (20.0, 5.0), (3.0, 5.0), (3.0, 0.0)];
+    let strip = |w: &[(f64, f64)], k: usize| {
+        let (a, b, c, d) = (at(k, w[0]), at(k + 1, w[0]), at(k + 1, w[1]), at(k, w[1]));
+        [Triangle::new(a, b, c), Triangle::new(a, c, d)]
+    };
+    Mesh::from_facets(section.windows(2).flat_map(|w| (0..SIDES).flat_map(move |k| strip(w, k))).collect())
+}
+
+/// A punch of a hole of 6 mm in a round plate, on a table that has a marking head 150 mm beside its torch in X. To
+/// mark with it, the torch goes to X-150. While the torch cuts, the marking head hangs over X150.
+pub(super) fn punch(head: MarkHead) -> (World, History) {
+    let (world, mut h) = document(|w| LoadMachine::builtin(w, "Tormach 1300PL").expect("the machine"));
+    let (path, mounted) = camcraft_app::machine::of_setup(&world, Some("Setup1"));
+    let mut table = mounted.expect("the machine");
+    table.marking_head = Some(camcraft_post::machine::MarkingHead { dx: 150.0, dy: 0.0, on_code: 110, off_code: 111 });
+    h.execute(&world, LoadMachine::new(&world, path, Some(table)).expect("the marking head"));
+    h.execute(&world, AddTool::new(&world, "Head", camcraft_app::tools::torch_tool(1.5)).expect("the torch"));
+    h.execute(&world, ImportModel::from_mesh("plate", washer()));
+    stock(&world, &mut h, StockShape::Box { dx: 60.0, dy: 60.0, dz: 5.0 }, 0.0);
+    let op = CenterPunchOp {
+        clearance_z: Height::fixed(25.0),
+        top_z: Height::fixed(5.0),
+        min_diameter: 3.0,
+        max_diameter: 12.0,
+        dwell: 0.25,
+        head,
+    };
+    h.execute(&world, CreateOperation::new(&world, "Punch", "Head", SrcRef::Entity("plate".into()), OpParams::CenterPunch(op)).expect("the punch"));
+    (world, h)
+}
+
 pub(super) fn laser() -> (World, History) {
     let op = LaserOp {
         clearance_z: Height::fixed(10.0),
@@ -266,4 +304,6 @@ pub(super) const STILL: &[Row] = &[
     ("1.5b: under a waterjet cut", waterjet, (0.0, 0.0), (60.0, 60.0), (-15.0, -1.0)),
     ("1.5b: under a plasma cut", plasma, (0.0, 0.0), (60.0, 60.0), (-15.0, -1.0)),
     ("1.5b: under a laser cut", laser, (0.0, 0.0), (60.0, 60.0), (-15.0, -1.0)),
+    ("the torch beside a mark of the marking head", || punch(MarkHead::Marker), (-150.0, 0.0), (10.0, 10.0), (0.0, 15.0)),
+    ("the marking head beside a mark of the torch", || punch(MarkHead::Torch), (150.0, 0.0), (10.0, 10.0), (0.0, 15.0)),
 ];

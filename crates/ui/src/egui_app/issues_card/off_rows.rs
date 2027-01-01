@@ -42,10 +42,10 @@ pub(crate) fn found(state: &State) -> Found {
     }
 }
 
-/// One button for a yes. Where a yes covers none of the fixtures, it goes to the first one, to repair it.
+/// One button for a yes. Where a yes can do no more, it goes to the first fixture that nobody can read.
 fn fix_of(q: &Question) -> Fix {
-    match (q.covered().next(), q.uncovered().next()) {
-        (None, Some(unread)) => Fix::ShowFixture(unread.fixture.clone()),
+    match (q.waits, q.uncovered().next()) {
+        (false, Some(unread)) => Fix::ShowFixture(unread.fixture.clone()),
         _ => Fix::FixturesOff(q.setup.clone().unwrap_or_default()),
     }
 }

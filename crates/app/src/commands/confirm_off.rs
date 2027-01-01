@@ -32,8 +32,7 @@ impl ConfirmFixturesOff {
         let q = open.ok_or_else(|| CommandError::Invalid(format!("'{name}' has no question about fixtures of other setups that waits for an answer")))?;
         let fixtures: Vec<Stands> = q.covered().cloned().collect();
         let next: Vec<String> = q.marks.iter().flatten().cloned().collect();
-        let has = |m: &String| prev.as_ref().is_some_and(|p| p.contains(m));
-        if next.iter().all(has) {
+        if !q.waits {
             return Err(CommandError::Invalid(q.text()));
         }
         Ok(Self { setup: name.to_owned(), fixtures, prev, next: Some(next) })

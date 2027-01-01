@@ -76,6 +76,9 @@ pub struct Question {
     pub each: bool,
     /// Did a person say yes for each of them?
     pub answered: bool,
+    /// Is there a fixture that a yes covers, and that no stored yes covers yet? If not, only a repair of what
+    /// cannot be read opens the post.
+    pub waits: bool,
 }
 
 impl Question {
@@ -178,7 +181,7 @@ fn read(world: &World, mounted: bool) -> (Vec<Question>, Open) {
 }
 
 fn held(q: &Question) -> String {
-    if q.covered().next().is_none() {
+    if !q.waits {
         return format!("{} There is no program before that", q.text());
     }
     format!("{} - {NO_ANSWER}", q.text())
@@ -260,9 +263,10 @@ fn question_of(world: &World, here: &Option<String>, steel: &[Steel], all: &[Sec
     let marks = answer::marks(world, declared, &met);
     let yes = declared.and_then(|s| setup::def_of(world, s)).and_then(|d| d.fixtures_off).unwrap_or_default();
     let answered = marks.iter().all(|m| m.as_ref().is_some_and(|m| yes.contains(m)));
+    let waits = marks.iter().flatten().any(|m| !yes.contains(m));
     let each = matches!(near, Some(None));
     let fixtures = met.into_iter().map(|(f, _)| Stands { fixture: f.name.clone(), setup: f.setup.clone().unwrap_or_default() }).collect();
-    (Some(Question { setup: here.clone(), fixtures, marks, each, answered }), open)
+    (Some(Question { setup: here.clone(), fixtures, marks, each, answered, waits }), open)
 }
 
 /// Does the fixture stand exactly where this stock stands, with the same shape? A stock that is made from it

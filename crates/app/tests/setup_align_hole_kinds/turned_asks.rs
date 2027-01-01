@@ -9,7 +9,7 @@ use super::import_into_casting::{JAW, jaw_of_setup2};
 use super::no_proof::{document, slot, slow, stock, tool, turned};
 use super::one_question::{job, settled, yes};
 use super::turn_fixture_casting::{casting, program};
-use super::turned_jobs::{Row, STILL, TURNS, finish, posted, rough};
+use super::turned_jobs::{Row, STILL, TURNS, finish, posted, punch, rough};
 use super::version_into_casting::{at, move_to};
 use super::version_places_stock::block;
 use super::*;
@@ -17,6 +17,7 @@ use camcraft_app::commands::{ActivateSetup, ConfirmFixturesOff, CreateSetup, Del
 use camcraft_app::commands::operation::ReorderSetup;
 use camcraft_app::fixture_elsewhere::{NO_ANSWER, questions};
 use camcraft_app::machine::parse_mch;
+use camcraft_app::operation::MarkHead;
 use camcraft_app::probing::{ProbeDir, ProbeMode};
 use camcraft_app::schema::{PostRef, ToolDef};
 use flecs_ecs::prelude::*;
@@ -58,6 +59,8 @@ fn the_smoothing_and_a_jet_go_further_than_the_path() {
     each_asks(STILL);
     let (_, _, at, size, heights) = STILL[0];
     asks_nothing(("the same job with no smoothing", || rough(false), at, size, heights));
+    // The marking head stands beside the torch in X only.
+    asks_nothing(("a jaw in Y beside a punch", || punch(MarkHead::Marker), (0.0, 150.0), (10.0, 10.0), (0.0, 15.0)));
 }
 
 const SMALL: &str = "EM-0400-2FL";

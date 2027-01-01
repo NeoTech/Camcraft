@@ -67,6 +67,26 @@ fn a_fixture_that_nobody_can_read_has_no_button_for_a_yes() {
     assert!(rows.len() == 1 && rows[0].fix == Fix::ShowFixture("Lost".into()) && rows[0].level == Level::Failed, "{rows:?}");
 }
 
+/// One fixture can be read and one cannot: a yes for the first one is stored, and then the row goes to the other.
+#[test]
+fn after_the_yes_for_the_others_the_row_goes_to_the_fixture_that_nobody_can_read() {
+    let mut st = with_a_post(0.0);
+    let (w, h) = (&st.world, &mut st.history);
+    h.execute(w, ImportModel::from_mesh("Lost", Mesh::from_facets(Vec::new())));
+    h.execute(w, TagFixture::new(w, "Lost", Some("Setup2")).expect("the tag"));
+    st.doc_version += 1;
+    let found = off_rows(&st);
+    assert_eq!(found.len(), 1, "{found:?}");
+    crate::egui_app::issues_card::apply(&mut st, found[0].fix.clone());
+    st.doc_version += 1;
+    assert!(off_rows(&st).is_empty(), "the yes is stored, and the same button can do no more");
+    let left: Vec<_> = rows::collect(&st).into_iter().filter(|r| r.fix == Fix::ShowFixture("Lost".into()) && r.level == Level::Failed).collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+    let gate = camcraft_app::posting::verification_gate(&st.world);
+    let held: Vec<_> = gate.iter().filter(|p| p.contains("No yes covers 'Lost' (Setup2)")).collect();
+    assert!(held.len() == 1 && !held[0].contains("before a person says yes"), "{held:?}");
+}
+
 /// The paths are read once for each change of the document.
 #[test]
 fn a_still_frame_reads_no_path() {

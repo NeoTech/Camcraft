@@ -152,7 +152,7 @@ impl Reach {
         }
         let mut out = Self { lo: [f64::INFINITY; 3], hi: [f64::NEG_INFINITY; 3], head: f64::INFINITY };
         stock?.iter().flat_map(|t| [t.a, t.b, t.c]).for_each(|p| out.hold(p));
-        let (mut side, mut down) = (0.0_f64, 0.0_f64);
+        let (mut side, mut down, mut beside) = (0.0_f64, 0.0_f64, [0.0_f64; 2]);
         for s in mine {
             // The control can leave the path by this much, to each side and down.
             let off = smoothing::deviation_of(world, &s.op);
@@ -166,6 +166,13 @@ impl Reach {
             s.path.as_ref().ok()?.probes.iter().for_each(|p| out.hold(p.target));
             if let Start::At(p) = s.start {
                 out.hold(p);
+            }
+            // A marking head hangs beside the torch. To mark with it, the torch goes the same way to the other side.
+            if let Some(m) = machine_of(world, s).and_then(|m| m.marking_head) {
+                if !(m.dx.is_finite() && m.dy.is_finite()) {
+                    return None;
+                }
+                beside = [beside[0].max(m.dx.abs()), beside[1].max(m.dy.abs())];
             }
             let stack = stack_of(world, s)?;
             // `f64::max` drops a number that is none.
@@ -192,8 +199,8 @@ impl Reach {
         }
         let known = out.lo.iter().chain(&out.hi).all(|v| v.is_finite()) && side.is_finite();
         // Steel that ends at the foot of the stock is under it. The head and the spindle come from above.
-        out.lo = [out.lo[0] - side, out.lo[1] - side, out.lo[2] - down + PENETRATION_MM];
-        out.hi = [out.hi[0] + side, out.hi[1] + side, f64::INFINITY];
+        out.lo = [out.lo[0] - side - beside[0], out.lo[1] - side - beside[1], out.lo[2] - down + PENETRATION_MM];
+        out.hi = [out.hi[0] + side + beside[0], out.hi[1] + side + beside[1], f64::INFINITY];
         known.then_some(out)
     }
 
