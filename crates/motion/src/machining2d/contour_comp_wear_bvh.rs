@@ -21,23 +21,10 @@ const LEAF_CAP: usize = 8;
 const MAX_DEPTH: usize = 48;
 
 #[derive(Clone, Copy)]
-struct WallEdge {
-    a: Point2,
-    b: Point2,
-    n: Point2,
-    pad: f64,
-}
+struct WallEdge { a: Point2, b: Point2, n: Point2, pad: f64 }
 
 #[derive(Clone, Copy)]
-struct BvhNode {
-    bounds: [f64; 4],
-    max_pad: f64,
-    norm_mask: u8,
-    left: usize,
-    right: usize,
-    start: usize,
-    len: usize,
-}
+struct BvhNode { bounds: [f64; 4], max_pad: f64, norm_mask: u8, left: usize, right: usize, start: usize, len: usize }
 
 /// Which edges [`WallBvh::clears_seg`] may skip as the move's own cut wall.
 #[derive(Clone, Copy)]
@@ -47,11 +34,12 @@ pub(super) enum SkipRule {
     /// Skip edges whose air normal aligns with the move's own air normal (wall moves).
     SameNormal(Point2),
     /// Open own-wall move: skip aligned edges and forgive nominal `ARC_TOL`
-    /// chord sagitta on outside corners whose distance grows by the full `+d`.
+    /// chord sagitta on outside corners whose distance grows with `+d`.
     OwnOpen { n: Point2, orig: (Point2, Point2), d: f64, min_gap: f64 },
-    /// Skip only own-wall edges touching the lead seam `pt` whose normal satisfies
-    /// `dot(edge.n, n) > min_dot` (`0.97` for smooth curves; `0.9999` at inside corners).
-    AtSeam { pt: Point2, n: Point2, tol: f64, min_dot: f64 },
+    /// Skip own-wall edges touching the lead seam `pt` aligned within 0.8 deg
+    /// (`dot > 0.9999`), or smooth curved-wall chords (`dot > 0.97`, <= 14 deg)
+    /// while the shortfall stays within 6 um (`gap >= req - 0.006`).
+    AtSeam { pt: Point2, n: Point2, tol: f64 },
 }
 
 /// Which edges [`WallBvh::clears_arc`] may skip for an offset XY arc.
@@ -104,13 +92,15 @@ fn opposing_mask(n: Point2) -> u8 {
     mask
 }
 
+fn at_seam(e: &WallEdge, pt: Point2, n: Point2, tol: f64, min_dot: f64) -> bool {
+    e.n.x * n.x + e.n.y * n.y > min_dot && segment_gap(pt, pt, e.a, e.b) <= tol
+}
+
 fn skip_edge(e: &WallEdge, skip: SkipRule) -> bool {
     match skip {
         SkipRule::None => false,
         SkipRule::SameNormal(n) | SkipRule::OwnOpen { n, .. } => e.n.x * n.x + e.n.y * n.y > 0.5,
-        SkipRule::AtSeam { pt, n, tol, min_dot } => {
-            e.n.x * n.x + e.n.y * n.y > min_dot && segment_gap(pt, pt, e.a, e.b) <= tol
-        }
+        SkipRule::AtSeam { pt, n, tol } => at_seam(e, pt, n, tol, 0.9999),
     }
 }
 
@@ -343,8 +333,9 @@ impl WallBvh {
             if gd >= req { return true; }
             match skip {
                 SkipRule::OwnOpen { orig: (oa, ob), d, min_gap, .. } => {
-                    gd >= min_gap && gd >= segment_gap(oa, ob, e.a, e.b) + d - 1e-4
+                    gd >= min_gap && gd >= segment_gap(oa, ob, e.a, e.b) + 0.85 * d - 1e-4
                 }
+                SkipRule::AtSeam { pt, n, tol } => gd >= req - 0.006 && at_seam(e, pt, n, tol, 0.97),
                 _ => false,
             }
         })
@@ -357,15 +348,15 @@ impl WallBvh {
     pub(super) fn clears_arc(&self, c: Point2, r: f64, a0: f64, dir: f64, sweep: f64, skip: ArcSkipRule, need: f64) -> bool {
         let q = arc_aabb(c, r, a0, dir, sweep);
         self.query_leaves(q, 0xFF, need, |e, req| {
-            if let ArcSkipRule::Seam(sr) = skip && skip_edge(e, sr) { return true; }
+            if let ArcSkipRule::Seam(SkipRule::AtSeam { pt, n, tol }) = skip && at_seam(e, pt, n, tol, 0.97) {
+                return true;
+            }
             let (gap, ang, q_seg) = arc_seg_gap(c, r, a0, dir, sweep, e.a, e.b);
             if gap >= req { return true; }
             if let ArcSkipRule::OwnWall { inward, inner_r } = skip {
                 let (ux, uy) = (ang.cos(), ang.sin());
                 let (nx, ny) = if inward { (-ux, -uy) } else { (ux, uy) };
-                if e.n.x * nx + e.n.y * ny > 0.5 || (!inward && inner_r >= 0.0 && dist(q_seg, c) <= inner_r) {
-                    return true;
-                }
+                return e.n.x * nx + e.n.y * ny > 0.5 || (!inward && inner_r >= 0.0 && dist(q_seg, c) <= inner_r);
             }
             false
         })
@@ -395,3 +386,7 @@ fn build_node(edges: &mut [WallEdge], nodes: &mut Vec<BvhNode>, start: usize, le
     (nodes[idx].left, nodes[idx].right, nodes[idx].len) = (left, right, 0);
     idx
 }
+
+#[cfg(test)]
+#[path = "contour_comp_wear_bvh_tests.rs"]
+mod tests;

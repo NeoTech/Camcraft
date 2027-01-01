@@ -146,7 +146,6 @@ pub(super) fn adopt_closed(
     for n in notes {
         if !out.notes.contains(&n) { out.notes.push(n); }
     }
-    machining2d::unify_wear_limit_notes(&mut out.notes);
     out
 }
 

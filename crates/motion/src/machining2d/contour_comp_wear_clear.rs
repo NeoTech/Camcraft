@@ -324,7 +324,7 @@ pub(super) fn check_open_wear_short_span(
         span_limit = span_limit.min(move_len(p0)).min(move_len(p1));
     }
     span_limit = span_limit.min(min_arc_radius(&prog));
-    span_limit = wear_path_gap_limit(&prog, arcs, p.climb, span_limit, WallBound::Open { wall, walk, r, climb: p.climb });
+    span_limit = wear_path_gap_limit(&prog, arcs, p.climb, span_limit, WallBound::Open { wall, walk, r, climb: p.climb }).0;
     tighten_wear_limit(wear_limit, span_limit);
     Ok(prog)
 }

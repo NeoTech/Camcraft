@@ -97,7 +97,10 @@ fn mixed_arc_perpendicular_at_inside_corner_seam_refuses_in_both_orders() {
         let mut p_corner = wear_params(6.0, Side::Inside, lead_in, ext_in, Some(lead_out), ext_out);
         p_corner.picks.start = vec![PathPick::xy(corner)];
         let err = contour(&pocket, &p_corner).expect_err(tag).to_string();
-        assert!(err.contains("inside corner"), "{tag}: expected inside-corner refusal, got {err}");
+        assert!(
+            err.contains("cannot engage or cancel with a Perpendicular lead") && err.contains("cut the neighbouring wall"),
+            "{tag}: expected perpendicular wall-cut refusal, got {err}"
+        );
 
         let mut p_straight = wear_params(6.0, Side::Inside, lead_in, ext_in, Some(lead_out), ext_out);
         p_straight.picks.start = vec![PathPick::xy(Point2::new(50.0, 30.0))];
@@ -144,11 +147,114 @@ fn mixed_perpendicular_on_smooth_circular_bore_keeps_wear_limit_via_seam_skip() 
         ("perp-in-arc-out", Lead::Perpendicular { length: 3.0 }, 0.0, Lead::Arc { radius: 0.4 }, 0.4),
         ("arc-in-perp-out", Lead::Arc { radius: 0.4 }, 0.4, Lead::Perpendicular { length: 3.0 }, 0.0),
     ] {
-        let p = wear_params(6.0, Side::Inside, lead_in, ext_in, Some(lead_out), ext_out);
+        let mut p = wear_params(6.0, Side::Inside, lead_in, ext_in, Some(lead_out), ext_out);
+        // Pin an explicit chord vertex so axis_reseat cannot move the seam to a flat midpoint.
+        p.picks.start = vec![PathPick::xy(Point2::new(5.0, 0.0))];
         let path = contour(&bore10, &p).expect(tag);
         let (cnt, lim) = wear_limit(&path.notes);
         assert_eq!(cnt, 1);
         assert!((0.380..=0.405).contains(&lim), "{tag}: smooth bore seam skip must keep ~0.397 mm, got {lim}");
+    }
+}
+
+#[test]
+fn mixed_arc_perpendicular_on_outside_rect_ellipse_and_near_rib_posts_cleanly() {
+    // SHOULD-FIX 1 (#9911):
+    // 1. Rectangle (20,20)..(80,60), 12 mm mill, Outside, Wear, tol 0.01, Arc 2.0 ext 2.0 +
+    //    Perpendicular 8.0, start picked at (20, 59) (1 mm below corner): straight run beside
+    //    an outside corner must post cleanly (never falsely refused as an inside corner).
+    let box_reg = Region::new(vec![rect(20.0, 20.0, 80.0, 60.0)]).unwrap();
+    for (tag, lead_in, ext_in, lead_out, ext_out) in [
+        ("arc-in-perp-out", Lead::Arc { radius: 2.0 }, 2.0, Lead::Perpendicular { length: 8.0 }, 0.0),
+        ("perp-in-arc-out", Lead::Perpendicular { length: 8.0 }, 0.0, Lead::Arc { radius: 2.0 }, 2.0),
+    ] {
+        let mut p = wear_params(12.0, Side::Outside, lead_in, ext_in, Some(lead_out), ext_out);
+        p.picks.start = vec![PathPick::xy(Point2::new(20.0, 59.0))];
+        let path = contour(&box_reg, &p).unwrap_or_else(|e| panic!("{tag} must post cleanly: {e}"));
+        let (cnt, lim) = wear_limit(&path.notes);
+        assert_eq!(cnt, 1);
+        assert!((0.400..=2.000).contains(&lim), "{tag} (20,59): expected usable wear limit, got {lim}");
+    }
+
+    // 2. Smooth ellipse (both Outside and Inside, start at axis end (15, 0)), mixed Arc/Perp
+    //    must post cleanly without false inside-corner refusals.
+    let ell_pts: Vec<Point2> = (0..180)
+        .map(|k| std::f64::consts::TAU * (k as f64) / 180.0)
+        .map(|a| Point2::new(15.0 * a.cos(), 10.0 * a.sin()))
+        .collect();
+    let ellipse = Region::new(vec![Loop::new(ell_pts).unwrap()]).unwrap();
+    for (tag, side, lead_in, ext_in, lead_out, ext_out) in [
+        ("outside-arc-perp", Side::Outside, Lead::Arc { radius: 1.0 }, 1.0, Lead::Perpendicular { length: 4.0 }, 0.0),
+        ("outside-perp-arc", Side::Outside, Lead::Perpendicular { length: 4.0 }, 0.0, Lead::Arc { radius: 1.0 }, 1.0),
+        ("inside-arc-perp", Side::Inside, Lead::Arc { radius: 1.0 }, 1.0, Lead::Perpendicular { length: 4.0 }, 0.0),
+        ("inside-perp-arc", Side::Inside, Lead::Perpendicular { length: 4.0 }, 0.0, Lead::Arc { radius: 1.0 }, 1.0),
+    ] {
+        let mut p = wear_params(6.0, side, lead_in, ext_in, Some(lead_out), ext_out);
+        p.picks.start = vec![PathPick::xy(Point2::new(15.0, 0.0))];
+        let path = contour(&ellipse, &p).unwrap_or_else(|e| panic!("{tag} must post cleanly: {e}"));
+        let (cnt, lim) = wear_limit(&path.notes);
+        assert_eq!(cnt, 1);
+        assert!(lim >= 0.250, "{tag}: expected wear limit >= 0.250 mm, got {lim}");
+    }
+
+    // 3. Kills probe threshold 0.005 -> 0.5: mixed Perp with an island leaving 0.100 mm beside G40
+    //    (island offset spans X 30.10..36.70, Y 3.50..10.10; G40 ends at (30, 11), 0.90 mm clear)
+    //    must post with ~0.097 mm (not falsely refuse if probe were raised to 0.5 mm).
+    let near_rib = Region::new(vec![rect(0.0, 0.0, 60.0, 40.0), rect(33.10, 6.50, 33.70, 7.10)]).unwrap();
+    let mut p_rib = wear_params(6.0, Side::Inside, Lead::Arc { radius: 0.4 }, 0.4, Some(Lead::Perpendicular { length: 8.0 }), 0.0);
+    p_rib.picks.start = vec![PathPick::xy(Point2::new(30.0, 0.0))];
+    let path_rib = contour(&near_rib, &p_rib).expect("near-rib mixed perp must post cleanly");
+    let (_, lim_rib) = wear_limit(&path_rib.notes);
+    assert!((0.085..=0.105).contains(&lim_rib), "near-rib mixed perp should tighten to ~0.097 mm, got {lim_rib}");
+}
+
+#[test]
+fn chorded_boss_and_pocket_fillets_keep_nonzero_wear_limit() {
+    // SHOULD-FIX 2 (#9911):
+    // 1. Boss r = 10 drawn as 60 chords, Outside, 6 mm mill, Arc 1.0 ext 1.0 both ends
+    //    must keep a positive wear limit (never collapse to 0.000 mm).
+    let boss60: Vec<Point2> = (0..60)
+        .map(|k| std::f64::consts::TAU * (k as f64) / 60.0)
+        .map(|a| Point2::new(10.0 * a.cos(), 10.0 * a.sin()))
+        .collect();
+    let boss_reg = Region::new(vec![Loop::new(boss60).unwrap()]).unwrap();
+    let p_boss = wear_params(6.0, Side::Outside, Lead::Arc { radius: 1.0 }, 1.0, None, 1.0);
+    let (_, lim_boss) = wear_limit(&contour(&boss_reg, &p_boss).expect("60-chord boss").notes);
+    assert!(lim_boss >= 0.200, "60-chord r=10 boss must keep >= 0.200 mm, got {lim_boss}");
+
+    // 2. 60 x 40 pocket with r = 10 corner fillets drawn as 4 chords and 8 chords each,
+    //    Inside, 6 mm mill, Arc 1.0 ext 1.0 both ends: test both the fillet tangent vertex
+    //    (50, 0) and the fillet midpoint (57.071, 2.929). At (50, 0) on 8-chord and at
+    //    (57.071, 2.929) on 4-chord, `lead_fit`/`lead_ext` shrinks a lead or extension to
+    //    0.250 mm (~0.246-0.247 mm limit); at (50, 0) on 4-chord and (57.071, 2.929) on
+    //    8-chord, `lead_seam` mirrors the 1.0 mm arc lead and `arc_corner_trim` keeps ~0.942 mm.
+    let filleted_pocket = |chords: usize| {
+        let corners = [
+            (50.0, 10.0, -std::f64::consts::FRAC_PI_2, 0.0),
+            (50.0, 30.0, 0.0, std::f64::consts::FRAC_PI_2),
+            (10.0, 30.0, std::f64::consts::FRAC_PI_2, std::f64::consts::PI),
+            (10.0, 10.0, std::f64::consts::PI, 1.5 * std::f64::consts::PI),
+        ];
+        let mut pts = Vec::new();
+        for (cx, cy, a0, a1) in corners {
+            for k in 0..=chords {
+                let a = a0 + (a1 - a0) * (k as f64) / (chords as f64);
+                pts.push(Point2::new(cx + 10.0 * a.cos(), cy + 10.0 * a.sin()));
+            }
+        }
+        Region::new(vec![Loop::new(pts).unwrap()]).unwrap()
+    };
+    for (chords, tag, start, min_lim) in [
+        (4usize, "tangent", Point2::new(50.0, 0.0), 0.800),
+        (4usize, "mid-fillet", Point2::new(57.071, 2.929), 0.200),
+        (8usize, "tangent", Point2::new(50.0, 0.0), 0.200),
+        (8usize, "mid-fillet", Point2::new(57.071, 2.929), 0.800),
+    ] {
+        let pocket = filleted_pocket(chords);
+        let mut p = wear_params(6.0, Side::Inside, Lead::Arc { radius: 1.0 }, 1.0, None, 1.0);
+        p.picks.start = vec![PathPick::xy(start)];
+        let (_, lim) = wear_limit(&contour(&pocket, &p).expect("filleted pocket").notes);
+        assert!(lim >= min_lim, "{chords}-chord R10 fillet ({tag}) must keep >= {min_lim} mm, got {lim}");
     }
 }
 

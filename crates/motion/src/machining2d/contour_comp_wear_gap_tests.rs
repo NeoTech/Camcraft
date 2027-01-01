@@ -65,7 +65,7 @@ fn inward_and_outward_corner_steps_bound_wear_path_gap_limit() {
         line((0.0, 0.40), (-10.0, 0.40)),
         line((-10.0, 0.40), (-10.0, 2.40)),
     ];
-    let lim_in = wear_path_gap_limit(&inward, (false, false), true, 1.0, bound);
+    let lim_in = wear_path_gap_limit(&inward, (false, false), true, 1.0, bound).0;
     assert!((0.198..=0.202).contains(&lim_in), "inward 0.40 mm step must bound limit to 0.200 mm, got {lim_in}");
 
     let bound_out = WallBound::Closed { center: &air, inside: true, tol: 0.005 };
@@ -76,7 +76,7 @@ fn inward_and_outward_corner_steps_bound_wear_path_gap_limit() {
         line((0.0, -0.40), (-10.0, -0.40)),
         line((-10.0, -0.40), (-10.0, -2.40)),
     ];
-    let lim_out = wear_path_gap_limit(&outward, (false, false), true, 1.0, bound_out);
+    let lim_out = wear_path_gap_limit(&outward, (false, false), true, 1.0, bound_out).0;
     assert!((0.198..=0.202).contains(&lim_out), "outward 0.40 mm step must bound limit to 0.200 mm, got {lim_out}");
 }
 
@@ -109,7 +109,7 @@ fn bvh_wear_limit_scales_on_dense_outline_and_finds_exact_gap() {
         true,
         1.0,
         WallBound::Closed { center: &center, inside: false, tol: 0.002 },
-    );
+    ).0;
     assert!((0.245..=0.255).contains(&lim), "2000-edge BVH must find 0.250 mm gap, got {lim}");
 }
 
@@ -132,8 +132,8 @@ fn bvh_pruning_mask_seam_distance_wall_pad_and_uncomp_cross_chain_tightening() {
 
     // 2. Kills bvh.rs:222 (AtSeam without distance check): edge at Y = 0 matches normal (0, +1),
     //    so pt = (5, 0) skips it while pt = (5, 2.0) (2 mm away) must NOT skip it.
-    let at_seam = SkipRule::AtSeam { pt: Point2::new(5.0, 0.0), n: Point2::new(0.0, 1.0), tol: 0.02, min_dot: 0.97 };
-    let far_seam = SkipRule::AtSeam { pt: Point2::new(5.0, 2.0), n: Point2::new(0.0, 1.0), tol: 0.02, min_dot: 0.97 };
+    let at_seam = SkipRule::AtSeam { pt: Point2::new(5.0, 0.0), n: Point2::new(0.0, 1.0), tol: 0.02 };
+    let far_seam = SkipRule::AtSeam { pt: Point2::new(5.0, 2.0), n: Point2::new(0.0, 1.0), tol: 0.02 };
     assert!(bvh.clears_seg(Point2::new(5.0, 0.1), Point2::new(5.0, 2.0), at_seam, 0.5));
     assert!(!bvh.clears_seg(Point2::new(5.0, 0.1), Point2::new(5.0, 2.0), far_seam, 0.5));
 
@@ -203,7 +203,7 @@ fn open_outside_corner_arc_has_zero_chord_sag_in_bvh() {
         false,
         1.0,
         WallBound::Open { wall: None, walk: &walk, r: 3.0, climb: false },
-    );
+    ).0;
     assert!((0.995..=1.000).contains(&lim), "exact arc check must hold 1.000 mm on 90 deg outside roll, got {lim}");
 
     // Same 90-degree outside corner tessellated as 14 inscribed 5 um chords (tol <= 0.005)
@@ -222,13 +222,13 @@ fn open_outside_corner_arc_has_zero_chord_sag_in_bvh() {
     let lim_none = wear_path_gap_limit(
         &chord_prog, (false, false), true, 1.0,
         WallBound::Open { wall: None, walk: &chord_walk, r: 3.0, climb: true },
-    );
+    ).0;
     assert!((0.995..=1.000).contains(&lim_none), "14-chord outside roll (wall=None) must hold 1.000 mm, got {lim_none}");
     let exact_wall = [Point2::new(80.0, 30.0), Point2::new(30.0, 30.0), Point2::new(30.0, 60.0)];
     let lim_some = wear_path_gap_limit(
         &chord_prog, (false, false), true, 1.0,
         WallBound::Open { wall: Some(&exact_wall), walk: &chord_walk, r: 3.0, climb: true },
-    );
+    ).0;
     assert!((0.995..=1.000).contains(&lim_some), "14-chord outside roll (wall=Some) must hold 1.000 mm, got {lim_some}");
     // Opposing wall at Y = 23.80 (X 35..70, clear of G41 at X 80 -> 3.20 mm below Y = 27.0 -> limit 0.100 mm).
     let tight_wall = [
@@ -238,8 +238,55 @@ fn open_outside_corner_arc_has_zero_chord_sag_in_bvh() {
     let lim_opp = wear_path_gap_limit(
         &chord_prog, (false, false), true, 1.0,
         WallBound::Open { wall: Some(&tight_wall), walk: &chord_walk, r: 3.0, climb: true },
-    );
+    ).0;
     assert!((0.095..=0.105).contains(&lim_opp), "OwnOpen must still catch opposing wall at 0.100 mm, got {lim_opp}");
+}
+
+#[test]
+fn need_lead_1e4_open_seam_pt_and_contour_open_run_wear_wall() {
+    // 1. Kills need_lead 1e-4 -> 5e-4: wall 0.0003 mm short of d = 0.200 at G41 end fails.
+    let wall_bvh = WallBvh::from_sided_walls(&[SidedWall {
+        label: "w".into(),
+        pts: vec![Point2::new(10.0, 0.0), Point2::new(0.0, 0.0)],
+        error: 0.0,
+    }], None);
+    let prog_short = [line((5.0, 2.0), (5.0, -0.0003)), line((5.0, -0.0003), (8.0, -0.0003)), line((8.0, -0.0003), (8.0, 2.0))];
+    assert!(!lead_straight_clears(&prog_short, false, false, true, &wall_bvh, 0.0, None, 0.200));
+
+    // 2. Kills seam_pt not moved to the open wall: 72-chord open bore (r_wall = 5.0, r_tool = 3.0,
+    //    r_c = 2.0) starting on chord vertex (2.0, 0.0) needs seam_pt shifted to (5.0, 0.0) so AtSeam
+    //    forgives the 2.5 deg chord tilt (shortfall 3.2 um <= 6 um) and keeps ~0.400 mm instead of 0.000.
+    let open_wall: Vec<Point2> = (0..=36).map(|k| {
+        let a = PI * (k as f64) / 36.0;
+        Point2::new(5.0 * a.cos(), 5.0 * a.sin())
+    }).collect();
+    let open_walk = [line((2.0, 0.0), (-2.0, 0.0)).with_arc(Point2::new(0.0, 0.0), true)];
+    let open_prog = [line((0.0, 0.0), (2.0, 0.0)), open_walk[0], line((-2.0, 0.0), (0.0, 0.0))];
+    let (lim_seam, _) = wear_path_gap_limit(
+        &open_prog, (false, false), true, 0.4,
+        WallBound::Open { wall: Some(&open_wall), walk: &open_walk, r: 3.0, climb: true },
+    );
+    assert!((0.390..=0.400).contains(&lim_seam), "open seam_pt must map onto wall, got {lim_seam}");
+
+    // 3. Kills contour_run_side.rs:92 (motion no wall under Wear): 120-deg acute outside corner
+    //    at tol = 0.005 drops to 0.000 without exact wall and keeps ~0.997 mm with it.
+    let part = Region::new(vec![Loop::new(vec![
+        Point2::new(30.0, 60.0), Point2::new(30.0, 30.0), Point2::new(55.98, 45.0), Point2::new(55.98, 60.0),
+    ]).unwrap()]).unwrap();
+    let mut p = wear_open_params(6.0, 1.0, 1.0);
+    p.tolerance = 0.005;
+    let run = [Point2::new(30.0, 60.0), Point2::new(30.0, 30.0), Point2::new(55.98, 45.0)];
+    let tp = super::super::contour_open_run(&run, &p, &|_| Ok(Some(part.clone()))).expect("open run");
+    let lim_run = parse_wear_limit_note(&tp.notes).expect("wear note");
+    assert!((0.990..=1.000).contains(&lim_run), "contour_open_run 120-deg outside corner must keep ~0.997 mm, got {lim_run}");
+
+    // 4. Pin exact arc_corner_trim on both inward (including None past reversal) and outward arcs.
+    let ang = 22.5_f64.to_radians();
+    let dt_in = arc_corner_trim(1.0, 0.5, true, ang, 0.5).expect("inward trim");
+    assert!((dt_in.to_degrees() - 9.53).abs() < 0.05, "inward trim {dt_in}");
+    assert!(arc_corner_trim(1.0, 0.02, true, ang, 0.98).is_none(), "past reversal must return None");
+    let dt_out = arc_corner_trim(3.0, 3.3, false, 25.84_f64.to_radians(), 0.3).expect("outward trim");
+    assert!((dt_out.to_degrees() - 1.22).abs() < 0.05, "outward trim {dt_out}");
 }
 
 #[test]

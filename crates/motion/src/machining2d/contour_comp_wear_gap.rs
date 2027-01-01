@@ -46,47 +46,57 @@ pub(super) fn move_tangent(m: &Move, at_start: bool) -> Option<Point2> {
     }
 }
 
-/// Inward turn angle (rad, > 0 for an inside corner) where the last wall move
-/// meets the first wall move at a closed contour's seam. Returns `0.0` when
-/// the span ends do not meet (e.g. open contour or overlap) or bend outward.
-pub(super) fn closed_seam_inward_turn(programmed: &[Move], arcs: (bool, bool), climb: bool) -> f64 {
-    let w0 = if arcs.0 { 2 } else { 1 };
-    let w1 = programmed.len().saturating_sub(if arcs.1 { 2 } else { 1 });
-    if w0 >= w1 {
-        return 0.0;
-    }
-    let (first_w, last_w) = (&programmed[w0], &programmed[w1 - 1]);
-    if dist(xy(last_w.to), xy(first_w.from)) > 1e-3 {
-        return 0.0;
-    }
-    let (Some(ti), Some(to)) = (move_tangent(last_w, false), move_tangent(first_w, true)) else {
-        return 0.0;
+/// Check the `G41`/`G42` engage straight (`!is_out`) or `G40` cancel straight
+/// (`is_out`) against `bvh` at wear `+d`.
+#[allow(clippy::too_many_arguments)]
+fn lead_straight_clears(
+    programmed: &[Move], is_out: bool, has_arc: bool, climb: bool,
+    bvh: &WallBvh, base_r: f64, seam_tol: Option<f64>, d: f64,
+) -> bool {
+    let n = programmed.len();
+    let (mv, adj, at_start) = if is_out { (&programmed[n - 1], &programmed[n - 2], false) } else { (&programmed[0], &programmed[1], true) };
+    let Some(t_adj) = move_tangent(adj, at_start) else { return true };
+    let n_adj = air_side(t_adj, climb);
+    let (p0_raw, p1_raw) = (xy(mv.from), xy(mv.to));
+    let (p0, p1, seam_raw) = if is_out {
+        (Point2::new(p0_raw.x + n_adj.x * d, p0_raw.y + n_adj.y * d), p1_raw, p0_raw)
+    } else {
+        (p0_raw, Point2::new(p1_raw.x + n_adj.x * d, p1_raw.y + n_adj.y * d), p1_raw)
     };
-    let ang = cross(ti, to).atan2(dot(ti, to));
+    let skip = match seam_tol {
+        Some(tol) if !has_arc => SkipRule::AtSeam { pt: Point2::new(seam_raw.x - n_adj.x * base_r, seam_raw.y - n_adj.y * base_r), n: n_adj, tol },
+        _ => SkipRule::None,
+    };
+    bvh.clears_seg(p0, p1, skip, (base_r + d - 1e-4).max(0.0))
+}
+
+/// Exact angular trim (rad) along circular arc `(r_arc -> r_new)` meeting an
+/// adjacent line at inward corner `turn > 0` under wear `+d`, or `None` when
+/// no real offset intersection exists.
+fn arc_corner_trim(r_arc: f64, r_new: f64, inward_arc: bool, turn: f64, d: f64) -> Option<f64> {
+    if turn <= 1e-3 { return Some(0.0); }
+    let cos_p = if inward_arc { (r_arc * turn.cos() - d) / r_new } else { (r_arc * turn.cos() + d) / r_new };
+    if !(-1.0..=1.0).contains(&cos_p) { return None; }
+    let dt = if inward_arc { cos_p.acos() - turn } else { turn - cos_p.acos() };
+    (dt.is_finite() && dt >= 0.0).then_some(dt)
+}
+
+fn inward_turn(prev: &Move, next: &Move, climb: bool) -> f64 {
+    let (Some(tp), Some(tc)) = (move_tangent(prev, false), move_tangent(next, true)) else { return 0.0 };
+    let ang = cross(tp, tc).atan2(dot(tp, tc));
     let inward = if climb { ang } else { -ang };
-    if inward > 0.0 { inward.min(PI - 1e-6) } else { 0.0 }
+    if inward > 1e-3 { inward.min(PI - 1e-6) } else { 0.0 }
 }
 
 /// Check an offset XY arc move against `bvh` using exact arc-to-segment distance.
-fn check_offset_arc(
-    bvh: &WallBvh,
-    mv: &Move,
-    climb: bool,
-    d: f64,
-    base_r: f64,
-    turns: (f64, f64),
-    skip: ArcSkipRule,
-) -> bool {
+fn check_offset_arc(bvh: &WallBvh, mv: &Move, climb: bool, d: f64, base_r: f64, turns: (f64, f64), skip: ArcSkipRule) -> bool {
     let Some(arc) = mv.arc else { return true };
     let (a, b) = (xy(mv.from), xy(mv.to));
     let r_arc = dist(a, arc.center);
     let inward_arc = arc.ccw == climb;
     let r_new = if inward_arc { r_arc - d } else { r_arc + d };
-    if !r_new.is_finite() || r_new < -1e-6 {
-        return false;
-    }
-    let a0 = (a.y - arc.center.y).atan2(a.x - arc.center.x);
-    let a1 = (b.y - arc.center.y).atan2(b.x - arc.center.x);
+    if !r_new.is_finite() || r_new < -1e-6 { return false; }
+    let (a0, a1) = ((a.y - arc.center.y).atan2(a.x - arc.center.x), (b.y - arc.center.y).atan2(b.x - arc.center.x));
     let sweep = if arc.ccw { (a1 - a0).rem_euclid(TAU) } else { (a0 - a1).rem_euclid(TAU) };
     let dir = if arc.ccw { 1.0 } else { -1.0 };
     let need = (base_r + d - 5e-4).max(0.0);
@@ -102,14 +112,12 @@ fn check_offset_arc(
         };
         return bvh.clears_seg(arc.center, arc.center, seg_skip, need);
     }
-    let ta = (d * (turns.0 * 0.5).tan()) / r_new;
-    let tb = (d * (turns.1 * 0.5).tan()) / r_new;
-    if ta + tb >= sweep {
-        return false;
-    }
-    let s0 = a0 + dir * ta;
-    let rem = sweep - ta - tb;
-    bvh.clears_arc(arc.center, r_new, s0, dir, rem, skip, need)
+    let (Some(ta), Some(tb)) = (
+        arc_corner_trim(r_arc, r_new, inward_arc, turns.0, d),
+        arc_corner_trim(r_arc, r_new, inward_arc, turns.1, d),
+    ) else { return false };
+    if ta + tb >= sweep { return false; }
+    bvh.clears_arc(arc.center, r_new, a0 + dir * ta, dir, sweep - ta - tb, skip, need)
 }
 
 /// Check the full compensated span (G41 engage straight from programmed start
@@ -123,76 +131,57 @@ fn span_clears_bvh(
     pos_turn: &[f64],
     bvh: &WallBvh,
     base_r: f64,
-    seam_opt: Option<(f64, f64)>,
+    seam_tol: Option<f64>,
     d: f64,
 ) -> bool {
     let n = programmed.len();
     if n < 2 {
         return true;
     }
-    let need_lead = (base_r + d - 1e-4).max(0.0);
-    let seam_pt = |p: Point2, n: Point2| Point2::new(p.x - n.x * base_r, p.y - n.y * base_r);
-    // G41/G42 straight engage block: ramps from programmed start to offset end.
-    if let Some(t_next) = move_tangent(&programmed[1], true) {
-        let n_next = air_side(t_next, climb);
-        let (p0, p1_raw) = (xy(programmed[0].from), xy(programmed[0].to));
-        let p1 = Point2::new(p1_raw.x + n_next.x * d, p1_raw.y + n_next.y * d);
-        let skip = match seam_opt {
-            Some((tol, min_dot)) if !arcs.0 => SkipRule::AtSeam { pt: seam_pt(p1_raw, n_next), n: n_next, tol, min_dot },
-            _ => SkipRule::None,
-        };
-        if !bvh.clears_seg(p0, p1, skip, need_lead) {
-            return false;
-        }
+    if !lead_straight_clears(programmed, false, arcs.0, climb, bvh, base_r, seam_tol, d)
+        || !lead_straight_clears(programmed, true, arcs.1, climb, bvh, base_r, seam_tol, d)
+    {
+        return false;
     }
-    // G40 straight cancel block: withdraws from offset start to programmed end.
-    if let Some(t_prev) = move_tangent(&programmed[n - 2], false) {
-        let n_prev = air_side(t_prev, climb);
-        let (p0_raw, p1) = (xy(programmed[n - 1].from), xy(programmed[n - 1].to));
-        let p0 = Point2::new(p0_raw.x + n_prev.x * d, p0_raw.y + n_prev.y * d);
-        let skip = match seam_opt {
-            Some((tol, min_dot)) if !arcs.1 => SkipRule::AtSeam { pt: seam_pt(p0_raw, n_prev), n: n_prev, tol, min_dot },
-            _ => SkipRule::None,
-        };
-        if !bvh.clears_seg(p0, p1, skip, need_lead) {
-            return false;
-        }
-    }
-    // Lead-in and lead-out arcs (checked against every edge except own-wall seam chords).
+    let w0 = if arcs.0 { 2 } else { 1 };
+    let w1 = n.saturating_sub(if arcs.1 { 2 } else { 1 });
+    let seam_pt = |p: Point2, nr: Point2| Point2::new(p.x - nr.x * base_r, p.y - nr.y * base_r);
+    // Lead-in and lead-out arcs (checked against every edge except own-wall seam chords;
+    // trim inward joins when `lead_seam` mirrored a lead arc across the seam corner).
     if arcs.0 && n >= 3 {
-        let skip = seam_opt
-            .and_then(|(tol, min_dot)| {
+        let lead_turn = if w0 < w1 { pos_turn[0] } else { 0.0 };
+        let skip = seam_tol
+            .and_then(|tol| {
                 move_tangent(&programmed[1], false).map(|t| {
                     let nr = air_side(t, climb);
-                    SkipRule::AtSeam { pt: seam_pt(xy(programmed[1].to), nr), n: nr, tol, min_dot }
+                    SkipRule::AtSeam { pt: seam_pt(xy(programmed[1].to), nr), n: nr, tol }
                 })
             })
             .map_or(ArcSkipRule::None, ArcSkipRule::Seam);
-        if !check_offset_arc(bvh, &programmed[1], climb, d, base_r, (0.0, 0.0), skip) {
+        if !check_offset_arc(bvh, &programmed[1], climb, d, base_r, (0.0, lead_turn), skip) {
             return false;
         }
     }
     if arcs.1 && n >= 3 {
-        let skip = seam_opt
-            .and_then(|(tol, min_dot)| {
+        let lead_turn = if w0 < w1 { *pos_turn.last().unwrap_or(&0.0) } else { 0.0 };
+        let skip = seam_tol
+            .and_then(|tol| {
                 move_tangent(&programmed[n - 2], true).map(|t| {
                     let nr = air_side(t, climb);
-                    SkipRule::AtSeam { pt: seam_pt(xy(programmed[n - 2].from), nr), n: nr, tol, min_dot }
+                    SkipRule::AtSeam { pt: seam_pt(xy(programmed[n - 2].from), nr), n: nr, tol }
                 })
             })
             .map_or(ArcSkipRule::None, ArcSkipRule::Seam);
-        if !check_offset_arc(bvh, &programmed[n - 2], climb, d, base_r, (0.0, 0.0), skip) {
+        if !check_offset_arc(bvh, &programmed[n - 2], climb, d, base_r, (lead_turn, 0.0), skip) {
             return false;
         }
     }
-    let w0 = if arcs.0 { 2 } else { 1 };
-    let w1 = n.saturating_sub(if arcs.1 { 2 } else { 1 });
     if w0 >= w1 {
         return true;
     }
     let wall_moves = &programmed[w0..w1];
     let need_line = (base_r + d - 1e-4).max(0.0);
-    let own = seam_opt.is_some();
+    let own = seam_tol.is_some();
     for (k, mv) in wall_moves.iter().enumerate() {
         if let Some(arc) = mv.arc {
             let arc_skip = if own {
@@ -250,20 +239,30 @@ fn corner_turns(wall_moves: &[Move], climb: bool) -> (Vec<f64>, Vec<f64>) {
 /// full compensated span — `G41`/`G40` engage/cancel straights, lead arcs,
 /// and wall moves — so ribs, pins, islands, opposing walls, and narrow U arms
 /// never advertise a wear limit that cuts a wall or reverses a block (#9911).
+/// Also returns `true` when a closed mixed `Perpendicular` `G41`/`G40` block
+/// cannot clear even `0.005 mm` of positive wear against the neighbouring wall.
 pub(super) fn wear_path_gap_limit(
     programmed: &[Move],
     arcs: (bool, bool),
     climb: bool,
     cap: f64,
     bound: WallBound<'_>,
-) -> f64 {
+) -> (f64, bool) {
     if !(cap.is_finite() && cap > 0.0) {
-        return 0.0;
+        return (0.0, false);
     }
     let w0 = if arcs.0 { 2 } else { 1 };
     let w1 = programmed.len().saturating_sub(if arcs.1 { 2 } else { 1 });
     let wall_moves = if w0 < w1 { &programmed[w0..w1] } else { &[] };
-    let (pos_turn, neg_turn) = corner_turns(wall_moves, climb);
+    let (mut pos_turn, neg_turn) = corner_turns(wall_moves, climb);
+    if !wall_moves.is_empty() {
+        if arcs.0 && w0 >= 2 {
+            pos_turn[0] = inward_turn(&programmed[1], &wall_moves[0], climb);
+        }
+        if arcs.1 && w1 + 1 < programmed.len() {
+            pos_turn[wall_moves.len()] = inward_turn(&wall_moves[wall_moves.len() - 1], &programmed[w1], climb);
+        }
+    }
     let mut limit = cap;
     for (k, mv) in wall_moves.iter().enumerate() {
         if mv.arc.is_none() {
@@ -279,21 +278,26 @@ pub(super) fn wear_path_gap_limit(
         }
     }
     if !(limit.is_finite() && limit > 0.0) {
-        return 0.0;
+        return (0.0, false);
     }
-    let seam_turn = closed_seam_inward_turn(programmed, arcs, climb);
-    // At a smooth curved seam (`seam_turn <= 1e-3`), forgive inscribed-polygon chord turn
-    // up to ~14 deg (`dot > 0.97`); at an inside corner seam, never skip the neighbouring wall.
-    let min_dot = if seam_turn > 1e-3 { 0.9999 } else { 0.97 };
+    let is_closed = matches!(bound, WallBound::Closed { .. });
     let (bvh, base_r, seam_tol) = match bound {
         WallBound::Closed { center, inside, tol } => {
             (WallBvh::from_closed(center, inside), 0.0, (2.0 * tol + 0.005).max(0.015))
         }
         WallBound::Open { wall, walk, r, climb: oc } => (WallBvh::from_open(wall, walk, r, oc), r, 0.015),
     };
-    let seam_opt = Some((seam_tol, min_dot));
+    if is_closed && programmed.len() >= 2 && !bvh.is_empty() {
+        let probe = 0.005;
+        let blocked = (!arcs.0 && !lead_straight_clears(programmed, false, false, climb, &bvh, 0.0, Some(seam_tol), probe))
+            || (!arcs.1 && !lead_straight_clears(programmed, true, false, climb, &bvh, 0.0, Some(seam_tol), probe));
+        if blocked {
+            return (0.0, true);
+        }
+    }
+    let seam_opt = Some(seam_tol);
     if bvh.is_empty() || span_clears_bvh(programmed, arcs, climb, &pos_turn, &bvh, base_r, seam_opt, limit) {
-        return limit;
+        return (limit, false);
     }
     let (mut lo, mut hi) = (0.0, limit);
     for _ in 0..14 {
@@ -304,7 +308,7 @@ pub(super) fn wear_path_gap_limit(
             hi = mid;
         }
     }
-    lo
+    (lo, false)
 }
 
 /// Tighten any stated wear-register limit note in `path.notes` against every
