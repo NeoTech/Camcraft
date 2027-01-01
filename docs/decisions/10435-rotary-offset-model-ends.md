@@ -16,6 +16,11 @@ centre reaches the end plane and cannot pass it.
 - **A level below the skin of an end does not pass that end.** The ball
   centre also stays the radius plus the leave away from the end face. At an
   end with a dome or a point, the levels now go nearer to the end plane.
+- **Two Adaptive tests have a new window.** One side of each window was at
+  the end of the bar, so its band got wider. The windows have the same length
+  and are now inside the bar. On the wider band of one of them, the Adaptive
+  planner goes over its limit of 8 passes for each level and cuts the level
+  with Offset rings. A note names that.
 - **No new filter for the "too narrow" notes.** A plain bar had these notes
   before this change, from the strips at the seam.
 - **Saved programs go stale one time** (`stamp_10435`), for Rotary Offset

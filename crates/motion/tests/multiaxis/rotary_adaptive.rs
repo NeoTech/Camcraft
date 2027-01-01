@@ -173,11 +173,15 @@ fn pull_back(world: &Toolpath, rho_ref: f64) -> Toolpath {
 /// levels under the skin, 6.0 and 5.0, are HSM-planned; before, they
 /// were refused past the budget, or not, on nanometres.
 /// Still ~3 min in debug (the skin level's two-lap plan): heavy lane.
+/// #10435: the two sides of the window are inside the bar (it ends at
+/// 16), so the band is the one planned before. With a side at the bar's
+/// end the band is 8.5 wide, not 5, and the planner gives both levels to
+/// Offset rings by name (9 passes a level, over its 8).
 #[test]
 #[ignore = "heavy lane: release --ignored (the developed window's HSM plan, ~3 min debug)"]
 fn the_developed_window_reaches_the_planner_and_names_each_refusal() {
     let (f, st) = (bar(), stock(7.0, -16.0, 16.0));
-    let p = Pocket3DParams { top_z: 16.0, bottom_z: 4.0, stepdown: 1.0, ..params(PocketStrategy::Adaptive) };
+    let p = Pocket3DParams { top_z: 15.0, bottom_z: 3.0, stepdown: 1.0, ..params(PocketStrategy::Adaptive) };
     let dev = match rotary_offset_developed(&f, Some(&st), &p) {
         Ok(t) => t,
         Err(e) => panic!("the developed window: {e}"),
