@@ -14,6 +14,7 @@
 //! -- --ignored`).
 
 mod common;
+#[path = "operations/blend_level_drop.rs"] mod blend_level_drop; // #9219
 #[path = "operations/regenerate_program.rs"] mod regenerate_program;
 #[path = "operations/regenerate_sparing.rs"] mod regenerate_sparing;
 #[path = "operations/regenerate_watched.rs"] mod regenerate_watched;
@@ -38,7 +39,7 @@ mod rotary_flow_spiral;
 #[path = "operations/rotary_guided.rs"]
 mod rotary_guided;
 #[path = "operations/rotary_parallel_non_round.rs"] mod rotary_parallel_non_round; // #7175
-#[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; // #7175
+#[path = "operations/rotary_contour_non_round.rs"] mod rotary_contour_non_round; #[path = "operations/rotary_contour_chain.rs"] mod rotary_contour_chain; #[path = "operations/rotary_contour_bars.rs"] mod rotary_contour_bars; #[path = "operations/rotary_field_findings.rs"] mod rotary_field_findings; // #7175, #7667
 #[path = "operations/rotary_contour_holder.rs"] mod rotary_contour_holder; // #9098
 #[path = "operations/rotary_flow_no_arc_on_a.rs"] mod rotary_flow_no_arc_on_a;
 #[path = "operations/rotary_flow_lean.rs"]
@@ -87,6 +88,12 @@ mod do_not_touch_support;
 mod thread_bore_exit;
 #[path = "operations/thread_bore_lower_feature.rs"]
 mod thread_bore_lower_feature;
+#[path = "operations/thread_bore_upper_feature.rs"]
+mod thread_bore_upper_feature;
+#[path = "operations/thread_bore_own_wall.rs"]
+mod thread_bore_own_wall;
+#[path = "operations/thread_bore_mouth_grant.rs"]
+mod thread_bore_mouth_grant;
 #[path = "operations/thread_bore_mouth.rs"]
 mod thread_bore_mouth;
 #[path = "operations/rotary_flow_exit.rs"]
@@ -178,6 +185,9 @@ mod face_flat_rest;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;
+// #9658: a ball on a slope with its retract height under the stock top.
+#[path = "operations/finish_low_retract.rs"]
+mod finish_low_retract;
 // A ball's 3D Finish over a closed cross bore: the stock in the bore is beyond its reach.
 #[path = "operations/finish_cross_bore.rs"]
 mod finish_cross_bore;

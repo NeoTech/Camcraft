@@ -272,6 +272,7 @@ mod probe;
 mod probe_meridian_tests;
 mod rapids;
 mod rapids_capsule;
+mod peak;
 // #9001: the shank and the holder on a lateral rapid.
 mod rapid_shadow; mod rapid_stack; mod sliced_stock; pub use sliced_stock::{SlicedStock, outline_is_exact}; // #9360: metal that the outline misses
 // #9056, #9769: the shank and the holder on a leaning rapid.
@@ -330,6 +331,7 @@ mod rotary_field;
 mod rotary_first; // #9914: the turn from the upright tool to the first pose.
 mod rotary_first_steel; // #9993: that turn against a fixture.
 mod rotary_geom;
+mod rotary_flute; mod rotary_pose; mod rotary_solid; // #7575: the flute against the part, on the posted words (#7667)
 mod rotary_turn; // #9876: a rapid's turn on the joints that the post writes.
 pub(crate) mod seat;
 mod shaped_rest;
@@ -374,6 +376,7 @@ mod wall_sliver_tests;
 mod warning_text;
 mod way_out;
 pub use way_out::WayOut;
+mod in_the_way; pub use in_the_way::InTheWay; mod nose_cut; mod nose_far; mod nose_lean; pub use nose_cut::{Nose, NoseHit, NoseRead, OwnCut}; // #10179
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
 pub use warning_fold::{first_move, fold_warnings_located, moves_named};
@@ -407,7 +410,7 @@ pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, Liv
 pub use nc_rapids::{PlungeChain, PlungeFault, PlungeTool, RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
 pub use entry_advice::{AdvisedEntry, entry_advice};
 pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
-pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy, InTheWay};
+pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 #[doc(hidden)]
 pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 #[doc(hidden)]
@@ -446,6 +449,7 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, rotary_hits_in, RotaryAxis, RotaryLaw};
+pub use rotary_flute::{add_flute_hits, rotary_flute_hits, FluteLaw}; pub use rotary_pose::{rotary_turns_matter, RotaryTurns};
 pub use rotary_first::{turn_ways, FirstTurn, FirstTurnLaw, FirstTurnProof, TurnWay, Unread};
 pub use rotary_first_steel::{FirstTurnSteel, TurnTable};
 pub use rotary_turn::{rapid_turn_hit, turns_off_the_letters, RapidTurn};

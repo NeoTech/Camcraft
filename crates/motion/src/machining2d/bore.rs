@@ -171,6 +171,7 @@ fn bore_carried_inner(
             stepover: rc / count as f64,
             inside_out: pass_start != PassStart::Outside,
             rings: count,
+            exit: super::circular::circular_flat::ExitLink::Plain,
         });
         let zs = super::equal_steps::cut_levels_for(h.top_z, &p.links.approach, bottom, p.stepdown)
             .map_err(|e| e.with_ghost_moves(b.moves()))?;
