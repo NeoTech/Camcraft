@@ -101,6 +101,75 @@ fn feeds_mut(params: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
     }
 }
 
+/// The feeds of a turning operation that a lathe post writes per revolution,
+/// tagged `true` for the cutting feed and `false` for the plunge feed.
+/// The cutting feed of a thread is its lead, whatever the speed.
+fn per_rev_feeds_mut(params: &mut OpParams) -> Vec<(bool, &mut f64)> {
+    match params {
+        OpParams::Threading { plunge_feed, .. } => vec![(false, plunge_feed)],
+        other => crate::cutting_turn::turn_feeds_mut(other)
+            .map_or_else(Vec::new, |(feed, plunge)| vec![(true, feed), (false, plunge)]),
+    }
+}
+
+/// The program is written from feeds of 0.001 mm/min. A feed near that has
+/// no word in it, or a wrong one (same law as the operation page, #9627).
+fn too_low(feed: f64) -> bool {
+    feed < 0.01 || ((feed * 1e3).round() / 1e3 - feed).abs() > 0.005 * feed
+}
+
+/// `v`, or the six-decimal value within floating-point noise so round-trips
+/// between speeds return to the original feed.
+fn near(v: f64) -> f64 {
+    let r = (v * 1e6).round() / 1e6;
+    if (r - v).abs() <= 1e-12 * v.abs() { r } else { v }
+}
+
+/// Scale the turning feeds of `params` that were not explicitly named so
+/// their feed per revolution stays the same when an operation's spindle
+/// speed override moves from `prev_rpm` to `next_rpm` (#10281).
+/// Returns `true` when at least one feed changed.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn scale_for_speed(
+    world: &World,
+    setup: Option<&str>,
+    tool_name: &str,
+    params: &mut OpParams,
+    prev_rpm: Option<f64>,
+    next_rpm: Option<f64>,
+    keep_feed: bool,
+    keep_plunge: bool,
+) -> Result<bool, crate::commands::CommandError> {
+    let Some(tool) = tool_named(world, tool_name) else {
+        return Ok(false);
+    };
+    let of_tool = crate::cutting_rows::rpm_in(world, setup, &tool);
+    let (was, now) = (prev_rpm.unwrap_or(of_tool), next_rpm.unwrap_or(of_tool));
+    if !(was.is_finite() && was > 0.0 && now.is_finite() && now > 0.0) || (now - was).abs() < 1e-12 {
+        return Ok(false);
+    }
+    let mut moved = false;
+    for (is_feed, field) in per_rev_feeds_mut(params) {
+        if if is_feed { keep_feed } else { keep_plunge } {
+            continue;
+        }
+        let next = near(*field * now / was);
+        if next < *field && too_low(next) {
+            let u = units::of(world);
+            return Err(crate::commands::CommandError::Invalid(format!(
+                "spindle speed not changed: at {now:.0} rpm the feed of {} {}/rev is too low to write",
+                units::len(*field / was, u, 4),
+                u.suffix()
+            )));
+        }
+        if !same(*field, next) {
+            *field = next;
+            moved = true;
+        }
+    }
+    Ok(moved)
+}
+
 /// Does the program of `params` have the plunge feed alone?
 fn plunges_only(params: &OpParams) -> bool {
     matches!(

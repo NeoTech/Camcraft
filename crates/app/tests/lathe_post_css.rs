@@ -20,6 +20,8 @@
 //! Lane shape (M4.4): all tests here run in seconds.
 
 mod common;
+#[path = "lathe_post_css/rpm_feed.rs"]
+mod rpm_feed;
 
 use flecs_ecs::prelude::World;
 
