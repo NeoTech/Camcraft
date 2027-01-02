@@ -23,6 +23,7 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
     // The least angle over the limit with its text, and the refusal of the
     // first step that has no path.
     let (mut least, mut no_path): (Option<(f64, String)>, Option<GenError>) = (None, None);
+    let (mut tried, mut last_step) = (0usize, p.step);
     let strokes = |step: f64| (slot.len + 2.0 * slot.h) / step;
     for _ in 0..STEP_TRIES {
         crate::cancel::check_inner()?;
@@ -30,6 +31,8 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
         if step < p.step && strokes(step) > MAX_STROKES {
             break;
         }
+        tried += 1;
+        last_step = step;
         match level(slot, p, z, top, step) {
             Ok((path, strokes)) => {
                 // Past the least angle so far the rest of the path says nothing.
@@ -52,7 +55,20 @@ pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top
     }
     // `step` is the next one, that was not tried: say so where it has a path.
     let hint = if strokes(step) > MAX_STROKES { "" } else { "; a smaller forward step may hold it, try one" };
-    Err(least.map(|l| refuse(&(l.1 + hint))).or(no_path).unwrap_or_else(|| refuse("is refused: no forward step was tried")))
+    if let Some(l) = least {
+        return Err(refuse(&(l.1 + hint)));
+    }
+    if let Some(e) = no_path {
+        let text = e.to_string();
+        if text.contains("the passage is narrower than the smallest hairpin") && tried > 1 {
+            return Err(refuse(&format!(
+                "is refused: at Z{z:.3}, no turn-back was found at the {tried} steps that were tried ({:.3} mm down to {last_step:.3} mm); a different forward step may hold one, or use the old planner",
+                p.step
+            )));
+        }
+        return Err(e);
+    }
+    Err(refuse("is refused: no forward step was tried"))
 }
 
 /// The proofs of a finished `path` over the floors `zs`, and its contact
