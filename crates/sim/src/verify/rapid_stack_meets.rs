@@ -86,12 +86,12 @@ pub(super) fn meets(rest: &Rest, lean_cuts: &LeaningCuts, (stock, ahead): (&Stan
         Ok(None) => return false, // beside the grid of the program ahead
         Ok(Some(l)) => l,
     };
-    let (mut corners, mut centres) = (Points::new(&l, 0.0, 1), Points::new(&l, 0.5, 0));
+    let tops = Tops::new(stock, &l, cx.stock_top_z);
+    let (mut corners, mut centres) = (Points::corners(&l, &tops), Points::centres(&l, &tops));
     for p in placed {
         corners.lay(p);
         centres.lay(p);
     }
-    let tops = Tops::new(stock, &l, cx.stock_top_z);
     let excess = cx.model_excess.max(0.0);
     // An outline from slices can end inside the metal: the facets are read there, as law (d) does (#9360).
     let sliced = stock.facets.filter(|_| stock.prior.is_none()).and_then(|f| SlicedStock::of(&VerifyContext { stock_facets: Some(f), ..cx.clone() }));
@@ -155,7 +155,8 @@ pub(super) fn meets(rest: &Rest, lean_cuts: &LeaningCuts, (stock, ahead): (&Stan
         }
         struck(Point2::new(low.x, low.y), (low.z, p.high_over(low)), Some(p.top()), tops.cell(ix as usize, iy as usize))
     });
-    let of = |p: &Points, ix: usize, iy: usize, top: f64| {
+    let of = |p: &Points, ix: usize, iy: usize| {
+        let top = p.top.get(iy * p.nx + ix).copied().unwrap_or(f64::NAN);
         if top == f64::NEG_INFINITY {
             return false; // no stock in the cells about it
         }
@@ -163,8 +164,8 @@ pub(super) fn meets(rest: &Rest, lean_cuts: &LeaningCuts, (stock, ahead): (&Stan
         struck(p.at(ix, iy), span, None, top)
     };
     // Each centre under its own cell, and each corner one time under the cells round it.
-    rim || (0..l.ny).any(|iy| (0..l.nx).any(|ix| of(&centres, ix, iy, tops.cell(ix, iy))))
-        || (0..=l.ny).any(|iy| (0..=l.nx).any(|ix| of(&corners, ix, iy, tops.round(ix, iy))))
+    rim || (0..l.ny).any(|iy| (0..l.nx).any(|ix| of(&centres, ix, iy)))
+        || (0..=l.ny).any(|iy| (0..=l.nx).any(|ix| of(&corners, ix, iy)))
 }
 
 #[cfg(test)]

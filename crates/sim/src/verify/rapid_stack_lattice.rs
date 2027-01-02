@@ -1,13 +1,15 @@
 //! The lattice of law (d7) ([`super`], #9056): the points that a leaning rapid is read at, the heights at which its bands stand on each, and the raw solid's height over each cell. Our own reading of a height field (textbook rasterization); no vendor material consulted.
 
 use super::super::rapid_stack::StandingStock;
-use super::super::tilt_band::{self, LineMeet};
+use super::super::tilt_band::{self, LineSpan};
 use super::super::traverse_solids::top_over;
 use super::flutes::Flutes;
 use super::Band;
 
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
+
+use std::ops::Range;
 
 /// The most lattice points one rapid is read at; past it the rapid is named.
 const MAX_POINTS: f64 = 4_000_000.0;
@@ -47,19 +49,29 @@ impl Placed<'_> {
         if let Some(f) = self.flutes {
             return f.span(&self.a, dx, dy).map(|(lo, hi)| (self.tip.z + lo, self.tip.z + hi));
         }
-        let col = tilt_band::lean(&self.a, above, r, len);
-        let low = match tilt_band::line_meets(&self.a, above, r, len, dx, dy) {
-            LineMeet::Miss => return None,
-            LineMeet::Hit { z_min } => z_min,
-            LineMeet::Enclosure { .. } => col.lo - col.dip,
-        };
-        // The band upside down: its lowest point is the band's highest.
-        let down = [self.a[0], self.a[1], -self.a[2]];
-        let high = match tilt_band::line_meets(&down, above, r, len, dx, dy) {
-            LineMeet::Hit { z_min } => -z_min,
-            _ => col.hi + col.dip,
+        let (low, high) = match tilt_band::line_span_raw(&self.a, above, r, len, dx, dy) {
+            LineSpan::Miss => return None,
+            LineSpan::Hit { z_min, z_max } => (z_min, z_max),
+            LineSpan::Enclosure { .. } => {
+                let col = tilt_band::lean(&self.a, above, r, len);
+                (col.lo - col.dip, col.hi + col.dip)
+            }
         };
         Some((self.tip.z + low, self.tip.z + high))
+    }
+
+    /// The strip that holds the plan of the band, where it leans enough to be
+    /// narrower than its circle. `None` is a band that is read over the circle.
+    fn strip(&self) -> Option<Strip> {
+        let ([ax, ay, az], (above, r, len)) = (self.a, self.band);
+        let h2 = ax * ax + ay * ay;
+        let numbers = [self.tip.x, self.tip.y, above, r, len].iter().all(|v| v.is_finite());
+        if !(numbers && h2 >= LEANS && (h2 + az * az - 1.0).abs() <= 1e-9) {
+            return None;
+        }
+        let r = r.abs();
+        let at = |s: f64| (self.tip.x + s * ax, self.tip.y + s * ay);
+        Some(Strip { from: at(above), to: at(above + len), r: r + STRIP_SLACK * r.max(1.0) })
     }
 
     /// The top of the whole band.
@@ -72,6 +84,37 @@ impl Placed<'_> {
     /// point is at the border, so the line can miss the band there: `low` alone.
     pub(super) fn high_over(&self, low: Point3) -> f64 {
         self.span(Point2::new(low.x, low.y)).map_or(low.z, |s| s.1.max(low.z))
+    }
+}
+
+/// The least `sin^2` of a lean whose strip is read. Under it the strip is as wide as
+/// the circle, and a graze ([`tilt_band`]) can stand farther out than the slack.
+const LEANS: f64 = 1e-3;
+/// What a strip is wider than its band, for each mm of the radius (1 mm at the least).
+/// At [`LEANS`] a graze that counts as a hit stands out by 5e-4 of that, and rounding is far less.
+const STRIP_SLACK: f64 = 1e-3;
+
+/// The plan of a leaning band: all that is within `r` of the axis `from..to`.
+struct Strip {
+    from: (f64, f64),
+    to: (f64, f64),
+    r: f64,
+}
+
+impl Strip {
+    /// The ends in X of a part of the line at `y` that holds all of the strip on
+    /// it; `None` where the strip does not come to it.
+    fn row(&self, y: f64) -> Option<(f64, f64)> {
+        let ((x0, y0), (dx, dy)) = (self.from, (self.to.0 - self.from.0, self.to.1 - self.from.1));
+        // The part of the axis that is within `r` of the line.
+        let (lo, hi) = if dy == 0.0 {
+            if (y - y0).abs() > self.r { (1.0, 0.0) } else { (0.0, 1.0) }
+        } else {
+            let (s, t) = ((y - self.r - y0) / dy, (y + self.r - y0) / dy);
+            (s.min(t).max(0.0), s.max(t).min(1.0))
+        };
+        let (a, b) = (x0 + lo * dx, x0 + hi * dx);
+        (lo <= hi).then_some((a.min(b) - self.r, a.max(b) + self.r))
     }
 }
 
@@ -169,7 +212,8 @@ impl<'s> Tops<'s> {
 
 /// The points of a lattice, `shift` cells in from its corner: the corners of
 /// the cells (0) or their centres (0.5), with the lowest and the highest height
-/// at which a band stands on each. No band is `(inf, -inf)`.
+/// at which a band stands on each. No band is `(inf, -inf)`. A point with no stock
+/// over it (`top` is `-inf`) is not read: its heights strike nothing.
 pub(super) struct Points {
     pub(super) x0: f64,
     pub(super) y0: f64,
@@ -177,28 +221,57 @@ pub(super) struct Points {
     pub(super) nx: usize,
     pub(super) ny: usize,
     pub(super) span: Vec<(f64, f64)>,
+    /// The height of the stock over each point.
+    pub(super) top: Vec<f64>,
 }
 
 impl Points {
-    pub(super) fn new(l: &Lattice, shift: f64, extra: usize) -> Self {
+    /// The corners of the cells of `l`, each under the highest stock round it.
+    pub(super) fn corners(l: &Lattice, tops: &Tops<'_>) -> Self {
+        Self::new(l, 0.0, 1, |ix, iy| tops.round(ix, iy))
+    }
+
+    /// The centres of the cells of `l`, each under the stock of its own cell.
+    pub(super) fn centres(l: &Lattice, tops: &Tops<'_>) -> Self {
+        Self::new(l, 0.5, 0, |ix, iy| tops.cell(ix, iy))
+    }
+
+    fn new(l: &Lattice, shift: f64, extra: usize, top: impl Fn(usize, usize) -> f64) -> Self {
         let (nx, ny) = (l.nx + extra, l.ny + extra);
-        Self { x0: l.x0 + shift * l.cell, y0: l.y0 + shift * l.cell, cell: l.cell, nx, ny, span: vec![(f64::INFINITY, f64::NEG_INFINITY); nx * ny] }
+        let top = (0..ny).flat_map(|iy| (0..nx).map(move |ix| (ix, iy))).map(|(ix, iy)| top(ix, iy)).collect();
+        Self { x0: l.x0 + shift * l.cell, y0: l.y0 + shift * l.cell, cell: l.cell, nx, ny, span: vec![(f64::INFINITY, f64::NEG_INFINITY); nx * ny], top }
     }
 
     pub(super) fn at(&self, ix: usize, iy: usize) -> Point2 {
         Point2::new(self.x0 + ix as f64 * self.cell, self.y0 + iy as f64 * self.cell)
     }
 
-    /// Lay `p` over the points.
-    pub(super) fn lay(&mut self, p: &Placed<'_>) {
-        let range = |c: f64, o: f64, n: usize| {
-            let lo = ((c - p.r - o) / self.cell).ceil().max(0.0);
-            let hi = ((c + p.r - o) / self.cell).floor().min(n as f64 - 1.0);
+    /// The points that `p` can stand on: for each row `iy` its first and its last `ix`, in
+    /// the circle of `p` and, for a leaning band, in its strip. A point beside them has no span.
+    fn rows(&self, p: &Placed<'_>) -> Vec<(usize, Range<usize>)> {
+        let (cell, nx, ny) = (self.cell, self.nx, self.ny);
+        let range = move |from: f64, to: f64, o: f64, n: usize| {
+            let lo = ((from - o) / cell).ceil().max(0.0);
+            let hi = ((to - o) / cell).floor().min(n as f64 - 1.0);
             if hi < lo { 0..0 } else { lo as usize..hi as usize + 1 }
         };
-        let (xs, ys) = (range(p.c.x, self.x0, self.nx), range(p.c.y, self.y0, self.ny));
-        for iy in ys {
-            for ix in xs.clone() {
+        let (xs, ys) = (range(p.c.x - p.r, p.c.x + p.r, self.x0, nx), range(p.c.y - p.r, p.c.y + p.r, self.y0, ny));
+        let Some(strip) = p.strip() else { return ys.map(|iy| (iy, xs.clone())).collect() };
+        let row = |iy: usize| {
+            let (from, to) = strip.row(self.at(0, iy).y)?;
+            let own = range(from, to, self.x0, nx);
+            Some((iy, own.start.max(xs.start)..own.end.min(xs.end)))
+        };
+        ys.filter_map(row).collect()
+    }
+
+    /// Lay `p` over the points.
+    pub(super) fn lay(&mut self, p: &Placed<'_>) {
+        for (iy, xs) in self.rows(p) {
+            for ix in xs {
+                if self.top.get(iy * self.nx + ix) == Some(&f64::NEG_INFINITY) {
+                    continue;
+                }
                 let Some((low, high)) = p.span(self.at(ix, iy)) else { continue };
                 if let Some(s) = self.span.get_mut(iy * self.nx + ix) {
                     *s = (s.0.min(low), s.1.max(high));
@@ -232,3 +305,7 @@ fn cell_tops(solid: &[Triangle], l: &Lattice) -> Vec<f64> {
     }
     tops
 }
+
+#[cfg(test)]
+#[path = "rapid_stack_lattice_tests.rs"]
+mod tests;
