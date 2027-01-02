@@ -12,7 +12,8 @@
 //! Provenance: RS-274 rotary words; our own LinuxCNC and PathPilot posts
 //! (`toolAngle`); no vendor source consulted.
 
-use crate::cl::{Move, MoveKind, Toolpath, angles_to_axis, axis_to_angles};
+use crate::cl::tilt_chain::lattice_angle;
+use crate::cl::{Move, MoveKind, Toolpath, angles_to_axis, axis_to_angles, x_tool_angle};
 use crate::geometry::Point3;
 use crate::machine::{Machine, tilt_chain};
 
@@ -23,8 +24,7 @@ pub(crate) const SAME_WAY: f64 = 1e-3;
 const PIECE: f64 = 1.0;
 /// The chord error of an arc, mm: that of the solid law.
 const ARC_SAG: f64 = 0.002;
-/// The X part of an axis in the YZ plane is under this: the limit of the turn
-/// laws. The posts refuse a pose further out by name.
+/// The X part of an axis in the YZ plane for [`differs`] in [`short_about_x`].
 const IN_PLANE: f64 = 1e-6;
 /// A turn this close to 180 degrees can post on either side.
 const HALF_TURN: f64 = 1e-3;
@@ -209,12 +209,14 @@ pub(crate) fn each_way_about_x(path: &Toolpath) -> Pieces {
     out
 }
 
-/// The angle about X of a tool axis, degrees from the upright. None off the YZ
-/// plane.
+/// The angle about X of a tool axis, degrees from the upright, read from the
+/// quantized 0.001-degree stream letters the way the posts do (`toolAngle`).
+/// None off the YZ plane or for a non-finite axis.
 pub(crate) fn angle_about_x(axis: [f64; 3]) -> Option<f64> {
-    let [x, y, z] = axis;
-    let deg = (-y).atan2(z).to_degrees();
-    (x.abs() <= IN_PLANE && deg.is_finite()).then_some(deg)
+    if !axis.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    x_tool_angle(axis_to_angles(axis).map(lattice_angle))
 }
 
 /// Whether the way `axis` leaves the way of the letters from `a` to `b`, or
