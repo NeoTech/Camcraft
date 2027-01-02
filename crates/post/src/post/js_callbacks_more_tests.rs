@@ -7,7 +7,7 @@ use crate::post::js::limits::callbacks::tests::run;
 
 const TABLE: &[&str] = &[
     "return ['Number', 'String', 'Boolean', 'BigInt'].map(function (t) { var o = {q: 1}; o[Symbol.toStringTag] = t; return JSON.stringify([o], function (k, v) { return v; }); });",
-    "Object.defineProperty(Object.prototype, 'get', {configurable: true, value: 1}); Object.defineProperty(Object.prototype, 'set', {configurable: true, value: 1}); var r = [new Int8Array([2, 1]).map(function (v) { return v; })[0], 'a'.replace('a', 'b'), JSON.stringify({a: 1}, function (k, v) { return v; })]; delete Object.prototype.get; delete Object.prototype.set; return r;",
+    "Object.prototype.get = 1; Object.prototype.set = 1; var r = [new Int8Array([2, 1]).map(function (v) { return v; })[0], 'a'.replace('a', 'b'), JSON.stringify({a: 1}, function (k, v) { return v; })]; delete Object.prototype.get; delete Object.prototype.set; return r;",
     "var p = Object.getPrototypeOf(Int8Array.prototype); return ['forEach', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'map', 'filter', 'reduce', 'reduceRight', 'sort', 'toSorted'].map(function (n) { return p[n] && p[n].length; });",
     "return [Int8Array.from.length, String.prototype.replace.length, String.prototype.replaceAll.length, JSON.stringify.length];",
     "var a = new Float64Array([3, 1, 2]); a.forEach(function (v, i, o) { log.push(v, i, o === a, this.z); }, {z: 5}); return log;",
