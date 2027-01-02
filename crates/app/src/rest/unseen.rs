@@ -16,13 +16,17 @@
 //! empty by the record, or has a point that stands, or is as small as [`LEAST`].
 //!
 //! A turn that is no quarter turn drops the record. Then the body before that turn
-//! is asked. The cuts after it count as not made: all metal that they took off, a
-//! wide boss too, still counts as stock in a later setup. A body with no record (a
-//! mesh that is not closed) keeps the facet. Both are the safe side.
+//! is asked. The cuts after it count as not made. A body with no record (a mesh that is
+//! not closed) keeps the facet. Both are the safe side. A second record has the later
+//! cuts too, turned back into that frame ([`later_cuts`], #9398). Points of it lower
+//! nothing: the top of the box comes down only to a height over which it is proved empty.
 //!
 //! Provenance: our own design notes (a cell-centre sample is no proof of air,
 //! #6260); the clip of a polygon by a half plane is Sutherland and Hodgman (1974);
 //! no vendor material consulted.
+
+#[path = "later_cuts.rs"]
+pub(super) mod later_cuts;
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -33,9 +37,9 @@ use flecs_ecs::prelude::World;
 
 use super::super::super::copies::Seen;
 use super::super::super::plate::Plate;
-use super::super::{Bounds, Chain, Segment, carried_body};
+use super::super::{Bounds, Chain, carried_body};
 use crate::geometry::Point3;
-use crate::stock_sim::{Body, CarryTurn, RegionStock, TiltRead};
+use crate::stock_sim::{Body, CarryTurn, Columns, RegionStock, TiltRead};
 
 /// Two heights are one within this (mm).
 const SAME: f64 = 1e-6;
@@ -67,15 +71,13 @@ struct Record {
 }
 
 impl Record {
-    fn of(world: &World, chain: &Chain, seen: &[Seen], min_r: f64) -> Result<Self, String> {
-        let tilt = chain.segments.iter().position(|s| matches!(s.turn, Some(CarryTurn::Tilted(_))));
+    /// `later`: with the cuts of the setups after the first angled turn ([`later_cuts`]).
+    fn of(world: &World, chain: &Chain, seen: &[Seen], min_r: f64, later: bool) -> Result<Self, String> {
+        let tilt = later_cuts::first_tilt(chain);
         // No tilted turn is in these chains, so the two reads of #9351 are one here.
         let body = |c: &Chain| match tilt {
             None => carried_body(world, c, min_r, false, TiltRead::Exact),
-            Some(n) => {
-                let segments = c.segments.iter().take(n).map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: s.ops.clone() }).collect();
-                carried_body(world, &Chain { segments }, min_r, true, TiltRead::Exact)
-            }
+            Some(n) => carried_body(world, &later_cuts::up_to(c, n, later), min_r, true, TiltRead::Exact),
         };
         let to_here: Vec<CarryTurn> = tilt.map_or_else(Vec::new, |n| chain.segments.iter().skip(n).filter_map(|s| s.turn).collect());
         // A plate has its edges in the setup that asks: before a tilt no edge is read.
@@ -206,6 +208,44 @@ impl Record {
         }
         Some(now)
     }
+
+    /// `now` with its top lower, where this record proves that no metal stands over that top
+    /// (#9398). `None` without a proof. The sides stay: the proof says nothing about them.
+    fn lowered(&self, facets: &[[Point3; 3]], now: Bounds, block: Bounds) -> Option<Bounds> {
+        let top = |body: &Body| {
+            let c = Columns::of_grid(&body.dex);
+            (0..c.ny()).flat_map(|y| (0..c.nx()).map(move |x| (x, y))).map(|(x, y)| c.top_at(x, y)).filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max)
+        };
+        // Where to ask: over the columns of the record, and over the facets that points of it
+        // show. What the two miss ends the proof.
+        let copies = self.copies.iter().map(|(body, _)| top(body)).reduce(f64::max).unwrap_or(f64::INFINITY);
+        let z = self.here(Point3::new(0.0, 0.0, top(&self.common).min(copies))).z;
+        if z >= now.1.z - SAME {
+            return None;
+        }
+        let z = self.grown(facets, (now.0, Point3 { z, ..now.1 }), block, &Cell::new(REFUSED))?.1.z;
+        (z < now.1.z - SAME && self.is_air_over(z)).then_some((now.0, Point3 { z, ..now.1 }))
+    }
+
+    /// Is it proved that no metal stands over the height `z` of the setup that asks?
+    fn is_air_over(&self, z: f64) -> bool {
+        let Some((lo, hi)) = self.common.continuous_bounds() else { return false };
+        let far = f64::INFINITY;
+        let under = (Point3::new(-far, -far, -far), Point3::new(far, far, z));
+        let (mut todo, mut parts) = (vec![[lo.x, hi.x, lo.y, hi.y]], FINE);
+        while let Some([x0, x1, y0, y1]) = todo.pop() {
+            if self.is_air([x0, x1, y0, y1], under) {
+                continue;
+            }
+            if parts == 0 || (x1 - x0).max(y1 - y0) <= self.common.dex.cell * LEAST || camcraft_motion::cancel::check_inner().is_err() {
+                return false;
+            }
+            parts -= 1;
+            let (x, y) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+            todo.extend(if x1 - x0 > y1 - y0 { [[x0, x, y0, y1], [x, x1, y0, y1]] } else { [[x0, x1, y0, y], [x0, x1, y, y1]] });
+        }
+        true
+    }
 }
 
 thread_local! {
@@ -231,17 +271,32 @@ fn key(world: &World, chain: &Chain, seen: &[Seen], min_r: f64, bounds: [Bounds;
 
 /// `body`, out to each piece of `facets` that still stands and that no column shows.
 /// `facets`: the uncut stock from a model, in the setup that asks; `block` holds them.
+///
+/// After an angled turn, what a later setup cut away still counts here. A second record has
+/// those cuts too (#9398). It takes the top down, and only with a proof.
 pub(super) fn reach(world: &World, chain: &Chain, seen: &[Seen], min_r: f64, facets: &[[Point3; 3]], body: Bounds, block: Bounds) -> Bounds {
-    if !facets.iter().flatten().any(|p| out(body, *p)) {
+    let stands_out = facets.iter().flatten().any(|p| out(body, *p));
+    let cut_later = seen.iter().map(|(c, _)| c).chain([chain]).any(later_cuts::any);
+    if !stands_out && !cut_later {
         return body;
     }
     let key = key(world, chain, seen, min_r, [body, block]);
     if let Some(kept) = key.and_then(|k| KEPT.with_borrow(|all| all.iter().find(|(at, _)| *at == k).map(|(_, b)| *b))) {
         return kept;
     }
-    let Ok(record) = Record::of(world, chain, seen, min_r) else { return block };
-    // A cancelled read gives the uncut block, and that is not kept.
-    let Some(now) = record.grown(facets, body, block, &Cell::new(REFUSED)) else { return block };
+    let mut now = body;
+    if stands_out {
+        let Ok(record) = Record::of(world, chain, seen, min_r, false) else { return block };
+        // A cancelled read gives the uncut block, and that is not kept.
+        let Some(grown) = record.grown(facets, body, block, &Cell::new(REFUSED)) else { return block };
+        now = grown;
+    }
+    if cut_later && let Ok(record) = Record::of(world, chain, seen, min_r, true) {
+        now = record.lowered(facets, now, block).unwrap_or(now);
+        if camcraft_motion::cancel::check_inner().is_err() {
+            return now;
+        }
+    }
     if let Some(k) = key {
         KEPT.with_borrow_mut(|all| {
             all.truncate(MOST - 1);

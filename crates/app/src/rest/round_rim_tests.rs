@@ -326,3 +326,33 @@ fn a_path_on_a_carried_model_reads_stale_for_the_round_cuts() {
     assert!(!salted(blank(), "Slot1", "Setup1"), "its own model, no carry");
     assert!(!salted(round(80.0), "Reader", "Setup2"), "a round");
 }
+
+/// The same for a path that was judged after #9460 and before #9398: only where a setup
+/// between the angled turn and the reader cut a model.
+#[test]
+fn a_path_after_the_cut_of_a_turned_setup_reads_stale() {
+    let salted = |shape: StockShape, turn: [f64; 3], cut: bool| {
+        let w = two_setups(shape, turn);
+        let mut h = History::default();
+        if cut {
+            h.execute(&w, GenerateOperation::new(&w, "Reader").expect("the cut of Setup2"));
+        }
+        h.execute(&w, CreateSetup::new(&w, Some("Setup3"), Some("Setup2")).expect("Setup3"));
+        h.execute(&w, SetSetupStockSource::new(&w, "Setup3", StockSource::FromPrevious).expect("carry"));
+        h.execute(&w, CreateOperation::new(&w, "Last", "M6", SrcRef::Stock, slot()).expect("last"));
+        let stamp = |name: &str, setup: &str, before: bool| {
+            SKIP_LATER_SALT.with(|c| c.set(before));
+            let s = current_stamp(&w, "M6", &SrcRef::Stock, &slot(), name, Some(setup)).expect("digest");
+            SKIP_LATER_SALT.with(|c| c.set(false));
+            s
+        };
+        assert_eq!(stamp("Reader", "Setup2", true), stamp("Reader", "Setup2", false), "no cut between the turn and it");
+        stamp("Last", "Setup3", true) != stamp("Last", "Setup3", false)
+    };
+    const TURNED: [f64; 3] = [0.0, 0.0, 30.0];
+    assert!(salted(blank(), TURNED, true), "the model, cut in a turned setup");
+    assert!(!salted(blank(), TURNED, false), "Setup2 cut nothing");
+    assert!(!salted(blank(), [0.0, 0.0, 90.0], true), "a quarter turn keeps the record");
+    assert!(!salted(blank(), [10.0, 0.0, 0.0], true), "that cut leans");
+    assert!(!salted(round(80.0), TURNED, true), "a round");
+}

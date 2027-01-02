@@ -109,6 +109,9 @@ mod carried_rib_9373;
 // #9406, #9415: a strip that a cut leaves of a post, and a post with a sloped top.
 #[path = "drill_prior/carried_strip_9406.rs"]
 mod carried_strip_9406;
+// #9398: a rapid where a turned setup cut a boss of a carried model away.
+#[path = "drill_prior/turned_cut_9398.rs"]
+mod turned_cut_9398;
 // #9539: a lateral rapid at copy 3 through a wall of a carried model stock.
 #[path = "drill_prior/lateral_wall_copies_9539.rs"]
 mod lateral_wall_copies_9539;

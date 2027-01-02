@@ -151,6 +151,9 @@ pub(super) fn write_salt(world: &World, chain: &Chain, h: &mut impl std::hash::H
             h.write(b"carried-model-strip-9406");
             if !skip_round_cut_salt() {
                 h.write(b"carried-model-round-cut-9460");
+                if !skip_later_salt() && unseen::later_cuts::any(chain) {
+                    h.write(b"carried-model-later-cut-9398");
+                }
             }
         }
     }
@@ -166,6 +169,8 @@ thread_local! {
     static SKIP_STRIP_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The same for the salt of #9460 alone.
     static SKIP_ROUND_CUT_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #9398 alone.
+    static SKIP_LATER_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -205,6 +210,16 @@ fn skip_round_cut_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_round_cut_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_later_salt() -> bool {
+    SKIP_LATER_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_later_salt() -> bool {
     false
 }
 
