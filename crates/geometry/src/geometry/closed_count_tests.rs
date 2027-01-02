@@ -18,3 +18,14 @@ fn the_counts_behind_a_wall_are_all_the_counts() {
         }
     }
 }
+
+/// Two facets `one_place` or less apart are one wall, also for a way with a smaller `tol`.
+#[test]
+fn facets_at_one_place_are_one_wall() {
+    use super::{Point3, Triangle, held_along};
+    let at = |z: f64| Triangle::new(Point3::new(-9.0, -9.0, z), Point3::new(9.0, -9.0, z), Point3::new(0.0, 9.0, z));
+    let (o, up) = (Point3::ZERO, Point3::new(0.0, 0.0, 1.0));
+    let read = |gap: f64| held_along([at(5.0), at(5.0 + gap)].iter(), o, up, 1e-4, 1e-3);
+    assert_eq!(read(5e-4), Some(Held { lo: 2, hi: 2 }));
+    assert_eq!(read(2e-3), Some(Held { lo: 0, hi: 2 }));
+}

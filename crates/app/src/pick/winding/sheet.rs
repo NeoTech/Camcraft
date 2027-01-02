@@ -30,8 +30,8 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use super::open_edge::{Key, is_needle, key};
 use crate::geometry::closed_count::{Held, Meet, held_along, meet, parallel, square_to};
+use crate::geometry::edge_sides::{corners, is_needle};
 use crate::geometry::{Point3, Triangle};
 use crate::pick::ray_index;
 
@@ -56,12 +56,8 @@ const MOST_PARTS: f64 = 32.0;
 pub(super) fn free_on_both_sides(tris: Vec<Triangle>, tol: f64) -> Option<Point3> {
     let tris: Arc<[Triangle]> = tris.into();
     // Equal facets, and the two sides of one facet, have the same places.
-    let mut seen: HashSet<[Key; 3]> = HashSet::new();
-    let mut new = |t: &Triangle| {
-        let mut corners = [t.a, t.b, t.c].map(key);
-        corners.sort_unstable();
-        seen.insert(corners)
-    };
+    let mut seen = HashSet::new();
+    let mut new = |t: &Triangle| seen.insert(corners(t));
     let mut from: Vec<(Point3, Point3, &Triangle)> = tris
         .iter()
         .filter(|t| !is_needle(t, tol) && new(t))

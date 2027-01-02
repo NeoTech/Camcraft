@@ -5,7 +5,7 @@
 //! Provenance: the job of the issue, our own synthetic meshes; no vendor
 //! material.
 //!
-//! Gate map (#9414, #9477): covers app::setup_stock_open, app::pick (winding),
+//! Gate map (#9414, #9477, #9687): covers app::setup_stock_open, app::pick (winding),
 //! app::posting.
 
 use super::*;
@@ -79,6 +79,40 @@ fn a_drill_into_a_sheet_at_one_more_body_does_not_post() {
                 assert_eq!(posted.is_err(), held, "{row}: {posted:?}");
                 assert_eq!(lines.len(), usize::from(is_open), "{row}: {lines:?}");
                 assert!(lines.iter().all(|l| l.contains("setup 'Setup1'") && l.contains("'blank'")), "{row}: {lines:?}");
+            }
+        }
+    }
+}
+
+/// #9687: a closed plate covers the whole gap, 2 mm over the blocks or on them. The Drill
+/// from over all bodies is right, so only the mesh can hold it. The place in the line is
+/// on the rim of the gap.
+#[test]
+fn a_drill_into_a_sheet_under_a_whole_cover_does_not_post() {
+    let plate = |low: f64, top: f64| cube(Point3::new(-10.0, -30.0, low), Point3::new(50.0, 30.0, top)).facets.to_vec();
+    let two_layers = [plate(-5.0, 0.0), plate(-10.0, -5.0)].concat();
+    let whole = block(10.0, -10.0);
+    let no_top: Vec<Triangle> = whole.iter().filter(|f| [f.a, f.b, f.c].iter().any(|p| p.z < 12.0)).copied().collect();
+    for (what, more) in [
+        ("one plate, cover Z14 to Z16", [plate(-10.0, 0.0), plate(14.0, 16.0)].concat()),
+        ("two layers, cover Z14 to Z16", [two_layers.clone(), plate(14.0, 16.0)].concat()),
+        ("two layers, cover Z12 to Z16", [two_layers, plate(12.0, 16.0)].concat()),
+    ] {
+        for (middle, is_open) in [(vec![whole.clone()], false), (vec![no_top.clone(), other_side(&no_top)], true)] {
+            for before in [Before::Nothing, Before::Drill, Before::Face] {
+                let mut j = Job::new([five(&middle), more.clone()].concat(), 1);
+                match before {
+                    Before::Nothing => {}
+                    Before::Drill => j.drill("First", 17.0, &[(20.0, 20.0)]),
+                    Before::Face => face_from(&j.world, &mut j.h, "Setup1", "First", 15.0, 32.0),
+                }
+                j.drill("Last", 17.0, &[(20.0, 0.0)]);
+                j.h.execute(&j.world, RegenerateProgram::new(&j.world));
+                let (posted, lines) = (j.post(), named(&j.world));
+                let row = format!("{what}, open {is_open}, {before:?} before");
+                assert_eq!(posted.is_err(), is_open, "{row}: {posted:?}");
+                assert_eq!(lines.len(), usize::from(is_open), "{row}: {lines:?}");
+                assert!(lines.iter().all(|l| l.contains("'blank', at X10.000 Y0.000 Z12.000")), "{row}: {lines:?}");
             }
         }
     }
