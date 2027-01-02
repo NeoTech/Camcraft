@@ -265,3 +265,49 @@ fn a_rapid_beside_the_cut_of_a_tip_with_short_flutes_is_held() {
         assert!(held(&[pass, rapid((20.0, 0.5, 8.2), (20.0, 16.5, 8.2))], &cx), "{name}");
     }
 }
+
+/// #10458: a form mill whose outline ends 0.3 um inside its stated radius (permitted by the tool table's 1 um
+/// diameter slack), and one that ends at its radius. Two flat cuts at Z6 leave a peak between them; a rapid straight
+/// down or across into that peak is held, and a clear rapid above it stays free.
+#[test]
+fn a_rapid_into_the_peak_between_two_flat_form_mill_cuts_is_held() {
+    let stock = rect(15.0);
+    let judge = |flute: f64, end_r: f64, moves: &[Move]| {
+        let tool = form(&[[0.0, 0.0, 0.0], [0.0, 0.1, 0.0], [flute, end_r, 0.0]], 4.0, flute);
+        let (geom, cutter) = (tool.geom(), Cutter::of(&tool));
+        assert!(cutter.outline.is_some(), "outline read for end_r={end_r}");
+        let cx = VerifyContext {
+            region: &stock,
+            stock: Some(&stock),
+            tool: &geom,
+            cutter: Some(cutter),
+            mode: Mode::Area,
+            stock_top_z: 6.0 + flute,
+            clearance_z: 20.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-3,
+            ..Default::default()
+        };
+        verify(&Toolpath { moves: moves.to_vec(), ..Toolpath::default() }, &cx)
+    };
+    let repro_a = [feed((-8.0, -1.60, 6.0), (8.0, -1.60, 6.0)), feed((-8.0, 1.90, 6.0), (8.0, 1.90, 6.0)), rapid((0.0, 0.0, 20.0), (0.0, 0.0, 6.75))];
+    let repro_a_steep = [feed((-8.0, -1.60, 6.0), (8.0, -1.60, 6.0)), feed((-8.0, 1.90, 6.0), (8.0, 1.90, 6.0)), rapid((0.0, 0.0, 20.0), (0.0, 0.0, 9.00))];
+    let repro_b = [feed((-8.0, -2.0, 6.0), (8.0, -2.0, 6.0)), feed((-8.0, 2.0, 6.0), (8.0, 2.0, 6.0)), rapid((-5.0, 0.0, 6.80), (5.0, 0.0, 6.80))];
+    let clear_a = [feed((-8.0, -1.60, 6.0), (8.0, -1.60, 6.0)), feed((-8.0, 1.90, 6.0), (8.0, 1.90, 6.0)), rapid((0.0, 0.0, 20.0), (0.0, 0.0, 6.90))];
+    let mut bad = Vec::new();
+    for (name, end_r) in [("short", 1.999_999_7), ("even", 2.0)] {
+        for (case, flute, moves, expect_hit) in [
+            ("Repro A", 0.95, &repro_a[..], true),
+            ("Repro A, steeper", 3.80, &repro_a_steep[..], true),
+            ("Repro B", 0.95, &repro_b[..], true),
+            ("Clear rapid", 0.95, &clear_a[..], false),
+        ] {
+            let w = judge(flute, end_r, moves);
+            let ok = if expect_hit { w.contains(&Warning::RapidInStock { at: 2 }) } else { w.is_empty() };
+            if !ok {
+                bad.push(format!("{name} {case}: {w:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}

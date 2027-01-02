@@ -47,6 +47,10 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::stock_sim::Columns;
 
+#[path = "peak_outline.rs"]
+mod peak_outline;
+use peak_outline::End;
+
 /// What a height of a cut is read lower (mm), more than the error of its search on a usual slope.
 const SURE: f64 = 1e-6;
 /// The steps of the search for the lowest place: the last one is under a ten-thousandth of the way.
@@ -56,15 +60,15 @@ const LONGEST: usize = 256;
 
 /// A ball or a bull nose: the flat in its middle and the radius of its corner.
 #[derive(Clone, Copy)]
-struct Round {
-    radius: f64,
-    corner: f64,
+pub(super) struct Round {
+    pub(super) radius: f64,
+    pub(super) corner: f64,
 }
 
 impl Round {
     /// The end of `cutter`, when it is certain. [`Cutter::judged`] has dropped a tip that
     /// does not fit the tool, so a round one here is the stated one.
-    fn of(cutter: &Cutter) -> Option<Self> {
+    pub(super) fn of(cutter: &Cutter) -> Option<Self> {
         let plain = cutter.tip_angle == 0.0 && cutter.outline.is_none() && cutter.undercut.is_none() && cutter.pilot.is_none();
         let (radius, corner) = (cutter.radius, cutter.corner_r);
         let fits = radius.is_finite() && corner > 0.0 && corner <= radius && corner <= cutter.flute_len;
@@ -81,7 +85,7 @@ impl Round {
     /// The lowest place of the end over `q` on the straight run `s`, as far as the search
     /// finds it: a place where the end does stand. `near` is how much nearer the run can be;
     /// below 0 it is how much farther `q` can be, and the height is then never under the true one.
-    fn lowest(&self, s: &(Point3, Point3), q: Point2, near: f64) -> Option<f64> {
+    pub(super) fn lowest(&self, s: &(Point3, Point3), q: Point2, near: f64) -> Option<f64> {
         let (a, d) = (s.0, (s.1.x - s.0.x, s.1.y - s.0.y, s.1.z - s.0.z));
         let far = |t: f64| ((a.x + d.0 * t - q.x).hypot(a.y + d.1 * t - q.y) - near).max(0.0);
         let z = |t: f64| a.z + d.2 * t + self.lift(far(t));
@@ -116,7 +120,7 @@ impl Round {
     /// lowest place over a point within `hd` of `q`. Then the same end left nothing there over the rapid and `tol`.
     /// On a level run the nearest place is the lowest one, and it moves by `hd` at most; else each place in reach counts.
     /// The cut is read `near` nearer and `off` higher than its run.
-    fn retraces(&self, run: &(Point3, Point3), (cut, near, off): (&(Point3, Point3), f64, f64), q: Point2, (hd, d): (f64, f64), tol: f64) -> bool {
+    pub(super) fn retraces(&self, run: &(Point3, Point3), (cut, near, off): (&(Point3, Point3), f64, f64), q: Point2, (hd, d): (f64, f64), tol: f64) -> bool {
         let (at, len) = nearest(run, q);
         let level = run.0.z == run.1.z || len <= SURE;
         let half = if level { hd } else { d + hd } / len.max(SURE);
@@ -224,10 +228,10 @@ impl Ahead<'_, '_> {
     }
 }
 
-/// The cuts of a path whose cutter has a round end.
+/// The cuts of a path whose cutter has a round end or a meridian outline.
 pub(super) struct Peaks<'r, 'c, 'a> {
     rest: &'r Rest<'c, 'a>,
-    end: Round,
+    end: End,
     bar: Option<RoundBar>,
     pieces: Vec<Piece>,
     index: CutIndex,
@@ -244,7 +248,7 @@ impl<'r, 'c, 'a> Peaks<'r, 'c, 'a> {
     /// `None` where no peak is certain for the whole path (the table above).
     pub(super) fn of(path: &Toolpath, poses: &[(Pose, Pose)], rest: &'r Rest<'c, 'a>, cutter: &Cutter) -> Option<Self> {
         let cx: &VerifyContext = rest.cx();
-        let end = Round::of(cutter)?;
+        let end = End::of(cutter)?;
         // With no stock the outline is that of the part, and its highest point says nothing of the place beside a boss.
         let facets = cx.stock_facets.filter(|f| !f.is_empty());
         let known = cx.cap_solids.is_empty() && (cx.round_bar.is_some() || facets.map_or(cx.stock.is_some(), outline_is_exact));
@@ -265,7 +269,7 @@ impl<'r, 'c, 'a> Peaks<'r, 'c, 'a> {
         let as_cut = |p: &Piece| -> Cut { (flat(&p.run.0), flat(&p.run.1), p.run.0.z.min(p.run.1.z), p.at) };
         let cuts: Vec<Cut> = pieces.iter().map(as_cut).collect();
         // The index files each piece for the widest reach that is asked of it.
-        let index = CutIndex::new(&cuts, end.radius + 2.0 * tol + 1e-9);
+        let index = CutIndex::new(&cuts, end.radius() + 2.0 * tol + 1e-9);
         Some(Self { rest, end, bar: cx.round_bar, pieces, index, top, tol })
     }
 
@@ -293,7 +297,7 @@ impl<'r, 'c, 'a> Peaks<'r, 'c, 'a> {
         let Some(top) = self.top_at(q, ahead).filter(|top| *top > tip) else { return false };
         let mut left = f64::INFINITY;
         for p in near.iter().filter_map(|&k| self.pieces.get(k)).filter(|p| p.line.is_none()) {
-            if let Some(z) = self.end.lowest(&p.run, q, p.sag + self.tol) {
+            if let Some(z) = self.end.cut_low(&p.run, q, p.sag + self.tol) {
                 left = left.min(z - p.sag - SURE);
                 if left <= tip {
                     return false;
@@ -308,7 +312,7 @@ impl<'r, 'c, 'a> Peaks<'r, 'c, 'a> {
     fn clears(&self, p: &Piece, run: &(Point3, Point3), q: Point2, (hd, d): (f64, f64), floor: f64) -> bool {
         let off = p.line.unwrap_or(0.0);
         let near = self.tol - off;
-        self.end.lowest(&p.run, q, near - hd).is_some_and(|z| z + off <= floor) || self.end.retraces(run, (&p.run, near, off), q, (hd, d), self.tol)
+        self.end.cut_high(&p.run, q, near - hd).is_some_and(|z| z + off <= floor) || self.end.retraces(run, (&p.run, near, off), q, (hd, d), self.tol)
     }
 
     /// The finding for the rapid `m`, move `i`: it goes through metal that a round end certainly left there, or the
@@ -333,7 +337,7 @@ impl<'r, 'c, 'a> Peaks<'r, 'c, 'a> {
         }
         let near: Vec<usize> = self.index.near_capsule(a, b, d).into_iter().filter(|&k| self.pieces.get(k).is_some_and(|p| p.at < i)).collect();
         let cuts = || near.iter().filter_map(|&k| self.pieces.get(k));
-        let highest = cuts().map(|p| p.run.0.z.max(p.run.1.z)).fold(f64::NEG_INFINITY, f64::max) + self.end.corner;
+        let highest = cuts().map(|p| p.run.0.z.max(p.run.1.z)).fold(f64::NEG_INFINITY, f64::max) + self.end.max_lift();
         if low + tol >= highest || cuts().any(|p| !p.upright) {
             return None;
         }
@@ -358,7 +362,7 @@ impl<'r, 'c, 'a> Peaks<'r, 'c, 'a> {
                 continue;
             }
             // The lowest that the cutter of the rapid stands over any point of the square.
-            let Some(floor) = self.end.lowest(&run, q, hd).map(|z| z + tol - SURE) else { continue };
+            let Some(floor) = self.end.rapid_low(&run, q, hd).map(|z| z + tol - SURE) else { continue };
             let walls = walls_near(&walls, q, hd);
             if self.top_near(q, hd, &walls, ahead).is_none_or(|top| top <= floor) {
                 continue;
@@ -366,14 +370,14 @@ impl<'r, 'c, 'a> Peaks<'r, 'c, 'a> {
             if near.iter().filter_map(|&k| self.pieces.get(k)).any(|p| self.clears(p, &run, q, (hd, d), floor)) {
                 continue;
             }
-            if rho <= d && self.end.lowest(&run, q, 0.0).is_some_and(|z| self.stands(&near, q, z + tol, ahead)) {
+            if rho <= d && self.end.rapid_high(&run, q, 0.0).is_some_and(|z| self.stands(&near, q, z + tol, ahead)) {
                 return Some(Warning::RapidInStock { at: i });
             }
             if half <= min_half {
                 continue;
             }
             let half = 0.5 * half;
-            let reach = self.end.radius + 2.0 * tol + half * std::f64::consts::SQRT_2;
+            let reach = self.end.radius() + 2.0 * tol + half * std::f64::consts::SQRT_2;
             for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 let c = Point2::new(q.x + sx * half, q.y + sy * half);
                 let in_reach = |k: &usize| self.pieces.get(*k).is_some_and(|p| dist2_seg(c, flat(&p.run.0), flat(&p.run.1)) <= reach * reach);
