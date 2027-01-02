@@ -614,7 +614,7 @@ fn spindle_hold_noop_edit_is_accepted() {
     h.execute(&world, CreateOperation::new(&world, "Face1", "Noop", SrcRef::Stock, face_params(450.0)).expect("op"));
 
     // Editing 10000 -> 12000 holds back to 10000; the stored Unknown row stays 8000 / 450.
-    let cmd = ChangeTool::new(&world, "Noop", camcraft_app::tools::Tool { rpm: 12_000.0, ..before })
+    let cmd = ChangeTool::new(&world, "Noop", camcraft_app::tools::Tool { rpm: 12_000.0, ..before.clone() })
         .expect("no-op edit must be accepted");
     assert!(cmd.hold_note().is_some(), "hold fired on 12000 -> 10000");
     assert!(cmd.unchanged(), "held edit changes nothing");
@@ -622,4 +622,69 @@ fn spindle_hold_noop_edit_is_accepted() {
     let stored = model::tool_of(&world, &model::find_by_name(&world, "Noop").expect("tool")).expect("definition");
     assert_eq!(stored.rpm, 10_000.0, "held speed stays 10000");
     assert_eq!(stored.cutting, vec![row], "stored Unknown row stays 8000 / 450");
+
+    // #9836 (8190126320 #1, 8294510370 #2): changing flutes, tool material, or
+    // diameter in the same held edit must NOT skip chip_load_refusal even when
+    // effective (rpm, feed) stays (8000, 450).
+    let one_flute = camcraft_app::tools::Tool { rpm: 12_000.0, flutes: Some(1), ..before.clone() };
+    assert!(ChangeTool::new(&world, "Noop", one_flute).is_err(), "12000 + 1 flute must be refused");
+    let hss = camcraft_app::tools::Tool {
+        rpm: 12_000.0,
+        tool_material: Some(camcraft_app::tools::ToolMaterial::Hss),
+        ..before.clone()
+    };
+    assert!(ChangeTool::new(&world, "Noop", hss).is_err(), "12000 + HSS must be refused");
+    let smaller = camcraft_app::tools::Tool { rpm: 12_000.0, diameter: 1.5, ..before };
+    assert!(ChangeTool::new(&world, "Noop", smaller).is_err(), "12000 + D1.5 must be refused");
+}
+
+/// #9836 (8190126320 test row 4, 8294510370 #1): a no-op held edit on a face
+/// to size without a given feed (`open_feeds`) and on a non-Face milling op
+/// with `open.feed == true` both accept cleanly using the same `face_feed` /
+/// `stored.params` formula for `prev` and `held`.
+#[test]
+fn spindle_hold_noop_edit_with_open_feeds_is_accepted() {
+    use camcraft_app::commands::{
+        AddTool, ChangeTool, CreateOperation, History, LoadMachine, SetStock, SetWorkMaterial,
+    };
+    use camcraft_app::machine::Machine;
+    use camcraft_app::model;
+    use camcraft_app::operation::SrcRef;
+    use camcraft_app::stock::StockShape;
+    use camcraft_app::tool_cutting_rows::CuttingRow;
+    use camcraft_app::tools::{WorkMaterial, catalog};
+    use camcraft_app::world::new_world;
+
+    let world = new_world();
+    let mut h = History::default();
+    let machine = Machine { model: "HoldMill".into(), spindle_max: Some(10_000.0), ..Default::default() };
+    h.execute(&world, LoadMachine::new(&world, "hold.mch".into(), Some(machine)).expect("machine"));
+    h.execute(&world, SetWorkMaterial::new(&world, Some(WorkMaterial::Aluminium6061)).expect("material"));
+    h.execute(
+        &world,
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"),
+    );
+    let base = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    let row = CuttingRow::plain(None, 8_000.0, 450.0);
+    let initial = camcraft_app::tools::Tool {
+        diameter: 3.0,
+        tool_material: Some(camcraft_app::tools::ToolMaterial::Carbide),
+        flutes: Some(2),
+        rpm: 9_000.0,
+        feed: 300.0,
+        cutting: vec![],
+        ..base
+    };
+    h.execute(&world, AddTool::new(&world, "OpenNoop", initial.clone()).expect("add"));
+    let seeded = camcraft_app::tools::Tool { rpm: 10_000.0, feed: 301.0, cutting: vec![row], ..initial };
+    h.execute(&world, ChangeTool::new(&world, "OpenNoop", seeded).expect("store unknown row"));
+    let before = model::tool_of(&world, &model::find_by_name(&world, "OpenNoop").expect("tool")).expect("definition");
+    // Face without a given feed -> open_feeds.feed == true.
+    h.execute(&world, CreateOperation::new(&world, "OpenFace", "OpenNoop", SrcRef::Stock, face_params(1200.0)).expect("face"));
+    let face_e = model::find_by_name(&world, "OpenFace").expect("face entity");
+    camcraft_app::open_feeds::set(&world, &face_e, camcraft_app::open_feeds::OpenFeeds { feed: true, plunge_feed: true });
+    let cmd = ChangeTool::new(&world, "OpenNoop", camcraft_app::tools::Tool { rpm: 12_000.0, ..before })
+        .expect("no-op held edit with open_feeds must be accepted");
+    assert!(cmd.hold_note().is_some(), "hold fired on 12000 -> 10000");
+    assert!(cmd.unchanged(), "held edit changes nothing");
 }

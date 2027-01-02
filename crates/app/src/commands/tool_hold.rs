@@ -124,15 +124,20 @@ impl ChangeTool {
             if !(feed.is_finite() && feed > 0.0) {
                 continue;
             }
-            // #9836 (r5083669243): skip an operation whose effective speed and
-            // feed are identical before and after the edit (a no-op hold).
+            // #9836 (r5083669243): skip an operation whose effective speed,
+            // feed and chip-load tool inputs are identical before and after
+            // the edit (a true no-op hold).
             if let Some(prev) = prev {
-                let prev_rpm = crate::cutting_rows::rpm_in(world, op.setup.as_deref(), prev);
-                let prev_will = crate::model::stored_operation_of(world, e)
-                    .and_then(|op| crate::open_feeds::with_tool(world, &op, crate::open_feeds::of(world, e), prev));
-                let prev_feed = prev_will.map(|f| f.0).or_else(|| crate::cutting::feed_of(&op.params));
-                if prev_rpm == top && prev_feed == Some(feed) {
-                    continue;
+                let same_chip_tool = (prev.diameter, prev.tool_material, prev.flutes, prev.kind)
+                    == (held.diameter, held.tool_material, held.flutes, held.kind);
+                if same_chip_tool {
+                    let prev_rpm = crate::cutting_rows::rpm_in(world, op.setup.as_deref(), prev);
+                    let prev_over = |f: f64| f / (prev_rpm * f64::from(flutes)) > upper + 1e-9;
+                    let prev_feed = face_feed(world, &stored, open, prev, prev_over)
+                        .or_else(|| crate::cutting::feed_of(&stored.params));
+                    if prev_rpm == top && prev_feed == Some(feed) {
+                        continue;
+                    }
                 }
             }
             let fz = feed / (top * f64::from(flutes));
