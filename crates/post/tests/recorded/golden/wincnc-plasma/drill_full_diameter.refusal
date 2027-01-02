@@ -1,0 +1,4 @@
+; wincnc-plasma.cps refused drill_full_diameter: 3 warning(s), the program is never released
+warning: the WinCNC plasma post writes torch commands only a plasma table reads - no machine is stated, so none is declared a plasma machine
+warning: operation Through: states 1500 rpm - a plasma torch turns no spindle
+warning: operation Through: a canned cycle - a plasma table drills nothing

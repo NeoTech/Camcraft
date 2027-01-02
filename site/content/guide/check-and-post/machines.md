@@ -23,7 +23,7 @@ both sit between CAD and the machine, see
 | Router | the same operations as Mill, with router options | every milling post | Tormach 24R, xsTECH, Sienci AltMill |
 | Lathe | Turning, plus the axial Drill | Fanuc Lathe, Haas Lathe, Tormach PathPilot Lathe, Siemens Sinumerik Lathe (808D and 801T, drafted), Centroid CNC12 Lathe (drafted), Doosan Puma Lathe (drafted) | Turning center 2-axis, Tormach 8L, 15L, 15LX |
 | Mill-turn (live tooling) | milling and turning | every milling and lathe post, except Heidenhain Klartext | Multitasking 5-axis |
-| Plasma | Plasma Profile only | Tormach PathPilot Plasma | Tormach 1300PL |
+| Plasma | Plasma Profile only | Tormach PathPilot Plasma, WinCNC Plasma (drafted) | Tormach 1300PL, ShopSabre SideKick 10 (drafted) |
 | Wire / sinker EDM | Wire Contour (wire EDM); Sinker Burn, Side Burn (sinker EDM) | Generic ISO Wire EDM, Sodick Wire EDM (Mark 21), Sodick Wire EDM (LN2W), Agie Wire EDM (AgieVision), G-EDM Wire EDM, Brother HS Wire EDM; Sinker EDM (ISO) | Sodick ALC400G, Sodick AQ600L (complete their EDM data), AGIECUT Classic 2S (template, for the Agie Wire EDM (AgieVision) post only), G-EDM Wire EDM (template, for the G-EDM Wire EDM post; enter your travels and conditions), Brother HS-70A (enter its travels; replace the example conditions); supply a sinker machine file |
 
 A **waterjet** machine file needs linear X and Y axes; Z is optional. It
@@ -397,8 +397,9 @@ tilted or a turned move is refused, and the plasma laws (cut order,
 crossing, kerf, tip-up) run at the post gate. The 3D stock simulation does
 not run for a torch.
 
-Post: Tormach PathPilot Plasma, the default, and the only post that serves
-plasma. Machine file: `tormach-1300pl`.
+Posts: Tormach PathPilot Plasma, the default, and WinCNC Plasma (drafted;
+not verified on a control). Machine files: `tormach-1300pl` and
+`shopsabre-sidekick-10` (drafted).
 
 Common refusals: `a <kind> operation is <family> work - a plasma table
 cuts only plasma operations`, `tool <n> states <rpm> rpm - a plasma table

@@ -201,7 +201,7 @@ fn a_small_hole_factor_out_of_range_names_the_factor_range() {
 #[test]
 fn the_mills_posts_decline_a_plasma_stream_and_the_1300pl() {
     let stream = read("crates/app/tests/golden/plasma_plate_with_holes.cl");
-    for (n, cps) in camcraft_app::posting::shipped_posts().expect("the shipped posts read").iter().filter(|(n, _)| *n != PLASMA) {
+    for (n, cps) in camcraft_app::posting::shipped_posts().expect("the shipped posts read").iter().filter(|(n, _)| !PLASMA_POSTS.contains(n)) {
         assert!(!posting::post_serves(n, Kind::Plasma), "{n} must not serve a plasma table");
         if *n == posting::agie::POST {
             let error = engine::run(cps, &pl1300(), &stream).expect_err("the native dispatcher must refuse a single-file post");
@@ -232,8 +232,8 @@ fn the_mills_posts_decline_a_plasma_stream_and_the_1300pl() {
 }
 
 #[test]
-fn the_registry_offers_the_plasma_post_for_the_1300pl_only() {
-    assert_eq!(PLASMA_POSTS, &[PLASMA]);
+fn the_registry_offers_the_plasma_post_for_plasma_tables_only() {
+    assert_eq!(PLASMA_POSTS.first(), Some(&PLASMA), "the default of the kind");
     assert!(camcraft_app::posting::shipped_posts().expect("the shipped posts read").iter().any(|(n, _)| *n == PLASMA));
     assert!(posting::post_serves(PLASMA, Kind::Plasma));
     for k in [Kind::Mill, Kind::Lathe, Kind::MillTurn] {

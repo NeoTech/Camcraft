@@ -27,6 +27,7 @@ pub(in crate::egui_app) enum ControlFamily {
     Agie,
     Centroid,
     Brother,
+    WinCnc,
 }
 
 /// Capabilities declared by a post for machine matching.
@@ -114,6 +115,8 @@ pub(super) fn control_family_from_text(text: &str) -> Option<ControlFamily> {
         Some(ControlFamily::Centroid)
     } else if low.contains("brother") {
         Some(ControlFamily::Brother)
+    } else if low.contains("wincnc") {
+        Some(ControlFamily::WinCnc)
     } else {
         None
     }
@@ -151,6 +154,7 @@ pub(super) fn spec(name: &str) -> Option<PostSpec> {
         "Centroid CNC12 Lathe" => s(Some(Centroid), 2, 2),
         "Tormach PathPilot Lathe" => s(Some(PathPilot), 2, 2),
         "Tormach PathPilot Plasma" => s(Some(PathPilot), 2, 3),
+        "WinCNC Plasma" => s(Some(WinCnc), 2, 3),
         "Generic ISO Wire EDM" => s(None, 2, 5),
         "Sodick Wire EDM (Mark 21)" => s(Some(Sodick), 2, 2),
         "Sodick Wire EDM (LN2W)" => s(Some(Sodick), 2, 4),

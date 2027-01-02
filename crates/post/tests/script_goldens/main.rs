@@ -57,4 +57,5 @@ mod script_tormach;
 mod script_tormach_lathe;
 mod script_tormach_plasma;
 mod script_waterjet_iso;
+mod script_wincnc_plasma;
 mod script_wire_iso;

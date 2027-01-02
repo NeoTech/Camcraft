@@ -74,6 +74,9 @@ pub const BUILTINS: &[(&str, AssetFile)] = &[
     // #671: the plasma dialect, from UM10720 §6-7 and the PathPilot
     // post guidelines; it serves plasma tables only (`PLASMA_POSTS`).
     ("Tormach PathPilot Plasma", AssetFile("tormach-plasma.cps")),
+    // #9537: the WinCNC plasma dialect, from the makers' public manuals (drafted;
+    // not run on a control). The torch commands are options that the user confirms.
+    ("WinCNC Plasma", AssetFile("wincnc-plasma.cps")),
     // #533: the generic RS-274 wire EDM post; every EDM code is the
     // machine's `edm.codes` (#290 D5). It serves wire EDMs only.
     ("Generic ISO Wire EDM", AssetFile("wire-iso.cps")),
@@ -156,6 +159,9 @@ pub const MACHINES: &[(&str, AssetFile)] = &[
     ("Tormach xsTECH", AssetFile("tormach-xstech.mch")),
     // #669: the plasma table, from UM10720 §2 and the 03/24 spec sheet.
     ("Tormach 1300PL", AssetFile("tormach-1300pl.mch")),
+    // #9537: the plasma table of the ShopSabre plasma catalog (drafted; the
+    // catalog states no Z travel, so the file states none).
+    ("ShopSabre SideKick 10", AssetFile("shopsabre-sidekick-10.mch")),
     // #611: Tormach's lathes, from their operator manuals (UM10753, UM10225).
     ("Tormach 8L", AssetFile("tormach-8l.mch")),
     ("Tormach 15L Slant-PRO", AssetFile("tormach-15l-slant-pro.mch")),
@@ -437,6 +443,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("posts", "centroid-lathe.cps") => Some(include_str!("../../../assets/posts/centroid-lathe.cps")),
         ("posts", "doosan-puma-lathe.cps") => Some(include_str!("../../../assets/posts/doosan-puma-lathe.cps")),
         ("posts", "tormach-plasma.cps") => Some(include_str!("../../../assets/posts/tormach-plasma.cps")),
+        ("posts", "wincnc-plasma.cps") => Some(include_str!("../../../assets/posts/wincnc-plasma.cps")),
         ("posts", "wire-iso.cps") => Some(include_str!("../../../assets/posts/wire-iso.cps")),
         ("posts", "agie-native.cps") => Some(include_str!("../../../assets/posts/agie-native.cps")),
         ("posts", "sodick-wire.cps") => Some(include_str!("../../../assets/posts/sodick-wire.cps")),
@@ -489,6 +496,7 @@ fn embedded(kind: &str, file: &str) -> Option<&'static str> {
         ("machines", "tormach-xstech-pro.mch") => Some(include_str!("../../../assets/machines/tormach-xstech-pro.mch")),
         ("machines", "tormach-xstech.mch") => Some(include_str!("../../../assets/machines/tormach-xstech.mch")),
         ("machines", "tormach-1300pl.mch") => Some(include_str!("../../../assets/machines/tormach-1300pl.mch")),
+        ("machines", "shopsabre-sidekick-10.mch") => Some(include_str!("../../../assets/machines/shopsabre-sidekick-10.mch")),
         ("machines", "tormach-8l.mch") => Some(include_str!("../../../assets/machines/tormach-8l.mch")),
         ("machines", "tormach-15l-slant-pro.mch") => Some(include_str!("../../../assets/machines/tormach-15l-slant-pro.mch")),
         ("machines", "tormach-15lx-slant-pro.mch") => Some(include_str!("../../../assets/machines/tormach-15lx-slant-pro.mch")),

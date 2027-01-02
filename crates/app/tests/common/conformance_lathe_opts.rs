@@ -14,6 +14,8 @@ pub(super) const NOT_NC: &[(&str, &str)] = &[
     ("sinumerik-810m", "mpf"),
     ("sinumerik-lathe", "mpf"),
     ("tinyg", "gcode"),
+    // #9537: WinCNC lists *.tap first (User's Guide 3.1r5 p. 75).
+    ("wincnc-plasma", "tap"),
 ];
 
 pub(super) fn run(

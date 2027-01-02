@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 /// The name Post proposes when the document has neither posted nor been
 /// saved.
 pub const DEFAULT_PROGRAM: &str = "program.nc";
-/// The extension every shipped post writes (each `.cps` states `nc`).
+/// The extension of a name that no post gave yet; [`dialog_target`] and
+/// [`download_name`] use the one that the active post declares.
 const PROGRAM_EXT: &str = "nc";
 
 /// Where the Post dialog starts, and the file name it fills in.
@@ -95,12 +96,48 @@ pub fn dialog_target(state: &crate::state::State) -> PostTarget {
     PostTarget { dir, file_name }
 }
 
+/// The file name of a browser download (#9537): the name of
+/// [`for_document`] with the extension that the active post declares. A
+/// page has no dialog in which the user can correct it.
+#[must_use]
+pub fn download_name(state: &crate::state::State) -> String {
+    let ext = post_extension(state);
+    let name = Path::new(&for_document(state).file_name).with_extension(&ext);
+    crate::browser_files::file_name(&name.to_string_lossy(), &ext)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn p(s: &str) -> PathBuf {
         PathBuf::from(s)
+    }
+
+    /// #9537: the dialog and the browser download take the extension that
+    /// the selected post declares.
+    #[test]
+    fn the_wincnc_plasma_post_proposes_a_tap_file() {
+        let mut state = crate::state::State::new();
+        state.project_path = Some(p("jobs/plate/plate.v2.cc"));
+        assert_eq!((dialog_target(&state).file_name.as_str(), download_name(&state).as_str()), ("plate.v2.nc", "plate.v2.nc"));
+        camcraft_app::posting::post_set(&state.world, &camcraft_app::schema::PostRef::Named("WinCNC Plasma".into()));
+        assert_eq!(dialog_target(&state), PostTarget { dir: Some(p("jobs/plate")), file_name: "plate.v2.tap".into() });
+        assert_eq!(download_name(&state), "plate.v2.tap");
+        state.project_path = None;
+        assert_eq!((dialog_target(&state).file_name.as_str(), download_name(&state).as_str()), ("program.tap", "program.tap"));
+        // The name of an earlier post: the dialog keeps it, and the download takes the extension of the active post.
+        state.post_view = Some(crate::state::PostView {
+            path: p("shop/out/op10.nc"),
+            program: String::new(),
+            line_pos: Vec::new(),
+            open: false,
+            line: 0,
+            blocks: Vec::new(),
+            trace: false,
+            not_judged: None,
+        });
+        assert_eq!((dialog_target(&state).file_name.as_str(), download_name(&state).as_str()), ("op10.nc", "op10.tap"));
     }
 
     #[test]

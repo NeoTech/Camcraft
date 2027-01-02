@@ -81,3 +81,4 @@ mod tormach_same_tool;
 mod tormach_same_tool_spindle; // #6139: the same tool, speed and direction run on
 mod tormach_stop_tool;
 mod tormach_traverse_clearance;
+mod wincnc_plasma;

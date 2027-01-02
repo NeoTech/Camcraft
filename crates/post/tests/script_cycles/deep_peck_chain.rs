@@ -23,7 +23,7 @@ const HOP: f64 = 5.0;
 const DEPTHS: [f64; 5] = [-3.0, -8.0, -13.0, -18.0, -20.0];
 
 /// Posts that post no mill drilling at all (EDM, wire, plasma, waterjet, laser).
-const NO_MILL_DRILLING: [&str; 10] = [
+const NO_MILL_DRILLING: [&str; 11] = [
     "agie-native",
     "brother-hs-wire",
     "g-edm",
@@ -33,6 +33,7 @@ const NO_MILL_DRILLING: [&str; 10] = [
     "sodick-wire",
     "tormach-plasma",
     "waterjet-iso",
+    "wincnc-plasma",
     "wire-iso",
 ];
 

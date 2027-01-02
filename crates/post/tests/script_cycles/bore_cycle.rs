@@ -40,7 +40,7 @@ const ZERO_DWELL_P0: [&str; 3] = ["tormach", "grblhal", "linuxcnc"];
 /// Posts that refuse a bore: they cannot stop the spindle before the rapid retract.
 const EXPANDED: [&str; 4] = ["heidenhain", "tinyg", "grbl", "carvera"];
 /// Posts that write no drilling at all.
-const REFUSING: [&str; 3] = ["sinker-iso", "wire-iso", "tormach-plasma"];
+const REFUSING: [&str; 4] = ["sinker-iso", "wire-iso", "tormach-plasma", "wincnc-plasma"];
 /// The posts #1445 names, each with a golden.
 const GOLDEN: [&str; 5] = ["fanuc", "haas", "sinumerik", "grblhal", "tormach"];
 

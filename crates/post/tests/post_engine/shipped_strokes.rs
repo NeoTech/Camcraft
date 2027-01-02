@@ -66,6 +66,7 @@ const STROKE_ONLY: &[(&str, &[(&str, f64)])] = &[("agiecut-classic-2s.mch", &[("
 /// against the travel, and the plasma table check judges no span. Each
 /// description names the source of the travel and says why.
 const NO_SPAN_CHECK: &[&str] = &[
+    "shopsabre-sidekick-10.mch",
     "tormach-1300pl.mch",
     "tormach-15l-slant-pro.mch",
     "tormach-15lx-slant-pro.mch",
