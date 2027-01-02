@@ -4146,7 +4146,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #9142, #9206: exit without thread under a short break-through or a stated Bottom.
             path.notes.extend(hl.bottom.map_or_else(
                 || machining2d::thread_exit_note(&plan, unit),
-                |b| machining2d::thread_bottom_exit_note(&plan, holes.iter().filter(|h| h.through).map(|h| h.floor_z), b, unit),
+                |b| {
+                    let exits = holes.iter().filter(|h| h.through).map(|h| h.floor_z);
+                    let has_blind = holes.iter().any(|h| !h.through);
+                    machining2d::thread_bottom_exit_note(&plan, exits, has_blind, b, unit)
+                },
             ));
             // #1557, #9142: past an internal through hole by the stated run or the kernel default.
             let run = plan.run_past();

@@ -179,3 +179,72 @@ fn a_stated_break_through_under_the_climb_is_named() {
     assert!(low.abs() < 0.0015, "Z{low}");
     assert!(!made.to_string().contains("has no thread"), "{made}");
 }
+
+/// Two side-by-side 20 x 20 x 15 blocks in one STL: a 6.8 mm through hole
+/// at (10, 10) (`z = 0..15`) and a 6.8 mm blind hole at (32, 10) (`z = 3..15`).
+fn write_mixed_stl(path: &Path) {
+    let mut f: Vec<Triangle> = Vec::new();
+    let outer_t = rect(0.0, 0.0, 20.0, 20.0);
+    let hole_t = circle((10.0, 10.0), 3.4, 64);
+    cap(&outer_t, Some(&hole_t), 0.0, false, &mut f);
+    cap(&outer_t, Some(&hole_t), 15.0, true, &mut f);
+    walls(&outer_t, 0.0, 15.0, true, &mut f);
+    walls(&hole_t, 0.0, 15.0, false, &mut f);
+
+    let outer_b = rect(22.0, 0.0, 42.0, 20.0);
+    let hole_b = circle((32.0, 10.0), 3.4, 64);
+    cap(&outer_b, None, 0.0, false, &mut f);
+    cap(&outer_b, Some(&hole_b), 15.0, true, &mut f);
+    walls(&outer_b, 0.0, 15.0, true, &mut f);
+    walls(&hole_b, 3.0, 15.0, false, &mut f);
+    cap(&hole_b, None, 3.0, true, &mut f);
+
+    let mut stl = String::from("solid mixed\n");
+    for t in &f {
+        stl.push_str(" facet normal 0 0 0\n  outer loop\n");
+        for p in [t.a, t.b, t.c] {
+            stl.push_str(&format!("   vertex {} {} {}\n", p.x, p.y, p.z));
+        }
+        stl.push_str("  endloop\n endfacet\n");
+    }
+    stl.push_str("endsolid mixed\n");
+    std::fs::write(path, stl).expect("write mixed stl");
+}
+
+/// #9307: through `generate.rs`, a mixed operation (one through hole at Z0,
+/// one blind hole at Z3) with Bottom Z3 omits "Lower the Bottom" and keeps
+/// "clear Bottom", while a through-only operation still advises lowering it.
+#[test]
+fn mixed_through_and_blind_generate_omits_lower_bottom_advice() {
+    let dir = tmp_dir("thread_exit_mixed");
+    let stl = dir.join("mixed.stl");
+    write_mixed_stl(&stl);
+    let mut c = Client::new();
+    c.ok("import_model", json!({ "path": stl.display().to_string(), "name": "part" }));
+    c.ok("set_stock", json!({ "from_model": "part" }));
+    for tool in ["DR-0680", "TM-0600-P125"] {
+        c.ok("add_tool", json!({ "catalog": tool }));
+    }
+    c.ok("add_operation", json!({ "kind": "Drill", "tool": "DR-0680", "source": "part", "name": "Open" }));
+    c.ok("add_picked_hole", json!({ "name": "Open", "at": [13.4, 10.0, 7.5] }));
+    c.ok("add_picked_hole", json!({ "name": "Open", "at": [35.4, 10.0, 9.0] }));
+    c.ok("generate", json!({ "name": "Open" }));
+
+    c.ok("add_operation", json!({ "kind": "Thread", "tool": "TM-0600-P125", "source": "part", "name": "Mixed" }));
+    c.ok("add_picked_hole", json!({ "name": "Mixed", "at": [13.4, 10.0, 7.5] }));
+    c.ok("add_picked_hole", json!({ "name": "Mixed", "at": [35.4, 10.0, 9.0] }));
+    c.ok("edit_operation", json!({ "name": "Mixed", "params": { "clearance_z": 75.0, "bottom_z": 3.0 } }));
+    let mixed = c.ok("generate", json!({ "name": "Mixed" })).to_string();
+    assert!(mixed.contains("has no thread"), "mixed: {mixed}");
+    assert!(mixed.contains("clear Bottom"), "mixed: {mixed}");
+    assert!(mixed.contains("blind holes in an operation of their own"), "mixed: {mixed}");
+    assert!(!mixed.contains("Lower the Bottom"), "mixed: {mixed}");
+
+    c.ok("add_operation", json!({ "kind": "Thread", "tool": "TM-0600-P125", "source": "part", "name": "ThroughOnly" }));
+    c.ok("add_picked_hole", json!({ "name": "ThroughOnly", "at": [13.4, 10.0, 7.5] }));
+    c.ok("edit_operation", json!({ "name": "ThroughOnly", "params": { "clearance_z": 75.0, "bottom_z": 3.0 } }));
+    let only = c.ok("generate", json!({ "name": "ThroughOnly" })).to_string();
+    assert!(only.contains("has no thread"), "through-only: {only}");
+    assert!(only.contains("Lower the Bottom to Z-0.312"), "through-only: {only}");
+    assert!(only.contains("clear Bottom"), "through-only: {only}");
+}
