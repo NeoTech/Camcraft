@@ -137,8 +137,9 @@ fn entry_group(ui: &mut Ui, u: Unit, tag: &str, entry: &mut Entry3D, helix_radiu
     // #6481: a constraint on all entries, including later links.
     if matches!(tag, "p" | "adaptive" | "p3") {
         let a = &mut links.approach;
-        check_row(ui, "Air only", &mut a.air_only)
-            .on_hover_text("Require 0.1 mm of clearance around the cutter throughout every descent.");
+        let what = "Require 0.1 mm of clearance around the cutter throughout every descent.";
+        check_row(ui, "Air only", &mut a.air_only).on_hover_text(what);
+        hint(ui, what);
         if a.air_only {
             let text = if a.predrilled_only || a.typed_hole.is_some() {
                 "Turn off Pre-drilled only and clear any typed hole before you apply Air only."
