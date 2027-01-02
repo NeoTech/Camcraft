@@ -44,6 +44,26 @@ pub(crate) fn stands(r: &AxisLimits, exact: V, inner: bool, (from, to): (f64, f6
     })
 }
 
+/// `r` stays at zero, whole turns, or a level half turn on every move in `held`; else refuse by name.
+fn check_leaning(
+    r: &AxisLimits,
+    exact: V,
+    inner: bool,
+    held: Option<&[TablePose]>,
+    at: fn(&TablePose) -> f64,
+) -> Result<(), String> {
+    let rests = held.as_ref().is_some_and(|held| {
+        // The first move starts on its own pose (`verify::midpose`).
+        let mut before = held.first().map_or(0.0, at);
+        held.iter().map(at).all(|to| stands(r, exact, inner, (std::mem::replace(&mut before, to), to)))
+    });
+    if rests {
+        Ok(())
+    } else {
+        Err(format!("the line of its {} rotary leans out of level, so the tool does not stand where the path says", r.name))
+    }
+}
+
 /// Each pose and each turn of `path` is read where the machine has it, as far as a line that leans out of level
 /// decides that. The index swing law refuses such a line for a rotary that turns the part, and nothing read it
 /// for a head. `joints` says that the post writes the joints of the solver; a post that does not writes A alone.
@@ -52,29 +72,49 @@ pub(crate) fn stands(r: &AxisLimits, exact: V, inner: bool, (from, to): (f64, f6
 /// # Errors
 /// By the name of the rotary.
 pub(crate) fn poses_read(m: &Machine, path: &Toolpath, joints: bool) -> Result<(), String> {
-    let Some((a, b)) = pair(m).filter(|_| leans(path)) else { return Ok(()) };
-    let track = JointTrack::new(m);
-    let out_of_level = |r: &AxisLimits| rotary_line(r) == RotaryLine::Leaning;
-    if !track.has_pair() || ![a, b].into_iter().any(out_of_level) {
-        return Ok(()); // no pair: the solver has no angles to compare
+    if !leans(path) {
+        return Ok(());
     }
-    // The A and the B at the end of each move. None where the solver refuses a pose: each angle counts then.
-    let held = if joints { poses(m, HeadTilt::B, path).ok() } else { Some(a_alone(path)) };
-    // For A alone, a line along -X only changes the sign of the word.
-    let x = if !joints && a.axis.is_some_and(|line| line[0] < 0.0) { -1.0 } else { 1.0 };
-    let rows = [(a, [x, 0.0, 0.0], !joints || !track.a_outer()), (b, [0.0, 1.0, 0.0], track.a_outer())];
-    for (k, (r, exact, inner)) in rows.into_iter().enumerate().filter(|(_, (r, ..))| out_of_level(r)) {
-        let at = |p: &TablePose| if k == 0 { p.table } else { p.head };
-        let rests = held.as_ref().is_some_and(|held| {
-            // The first move starts on its own pose (`verify::midpose`).
-            let mut before = held.first().map_or(0.0, at);
-            held.iter().map(at).all(|to| stands(r, exact, inner, (std::mem::replace(&mut before, to), to)))
-        });
-        if !rests {
-            return Err(format!("the line of its {} rotary leans out of level, so the tool does not stand where the path says", r.name));
+    let out_of_level = |r: &AxisLimits| rotary_line(r) == RotaryLine::Leaning;
+    let x = |a: &AxisLimits| if !joints && a.axis.is_some_and(|line| line[0] < 0.0) { -1.0 } else { 1.0 };
+    if let Some((a, b)) = pair(m) {
+        let track = JointTrack::new(m);
+        if !track.has_pair() || ![a, b].into_iter().any(out_of_level) {
+            return Ok(()); // no pair: the solver has no angles to compare
+        }
+        // The A and the B at the end of each move. None where the solver refuses a pose: each angle counts then.
+        let held = if joints { poses(m, HeadTilt::B, path).ok() } else { Some(a_alone(path)) };
+        let table: fn(&TablePose) -> f64 = |p| p.table;
+        let head: fn(&TablePose) -> f64 = |p| p.head;
+        let rows = [
+            (a, [x(a), 0.0, 0.0], !joints || !track.a_outer(), table),
+            (b, [0.0, 1.0, 0.0], track.a_outer(), head),
+        ];
+        for (r, exact, inner, at) in rows.into_iter().filter(|(r, ..)| out_of_level(r)) {
+            check_leaning(r, exact, inner, held.as_deref(), at)?;
+        }
+        return Ok(());
+    }
+    // No A/B pair (#10245): check any lone or C-paired A/B rotary whose line leans out of level.
+    let held = if joints { letter_poses(path) } else { a_alone(path) };
+    for r in m.axes.iter().filter(|r| r.rotary && out_of_level(r)) {
+        match r.name.trim().to_ascii_uppercase().as_str() {
+            "A" => check_leaning(r, [x(r), 0.0, 0.0], true, Some(&held), |p| p.table)?,
+            "B" => check_leaning(r, [0.0, 1.0, 0.0], true, Some(&held), |p| p.head)?,
+            _ => {}
         }
     }
     Ok(())
+}
+
+/// Canonical A/B angles of `path` when the machine has no A/B pair.
+fn letter_poses(path: &Toolpath) -> Vec<TablePose> {
+    let mut held = path.moves.first().and_then(|mv| mv.axis).unwrap_or(UP);
+    path.moves.iter().map(|mv| {
+        held = mv.axis.unwrap_or(held);
+        let [table, head, _] = crate::cl::normalize_axis(held).map_or([f64::NAN; 3], crate::cl::axis_to_angles);
+        TablePose { table, head }
+    }).collect()
 }
 
 /// The angles of a post that writes A alone. A pose that it cannot reach is no number.

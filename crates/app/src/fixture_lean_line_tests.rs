@@ -170,12 +170,54 @@ fn a_rotary_is_not_used_only_where_the_tool_stands_as_it_is_read() {
 #[test]
 fn the_clearance_report_does_not_pass_steel_beside_a_head_that_leans() {
     let (world, _h, _) = seam_world();
-    machine::set(&world, "m.mch", Some(&head_on(LEANS, None)));
     let e = crate::model::find_by_name(&world, "OP").expect("op");
     let op = crate::model::operation_of(&world, &e).expect("operation");
     let path = swing(MoveKind::Feed, &[[0.0, 0.0], [0.0, 60.0]]);
-    for (stands, steel) in [(RIDES, "rides the part"), (STANDS, "stands still")] {
-        let why = crate::fixture_clearance::steel_not_read(&world, &op, &path, "OP", stands).expect("not read");
-        assert!(why.starts_with(&format!("OP: a fixture that {steel} is not judged")), "{why}");
+    for m in [head_on(LEANS, None), lone_b_head(LEANS), c_table_b_head(LEANS)] {
+        machine::set(&world, "m.mch", Some(&m));
+        for (stands, steel) in [(RIDES, "rides the part"), (STANDS, "stands still")] {
+            let why = crate::fixture_clearance::steel_not_read(&world, &op, &path, "OP", stands).expect("not read");
+            assert!(why.starts_with(&format!("OP: a fixture that {steel} is not judged")), "{why}");
+        }
+    }
+}
+
+fn lone_b_head(line: V) -> Machine {
+    let mut m = head_on(line, None);
+    m.axes.retain(|r| !r.rotary || r.name == "B");
+    m
+}
+
+fn c_table_b_head(line: V) -> Machine {
+    let mut m = head_on(line, None);
+    for r in m.axes.iter_mut().filter(|r| r.rotary && r.name == "A") {
+        r.name = "C".into();
+        r.axis = Some([0.0, 0.0, 1.0]);
+        r.turns_part = Some(true);
+    }
+    m
+}
+
+/// #10245: a lone B head, or a C table under a B head, whose stated line leans out of level
+/// is refused by name when held at B90, for steel that rides the part and steel that stands still;
+/// the exact line is judged and B0 for the whole path is not refused.
+#[test]
+fn a_lone_b_head_and_a_c_table_under_it_are_refused_when_b_leans() {
+    let held_b90 = [[0.0, 90.0], [0.0, 90.0]];
+    let b0 = [[0.0, 0.0], [0.0, 0.0]];
+    let on_y = on_the_tool(15.0, 0.0, 90.0);
+    let mut clear_on_y = on_y;
+    clear_on_y.min.y += 30.0;
+    clear_on_y.max.y += 30.0;
+    let far = on_the_tool(400.0, 0.0, 90.0);
+    for (name, make) in [("lone B head", lone_b_head as fn(V) -> Machine), ("C table under B head", c_table_b_head)] {
+        for (kind, stands) in KINDS.into_iter().flat_map(|k| [(k, RIDES), (k, STANDS)]) {
+            let steel = if stands { "stands still" } else { "rides the part" };
+            let path = swing(kind, &held_b90);
+            assert_eq!(said(&make(Y), &path, clear_on_y, stands, true), Ok(vec![]), "{name} exact clear");
+            assert_eq!(said(&make(Y), &path, on_y, stands, true), Ok(vec![0, 1]), "{name} exact struck");
+            assert_eq!(said(&make(LEANS), &swing(kind, &b0), far, stands, true), Ok(vec![]), "{name} B0");
+            refused(said(&make(LEANS), &path, clear_on_y, stands, true), steel, &format!("{name} {kind:?}"));
+        }
     }
 }
