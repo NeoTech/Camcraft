@@ -209,7 +209,7 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
         }
         Nav::Front | Nav::Back | Nav::Left | Nav::Right | Nav::Top | Nav::Bottom => {
             if let Some(d) = super::viewport_toolbar::view_dir(kind) {
-                actions::orient_view(state, d);
+                actions::standard_view(state, d);
             }
         }
         // The ribbon's own command (`viewport_toolbar::press` is the door).

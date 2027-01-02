@@ -75,6 +75,14 @@ fn fs_edge(in: VSOut) -> @location(0) vec4<f32> {
     return vec4<f32>(mix(unlit, sel, in.sel), 1.0);
 }
 
+// The edges of a faded fixture (#9515): the theme's wire ink, which is chosen for
+// contrast with the ground of the theme (`ground_ink::wire_ink`), whatever the
+// display mode. The dark facet edge of `fs_edge` vanishes on a dark ground.
+@fragment
+fn fs_edge_faded(in: VSOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(u.wire_ink.xyz, 1.0);
+}
+
 // Hidden edges (#2818): the same wire where it lies behind a face, blended
 // thin over the lit metal so that it reads lighter than the front wire.
 @fragment
@@ -111,6 +119,7 @@ fn fs_stock(in: VSOut) -> @location(0) vec4<f32> {
         case 2: { tint = u.gouge.xyz; alpha = 0.85; }  // gouge
         case 3: { tint = u.unjudged.xyz; alpha = 0.25; }  // no verdict
         case 4: { tint = vec3<f32>(0.12, 0.66, 0.74); alpha = 0.45; }  // incoming stock (#406)
+        case 5: { tint = vec3<f32>(0.46, 0.53, 0.62); alpha = 0.16; }  // faded fixture (fixture_fade)
         default: {}
     }
     let judged = step(0.5, in.cls);

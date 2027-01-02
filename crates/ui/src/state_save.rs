@@ -11,6 +11,9 @@ use camcraft_app::project;
 
 use super::State;
 
+#[path = "state_reopen_place.rs"]
+pub(crate) mod reopen_place;
+
 impl State {
     pub(crate) fn save_project_path(&mut self, path: PathBuf) {
         // #7030: a path that another open document holds is not saved over.
@@ -38,6 +41,7 @@ impl State {
                     *self.status = format!("{} - {field}: not applied, the text is no number", self.status.as_str());
                 }
                 self.note_recent(camcraft_app::recent::RecentKind::Project, &path);
+                self.remember_place(&path); // flow slice 30b
             }
             Err(project::SaveError::ReadOnly(why)) => self.fail("Save", "save refused", format!("{why} (File > Save As)")),
             Err(project::SaveError::ChangedOnDisk(_)) => self.hold_changed_save(path),

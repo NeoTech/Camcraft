@@ -225,3 +225,161 @@ fn the_lists_survive_a_restart_and_a_corrupt_file_starts_empty() {
     assert_eq!(third.recent, RecentFiles::default(), "a corrupt file starts empty");
     assert!(third.status.contains("starting empty"), "and says so: {}", third.status);
 }
+
+/// Flow slice 30b: a project opens where it was saved: the same row and
+/// page, the same view. A place that no longer fits is not used.
+#[test]
+fn a_project_opens_at_the_row_and_the_view_of_its_save() {
+    let d = temp_dir("place");
+    let project = d.join("placed.camproj");
+    let mut first = State::new();
+    world::seed(&mut first);
+    first.prefs_store = Some(d.join("prefs.json"));
+    crate::actions::target(&mut first, UiTarget::Operation("Contour1".into()));
+    first.cam.yaw = 1.25;
+    first.cam.dist = 140.0;
+    first.save_project_path(project.clone());
+    let mut second = State::new();
+    second.prefs_store = Some(d.join("prefs.json"));
+    assert!(second.open_project_path(project.clone()), "{}", second.status);
+    assert_eq!(second.ui_target, UiTarget::Operation("Contour1".into()), "the row of the save");
+    assert_eq!((second.cam.yaw, second.cam.dist), (1.25, 140.0), "the view of the save");
+    assert!(!second.history.is_dirty(), "a place is no change of the document");
+    // Without the preferences folder nothing is kept or read.
+    let mut third = State::new();
+    assert!(third.open_project_path(project), "{}", third.status);
+    assert_ne!(third.ui_target, UiTarget::Operation("Contour1".into()));
+}
+
+/// A saved project at `project` with `setup` and its `page` open, then opened again by a second State
+/// that shares the preferences folder of the first.
+fn reopened_on(d: &std::path::Path, setup_page: impl Fn(&str) -> UiTarget) -> State {
+    use crate::state::CommandKind;
+    let project = d.join("placed.camproj");
+    let mut first = State::new();
+    world::seed(&mut first);
+    first.prefs_store = Some(d.join("prefs.json"));
+    first.pending.push_back(CommandKind::AddSetup { carry: false });
+    first.settle();
+    let setup = camcraft_app::setup::names(&first.world).first().cloned().expect("a setup");
+    crate::actions::target(&mut first, setup_page(&setup));
+    first.save_project_path(project.clone());
+    let mut second = State::new();
+    second.prefs_store = Some(d.join("prefs.json"));
+    assert!(second.open_project_path(project), "{}", second.status);
+    second
+}
+
+/// The page of a setup (Settings, Fixtures, Tools) is kept with the row and comes back. Post and Machine open
+/// their own windows and are no page of a row.
+#[test]
+fn a_setup_page_comes_back_as_it_was_open() {
+    use crate::state::SetupPage;
+    for (tag, page) in [("settings", SetupPage::Settings), ("fixtures", SetupPage::Fixtures), ("tools", SetupPage::Tools)] {
+        let d = temp_dir(&format!("page-{tag}"));
+        let second = reopened_on(&d, |n| UiTarget::SetupNode(n.into(), page));
+        let UiTarget::SetupNode(name, got) = &second.ui_target else { panic!("{tag}: the row is not a setup: {:?}", second.ui_target) };
+        assert!(!name.is_empty());
+        assert_eq!(*got, page, "{tag}: the page of the save");
+    }
+}
+
+/// The orbit of a lathe project survives the first frame: the camera takes the frame of the machine at the open,
+/// so `view_frame::sync` does not put the home view back.
+#[test]
+fn the_orbit_of_a_lathe_project_is_not_thrown_away_by_the_next_frame() {
+    use crate::state::CommandKind;
+    let d = temp_dir("lathe-orbit");
+    let project = d.join("lathe.camproj");
+    let mut first = State::new();
+    first.prefs_store = Some(d.join("prefs.json"));
+    first.pending.push_back(CommandKind::NewDocument);
+    first.pending.push_back(CommandKind::LoadBuiltinMachine("Lathe".into()));
+    first.settle();
+    crate::view_frame::sync(&mut first);
+    assert_eq!(first.cam.frame, crate::view_frame::ViewFrame::Lathe, "the setup: a lathe");
+    first.cam.yaw = 0.7;
+    first.cam.pitch = -0.2;
+    first.cam.dist = 140.0;
+    first.save_project_path(project.clone());
+    let mut second = State::new();
+    second.prefs_store = Some(d.join("prefs.json"));
+    assert!(second.open_project_path(project), "{}", second.status);
+    crate::view_frame::sync(&mut second);
+    assert_eq!((second.cam.yaw, second.cam.pitch, second.cam.dist), (0.7, -0.2, 140.0), "the orbit of the save");
+}
+
+/// A place that does not fit is not used at all: not the row and not the view. The project opens as it does
+/// without a place.
+#[test]
+fn a_place_that_does_not_fit_is_not_used_at_all() {
+    let d = temp_dir("unfit");
+    let project = d.join("unfit.camproj");
+    saved_project(&project);
+    let framed = {
+        let mut plain = State::new();
+        assert!(plain.open_project_path(project.clone()), "{}", plain.status);
+        (plain.cam.target, plain.cam.yaw, plain.cam.pitch, plain.cam.dist, plain.ui_target.clone())
+    };
+    let file = d.join("places.json");
+    // The file as an older build wrote it: no page key.
+    let kept = |row: &str, dist: f64| {
+        let place = serde_json::json!({ "spot": { "kind": "Operation", "name": row }, "camera": [5.0, 6.0, 7.0, 1.25, 0.3, dist] });
+        serde_json::json!({ "entries": [[project.to_string_lossy(), place]] }).to_string()
+    };
+    for (tag, text) in [
+        ("the operation is gone", kept("Gone", 140.0)),
+        ("the distance is past the limit of the camera", kept("Contour1", 1e9)),
+    ] {
+        std::fs::write(&file, text).expect("kept");
+        let mut state = State::new();
+        state.prefs_store = Some(d.join("prefs.json"));
+        assert!(state.open_project_path(project.clone()), "{}", state.status);
+        let got = (state.cam.target, state.cam.yaw, state.cam.pitch, state.cam.dist, state.ui_target.clone());
+        assert_eq!(got, framed, "{tag}: nothing of the place is used");
+    }
+}
+
+/// A places.json that cannot be read is left as it is by a save, and an open does not use it.
+#[test]
+fn a_broken_places_file_is_kept_and_not_used() {
+    let d = temp_dir("broken-places");
+    let (project, file) = (d.join("b.camproj"), d.join("places.json"));
+    std::fs::write(&file, "{ this is not json").expect("the broken file");
+    let mut first = State::new();
+    world::seed(&mut first);
+    first.prefs_store = Some(d.join("prefs.json"));
+    crate::actions::target(&mut first, UiTarget::Operation("Contour1".into()));
+    first.cam.dist = 140.0;
+    first.save_project_path(project.clone());
+    assert_eq!(std::fs::read_to_string(&file).expect("still there"), "{ this is not json", "the save does not write over it");
+    let mut second = State::new();
+    second.prefs_store = Some(d.join("prefs.json"));
+    assert!(second.open_project_path(project), "{}", second.status);
+    assert_ne!(second.cam.dist, 140.0, "no place is read from a broken file");
+}
+
+/// A place on the Setup home of a file that was replaced by another part: the kept view sees nothing of the new
+/// scene, so the project opens framed. A kept view that sees the part is kept.
+#[test]
+fn a_kept_view_that_sees_nothing_of_the_part_is_not_used() {
+    let d = temp_dir("sees");
+    let project = d.join("sees.camproj");
+    let save = |target: [f64; 3]| {
+        let mut first = State::new();
+        world::seed(&mut first);
+        first.prefs_store = Some(d.join("prefs.json"));
+        first.ui_target = UiTarget::None;
+        first.cam.target = target;
+        first.cam.dist = 140.0;
+        first.save_project_path(project.clone());
+        let mut second = State::new();
+        second.prefs_store = Some(d.join("prefs.json"));
+        assert!(second.open_project_path(project.clone()), "{}", second.status);
+        second.cam
+    };
+    let away = save([5000.0, 5000.0, 0.0]);
+    assert_ne!(away.target, [5000.0, 5000.0, 0.0], "a view of 5 m away from the part is not used");
+    let near = save([30.0, 30.0, 15.0]);
+    assert_eq!((near.target, near.dist), ([30.0, 30.0, 15.0], 140.0), "a view of the part is kept");
+}

@@ -267,10 +267,17 @@ pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
     state.cam = state.cam.toward(d);
 }
 
+/// View: a standard view (Front, Back, Left, Right, Top, Bottom of the nav
+/// bar) - [`orient_view`], and the eye grows out of a body that it stands
+/// in (`view_clear`). An eye that is outside every body stays where it is.
+pub(crate) fn standard_view(state: &mut State, d: [f64; 3]) {
+    state.cam = crate::view_clear::toward(state, d);
+}
+
 /// View: the true isometric (`ISO_YAW`, `ISO_PITCH`) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
+    state.cam = crate::view_clear::oriented(state, crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
 }
 
 /// View: flip perspective and orthographic (parallel) projection

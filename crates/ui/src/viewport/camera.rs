@@ -25,6 +25,10 @@ pub enum ProjectionMode {
     Orthographic,
 }
 
+/// The one distance limit of the camera: zoom, framing, a kept view and the
+/// standard views all hold to it, in mm.
+pub(crate) const MAX_DIST: f64 = 100_000.0;
+
 /// Orbit camera around a target point, Z-up (the CAM convention).
 #[derive(Clone, Copy, Debug)]
 pub struct Camera {
@@ -82,7 +86,7 @@ impl Camera {
     pub fn zoom(&mut self, wheel_steps: f32) {
         // One wheel click ~= 10% dolly; clamped to sane machining distances.
         let factor = (1.0 - f64::from(wheel_steps) * 0.1).clamp(0.5, 2.0);
-        self.dist = (self.dist * factor).clamp(0.5, 100_000.0);
+        self.dist = (self.dist * factor).clamp(0.5, MAX_DIST);
         if !self.dist.is_finite() {
             self.dist = 80.0;
         }
@@ -96,7 +100,7 @@ impl Camera {
             target: center,
             yaw: crate::view_frame::ISO_YAW,
             pitch: crate::view_frame::ISO_PITCH,
-            dist: (radius * 3.2).clamp(1.0, 50_000.0),
+            dist: (radius * 3.2).clamp(1.0, MAX_DIST),
             projection: ProjectionMode::default(),
             frame: crate::view_frame::ViewFrame::default(),
         }

@@ -20,9 +20,13 @@ impl View3D {
         let mut stock_end = 0u32;
         let mut overlay_start = None::<u32>;
         let mut model_edges = 0u32;
+        let mut faded_edges = None::<u32>;
         for (pi, part) in order.iter().enumerate() {
             if pi == overlay_from {
                 overlay_start = Some(idx.len() as u32);
+            }
+            if faded_edges.is_none() && super::is_faded(part) && !part.fill {
+                faded_edges = Some(edges.len() as u32);
             }
             let sel: f32 = if part.selected { 1.0 } else { 0.0 };
             for (vi, v) in part.verts.iter().enumerate() {
@@ -60,6 +64,7 @@ impl View3D {
             self.overlay_index_start = 0;
             self.edge_count = 0;
             self.model_edge_count = 0;
+            self.faded_edge_count = 0;
             return;
         }
         let vertex_buf = device.create_buffer(&wgpu::BufferDescriptor {
@@ -96,6 +101,7 @@ impl View3D {
         self.edge_buf = edge_buf;
         self.edge_count = edges.len() as u32;
         self.model_edge_count = model_edges;
+        self.faded_edge_count = faded_edges.map_or(0, |from| self.edge_count - from);
     }
 
     /// Replace the overlay line set: pairs of `[x, y, z, r, g, b]` vertices
@@ -181,6 +187,7 @@ impl View3D {
             overlay_index_start: self.overlay_index_start,
             edge_count: self.edge_count,
             model_edge_count: self.model_edge_count,
+            faded_edge_count: self.faded_edge_count,
             shadow_vertex_count: self.shade.shadow_count,
             occlusion_vertex_count: self.shade.occlusion_count,
         }

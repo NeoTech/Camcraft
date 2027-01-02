@@ -100,6 +100,7 @@ impl View3D {
             edge_buf,
             edge_count: 0,
             model_edge_count: 0,
+            faded_edge_count: 0,
             overlay_buf,
             overlay_count: 0,
             arrow_buf,

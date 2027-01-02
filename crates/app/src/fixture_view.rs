@@ -190,6 +190,27 @@ pub fn mesh_states_cached(cache: &MeshStateCache, world: &World, version: u64) -
 /// without a version bump still re-resolves).
 pub type StruckKey = (u64, String, u64);
 
+/// The viewport's caches of [`crate::fixture_clear`]: the key of the inputs of the replay, per document version
+/// (taken again after a command, a few milliseconds), and the verdict, per key (replayed only when the key moves).
+#[derive(Default)]
+pub struct ClearCache {
+    key: VersionCache<(u64, String), u64>,
+    verdict: VersionCache<(u64, String), Vec<String>>,
+}
+
+impl std::fmt::Debug for ClearCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ClearCache")
+    }
+}
+
+/// [`crate::fixture_clear::clear_of`] for `op_name` through `cache`. A command that changes none of the inputs of
+/// the replay (see [`crate::fixture_clear::clear_key`]) finds the same key and the same verdict.
+pub fn clear_cached(cache: &ClearCache, world: &World, version: u64, op_name: &str) -> Arc<Vec<String>> {
+    let key = *cache.key.get_or((version, op_name.to_owned()), || crate::fixture_clear::clear_key(world, op_name));
+    cache.verdict.get_or((key, op_name.to_owned()), || crate::fixture_clear::clear_of(world, op_name))
+}
+
 /// The viewport's cache of [`crate::fixture_struck::struck_by`].
 pub type StruckCache = VersionCache<StruckKey, Option<crate::fixture_struck::Struck>>;
 

@@ -66,6 +66,8 @@ pub(crate) struct FrameCache {
     pub(crate) paths: crate::path_overlay::PathLineCache,
     /// The DXF profile overlay lines (#1863).
     pub(crate) sketches: crate::sketch_overlay::SketchLineCache,
+    /// The fixtures that an up-to-date path is known clear of (#9515), per document version.
+    pub(crate) fixtures_clear: camcraft_app::fixture_view::ClearCache,
     /// The ground shadow mesh and the occlusion values (#2834).
     pub(crate) shade: crate::shade_cache::ShadeCache,
     pub(crate) rotary_axis: rotary_axis_cache::RotaryAxisCache,
