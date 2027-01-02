@@ -146,7 +146,7 @@ pub fn map_catalog(
     whole: &mut BTreeSet<String>,
     why: &mut BTreeMap<String, String>,
 ) {
-    if changed.iter().any(|f| f.starts_with("examples/catalog/"))
+    if changed.iter().any(|f| f.to_ascii_lowercase().starts_with("examples/catalog/"))
         && crate::suites::entry(root, "app", "example_catalog").is_file()
     {
         whole.insert("app:example_catalog".into());

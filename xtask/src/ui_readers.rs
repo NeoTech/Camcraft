@@ -29,16 +29,22 @@ pub struct Area {
 }
 
 fn app_source(f: &str) -> bool {
-    f.starts_with("crates/app/src/")
+    f.to_ascii_lowercase().starts_with("crates/app/src/")
 }
 
 /// The post scripts, and the app files that hold the list of the built-in posts.
 fn posts(f: &str) -> bool {
-    (f.starts_with("assets/posts/") && f.ends_with(".cps")) || f.starts_with("crates/app/src/posting")
+    let lower = f.to_ascii_lowercase();
+    (lower.starts_with("assets/posts/") && lower.ends_with(".cps")) || lower.starts_with("crates/app/src/posting")
+}
+
+/// The synthetic Agie examples loaded by the desktop Post dialog tests (#9697).
+fn agie_examples(f: &str) -> bool {
+    f.to_ascii_lowercase().starts_with("examples/agie/")
 }
 
 /// The areas. A test that reads one of them and is not here is found by batch only: add its module.
-pub const AREAS: [Area; 2] = [
+pub const AREAS: [Area; 3] = [
     // The state that app computes (stamp, planner choice, status, post hold) as the UI words, marks and chips.
     Area {
         name: "crates/app/src",
@@ -73,6 +79,12 @@ pub const AREAS: [Area; 2] = [
             "egui_app::suites::post_dialog_reload_tests",
             "status_reasons::tests",
         ],
+    },
+    // The synthetic Agie examples that the desktop Post dialog test loads (#9697).
+    Area {
+        name: "examples/agie",
+        holds: agie_examples,
+        readers: &["egui_app::tests::agie_post"],
     },
 ];
 

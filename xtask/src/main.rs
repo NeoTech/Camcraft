@@ -385,6 +385,17 @@ fn gate(root: &Path, g: &GateArgs) -> Result<i32, String> {
     Ok(code)
 }
 
+/// Paths changed between `mb` and the working tree. `--no-renames` emits both the old path and the
+/// new path of a rename so rules watching either directory still fire (#9697).
+pub(crate) fn diff_paths(root: &Path, mb: &str) -> Result<Vec<String>, String> {
+    let raw = exec::git(root, &["-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", mb])?;
+    Ok(raw
+        .lines()
+        .filter(|l| !l.is_empty())
+        .map(|l| l.replace('\\', "/"))
+        .collect())
+}
+
 /// The merge base of HEAD with `base`, the files changed since it (untracked ones included, sorted) and
 /// the untracked files: the diff that the quick and the heavy tier plan from.
 fn changed_since(root: &Path, base: &str) -> Result<(String, Vec<String>, Vec<String>), String> {
@@ -404,7 +415,7 @@ fn changed_since(root: &Path, base: &str) -> Result<(String, Vec<String>, Vec<St
         root,
         &["ls-files", "--others", "--exclude-standard"],
     )?);
-    let mut changed = lines(exec::git(root, &["diff", "--name-only", &mb])?);
+    let mut changed = diff_paths(root, &mb)?;
     changed.extend(untracked.iter().cloned());
     Ok((mb, plan::ps_sorted(changed), untracked))
 }

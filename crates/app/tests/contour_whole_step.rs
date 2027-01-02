@@ -5,7 +5,8 @@
 //! with the stopped level rather than dropping lower levels silently.
 //!
 //! Gate map (#2436): covers app::operation (generate, 2D Contour whole model),
-//! app::commands (GenerateOperation), app::posting.
+//! app::commands (GenerateOperation), app::posting,
+//! motion::machining2d (contour_whole, contour_whole_reach, contour_depth, contour_exterior, contour_region, contour_tab_at).
 //!
 //! Provenance: our own grid-matched watertight mesh of a stepped and
 //! slotted flange; no vendor material consulted.
