@@ -94,7 +94,7 @@ fn first_pass_points(t: &camcraft_app::cl::Toolpath, z0: f64) -> Vec<Point2> {
     let start = t.moves.iter().position(&feed).expect("a feed move at the first level");
     let mut pts = vec![Point2::new(t.moves[start].from.x, t.moves[start].from.y)];
     let mut k = start;
-    while t.moves.get(k).is_some_and(&feed) {
+    while t.moves.get(k).is_some_and(feed) {
         pts.push(Point2::new(t.moves[k].to.x, t.moves[k].to.y));
         k += 1;
     }
