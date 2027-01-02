@@ -296,3 +296,93 @@ fn output_and_message_byte_limits_refuse_giant_lines_and_messages() {
         assert!(err.contains("limit"), "{bypass}: {err}");
     }
 }
+
+/// #10529: no value given to `JSON.stringify` may overflow the native Rust stack.
+#[test]
+fn json_stringify_recursive_to_json_is_refused() {
+    let err = load_error(
+        "var extension = 'nc';\n\
+         var o = { toJSON: function () { return [o]; } };\n\
+         JSON.stringify(o);",
+    );
+    assert!(
+        err.contains("limit") || err.contains("recursive calls") || err.contains("nesting"),
+        "{err}"
+    );
+}
+
+#[test]
+fn json_stringify_recursive_replacer_is_refused() {
+    let err = load_error("JSON.stringify(1, function (k, v) { return [v]; });");
+    assert!(
+        err.contains("limit") || err.contains("recursive calls") || err.contains("nesting"),
+        "{err}"
+    );
+}
+
+#[test]
+fn json_stringify_deep_and_hostile_values_are_refused() {
+    let cases = [
+        (
+            "deep plain array",
+            "var a = []; for (var i = 0; i < 2000; i++) a = [a]; JSON.stringify(a);",
+            &["limit", "recursive calls", "nesting"][..],
+        ),
+        (
+            "deep plain object",
+            "var o = {}; for (var i = 0; i < 2000; i++) o = { a: o }; JSON.stringify(o);",
+            &["limit", "recursive calls", "nesting"][..],
+        ),
+        (
+            "toJSON returning object wrapping self",
+            "var o = { toJSON: function () { return { a: o }; } }; JSON.stringify(o);",
+            &["limit", "recursive calls", "nesting"][..],
+        ),
+        (
+            "endless getter",
+            "function mk() { var x = {}; Object.defineProperty(x, 'a', { enumerable: true, get: mk }); return x; } JSON.stringify(mk());",
+            &["limit", "recursive calls", "nesting"][..],
+        ),
+        (
+            "endless proxy",
+            "function mk() { return new Proxy({}, { ownKeys: function () { return ['a']; }, getOwnPropertyDescriptor: function () { return { enumerable: true, configurable: true }; }, get: mk }); } JSON.stringify(mk());",
+            &["limit", "recursive calls", "nesting"][..],
+        ),
+        (
+            "cyclic plain object",
+            "var c = {}; c.self = c; JSON.stringify(c);",
+            &["cyclic"][..],
+        ),
+        (
+            "cyclic plain array",
+            "var c = []; c.push(c); JSON.stringify(c);",
+            &["cyclic"][..],
+        ),
+        (
+            "size doubling bomb",
+            "var a = 'x'.repeat(10000); for (var i = 0; i < 12; i++) a = [a, a]; JSON.stringify(a);",
+            &["limit"][..],
+        ),
+        (
+            "overridden builtins before endless toJSON",
+            "Object.keys = function () { return []; }; Array.isArray = function () { return false; }; Function.prototype.call = function () {}; var o = { toJSON: function () { return [o]; } }; JSON.stringify(o);",
+            &["limit", "recursive calls", "nesting"][..],
+        ),
+    ];
+    for (name, src, expected) in cases {
+        let err = load_error(src);
+        assert!(
+            expected.iter().any(|needle| err.contains(needle)),
+            "{name}: unexpected error: {err}"
+        );
+    }
+    let mut script = Script::load(
+        "function onOpen() { var o = { toJSON: function () { return [o]; } }; JSON.stringify(o); }",
+    )
+    .expect("hook definition loads");
+    let hook_err = script.call("onOpen", "").expect_err("hook must refuse").to_string();
+    assert!(
+        hook_err.contains("limit") || hook_err.contains("recursive calls") || hook_err.contains("nesting"),
+        "hook: {hook_err}"
+    );
+}

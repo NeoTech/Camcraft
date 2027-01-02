@@ -62,6 +62,10 @@ pub(crate) const BUILTIN_GUARDS_JS: &str = r#"
 mod callbacks;
 pub(crate) use callbacks::CALLBACK_GUARDS_JS;
 
+#[path = "js_json.rs"]
+mod json;
+pub(crate) use json::JSON_GUARDS_JS;
+
 /// Evaluate the user's top-level code in slices and stop it when it has used
 /// `limit` VM steps. `spent` gets the steps used, also after a refusal. The
 /// context of a stopped script is not usable: the caller drops it.
