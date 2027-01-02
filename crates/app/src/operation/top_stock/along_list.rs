@@ -5,10 +5,12 @@
 //! have, and no move over the stepdown beyond the strips that the decision
 //! file names (`docs/decisions/7370-level-read-over-sweep.md`, "Strips": a
 //! foil about 5 micrometres wide). Each other setting keeps the read over
-//! the box, and its moves. Provenance: our own design notes and
+//! the box, and its moves. A sketch, an open boundary and open runs have
+//! more bounds (`docs/decisions/7370-sketch-and-open-levels.md`). Provenance: our own design notes and
 //! measurements; no vendor material.
 
 use super::super::super::OpParams;
+use super::Toolpath;
 use crate::links::{Approach, Link, Links};
 use crate::machining2d::{AdaptiveMethod, Lead, PassStart, Side};
 use crate::machining3d::Entry3D;
@@ -90,6 +92,34 @@ pub(in crate::operation) fn reads_along(params: &OpParams, area_is_default: bool
         }
         _ => false,
     }
+}
+
+/// The settings under which a Contour on a sketch contour, an open boundary
+/// or an open run can read the stock along the plan: those of the picked
+/// rings, with a Plunge entry too, and no stated transition (a sweep found
+/// new dives and new warnings under one).
+pub(in crate::operation) fn new_source_settings(params: &OpParams, area_is_default: bool, tool_kind: ToolKind) -> bool {
+    let OpParams::Contour { entry, links, .. } = params else {
+        return false;
+    };
+    let mut twin = params.clone();
+    if let (Entry3D::Plunge, OpParams::Contour { entry, .. }) = (*entry, &mut twin) {
+        *entry = Entry3D::Ramp;
+    }
+    links.transition.is_none() && reads_along(&twin, area_is_default, tool_kind)
+}
+
+/// [`new_source_settings`] for one plan: `first` also goes no deeper under
+/// Top Z than one stepdown and one tool radius. Deeper, the lower first
+/// level gave deeper bites and new warnings.
+pub(in crate::operation) fn reads_new_source(
+    params: &OpParams, area_is_default: bool, tool_kind: ToolKind, first: &Toolpath, top: Option<f64>, tool_r: f64,
+) -> bool {
+    let (OpParams::Contour { stepdown, .. }, Some(top)) = (params, top) else {
+        return false;
+    };
+    let lowest = first.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+    top - lowest <= stepdown.min(tool_r) + 1e-6 && new_source_settings(params, area_is_default, tool_kind)
 }
 
 /// The tool kinds that the listed 2D arms accept today. A new tool kind

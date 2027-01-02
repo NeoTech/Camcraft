@@ -199,6 +199,12 @@ impl AreaControls {
         *self == AreaControls::default()
     }
 
+    /// #7370: an open boundary is set, and no other area control.
+    #[must_use]
+    pub fn only_open(&self) -> bool {
+        self.open.is_some() && *self == (Self { open: self.open.clone(), ..Self::default() })
+    }
+
     /// Door sanity, no world: finite in-range distances, no empty pick
     /// list, and nothing but the identity on a kind without support.
     #[must_use]
