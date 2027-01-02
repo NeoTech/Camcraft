@@ -156,3 +156,29 @@ fn an_opening_off_one_edge_of_a_whole_plate_still_holds() {
     }
     assert_loose(&die(&square(5.0), &rect(20.0, -15.0, 40.0, 15.0), 1.0, 0.0), "beside the stock");
 }
+
+/// #9576: a die opening 10 x 10 on a bar X -5 to 5+w, Y -4.8 to 4.8 with its
+/// tab on the single holding strip of width w = 0.9..=1.7 mm must hold —
+/// void corners outside the rounded kerf are not other steel. At 270 deg the
+/// final slug scan hits a pre-existing clipper2 self-touching loop (`Unreadable`)
+/// after `v.held == true`; never `HeldByCutOffSteel`.
+#[test]
+fn a_die_held_by_one_thin_strip_holds_at_every_angle() {
+    for w in [0.9, 1.1, 1.3, 1.5, 1.7, 1.8] {
+        let stock = rect(-5.0, -4.8, 5.0 + w, 4.8);
+        for deg in (0..360).step_by(10) {
+            let v = die(&square(5.0), &stock, 1.0, f64::from(deg));
+            assert!(
+                v.held,
+                "strip w={w}, deg={deg}: expected held=true, got {v:?}"
+            );
+            assert!(
+                !v.findings.iter().any(|f| matches!(f, WireFinding::HeldByCutOffSteel { .. })),
+                "strip w={w}, deg={deg}: unexpected HeldByCutOffSteel: {v:?}"
+            );
+            if deg != 270 {
+                assert_held(&v, &format!("strip w={w}, deg={deg}"));
+            }
+        }
+    }
+}
