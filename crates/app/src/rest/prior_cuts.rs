@@ -75,6 +75,11 @@ fn face_reads(params: &OpParams) -> bool {
 /// (#8152): a post that lets the control blend the path refuses it.
 pub const FACE_FLOOR_NOTE: &str = "Stock at start: staged from the floor that earlier operations cut; stock left beside it may meet the tool's flank within 0.06 mm of its edge";
 
+/// The note of a rotary operation whose shank/holder or rapid verdict relied on
+/// the cuts that earlier operations made (#9989): a post that lets the control
+/// blend the path refuses it.
+pub const ROTARY_PRIOR_NOTE: &str = "verify: shank/holder clearance relied on the cuts that earlier operations made";
+
 /// Whether the operation `name` is machined in a 3+2 frame: a Face reads
 /// its cuts in the setup's own frame only.
 fn tilted(world: &World, name: &str) -> bool {
@@ -142,20 +147,48 @@ pub fn prior_cuts(world: &World, name: &str, setup: Option<&str>, params: &OpPar
         .collect()
 }
 
+/// Whether an operation reads the cuts ahead of it for rotary shank/holder
+/// verification (#9989): all five `Mode::Rotary` kinds.
+fn rotary_verify_reads(params: &OpParams) -> bool {
+    matches!(
+        params,
+        OpParams::RotaryContour { .. }
+            | OpParams::RotaryParallel { .. }
+            | OpParams::RotaryOffset { .. }
+            | OpParams::RotaryFlow { .. }
+            | OpParams::RotaryGuided { .. }
+    )
+}
+
+/// What the setup's earlier operations cut, for a rotary operation's shank
+/// and holder verification (#9989); empty for every other kind or when no
+/// earlier operation may be credited.
+#[must_use]
+pub fn rotary_verify_cuts(world: &World, name: &str, setup: Option<&str>, params: &OpParams) -> Vec<(Tool, Vec<crate::cl::Move>)> {
+    if !rotary_verify_reads(params) {
+        return Vec::new();
+    }
+    credited(world, name, setup, true, true).into_iter().map(|(a, tool, _)| (tool, a.moves)).collect()
+}
+
 /// The program-ahead term of the stamp of an operation of `params`:
-/// [`super::super::prior_digest`], and for a reader of [`prior_cuts`] also
-/// each operation it reads with the tool numbers and the poses it reads,
-/// and what decides whether the control blends the path
-/// ([`posted_exact::term`]). An operation that reads none keeps its
-/// term.
+/// [`super::super::prior_digest`], and for a reader of [`prior_cuts`] or
+/// [`rotary_verify_cuts`] also each operation it reads with the tool numbers
+/// and the poses it reads, and what decides whether the control blends the
+/// path ([`posted_exact::term`]). An operation that reads none keeps its term.
 #[must_use]
 pub fn stepdown_digest(world: &World, name: &str, setup: Option<&str>, params: &OpParams) -> Option<u64> {
     let whole = super::super::prior_digest(world, name, setup);
+    let stepdown = reads(params);
     let face = face_reads(params);
-    if !(reads(params) || face) {
+    let rotary = rotary_verify_reads(params);
+    if !(stepdown || face || rotary) {
         return whole;
     }
-    let read: Vec<_> = credited(world, name, setup, false, !face).into_iter().filter(|(a, _, _)| !(face && tilted(world, &a.name))).collect();
+    let read: Vec<_> = credited(world, name, setup, false, !face)
+        .into_iter()
+        .filter(|(a, _, _)| !(face && tilted(world, &a.name)))
+        .collect();
     if read.is_empty() {
         return whole;
     }
@@ -165,8 +198,13 @@ pub fn stepdown_digest(world: &World, name: &str, setup: Option<&str>, params: &
         // cache reads Stale once. Its post is judged on its note.
         h.write(b"face-floor-prior-cuts-8152");
         h.write_u64(whole.unwrap_or_default());
-    } else {
+    } else if stepdown {
         h.write(b"rotary-flow-prior-cuts-7511");
+        h.write_u64(whole.unwrap_or_default());
+        h.write_u64(posted_exact::term(world, setup));
+    } else {
+        // #9989: scoped salt for rotary verify reading earlier cuts.
+        h.write(b"rotary-verify-prior-cuts-9989");
         h.write_u64(whole.unwrap_or_default());
         h.write_u64(posted_exact::term(world, setup));
     }

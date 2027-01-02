@@ -90,6 +90,13 @@ pub(super) fn law_of(tolerance: f64, excess: f64) -> verify::RotaryLaw {
 /// (`Material::excess`): each allowance shrinks by it while a positive
 /// one is left - past that the program gate refuses the operation
 /// (`fidelity_law::floor_of`), and the law reads untightened.
+/// Safety margin subtracted from each credited earlier cutter (#9989):
+/// matches `rotary_ladder_carve::SURE` (`3.0 * ARC_FIT_TOL`, 0.03 mm).
+const PRIOR_MARGIN: f64 = 3.0 * camcraft_motion::machining2d::ARC_FIT_TOL;
+
+/// Append the radial field law's warnings to `warns` (deduped), carving no
+/// earlier operations.
+#[cfg(test)]
 pub(super) fn rotary_into(
     warns: &mut Vec<Warning>,
     path: &crate::cl::Toolpath,
@@ -99,8 +106,51 @@ pub(super) fn rotary_into(
     (tolerance, excess): (f64, f64),
     axis: Option<&crate::verify::RotaryAxis>,
 ) {
+    rotary_into_after(warns, path, part, (stock, round), cutter, (tolerance, excess), axis, &[]);
+}
+
+/// [`rotary_into`] after conservatively carving `priors` (credited cuts of
+/// earlier operations in the same setup, #9989) out of the standing stock when
+/// the raw stock reports a `ShankHit`, `SweepHit`, or `RapidInStock`.
+/// Returns `true` when `priors` actually cleared at least one finding.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn rotary_into_after(
+    warns: &mut Vec<Warning>,
+    path: &crate::cl::Toolpath,
+    part: &[Triangle],
+    (stock, round): (Option<&[Triangle]>, Option<verify::RoundBar>),
+    cutter: &verify::Cutter,
+    (tolerance, excess): (f64, f64),
+    axis: Option<&crate::verify::RotaryAxis>,
+    priors: &[(crate::tools::Tool, Vec<crate::cl::Move>)],
+) -> bool {
+    let mut used_priors = false;
     let hits = match axis_or_fit(axis, part) {
-        Some(ax) => verify::rotary_hits_in(path, &ax, (stock, round), part, cutter, &law_of(tolerance, excess)),
+        Some(ax) => {
+            let law = law_of(tolerance, excess);
+            let raw = verify::rotary_hits_in(path, &ax, (stock, round), part, cutter, &law);
+            let has_stock_hit = raw.iter().any(|w| {
+                matches!(
+                    w,
+                    Warning::ShankHit { part: false, .. }
+                        | Warning::SweepHit { part: false, .. }
+                        | Warning::RapidInStock { .. }
+                )
+            });
+            if has_stock_hit && !priors.is_empty() {
+                let cutters: Vec<verify::Cutter> = priors.iter().map(|(t, _)| verify::Cutter::of(t)).collect();
+                let cuts: Vec<verify::PriorRotaryCut<'_>> = priors
+                    .iter()
+                    .zip(&cutters)
+                    .map(|((_, moves), c)| verify::PriorRotaryCut { moves, cutter: c, margin: PRIOR_MARGIN })
+                    .collect();
+                let after = verify::rotary_hits_after(path, &ax, (stock, round), part, cutter, &law, &cuts);
+                used_priors = after != raw;
+                after
+            } else {
+                raw
+            }
+        }
         None => {
             tracing::warn!("rotary verdict: no axis can be read for the radial law; the path is not judged clean");
             path.moves
@@ -115,6 +165,7 @@ pub(super) fn rotary_into(
             warns.push(w);
         }
     }
+    used_priors
 }
 
 /// Append the flute pass (#7575: the flute in the finished part) to
