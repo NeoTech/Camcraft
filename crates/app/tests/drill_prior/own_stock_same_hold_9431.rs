@@ -163,6 +163,54 @@ fn a_block_of_an_earlier_setup_is_read_through_the_turn() {
     }
 }
 
+/// #9828 row 2: the shift of a copy goes through a turn and then through a clip when Setup3
+/// declares its own 40 x 100 x 28 box in the hold of Setup2.
+#[test]
+fn a_block_of_an_earlier_setup_is_read_through_the_turn_before_a_declared_clip() {
+    let sides = [([0.0, -1.0, 0.0], true), ([0.0, 1.0, 0.0], false)];
+    for ((dir, hit), between) in sides.into_iter().flat_map(|side| [(side, true), (side, false)]) {
+        let mut d = Doc::new(30.0, None);
+        drill_tool(&mut d);
+        let w = &d.world;
+        d.history.execute(w, AlignPartToSetup::angles(w, "Setup2", [0.0, 0.0, 90.0]).expect("turn"));
+        d.history.execute(w, CreateSetup::new(w, Some("Setup3"), Some("Setup2")).expect("Setup3"));
+        d.activate("Setup3");
+        let w = &d.world;
+        d.history.execute(
+            w,
+            camcraft_app::commands::SetStock::new(
+                w,
+                StockShape::Box { dx: 40.0, dy: 100.0, dz: 28.0 },
+                camcraft_app::schema::Location::default(),
+            )
+            .expect("own box"),
+        );
+        assert_eq!((effective(w, "Setup2"), effective(w, "Setup3")), (Some(StockSource::FromPrevious), Some(StockSource::Own)));
+        Later { dir, ..JOB }.slot_in(&mut d, "Setup1");
+        d.generate("Slot2");
+        if between {
+            d.activate("Setup2");
+            let w = &d.world;
+            let hole = CreateOperation::new(w, "Drill2", "Drill", SrcRef::Entity("part".into()), drill(0.0, 30.0, 3.0));
+            d.history.execute(w, hole.expect("drill"));
+            d.generate("Drill2");
+        }
+        d.activate("Setup3");
+        let mut holes = drill(0.0, 12.0, 3.0);
+        if let OpParams::Drill { top_z, holes, .. } = &mut holes {
+            *top_z = Height::fixed(12.0);
+            holes.iter_mut().zip([-30.0, 30.0]).for_each(|(hole, y)| hole.xy = Point2::new(-JOB.y, y));
+        }
+        let w = &d.world;
+        d.history.execute(w, CreateOperation::new(w, "Drill1", "Drill", SrcRef::Entity("part".into()), holes).expect("drill"));
+        d.generate("Drill1");
+        assert_eq!(is_hit(&d), hit, "{dir:?}, an operation in Setup2: {between}");
+        if hit && !between {
+            assert!(post(&d).is_err(), "{dir:?}, no operation in Setup2: must hold the post");
+        }
+    }
+}
+
 /// A different machine has a table of its own, so nothing of the other setup stands on it.
 #[test]
 fn a_setup_on_a_different_machine_shows_no_block() {
