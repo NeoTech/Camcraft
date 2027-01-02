@@ -51,17 +51,35 @@ pub(super) fn retrace_sides(moves: &[Move], ia: usize, ib: usize, (za0, za1, zb0
     (side(ia), side(ib))
 }
 
-/// Whether move `idx`'s neighbour on side `back` is a contiguous flat `Feed`
-/// walk at exact depth `z` (skipping no non-`Feed` move and no Z change).
+/// Whether move `idx`'s neighbour on side `back` is a contiguous flat XY `Feed`
+/// walk at exact depth `z` (skipping no non-`Feed` move, no Z change, no
+/// non-XY `XZ`/`YZ` arc, and no stub short enough for `walk_ends` to skip past
+/// it into an earlier move at another Z).
 pub(super) fn flat_retrace_side(moves: &[Move], idx: usize, back: bool, z: f64) -> bool {
+    let flat_xy = |m: &Move| {
+        m.kind == MoveKind::Feed
+            && m.from.z == z
+            && m.to.z == z
+            && m.arc.is_none_or(|a| a.plane.is_xy())
+    };
     let Some(cur) = moves.get(idx) else { return false };
-    if cur.kind != MoveKind::Feed || cur.from.z != z || cur.to.z != z {
+    if !flat_xy(cur) {
         return false;
     }
     let Some(j) = (if back { idx.checked_sub(1) } else { idx.checked_add(1) }) else {
         return false;
     };
-    moves.get(j).is_some_and(|m| m.kind == MoveKind::Feed && m.from.z == z && m.to.z == z)
+    let Some(m) = moves.get(j) else { return false };
+    if !flat_xy(m) {
+        return false;
+    }
+    // Guarantee `walk_ends` stops inside `m` rather than skipping past it:
+    // the joint touches within `CROSSING_TOUCH` and `m` extends past
+    // `2.0 * CROSSING_TOUCH` from its near end (triangle inequality).
+    let (joint, m_near, m_far) = if back { (cur.from, m.to, m.from) } else { (cur.to, m.from, m.to) };
+    let gap = (joint.x - m_near.x).hypot(joint.y - m_near.y);
+    let span = (m_far.x - m_near.x).hypot(m_far.y - m_near.y);
+    gap <= CROSSING_TOUCH && span > 2.0 * CROSSING_TOUCH
 }
 
 /// The joint rule for one pair of ends. True only when all hold:

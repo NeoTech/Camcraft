@@ -15,7 +15,8 @@
 //! Geometry in C") the law already cites; our own fixtures (a reduced
 //! path, no part data).
 
-use camcraft_sim::cl::{Move, MoveKind, Toolpath};
+use camcraft_sim::cl::{ArcMove, ArcPlane, Move, MoveKind, Toolpath};
+use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::verify::{VERTEX_SNAP_SHARE, crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 
@@ -378,4 +379,55 @@ fn a_retrace_hairpin_across_a_plunge_or_ramp_still_warns() {
     };
     assert!(exact_pairs(&ramp_hairpin).contains(&[1, 3]), "ramp hairpin fixture must cross");
     assert!(pairs(&ramp_hairpin).contains(&[1, 3]), "ramp hairpin at mismatched Z must stay a finding");
+}
+
+/// Comment 8294114427: a micro-stub (<= CROSSING_TOUCH) between a plunge/vertical-Feed
+/// and a crossing move, a vertical-plane (XZ) arc whose endpoints share Z, and a
+/// vertical `MoveKind::Feed` must all keep the finding.
+#[test]
+fn a_retrace_hairpin_across_a_stub_vertical_arc_or_vertical_feed_still_warns() {
+    // 1. Flat <= 1e-9 mm micro-stub at Z=-10 after a Plunge from Z=0.
+    let plunge = Move::new(MoveKind::Plunge, Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, -10.0), Some(300.0));
+    let stub_hairpin = Toolpath {
+        moves: vec![
+            feed((10.0, 0.0005), 0.0, (0.0, 0.0), 0.0),
+            plunge,
+            feed((0.0, 0.0), -10.0, (5e-10, 0.0), -10.0),
+            feed((5e-10, 0.0), -10.0, (10.0, 0.0), -10.0),
+            feed((10.0, 0.0), -10.0, (0.0, -0.0005), -10.0),
+            feed((0.0, -0.0005), -10.0, (10.0, 0.0005), -10.0),
+        ],
+        ..Toolpath::default()
+    };
+    assert!(exact_pairs(&stub_hairpin).contains(&[3, 5]), "micro-stub fixture must cross");
+    assert!(pairs(&stub_hairpin).contains(&[3, 5]), "micro-stub across plunge must stay a finding");
+
+    // 2. Vertical-plane XZ arc with from.z == to.z == -10 (arching up to Z=-5).
+    let mut xz_arc = feed((10.0, 0.0005), -10.0, (0.0, 0.0), -10.0);
+    xz_arc.arc = Some(ArcMove { center: Point2::new(5.0, -10.0), ccw: false, plane: ArcPlane::Xz });
+    let arc_hairpin = Toolpath {
+        moves: vec![
+            xz_arc,
+            feed((0.0, 0.0), -10.0, (10.0, 0.0), -10.0),
+            feed((10.0, 0.0), -10.0, (0.0, -0.0005), -10.0),
+            feed((0.0, -0.0005), -10.0, (10.0, 0.0005), -10.0),
+        ],
+        ..Toolpath::default()
+    };
+    assert!(exact_pairs(&arc_hairpin).contains(&[1, 3]), "XZ arc fixture must cross");
+    assert!(pairs(&arc_hairpin).contains(&[1, 3]), "XZ arc neighbour must stay a finding");
+
+    // 3. Vertical MoveKind::Feed from Z=0 to Z=-10 (pins the Z check in flat_retrace_side).
+    let vfeed_hairpin = Toolpath {
+        moves: vec![
+            feed((10.0, 0.0005), 0.0, (0.0, 0.0), 0.0),
+            feed((0.0, 0.0), 0.0, (0.0, 0.0), -10.0),
+            feed((0.0, 0.0), -10.0, (10.0, 0.0), -10.0),
+            feed((10.0, 0.0), -10.0, (0.0, -0.0005), -10.0),
+            feed((0.0, -0.0005), -10.0, (10.0, 0.0005), -10.0),
+        ],
+        ..Toolpath::default()
+    };
+    assert!(exact_pairs(&vfeed_hairpin).contains(&[2, 4]), "vertical-Feed fixture must cross");
+    assert!(pairs(&vfeed_hairpin).contains(&[2, 4]), "vertical Feed must stay a finding");
 }
