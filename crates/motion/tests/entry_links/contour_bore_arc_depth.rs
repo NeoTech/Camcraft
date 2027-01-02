@@ -152,13 +152,20 @@ fn inside_arc_entry_second_level_never_cuts_deeper_than_one_stepdown() {
                     );
                     if entry == Entry3D::Arc && bottom_z == -8.0 && plunge_height == 1.0 {
                         let vertical_arcs: Vec<_> = t.moves.iter().filter(|m| m.arc.is_some_and(|a| !a.plane.is_xy())).collect();
-                        assert_eq!(vertical_arcs.len(), 2, "expected 1 arc per level (no duplicate pre-step): {vertical_arcs:?}");
+                        // #9437: each steep level arc splits into 2 consecutive arcs sharing one center (steep at plunge_feed, flat at feed).
+                        assert_eq!(vertical_arcs.len(), 4, "expected 1 split arc pair per level (no duplicate pre-step): {vertical_arcs:?}");
+                        assert_eq!(vertical_arcs[0].arc, vertical_arcs[1].arc, "level 1 split keeps same center/plane");
+                        assert_eq!(vertical_arcs[2].arc, vertical_arcs[3].arc, "level 2 split keeps same center/plane");
+                        assert_eq!(vertical_arcs[0].feed, Some(100.0));
+                        assert_eq!(vertical_arcs[1].feed, Some(500.0));
+                        assert_eq!(vertical_arcs[2].feed, Some(100.0));
+                        assert_eq!(vertical_arcs[3].feed, Some(500.0));
                         assert!(
-                            (vertical_arcs[0].from.x - vertical_arcs[1].from.x).abs() <= 1e-6
-                                && (vertical_arcs[0].from.y - vertical_arcs[1].from.y).abs() <= 1e-6,
+                            (vertical_arcs[0].from.x - vertical_arcs[2].from.x).abs() <= 1e-6
+                                && (vertical_arcs[0].from.y - vertical_arcs[2].from.y).abs() <= 1e-6,
                             "second-level arc must start at the first-level arc XY: {:?} vs {:?}",
                             vertical_arcs[0].from,
-                            vertical_arcs[1].from,
+                            vertical_arcs[2].from,
                         );
                     }
                 }

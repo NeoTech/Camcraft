@@ -53,10 +53,11 @@ fn post(stem: &str, t: &Toolpath) -> String {
 }
 
 /// The G-word posts: the plane word is stated, the other vertical one
-/// never, and exactly two arc blocks carry the plane's center words
-/// (`I`/`K` for G18, `J`/`K` for G19) - one per level (#2004: the levels Z -2 and
-/// Z -4; Top Z 0 is the material top and no level). Heidenhain
-/// switches no plane.
+/// never, and four arc blocks carry the plane's center words
+/// (`I`/`K` for G18, `J`/`K` for G19) - two per level (#9437 splits each
+/// steep level arc into plunge-feed upper and cut-feed lower arcs; #2004:
+/// levels Z -2 and Z -4; Top Z 0 is the material top and no level).
+/// Heidenhain switches no plane.
 fn assert_posts(t: &Toolpath, plane: ArcPlane) {
     let (word, other, centers) = match plane {
         ArcPlane::Xz => ("G18", "G19", ('I', 'K')),
@@ -67,14 +68,16 @@ fn assert_posts(t: &Toolpath, plane: ArcPlane) {
         let has = |l: &str, w: &str| l.split(' ').any(|x| x == w);
         assert!(out.lines().any(|l| has(l, word)), "{stem} states {word}:\n{out}");
         assert!(!out.lines().any(|l| has(l, other)), "{stem} never {other}:\n{out}");
-        let blocks = out
+        let blocks: Vec<&str> = out
             .lines()
             .filter(|l| {
                 let w = |k: char| l.split(' ').any(|x| x.starts_with(k) && x.len() > 1 && x[1..].parse::<f64>().is_ok());
                 w(centers.0) && w(centers.1)
             })
-            .count();
-        assert_eq!(blocks, 2, "{stem}: one {word} arc block per level:\n{out}");
+            .collect();
+        assert_eq!(blocks.len(), 4, "{stem}: two split {word} arc blocks per level (#9437):\n{out}");
+        assert!(blocks[0].contains("F100") && blocks[1].contains("F500"), "{stem}: level 1 feed cap:\n{blocks:?}");
+        assert!(blocks[2].contains("F100") && blocks[3].contains("F500"), "{stem}: level 2 feed cap:\n{blocks:?}");
     }
     let hh = post("heidenhain", t);
     assert!(!hh.contains("G18") && !hh.contains("G19"), "Heidenhain switches no plane:\n{hh}");

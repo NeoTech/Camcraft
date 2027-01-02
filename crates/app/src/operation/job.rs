@@ -123,7 +123,7 @@ pub struct GenJob {
     pub(super) walk: Option<super::generate::shadow::Walk>,
     /// #8351: the op as main generates it, whose refusal stands.
     pub(super) shadow: Option<Box<super::generate::shadow::Shadow>>,
-    pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, pub(super) copy_gap: Option<crate::rest::CopyGap>, pub(super) alone: Option<Box<GenJob>>, pub(super) leave_ahead: f64, // #6374: the bores of the callouts; #9212
+    pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, pub(super) copy_gap: Option<crate::rest::CopyGap>, pub(super) alone: Option<Box<GenJob>>, pub(super) again: Option<Box<GenJob>>, pub(super) leave_ahead: f64, // #6374: the bores of the callouts; #9212; #8650: a second plan (`clear_link`)
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
     /// kind down the spindle axis, and the rotary kinds read their
@@ -743,7 +743,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         drills_ahead,
         turned_ahead,
         tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
-        thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params), copy_gap: crate::rest::copy_gap(world, op_name, setup), alone: None, leave_ahead: crate::rest::leave_ahead(world, op_name, setup),
+        thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params), copy_gap: crate::rest::copy_gap(world, op_name, setup), alone: None, again: None, leave_ahead: crate::rest::leave_ahead(world, op_name, setup),
         is_mill,
         machine_kind,
         mounted_kind: crate::machine::kind_of_setup(world, setup),

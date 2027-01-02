@@ -44,10 +44,11 @@ fn toward_chuck(params: &OpParams, tool: &crate::tools::Tool) -> bool {
 pub const MAIN_KEPT: &str = "Held for safety:";
 
 /// [`super::collect_job`] for a generation: with the shadow of a turned
-/// op. Only generation runs it; post-time readers never use it.
+/// op, and the second plan of a 3D Pocket. Only generation runs it; post-time readers never use it.
 pub fn collect_generating(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
     let mut job = super::super::collect_job(world, op, op_name)?;
     job.shadow = of(world, op, op_name, &job);
+    super::clear_link::stage(world, op, op_name, &mut job);
     Ok(job)
 }
 
@@ -91,9 +92,11 @@ fn of(world: &World, op: &Operation, op_name: &str, job: &GenJob) -> Option<Box<
 
 /// Run `job`, then its shadow: main's refusal of the op is the op's.
 pub(super) fn dispatch(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    // #8650: a thread of the pool that waits in one job's second plan can take another job: that one has no arcs to keep off.
+    let _no_arcs = crate::machining3d::keep_off::Scope::install(Vec::new());
     let shadow = job.shadow.take();
     let kind = job.params.kind();
-    let (mut path, mut warns) = super::v2::dispatch(job)?;
+    let (mut path, mut warns) = super::clear_link::dispatch(job)?;
     // Main runs for a head held by its own law too: main's generation
     // refusal replaces the held post (a pick main refuses, say).
     if let Some(s) = shadow {

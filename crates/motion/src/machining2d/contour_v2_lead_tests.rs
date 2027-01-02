@@ -112,16 +112,25 @@ fn an_overlap_runs_the_lap_on_past_its_start_and_is_refused_under_compensation()
 
 #[test]
 fn the_leads_run_at_the_lead_feed_and_the_lap_at_the_cut_feed() {
-    use crate::approach::Approach;
+    use crate::approach::{Approach, Compensation};
     use crate::links::Links;
-    for lead in [Lead::Perpendicular { length: 3.0 }, Lead::Arc { radius: 3.0 }] {
-        let cp = ContourParams { lead, links: Links { approach: Approach { lead_feed_pct: 50.0, ..Approach::DEFAULT }, ..Links::PLANAR }, ..params() };
-        let path = contour_v2(&cp, inside(&walls(), &[roughing(0.2, -5.0)])).unwrap_or_else(|e| panic!("{lead:?}: {e}"));
+    for (lead, compensation) in [
+        (Lead::Perpendicular { length: 3.0 }, Compensation::Computer),
+        (Lead::Arc { radius: 3.0 }, Compensation::Computer),
+        (Lead::Perpendicular { length: 4.0 }, Compensation::Control),
+        (Lead::Perpendicular { length: 4.0 }, Compensation::Wear),
+    ] {
+        let approach = Approach { lead_feed_pct: 50.0, compensation, ..Approach::DEFAULT };
+        let cp = ContourParams { lead, links: Links { approach, ..Links::PLANAR }, ..params() };
+        let path = contour_v2(&cp, inside(&walls(), &[roughing(0.2, -5.0)]))
+            .unwrap_or_else(|e| panic!("{lead:?} {compensation:?}: {e}"));
         let k = path.moves.iter().position(|m| m.kind == MoveKind::Plunge).expect("a plunge");
         let feeds: Vec<f64> = path.moves[k + 1..].iter().filter(|m| m.kind == MoveKind::Feed).filter_map(|m| m.feed).collect();
         let half = 0.5 * cp.feed;
-        assert_eq!(feeds.first().copied(), Some(half), "{lead:?}: the lead in at the lead feed");
-        assert_eq!(feeds.last().copied(), Some(half), "{lead:?}: the lead out at the lead feed");
-        assert!(feeds.contains(&cp.feed), "{lead:?}: the lap at the cut feed");
+        assert_eq!(feeds.first().copied(), Some(half), "{lead:?} {compensation:?}: the lead in at the lead feed");
+        assert_eq!(feeds.last().copied(), Some(cp.feed), "{lead:?} {compensation:?}: the lead out at the cut feed");
+        let lap = &feeds[1..feeds.len() - 1];
+        assert!(!lap.is_empty(), "{lead:?} {compensation:?}: expected lap feed moves between lead-in and lead-out");
+        assert!(lap.iter().all(|&f| f == cp.feed), "{lead:?} {compensation:?}: every lap move at the cut feed, got {lap:?}");
     }
 }

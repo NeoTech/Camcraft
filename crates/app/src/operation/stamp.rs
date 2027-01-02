@@ -274,11 +274,12 @@ fn stamp_full(
     super::stamp_9382::write(params, &mut h); // #9382: the rapid to a Ramp level transition of that ladder
     super::stamp_9407::write(params, &mut h); // #9407: keep-down hop rapid stops at plunge height over floor
     super::stamp_10184::write(params, &mut h); // #10184: the 3D ladder's Ramp with no angle holds the default ramp angle
+    super::stamp_9437::write(params, &mut h); // #9437: Entry Arc caps steep downward moves at plunge_feed
     super::stamp_6594::write(world, src, params, &mut h); // #6594: exact edge loops
     super::stamp_8105::write_picks(src, params, &mut h); // #8105: the finish clip keeps arcs
     super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes
     super::stamp_7442::write(params, &mut h); super::stamp_7575::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane; #7575: the rotary verify's flute read
-    super::stamp_7370::write(world, op_name, setup, params, &mut h); // #7370: the level read over the sweep
+    super::stamp_7370::write(world, op_name, setup, src, params, &mut h); // #7370: the level read over the sweep
     super::stamp_8407::write(world, tool_name, params, &mut h); // #8407: rows wider than the tip of the tool clears
     super::stamp_7469::write(world, tool_name, params, &mut h); // #7469: a feed plunge into stock the cuts before it left standing
     super::stamp_9441::write(world, op_name, tool_name, setup, params, &mut h); // #9441: a feed plunge into the part metal above Top of Part with no declared stock; a posed tilted op's ahead chain
@@ -338,6 +339,7 @@ fn stamp_full(
     super::stamp_9142::write(params, &mut h); // #9142: the default run past the exit of a Thread with more than 4 starts
     super::stamp_9391::write(params, &mut h); // #9391: the feed of the arcs into and out of a Thread
     super::stamp_9418::write(params, &mut h); // #9418: a leaned contour leaves along the tool axis
+    super::stamp_8691::write(params, &mut h); // #8691: the refusal note of an Adaptive plan that is too much work
     // #3406: turning the part changes generation and verification (the axial Drill law too). A mode edit invalidates the cache.
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);

@@ -150,7 +150,7 @@ pub(super) fn push_stay(
                     // cut, then the arc down onto the seam.
                     b.push(MoveKind::Feed, Point3::new(a.start.x, a.start.y, zp), Some(p.feed));
                     guard(b, p, a.start, a.top, zp, "the stay-down arc's capped drop");
-                    push_vertical_arc(b, &a, p.links.approach.descent_feed(p.feed), p.plunge_feed);
+                    push_vertical_arc(b, &a, p.links.approach.descent_feed(p.feed), p.links.approach.plunge(p.plunge_feed));
                 }
                 Err(why) => {
                     let why = if uncut.get() { CHORD_UNCUT } else { why };

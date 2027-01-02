@@ -236,12 +236,34 @@ pub(super) fn least_work(len: f64, cap: f64, r: f64) -> (f64, f64) {
     (revs * len / r.max(1e-9), revs)
 }
 
-/// The refusal for a channel `width` mm wide (cutter reach included)
-/// and `len` long that would need `revs` revolutions at least.
+/// A refused area reads as a long narrow channel only when its length is
+/// at least this many times its width (#8691); a wide pocket round a small
+/// island is refused with plain words. `width` and `len` are the estimate
+/// of an equivalent band, not the size of the area (measured: islands 3.7
+/// to 4.5; the T pocket 6.7; a band round a boss 9.4; straight channels 16
+/// and more).
+const CHANNEL_RATIO: f64 = 5.0;
+
+/// The refusal for an area `width` mm wide (cutter reach included) and
+/// `len` long that would need `revs` revolutions at least.
 pub(super) fn too_long(width: f64, len: f64, revs: f64) -> String {
-    format!(
-        "is refused: the area is a channel {width:.1} mm wide and ~{len:.0} mm long (the band round a part?) - one adaptive spiral would need at least {revs:.0} revolutions along it, each round a ring up to ~{:.0} mm long: too narrow and long to plan", 2.0 * len
-    )
+    let ring = 2.0 * len;
+    if len >= CHANNEL_RATIO * width {
+        format!("is refused: the area is a long narrow channel {width:.1} mm wide and ~{len:.0} mm long; at this load one adaptive spiral would need at least {revs:.0} revolutions along it, each round a ring up to ~{ring:.0} mm long: too narrow and long to plan (split the area or use another strategy)")
+    } else {
+        format!("is refused: one adaptive spiral's path here is about {len:.0} mm long and {width:.1} mm across; at this load it would need at least {revs:.0} revolutions, each round a ring up to ~{ring:.0} mm long: too much work to plan (use another strategy)")
+    }
+}
+
+/// The refusal of the area `area` (mm^2) for a tool of radius `r`, fronts
+/// stepping at most `cap` mm a revolution, when it reads as too long for
+/// one spiral: the seed clearance `clear` or the average half-width `hw`,
+/// whichever is wider, gives the length and the width of the text.
+pub(super) fn channel_refusal(area: f64, (clear, hw): (f64, f64), cap: f64, r: f64) -> Option<String> {
+    let chan_clear = clear.max(hw);
+    let len = channel_len(area, chan_clear);
+    let (least, revs) = least_work(len, cap, r);
+    (least > LEAST_WORK_MAX).then(|| too_long(2.0 * (chan_clear + r), len, revs))
 }
 
 /// The refusal once the growth work ran past [`WORK_MAX`].
@@ -271,122 +293,5 @@ mod fixtures;
 mod twins;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_long_band_needs_far_more_work_than_a_short_slot() {
-        // The 60 x 14 slot (center 50 x 4) and the 14 mm band round a
-        // 60 x 50 part (center ~275 x 4), D10 at the default load.
-        let cap = 1.5 * 2.0 * 5.0 * crate::load::DEFAULT_OPTIMAL_LOAD;
-        let (slot, _) = least_work(channel_len(200.0, 2.0), cap, 5.0);
-        let (band, revs) = least_work(channel_len(1100.0, 2.0), cap, 5.0);
-        assert!(slot < 0.1 * LEAST_WORK_MAX && band > 1.5 * LEAST_WORK_MAX, "slot {slot}, band {band}");
-        assert!(too_long(14.0, 275.0, revs).contains("14.0 mm wide"));
-        assert_eq!(channel_len(10.0, 0.0), f64::INFINITY);
-    }
-
-    #[test]
-    fn a_t_pocket_pick_near_a_wall_is_not_misread_as_a_narrow_band() {
-        use crate::geo2d::{Loop, Point2};
-        // #8298 T pocket (inset by tool radius 4 mm: bar 92x22, stem 22x66).
-        let t = Loop::new(vec![
-            Point2::new(-11.0, -46.0),
-            Point2::new(11.0, -46.0),
-            Point2::new(11.0, 24.0),
-            Point2::new(46.0, 24.0),
-            Point2::new(46.0, 46.0),
-            Point2::new(-46.0, 46.0),
-            Point2::new(-46.0, 24.0),
-            Point2::new(-11.0, 24.0),
-        ])
-        .expect("T loop");
-        let reg = Region::new(vec![t]).expect("T region");
-        let hw = channel_half_width(&reg);
-        // True average half-width is ~9.6 mm, much wider than a 4 mm wall pick.
-        assert!(hw > 8.0 && hw < 12.0, "unexpected half-width {hw}");
-        let cap = 1.5 * 2.0 * 4.0 * crate::load::DEFAULT_OPTIMAL_LOAD;
-        let (old_work, _) = least_work(channel_len(reg.area(), 4.0), cap, 4.0);
-        let (new_work, _) = least_work(channel_len(reg.area(), hw), cap, 4.0);
-        assert!(old_work > 5.0 * new_work, "average half-width drastically reduces the false channel estimate: old={old_work}, new={new_work}");
-        // At default load (cap ~ 1.8 mm) the inset T still needs ~2.4k tool radii
-        // (> LEAST_WORK_MAX = 2000), recorded in docs/decisions/8298-adaptive-t-pocket-channel.md.
-        assert!(new_work > LEAST_WORK_MAX && new_work < 3_000.0, "unexpected new_work {new_work}");
-    }
-
-    #[test]
-    fn the_geometry_budget_refuses_by_name_and_saturates() {
-        let Ok(sq) = crate::geo2d::Loop::new(vec![
-            crate::geo2d::Point2::new(0.0, 0.0),
-            crate::geo2d::Point2::new(1.0, 0.0),
-            crate::geo2d::Point2::new(1.0, 1.0),
-            crate::geo2d::Point2::new(0.0, 1.0),
-        ]) else {
-            panic!("square")
-        };
-        let Ok(reg) = Region::new(vec![sq]) else { panic!("region") };
-        let w = Work::default();
-        w.add_len(f64::NAN);
-        w.add_geometry(&[&reg, &reg]);
-        assert_eq!(w.verts(), 8);
-        assert!(w.over(5.0, 3).is_none());
-        w.add_len(WORK_MAX * 5.0 + 1.0);
-        assert!(w.over(5.0, 3).is_some_and(|m| m.contains("planning budget after 3 revolutions")));
-        // Heavy geometry over a short walk (a finely tessellated outline
-        // nearly done) is law 2's alone; past `GEOM_LEN` it is refused.
-        let w = Work::default();
-        w.verts.set(GEOM_MAX);
-        w.add_len(GEOM_LEN * 5.0 - 1.0);
-        assert!(w.over(5.0, 9).is_none());
-        w.add_geometry(&[&reg]);
-        assert!(w.over(5.0, 9).is_none(), "the bore's kind: heavy, short");
-        w.add_len(2.0);
-        let Some(m) = w.over(5.0, 9) else { panic!("over the geometry budget") };
-        assert!(m.contains("planning budget after 9 revolutions") && m.contains("too detailed and its path too long") && m.contains("both limits passed"), "{m}");
-        assert!(m.contains("(limit 600 k)") && m.contains("(limit 5.0 k)"), "{m}");
-        w.verts.set(u64::MAX);
-        w.add_geometry(&[&reg]);
-        assert_eq!(w.verts(), u64::MAX);
-    }
-
-    /// Issue #1051: a margin attempt is held to the budget on its own.
-    /// Summed over the attempts, a plan whose first margin ran out after
-    /// 22.5 k r was refused 7.6 k r into its second; the same plan
-    /// finishing inside its first margin (22.3 k r) was kept.
-    #[test]
-    fn each_margin_attempt_is_held_to_the_budget_on_its_own() {
-        let (r, w) = (3.0, Work::default());
-        w.add_len(22_455.0 * r);
-        w.verts.set(380_448);
-        assert!(w.over(r, 144).is_none(), "the first attempt is within both laws");
-        w.attempt();
-        assert_eq!((w.verts(), w.len.get()), (0, 0.0), "the next attempt counts from nothing");
-        w.add_len(24_639.0 * r);
-        w.verts.set(398_169);
-        assert!(w.over(r, 150).is_none(), "the second attempt is not refused for what the first spent");
-        // ... and each attempt is still refused past its own limits.
-        w.add_len((WORK_MAX - 24_639.0) * r + 1.0);
-        assert!(w.over(r, 151).is_some_and(|m| m.contains("planning budget after 151 revolutions")));
-        w.attempt();
-        w.verts.set(GEOM_MAX + 1);
-        w.add_len(GEOM_LEN * r + 1.0);
-        assert!(w.over(r, 9).is_some_and(|m| m.contains("both limits passed")));
-    }
-
-    /// A NaN (or non-positive) revolution length is degenerate input: it
-    /// neither refuses the plan nor switches law 2 off. Before #850 a NaN
-    /// poisoned the sum and no later revolution was ever refused.
-    #[test]
-    fn a_nan_length_neither_refuses_nor_disables_the_budget() {
-        let w = Work::default();
-        for bad in [f64::NAN, f64::INFINITY, -1.0, 0.0] {
-            w.add_len(bad);
-        }
-        assert!(w.over(5.0, 1).is_none(), "nothing real was walked");
-        w.add_len(WORK_MAX * 5.0 - 1.0);
-        assert!(w.over(5.0, 2).is_none());
-        w.add_len(f64::NAN);
-        w.add_len(2.0);
-        assert!(w.over(5.0, 3).is_some_and(|m| m.contains("planning budget after 3 revolutions")), "law 2 still refuses");
-    }
-}
+#[path = "budget_tests.rs"]
+mod tests;

@@ -26,7 +26,7 @@ mod shank; // the 400-line law: the tool-above-the-ball builder
 mod flow_lead; // #6762 1b: the lead with a stepdown or a leave, refused
 use shank::shank_of;
 pub(super) mod v2;
-pub(super) mod shadow; // #8351: main's decision kept for a turned op
+pub(super) mod shadow; mod clear_link; // #8351: main's decision kept for a turned op; #8650: a 3D Pocket's second plan
 pub use shadow::{collect_generating, kept_note, MAIN_KEPT};
 mod leave;
 pub(crate) use leave::stock_to_leave_of;
@@ -92,7 +92,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         verify_prior, stock_doubt,
         mut drills_ahead,
         mut round_stock,
-        turned_ahead, tap_pair, thread_walls, copy_gap: _, alone: _, leave_ahead,
+        turned_ahead, tap_pair, thread_walls, copy_gap: _, alone: _, again: _, leave_ahead,
         is_mill,
         machine_kind, mounted_kind,
         machine_rotaries, rotary_turns,
@@ -775,7 +775,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 })?;
                 if let Some((plan, a)) = again {
                     let raw = cp.links.approach.stock_top;
-                    match ls.reread_box(&mut verify_prior, &mut lv, raw, &got.1, |st, prior| {
+                    // #7370: no sweep covers a ring that is cut from its inside.
+                    let along = !plan.items.iter().any(|i| i.eff_side == Some(Side::Inside))
+                        && ls.may_read(&verify_prior) && ls.new_source_along(&params, area_is_default, (tool.center_cutting, tool.kind), &got.1, [&keep_parts, &neighbour_parts]);
+                    match ls.reread_as(along, &mut verify_prior, &mut lv, raw, &got.1, |st, prior| {
                         st.lay(&mut cp.links.approach);
                         let mut carry = |reach: &Region, candidate: &Toolpath| ls.carry_need(reach, candidate, prior);
                         super::contour_sketch::generate_plan(plan.clone(), &cp, *side, *climb, a.clone(), d, comp_name, avoid_spec.as_ref(), &mut carry)
@@ -804,7 +807,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 let (mut path, mut refused) = super::contour_first_plan::first_plan(&cp, ls.may_read(&verify_prior), |cp| super::contour_open::open_pass(&base, &ctx, cp, avoid_spec.as_ref()))?;
                 // #6555 (S2): the levels read the stock at the start over the box the run sweeps.
                 let raw = cp.links.approach.stock_top;
-                match ls.reread_box(&mut verify_prior, &mut lv, raw, &path, |st, _| { st.lay(&mut cp.links.approach); super::contour_open::open_pass(&base, &ctx, &cp, avoid_spec.as_ref()) }, |p| p)? {
+                // #7370: the open boundary is the one area control a sweep covers.
+                let along = ls.may_read(&verify_prior) && ls.new_source_along(&params, ctx.controls.only_open(), (tool.center_cutting, tool.kind), &path, [&keep_parts, &neighbour_parts]);
+                match ls.reread_as(along, &mut verify_prior, &mut lv, raw, &path, |st, _| { st.lay(&mut cp.links.approach); super::contour_open::open_pass(&base, &ctx, &cp, avoid_spec.as_ref()) }, |p| p)? {
                     Some(p) => { lk = cp.links; (path, refused) = (p, None); }
                     None => cp.links.approach.stock_top = raw,
                 }
@@ -1036,7 +1041,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     // #7276: with open picks, only the complete plan can prove the
                     // level is clear. Read both plans with the rings, runs and links joined.
                     if !runs.is_empty() && raw.is_some_and(|z| z > cp.top_z + Z_TOL)
-                        && let Some((again, again_tabs, next)) = ls.reread_box(&mut verify_prior, &mut lv, raw, &path, |st, prior| {
+                        // Side Auto can resolve to Inside: no sweep covers a ring in a bore.
+                        // Parentheses: a bare `&&` would end the `let` and gate the read itself.
+                        && let along = ((region.is_empty() || cp.side != Side::Inside)
+                            && ls.may_read(&verify_prior) && ls.new_source_along(&params, area_is_default, (tool.center_cutting, tool.kind), &path, [&keep_parts, &neighbour_parts]))
+                        && let Some((again, again_tabs, next)) = ls.reread_as(along, &mut verify_prior, &mut lv, raw, &path, |st, prior| {
                             let mut next = cp.clone();
                             st.lay(&mut next.links.approach);
                             next.links.approach.material_top = None;
@@ -4149,7 +4158,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #9142, #9206: exit without thread under a short break-through or a stated Bottom.
             path.notes.extend(hl.bottom.map_or_else(
                 || machining2d::thread_exit_note(&plan, unit),
-                |b| machining2d::thread_bottom_exit_note(&plan, holes.iter().filter(|h| h.through).map(|h| h.floor_z), b, unit),
+                |b| {
+                    let exits = holes.iter().filter(|h| h.through).map(|h| h.floor_z);
+                    let has_blind = holes.iter().any(|h| !h.through);
+                    machining2d::thread_bottom_exit_note(&plan, exits, has_blind, b, unit)
+                },
             ));
             // #1557, #9142: past an internal through hole by the stated run or the kernel default.
             let run = plan.run_past();

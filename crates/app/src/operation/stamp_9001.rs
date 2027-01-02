@@ -127,6 +127,15 @@ fn write_shown(world: &World, op_name: &str, setup: Option<&str>, (params, other
     }
 }
 
+/// True when `tool_name` has a cutter profile that lifts above its tip height
+/// (`Cutter::lift_at` > 0), so #9539's conical rapid check at copies applies (#9860).
+fn has_cone(world: &World, tool_name: &str) -> bool {
+    let Some(tool) = crate::model::find_by_name(world, tool_name).and_then(|e| crate::model::tool_of(world, &e)) else {
+        return false;
+    };
+    crate::verify::Cutter::of(&tool).lift_at(tool.diameter * 0.5) > 0.0
+}
+
 /// Write the salt into `h` where [`applies`] holds.
 pub(in crate::operation) fn write(
     world: &World,
@@ -146,6 +155,10 @@ pub(in crate::operation) fn write(
     // #9347: a feed straight down of a tool that does not cut at its centre. It is read at each copy, and beside a block of another folder.
     let beside = copies || others != Ok(Vec::new());
     super::stamp_9347::write(world, tool_name, params, beside, h);
+    // #9860 (#9539): conical cutter lift on lateral rapids at copies over carried stock.
+    if !skip_salt() && !skip_cone() && beside && crate::setup_stock::uses_carried_stock(world, setup) && has_cone(world, tool_name) {
+        h.write(b"conical-cutter-at-a-copy-9539");
+    }
     let round = super::round_cover::of(world, setup, src);
     let judged = applies(world, tool_name, setup, src, params, round.as_deref());
     super::stamp_9059::write(world, tool_name, params, judged || beside, h); // #9059: the first reading of a boring bar with a nose radius
@@ -177,6 +190,18 @@ thread_local! {
     static SKIP_ROUND_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The same for the word of #9350 alone.
     static SKIP_SHADOW_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the conical-cutter word of #9539 / #9860 alone.
+    static SKIP_CONE_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_cone() -> bool {
+    SKIP_CONE_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_cone() -> bool {
+    false
 }
 
 #[cfg(test)]

@@ -13,7 +13,8 @@ mod air_pass;
 mod swept_read;
 #[path = "along_list.rs"]
 mod along_list;
-pub(in crate::operation) use along_list::reads_along;
+pub(in crate::operation) use along_list::{new_source_settings, reads_along};
+use along_list::reads_new_source;
 use swept_read::{BOX_READ_NOTE, sweep_top};
 pub use air_pass::AIR_PASS_NOTE;
 #[path = "bore_carry.rs"]
@@ -214,8 +215,8 @@ impl LevelStock<'_> {
         self.reread_as(self.along, prior, notes, raw, first, plan, path_of)
     }
 
-    /// [`Self::reread`] over the box only, for the arms of a Contour that no
-    /// sweep covers: a sketch, an open boundary and rings with open runs.
+    /// [`Self::reread`] over the box only, for the V2 Circular, whose job and
+    /// judge are made for that read.
     pub fn reread_box<T, E>(
         &self,
         prior: &mut PriorCell,
@@ -229,7 +230,7 @@ impl LevelStock<'_> {
     }
 
     #[allow(clippy::too_many_arguments)] // The arguments of `reread` and its read.
-    fn reread_as<T, E>(
+    pub(in crate::operation) fn reread_as<T, E>(
         &self,
         along: bool,
         prior: &mut PriorCell,
