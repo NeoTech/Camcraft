@@ -28,6 +28,7 @@ use super::{gpu, gpu_init, icons, theme, world};
 mod capture;
 mod eye_boot;
 mod frame;
+pub(crate) mod frame_skips;
 #[cfg(test)]
 mod sheet_stand_eye;
 mod native_frame;
@@ -85,6 +86,8 @@ struct Shell {
     gpu_want: Option<String>,
     /// #74: per-frame phase timing; a frame over budget is logged by phase.
     frame_watch: FrameWatch,
+    /// #8410: what the frames that were not drawn have said.
+    frame_skips: frame_skips::FrameSkips,
     /// Next redraw requested by egui or an active background task.
     next_repaint: Option<std::time::Instant>,
     post_wakeup: Option<post_timer::Wake>,
@@ -154,6 +157,7 @@ impl Shell {
             gpu_pick: pick,
             gpu_want: want,
             frame_watch: FrameWatch::new(std::time::Instant::now()),
+            frame_skips: frame_skips::FrameSkips::default(),
             next_repaint: None,
             post_wakeup: None,
             followup_redraw: false,
