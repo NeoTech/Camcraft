@@ -85,8 +85,8 @@ pub(crate) struct Kept {
     cut: bool,
     /// An uncut stock in one piece: its own surface.
     whole: Option<Uncut>,
-    /// An uncut stock of more pieces in its columns whose closed surface is one body.
-    one_body: Option<Uncut>,
+    /// What only the small grip reads of an uncut stock of more pieces in its columns.
+    small: Option<piece::Small>,
 }
 
 /// The stock that a setup takes over from the setups before it.

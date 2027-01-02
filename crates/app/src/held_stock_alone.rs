@@ -5,9 +5,21 @@
 
 use std::collections::BTreeMap;
 
-use super::super::{Held, Uncut};
-use super::root;
-use crate::geometry::{Point3, Triangle};
+use camcraft_sim::fixture_mesh::FixtureMesh;
+
+use super::super::{Held, TOL, Uncut};
+use super::{Spans, root};
+use crate::geometry::{Aabb, Point3, Triangle};
+use crate::stock_sim::Body;
+
+/// What only the small grip reads of an uncut stock of more pieces in its columns
+/// (decision 8284293161: no hold reads it).
+pub(in crate::held_stock) enum Small {
+    /// Its closed surface is one body: a rib that no column joins is no scrap.
+    OneBody(Uncut),
+    /// It is bodies that stand apart: the surface and the solid of the one with the part.
+    Alone(Uncut, FixtureMesh),
+}
 
 type Corner = [u64; 3];
 
@@ -47,11 +59,73 @@ fn closed_bodies(facets: &[Triangle]) -> Option<Vec<Vec<usize>>> {
     (!bodies.is_empty()).then(|| bodies.into_values().collect())
 }
 
+/// The box round these facets.
+fn bounds(facets: &[Triangle]) -> Option<Aabb> {
+    let mut all = facets.iter().flat_map(|t| [t.a, t.b, t.c]);
+    let first = all.next()?;
+    Some(all.fold(Aabb { min: first, max: first }, |b, p| Aabb {
+        min: Point3::new(b.min.x.min(p.x), b.min.y.min(p.y), b.min.z.min(p.z)),
+        max: Point3::new(b.max.x.max(p.x), b.max.y.max(p.y), b.max.z.max(p.z)),
+    }))
+}
+
+/// Six times the volume that the facets enclose: under 0 when they look inward.
+fn volume6(facets: &[Triangle]) -> f64 {
+    let Some(o) = facets.first().map(|t| t.a) else { return 0.0 };
+    let from = |p: Point3| (p.x - o.x, p.y - o.y, p.z - o.z);
+    facets
+        .iter()
+        .map(|t| {
+            let (a, b, c) = (from(t.a), from(t.b), from(t.c));
+            a.0 * (b.1 * c.2 - b.2 * c.1) + a.1 * (b.2 * c.0 - b.0 * c.2) + a.2 * (b.0 * c.1 - b.1 * c.0)
+        })
+        .sum()
+}
+
+/// The one body of `facets` that holds all the material of `columns`, read by itself.
+/// `None`, and the columns decide as before, unless the surface is closed bodies whose
+/// boxes all stand apart: bodies that touch, overlap or lie in one another may carry
+/// each other.
+pub(super) fn body_with(facets: &[Triangle], columns: &[Spans], body: &Body) -> Option<Small> {
+    let of = |ids: &Vec<usize>| ids.iter().filter_map(|&k| facets.get(k).copied()).collect::<Vec<_>>();
+    let bodies: Vec<Vec<Triangle>> = closed_bodies(facets)?.iter().map(of).collect();
+    let boxes: Vec<Aabb> = bodies.iter().map(|b| bounds(b)).collect::<Option<_>>()?;
+    let apart = |a: &Aabb, b: &Aabb| {
+        let far = |lo: f64, hi: f64, from: f64, to: f64| hi + TOL < from || to + TOL < lo;
+        far(a.min.x, a.max.x, b.min.x, b.max.x) || far(a.min.y, a.max.y, b.min.y, b.max.y) || far(a.min.z, a.max.z, b.min.z, b.max.z)
+    };
+    if boxes.len() < 2 || boxes.iter().enumerate().any(|(i, a)| boxes.iter().skip(i + 1).any(|b| !apart(a, b))) {
+        return None;
+    }
+    let d = &body.dex;
+    let within = |v: f64, lo: f64, hi: f64| v >= lo - TOL && v <= hi + TOL;
+    let holds = |b: &Aabb| {
+        columns.iter().enumerate().all(|(k, spans)| {
+            let c = d.center(k % d.nx, k / d.nx);
+            spans.iter().all(|s| within(c.x, b.min.x, b.max.x) && within(c.y, b.min.y, b.max.y) && within(s.0, b.min.z, b.max.z) && within(s.1, b.min.z, b.max.z))
+        })
+    };
+    let mine: Vec<usize> = (0..boxes.len()).filter(|&i| boxes.get(i).is_some_and(holds)).collect();
+    let [one] = mine[..] else { return None };
+    let own = bodies.into_iter().nth(one).filter(|b| volume6(b) > 0.0)?;
+    let solid = FixtureMesh::build(&own).ok()?;
+    Some(Small::Alone(Uncut::Mesh(own), solid))
+}
+
 impl Held {
-    /// The facets that the small grip reads of an uncut stock; `None` for a box, and
-    /// where no surface is known.
+    /// The surface that the small grip reads; `None` where none is known.
+    pub(in crate::held_stock) fn surface_read(&self) -> Option<&Uncut> {
+        match &self.kept.small {
+            Some(Small::Alone(own, _)) => Some(own),
+            Some(Small::OneBody(all)) => self.kept.whole.as_ref().or(Some(all)),
+            None => self.kept.whole.as_ref(),
+        }
+    }
+
+    /// The facets of the whole uncut stock; `None` for a box, where no surface is
+    /// known, and where the small grip reads only one body of it.
     pub(crate) fn surface_facets(&self) -> Option<&[Triangle]> {
-        match self.kept.whole.as_ref().or(self.kept.one_body.as_ref())? {
+        match self.surface_read().filter(|_| !matches!(self.kept.small, Some(Small::Alone(..))))? {
             Uncut::Mesh(all) => Some(all),
             Uncut::Box(_) => None,
         }

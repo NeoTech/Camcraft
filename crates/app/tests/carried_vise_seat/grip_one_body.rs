@@ -130,3 +130,45 @@ fn a_thin_rib_of_one_body_is_no_scrap_for_the_small_grip_at_any_turn() {
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(free >= 8, "only {free} jobs have no word: the rows say nothing of the small grip");
 }
+
+/// `mesh` with a loose block from `a` to `b`, which is no part of its body.
+fn with_loose(mesh: Mesh, a: (f64, f64), b: (f64, f64)) -> Mesh {
+    let mut all = mesh.facets.to_vec();
+    all.extend(cube(Point3::new(a.0, a.1, 0.0), Point3::new(b.0, b.1, 10.0)).facets.iter().copied());
+    Mesh::from_facets(all)
+}
+
+#[test]
+fn a_loose_piece_takes_no_rib_from_the_small_grip() {
+    // Row E. 12 ribs of 0.38 are 4.56 mm of steel contact, with a loose block 45 mm beside.
+    let twelve: Vec<(f64, f64)> = (0..12).map(|k| -12.0 + 2.1 * f64::from(k)).map(|x| (x, x + 0.38)).collect();
+    let mut wrong = Vec::new();
+    for deg in [0.0, 11.4, 30.0, 45.0, 73.0, 210.4] {
+        for tall in [2.0, 6.0] {
+            let all = said(&with_loose(ribbed(&twelve, tall), (60.0, -5.0), (70.0, 5.0)), deg);
+            if all.iter().any(|(_, w)| w.contains("to hold the part")) {
+                wrong.push(format!("{tall} tall, turned {deg}: {all:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_thin_rib_with_a_loose_block_beside_or_in_its_contact_keeps_its_word() {
+    // A rib of 0.5: the loose block carries none of it, far off or at the front jaw.
+    let mut wrong = Vec::new();
+    for deg in [0.0, 30.0] {
+        for (case, a, b) in [("beside", (60.0, -5.0), (70.0, 5.0)), ("at the jaw", (5.0, -26.0), (15.0, -22.0))] {
+            let all = said(&with_loose(ribbed(&[(-0.25, 0.25)], 6.0), a, b), deg);
+            let right = |(level, w): &(Level, String)| match level {
+                Level::Hold => w.starts_with("a jaw stands ") && w.ends_with(" mm off the stock"),
+                _ => w.contains("only 0.500 mm"),
+            };
+            if all.len() != 1 || !right(&all[0]) {
+                wrong.push(format!("{case}, turned {deg}: {all:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
