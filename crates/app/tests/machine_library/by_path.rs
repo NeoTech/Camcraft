@@ -87,9 +87,48 @@ fn limits_at_the_wrong_level() -> Vec<(&'static str, &'static str, String)> {
         ),
         ("tool_station", "120", with(HEAD, "tool_station", json!(120))),
         ("tooling", "8", mill(|v| v["tooling"] = json!(8))),
+        // #9939: the four additional misplaced levels.
+        (
+            "controller.parts",
+            "{\"X\":{\"max_normal_speed\":2000,\"max_rapid_speed\":5000}}",
+            with("/controller", "parts", json!({ "X": { "max_normal_speed": 2000, "max_rapid_speed": 5000 } })),
+        ),
+        (
+            "synced_configuration",
+            "{\"parts\":{\"X\":{\"max_normal_speed\":2000}}}",
+            mill(|v| v["synced_configuration"] = json!({ "parts": { "X": { "max_normal_speed": 2000 } } })),
+        ),
+        ("spindle", "{\"max_speed\":4500}", mill(|v| v["spindle"] = json!({ "max_speed": 4500 }))),
+        ("X max_rapid_speed", "5000", with(X_AXIS, "max_rapid_speed", json!(5000))),
         // The reader takes such a file as mm.
         ("kinematics.default.units", "\"inch\"", with("/kinematics/default", "units", json!("inch"))),
     ]
+}
+
+#[test]
+fn head_power_on_spindleless_machines_says_to_remove_the_key() {
+    for kind in ["laser", "plasma", "waterjet"] {
+        let text = serde_json::json!({
+            "general": { "model": format!("{kind} test"), "kind": kind },
+            "kinematics": { "default": { "parts": [
+                { "name": "X", "type": "linear", "travel": { "min": -100, "max": 100 } },
+                { "name": "Y", "type": "linear", "travel": { "min": -100, "max": 100 } },
+                { "name": "Z", "type": "linear", "travel": { "min": -50, "max": 50 } },
+                { "name": "head", "type": "head", "power": 3 }
+            ]}},
+            "controller": { "synced_configuration": { "parts": {
+                "X": { "coordinate": 0, "max_normal_speed": 1000 },
+                "Y": { "coordinate": 1, "max_normal_speed": 1000 },
+                "Z": { "coordinate": 2, "max_normal_speed": 500 }
+            }}}
+        })
+        .to_string();
+        let refusals = validate_text(&text);
+        let power: Vec<_> = refusals.iter().filter(|r| r.key == "spindle power").collect();
+        assert_eq!(power.len(), 1, "{kind}: {refusals:?}");
+        assert!(power[0].rule.contains("no spindle") && power[0].rule.contains("remove"), "{kind}: {:?}", power[0]);
+        assert!(!power[0].rule.contains("must stand in its"), "{kind}: {:?}", power[0]);
+    }
 }
 
 #[test]
