@@ -246,10 +246,58 @@ fn a_pair_that_states_one_rotary_only_is_refused_by_name() {
         let why = said(|a, b| { a.turns_part = Some(keep); b.turns_part = None; }).expect_err("B is not stated");
         assert!(why.starts_with("a fixture that stands still is not judged") && why.contains("not for B"), "{why}");
     }
-    assert_eq!(said(|a, b| { a.turns_part = None; b.turns_part = None; }), Ok(false), "a job saved before #804 (#9702)");
+    // #10244: no machine path. The post gate refuses a clear later, and keeps a strike.
+    assert_eq!(said(|a, b| { a.turns_part = None; b.turns_part = None; }), Ok(false), "a job saved before #804");
+    assert_eq!(said(|a, b| { a.turns_part = Some(true); b.turns_part = Some(true); }), Ok(false), "two tables");
     let mut m = endless_b_table();
     m.axes.iter_mut().find(|a| a.name == "A").expect("A").turns_part = None;
     assert!(on_machine(&m, &at_x0(), || [0.0; 3]).expect("no lean").is_none(), "an upright path turns nothing");
+}
+
+/// #8225: B -180 then B 180 is one direction and two letters. Two tables
+/// still judge that sweep in the frame of the part.
+#[test]
+fn a_sweep_across_the_b_seam_is_still_judged() {
+    let mut m = endless_b_table();
+    for a in m.axes.iter_mut().filter(|a| a.rotary) {
+        a.turns_part = Some(true);
+    }
+    let path = at_x10(&[[12.0, -180.0], [12.0, 180.0]]);
+    assert!(on_machine(&m, &path, || [0.0; 3]).expect("a sweep is judged").is_none());
+}
+
+/// #10244: the sentence the post uses when the part frame would call the steel clear.
+#[test]
+fn a_lean_on_two_tables_or_an_unstated_pair_is_not_proved() {
+    let mut tables = endless_b_table();
+    for a in tables.axes.iter_mut().filter(|a| a.rotary) {
+        a.turns_part = Some(true);
+    }
+    let lean = at_x10(&[[80.0, 0.0], [81.0, 0.0]]);
+    let why = standing_not_proved(&tables, &lean).expect("two tables");
+    assert!(why.contains("turns the part on both") && why.contains("is not judged") && !why.contains("load the machine again"), "{why}");
+    for a in tables.axes.iter_mut().filter(|a| a.rotary) {
+        a.turns_part = None;
+    }
+    let why = standing_not_proved(&tables, &lean).expect("nothing stated");
+    assert!(why.contains("does not state whether its rotaries") && why.contains("load the machine again"), "{why}");
+    for a in tables.axes.iter_mut().filter(|a| a.rotary) {
+        a.turns_part = Some(false);
+    }
+    assert!(standing_not_proved(&tables, &lean).is_none(), "a stated tilting head");
+    assert!(standing_not_proved(&tables, &at_x0()).is_none(), "an upright path");
+}
+
+/// #9702: this test checks `on_machine` only. A tilting head that states
+/// nothing reads as a head there, so a held lean is judged. The post uses
+/// `standing_not_proved`, which refuses a clear clamp on the same pair.
+#[test]
+fn a_held_lean_on_an_unstated_head_is_still_judged() {
+    let mut m = parse_mch(include_str!("../../../assets/machines/tilthead.mch")).expect("tilthead");
+    for a in m.axes.iter_mut().filter(|a| a.rotary) {
+        a.turns_part = None;
+    }
+    assert!(on_machine(&m, &at_x10(&[[80.0, 0.0]]), || [0.0; 3]).expect("a head is judged").is_none());
 }
 
 /// Each line of the table that the reading does not know is a refusal, never a clear verdict.

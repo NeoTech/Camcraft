@@ -4,8 +4,9 @@
 //! positive proof that a rotary turns the part acquits the clamp, so each
 //! of the three readers names the strike - the live findings, the
 //! clearance report, the operation's own warnings - and the post writes no
-//! file. The same job with a clear clamp posts. Rotary Guided, the fifth
-//! rotary kind, is read the same way.
+//! file. A clear in the part frame is not a clearance either: the post
+//! names the pair (#10244). Rotary Guided, the fifth rotary kind, is
+//! read the same way.
 //! Provenance: our own MCP contract; the bars and boxes are ours.
 //!
 //! Gate map: covers app::fixture (fixed_rotary_axis_of), app::fixture_struck,
@@ -88,16 +89,19 @@ fn a_saved_job_that_does_not_state_what_its_rotaries_turn_reads_the_fixed_clamp(
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The control: a missing value alone refuses nothing.
+/// #10244: a missing value on a leaning path is not a clear. The part frame
+/// finds no strike, and the post names the pair.
 #[test]
-fn the_same_saved_job_with_a_clear_clamp_posts() {
+fn the_same_saved_job_with_a_clear_clamp_is_refused_by_name() {
     let dir = tmp_dir("fixture_fixed_saved_clear");
     let mut c = upper_side(&dir, CLEAR);
     reopened_unstated(&mut c, &dir);
-    assert_eq!(findings(&mut c), 0, "the clamp is clear");
-    let nc = dir.join("clear.nc");
-    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
-    assert!(nc.exists(), "a clear job posts");
+    assert_eq!(findings(&mut c), 0, "the clamp is clear in the part frame");
+    let report = c.ok("get_fixture_clearance", json!({}));
+    assert_eq!(report["status"], json!("not_checked"), "{report}");
+    let why = c.refused("post", json!({ "output": dir.join("clear.nc").display().to_string(), "post": "Fanuc" }));
+    assert!(why.contains("is not judged") && why.contains("does not state whether its rotaries") && why.contains("load the machine again"), "{why}");
+    assert!(!dir.join("clear.nc").exists(), "a refused post writes nothing");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

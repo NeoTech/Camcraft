@@ -288,7 +288,11 @@ pub fn for_setup_with_threshold(
             lathe: lathe.as_deref(),
             is_turning,
         };
-        operations.push(gate::eval_path(world, &fix, &ev, &mut acc));
+        let mut report = gate::eval_path(world, &fix, &ev, &mut acc);
+        if let Some(reason) = gate::standing_clear_reason(world, &op, &cache.path, &name) {
+            gate::refuse_measured_clear(&mut report, acc.not_checked, target.clone(), reason);
+        }
+        operations.push(report);
 
         for (copy_label, shift) in patterns.copies_for(&key) {
             match crate::cl::transform::copies(&cache.path, &[*shift], 0.0) {
@@ -298,7 +302,11 @@ pub fn for_setup_with_threshold(
                         path: &shifted_path,
                         ..ev
                     };
-                    operations.push(gate::eval_path(world, &fix, &copy_ev, &mut acc));
+                    let mut report = gate::eval_path(world, &fix, &copy_ev, &mut acc);
+                    if let Some(reason) = gate::standing_clear_reason(world, &op, &shifted_path, copy_label) {
+                        gate::refuse_measured_clear(&mut report, acc.not_checked, target.clone(), reason);
+                    }
+                    operations.push(report);
                 }
                 Err(why) => {
                     let reason = format!("{copy_label}: {why}");

@@ -232,6 +232,17 @@ pub(crate) fn for_each_workholding_box(
     }
 }
 
+/// Names of fixtures declared fixed in `declared` (#10244). The derived
+/// machine table is not one of these: it is not a [`FixtureDef`].
+#[must_use]
+pub(crate) fn fixed_names(world: &World, declared: Option<&str>) -> Vec<String> {
+    tagged(world, declared)
+        .into_iter()
+        .filter(|(_, e)| def_of(world, e).is_some_and(|d| d.fixed))
+        .map(|(name, _)| name)
+        .collect()
+}
+
 /// The tagged models of the `declared` setup context no collision box
 /// can be read for (no finite geometry), by name (#1037): steel every
 /// box law passes over, so a law that must not pass it silently names it.

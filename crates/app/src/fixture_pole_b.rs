@@ -63,6 +63,11 @@ pub(crate) fn swept_hits(
         }
     }
     let m = machine::of_setup(world, op.setup.as_deref()).1;
+    // No machine path for this lean (#10244). Used only when nothing struck:
+    // a strike already found in the part frame stays a strike. The derived
+    // table sits in `wh.fixed` and is not a declared fixture.
+    let names = crate::fixture::fixed_names(world, op.setup.as_deref());
+    let not_proved = m.as_ref().and_then(|mach| crate::fixture_table_head::standing_unjudged(mach, path, &names));
     let swings = m.as_ref().and_then(|m| crate::pole_swing::of(m, path, joints));
     if let Some(m) = m.as_ref().filter(|_| !wh.turning.is_empty()) {
         crate::fixture_posted_turn::readable(m, path, swings.as_ref(), joints)?;
@@ -111,6 +116,9 @@ pub(crate) fn swept_hits(
         if !hits.iter().any(|(h, _)| same_move(h, &w)) {
             hits.push((w, true));
         }
+    }
+    if let Some(why) = not_proved.filter(|_| hits.is_empty()) {
+        return Err(why);
     }
     let other_way = hits.iter().filter(|(_, other)| *other).map(|(w, _)| *w).collect();
     Ok((hits.into_iter().map(|(w, _)| w).collect(), other_way))

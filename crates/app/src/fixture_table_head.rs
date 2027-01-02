@@ -13,6 +13,10 @@
 //! the part (#9929): there the tool goes round the part on the other side.
 //! The posted way of an A table under a B head is read by the joints
 //! ([`crate::pole_swing`]), and [`crate::fixture_posted_turn`] refuses what they cannot say (#9934).
+//! Two tables, and a pair that states nothing, have no path in the frame of
+//! the machine for a lean. When the frame of the part would call the steel
+//! that stands still clear, the post refuses by name (#10244). A strike
+//! already found in that frame stays a strike (#8225, #9702).
 //!
 //! Provenance: rotation about a fixed line (J. J. Craig, "Introduction to
 //! Robotics", ch. 2-4) and RS-274 rotary letters, through our own joint
@@ -78,7 +82,9 @@ pub(crate) fn pair(m: &Machine) -> Option<(&AxisLimits, &AxisLimits)> {
 /// The rotary of the A/B pair that does not state what it turns, when the
 /// other one does. The post still writes a pose of one letter there, so the
 /// table can turn and nothing here says which way the steel stands. A pair
-/// that states nothing is a job saved before #804 (#9702).
+/// that states nothing is a job saved before #804 (#9702). That pair, and
+/// two tables, are refused in [`standing_not_proved`] when the part frame
+/// would call the steel clear.
 fn half_stated(m: &Machine) -> Option<&AxisLimits> {
     let (a, b) = pair(m)?;
     match (a.turns_part, b.turns_part) {
@@ -86,6 +92,37 @@ fn half_stated(m: &Machine) -> Option<&AxisLimits> {
         (Some(_), None) => Some(b),
         _ => None,
     }
+}
+
+/// Why a leaning path has no machine-frame reading of steel that stands
+/// still (#10244), or None. Two tables, and an A/B pair that states nothing,
+/// have no such path. A stated tilting head, one table under one head, an
+/// upright path and a lone rotary do. The post uses this only when the frame
+/// of the part found no strike: a strike stays a strike.
+pub(crate) fn standing_not_proved(m: &Machine, path: &Toolpath) -> Option<String> {
+    if !leans(path) {
+        return None;
+    }
+    let (a, b) = pair(m)?;
+    if table_and_head(m).is_some() {
+        return None;
+    }
+    let why = match (a.turns_part, b.turns_part) {
+        (Some(true), Some(true)) => format!("turns the part on both {} and {}, and no head on A or B goes with them", a.name, b.name),
+        (None, None) => format!("does not state whether its rotaries {} and {} turn the part - load the machine again", a.name, b.name),
+        _ => return None,
+    };
+    Some(format!("a fixture that stands still is not judged: {} {why}", m.model))
+}
+
+/// [`standing_not_proved`] when `names` lists a fixture declared fixed
+/// (#10244), with those names in the text. An empty list, including a job
+/// whose only standing steel is the derived table, is not a refusal.
+pub(crate) fn standing_unjudged(m: &Machine, path: &Toolpath, names: &[String]) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    standing_not_proved(m, path).map(|why| format!("{why} ({})", names.join(", ")))
 }
 
 /// The head letter and the table rotary of a mixed A/B pair.

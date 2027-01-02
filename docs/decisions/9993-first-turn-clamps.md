@@ -38,8 +38,9 @@ or the stock.
   fixtures. The letters as joints refused each rotary job on a microARC that a
   user's own post writes, because the derived machine table stands still.
 - An A/B pair that states nothing (a job saved before #804) and a setup that
-  states no pivot: the pair counts as a head, by the decision of #9702. Its
-  test (`the_same_saved_job_with_a_clear_clamp_posts`) stays as it is.
+  states no pivot counted as a head, by the decision of #9702. #10244 refuses
+  a leaning clear on that pair by name. The strike stays
+  (`a_saved_job_that_does_not_state_what_its_rotaries_turn_reads_the_fixed_clamp`).
 - While a fixture is not read, the finding about the work names no height and
   no pose: it could be a height that goes through that fixture.
 - The finding names a clearance height only if it is clear of the work and of
