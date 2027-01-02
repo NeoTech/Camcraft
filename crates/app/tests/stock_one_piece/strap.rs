@@ -2,7 +2,7 @@
 //! stock picked another part lies there, and its block is whole: the post is held, as for one setup alone.
 //! Provenance: our own tests.
 
-use camcraft_app::commands::{AddTool, CreateOperation, ImportModel, TagFixture};
+use camcraft_app::commands::{AddTool, CreateOperation, ImportModel, MarkOperationReviewed, TagFixture};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::fixture_in_work::{CUT_STOCK_WHY, FIXTURE_IN_WORK, judge};
 use camcraft_app::geo2d::Point2;
@@ -13,7 +13,7 @@ use camcraft_app::{setup_stock, tools::catalog};
 use super::doc::*;
 
 /// A hole in `setup`, far from a strap at Z12 to Z18 in the edge of its block.
-fn strapped(mut d: Doc, setup: usize) -> Doc {
+pub fn strapped(mut d: Doc, setup: usize) -> Doc {
     let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0400").expect("a drill").1;
     d.h.execute(&d.w, AddTool::new(&d.w, "D", drill).expect("tool"));
     d.on(setup);
@@ -26,6 +26,12 @@ fn strapped(mut d: Doc, setup: usize) -> Doc {
     d.h.execute(&d.w, CreateOperation::new(&d.w, "Hole", "D", SrcRef::Stock, hole).expect("a hole"));
     d.h.execute(&d.w, ImportModel::from_mesh("strap", cube(Point3::new(22.0, -5.0, 12.0), Point3::new(60.0, 5.0, 18.0))));
     d.h.execute(&d.w, TagFixture::new(&d.w, "strap", Some(&name(setup))).expect("a strap"));
+    // #10060: the tag asks each operation with the strap in its stock. The user confirms, and the gate is read.
+    for (op, _) in camcraft_app::setup::operation_order(&d.w) {
+        if let Ok(review) = MarkOperationReviewed::new(&d.w, &op) {
+            d.h.execute(&d.w, review);
+        }
+    }
     d
 }
 

@@ -1,14 +1,18 @@
 //! #9814: a Trace or an Engrave of the outline of the stock, 22 mm deep on 8 mm of flute. The neck, or a shank wider than the
 //! cutter, went through the stock over the flutes with no finding, and the program posted. The rows are the tables of the issue.
 //!
+//! #10008: the carried-stock rows - the stock comes from the setup before, the row runs in the setup that carries it, and the
+//! rows answer as the upright ones.
+//!
 //! Provenance: the job of the issue, our own synthetic fixture; no vendor material.
 //!
 //! Gate map (#9814): covers sim::verify (kerf_reach, wide_reach, reach), app::operation (generate's mode, mark_law),
 //! app::posting (the gate).
 
-use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, DxfOptions, GenerateOperation, History, ImportDxf, ImportModel, SetStock, SetStockSourceOnly};
+use camcraft_app::commands::{ActivateSetup, AddTool, CreateOperation, CreateSetup, DxfOptions, GenerateOperation, History, ImportDxf, ImportModel, SetSetupStockSource, SetStock, SetStockSourceOnly};
 use camcraft_app::geometry::{Mesh, Point3, cube};
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef, seed_params};
+use camcraft_app::setup_stock::StockSource;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::verify::Warning;
@@ -25,10 +29,12 @@ struct Row {
     ahead: Option<f64>,
     /// The Y of a drawn line that is the source.
     line: Option<f64>,
+    /// #10008: the stock is carried from the setup before (Setup2 takes it), the row runs in Setup2.
+    carried: bool,
 }
 
 /// The steps of the issue with a neck of 4 mm.
-const STEPS: Row = Row { kind: OpType::Trace, shank_d: 4.0, flute_len: 8.0, bottom: 8.0, stepdown: 22.0, ahead: None, line: None };
+const STEPS: Row = Row { kind: OpType::Trace, shank_d: 4.0, flute_len: 8.0, bottom: 8.0, stepdown: 22.0, ahead: None, line: None, carried: false };
 
 fn params(kind: OpType, bottom: f64, step: f64) -> OpParams {
     let mut p = seed_params(kind.ordinal());
@@ -47,8 +53,17 @@ fn run(row: &Row) -> (usize, Result<(), String>) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-12.0, -8.0, 0.0), Point3::new(12.0, 8.0, 8.0))));
-    h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 }, Default::default()).expect("stock"));
+    if row.carried {
+        // #10008: Setup2 carries the stock of Setup1, and the row runs in Setup2.
+        h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("setup1"));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 }, Default::default()).expect("stock1"));
+        h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("setup2"));
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carried stock"));
+        h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+    } else {
+        h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 }, Default::default()).expect("stock"));
+    }
     let of = |name: &str| catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
     let mill = Tool { flute_len: row.flute_len, shank_d: row.shank_d, shank_len: 30.0, ..of("EM-0600-4FL") };
     h.execute(&world, AddTool::new(&world, "Mill", mill).expect("tool"));
@@ -114,6 +129,18 @@ fn a_clear_trace_of_the_stock_posts() {
     for floor in [8.0, 16.0] {
         clear(&format!("opened to Z{floor}"), &Row { ahead: Some(floor), ..STEPS });
     }
+}
+
+/// #10008: the three rows of the issue with a carried stock. The carried stock is read as the box it is, so the rows
+/// answer as the upright ones: a shallow opening holds, and a deep opening or levels of 5 posts.
+#[test]
+fn the_rows_with_a_carried_stock_answer_as_upright() {
+    let carried = |ahead: Option<f64>, stepdown: f64| Row { ahead, stepdown, carried: true, ..STEPS };
+    held("carried, opened to Z28", &carried(Some(28.0), 22.0));
+    held("carried, opened to Z20", &carried(Some(20.0), 22.0));
+    clear("carried, opened to Z16", &carried(Some(16.0), 22.0));
+    clear("carried, opened to Z8", &carried(Some(8.0), 22.0));
+    clear("carried, levels of 5", &carried(None, 5.0));
 }
 
 /// The mark law keeps the drawn lines: one in air posts, and one through the block is held as before.

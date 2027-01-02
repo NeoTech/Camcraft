@@ -67,6 +67,8 @@ pub mod fixture_stack;
 pub mod fixture_struck;
 // #9778: steel that stands still beside a turning table under a tilting head.
 mod fixture_table_head;
+mod fixture_lean_line; // #10211: a line of a rotary that leans out of level
+mod fixture_posted_turn; // #9934: the steel that rides the part, where the joints cannot be read
 // #9833: the same beside a machine with one rotary only, a table.
 mod fixture_lone_table;
 pub mod fixture_turning;
@@ -95,6 +97,7 @@ pub use camcraft_motion::pathkernel;
 // #6891: the one generation job service of the GUI and MCP.
 pub mod jobs;
 pub mod logging;
+pub mod looked_up;
 pub mod machine;
 // #6885: the ribbon's mode table and the mode-switch findings, one home
 // for the UI prompt and MCP `load_machine`.
@@ -127,6 +130,7 @@ pub mod pick;
 pub use camcraft_post::data_dir;
 pub use camcraft_post::post;
 pub mod path_sig;
+mod pole_swing;
 mod swing_pieces;
 pub mod posting;
 // #8467: the mesh-judged warnings of the carried clause, one scan with its refusals.

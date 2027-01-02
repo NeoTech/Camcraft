@@ -214,6 +214,8 @@ fn the_commands_that_read_the_document_wait_for_the_page_and_the_others_do_not()
         (CommandKind::OpenProjectReadOnly(path()), "the document stays open"),
         (CommandKind::OpenRecent(camcraft_app::recent::RecentKind::Project, path()), "the document stays open"),
         (CommandKind::Quit, "the document stays open"),
+        (CommandKind::AddSetup { carry: false }, "setup not added"),
+        (CommandKind::AddSetup { carry: true }, "setup not added"),
         (CommandKind::ChangeOperationKind { name: "Rough".into(), kind: 0 }, "the kind is not changed"),
         (CommandKind::SetOperationGeometry { name: "Rough".into(), items: Vec::new() }, "the pick is not made"),
         (CommandKind::ReplaceOperationGeometry { name: "Rough".into(), items: Vec::new() }, "the pick is not made"),

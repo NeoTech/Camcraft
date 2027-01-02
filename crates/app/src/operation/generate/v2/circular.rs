@@ -246,6 +246,8 @@ mod tests {
     }
 
     fn job<'a>(tool: &'a Tool, planner: &'a JobPlanner) -> Gen<'a> {
+        // These tests call the planner behind `Planner::engine`, which opens the path kernel for CamCraft.
+        camcraft_motion::pathkernel::host::enter();
         let mut links = Links::PLANAR;
         links.approach.stock_top = Some(20.0);
         let at = |z: f64| crate::geometry::Point3::new(0.0, 0.0, z);

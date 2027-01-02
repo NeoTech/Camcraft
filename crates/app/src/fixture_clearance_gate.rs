@@ -49,6 +49,31 @@ pub(super) fn chain_not_checked(world: &World, e: &Entity, op: &Operation, path:
     }
 }
 
+/// Why the distances of a path are not the whole answer, or None: the machine
+/// makes a turn on a different way than the path states (#9846). The distances
+/// here are those of the stated way. A strike on it is still a strike, so this
+/// adds to them and does not replace them.
+pub(crate) fn own_way_not_checked(world: &World, op: &Operation, path: &ClPath, label: &str) -> Option<String> {
+    let m = crate::machine::of_setup(world, op.setup.as_deref()).1?;
+    crate::pole_swing::of(&m, path, crate::pole_swing::mounted(world, op.setup.as_deref()))?;
+    Some(format!("{label}: clearance on a turn that this machine makes on its own way is not computed (the post gate judges that way)"))
+}
+
+/// Why the post gate does not judge the steel that rides the part, or that
+/// `stands` still, on `path`, or None (#9934, #10211): the record of the machine
+/// does not permit it. The distances here are those of the letters, so they are
+/// not an answer.
+pub(crate) fn steel_not_read(world: &World, op: &Operation, path: &ClPath, label: &str, stands: bool) -> Option<String> {
+    let m = crate::machine::of_setup(world, op.setup.as_deref()).1?;
+    let joints = crate::pole_swing::mounted(world, op.setup.as_deref());
+    let read = if stands {
+        crate::fixture_lean_line::standing_readable(&m, path, joints)
+    } else {
+        crate::fixture_posted_turn::readable(&m, path, crate::pole_swing::of(&m, path, joints).as_ref(), joints)
+    };
+    read.err().map(|why| format!("{label}: {why}"))
+}
+
 /// Run the non-mill workholding laws (`picked_tool_steel_hits` and
 /// `lathe_steel_hits`) on a single fixture box, matching `fixture_struck::op_hits`.
 pub(super) fn extra_fixture_hits(
@@ -171,6 +196,17 @@ pub(super) fn eval_path(
     let mut entries = Vec::with_capacity(fix.named_boxes.len());
     let mut op_incomplete: Option<String> = None;
     let mut op_collision = false;
+    // First, so that the row of the operation gives this reason.
+    let not_read = [false, true].into_iter().filter(|stands| fix.named_boxes.iter().any(|(_, _, is_fixed)| is_fixed == stands));
+    let not_read = not_read.filter_map(|stands| steel_not_read(world, ev.op, ev.path, ev.label, stands));
+    for reason in not_read.chain(own_way_not_checked(world, ev.op, ev.path, ev.label)) {
+        acc.not_checked.push(ClearanceNotChecked {
+            setup: fix.target.clone(),
+            op_key: Some(ev.key.to_owned()),
+            reason: reason.clone(),
+        });
+        op_incomplete.get_or_insert(reason);
+    }
 
     // #5773: when post smoothing is on, mirror `fixture_struck::op_hits` by
     // growing steel bands on meshed fixtures and growing boxes on unmeshed

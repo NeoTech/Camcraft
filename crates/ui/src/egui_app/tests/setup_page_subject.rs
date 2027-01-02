@@ -36,8 +36,9 @@ fn setup_menu(h: &mut H, name: &str, label: &str) {
 #[test]
 fn delete_follows_each_door_to_another_setup() {
     type Door = fn(&mut H);
-    let doors: [(&str, Door, &str); 5] = [
-        ("New setup with this stock and work zero", |h| setup_menu(h, "Setup1", "New setup with this stock and work zero"), "Setup3"),
+    // "New setup with this stock and work zero" is no door of this kind since #9962: it opens the
+    // page of the new setup (`new_setup_makes_the_setup_opens_its_page...`), not its stock or zero.
+    let doors: [(&str, Door, &str); 4] = [
         ("Issues", |_| {}, "Setup2"),
         ("the radio", |h| crate::egui_app::browser_pane::focus(st(h), "Setup2"), "Setup2"),
         ("Make active", |h| setup_menu(h, "Setup2", "Make active"), "Setup2"),

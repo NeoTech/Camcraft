@@ -23,6 +23,12 @@ const Z_CLOSE: f64 = 0.002;
 const MIN_CELL: f64 = 0.002;
 const Z_WORK: usize = 50_000;
 
+#[cfg(test)]
+thread_local! {
+    /// How many limits of a cut were read ([`ZPass::bound_over`]).
+    pub(super) static LIMITS: Cell<usize> = const { Cell::new(0) };
+}
+
 struct ZPass<'a> {
     cut: &'a Cut,
     from_top: bool,
@@ -48,6 +54,8 @@ impl<'a> ZPass<'a> {
 
     /// Exact safe `(top_cap, bottom_floor)` over `xy = [x0, x1, y0, y1]` in reader coordinates.
     fn bound_over(&self, xy: [f64; 4]) -> (Option<f64>, Option<f64>) {
+        #[cfg(test)]
+        LIMITS.with(|n| n.set(n.get() + 1));
         if xy[1] < self.bbox[0] || xy[0] > self.bbox[1] || xy[3] < self.bbox[2] || xy[2] > self.bbox[3] {
             return (None, None);
         }
@@ -122,9 +130,15 @@ pub(super) fn widen_z(body: &Body, (b0, b1): (Point3, Point3), lo_z: &mut f64, h
         *hi_z = hi_z.max(a.z.max(b.z).min(b1.z));
     }
     let passes: Vec<Option<ZPass<'_>>> = history.cuts.iter().map(ZPass::from_cut).collect();
+    // The cut that ended the last question mostly ends the next one too, so it is asked first
+    // (#10188). It changes no answer: over a box that it does not reach, it has no limit.
+    let ender = Cell::new(usize::MAX);
     let beats = |bx: [f64; 4], lo_z: f64, hi_z: f64| {
-        let near = history.region_cut_ids(bx[0], bx[1], bx[2], bx[3]);
-        can_beat(near.iter().filter_map(|&i| passes.get(i)?.as_ref()), bx, (lo_z, hi_z), (b0.z, b1.z))
+        let ask = |ids: &[usize]| {
+            let near = ids.iter().filter_map(|&i| Some((i, passes.get(i)?.as_ref()?)));
+            can_beat(near, bx, (lo_z, hi_z), (b0.z, b1.z), &ender)
+        };
+        ask(&[ender.get()]) && ask(&history.region_cut_ids(bx[0], bx[1], bx[2], bx[3]))
     };
     let d = &body.dex;
     let c = d.cell;
@@ -173,10 +187,13 @@ pub(super) fn widen_z(body: &Body, (b0, b1): (Point3, Point3), lo_z: &mut f64, h
 }
 
 /// Can metal in the cell stand past the two heights, inside the blank?
-fn can_beat<'a>(passes: impl Iterator<Item = &'a ZPass<'a>>, bx: [f64; 4], (lo_z, hi_z): (f64, f64), (b0_z, b1_z): (f64, f64)) -> bool {
-    let mut top_cap = b1_z;
-    let mut bot_floor = b0_z;
-    for p in passes {
+///
+/// Each cut only brings the two limits closer. So the first cut that brings them in answers for
+/// all cuts, and the rest is not read (#10188): `ender` keeps its number.
+fn can_beat<'a>(passes: impl Iterator<Item = (usize, &'a ZPass<'a>)>, bx: [f64; 4], (lo_z, hi_z): (f64, f64), (b0_z, b1_z): (f64, f64), ender: &Cell<usize>) -> bool {
+    let past = |top_cap: f64, bot_floor: f64| (hi_z < b1_z - Z_CLOSE && top_cap > hi_z + Z_CLOSE) || (lo_z > b0_z + Z_CLOSE && bot_floor < lo_z - Z_CLOSE);
+    let (mut top_cap, mut bot_floor) = (b1_z, b0_z);
+    for (i, p) in passes {
         let (tc, bf) = p.bound_over(bx);
         if let Some(t) = tc {
             top_cap = top_cap.min(t);
@@ -184,8 +201,12 @@ fn can_beat<'a>(passes: impl Iterator<Item = &'a ZPass<'a>>, bx: [f64; 4], (lo_z
         if let Some(f) = bf {
             bot_floor = bot_floor.max(f);
         }
+        if !past(top_cap, bot_floor) {
+            ender.set(i);
+            return false;
+        }
     }
-    (hi_z < b1_z - Z_CLOSE && top_cap > hi_z + Z_CLOSE) || (lo_z > b0_z + Z_CLOSE && bot_floor < lo_z - Z_CLOSE)
+    past(top_cap, bot_floor)
 }
 
 #[cfg(test)]

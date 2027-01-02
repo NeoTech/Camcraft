@@ -40,7 +40,9 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     if carried.clicked() && now != StockSource::FromPrevious {
         pick = Some(StockSource::FromPrevious);
     }
-    if now == StockSource::Own && setup_stock::same_hold(&state.world, &prev, name) {
+    // On another machine no part stays where it is. Only the pick says something there.
+    let machine = |of: &str| camcraft_app::setup_mount::machine_of(&state.world, Some(of));
+    if now == StockSource::Own && setup_stock::same_hold(&state.world, &prev, name) && (picked || machine(&prev) == machine(name)) {
         let says = if picked { format!("Another part than in '{prev}'.") } else { format!("The part of '{prev}' stays where it is.") };
         ui.label(RichText::new(says).weak());
     }

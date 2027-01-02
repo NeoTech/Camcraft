@@ -6,8 +6,10 @@
 //! recipe: the caller names the new source when it applies one.
 //!
 //! The library is one `recipes.camrecipes` file. It uses version 1 unless
-//! any recipe has a nonzero floor allowance (version 2) or a spindle speed
-//! override (version 3, #7206), so an older reader refuses the file rather
+//! any recipe has a nonzero floor allowance (version 2), a spindle speed
+//! override (version 3, #7206), open feeds on a non-Face operation
+//! (version 4), or any of the seven other `ParamsDto` keys with a project
+//! step (version 5, #10006), so an older reader refuses the file rather
 //! than drop the value. An invalid entry causes the reader to refuse the whole file
 //! by entry name. Save -> load -> save is byte-stable. Parameters are
 //! written in the same form as in a `.camproj` (`project::ParamsDto`).
@@ -32,12 +34,17 @@ pub use store::{ENV_VAR, LIBRARY_FILE, LibraryError, add, find, library_path, lo
 pub const FORMAT: &str = "camcraft-recipes";
 /// The original envelope version, also written for all-zero libraries.
 pub const VERSION: u64 = 1;
-const FLOOR_STOCK_VERSION: u64 = 2;
+pub(crate) const FLOOR_STOCK_VERSION: u64 = 2;
 /// #7206: some recipe keeps the operation's spindle speed override.
 const SPINDLE_RPM_VERSION: u64 = 3;
 /// A recipe of another kind than a Face says that nobody gave its feeds. A build that reads the mark
 /// on a Face only would run the stored numbers.
 const OPEN_FEEDS_VERSION: u64 = 4;
+/// #10006: a recipe uses one of the `ParamsDto` keys that already has a
+/// project step (`finish`, `finish_feed`, `retract_feed`, `predrilled_only`,
+/// `edge`, `picks.tabs`, `deep_peck`). Older releases ignore these keys and
+/// drop them on the next save.
+pub const PARAMS_STEP_VERSION: u64 = 5;
 
 /// One saved recipe.
 #[derive(Clone, Debug, PartialEq)]
@@ -90,7 +97,8 @@ impl CutRecipe {
 /// The entry and the envelope version it needs.
 fn entry_to_json(r: &CutRecipe) -> Result<(Value, u64), String> {
     let dto = project::ParamsDto::from_params(&r.params);
-    let mut version = if dto.has_nonzero_floor_stock() { FLOOR_STOCK_VERSION } else { VERSION };
+    let asked = project::PARAMS_STEPS.iter().filter(|step| (step.check)(&dto));
+    let mut version = asked.map(|step| step.recipe_version).fold(VERSION, u64::max);
     let params = serde_json::to_value(dto).unwrap_or(Value::Null);
     if params.is_null() {
         return Err(format!("cut recipe '{}': its parameters cannot be written", r.name));
@@ -105,10 +113,10 @@ fn entry_to_json(r: &CutRecipe) -> Result<(Value, u64), String> {
         if let Some(obj) = entry.as_object_mut() {
             obj.insert("spindle_rpm".into(), json!(rpm));
         }
-        version = SPINDLE_RPM_VERSION;
+        version = version.max(SPINDLE_RPM_VERSION);
     }
     if marks_another_kind(r) {
-        version = OPEN_FEEDS_VERSION;
+        version = version.max(OPEN_FEEDS_VERSION);
     }
     Ok((entry, version))
 }
@@ -180,10 +188,10 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
     }
     let version = doc.get("version").and_then(Value::as_u64);
     match version {
-        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION | OPEN_FEEDS_VERSION) => {}
+        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION | OPEN_FEEDS_VERSION | PARAMS_STEP_VERSION) => {}
         other => {
             return Err(format!(
-                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION}, {SPINDLE_RPM_VERSION} or {OPEN_FEEDS_VERSION}"
+                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION}, {SPINDLE_RPM_VERSION}, {OPEN_FEEDS_VERSION} or {PARAMS_STEP_VERSION}"
             ));
         }
     }
@@ -192,7 +200,7 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
     for (i, v) in list.iter().enumerate() {
         let mut r = entry_from_json(v, i)?;
         // Put there by hand: the numbers run as in each build that knows this version.
-        if marks_another_kind(&r) && version != Some(OPEN_FEEDS_VERSION) {
+        if marks_another_kind(&r) && version < Some(OPEN_FEEDS_VERSION) {
             tracing::warn!("cut recipe '{}': the library says that nobody gave its feeds, and its version does not know that for this kind; it runs the feeds in the file", r.name);
             r.open_feeds = OpenFeeds::default();
         }
@@ -202,4 +210,20 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
         out.push(r);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A key of the table with a library version that the reader does not
+    /// know would write a library that no release opens.
+    #[test]
+    fn the_reader_opens_the_library_version_of_every_params_step() {
+        for step in project::PARAMS_STEPS {
+            assert!(step.recipe_version > VERSION, "{}: an older release must refuse it", step.key);
+            let text = format!(r#"{{"format":"{FORMAT}","version":{},"recipes":[]}}"#, step.recipe_version);
+            assert_eq!(parse(&text), Ok(Vec::new()), "{}", step.key);
+        }
+    }
 }
