@@ -6,7 +6,7 @@ use super::CALL_GUARDS_JS;
 use crate::post::js::limits::callbacks::tests::run;
 
 const TABLE: &[&str] = &[
-    "Object.defineProperty(Object.prototype, 'get', {configurable: true, value: 1}); Object.defineProperty(Object.prototype, 'set', {configurable: true, value: 1}); function f(a) { return a; } var r = [f.call(null, 1), f.apply(null, [2]), 'x'.replace.call('Y1.50', '50', '5'), JSON.parse('{\\\"a\\\":1}', function (k, v) { return v; })]; delete Object.prototype.get; delete Object.prototype.set; return r;",
+    "Object.prototype.get = 1; Object.prototype.set = 1; function f(a) { return a; } var r = [f.call(null, 1), f.apply(null, [2]), 'x'.replace.call('Y1.50', '50', '5'), JSON.parse('{\\\"a\\\":1}', function (k, v) { return v; })]; delete Object.prototype.get; delete Object.prototype.set; return r;",
     "Object.defineProperty(Array.prototype, '1', {configurable: true, get: function () { return 'bad'; }, set: function () {}}); function f(a, b) { return [a, b]; } var r = [f.call(null, 'good', 2), Math.max.apply(null, {length: 1, 0: 5})]; delete Array.prototype[1]; return r;",
     "function f(a, b) { return [this === undefined ? 'u' : typeof this, a, b, arguments.length]; } return [f.call(), f.call(null, 1), f.call({}, 1, 2), f.call(7, undefined, 3, 4)];",
     "function f() { 'use strict'; return [this, arguments.length]; } return [f.call(), f.call(null), f.call(7, 1), f.apply(false), f.apply('s', null), f.apply(1, undefined)];",
