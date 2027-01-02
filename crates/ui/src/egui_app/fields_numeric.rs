@@ -218,7 +218,8 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
     } else {
         let typed = ui.data_mut(|d| {
             d.remove::<Pending>(pending_key);
-            d.remove_temp::<String>(typed_key)
+            // Drop the text with the draft so a feed cannot commit it in the new unit (#10466).
+            d.remove_temp::<String>(typed_key).filter(|_| !drops)
         });
         let refusal = refusal_key(id);
         if pending.is_some() && escape {
