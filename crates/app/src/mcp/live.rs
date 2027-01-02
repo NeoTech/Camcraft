@@ -56,6 +56,8 @@ pub enum GateKind {
     /// `set_sheet_job`: its allowance is a floor the post holds the program to; `set_part_in_spindle`,
     /// `set_table_station`: they open a mill setup to turning work).
     LimitEdit,
+    /// The word of a person that lets a held program post (`confirm_fixtures_off`, #10170). Never auto-approved.
+    PersonAnswer,
     /// File writes (`save_project`, `export_sim_job`, `export_tool_library`, `save_post_script`, `export_fixture_dxf` with `path`,
     /// `convert_tool_step_to_profile` with `dxf_out_path`, and the cut recipe library writes
     /// `save_cut_recipe`, `rename_cut_recipe`, `delete_cut_recipe`).
@@ -68,10 +70,10 @@ pub enum GateKind {
 }
 
 impl GateKind {
-    /// G-code posting and machine edits are NEVER auto-approvable.
+    /// G-code posting, machine edits and the answer of a person are NEVER auto-approvable.
     #[must_use]
     pub const fn allows_auto_approve(self) -> bool {
-        !matches!(self, Self::Posting | Self::MachineEdit)
+        !matches!(self, Self::Posting | Self::MachineEdit | Self::PersonAnswer)
     }
 }
 
@@ -81,6 +83,8 @@ pub fn requires_approval(tool: &str, args: &Value) -> Option<GateKind> {
     match tool {
         "post" | "export_agie_inspection" => Some(GateKind::Posting),
         "load_machine" | "edit_machine" => Some(GateKind::MachineEdit),
+        // #10170: the answer that lets a held program post.
+        "confirm_fixtures_off" => Some(GateKind::PersonAnswer),
         // #4608: the guide mounts a machine on the new setup.
         "finish_setup_guide" if has_non_null_arg(args, "builtin") || has_non_null_arg(args, "path") => {
             Some(GateKind::MachineEdit)
@@ -153,6 +157,8 @@ fn normalize_args(args: Value) -> Value {
 pub struct ApprovedCall {
     tool: String,
     arguments: Value,
+    /// The question that the person saw (#10170).
+    named: Option<super::live_answers::Named>,
 }
 
 impl ApprovedCall {
@@ -162,7 +168,14 @@ impl ApprovedCall {
         Self {
             tool: tool.into(),
             arguments: normalize_args(arguments),
+            named: None,
         }
+    }
+
+    /// With the question that the window showed for it. A yes of a person runs for that one only.
+    #[must_use]
+    pub fn showing(self, named: Option<super::live_answers::Named>) -> Self {
+        Self { named, ..self }
     }
 
     fn matches(&self, tool: &str, args: &Value) -> bool {
@@ -219,6 +232,7 @@ fn refusal_reason(kind: GateKind) -> &'static str {
     match kind {
         GateKind::Posting => "before posting G-code (auto-approval is forbidden)",
         GateKind::MachineEdit => "before changing machine configuration (auto-approval is forbidden)",
+        GateKind::PersonAnswer => "before an answer that only a person can give (auto-approval is forbidden)",
         GateKind::LimitEdit => "before changing post or workholding limits",
         GateKind::FileWrite => "before writing files",
         GateKind::FilePathAccess => "before accessing file-path arguments",
@@ -310,7 +324,7 @@ pub fn answer_live_with(
         .and_then(|p| p.get("arguments").cloned())
         .map_or_else(|| json!({}), normalize_args);
     if let (Some(msg), Some(name)) = (&parsed, &tool)
-        && let Some(refused) = refuse_before_dispatch(msg, name, &args, options)
+        && let Some(refused) = refuse_before_dispatch(world, msg, name, &args, options)
     {
         return refused;
     }
@@ -335,10 +349,13 @@ pub fn answer_live_with(
 
 /// The live refusals that come before any dispatch: a tool the live
 /// session never runs, or a call that the approval gate stops.
-fn refuse_before_dispatch(msg: &Value, name: &str, args: &Value, options: &LiveOptions) -> Option<LiveAnswer> {
+fn refuse_before_dispatch(world: &World, msg: &Value, name: &str, args: &Value, options: &LiveOptions) -> Option<LiveAnswer> {
     let why = match LIVE_REFUSED.iter().find(|(n, _)| *n == name) {
         Some((_, why)) => (*why).to_owned(),
-        None => options.gate.check(name, args).err()?,
+        None => match options.gate.check(name, args) {
+            Err(why) => why,
+            Ok(()) => super::live_answers::changed(world, name, args, options.gate.approved.as_ref().and_then(|a| a.named.as_ref()))?,
+        },
     };
     let reply = msg
         .get("id")

@@ -237,7 +237,7 @@ impl MoveModel {
         }
         let places = super::turn_places::Changes::model(world, name, prev, next, |n| {
             stock.iter().find(|m| m.name == n).map(|m| m.ride(world))
-        }, &moved_stock(world, &stock))?;
+        })?;
         let mut command = MoveModel { places, name: name.to_string(), prev, next, stock, warning: None, follow: Default::default() };
         Self::carry_origins(world, std::slice::from_mut(&mut command))?;
         if check {

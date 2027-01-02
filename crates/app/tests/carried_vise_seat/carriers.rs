@@ -192,6 +192,7 @@ fn a_gap_between_fixtures_that_stand_on_each_other_is_said() {
     assert!(gate.warnings.iter().any(|w| says(&w.message)), "{:?}", gate.warnings);
     assert!(posting::post_setup_unwritten(&world).is_err());
     h.execute(&world, ConfirmFixtureGap::new(&world, &vise).expect("the user's word"));
+    assert_eq!(yes_to_each(&world, &mut h, &[&vise, &low]), ["Setup1"], "#10170");
     let posted = posting::post_setup_unwritten(&world).expect("posts");
     assert!(posted.warnings.iter().any(|w| says(w)), "{:?}", posted.warnings);
     h.execute(&world, MoveFixture::new(&world, &low, at(-150.0, -150.0, -base)).expect("up"));

@@ -246,7 +246,7 @@ pub(super) fn a_copy_on_another_machine() -> Job {
 fn the_way_out_after_a_picked_block_and_a_higher_one() {
     let (world, mut h) = narrow_or_high(true);
     let cmd = InsertVise::new(&world, &low_vise(12.0), Some("Setup4"), VisePlacement::FitStockTurned(0.0)).expect("fits");
-    let z = seat(&cmd).0;
+    let (z, name) = (seat(&cmd).0, cmd.name().to_owned());
     h.execute(&world, cmd);
     activate(&world, &mut h, "Setup4");
     // 1 mm over the jaws, and in the part of the picked block.
@@ -258,6 +258,7 @@ fn the_way_out_after_a_picked_block_and_a_higher_one() {
     assert!(pick(&world, &mut h, "Setup3", StockSource::FromPrevious));
     activate(&world, &mut h, "Setup4");
     again(&world, &mut h);
+    assert_eq!(yes_to_each(&world, &mut h, &[&name]), ["Setup1"], "#10170");
     let post = posting::post_setup_unwritten(&world);
     assert!(post.is_ok(), "{:?}", post.err());
 }

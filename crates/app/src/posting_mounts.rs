@@ -330,14 +330,14 @@ fn post_each(
             let mut report = crate::posting::verification_report_by(world, &|_| voice);
             report.add(GateProblemKind::RotaryTurn, crate::operation::rotary_turn_law::script_problems(world, &|_| Some(c.to_owned()))); // #9876; #5824: then its traverse order
             report.add(GateProblemKind::DoNotTouch, crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
+            report.add(GateProblemKind::FixtureElsewhere, crate::fixture_elsewhere::script_problems(world)); // #10170
             report
         }
         None => verification_report(world),
     };
     report.add_first(GateProblemKind::PostServes, unserved);
     for m in &mounts {
-        // Not read here yet: a mount's post options, so a trunnion that
-        // indexes still refuses a shared offset over several mounts.
+        // Not read here yet: a mount's post options, so a trunnion that indexes still refuses a shared offset over several mounts.
         report.add(GateProblemKind::SharedOffsetWord, wcs_slot::shared_word_problems_in(world, Some(&m.setups), false));
     }
     if !report.problems.is_empty() {

@@ -70,6 +70,7 @@ pub(super) fn gate(
     let avoid = crate::operation::avoid::script_avoid_problems(world, &|_| Some(cps.to_owned()));
     // #9876: and a rapid on the joints that THIS script writes.
     report.add(K::RotaryTurn, crate::operation::rotary_turn_law::script_problems(world, &|_| Some(cps.to_owned())));
+    report.add(K::FixtureElsewhere, crate::fixture_elsewhere::script_problems(world)); // #10170
     let rotated = wcs_rotation::explicit_script_problems(world, cps).into_iter().map(|m| (K::RotatedWcs, m));
     for (kind, msg) in rotated.chain(avoid.into_iter().map(|m| (K::DoNotTouch, m))) {
         report.add_once(kind, msg);

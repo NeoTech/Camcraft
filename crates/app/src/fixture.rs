@@ -173,7 +173,7 @@ pub fn named_boxes_for(world: &World, declared: Option<&str>) -> Vec<(String, Fi
 /// side by its chord error when it was imported coarser than the STEP
 /// importer promises (#864). The mesh's vertices lie on the true steel,
 /// so a curved face can stand that far outside the box of its facets.
-fn steel_box(world: &World, e: &Entity) -> Option<FixtureBox> {
+pub(crate) fn steel_box(world: &World, e: &Entity) -> Option<FixtureBox> {
     let b = model::entity_world_aabb(world, e)?;
     // Profile facets are also chords of the intended curved solid. Grow the
     // broad phase, and never let those facets acquit the resulting box hit.
@@ -246,18 +246,18 @@ pub fn unreadable_for(world: &World, declared: Option<&str>) -> Vec<String> {
 /// ([`camcraft_sim::fixture_mesh::MeshedFixture::mesh`]).
 #[must_use]
 pub fn meshes_for(world: &World, declared: Option<&str>) -> Vec<MeshedFixture> {
-    tagged(world, declared)
-        .into_iter()
-        // #864: a fixture imported coarser than promised is judged by its
-        // (grown) box alone - its mesh is never trusted to acquit a hit.
-        .filter(|(_, e)| crate::model_fidelity::chord_of(world, e).is_none())
-        .filter(|(_, e)| profile_collision_chord_error(world, e) == 0.0)
-        .filter_map(|(name, e)| {
-            let b = model::entity_world_aabb(world, &e)?;
-            let tris = model::world_facets(world, &e)?;
-            Some(MeshedFixture::new(name, FixtureBox { min: b.min, max: b.max }, tris.into()))
-        })
-        .collect()
+    tagged(world, declared).into_iter().filter_map(|(name, e)| mesh_of(world, name, &e)).collect()
+}
+
+/// The mesh of one fixture. #864: a fixture imported coarser than promised is
+/// judged by its (grown) box alone - its mesh is never trusted to acquit a hit.
+pub(crate) fn mesh_of(world: &World, name: String, e: &Entity) -> Option<MeshedFixture> {
+    if crate::model_fidelity::chord_of(world, e).is_some() || profile_collision_chord_error(world, e) != 0.0 {
+        return None;
+    }
+    let b = model::entity_world_aabb(world, e)?;
+    let tris = model::world_facets(world, e)?;
+    Some(MeshedFixture::new(name, FixtureBox { min: b.min, max: b.max }, tris.into()))
 }
 
 /// Log every fixture whose mesh was asked to judge and refused (#339):

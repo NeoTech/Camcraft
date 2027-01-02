@@ -316,6 +316,46 @@ mod import_into_casting;
 mod into_casting_round_part;
 #[path = "setup_align_hole_kinds/casting_round_a_jaw.rs"]
 mod casting_round_a_jaw;
+#[path = "setup_align_hole_kinds/at_the_post.rs"]
+mod at_the_post;
+#[path = "setup_align_hole_kinds/one_answer.rs"]
+mod one_answer;
+#[path = "setup_align_hole_kinds/one_question.rs"]
+mod one_question;
+#[path = "setup_align_hole_kinds/other_ways.rs"]
+mod other_ways;
+#[path = "setup_align_hole_kinds/between_cuts.rs"]
+mod between_cuts;
+#[path = "setup_align_hole_kinds/posted_moves.rs"]
+mod posted_moves;
+#[path = "setup_align_hole_kinds/posted_words.rs"]
+mod posted_words;
+#[path = "setup_align_hole_kinds/every_post.rs"]
+mod every_post;
+#[path = "setup_align_hole_kinds/no_proof.rs"]
+mod no_proof;
+#[path = "setup_align_hole_kinds/past_the_proof.rs"]
+mod past_the_proof;
+#[path = "setup_align_hole_kinds/way_between_setups.rs"]
+mod way_between_setups;
+#[path = "setup_align_hole_kinds/reach.rs"]
+mod reach;
+#[path = "setup_align_hole_kinds/turned_jobs.rs"]
+mod turned_jobs;
+#[path = "setup_align_hole_kinds/turned_asks.rs"]
+mod turned_asks;
+#[path = "setup_align_hole_kinds/past_the_tool.rs"]
+mod past_the_tool;
+#[path = "setup_align_hole_kinds/deleted_jaw.rs"]
+mod deleted_jaw;
+#[path = "setup_align_hole_kinds/random_job.rs"]
+mod random_job;
+#[path = "setup_align_hole_kinds/random_jobs.rs"]
+mod random_jobs;
+#[path = "setup_align_hole_kinds/random_kinds.rs"]
+mod random_kinds;
+#[path = "setup_align_hole_kinds/random_posts.rs"]
+mod random_posts;
 #[path = "setup_align_hole_kinds/import_over_fixture.rs"]
 mod import_over_fixture;
 #[path = "setup_align_hole_kinds/insert_into_casting.rs"]

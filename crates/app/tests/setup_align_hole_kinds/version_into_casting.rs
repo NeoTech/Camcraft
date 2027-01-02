@@ -2,7 +2,8 @@
 //! asks for a review, as a move to that place does (#9754). The world has the old shape
 //! when the update is made, so only the old shape was read, and the old program posted.
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
-use super::turn_casting::{floor, reviewed};
+use super::at_the_post::{asked, asks_where_near, right_in_the_stock, settled_post, waiting};
+use super::turn_casting::{floor, high};
 use super::turn_fixture_casting::{casting, program};
 use super::turn_into_casting::carried;
 use super::turn_profile_casting::on_the_line;
@@ -20,27 +21,26 @@ pub(super) fn at(x: f64, y: f64, tris: Vec<Triangle>) -> Vec<Triangle> {
 }
 
 /// The new version comes in, then the path and the post. A version that asks nothing, and
-/// the undo, give the first answer of the post again. A row that is wrong gives its text.
+/// the undo, give the first answer of the post again, or the question for a fixture that is near. A row that is wrong gives its text.
 fn wrong(world: &World, h: &mut History, body: &str, new: Vec<Triangle>, asks: bool) -> Option<String> {
     wrong_after(world, h, |w, h| update(w, h, body, new), asks, &[VERSION])
 }
 
-/// [`wrong`], for each step that gives a body a new shape. Only the notes `by` can hold it.
+/// [`wrong`], for each step that gives a body a new shape. With `asks` the body is in the stock
+/// after the step: a note of `by` holds the post, or the question of the post (#10170). The notes and the question before the step are answered.
 pub(super) fn wrong_after(world: &World, h: &mut History, step: impl FnOnce(&World, &mut History), asks: bool, by: &[&str]) -> Option<String> {
-    reviewed(world, h);
-    let first = program(world, h);
+    let first = settled_post(world, h);
     wrong_from(world, h, &first, step, asks, by)
 }
 
 /// [`wrong_after`], for a caller that has the `first` answer of the post of this job: the same
-/// path is not calculated two times (#9692). Nothing waits for a review before the step.
+/// path is not calculated two times (#9692). Nothing waits for a review or for an answer before the step.
 pub(super) fn wrong_from(world: &World, h: &mut History, first: &Result<String, String>, step: impl FnOnce(&World, &mut History), asks: bool, by: &[&str]) -> Option<String> {
-    assert!(own_notes(world, "Slot").is_empty(), "reviewed before the step");
+    assert!(own_notes(world, "Slot").is_empty() && waiting(world).is_empty(), "answered before the step");
     step(world, h);
     let said = own_notes(world, "Slot");
     let end = program(world, h);
-    let held = end.as_ref().is_err_and(|why| why.contains("Slot") && by.iter().any(|note| why.contains(note)));
-    let right = if asks { !said.is_empty() && said.iter().all(|note| by.contains(&note.as_str())) && held } else { said.is_empty() && end == *first };
+    let right = if asks { right_in_the_stock(world, &said, &end, by) } else { said.is_empty() && asks_where_near(world, &end) && (end == *first || !waiting(world).is_empty()) };
     // The path, then the version.
     let back = h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == *first;
     (!right || !back).then(|| format!("{said:?}, {}, undo={back}", end.err().unwrap_or_else(|| "it posts".into())))
@@ -144,7 +144,7 @@ pub(super) fn move_to(world: &World, h: &mut History, body: &str, x: f64, y: f64
 }
 
 /// The project after a save and a load, with its own undo steps.
-fn reopened(world: &World) -> (World, History) {
+pub(super) fn reopened(world: &World) -> (World, History) {
     let read = new_world();
     project::open(&read, &project::save_text(world).expect("save")).expect("open");
     (read, History::default())
@@ -191,16 +191,19 @@ fn a_jaw_that_replaced_a_vise_or_a_plate_asks_at_its_next_step() {
 }
 
 /// A vise that still has the shape of its sizes is no part, also after a save and a load:
-/// its move into the casting asks nothing.
+/// its move into the casting gives no note. It is steel in the way still, so the post asks
+/// (#10171).
 #[test]
-fn a_vise_of_camcraft_that_moves_into_the_casting_asks_nothing() {
+fn a_vise_of_camcraft_that_moves_into_the_casting_gives_no_note() {
     for saved in [false, true] {
         let (world, mut h) = casting();
         floor(&world, 6.0);
         let body = insert_vise(&world, &mut h, Point3::new(400.0, 400.0, 0.0));
         let (world, mut h) = if saved { reopened(&world) } else { (world, h) };
-        let why = wrong_after(&world, &mut h, |w, h| move_to(w, h, &body, 0.0, 0.0), false, &[]);
+        let why = wrong_after(&world, &mut h, |w, h| move_to(w, h, &body, 0.0, 0.0), true, &[]);
         assert_eq!(why, None, "saved={saved}");
+        move_to(&world, &mut h, &body, 0.0, 0.0);
+        assert_eq!(asked(&world, &mut h), [[body]], "saved={saved}");
     }
 }
 
@@ -212,13 +215,14 @@ pub(super) fn end_and_middle(tris: &[Triangle]) -> (f64, f64) {
 }
 
 /// A larger plate or vise of CamCraft is one still, as after a move into the casting: it
-/// asks nothing. The very same shape as an import asks, so the shape is in the casting.
+/// gives no note. The post asks about the one and about the very same shape as an import (#10171).
 #[test]
-fn a_larger_plate_or_vise_of_camcraft_asks_nothing_in_the_casting() {
+fn a_larger_plate_or_vise_of_camcraft_gives_no_note_in_the_casting() {
     let mut bad = Vec::new();
     for (plate, own) in [(true, true), (true, false), (false, true), (false, false)] {
         let (world, mut h) = casting();
         floor(&world, 6.0);
+        high(&world);
         let (small, large) = if plate {
             (plate_of("300 x 300 mm").mesh(), plate_of("400 x 300 mm").mesh())
         } else {
@@ -228,13 +232,14 @@ fn a_larger_plate_or_vise_of_camcraft_asks_nothing_in_the_casting() {
         let (end, middle) = end_and_middle(&small.expect("the small mesh"));
         let pos = Point3::new(-55.0 - end, -middle, 12.0);
         let body = if plate { insert_plate(&world, &mut h, pos) } else { insert_vise(&world, &mut h, pos) };
-        program(&world, &mut h).expect("posts before");
+        // It is near, so there is a question before the step too.
+        settled_post(&world, &mut h).expect("posts before");
         let step = |w: &World, h: &mut History| match (own, plate) {
             (true, true) => h.execute(w, SetPlate::new(w, &body, plate_of("400 x 300 mm")).expect("the larger plate")),
             (true, false) => h.execute(w, SetVise::new(w, &body, vise_of("8 in")).expect("the larger vise")),
             _ => import_over(w, h, &body, large.expect("the large mesh")),
         };
-        if let Some(why) = wrong_after(&world, &mut h, step, !own, &[VERSION]) {
+        if let Some(why) = wrong_after(&world, &mut h, step, true, if own { &[] } else { &[VERSION] }) {
             bad.push(format!("plate={plate}, own edit={own}: {why}"));
         }
     }
@@ -291,13 +296,13 @@ fn a_jaw_that_is_fitted_again_into_the_casting_asks() {
         for deep in [-2.0, 1.0, 3.0, 6.0, 10.0, 15.0] {
             let (world, mut h) = casting();
             floor(&world, 6.0);
+            high(&world);
             let jaw = pair_at_a_deeper_box(&world, &mut h, depths, deep - 30.0 - end);
-            // A jaw that is in the casting from its insert on asked there (#10163).
-            assert_eq!(!own_notes(&world, "Slot").is_empty(), end_of(&world, &jaw) > -30.0 + 1e-6, "box {depths:?}, {deep} mm in: the insert");
-            reviewed(&world, &mut h);
-            let first = program(&world, &mut h);
+            // The insert of a jaw of Setup2 gives the Slot of Setup1 no note (#10170).
+            assert!(own_notes(&world, "Slot").is_empty(), "box {depths:?}, {deep} mm in: the insert");
+            let first = settled_post(&world, &mut h);
             assert!(first.is_ok(), "box {depths:?}, {deep} mm in: posts before: {first:?}");
-            // The old shape at the new place is in the casting: one question too many.
+            // The old shape at the new place is in the casting: one note too many.
             let asks = deep > 0.0 || depths == (52.0, 100.0);
             if let Some(why) = wrong_from(&world, &mut h, &first, |w, h| refit(w, h, &jaw), asks, &[VERSION, LOOSE]) {
                 bad.push(format!("box {depths:?}, {deep} mm in: {why}"));

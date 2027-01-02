@@ -130,11 +130,12 @@ fn rows() -> Vec<Row> {
 fn a_strap_just_outside_the_block_is_judged_by_the_body_of_the_simulation() {
     let mut wrong = Vec::new();
     for row in rows() {
-        let j = strapped(&row);
+        let mut j = strapped(&row);
         // No note asks for a look (#10163), so the line is of the stock.
         assert!(camcraft_app::setup::operation_order(&j.0).iter().all(|(_, e)| model::operation_meta_of(&j.0, e).needs_review.is_empty()), "{}", row.name);
         let last = format!("Setup{}", row.setups.len());
         let body = setup_stock::incoming(&j.0, &last).map(|b| (b.min, b.max));
+        yes_to_each(&j.0, &mut j.1, &["strap"]);
         let said = posting::post_setup_unwritten(&j.0).err().map(|e| e.to_string());
         println!("NEAR {} | posts {} | {} | {body:?}", row.name, said.is_none(), said.clone().unwrap_or_default().chars().take(230).collect::<String>());
         let right = match (&said, row.held) {

@@ -30,8 +30,13 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::world::new_world;
+use fixtures_yes::{behind_the_question, yes_to_each};
 use camcraft_app::{fixture, held_stock, model, model_fidelity, modvise, plate, posting, project};
 
+#[path = "common/fixtures_off.rs"]
+mod fixtures_off;
+#[path = "carried_vise_seat/fixtures_yes.rs"]
+mod fixtures_yes;
 #[path = "carried_vise_seat/any_order.rs"]
 mod any_order;
 #[path = "carried_vise_seat/behind_clip.rs"]
@@ -218,8 +223,11 @@ fn a_fitted_vise_stands_under_the_faced_side_and_the_cut_into_its_jaws_is_refuse
 fn a_cut_over_the_real_jaws_posts() {
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let cmd = fit(&world, 0.0).expect("fits");
+    let name = cmd.name().to_owned();
     h.execute(&world, cmd);
     op(&world, &mut h, "Outline", part(), contour(27.0, 13.0));
+    // #10170: the vise of Setup2 stands beside what Setup1 cuts.
+    assert_eq!(yes_to_each(&world, &mut h, &[&name]), ["Setup1"]);
     let gate = posting::verification_report(&world);
     assert!(gate.problems.is_empty() && gate.warnings.is_empty(), "{:?} {:?}", gate.problems, gate.warnings);
 }

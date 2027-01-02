@@ -7,12 +7,29 @@
 //! Provenance: our own wrapper over std::net and std::os::unix::net (the
 //! Rust standard library docs). Clean-room, public sources only.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
 #[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
+
+/// Drop input up to and including the next newline (or to the end),
+/// one buffer at a time - nothing of the skipped line is kept.
+pub(super) fn skip_line(input: &mut impl BufRead) -> std::io::Result<()> {
+    loop {
+        let chunk = input.fill_buf()?;
+        if chunk.is_empty() {
+            return Ok(());
+        }
+        if let Some(i) = chunk.iter().position(|&b| b == b'\n') {
+            input.consume(i.saturating_add(1));
+            return Ok(());
+        }
+        let len = chunk.len();
+        input.consume(len);
+    }
+}
 
 /// A listening socket: what [`super::Inbox`] accepts clients on.
 pub enum Listener {

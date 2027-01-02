@@ -226,6 +226,10 @@ pub struct Machine {
     /// claims no inventory of steel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spindles: Option<usize>,
+    /// The file has a part that the reader drops (#10170): a `type` that it does not know, a rotary with no
+    /// name, or a part list that is no list. So `axes` is no proof that nothing turns the part.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unread_part: bool,
     /// The length unit the file states (#131): `Some("inch")` when its
     /// kinematics are in inches, `None` for mm (the default). Every
     /// number above is mm whatever this says - the parser scales on the

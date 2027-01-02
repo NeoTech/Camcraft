@@ -81,7 +81,7 @@ fn a_part_hangs_in_the_jaws_by_the_users_word_for_these_numbers_only() {
     assert!(lines.len() == 1 && lines[0].contains("6.000 mm over its floor") && lines[0].contains("confirm that the part is held at this height"), "{lines:?}");
     let cmd = ConfirmHang::new(&world, &name).expect("the jaws touch");
     h.execute(&world, cmd);
-    let gate = posting::verification_report(&world);
+    let gate = behind_the_question(&world, &mut h, &[&name], posting::verification_report);
     assert!(gate.problems.is_empty() && gate.warnings.is_empty(), "{:?} {:?}", gate.problems, gate.warnings);
     assert!(h.undo(&world));
     assert_eq!(held_lines(&world), lines, "one undo step");
@@ -153,6 +153,8 @@ fn a_spare_vise_does_not_hold_the_post_and_goes_up_with_the_one_that_holds() {
     let cmd = SeatFixture::new(&world, &main).expect("seats");
     h.execute(&world, cmd);
     assert!(near(pose(&world, &main).z, 0.0) && near(pose(&world, &spare).z, 0.0), "one table");
+    // The spare one stands out of the reach of Setup1, so the question does not name it (#10170).
+    assert_eq!(yes_to_each(&world, &mut h, &[&main]), ["Setup1"]);
     let gate = posting::verification_report(&world);
     assert!(gate.problems.is_empty() && gate.warnings.is_empty(), "{:?} {:?}", gate.problems, gate.warnings);
     let note = seat_check::findings(&world);
@@ -293,6 +295,7 @@ fn an_imported_vise_is_said_and_does_not_hold() {
     h.execute(&world, ImportModel::from_mesh("My vise", cube(Point3::new(-40.0, 26.86, -30.0), Point3::new(40.0, 60.0, 10.0))));
     h.execute(&world, TagFixture::new(&world, "My vise", Some("Setup2")).expect("tag"));
     op(&world, &mut h, "Outline", part(), contour(27.0, 11.0));
+    assert_eq!(yes_to_each(&world, &mut h, &["My vise"]), ["Setup1"], "#10170");
     let gate = posting::verification_report(&world);
     assert!(gate.problems.is_empty(), "{:?}", gate.problems);
     assert!(gate.warnings.len() == 1 && gate.warnings[0].message.contains("its seat is not checked"), "{:?}", gate.warnings);

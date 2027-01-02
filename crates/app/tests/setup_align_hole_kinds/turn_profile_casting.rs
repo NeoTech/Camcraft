@@ -2,6 +2,7 @@
 //! when the setup turns the casting, and a jaw in the casting stands still. So an
 //! operation on that profile asks for a review, as one on the casting itself does.
 //! Provenance: the job of the issue, over the job of `turn_fixture_casting`.
+use super::at_the_post::settled_post;
 use super::turn_casting::{HALF, floor, reviewed, tag};
 use super::turn_fixture_casting::{SHIFT, casting, program, vise};
 use super::version_places::{own_notes, turned, update};
@@ -58,8 +59,7 @@ fn a_change_beside_a_jaw_holds_the_operation_on_a_profile_on_the_casting() {
     for (what, change) in rows {
         let (world, mut h) = job();
         tag(&world, &mut h);
-        reviewed(&world, &mut h);
-        let first = program(&world, &mut h).expect("posts before");
+        let first = settled_post(&world, &mut h).expect("posts before");
         h.mark_clean();
         change(&world, &mut h);
         let said = own_notes(&world, "Slot");
@@ -228,8 +228,8 @@ fn a_turn_that_puts_the_casting_onto_a_jaw_asks_an_operation_on_a_profile() {
     let jaw = moved(block(8.0, 8.0, 10.0), Point3::new(0.0, 40.0, 0.0), [0.0, 0.0, 0.0, 1.0]);
     h.execute(&world, ImportFixture::new(&world, ImportModel::from_mesh("jaw", Mesh::from_facets(jaw)), Some("Setup2")).expect("the jaw"));
     floor(&world, 6.0);
-    reviewed(&world, &mut h);
-    program(&world, &mut h).expect("posts before");
+    // The jaw is 6 mm beside the casting, so the post asks before the turn too (#10170).
+    super::at_the_post::settled_post(&world, &mut h).expect("posts before");
     let mut copy = model::operation_of(&world, &model::find_by_name(&world, "Slot").expect("op")).expect("params");
     let (places, mut pasted) = (Places::copy(&world, &copy), Vec::new());
     let quarter = Location { rot: [0.0, 0.0, 0.5_f64.sqrt(), 0.5_f64.sqrt()], ..Default::default() };

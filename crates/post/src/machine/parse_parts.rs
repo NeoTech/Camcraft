@@ -231,6 +231,7 @@ pub(super) fn read(
 
     let mut listed: Vec<(String, serde_json::Value, bool, Option<String>)> = Vec::new();
     collect_axes(Some(parts), None, &mut listed);
+    m.unread_part = super::swing::has_unread(Some(parts));
 
     // Controller speeds, keyed by axis name; the kinematics list
     // decides WHICH axes exist, the controller says how fast they

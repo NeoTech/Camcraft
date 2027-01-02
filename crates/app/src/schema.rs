@@ -576,6 +576,9 @@ pub struct ToolAssembly(pub Vec<AssemblyLink>);
 /// [`crate::posting::swing_pivot`]; written only by
 /// `SetSetupWcsFromPivot`, `SetWcsOrigin` (which restates it by the
 /// origin's move, so the pivot stays put) and the project loader.
+/// `fixtures_off` (#10170) is the yes of a person that the fixtures of the other setups that
+/// stand where this one cuts are off the machine: one mark for each fixture that it covers
+/// ([`crate::fixture_elsewhere`]). Written only by `ConfirmFixturesOff` and the project loader.
 /// `order` (#3447) is the setup's place in the program: `CreateSetup`
 /// writes the next number, so a setup added later posts later whatever
 /// its name. `None`, every earlier file, sorts first and by name
@@ -603,6 +606,7 @@ pub struct SetupDef {
     pub trunnion_pivot: Option<[f64; 3]>,
     pub work_datum: Option<crate::setup_trunnion::WorkDatum>,
     pub wcs_from_pivot: Option<[f64; 3]>,
+    pub fixtures_off: Option<Vec<String>>,
     pub order: Option<u32>,
 }
 

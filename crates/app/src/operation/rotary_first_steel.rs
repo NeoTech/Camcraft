@@ -77,12 +77,28 @@ impl Fixtures {
         if all.is_empty() {
             return Ok(None);
         }
+        Self::with(world, op, machine, all, fixture::meshes_for(world, setup)).map(Some)
+    }
+
+    /// One steel body that is no fixture of the setup (#10170). Nobody says if it turns with the part or
+    /// stands still, so it is read in the two frames.
+    ///
+    /// # Errors
+    /// By name: a tool body that cannot be read.
+    pub(super) fn of_steel(world: &World, op: &Operation, machine: &Machine, steel: &FixtureBox, mesh: Option<&MeshedFixture>) -> Result<Self, String> {
+        let name = mesh.map_or_else(String::new, |m| m.name.clone());
+        let all = [false, true].into_iter().map(|fixed| Fixture { name: name.clone(), steel: *steel, fixed }).collect();
+        let meshes = mesh.map(|m| MeshedFixture::new(m.name.clone(), m.aabb, m.triangles().into())).into_iter().collect();
+        Self::with(world, op, machine, all, meshes)
+    }
+
+    fn with(world: &World, op: &Operation, machine: &Machine, all: Vec<Fixture>, meshes: Vec<MeshedFixture>) -> Result<Self, String> {
+        let setup = op.setup.as_deref();
         let stack = crate::fixture_struck::steel_stack_of(world, op, machine)?.ok_or_else(|| format!("tool {} is not there", op.tool))?;
         // The WCS origin in place of a pivot that nobody stated is no reading.
         let about = swing_pivot::about(world, setup);
         let pivot = about.stated.then(|| Point3::new(about.point[0], about.point[1], about.point[2]));
-        let (meshes, pad) = (fixture::meshes_for(world, setup), crate::smoothing::deviation_of(world, op));
-        Ok(Some(Self { all, meshes, stack, pad, pivot }))
+        Ok(Self { all, meshes, stack, pad: crate::smoothing::deviation_of(world, op), pivot })
     }
 
     /// The fixtures that the tool goes through on `turn`. `ways` gives the

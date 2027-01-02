@@ -66,6 +66,7 @@ fn a_vise_that_stands_wrong_is_held_with_its_exact_measurement_until_a_look() {
     assert!(posting::post_setup_unwritten(&world).is_err(), "held at the post");
     confirm(&world, &mut h, &name);
     assert!(seat_check::findings(&world).is_empty(), "{:?}", seat_check::findings(&world));
+    assert_eq!(yes_to_each(&world, &mut h, &[&name]), ["Setup1"], "#10170");
     assert!(posting::post_setup_unwritten(&world).is_ok(), "the word made the line go");
     // Its own sizes, and a deeper flat ahead: it asks again.
     let mut narrow = low_vise(36.0).with_opening(60.0);
@@ -82,15 +83,16 @@ fn a_vise_that_stands_wrong_is_held_with_its_exact_measurement_until_a_look() {
 /// standing bar does, and the flat milled on it is exact too. The vise of the
 /// issue's Input stands right at the flat and its jaws reach over the axis of
 /// the bar; the document judges it, and the post goes through with no question
-/// to the user. (The issue's Input is a bar of 40 by 100 with a flat 6 deep;
+/// about the seat. Setup1 asks if the vise is off the machine (#10170). (The issue's Input is a bar of 40 by 100 with a flat 6 deep;
 /// the law is the same for the bar of this suite.)
 #[test]
 fn a_vise_at_the_flat_of_a_cut_lying_bar_is_judged_and_the_post_goes_through() {
-    let (world, _, _) = flat_on_a_bar(-11.5, 60.0);
+    let (world, mut h, name) = flat_on_a_bar(-11.5, 60.0);
     let found = of(&world, Level::Hold);
     assert!(found.is_empty(), "the stock is exact: {:?}", seat_check::findings(&world));
+    assert_eq!(yes_to_each(&world, &mut h, &[&name]), ["Setup1"]);
     let post = posting::post_setup_unwritten(&world);
-    assert!(post.is_ok(), "the right job posts with no question: {post:?}");
+    assert!(post.is_ok(), "the right job posts with no question about the seat: {post:?}");
 }
 
 /// #8363: what is further off is measured exactly. The word covers the seat

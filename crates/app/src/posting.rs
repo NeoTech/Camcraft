@@ -421,6 +421,8 @@ pub use split_note::{posted_files_note, split_kind, SplitKind};
 #[path = "posting_pattern.rs"]
 pub(crate) mod pattern;
 pub(crate) use pattern::copied_members as pattern_copied_members;
+#[path = "posting_sections.rs"]
+pub(crate) mod sections;
 #[path = "posting_program.rs"]
 mod program;
 pub use program::{
@@ -984,6 +986,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::Fixture, fixture_problems(world, &joints));
     let in_work = crate::fixture_in_work::judge(world); // #9034: steel drawn inside the part or the whole block
     gate.add(K::FixtureInWork, in_work.problems);
+    let elsewhere = crate::fixture_elsewhere::judge(world); // #10170: a fixture of another setup where this one cuts
+    gate.add(K::FixtureElsewhere, elsewhere.problems);
     // #321: a carried setup's fixtures against the body it is entered
     // with - workholding modelled into material the program carries in.
     crate::posting_mesh_judged::carried_clause(world, &mut gate); // #8467: one scan gives the refusals and the mesh-judged warnings.
@@ -1024,6 +1028,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
         crate::operation::nose_not_judged(world),         // #10179 the spindle nose in a cut
         crate::operation::feed_rating::not_judged(world), // #2725 a hole op with no tool feed
         in_work.not_judged,                               // #9034 steel or work that is no closed mesh
+        elsewhere.not_judged,                             // #10170 a rapid from a place that no document has
     ]
     .into_iter()
     .flatten()

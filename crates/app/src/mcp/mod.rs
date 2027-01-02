@@ -70,6 +70,7 @@ pub mod link_owner;
 mod port_flag;
 mod wire;
 mod live;
+mod live_answers;
 mod live_approval;
 mod live_approval_paths;
 mod model_align_tools;
@@ -201,6 +202,7 @@ pub use bridge::bridge;
 pub use link_client::{bridge as link_bridge, call as link_call, connect as link_connect, LinkError, Select};
 pub use listen::{Inbox, Request, Wake, HELLO_TIMEOUT, IDLE_TIMEOUT};
 pub use port_flag::{idle_timeout_from, port_from};
+pub use live_answers::{named, Named};
 pub use live_approval::{ApprovalRequest, LiveApproval, Verdict, Window as ApprovalWindow, LIFETIME as APPROVAL_LIFETIME};
 pub use live::{
     answer_live, answer_live_with, approval_dialog_title, busy_post_refusal, requires_approval,
@@ -379,21 +381,4 @@ pub fn serve(input: impl BufRead + Send + 'static, output: impl Write) -> std::i
 #[doc(hidden)]
 pub fn serve_with(server: Server, input: impl BufRead + Send + 'static, output: impl Write) -> std::io::Result<()> {
     background::serve_with(server, input, output)
-}
-
-/// Drop input up to and including the next newline (or to the end),
-/// one buffer at a time - nothing of the skipped line is kept.
-fn skip_line(input: &mut impl BufRead) -> std::io::Result<()> {
-    loop {
-        let chunk = input.fill_buf()?;
-        if chunk.is_empty() {
-            return Ok(());
-        }
-        if let Some(i) = chunk.iter().position(|&b| b == b'\n') {
-            input.consume(i.saturating_add(1));
-            return Ok(());
-        }
-        let len = chunk.len();
-        input.consume(len);
-    }
 }

@@ -16,6 +16,7 @@ pub(crate) fn process_script(
     cps: Option<&str>,
     post_options: &Map<String, Value>,
     planner: Option<&str>,
+    fixtures_off: &[String],
 ) -> String {
     let mut opts = json!({ "to": out.map(|p| p.display().to_string()) });
     if let Some(c) = cps {
@@ -30,14 +31,26 @@ pub(crate) fn process_script(
         s.push_str(&format!("cam.call(\"set_planner\", {});\n", json!({ "planner": p })));
     }
     s.push_str("cam.generate();\n");
+    // #10170: the answers of the user, for the paths that would post.
+    // The report names each fixture that they cover.
+    if !fixtures_off.is_empty() {
+        s.push_str("var off = [];\n");
+    }
+    for setup in fixtures_off {
+        s.push_str(&format!("off.push(cam.call(\"confirm_fixtures_off\", {}));\n", json!({ "setup": setup, "off": true })));
+    }
     if out.is_some() {
         // #5859: the answer is verify's report, and the findings of the
         // written post ride it under their own key.
         s.push_str(&format!("var posted = cam.post({opts});\nvar report = cam.verify();\n"));
-        s.push_str("report.post_findings = posted.findings;\nreport");
-        return s;
+        s.push_str("report.post_findings = posted.findings;\n");
+    } else {
+        s.push_str("var report = cam.verify();\n");
     }
-    s.push_str("cam.verify()");
+    if !fixtures_off.is_empty() {
+        s.push_str("report.fixtures_off = off;\n");
+    }
+    s.push_str("report");
     s
 }
 

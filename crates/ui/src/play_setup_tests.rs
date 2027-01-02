@@ -204,10 +204,9 @@ fn the_results_do_not_read_the_active_setup() {
             // A clamp of Setup1 in the way of Face1; Setup2 does not have it.
             let clamp = ImportModel::from_mesh("Clamp", cube(Point3::new(45.0, 25.0, 38.0), Point3::new(55.0, 35.0, 55.0)));
             state.history.execute(&state.world, ImportFixture::new(&state.world, clamp, Some("Setup1")).expect("a clamp"));
-            // #10018: the clamp stands in the block that both setups cut, so its import asks each Face one time.
-            for face in ["Face1", "Face2"] {
-                state.history.execute(&state.world, MarkOperationReviewed::new(&state.world, face).expect("review of the import"));
-            }
+            // #10018: the clamp of Setup1 stands in the block, so its import asks the Face of Setup1 one time.
+            // Setup2 has the question of the post in place of a note (#10170).
+            state.history.execute(&state.world, MarkOperationReviewed::new(&state.world, "Face1").expect("review of the import"));
             let (_, _, hits, _) = read(&state);
             assert!(!hits.is_empty() && hits.iter().all(|h| h.starts_with("Face1: ")), "only Setup1 strikes it: {hits:?}");
         }

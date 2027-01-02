@@ -17,7 +17,7 @@ fn each_gate_problem_kind_has_its_own_stable_name() {
             "suppressed_cut", "rotated_wcs", "wcs_flip", "offset_range", "post_options",
             "workholding_rpm", "sheet_job", "part_in_spindle", "carried_stock", "copied_stock", "probe_on_own_stock", "proposed_stock", "one_piece_two_materials", "machine_limits",
             "feed_rating", "synced_feed", "chip_load", "index_swing", "swing_pivot", "swing_standing", "rotary_turn",
-            "fixture", "fixture_in_work", "carried_fixture", "fixture_stack", "probe", "do_not_touch", "pattern_copy", "program_plan", "post_serves",
+            "fixture", "fixture_in_work", "fixture_elsewhere", "carried_fixture", "fixture_stack", "probe", "do_not_touch", "pattern_copy", "program_plan", "post_serves",
             "shared_offset_word", "empty_program",
         ]
     );

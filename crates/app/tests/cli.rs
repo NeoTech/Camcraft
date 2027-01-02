@@ -29,6 +29,9 @@ mod rotary_guided;
 // #7469: the issue's own job refused at the process lane, by name.
 #[path = "cli/non_cc_plunge_7469.rs"]
 mod non_cc_plunge_7469;
+// #10170: the answer about the fixtures of the other setups.
+#[path = "cli/fixtures_off.rs"]
+mod fixtures_off;
 
 fn tmp(tag: &str, ext: &str) -> PathBuf {
     let mut p = std::env::temp_dir();

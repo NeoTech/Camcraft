@@ -338,3 +338,42 @@ fn standing_steel_the_swing_cannot_read_is_named_not_judged() {
     let line = camcraft_app::posting::verification_report(&world).not_judged.expect("named");
     assert!(line.contains("standing fixture tailstock: it reaches across the A centerline"), "{line}");
 }
+
+/// #10170: a fixture of another setup can still be on the machine, and this machine turns the work. So the
+/// post asks for each one, wherever it stands.
+#[test]
+fn a_fixture_of_another_setup_in_the_swing_asks() {
+    use camcraft_app::commands::ActivateSetup;
+    let short = 3.0 * IN;
+    // The tip of this one is 60 mm over the A line at the safe Z.
+    let long = NOSE - 60.0;
+    // The face under the rotary is 80 mm under the A line.
+    let near = -(bar_swept() + MARGIN_MM - 2.0);
+    const FAR: &str = "stands 2 m along the A line";
+    let rows = [
+        ("rides, and swings up to the tip", long, (-58.0, -40.0), false, Some(90.0)),
+        ("rides, and passes under the tip", short, (-58.0, -40.0), false, Some(90.0)),
+        ("stands, and the bar passes it", short, (-40.0, near - 4.0), true, Some(90.0)),
+        ("rides, and no path tilts", long, (-58.0, -40.0), false, None),
+        ("rides, and swings into the face", short, (-78.0, -60.0), false, Some(90.0)),
+        ("stands, and the bar swings to it", short, (-40.0, near), true, Some(90.0)),
+        ("stands far under the bar", short, (-540.0, -500.0), true, Some(90.0)),
+        (FAR, short, (-58.0, -40.0), false, Some(90.0)),
+    ];
+    for (what, len, (lo, hi), still, a) in rows {
+        let x = if what == FAR { -2000.0 } else { 0.0 };
+        let world = doc(shipped(ARC4), len, a);
+        let mut h = History::default();
+        h.execute(&world, ok(CreateSetup::new(&world, None, None), "Setup2"));
+        h.execute(&world, ok(ActivateSetup::new(&world, Some("Setup1")), "activate"));
+        h.execute(&world, ImportModel::from_mesh("Jaw", cube(Point3::new(x - 30.0, -4.0, lo), Point3::new(x - 8.0, 4.0, hi))));
+        h.execute(&world, ok(TagFixture::new(&world, "Jaw", Some("Setup2")), "tag"));
+        if still {
+            h.execute(&world, ok(SetFixtureFixed::new(&world, "Jaw", true), "fixed"));
+        }
+        let names: Vec<String> = camcraft_app::fixture_elsewhere::questions(&world).into_iter().flat_map(|q| q.fixtures).map(|f| f.fixture).collect();
+        assert_eq!(names, ["Jaw"], "{what}");
+        let held = verification_gate(&world).iter().any(|p| p.contains(": 'Jaw' (Setup2). Are they all off the machine while Setup1 runs?"));
+        assert!(held, "{what}");
+    }
+}

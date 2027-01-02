@@ -75,6 +75,7 @@ pub(super) fn wait_confirmation(
         WorkerEvent::ConfirmNeeded(ConfirmRequest {
             tool_name: call.name.clone(),
             arguments: call.arguments.clone(),
+            named: None,
             decision_tx,
         }),
     );

@@ -32,6 +32,9 @@ use super::rotary_first_words::{as_written, why_work_unread, Words};
 use super::rotary_turn_law::Named;
 use super::{first_traverse_posed, rotary_law, stock_top_law, OpParams};
 
+#[path = "rotary_first_guest.rs"] mod guest;
+pub(crate) use guest::FirstTurns;
+
 /// The most that the search for a clear height goes up, mm.
 const MOST_RAISE: u32 = 1024;
 /// The step of the search for a clear first angle, degrees.

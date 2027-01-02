@@ -73,6 +73,7 @@ fn says(job: Option<Job>, last: &str) -> String {
         Err(e) => return e.to_string(),
     };
     let (z, open) = seat(&cmd);
+    let vise = cmd.name().to_owned();
     h.execute(&world, cmd);
     let mut p = contour(18.0, z + 7.0);
     if let OpParams::Contour { clearance_z, retract_z, .. } = &mut p {
@@ -81,6 +82,7 @@ fn says(job: Option<Job>, last: &str) -> String {
     h.execute(&world, CreateOperation::new(&world, "Last", TOOL, part(), p).expect("an outline"));
     let path = GenerateOperation::new(&world, "Last").map(|g| h.execute(&world, g)).is_ok();
     let dir = tempfile::tempdir().expect("a folder");
+    yes_to_each(&world, &mut h, &[&vise]);
     let posts = path && posting::post_mounts(&world, &dir.path().join("a.nc")).is_ok();
     assert!(near(open, 53.72), "{open}");
     let held = Some(answer(&world)).filter(|a| a != "nothing").map_or_else(String::new, |a| format!(" {a}"));

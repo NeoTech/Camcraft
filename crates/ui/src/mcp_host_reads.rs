@@ -32,7 +32,7 @@ pub(super) const ONLY_READS: [&str; 30] = [
 /// the document: they wait for a number that is typed. `get_job` returns the
 /// document as it stands; the page's edits are not in it until they are applied.
 #[cfg(test)]
-const LEAVES_THE_PAGE: [&str; 169] = [
+const LEAVES_THE_PAGE: [&str; 170] = [
     "import_model", "set_tool_holder", "add_tool", "edit_tool", "delete_tool", "export_tool_library",
     "import_tool_library", "set_stock", "add_operation", "edit_operation", "detect_holes", "detect_pockets",
     "delete_operation", "set_tool", "set_operation_geometry", "set_operation_area", "set_operation_do_not_touch",
@@ -47,7 +47,7 @@ const LEAVES_THE_PAGE: [&str; 169] = [
     "rename_model_group", "set_model_group_members", "delete_model_group", "move_model_to_group", "move_model_group",
     "rotate_model_group", "remove_model_from_group", "create_shared_geometry", "rename_shared_geometry",
     "delete_shared_geometry", "align_model_to_z_plane", "set_tilt_from_face", "set_model_link", "model_brep",
-    "vouch_model_fidelity", "add_builtin_vise", "seat_fixture", "confirm_fixture_gap", "set_vise", "add_accessory",
+    "vouch_model_fidelity", "add_builtin_vise", "seat_fixture", "confirm_fixture_gap", "confirm_fixtures_off", "set_vise", "add_accessory",
     "set_accessory", "set_tool_cutter_params", "set_tool_cutter_profile", "create_indexable_mill",
     "set_work_material", "set_stock_material", "apply_cutting_data", "set_tool_body", "set_lathe_tool_body",
     "attach_tool_body_piece", "remove_tool_body_piece", "set_lathe_insert_zone", "clear_tool_body",

@@ -23,6 +23,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
             draw_banners(ui, state, inks);
             ui.add_space(4.0);
 
+            state.ai_chat.name_confirm(|r| camcraft_app::mcp::named(&state.world, &r.tool_name, &r.arguments));
             if let Some(req) = state.ai_chat.pending_confirm().cloned() {
                 draw_confirm_banner(ui, &req, inks, &pal, &mut actions);
                 ui.add_space(4.0);
@@ -164,6 +165,9 @@ fn draw_banners(ui: &mut Ui, state: &State, inks: colorvision::TextInks) {
     }
 }
 
+/// The most that the question of a yes takes on the card, points.
+const QUESTION_HEIGHT: f32 = 110.0;
+
 fn draw_confirm_banner(
     ui: &mut Ui,
     req: &ConfirmRequest,
@@ -181,7 +185,11 @@ fn draw_confirm_banner(
                     .strong(),
             );
             ui.label(format!("Tool: {}", req.tool_name));
-            if let Ok(args) = serde_json::to_string_pretty(&req.arguments) {
+            if let Some(named) = &req.named {
+                // A long list scrolls, so the two buttons stay in the panel. The question names the setup too.
+                let question = ScrollArea::vertical().id_salt("ai_chat_question").max_height(QUESTION_HEIGHT);
+                question.show(ui, |ui| ui.label(format!("Your yes answers: {}", named.text())));
+            } else if let Ok(args) = serde_json::to_string_pretty(&req.arguments) {
                 ui.label(RichText::new(args).monospace().small().color(pal.text_dim));
             }
             ui.horizontal(|ui| {

@@ -3,8 +3,9 @@
 //! fixture, and the strike check of a setup reads the fixtures of that setup only. So each step
 //! that brings the jaw in asks the operation, as the tag does (#10060).
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
+use super::at_the_post::{settled_post, slot_at};
 use super::import_into_casting::{JAW, jaw, jaw_of_setup2, plain_jaw, source, tag_for, turned_casting, typed_heights};
-use super::turn_casting::reviewed;
+use super::turn_casting::{high, reviewed};
 use super::turn_fixture_casting::{casting, program};
 use super::turn_into_casting::carried;
 use super::version_into_casting::{at, import_over, move_to, pair_at_a_deeper_box, wrong_after, wrong_from};
@@ -16,17 +17,18 @@ use camcraft_app::commands::turn_places::{LOOSE, VERSION};
 
 type Step = fn(&World, &mut History);
 
-/// [`wrong_from`], then the step again with its undo and redo, and the post after the review.
+/// [`wrong_from`], then the step again with its undo and redo, and the post after the review and
+/// the yes.
 fn wrong_to_the_end(world: &World, h: &mut History, first: &Result<String, String>, step: Step, by: &[&str]) -> Option<String> {
     if let Some(why) = wrong_from(world, h, first, step, !by.is_empty(), by) {
         return Some(why);
     }
     step(world, h);
-    if !h.undo(world) || !h.redo(world) || own_notes(world, "Slot").is_empty() != by.is_empty() {
+    let said = own_notes(world, "Slot");
+    if !h.undo(world) || !h.redo(world) || own_notes(world, "Slot") != said {
         return Some(format!("the redo says {:?}", own_notes(world, "Slot")));
     }
-    reviewed(world, h);
-    program(world, h).err().map(|why| format!("after the review: {why}"))
+    settled_post(world, h).err().map(|why| format!("after the review: {why}"))
 }
 
 /// A contour of the part starts in the part, whose top is at Z5.
@@ -72,8 +74,7 @@ fn asks_when_a_jaw_comes_in_round_the_part(kind: OpType) {
             in_the_part(&world);
         }
         before(&world, &mut h);
-        reviewed(&world, &mut h);
-        let first = program(&world, &mut h);
+        let first = settled_post(&world, &mut h);
         assert!(first.is_ok(), "{kind:?}, {what}: posts before: {first:?}");
         if let Some(why) = wrong_to_the_end(&world, &mut h, &first, step, by) {
             bad.push(format!("{kind:?}, {what}: {why}"));
@@ -145,6 +146,7 @@ fn a_jaw_asks_in_the_casting_as_the_setup_holds_it() {
         for (version, asks) in [(false, true), (false, false), (true, true), (true, false)] {
             let (world, mut h, middle) = if carries { carried(angle, 6.0) } else { turned_casting(angle) };
             source(&world, "next part");
+            slot_at(&world, middle.x, middle.y);
             let far = at(-600.0, -500.0, block(8.0, 8.0, 14.0));
             h.execute(&world, ImportModel::from_mesh(JAW, Mesh::from_facets(far)));
             tag_for(&world, &mut h, if carries { "Setup3" } else { "Setup2" });
@@ -172,10 +174,10 @@ fn a_jaw_that_is_fitted_again_asks_the_operation_on_the_part() {
     for (deep, asks) in [(-2.0, false), (3.0, true), (15.0, true)] {
         let (world, mut h) = casting();
         typed_heights(&world, OpType::Slot);
+        high(&world);
         source(&world, "part");
         let jaw = pair_at_a_deeper_box(&world, &mut h, depths, deep - 30.0 - end);
-        reviewed(&world, &mut h);
-        let first = program(&world, &mut h);
+        let first = settled_post(&world, &mut h);
         assert!(first.is_ok(), "{deep} mm in: posts before: {first:?}");
         let why = wrong_from(&world, &mut h, &first, |w, h| refit(w, h, &jaw), asks, &[VERSION, LOOSE]);
         assert_eq!(why, None, "{deep} mm in");

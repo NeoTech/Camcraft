@@ -24,6 +24,24 @@ pub(super) fn turns_part(part: &serde_json::Value, rotary: bool) -> bool {
     rotary && !carries_head(part)
 }
 
+/// Is there a part that the walk of the axes drops and that can be an axis (#10170)?
+pub(super) fn has_unread(parts: Option<&serde_json::Value>) -> bool {
+    let all = match parts {
+        None | Some(serde_json::Value::Null) => return false,
+        Some(serde_json::Value::Array(all)) => all,
+        Some(_) => return true,
+    };
+    all.iter().any(|p| {
+        let named = ["name", "id"].iter().any(|k| p.get(k).and_then(|n| n.as_str()).is_some_and(|n| !n.is_empty()));
+        let known = match p.get("type").and_then(|t| t.as_str()) {
+            Some("static" | "table" | "head") => true,
+            Some("linear" | "rotary") => named,
+            _ => false,
+        };
+        !known || has_unread(p.get("parts"))
+    })
+}
+
 /// Whether the rotary `part` turns the work (#804): the machine editor
 /// offers the work lengths only on such a rotary.
 #[must_use]

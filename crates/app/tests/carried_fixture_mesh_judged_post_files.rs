@@ -21,7 +21,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, MarkOperationReviewed, RegenerateProgram, SetPostOptions, SetSetupProbeWorkOffset, SetStock,
+    ImportModel, RegenerateProgram, SetPostOptions, SetSetupProbeWorkOffset, SetStock,
     TagFixture,
 };
 use camcraft_app::fixture_carried::carried_fixture_verdicts;
@@ -35,6 +35,9 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, model_fidelity};
+
+#[path = "common/fixtures_off.rs"]
+mod fixtures_off;
 
 const TOOL: &str = "EM-0600-4FL";
 const PROBE: &str = "PRB-0400";
@@ -208,11 +211,6 @@ fn review_doc() -> (World, History) {
         &world,
         TagFixture::new(&world, "Soft jaws", Some("Setup3")).expect("tag jaws"),
     );
-    // #10060: the jaws stand in the raw block that Contour2 cuts, so their tag asks one time.
-    h.execute(
-        &world,
-        MarkOperationReviewed::new(&world, "Contour2").expect("review of the tag"),
-    );
     let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
     model_fidelity::set(&world, &e, Some(0.1));
     h.execute(
@@ -228,6 +226,8 @@ fn review_doc() -> (World, History) {
     // (ProbeWCS1): regenerate the program so that it carries a path too,
     // as the proven probe documents do.
     h.execute(&world, RegenerateProgram::new(&world));
+    // #10170: the jaws stand in the raw block that Contour2 cuts, so the post asks one time.
+    fixtures_off::confirm(&world, &mut h, "Setup2", "Soft jaws");
     (world, h)
 }
 

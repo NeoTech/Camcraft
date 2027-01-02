@@ -2,8 +2,9 @@
 //! stock picked another part lies there, and its block is whole: the post is held, as for one setup alone.
 //! Provenance: our own tests.
 
-use camcraft_app::commands::{AddTool, CreateOperation, ImportModel, MarkOperationReviewed, TagFixture};
+use camcraft_app::commands::{AddTool, ConfirmFixturesOff, CreateOperation, ImportModel, MarkOperationReviewed, TagFixture};
 use camcraft_app::drilling::{CycleChoice, Hole};
+use camcraft_app::fixture_elsewhere::questions;
 use camcraft_app::fixture_in_work::{CUT_STOCK_WHY, FIXTURE_IN_WORK, judge};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube};
@@ -35,6 +36,20 @@ pub fn strapped(mut d: Doc, setup: usize) -> Doc {
     d
 }
 
+/// #10170: each of the setups `cuts` has its Face through the place of the strap of a later setup, so the
+/// post asks one question for each. It is held, and the user says that the strap is off then: the program.
+pub fn program_with_the_strap_off(d: &Doc, cuts: &[usize]) -> Result<String, String> {
+    let mut d = d.generated();
+    let asked: Vec<_> = questions(&d.w).into_iter().map(|q| (q.setup, q.answered, q.fixtures.into_iter().map(|f| f.fixture).collect::<Vec<_>>())).collect();
+    let want: Vec<_> = cuts.iter().map(|n| (Some(name(*n)), false, vec!["strap".to_string()])).collect();
+    assert_eq!(asked, want);
+    assert!(d.posts_as_it_is().is_err());
+    for n in cuts {
+        d.h.execute(&d.w, ConfirmFixturesOff::yes(&d.w, &name(*n)).expect("the question waits"));
+    }
+    d.posts_as_it_is()
+}
+
 /// Setup1 is cut to Z10, and Setup2 has an equal block.
 fn job(pick: bool) -> Doc {
     let mut d = Doc::blocks(&[STEEL, STEEL]);
@@ -58,7 +73,8 @@ fn a_strap_in_the_whole_block_of_another_part_does_not_post() {
     assert!(d.program().is_err_and(|why| why.contains(&lines[0])));
     // The way out for the same part.
     d.takes(2);
-    assert!(judge(&d.w).problems.is_empty() && d.program().is_ok(), "{:?}", d.program());
+    let end = program_with_the_strap_off(&d, &[1]);
+    assert!(judge(&d.w).problems.is_empty() && end.is_ok(), "{end:?}");
 }
 
 /// Without a pick it is as before: the strap can stand where Setup1 cut, and the gate says that nobody judged it.
@@ -68,7 +84,8 @@ fn without_a_pick_the_strap_is_not_judged() {
     assert!(setup_stock::stored(&d.w, "Setup2").is_none());
     let said = judge(&d.w);
     assert!(said.problems.is_empty() && said.not_judged.is_some_and(|line| line.contains(CUT_STOCK_WHY)));
-    assert!(d.program().is_ok());
+    let end = program_with_the_strap_off(&d, &[1]);
+    assert!(end.is_ok(), "{end:?}");
     // Nothing is cut in Setup1: the block of Setup2 is whole, and the line has no way out that says else.
     let mut d = job(true);
     d.suppress(1, true);
@@ -92,11 +109,14 @@ fn a_pick_in_an_empty_setup_before_the_strap_counts() {
         let lines = judge(&d.w).problems;
         // A cut in Setup2 can have made the place for the strap, as without a pick.
         assert_eq!(lines.len(), usize::from(pick && !cut), "{lines:?}");
-        assert_eq!(d.program().is_ok(), lines.is_empty());
+        let cuts: &[usize] = if cut { &[1, 2] } else { &[1] };
+        let end = program_with_the_strap_off(&d, cuts);
+        assert_eq!(end.is_ok(), lines.is_empty(), "{end:?}");
         if let Some(line) = lines.first() {
             assert!(line.ends_with("let 'Setup2' take what 'Setup1' leaves behind"), "{line}");
             d.takes(2);
-            assert!(judge(&d.w).problems.is_empty() && d.program().is_ok());
+            let end = program_with_the_strap_off(&d, cuts);
+            assert!(judge(&d.w).problems.is_empty() && end.is_ok(), "{end:?}");
         }
     }
 }

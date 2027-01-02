@@ -38,9 +38,12 @@ fn soft_jaws_that_stay_at_the_part_do_not_excuse_their_vise() {
     for down in [0.0, 2.0, 10.0] {
         let (world, mut h, vise, _) = soft_vise(26.86, 0.0, 20.0, None);
         op(&world, &mut h, "Outline", part(), contour(27.0, 21.0));
+        let steel = ["Soft jaw", "Soft jaw (2)", vise.as_str()];
+        assert_eq!(yes_to_each(&world, &mut h, &steel), ["Setup1"], "#10170");
         assert!(posting::post_setup_unwritten(&world).is_ok(), "in its place: {:?}", posting::verification_gate(&world));
         h.execute(&world, MoveFixture::new(&world, &vise, at(300.0, 51.86, -down)).expect("away"));
         h.execute(&world, GenerateOperation::new(&world, "Outline").expect("again"));
+        yes_to_each(&world, &mut h, &steel);
         assert!(held(&world, &vise), "{down} low: {:?}", seat_check::findings(&world));
         assert!(posting::post_setup_unwritten(&world).is_err(), "{down} low: it posts");
         if down == 0.0 {
@@ -341,7 +344,7 @@ fn a_vise_at_30_degrees_is_seated_square_to_the_stock() {
         let cmd = SeatFixture::new(&world, &vise).expect("seats");
         h.execute(&world, cmd);
         assert!(seat_check::findings(&world).is_empty(), "{deg}: {:?}", seat_check::findings(&world));
-        let gate = posting::verification_gate(&world);
+        let gate = behind_the_question(&world, &mut h, &[&vise], posting::verification_gate);
         assert!(gate.is_empty(), "{deg}: {gate:?}");
         assert!(h.undo(&world) && held(&world, &vise), "one undo step");
     }

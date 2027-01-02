@@ -81,6 +81,7 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
         let window = camcraft_app::mcp::ApprovalWindow {
             document: state.project_path.as_deref(),
             base: base.as_deref(),
+            world: Some(&state.world),
             can_ask: crate::egui_app::kit_prompt::live_approval::can_ask(state),
         };
         match state.live_approval.gate(request.line(), &window, camcraft_app::clock::Instant::now()) {

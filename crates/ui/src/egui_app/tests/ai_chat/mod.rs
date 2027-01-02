@@ -4,6 +4,8 @@
 mod basic;
 mod budget;
 mod delete_confirmation;
+// #10170: an Allow for the fixtures that the card names.
+mod fixtures_yes;
 // #5958: the key entry on the kit's window.
 mod key_window;
 // #3803: the live-ai lane (ignored; skips without a key or a local server).

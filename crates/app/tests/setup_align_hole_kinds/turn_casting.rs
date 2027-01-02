@@ -20,6 +20,15 @@ pub(super) fn floor(world: &World, z: f64) {
     e.entity_view(world).set(op);
 }
 
+/// The Slot goes over each fixture of these jobs, so the first rapid of the program asks nothing (#10170).
+pub(super) fn high(world: &World) {
+    let e = model::find_by_name(world, "Slot").expect("the slot");
+    let mut op = model::operation_of(world, &e).expect("params");
+    let OpParams::Slot { clearance_z, .. } = &mut op.params else { panic!("expected Slot") };
+    *clearance_z = Height::fixed(200.0);
+    e.entity_view(world).set(op);
+}
+
 fn turn(world: &World, h: &mut History) {
     h.execute(world, AlignPartToSetup::angles(world, "Setup1", HALF).expect("turn Setup1"));
 }

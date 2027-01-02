@@ -116,7 +116,7 @@ impl<'a> Solid<'a> {
 
     /// Is this a closed solid with an inside? A surface that is drawn in the
     /// two windings pairs its edges, but nothing is inside it.
-    fn sure(&self) -> bool {
+    pub(crate) fn sure(&self) -> bool {
         *self.sure.get_or_init(|| self.mesh().is_some_and(|m| !m.has_sheet()))
     }
 

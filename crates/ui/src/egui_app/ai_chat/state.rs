@@ -145,6 +145,13 @@ impl AiChatState {
         self.pending_confirm.as_ref()
     }
 
+    /// The card shows the question that a yes answers, read one time (#10170).
+    pub(crate) fn name_confirm(&mut self, read: impl FnOnce(&ConfirmRequest) -> Option<camcraft_app::mcp::Named>) {
+        if let Some(req) = self.pending_confirm.as_mut().filter(|r| r.named.is_none()) {
+            req.named = read(req);
+        }
+    }
+
     #[must_use]
     pub fn last_error(&self) -> Option<&str> {
         self.last_error.as_deref()
@@ -350,7 +357,7 @@ impl AiChatState {
     /// Deliver the user's inline Allow or Deny choice back to the waiting worker.
     pub(crate) fn resolve_confirmation(&mut self, allow: bool) {
         if let Some(req) = self.pending_confirm.take() {
-            self.approved_call = allow.then(|| ApprovedCall::new(req.tool_name, req.arguments));
+            self.approved_call = allow.then(|| ApprovedCall::new(req.tool_name, req.arguments).showing(req.named));
             let _ = req.decision_tx.send(allow);
         }
     }

@@ -2,6 +2,7 @@
 //! fixture, asks each operation that cuts the casting, as the first import of the same jaw
 //! does (#10018). The old program posted, with the tool through the jaw.
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
+use super::at_the_post::asked;
 use super::import_into_casting::{source, typed_heights};
 use super::turn_casting::reviewed;
 use super::turn_fixture_casting::{casting, program};
@@ -10,7 +11,7 @@ use super::version_places::own_notes;
 use super::version_places_stock::block;
 use super::*;
 use camcraft_app::accessory::Accessory;
-use camcraft_app::commands::turn_places::LOOSE;
+use camcraft_app::commands::turn_places::came_in;
 use camcraft_app::commands::{AccessoryPlacement, ImportFixture, InsertAccessory, InsertFixture, InsertPlate, InsertProfileFixture, InsertVise, PlaceModVisePair, PlatePlacement, VisePlacement};
 use camcraft_app::fixture_library::FixtureEntry;
 use camcraft_app::fixture_profile::{ExtrudeAxis, FixtureProfile, ProfilePoint};
@@ -65,7 +66,7 @@ fn a_jaw_that_is_inserted_into_the_casting_asks_as_its_import_does() {
                 reviewed(&world, &mut h);
                 let first = program(&world, &mut h);
                 assert!(first.is_ok(), "{kind:?}: posts before: {first:?}");
-                if let Some(why) = wrong_from(&world, &mut h, &first, |w, h| put(w, h, how, setup, x), x == IN_THE_SLOT, &[LOOSE]) {
+                if let Some(why) = wrong_from(&world, &mut h, &first, |w, h| put(w, h, how, setup, x), x == IN_THE_SLOT, &[&came_in(JAW)]) {
                     bad.push(format!("{kind:?}, {how:?} for {setup} at X{x}: {why}"));
                 }
             }
@@ -88,7 +89,7 @@ fn an_operation_on_the_part_asks_at_an_insert_of_a_jaw_of_the_next_setup() {
                 reviewed(&world, &mut h);
                 let first = program(&world, &mut h);
                 assert!(first.is_ok(), "{kind:?}: posts before: {first:?}");
-                if let Some(why) = wrong_from(&world, &mut h, &first, |w, h| put(w, h, how, "Setup2", x), x == IN_THE_SLOT, &[LOOSE]) {
+                if let Some(why) = wrong_from(&world, &mut h, &first, |w, h| put(w, h, how, "Setup2", x), x == IN_THE_SLOT, &[&came_in(JAW)]) {
                     bad.push(format!("{kind:?}, {how:?} at X{x}: {why}"));
                 }
             }
@@ -106,33 +107,34 @@ fn an_operation_on_the_part_asks_at_an_insert_of_a_jaw_of_the_next_setup() {
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// The redo brings the jaw and the note back, and the post is held again.
+/// The redo brings the jaw back, and the post asks again. No note is there (#10170).
 #[test]
 fn a_redo_of_the_insert_asks_again() {
     for how in [How::Library, How::LibraryProfile, How::Profile] {
         let (world, mut h) = casting();
         reviewed(&world, &mut h);
         put(&world, &mut h, how, "Setup2", IN_THE_SLOT);
-        assert_eq!(own_notes(&world, "Slot"), [LOOSE], "{how:?}");
-        assert!(h.undo(&world) && own_notes(&world, "Slot").is_empty() && model::find_by_name(&world, JAW).is_none(), "{how:?}: undo");
-        assert!(h.redo(&world) && own_notes(&world, "Slot") == [LOOSE] && model::find_by_name(&world, JAW).is_some(), "{how:?}: redo");
-        assert!(program(&world, &mut h).is_err_and(|why| why.contains("Slot") && why.contains(LOOSE)), "{how:?}: held");
+        assert!(own_notes(&world, "Slot").is_empty(), "{how:?}: no note");
+        assert!(h.undo(&world) && model::find_by_name(&world, JAW).is_none(), "{how:?}: undo");
+        assert!(h.redo(&world) && model::find_by_name(&world, JAW).is_some(), "{how:?}: redo");
+        assert_eq!(asked(&world, &mut h), [[JAW]], "{how:?}: held");
     }
 }
 
-/// A block of CamCraft stands in the slot: it asks as each other steel does. A vise or a
-/// plate of CamCraft is the part of no stock: its move asks nothing, and so does its insert.
+/// A block or a chuck of CamCraft stands in the slot: the post asks, as for each other steel. A
+/// vise and a plate of CamCraft count too, and no insert for another setup gives a note (#10170).
 #[test]
-fn each_other_insert_asks_what_its_move_asks() {
+fn each_other_insert_in_the_slot_asks_at_the_post() {
     let to = |x| Location { pos: Point3::new(x, 0.0, -7.0), ..Default::default() };
     let block = Accessory::Block { length: 8.0, width: 8.0, height: 14.0 };
-    // A chuck asks with the shells of its own reading, not with the drawn facets.
+    // The first jaw of the chuck is 20 to 55 mm from its middle, and the slot goes through it.
     let chuck = Accessory::default_of("three_jaw_chuck").expect("a chuck");
-    for (steel, x, asks) in [(&block, IN_THE_SLOT, true), (&block, BESIDE, false), (&chuck, 0.0, true), (&chuck, 400.0, false)] {
+    for (steel, x, asks) in [(&block, IN_THE_SLOT, true), (&block, BESIDE, false), (&chuck, IN_THE_SLOT - 35.0, true), (&chuck, 400.0, false)] {
         let (world, mut h) = casting();
         reviewed(&world, &mut h);
         h.execute(&world, InsertAccessory::new(&world, steel, Some("Setup2"), AccessoryPlacement::At(to(x))).expect("the accessory"));
-        assert_eq!(!own_notes(&world, "Slot").is_empty(), asks, "{steel:?} at X{x}");
+        assert!(own_notes(&world, "Slot").is_empty(), "{steel:?} at X{x}: no note");
+        assert_eq!(asked(&world, &mut h).len(), usize::from(asks), "{steel:?} at X{x}");
     }
     let (world, mut h) = casting();
     reviewed(&world, &mut h);
@@ -140,6 +142,7 @@ fn each_other_insert_asks_what_its_move_asks() {
     let table = plate::preset("300 x 300 mm").map(plate::PlatePreset::params).expect("preset");
     h.execute(&world, InsertPlate::new(&world, &table, Some("Setup2"), PlatePlacement::At(Location::default())).expect("the plate"));
     assert!(own_notes(&world, "Slot").is_empty(), "a vise and a plate: {:?}", own_notes(&world, "Slot"));
+    assert_eq!(asked(&world, &mut h).len(), 1, "one question for the two");
 }
 
 /// The usual ways to hold a stock leave a right job alone: a vise on the stock with

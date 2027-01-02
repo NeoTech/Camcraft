@@ -163,6 +163,9 @@ mod part_in_spindle;
 mod setup_guide;
 #[path = "mcp/sheet_report.rs"]
 mod sheet_report;
+// #10170: the ways of a program through a fixture of another setup that no path has.
+#[path = "mcp/fixture_way_gaps.rs"]
+mod fixture_way_gaps;
 // #4303: the 2D Contour finish sequence and finish feed.
 #[path = "mcp/contour_finish.rs"]
 mod contour_finish;

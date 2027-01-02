@@ -64,6 +64,8 @@ pub(crate) struct ToolCard {
 pub(crate) struct ConfirmRequest {
     pub tool_name: String,
     pub arguments: Value,
+    /// The question that a yes answers (#10170), read when the card is drawn.
+    pub named: Option<camcraft_app::mcp::Named>,
     pub decision_tx: mpsc::Sender<bool>,
 }
 
