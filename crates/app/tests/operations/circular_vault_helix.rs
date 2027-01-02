@@ -129,7 +129,7 @@ fn deepest_from(t: &Toolpath, stock: f64) -> f64 {
 fn a_vault_helix_about_a_center_off_the_lattice_cuts_one_stepdown() {
     let off = 10.0 / 3.0;
     for (y, start, helix, stepdown) in
-        [(off, "outside", 2.5, 2.0), (off, "outside", 3.0, 3.0), (off, "inside", 3.0, 2.0), (0.0, "outside", 3.0, 2.0)]
+        [(off, "outside", 2.5, 2.0), (off, "outside", 3.0, 2.0), (off, "outside", 3.0, 3.0), (off, "inside", 3.0, 2.0), (0.0, "outside", 3.0, 2.0)]
     {
         let label = format!("center Y {y:.3}, {start}, helix {helix}, stepdown {stepdown}");
         let t = vault(y, start, helix, stepdown).unwrap_or_else(|e| panic!("{label}: {e}"));
@@ -152,12 +152,11 @@ fn the_helix_in_the_place_of_an_arc_entry_cuts_one_stepdown() {
     }
 }
 
-/// Radius 3 at a 2 mm stepdown was 2.764 mm deep. It is refused by name now:
-/// the innermost ring has no helix that fits by 0.33 nm, and the ramp in its
-/// place crosses the helix of the ring around it.
+/// Radius 4 at a 3 mm stepdown: the innermost ring has no helix that fits, and
+/// the ramp in its place crosses the helix of the ring around it.
 #[test]
 fn the_vault_whose_inner_ring_stands_down_to_a_ramp_is_refused_by_name() {
-    let why = vault(10.0 / 3.0, "outside", 3.0, 2.0).map(|t| deepest(&t)).expect_err("refused");
+    let why = vault(10.0 / 3.0, "outside", 4.0, 3.0).map(|t| deepest(&t)).expect_err("refused");
     assert!(why.contains("crosses the descent of an earlier ring"), "{why}");
 }
 
@@ -289,11 +288,32 @@ fn a_keep_down_link_of_an_auto_vault_lifts_for_a_helix_transition() {
 
 /// #9237: the crossing check of the rings' helices reads an Auto vault too. The
 /// wide transition helix of an inner ring crosses the one of its neighbor. With
-/// an Arc entry and the Keep down link that job posted 3.8 mm deep.
+/// an Arc entry and the Keep down link that job posted 3.8 mm deep. Since #9269
+/// one turn more can pass the neighbor, so a job here is refused by name or cuts
+/// at most one stepdown. Every row is read before one fails.
 #[test]
-fn an_auto_vault_whose_transition_helices_cross_is_refused_by_name() {
-    for entry in ["ramp+helix", "arc+helix=keep"] {
-        let why = vault_by(entry, true, 0.0, "auto", 4.0, 3.0).map(|t| deepest(&t)).expect_err("refused");
-        assert!(why.contains("crosses the descent of an earlier ring"), "{entry}: {why}");
+fn an_auto_vault_whose_transition_helices_cross_is_refused_by_name_or_cuts_one_stepdown() {
+    let (stepdown, mut refused, mut wrong) = (3.0, 0, Vec::new());
+    for so in [4.0, 3.0, 2.0] {
+        for entry in ["ramp+helix", "arc+helix=keep"] {
+            let label = format!("{entry}, stepover {so}");
+            match vault_over((so, 0.0), entry, true, 0.0, "auto", 4.0, stepdown).map(|t| deepest(&t)) {
+                Ok(d) => {
+                    println!("{label}: {d:.3} mm deep");
+                    if d <= 1.0 || d > stepdown + 1e-3 {
+                        wrong.push(format!("{label}: {d:.3} mm deep"));
+                    }
+                }
+                Err(why) => {
+                    println!("{label}: refused");
+                    refused += 1;
+                    if !why.contains("crosses the descent of an earlier ring") {
+                        wrong.push(format!("{label}: {why:.300}"));
+                    }
+                }
+            }
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(refused > 0, "one of the jobs is refused by name");
 }

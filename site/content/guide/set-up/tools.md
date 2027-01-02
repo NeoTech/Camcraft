@@ -7,14 +7,14 @@ aliases = ["guide/tools/"]
 
 ## Create and edit a tool
 
-Open {{ <icon name="tools" /> }} **Tools** at the left of the ribbon. Choose **New...**, then **New tool…**, give the
+Open {{ <icon name="tools" /> }} **Library > Tools…** in the bar. Choose **New...**, then **New tool…**, give the
 tool a unique name, and select its type. Enter its cutter, flute, shank,
 holder, speed and feed values. Choose **Add tool** to save it.
 
-**Tools** opens the separate **Tool library** window, not a dock pane.
-You can keep it open beside the viewport while Properties shows another
-subject. The old Tool library dock tab is gone. **View > Tool library…**
-also opens the window. On **Cutting tools**, choose **Document** for the
+**Library > Tools…** in the bar opens the separate **Tool library** window,
+not a dock pane. You can keep it open beside the viewport while Properties
+shows another subject. The old Tool library dock tab is gone. The command
+search (key **S**, text "Tools") also opens the window. On **Cutting tools**, choose **Document** for the
 job's tools or **Catalog** for built-in tools. Tool type and name filters
 apply to both sources. **My library** shows your own tool components (see
 [Tool components and stacks](#tool-components-and-stacks)).
@@ -168,12 +168,12 @@ Slant-PRO, so a first Facing operation on that machine posts.
 
 ## Cutting data for wood and plastics
 
-On an operation's **Feeds** tab, open **Cutting data** and select
-**Workpiece material**. The choices include **Softwood**, **Hardwood**,
+On the **Stock** page select the **Material**. The choices include **Softwood**, **Hardwood**,
 **MDF**, **Plywood**, **Acrylic (PMMA)** and **HDPE**. The list also has
 the metal **Copper (C11000)**, with its own cutting data rows. State the tool's
-**Tool material** and **Flutes** too. The suggestion shows cutting speed,
-chip load, spindle rpm and feed. **Apply suggestion** writes the spindle
+**Tool material** and **Flutes** too. On an operation's **Feeds** tab,
+**Cutting data** shows the suggested cutting speed, chip load, spindle rpm
+and feed. **Use suggestion** writes the spindle
 and feed as one undoable change; first apply or revert any other edits
 on the operation page.
 
@@ -536,6 +536,32 @@ as tool stick-out; negative `Max RPM` values (such as `-2.0` on a probe)
 are markers, not spindle speeds. Complete missing fields such as flutes,
 flute length, speeds/feeds, and holder geometry in CamCraft before
 generating toolpaths.
+
+The table has no column for a thread pitch or a point angle. The answer of
+the import (the status line, or `notes` in MCP and scripts) names each tool
+that needs a look:
+
+- A **tap** lands with its pitch not set, also when its description has a
+  thread size. No operation and no post takes the tap until you set the
+  thread pitch on the tool. A `.camtools` library with such a tap is
+  written, but it does not import, and a Hurco export refuses it: set the
+  pitch first, then export. "LH" or "left hand" gives a left-hand tap.
+  When the name states no hand, the answer says that the tap is taken as
+  right-hand: check it on the tool.
+- A **tap drill** ("M4 tap drill", "drill for M4 tap") lands as a drill. A
+  row as wide as its thread, or a tool that can be a drill and a tap in one,
+  lands as a tap.
+- "Spot drill", "spotting drill" or "NC spot" gives a **spot drill** when
+  the description names no other tool and no job. "5 mm drill, spot drill
+  first" stays a drill. A point angle over 75 and up to 150 degrees
+  with a degree mark, such as `90 deg` or `120°`, is read. A number of 75 or
+  less can be a half angle ("2x70 deg") and is read only when the name calls
+  it included ("70 deg included"). Without one clear angle, the tool gets 120
+  degrees, and you get a warning that this is a guess: **Issues** names
+  each such tool until you set its point angle or dismiss the row. With a real
+  tool of 90 degrees the spot is then too small. With one of 135 or 142
+  degrees it is too wide. The point angle sets the depth of a spot to a
+  diameter, so set it on the tool.
 
 **Send CamCraft tools to PathPilot Hub or the machine:**
 

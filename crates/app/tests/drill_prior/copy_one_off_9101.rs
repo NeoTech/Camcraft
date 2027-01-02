@@ -16,7 +16,7 @@
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditPatternFolder, GenerateOperation, History,
-    ImportModel, PatternEdit, SetPatternInstanceEnabled, SetSetupStockSource, SetStock, TagFixture,
+    ImportModel, MarkOperationReviewed, PatternEdit, SetPatternInstanceEnabled, SetSetupStockSource, SetStock, TagFixture,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::fixture_carried::carried_fixture_problems;
@@ -155,12 +155,16 @@ impl Job {
         self.add("Drill1", "Drill", SrcRef::Entity("part".into()), drill(r));
     }
 
-    /// A folder of `members` with a second copy 200 mm along X.
+    /// A folder of `members` with a second copy 200 mm along X. It shows a block more, so the operations ahead are out of date one time
+    /// (#9299) and are made again.
     fn folder(&mut self, kind: &PatternKind, members: &[&str]) -> String {
         let members: Vec<String> = members.iter().map(|m| (*m).to_owned()).collect();
         let folder = CreatePatternFolder::new(&self.world, kind, PatternOrder::ByTool, &members).expect("folder");
         let key = folder.name().to_owned();
         self.history.execute(&self.world, folder);
+        let ahead = camcraft_app::setup::operation_order(&self.world).into_iter().map(|(n, _)| n).take_while(|n| !members.contains(n));
+        let stale: Vec<String> = ahead.filter(|n| self.status(n).0 == OpStatus::Stale).collect();
+        stale.iter().for_each(|n| self.generate(n));
         key
     }
 
@@ -260,6 +264,10 @@ fn a_member_of_a_suppressed_folder_cuts_at_its_own_place() {
     job.copy_one(&folder, false);
     let edit = PatternEdit { suppressed: Some(true), ..Default::default() };
     job.history.execute(&job.world, EditPatternFolder::new(&job.world, &folder, &edit).expect("suppress"));
+    // #9299: the block of copy 2 is gone for the operations ahead too.
+    for name in ["Slot1", "Slot2"] {
+        job.generate(name);
+    }
     job.drill();
     job.posts("suppressed folder");
 }
@@ -305,6 +313,8 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     job.setup2();
     job.history.execute(&job.world, ImportModel::from_mesh("Jaw", cube(Point3::new(-5.0, -5.0, 26.0), Point3::new(5.0, 5.0, 29.0))));
     job.history.execute(&job.world, TagFixture::new(&job.world, "Jaw", Some("Setup2")).expect("jaw"));
+    // #10060: the jaw stands in the top that Face1 cuts, so its tag asks one time.
+    job.history.execute(&job.world, MarkOperationReviewed::new(&job.world, "Face1").expect("review of the tag"));
     job.drill_from(40.0);
     let top = |job: &Job| held_stock::box_to_hold(&job.world, Some("Setup2"), "the vise to").expect("held").max.z;
     let incoming = |job: &Job| setup_stock::incoming(&job.world, "Setup2").expect("incoming").max[2];

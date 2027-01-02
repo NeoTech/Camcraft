@@ -85,19 +85,26 @@ pub(super) struct Ahead {
 pub(super) fn ahead_of(world: &World, name: &str, consumer_setup: Option<&str>, with_moves: bool) -> Vec<Ahead> {
     let consumer = crate::setup::effective(world, consumer_setup);
     // another setup's cut is not this block's rest
-    collect(world, name, with_moves, |s| *s == consumer)
+    collect(world, name, with_moves, false, |s| *s == consumer)
 }
 
 /// Every operation ahead of `name` in program order, whatever its setup
 /// (#318): the chain across setups (`super::across`) cuts it into
 /// per-setup segments.
 pub(super) fn all_ahead(world: &World, name: &str, with_moves: bool) -> Vec<Ahead> {
-    collect(world, name, with_moves, |_| true)
+    collect(world, name, with_moves, false, |_| true)
+}
+
+/// Like [`all_ahead`], keeping pattern-folder members whose copy 1 is off so
+/// callers that expand active pattern copies (`placed_sections`) include them
+/// (#9266).
+pub(super) fn all_ahead_placed(world: &World, name: &str, with_moves: bool) -> Vec<Ahead> {
+    collect(world, name, with_moves, true, |_| true)
 }
 
 /// The walk both readings share: the program in order up to `name`,
 /// keeping the operations whose effective setup `keep` accepts.
-fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
+fn collect(world: &World, name: &str, with_moves: bool, include_off: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
     let ops = crate::setup::operation_order(world);
     let Some(self_ix) = ops
         .iter()
@@ -105,11 +112,22 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
     else {
         return Vec::new();
     };
+    read_each(world, &ops[..self_ix], name, with_moves, include_off, keep)
+}
+
+/// The cut of `name` itself, as an operation after it would count on it, with its moves (#10179).
+pub(super) fn itself(world: &World, name: &str) -> Option<Ahead> {
+    let own: Vec<_> = crate::setup::operation_order(world).into_iter().filter(|(n, _)| n == name).collect();
+    read_each(world, &own, name, true, true, |_| true).pop()
+}
+
+fn read_each(world: &World, ops: &[(String, flecs_ecs::prelude::Entity)], name: &str, with_moves: bool, include_off: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
     // #9101: a member of a pattern folder with copy 1 off is posted at the
     // other copies only. Its cached moves are at copy 1, so they prove no air.
-    let off = crate::pattern_folder::off_their_place(world, Some(name));
-    let mut out = Vec::with_capacity(self_ix);
-    for (n, e) in &ops[..self_ix] {
+    let reader = (!super::alone::off_is_off()).then_some(name);
+    let off = if include_off { std::collections::HashSet::new() } else { crate::pattern_folder::off_their_place(world, reader) };
+    let mut out = Vec::with_capacity(ops.len());
+    for (n, e) in ops {
         let Some(op) = model::operation_of(world, e) else {
             continue; // in the operation list; lost a beat later
         };
@@ -132,7 +150,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
             None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false, corner: None }),
         };
         let lift = credit.map_or(0.0, |c| c.lift);
-        let (cut, sig, moves) = if credit.is_none() || off.contains(n) {
+        let (cut, sig, moves) = if credit.is_none() || (!include_off && off.contains(n)) {
             (false, 0, Vec::new())
         } else {
             e.entity_view(world)

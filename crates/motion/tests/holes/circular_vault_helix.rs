@@ -110,14 +110,22 @@ fn refused(c: Point2, order: PassStart) -> Vec<(f64, f64, f64)> {
 #[test]
 fn each_vault_helix_about_a_center_off_the_lattice_cuts_one_stepdown() {
     // Seven of the jobs about Y 10/3 with Pass start Outside were the deep ones.
-    // The first two refusals are not there about Y 0: the start of the inner
-    // ring is 0.33 nm off the reach of its tangent helix, so that ring enters
-    // on a ramp, and the ramp crosses the helix of the ring around it.
+    // The first refusal is not there about Y 0: the start of the inner ring is
+    // 0.33 nm off the reach of its tangent helix, so that ring enters on a
+    // ramp, and the ramp crosses the helix of the ring around it.
     let y = Point2::new(0.0, 10.0 / 3.0);
-    assert_eq!(refused(y, PassStart::Outside), [(3.0, 2.0, -12.0), (3.0, 3.0, -18.0), (4.0, 3.0, -12.0), (4.0, 3.0, -18.0)]);
-    // These jobs were refused before #9231 too, for the same crossing.
-    let inside = [(3.0, 3.0, -12.0), (3.0, 3.0, -18.0), (4.0, 2.0, -12.0), (4.0, 3.0, -12.0), (4.0, 4.0, -18.0)];
-    assert_eq!(refused(y, PassStart::Inside), inside);
     let both_off = Point2::new(1.0 / 3.0, 1.0 / 7.0);
-    assert_eq!(refused(both_off, PassStart::Outside), [(2.5, 4.0, -18.0), (3.0, 3.0, -12.0), (4.0, 2.0, -12.0)]);
+    // Two more were refused before #9269: (3, 2, -12) of the first list and
+    // (3, 3, -12) of the last one. They cut one stepdown now. The limit of one
+    // stepdown a turn over a steeper turn also moves the depth at which two
+    // rings meet: (3, 3, -18) of the first list and (4, 2, -12), (4, 3, -12) of
+    // the second one are planned now. (3, 4, -18) and (4, 2, -12) of the first
+    // list are refused now.
+    let got = [refused(y, PassStart::Outside), refused(y, PassStart::Inside), refused(both_off, PassStart::Outside)];
+    let want = [
+        vec![(3.0, 4.0, -18.0), (4.0, 2.0, -12.0), (4.0, 3.0, -12.0), (4.0, 3.0, -18.0)],
+        vec![(3.0, 3.0, -12.0), (3.0, 3.0, -18.0), (4.0, 4.0, -18.0)],
+        vec![(2.5, 4.0, -18.0), (4.0, 2.0, -12.0)],
+    ];
+    assert_eq!(got, want);
 }

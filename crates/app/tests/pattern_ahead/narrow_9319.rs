@@ -7,6 +7,9 @@ use camcraft_app::setup_stock::StockSource;
 
 use super::*;
 
+#[path = "two_parts_9270.rs"]
+mod two_parts;
+
 /// The block from X-12 to X28. With `trim` Setup1 cuts X13 to X28 away through the whole height, so a part of 25 is left. Setup2 takes
 /// that stock.
 fn narrowed(trim: bool) -> (World, History) {
@@ -66,6 +69,28 @@ fn a_copy_nearer_than_the_uncut_block_can_have_a_part_of_its_own() {
         // An uncut block of 40: copy 2 is past the edge of the one plate, in air.
         for pitch in [-26.0, -30.0] {
             answer(false, row, pitch, false).unwrap_or_else(|e| panic!("{what}, {pitch}, one plate: {e}"));
+        }
+    }
+}
+
+/// #9871: Setup1 made the part narrower and drilled a hole at the place of copy 2, and that hole is no copy. At 40 mm copy 2 can have a
+/// block of its own with that hole in it. A pitch a rounding step under the block keeps the answer of a shorter one: what Setup1 cut
+/// there was the first part. The longer shift of #9402 would hold less here, so this reader takes the shift as it is.
+#[test]
+fn a_hole_of_an_earlier_setup_beside_the_first_part_is_no_hole_at_a_rounded_pitch() {
+    for (pitch, counts) in [(40.0, true), (1.574_803 * 25.4, false), (1.5748 * 25.4, false), (40.0 - 0.0127, false), (39.9, false)] {
+        let (w, mut h) = in_setup1();
+        add(&w, &mut h, "Trim", &side(20.5)).expect("the side is cut away");
+        add(&w, &mut h, "Beside", &drill(5.0, &[-pitch], (TOP, TOP, 4.0))).expect("a hole at the place of copy 2");
+        setup2(&w, &mut h);
+        add(&w, &mut h, AHEAD, &drill(5.0, &[0.0], (TOP, TOP, 4.0))).expect("the drill");
+        add(&w, &mut h, OP, &tap()).expect("in no folder");
+        folder(&w, &mut h, &PatternKind::Linear { dir: [-1.0, 0.0, 0.0], count: 2, spacing: pitch }, &[OP]);
+        generate(&w, &mut h, AHEAD).expect("the drill again");
+        let made = generate(&w, &mut h, OP);
+        assert_eq!(made.is_ok(), counts, "{pitch}: {made:?}");
+        if let Err(why) = made {
+            assert!(why.contains("copy 2") && why.contains("not drilled yet"), "{pitch}: {why}");
         }
     }
 }

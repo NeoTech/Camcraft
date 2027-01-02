@@ -126,8 +126,7 @@ fn a_hole_that_one_copy_has_not_as_the_first_one_does_not_count() {
         assert_eq!(post(&w).is_ok(), open, "{what}");
         if let Err(why) = got {
             assert!(why.contains("not drilled yet"), "{what}: {why}");
-            let named = if matches!(what, "thinner" | "less deep") { "one of the 2 copies of pattern folder 'Pattern1'" } else { "copy 2 of pattern folder 'Pattern1' " };
-            assert!(why.contains(named), "{what}: {why}");
+            assert!(why.contains("copy 2 of pattern folder 'Pattern1' "), "{what}: {why}");
         }
     }
 }
