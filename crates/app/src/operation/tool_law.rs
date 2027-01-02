@@ -135,11 +135,15 @@ pub const ROTARY_FLOW: &[ToolKind] = ROTARY_PARALLEL;
 
 /// The generator door of Rotary Flow (#7523): None for a ball (the kind
 /// as it was), the cutter for a flat end mill or a bull nose, and a
-/// refusal by name for anything else.
+/// refusal by name for anything else. Each Flow pass turns, so a bull nose
+/// whose flute ends inside its corner is refused as on Rotary Guided (#8210).
 pub(super) fn rotary_flow_cutter(tool: &crate::tools::Tool, tool_name: &str) -> Result<Option<crate::multiaxis::ShapedCutter>, crate::machining2d::GenError> {
     match tool.kind {
         ToolKind::BallNose => Ok(None),
-        ToolKind::EndMill | ToolKind::BullNose => crate::multiaxis::ShapedCutter::of("Rotary Flow", tool).map(Some),
+        ToolKind::EndMill | ToolKind::BullNose => {
+            guided::whole_corner("Rotary Flow", tool, tool_name)?;
+            crate::multiaxis::ShapedCutter::of("Rotary Flow", tool).map(Some)
+        }
         _ => Err(crate::machining2d::GenError::Invalid(format!("Rotary Flow needs a ball-nose, flat end mill or bull-nose tool, '{tool_name}' is a {}", tool.kind))),
     }
 }
@@ -298,6 +302,13 @@ mod rotary_twin_tests {
         for name in ["EM-0600-4FL", "BB-0600-R1"] {
             assert!(rotary_flow_cutter(&tool(name), name).is_ok_and(|c| c.is_some()), "{name}");
         }
+        // #8210: a flute that ends at the top of the corner is taken, a shorter one is not.
+        let mut bull = tool("BB-0600-R1");
+        bull.flute_len = bull.corner_r;
+        assert!(rotary_flow_cutter(&bull, "flush").is_ok_and(|c| c.is_some()), "flute == corner");
+        bull.flute_len = 0.9 * bull.corner_r;
+        let e = rotary_flow_cutter(&bull, "short").expect_err("a flute inside its corner");
+        assert!(e.to_string().contains("Rotary Flow with a bull-nose tool ('short') whose flute length 0.900 is shorter than its corner radius 1.000"), "{e}");
         let mut drill = tool("EM-0600-4FL");
         drill.kind = ToolKind::Drill;
         let e = rotary_flow_cutter(&drill, "d").expect_err("a drill");

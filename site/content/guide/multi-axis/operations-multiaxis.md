@@ -660,7 +660,9 @@ set; pick one". Set one of them to 0, or pick the method to keep.
 last two follow the ball's flow passes: each point is moved out along the
 tool axis until the real cutter rests on the part. On a flat face the tool
 stands square to the flat, as the ball's pose does, and crosses it in one
-move.
+move. A bull-nose tool whose flute length is shorter than its corner radius
+is refused by name: each pass turns the tool, and the check cannot read the
+corner of such a tool on a pass that turns.
 
 > A program with a flat end mill or a bull-nose tool **cannot post yet**.
 > The check finds a gouge of the real cutter, but it does not measure the
@@ -920,7 +922,9 @@ opposite directions - pick the guide chains in band order along the
 surface";
 "Rotary Flow reads its clearance height as a ball-center radius about the
 stated ... - raise it"; "Rotary Flow needs a ball-nose, flat end mill or
-bull-nose tool, ..."; "Rotary Flow with a flat end mill: ... is not proved
+bull-nose tool, ..."; "Rotary Flow with a bull-nose tool (...) whose flute
+length ... is shorter than its corner radius ... - use a bull nose whose
+flute reaches its whole corner, ..."; "Rotary Flow with a flat end mill: ... is not proved
 for a flat or bull-nose tool yet - ...";
 "Rotary Flow: move N turns the tool from ... to ... on a path the
 controller's letters do not follow (B wraps through 180 degrees) - turn the
