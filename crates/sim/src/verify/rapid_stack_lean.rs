@@ -35,9 +35,11 @@
 //! pose count) proves nothing: the rapid is named.
 //!
 //! A straight rapid out of a cut, under its pose, may scrape the wall of that
-//! cut by [`SCRAPE`]: over its widest line a leaning cutter leaves the wall
-//! standing, and a lift up Z goes through it. Stock that this cut did not come
-//! so near to is read in full ([`meets`]).
+//! cut by [`SCRAPE`] (plus up to half a cell of the lattice): over its widest
+//! line a leaning cutter leaves the wall standing, and a lift up Z goes through
+//! it. Columns that this cut came within [`SCRAPE`] of receive that allowance
+//! (metal higher or lower in the same column gets it too); columns farther away
+//! are read in full ([`meets`]).
 //!
 //! An upright rapid after a leaning cut (#10002): laws (d) and (d6) read that cut as an
 //! upright disc, so the metal over its tip is gone for them, and a leaning tool left some
@@ -92,7 +94,9 @@ const STEP: f64 = 0.5;
 /// ([`super::rapids_posed`]'s).
 const PLANE: f64 = 0.5;
 /// How far the flutes may scrape the wall of the cut that a straight rapid comes
-/// out of, mm: the finest cell of the lattice, which is what this law resolves.
+/// out of, mm. Half a cell of the lattice adds to this effective limit (0.255 mm
+/// was measured on a lift out of a leaning cut: 25.4 mm bull R3.175, lean 65 deg,
+/// 4.1 mm deep; #10091).
 const SCRAPE: f64 = 0.2;
 /// How many bands of an upright rapid are read on one lattice.
 const PART: usize = 128;
@@ -142,8 +146,9 @@ fn cylinder(flutes: Option<&Flutes>) -> Option<Band> {
 }
 
 /// Whether rapid `i` is a straight one that starts where a cut under the same
-/// pose ended (as #4855 lets an edge keep the engagement of its cut). The wall
-/// of that cut is read less [`SCRAPE`], and each other stock in full.
+/// pose ended (as #4855 lets an edge keep the engagement of its cut). Columns
+/// that that cut came within [`SCRAPE`] of are read less [`SCRAPE`] (metal
+/// higher or lower in the same column receives the allowance too; #10091).
 fn leaves_cut(path: &Toolpath, i: usize, pose: (Pose, Pose)) -> bool {
     let cut = i.checked_sub(1).and_then(|j| path.moves.get(j));
     let out = path.moves.get(i).zip(cut).is_some_and(|(m, c)| m.arc.is_none() && c.kind != MoveKind::Rapid && c.to == m.from);

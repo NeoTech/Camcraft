@@ -19,7 +19,9 @@ const HALVINGS: usize = 30;
 const MAX_POSES: usize = 2_000_000;
 
 /// The cutter from the tip to the top of the flutes. Its profile is concave, so
-/// it is one convex solid, except over a pilot.
+/// it is one convex solid, except over a pilot (held by its plain cylinder) or
+/// a form mill outline (refused earlier by `operation::tool_gate::unread_tip_refusal`,
+/// since `span` and `sweep_holds` assume convexity; #10091).
 #[derive(Clone, Debug)]
 pub(in crate::verify) struct Flutes {
     atoms: Vec<Atom>,
@@ -228,3 +230,7 @@ impl Wall {
 #[cfg(test)]
 #[path = "rapid_stack_flutes_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rapid_stack_scrape_tests.rs"]
+mod scrape_tests;

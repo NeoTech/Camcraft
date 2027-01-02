@@ -35,7 +35,9 @@
   the same way. The 0.2 mm is for the wall of that cut only: a point that the cut
   just before the rapid came within 0.2 mm of. All other stock is read in full, so
   a rapid after a feed in air has no allowance at a raw wall. Each other rapid is
-  read in full.
+  read in full. *(Clarified in #10091: the lattice adds up to half a cell to
+  0.2 mm, and the phrase "all other stock is read in full" applies outside that
+  lift wall; see `docs/decisions/10091-d7-scrape-pins.md`.)*
 - The rapid and the cuts of its own path are read with the same model excess: it
   is the same tool. With the excess on the rapid alone, a rapid back through its
   own slot was refused from 0.0125 mm of excess. The tool without the excess must
