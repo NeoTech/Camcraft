@@ -14,6 +14,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use crate::file_change::alone;
 use super::{is_builtin_id, parse, to_text, LibraryComponent};
 
 /// The override: an absolute folder that holds the library file.
@@ -65,7 +66,6 @@ pub fn load(path: &Path) -> Result<Vec<LibraryComponent>, String> {
 /// missing. On a failure the temp file is removed and the target stays
 /// as it was. A built-in id, or an id twice, is refused before a write.
 pub fn save(path: &Path, entries: &[LibraryComponent]) -> Result<(), String> {
-    use std::io::Write;
     for (i, e) in entries.iter().enumerate() {
         let id = e.component.id();
         if is_builtin_id(id) {
@@ -78,32 +78,19 @@ pub fn save(path: &Path, entries: &[LibraryComponent]) -> Result<(), String> {
     let text = to_text(entries)?;
     crate::data_dir::check_written_size(path, text.len(), crate::data_dir::MAX_LIBRARY_BYTES).map_err(|e| e.to_string())?;
     let io = |e: std::io::Error| format!("{}: {e}", path.display());
-    let dir = path.parent().ok_or_else(|| format!("{} has no folder", path.display()))?;
-    std::fs::create_dir_all(dir).map_err(io)?;
-    let name = path.file_name().map_or_else(|| "components".into(), |n| n.to_string_lossy().into_owned());
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let wrote = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&tmp, path)
-    })();
-    if let Err(e) = wrote {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(io(e));
-    }
-    Ok(())
+    crate::machine::store::replace_atomic(path, &text).map_err(io)
 }
 
 /// Add `entry` to the library at `path`, or replace the entry of its id.
 pub fn put(path: &Path, entry: LibraryComponent) -> Result<(), String> {
-    let mut lib = load(path)?;
-    match lib.iter_mut().find(|e| e.component.id() == entry.component.id()) {
-        Some(slot) => *slot = entry,
-        None => lib.push(entry),
-    }
-    save(path, &lib)
+    alone(path, |why| why, || {
+        let mut lib = load(path)?;
+        match lib.iter_mut().find(|e| e.component.id() == entry.component.id()) {
+            Some(slot) => *slot = entry,
+            None => lib.push(entry),
+        }
+        save(path, &lib)
+    })
 }
 
 /// Remove the entry `id` from the library at `path`. There is no undo,
@@ -113,11 +100,13 @@ pub fn delete(path: &Path, id: &str) -> Result<(), String> {
     if is_builtin_id(id) {
         return Err(format!("tool component '{id}' is built in - it can not be deleted"));
     }
-    let mut lib = load(path)?;
-    let before = lib.len();
-    lib.retain(|e| e.component.id() != id);
-    if lib.len() == before {
-        return Err(format!("no tool component '{id}' in the library"));
-    }
-    save(path, &lib)
+    alone(path, |why| why, || {
+        let mut lib = load(path)?;
+        let before = lib.len();
+        lib.retain(|e| e.component.id() != id);
+        if lib.len() == before {
+            return Err(format!("no tool component '{id}' in the library"));
+        }
+        save(path, &lib)
+    })
 }

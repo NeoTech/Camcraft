@@ -140,6 +140,10 @@ mod posting_mesh_judged;
 pub mod post_run;
 // #5859: the read-back of a posted program as structured findings.
 pub mod posting_readback;
+// One change at a time of a file that several windows share.
+pub mod file_change;
+// The one check of a typed file name (machines, posts).
+pub mod file_name;
 // #2070: the user post store and the read-only post preview service.
 pub mod post_preview;
 pub mod post_store;
@@ -197,6 +201,7 @@ pub mod raster;
 pub mod prefs;
 mod prefs_setups;
 mod prefs_library;
+mod prefs_kept;
 // #3812: the external MCP servers of prefs.json.
 mod prefs_mcp;
 // #7558: the mouse wheel settings of prefs.json.

@@ -14,6 +14,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use crate::file_change::alone;
 use super::{CutRecipe, parse, to_text};
 
 /// The override: an absolute folder holding the library file.
@@ -92,27 +93,31 @@ pub fn find(path: &Path, name: &str) -> Result<CutRecipe, LibraryError> {
 /// Add `recipe` to the library at `path`. A name already there is
 /// refused as `Exists` unless `replace`.
 pub fn add(path: &Path, recipe: CutRecipe, replace: bool) -> Result<(), LibraryError> {
-    let mut lib = load(path)?;
-    if lib.iter().any(|r| r.name == recipe.name) {
-        if !replace {
-            return Err(LibraryError::Exists(recipe.name));
+    alone(path, LibraryError::Io, || {
+        let mut lib = load(path)?;
+        if lib.iter().any(|r| r.name == recipe.name) {
+            if !replace {
+                return Err(LibraryError::Exists(recipe.name));
+            }
+            lib.retain(|r| r.name != recipe.name);
         }
-        lib.retain(|r| r.name != recipe.name);
-    }
-    lib.push(recipe);
-    save(path, &lib)
+        lib.push(recipe);
+        save(path, &lib)
+    })
 }
 
 /// Delete the recipe `name` from the library at `path`. A name not there
 /// is refused as `NotFound`; nothing is written then.
 pub fn remove(path: &Path, name: &str) -> Result<(), LibraryError> {
-    let mut lib = load(path)?;
-    let before = lib.len();
-    lib.retain(|r| r.name != name);
-    if lib.len() == before {
-        return Err(LibraryError::NotFound(name.to_owned()));
-    }
-    save(path, &lib)
+    alone(path, LibraryError::Io, || {
+        let mut lib = load(path)?;
+        let before = lib.len();
+        lib.retain(|r| r.name != name);
+        if lib.len() == before {
+            return Err(LibraryError::NotFound(name.to_owned()));
+        }
+        save(path, &lib)
+    })
 }
 
 /// Rename the recipe `from` to `to` in the library at `path`. `to` is
@@ -124,43 +129,29 @@ pub fn rename(path: &Path, from: &str, to: &str) -> Result<(), LibraryError> {
     if to.is_empty() {
         return Err(LibraryError::Refused("a cut recipe needs a name".to_owned()));
     }
-    let mut lib = load(path)?;
-    if !lib.iter().any(|r| r.name == from) {
-        return Err(LibraryError::NotFound(from.to_owned()));
-    }
-    if to == from {
-        return Ok(());
-    }
-    if lib.iter().any(|r| r.name == to) {
-        return Err(LibraryError::Exists(to.to_owned()));
-    }
-    for r in lib.iter_mut().filter(|r| r.name == from) {
-        to.clone_into(&mut r.name);
-    }
-    save(path, &lib)
+    alone(path, LibraryError::Io, || {
+        let mut lib = load(path)?;
+        if !lib.iter().any(|r| r.name == from) {
+            return Err(LibraryError::NotFound(from.to_owned()));
+        }
+        if to == from {
+            return Ok(());
+        }
+        if lib.iter().any(|r| r.name == to) {
+            return Err(LibraryError::Exists(to.to_owned()));
+        }
+        for r in lib.iter_mut().filter(|r| r.name == from) {
+            to.clone_into(&mut r.name);
+        }
+        save(path, &lib)
+    })
 }
 
 /// Write `recipes` to `path` atomically: a temp file in the same folder,
 /// flushed, then renamed over the target. The folder is created when
 /// missing; on any failure the temp file is removed.
 fn save(path: &Path, recipes: &[CutRecipe]) -> Result<(), LibraryError> {
-    use std::io::Write;
     let text = to_text(recipes).map_err(LibraryError::Refused)?;
     let io = |e: std::io::Error| LibraryError::Io(format!("{}: {e}", path.display()));
-    let dir = path.parent().ok_or_else(|| LibraryError::Io(format!("{} has no folder", path.display())))?;
-    std::fs::create_dir_all(dir).map_err(io)?;
-    let name = path.file_name().map_or_else(|| "recipes".into(), |n| n.to_string_lossy().into_owned());
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let wrote = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&tmp, path)
-    })();
-    if let Err(e) = wrote {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(io(e));
-    }
-    Ok(())
+    crate::machine::store::replace_atomic(path, &text).map_err(io)
 }
