@@ -1,5 +1,5 @@
-//! The entry of each level of the V2 2D Contour (#8183): a helix or a ramp
-//! that the kernel entry stage plans onto the start of the lead in of the
+//! The entry of each level of the V2 2D Contour (#8183, #8324): a helix, a ramp or a
+//! vertical arc ramp that the kernel entry stage plans onto the start of the lead in of the
 //! first lap and proves in the material that the earlier passes cleared, as
 //! moves; the Plunge keeps the plunge of #7774. Provenance: our own design
 //! record `docs/decisions/8183-v2-contour-entry.md`; helical and ramp

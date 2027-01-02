@@ -7,7 +7,8 @@ by the first cut's unit direction `u` and `+Z`, ending tangent to `+u` at
 
 - Radius search starts at `ctx.stage.arc().radius().max(r_min)` and halves
   toward `r_min = h / (1 - cos(angle))` (up to 24 tries), picking the first
-  radius whose segment `[start, s]` clears the legal tool-centre room.
+  radius whose segment `[start, s]` clears the legal tool-centre room and the
+  cleared band.
 - Uses `Proof::IntoMaterial` over `Region::sweep(&[vec![start, s]], ROOM_TOL)`.
 - When `ArcRamp` is the asked kind and no radius fits, it refuses by name
   (`ARC_RAMP_NO_ROOM`) rather than substituting a straight ramp, helix or plunge.

@@ -1,4 +1,4 @@
-//! #8183: the Ramp and the Helix entry of 2D Contour on the roughed round
+//! #8183, #8324: the Ramp, Helix and Arc entries of 2D Contour on the roughed round
 //! pocket, on both planners. Each plans on v1, and on v2 it enters by a
 //! descent across the cleared floor (never a plunge below the top of the
 //! cut) and cuts without a gouge. Provenance: our own tests, specced from
@@ -12,14 +12,14 @@ use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_
 use camcraft_app::operation::{self, OpParams};
 
 #[test]
-fn the_ramp_and_the_helix_entry_plan_on_v1_and_on_v2_without_a_gouge() {
+fn the_ramp_the_helix_and_the_arc_entry_plan_on_v1_and_on_v2_without_a_gouge() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     let (world, _h) = pocket_job(Some(TOOL), pocket_block());
     let e = model::find_by_name(&world, OP).expect("op");
     let base = model::operation_of(&world, &e).expect("operation");
     let wall = |i: usize| (wall_point(POCKET_R, i, FLOOR), wall_point(POCKET_R, i + 1, FLOOR));
     let to_wall = |p: (f64, f64)| (0..FACETS).map(|i| to_segment(p, wall(i).0, wall(i).1)).fold(f64::INFINITY, f64::min);
-    for asked in [Entry3D::Ramp, Entry3D::Helix] {
+    for asked in [Entry3D::Ramp, Entry3D::Helix, Entry3D::Arc] {
         let mut op = base.clone();
         if let OpParams::Contour { entry, .. } = &mut op.params {
             *entry = asked;
