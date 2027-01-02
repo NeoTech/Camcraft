@@ -41,6 +41,7 @@ pub(super) const CLOSE_TOL: f64 = 1e-3;
 
 /// A declared block, and the uncut carried stock that can leave a part of its
 /// own bounds empty or that the block goes under, in the consumer's frame.
+#[derive(Clone)]
 pub(super) struct DeclaredPast {
     declared: Vec<Triangle>,
     /// The closed bodies of `declared`; `None` where it is not surely closed.

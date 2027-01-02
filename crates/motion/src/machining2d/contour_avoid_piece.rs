@@ -26,6 +26,8 @@ use super::face::GenError;
 pub(super) struct AvoidSink {
     pub said: Said,
     pub lead_notes: Vec<String>,
+    /// The landings of the extra passes' helixes (#8658, `flat_turn`).
+    pub landings: Vec<usize>,
     pub tally: FilletTally,
     pub first_entry: bool,
     pub lifted: LinkTally,
@@ -40,6 +42,7 @@ impl Default for AvoidSink {
         Self {
             said: Said::default(),
             lead_notes: Vec::new(),
+            landings: Vec::new(),
             tally: FilletTally::default(),
             first_entry: true,
             lifted: LinkTally::default(),

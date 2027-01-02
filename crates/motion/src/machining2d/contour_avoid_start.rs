@@ -28,6 +28,9 @@ use super::face::GenError;
 use super::lead_ext::push_lead_down;
 use super::ring::dist;
 
+#[path = "contour_avoid_flat_turn.rs"]
+pub(super) mod flat_turn;
+
 /// One level's ring as it was fitted: the lead-in from `e2`, the walk
 /// along `poly` and the lead-out.
 #[derive(Clone, Copy)]
@@ -310,6 +313,7 @@ fn step_down(
             shallow: c.arm == Entry3D::Helix && p.entry != Entry3D::Helix,
             traverse: Some(plane),
         };
+        let n0 = b.moves_len();
         engage_level(b, eng, &step, c.lead, c.walk, &mut sink.said, arc);
         sink.first_entry = false;
         if cut != Cut::Descent {
@@ -318,6 +322,9 @@ fn step_down(
                 push_segs(b, c.walk, z, p.feed);
             }
             push_segs(b, c.out, z, p.feed);
+        }
+        if c.inside && c.arm == Entry3D::Helix {
+            sink.landings.extend(flat_turn::landing(b, n0, z));
         }
         prev = Some(z);
     }

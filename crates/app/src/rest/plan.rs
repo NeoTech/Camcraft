@@ -75,6 +75,7 @@ pub fn posted_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) 
 }
 
 /// The operations ahead in the setup of a path that cut each place of it in the same way (#9212).
+#[derive(Clone)]
 pub(crate) struct SharedCuts(Vec<Ahead>);
 
 /// An operation of an earlier setup is in the program ahead: the stock that comes into the setup can be smaller than its uncut

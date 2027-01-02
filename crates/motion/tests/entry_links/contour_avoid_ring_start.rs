@@ -11,7 +11,7 @@
 //! radius. The stock stands at Top Z (Z 0).
 //!
 //! Gate map (#8529): covers camcraft_motion::machining2d
-//! (contour_avoid_start, contour_avoid_emit).
+//! (contour_avoid_start, contour_avoid_flat_turn, contour_avoid_emit).
 //! Provenance: the input of issue #8529, our own test; no vendor material.
 
 use camcraft_motion::approach::{Compensation, refusal};
@@ -25,6 +25,8 @@ use camcraft_motion::path_picks::PathPicks;
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
+#[path = "contour_avoid_ring_start/flat_turn.rs"]
+mod flat_turn;
 #[path = "contour_avoid_ring_start/helix_transition.rs"]
 mod helix_transition;
 #[path = "contour_avoid_ring_start/lead_height.rs"]

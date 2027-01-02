@@ -26,6 +26,7 @@ pub(in crate::operation) struct Walk {
 
 /// The op as main generates it, and the turning program ahead with each
 /// ride toward the chuck replaced by the job that walks it away.
+#[derive(Clone)]
 pub(in crate::operation) struct Shadow {
     main: GenJob,
     ahead: Vec<(TurnedAhead, Option<GenJob>)>,

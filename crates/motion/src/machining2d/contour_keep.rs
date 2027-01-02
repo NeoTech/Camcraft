@@ -7,14 +7,12 @@
 //! Provenance: our own design (docs/decisions/10214-entry-clear-of-islands.md)
 //! over the existing region offsets and wall check. No vendor material consulted.
 
-use camcraft_sim::verify::AvoidSpec;
-
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::{Loop, Point2, Region, segments_cross};
 use crate::geometry::Point3;
 
 use super::contour::{ContourParams, PreparedBand, Side};
-use super::contour_avoid::contour_avoid_kept;
+use super::contour_avoid::{Beside, contour_avoid_kept};
 use super::contour_chain_room::{SidedWall, sided_chain_path_clear};
 use super::contour_parts::closed_contour;
 use super::contour_region::contour_kept;
@@ -93,7 +91,7 @@ pub(super) struct Fence<'a> {
 pub fn closed_contour_clear(
     region: &Region,
     p: &ContourParams,
-    avoid: Option<&AvoidSpec>,
+    avoid: Option<Beside<'_>>,
     keep: KeepClear<'_>,
 ) -> Result<Toolpath, GenError> {
     let path = closed_contour(region, p, avoid)?;
@@ -111,7 +109,7 @@ pub fn clear_of_cuts(
     path: Toolpath,
     region: &Region,
     p: &ContourParams,
-    avoid: Option<&AvoidSpec>,
+    avoid: Option<Beside<'_>>,
     keep: KeepClear<'_>,
     before: &[Move],
 ) -> Result<Toolpath, GenError> {
@@ -144,7 +142,7 @@ fn plan_again(
     path: &Toolpath,
     region: &Region,
     p: &ContourParams,
-    avoid: Option<&AvoidSpec>,
+    avoid: Option<Beside<'_>>,
     keep: KeepClear<'_>,
     cuts: Vec<(Point2, Point2)>,
 ) -> Result<Toolpath, GenError> {
@@ -156,7 +154,7 @@ fn plan_again(
         }
     }
     let next = match avoid {
-        Some(spec) => contour_avoid_kept(region, p, spec, &fence),
+        Some(avoid) => contour_avoid_kept(region, p, avoid, &fence),
         None => contour_kept(region, p, &fence),
     }?;
     match entered(&next, region, p, keep)? {

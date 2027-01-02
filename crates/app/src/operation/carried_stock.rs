@@ -235,6 +235,7 @@ pub(super) fn judged(world: &World, op_name: &str, setup: Option<&str>, tool_r: 
 
 /// Carried material standing outside the declared stock (#319): the
 /// declared box, the carried body's bounds, and the two setups.
+#[derive(Clone)]
 pub(super) struct Overhang {
     declared: (Point3, Point3),
     body: (Point3, Point3),

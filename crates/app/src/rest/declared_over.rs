@@ -26,6 +26,7 @@ use crate::stock_sim::{CarryTurn, Dexel, Stock};
 const TOL: f64 = 1e-6;
 
 /// A declared block that stands over the uncut carried one.
+#[derive(Clone)]
 pub(super) struct DeclaredOver {
     declared: Bounds,
     /// The uncut carried block, in the consumer's frame.

@@ -32,13 +32,13 @@ use super::stands_there::{self, There, Uncut};
 pub(super) type V = [f64; 3];
 
 /// The stock of a path for the two readings.
-pub(super) struct Stock {
+#[derive(Clone)] pub(super) struct Stock {
     pub first: TrueStock,
     copies: Copies,
 }
 
 /// The copies of a path that a pattern folder posts at more than its own place.
-struct Copies {
+#[derive(Clone)] struct Copies {
     /// Number and shift; empty for a path that is read at the first place only.
     places: Vec<(u32, V)>,
     /// The places where only an operation of another folder cuts, less the ones that are proved to be on the part of the first

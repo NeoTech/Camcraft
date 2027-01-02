@@ -276,7 +276,7 @@ pub(crate) fn band_clear_of_box(
 /// the box laws judge, so the two can be paired) and its world facets,
 /// indexed on first use - a fixture no box law ever flags never pays
 /// for its BVH.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct MeshedFixture {
     pub name: String,
     pub aabb: FixtureBox,

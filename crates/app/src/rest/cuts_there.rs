@@ -15,6 +15,7 @@ use super::on_the_table::made_at_each_copy;
 use super::{atoms, nose_tips};
 use crate::stock_sim::{self, Dexel, SimOp};
 
+#[derive(Clone)]
 pub(crate) struct CutsThere {
     ops: Vec<Ahead>,
     /// Those of the earlier setups that count at their copies ([`super::on_the_table::made_at_each_copy`]).

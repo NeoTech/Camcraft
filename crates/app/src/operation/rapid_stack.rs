@@ -27,7 +27,7 @@ pub(super) struct RawStock<'a> {
 }
 
 /// Where the stock is, beside the box that the other laws read.
-pub(super) struct TrueStock {
+#[derive(Clone)] pub(super) struct TrueStock {
     /// The true shape of a carried stock, where it is proved.
     pub(super) carried: Option<Carried>,
     /// The solid that holds the true round of an uncut round stock (#9258). It

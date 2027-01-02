@@ -17,6 +17,8 @@ pub(super) use probe_frame::Frame;
 mod probe_atom;
 #[path = "probe_outline.rs"]
 mod probe_outline;
+#[path = "probe_run.rs"]
+mod probe_run;
 pub use probe_outline::Outline;
 use crate::tools::{Tool, ToolGeom, ToolKind};
 

@@ -15,7 +15,7 @@ use super::levels::{Motion, cut_levels_under, run_level_walks};
 use super::{GenError, Seg, TraceParams};
 
 /// Directed, disconnected centerlines. Each walk has a separate plunge and lift.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct TraceStrokes {
     passes: Vec<Vec<Point2>>,
     walks: Vec<Vec<Seg>>,

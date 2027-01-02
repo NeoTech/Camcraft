@@ -35,6 +35,7 @@ fn kind_of(params: &OpParams) -> &'static str {
 const AREA_EPS: f64 = 1e-6;
 
 /// What a 3D Finish selection resolved to.
+#[derive(Clone)]
 pub(super) enum Picked {
     /// The picked faces' facets, as indices into the picked model's
     /// facet list, and the labels of the picks that are not faces.

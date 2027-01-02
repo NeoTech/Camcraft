@@ -25,7 +25,7 @@ pub(super) mod setup_probe_aim;
 /// The world-touching precomputes ride as stored `Result`s, taken at
 /// their generation-time call sites, so a batch surfaces exactly the
 /// error the serial path surfaces, in the same precedence.
-pub struct GenJob {
+#[derive(Clone)] pub struct GenJob {
     /// The operation's own name, for the generation log (#163) - "" for
     /// a preview with no entity.
     pub(super) op_name: String,
@@ -242,7 +242,7 @@ pub struct GenJob {
     /// no World to read, so they spell their depths through this lens.
     pub(super) unit: crate::units::Unit,
     /// #760: active Z-rotated WCS on an upright milling operation (`None` when square).
-    pub(super) wcs_yaw: Option<super::wcs_yaw::WcsYaw>,
+    pub(super) wcs_yaw: Option<super::wcs_yaw::WcsYaw>, pub(super) flat_turns: crate::machining2d::FlatTurns, // #8658: `flat_turn_choice`
     /// #7754: the planner choice (#7382), read at this generate (no
     /// restart). `run_job` dispatches on it and reads no switch itself.
     pub(super) planner: super::planner_choice::JobPlanner,
@@ -768,7 +768,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         sinker_wear,
         lifts: super::lifted_links::may_lift(world, op_name, &op.params),
         unit: crate::units::of(world),
-        wcs_yaw,
+        wcs_yaw, flat_turns: Default::default(),
         walk,
         shadow: None,
     })

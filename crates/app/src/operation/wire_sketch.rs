@@ -52,6 +52,7 @@ pub(crate) fn pick(world: &World, src: &SrcRef) -> Result<(String, ClosedChain),
 
 /// The chain is in drawing coordinates. Its segments retain source indices and oriented
 /// analytic curves. The pose maps drawing XY to world XY on the top face of the stock.
+#[derive(Clone)]
 pub(crate) struct SelectedWireChain {
     pub(crate) chain: ClosedChain,
     pub(crate) pose: Location,

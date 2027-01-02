@@ -85,7 +85,7 @@ fn gap(path: &Toolpath, pts: &[Point2]) -> f64 {
 }
 
 fn cut(own: &[Point2], p: &ContourParams, avoid: Option<&AvoidSpec>, walls: &[KeepWall]) -> Result<Toolpath, GenError> {
-    closed_contour_clear(&region(own), p, avoid, KeepClear { walls, own: None })
+    closed_contour_clear(&region(own), p, avoid.map(Into::into), KeepClear { walls, own: None })
 }
 
 /// Cuts `own` beside `other`: without the wall the tool enters it, with the wall it does not.
@@ -93,7 +93,7 @@ fn moves_clear(tag: &str, own: &[Point2], other: &[Point2], p: &ContourParams) {
     let far = far_item();
     for avoid in [None, Some(&far)] {
         let tag = format!("{tag}, do not touch {}", avoid.is_some());
-        let before = closed_contour(&region(own), p, avoid).expect("the cut alone");
+        let before = closed_contour(&region(own), p, avoid.map(Into::into)).expect("the cut alone");
         // The inside dive of the emitter beside "Do not touch" starts at the ring, so it was clear.
         let shown = gap(&before, other) < RADIUS - 0.1;
         assert!(shown || (p.side == Side::Inside && avoid.is_some()), "{tag}: the case shows nothing, the cut alone is clear");
