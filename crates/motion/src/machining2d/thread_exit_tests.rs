@@ -144,34 +144,60 @@ fn a_stated_bottom_above_a_through_exit_names_the_unthreaded_length() {
     // 1 start of 1.5 mm: climb is 0.375 mm. Bottom at exit (Z0) leaves 0.375 mm bare.
     let mut one = through(1, ThreadHand::Right, 1, None);
     one.holes[0].through = false;
-    let note = thread_bottom_exit_note(&one, [0.0], 0.0, Unit::Millimeters).expect("named");
+    let note = thread_bottom_exit_note(&one, [0.0], false, 0.0, Unit::Millimeters).expect("named");
     for words in ["last 0.375 mm", "1.500 mm lead", "climbs 0.375 mm", "stops at Z0.000", "to Z-0.375 or below", "read at the tool tip"] {
         assert!(note.contains(words), "{words}: {note}");
     }
-    let inch = thread_bottom_exit_note(&one, [0.0], 0.0, Unit::Inches).expect("named");
+    let inch = thread_bottom_exit_note(&one, [0.0], false, 0.0, Unit::Inches).expect("named");
     assert!(inch.contains("0.01476 in"), "{inch}");
     // 3 starts of 1.5 mm: climb is 1.125 mm.
     let mut three = through(1, ThreadHand::Right, 3, None);
     three.holes[0].through = false;
-    let note = thread_bottom_exit_note(&three, [0.0], 0.0, Unit::Millimeters).expect("named");
+    let note = thread_bottom_exit_note(&three, [0.0], false, 0.0, Unit::Millimeters).expect("named");
     assert!(note.contains("last 1.125 mm") && note.contains("to Z-1.125 or below"), "{note}");
     // Multiple exits at different heights: uses the lowest exit and qualifies the scope.
-    let multi = thread_bottom_exit_note(&one, [1.0, -2.0], -2.0, Unit::Millimeters).expect("named");
+    let multi = thread_bottom_exit_note(&one, [1.0, -2.0], false, -2.0, Unit::Millimeters).expect("named");
     assert!(multi.contains("up to the last 0.375 mm of a through hole") && multi.contains("to Z-2.375 or below"), "{multi}");
     // Short Break-through alongside a stated Bottom: clearing Bottom also names Break-through.
     let mut short_bt = through(1, ThreadHand::Right, 1, Some(0.0));
     short_bt.holes[0].through = false;
-    let both = thread_bottom_exit_note(&short_bt, [0.0], 0.0, Unit::Millimeters).expect("named");
+    let both = thread_bottom_exit_note(&short_bt, [0.0], false, 0.0, Unit::Millimeters).expect("named");
     assert!(both.contains("clear Bottom and set Break-through to at least 0.375 mm"), "{both}");
     // At or below exit - climb: no note. Just above: named.
-    assert_eq!(thread_bottom_exit_note(&one, [0.0], -0.375, Unit::Millimeters), None);
-    assert_eq!(thread_bottom_exit_note(&one, [0.0], -1.0, Unit::Millimeters), None);
-    assert!(thread_bottom_exit_note(&one, [0.0], -0.374, Unit::Millimeters).is_some());
+    assert_eq!(thread_bottom_exit_note(&one, [0.0], false, -0.375, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&one, [0.0], false, -1.0, Unit::Millimeters), None);
+    assert!(thread_bottom_exit_note(&one, [0.0], false, -0.374, Unit::Millimeters).is_some());
     // Blind holes (no exits), bosses, and non-finite inputs give no note.
-    assert_eq!(thread_bottom_exit_note(&one, [], 0.0, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&one, [], true, 0.0, Unit::Millimeters), None);
     let mut boss = one.clone();
     boss.external = true;
-    assert_eq!(thread_bottom_exit_note(&boss, [0.0], 0.0, Unit::Millimeters), None);
-    assert_eq!(thread_bottom_exit_note(&one, [0.0], f64::NAN, Unit::Millimeters), None);
-    assert_eq!(thread_bottom_exit_note(&one, [f64::NAN], 0.0, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&boss, [0.0], false, 0.0, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&one, [0.0], false, f64::NAN, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&one, [f64::NAN], false, 0.0, Unit::Millimeters), None);
+}
+
+/// #9307: a mixed operation (through + blind hole) must omit the "Lower the
+/// Bottom" advice (which would cut past the blind floor) while keeping
+/// "clear Bottom" (and the Break-through advice when short).
+#[test]
+fn mixed_through_and_blind_omits_lower_bottom_advice() {
+    let mut one = through(1, ThreadHand::Right, 1, None);
+    one.holes[0].through = false;
+    let mixed = thread_bottom_exit_note(&one, [10.0], true, 12.0, Unit::Millimeters).expect("named");
+    assert!(!mixed.contains("Lower the Bottom"), "mixed must not advise lowering Bottom: {mixed}");
+    assert!(mixed.contains("clear Bottom"), "mixed must keep clear Bottom: {mixed}");
+    assert!(mixed.contains("blind holes in an operation of their own"), "{mixed}");
+    assert!(mixed.contains("read at the tool tip"), "{mixed}");
+
+    let mut short_bt = through(1, ThreadHand::Right, 1, Some(0.0));
+    short_bt.holes[0].through = false;
+    let mixed_short = thread_bottom_exit_note(&short_bt, [10.0], true, 12.0, Unit::Millimeters).expect("named");
+    assert!(!mixed_short.contains("Lower the Bottom"), "{mixed_short}");
+    assert!(mixed_short.contains("clear Bottom and set Break-through to at least 0.375 mm"), "{mixed_short}");
+    assert!(mixed_short.contains("blind holes in an operation of their own"), "{mixed_short}");
+
+    // Through-only keeps "Lower the Bottom".
+    let through_only = thread_bottom_exit_note(&one, [10.0], false, 12.0, Unit::Millimeters).expect("named");
+    assert!(through_only.contains("Lower the Bottom to Z9.625 or below"), "{through_only}");
+    assert!(through_only.contains("clear Bottom"), "{through_only}");
 }
