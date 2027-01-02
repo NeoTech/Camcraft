@@ -47,6 +47,7 @@ pub struct SettingValues {
     debug_v2_paths: bool,
     viewport_toolbar: Option<Vec<String>>,
     mouse_mapping: Option<String>,
+    gpu_backend: Option<String>,
     /// #7558: the wheel and zoom settings.
     wheel: camcraft_app::prefs::WheelPrefs,
     /// #853 Part 2: the interface language (`None` follows the system locale).
@@ -235,6 +236,7 @@ impl State {
             language_pinned: self.language_pinned,
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
+            gpu_backend: self.session_prefs.gpu_backend.clone(),
             wheel: self.wheel.clone(),
             cadmpeg: self.prefs_hold.cadmpeg.clone(),
         }
@@ -280,7 +282,7 @@ impl State {
                 v.regenerate_linked,
                 v.debug_v2_paths,
             );
-            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.wheel.clone(), v.language, v.language_pinned)
+            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.gpu_backend.clone(), v.wheel.clone(), v.language, v.language_pinned)
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
@@ -301,6 +303,7 @@ impl State {
         }
         self.viewport_toolbar.clone_from(&s.viewport_toolbar);
         self.mouse_mapping.clone_from(&s.mouse_mapping);
+        self.session_prefs.gpu_backend.clone_from(&s.gpu_backend);
         self.wheel.clone_from(&s.wheel);
         self.language = s.language;
         // #853 Part 2, review delta SHOULD-FIX: Cancel puts the pin flag

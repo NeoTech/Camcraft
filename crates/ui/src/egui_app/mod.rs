@@ -30,6 +30,8 @@ pub(crate) mod frame_watch;
 pub(crate) mod gpu;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod gpu_init;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod gpu_memory;
 pub(crate) mod gpu_select;
 // pub: the M6.1 D readability golden reads it beside the two built-in
 // columns, and `theme::visuals` + `theme_files::parse` + `painted`'s

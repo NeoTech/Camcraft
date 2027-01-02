@@ -62,6 +62,9 @@ pub(crate) struct OnDisk {
     /// #7549: written only when the person chose a mouse mapping.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) mouse_mapping: Option<String>,
+    /// #8396: written only when the person chose a graphics backend.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) gpu_backend: Option<String>,
     #[serde(default, skip_serializing_if = "WheelPrefs::is_default")]
     pub(crate) wheel: WheelPrefs,
     /// #6721: written only when true (regenerate after a linked change).
@@ -83,4 +86,24 @@ pub(crate) struct OnDisk {
     /// #853 Part 2: written only when true (a deliberate language pick).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) language_pinned: Option<bool>,
+}
+
+/// #8396: the saved form reads in both directions. A file without the key is
+/// automatic, and no choice writes no key, thus an older build reads the
+/// file; it skips a key that it does not know.
+#[cfg(test)]
+mod tests {
+    use crate::prefs::ViewPrefs;
+
+    #[test]
+    fn the_graphics_system_is_saved_in_a_form_that_reads_in_both_directions() {
+        let none = ViewPrefs::default().to_json();
+        assert!(!none.contains("gpuBackend"), "{none}");
+        assert_eq!(ViewPrefs::from_json(&none).map(|p| p.0.gpu_backend), Ok(None));
+        let chosen = ViewPrefs { gpu_backend: Some("vulkan".into()), ..ViewPrefs::default() }.to_json();
+        assert!(chosen.contains("\"gpuBackend\": \"vulkan\"") && chosen.contains("camcraft-prefs/1"), "{chosen}");
+        assert_eq!(ViewPrefs::from_json(&chosen).map(|p| p.0.gpu_backend), Ok(Some("vulkan".into())));
+        let newer = chosen.replacen('{', "{\n  \"aKeyOfALaterBuild\": 1,", 1);
+        assert_eq!(ViewPrefs::from_json(&newer).map(|p| p.0.gpu_backend), Ok(Some("vulkan".into())));
+    }
 }

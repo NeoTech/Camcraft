@@ -377,6 +377,9 @@ fn tools_and_ai_rows_are_kept_on_apply_and_reset() {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+#[path = "settings_window/graphics_system_row.rs"]
+mod graphics_system_row;
+#[cfg(not(target_arch = "wasm32"))]
 #[path = "settings_window/cadmpeg_row.rs"]
 mod cadmpeg_row;
 // #5957: OK / Cancel / Apply over the snapshot, and the search.

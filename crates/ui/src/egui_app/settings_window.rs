@@ -231,7 +231,7 @@ type Draw = fn(&mut Ui, &mut State);
 const PAGES: &[Page<State>] = &[
     page(Section::Appearance, "prefs_appearance", |ui, s| settings_page(ui, |ui| appearance(ui, s)), appearance_defaults),
     page(Section::Graphics, "prefs_graphics", |ui, s| settings_page(ui, |ui| graphics::page(ui, s)), graphics::defaults),
-    page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), |_| {}),
+    page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), graphics::device_defaults),
     page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
         s.set_import_tool_holders(true);
         super::settings_moved::set_regenerate_linked(s, false);

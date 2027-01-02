@@ -23,6 +23,8 @@ gives an error that names it. The program does not start in that case.
 | `--minimized` | none | none | off | Start with the window minimized. It does not take the focus and it covers no other window. This also sets `--no-activate`. |
 | `--read-only` | none | none | off | Open the project file read-only. Save does not write over the file: it opens Save As, which writes your own copy. The title bar says read-only. Changes are allowed. A model file is imported as usual. |
 
+You can also choose the graphics system in Settings, Graphics device. The choice counts at the next start, and the option or the variable above wins over it. When the graphics device is lost, CamCraft tries that system last at later starts and says so. A new choice there, or its "Try again" button, tries it again.
+
 ## Environment variables without an option
 
 | Variable | Default | What it does |

@@ -57,6 +57,7 @@ impl State {
         self.wear_language(stored.language.as_deref(), stored.language_pinned);
         let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
         self.mouse_mapping = mapping;
+        self.session_prefs.gpu_backend = known_system(stored.gpu_backend.as_deref());
         self.wheel = stored.wheel.clamped();
         self.last_update_check_utc = stored.last_update_check_utc;
         if !self.check_for_updates {
@@ -136,6 +137,7 @@ impl State {
             last_update_check_utc: self.last_update_check_utc,
             viewport_toolbar: self.viewport_toolbar.clone(),
             mouse_mapping: self.mouse_mapping.clone(),
+            gpu_backend: self.session_prefs.gpu_backend.clone(),
             wheel: self.wheel.clone(),
             regenerate_linked: self.regenerate_linked,
             library: self.session_prefs.library.clone(),
@@ -147,7 +149,13 @@ impl State {
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };
-        prefs::save(path, &now)
+        prefs::save(path, &now)?;
+        // #8396: a new choice tries each backend again.
+        #[cfg(not(target_arch = "wasm32"))]
+        if now.gpu_backend != known_system(stated.gpu_backend.as_deref()) {
+            crate::egui_app::gpu_memory::forget(&crate::egui_app::gpu_memory::beside(path));
+        }
+        Ok(())
     }
 
     /// Choose the theme. The cheap existence law (`check_theme`) and the
@@ -366,4 +374,11 @@ fn checked_cadmpeg_path(text: &str) -> Result<Option<String>, String> {
         return Err(format!("{text} is not a program file"));
     }
     Ok(Some(text.to_owned()))
+}
+
+/// #8396: a stored graphics system in the spelling of the list; a name that
+/// this build does not know is automatic.
+fn known_system(stored: Option<&str>) -> Option<String> {
+    let backend = crate::egui_app::gpu::parse_backend(stored?).ok()?;
+    Some(crate::egui_app::gpu::backend_name(backend).to_owned())
 }
