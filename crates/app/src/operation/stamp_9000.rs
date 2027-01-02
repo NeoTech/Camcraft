@@ -56,7 +56,7 @@ fn run_past_bottom(params: &OpParams) -> Option<f64> {
 pub(in crate::operation) fn judged(params: &OpParams) -> bool {
     !matches!(
         params.kind().info().mode,
-        Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary | Mode::Revolve
+        Mode::Undercut | Mode::Engrave | Mode::Radial | Mode::Rotary | Mode::Revolve
     ) && !matches!(params, OpParams::Drill { .. })
 }
 

@@ -52,7 +52,7 @@ pub(super) fn band_reach_reference(
     if cx.mode == Mode::Undercut {
         return stats;
     }
-    if !matches!(cx.mode, Mode::Mark | Mode::Carve | Mode::Radial | Mode::Rotary) {
+    if !matches!(cx.mode, Mode::Mark | Mode::Radial | Mode::Rotary) {
         // Both boundaries matter: the region's loops carry the part
         // islands (holes in the region), the stock's carry its outer
         // walls wherever they stand beyond the region. A model-driven
@@ -83,7 +83,7 @@ pub(super) fn band_reach_reference(
             .then(|| cx.model.map(|f| rest.islands_at(f, z_deepest, 0)))
             .flatten();
         let part_at = |q: Point2| -> bool {
-            cx.mode != Mode::Engrave && !cx.region.contains(q)
+            !matches!(cx.mode, Mode::Engrave | Mode::Carve) && !cx.region.contains(q)
                 || deepest_island
                     .as_ref()
                     .and_then(|o| o.as_ref())
@@ -244,7 +244,7 @@ pub(super) fn band_reach_reference(
         // on far-field samples. A mark never poses. Paths no posed
         // generator ever touched hold every pose at home and convict
         // nothing, exactly as before this law existed.
-        if !matches!(cx.mode, Mode::Mark | Mode::Carve) {
+        if cx.mode != Mode::Mark {
             let columns = super::hidden_span::Columns::new(None);
             let sweeps = super::sweep::mid_turn_sweeps(
                 path,

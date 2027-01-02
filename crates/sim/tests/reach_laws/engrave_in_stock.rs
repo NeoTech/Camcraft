@@ -35,12 +35,14 @@ fn a_feed_deeper_than_the_flutes_is_one_hit_on_stock() {
     for shank in [2.0, 3.5, 5.0, 8.0] {
         let hits = |mode, prior| shank_hits(&judge_with(&feeds(&[15.0]), &mill(15.0, shank), mode, false, prior));
         assert_eq!(hits(Mode::Engrave, None), vec![1], "shank radius {shank}");
+        assert_eq!(hits(Mode::Carve, None), vec![1], "shank radius {shank}: carve (#10514)");
         assert_eq!(hits(Mode::Engrave, None), hits(Mode::Area, None), "shank radius {shank}: as a slot");
         assert_eq!(hits(Mode::Mark, None), NONE, "shank radius {shank}: the mark law speaks there");
         // The program ahead cut the block down to just under the reach of the flutes, and then 1 mm less.
         let block = [-40.0, -30.0, 40.0, 30.0];
         for (top, want) in [(29.9, NONE), (31.0, vec![1])] {
             assert_eq!(hits(Mode::Engrave, Some((top, block))), want, "shank radius {shank}: cut to Z{top}");
+            assert_eq!(hits(Mode::Carve, Some((top, block))), want, "shank radius {shank}: carve cut to Z{top}");
             assert_eq!(hits(Mode::Area, Some((top, block))), want, "shank radius {shank}: as a slot, cut to Z{top}");
         }
     }

@@ -320,7 +320,17 @@ pub(super) fn judge(
         // Along a tilted tool a copy can stand lower than the first place.
         let tops = solids.iter().flatten().flatten().flat_map(|t| [t.a.z, t.b.z, t.c.z]);
         let cx = &VerifyContext { stock_top_z: tops.fold(cx.stock_top_z, f64::max), ..cx.clone() };
-        let lateral = verify::rapid_stack_suspects(path, cx, None);
+        // #9281: straight-down rapids at copies belong to `rapid_copies::rapids`
+        // (`Reads::Whole`), which names the cutter (`RapidInStock`) before the holder.
+        let lateral: Vec<usize> = verify::rapid_stack_suspects(path, cx, None)
+            .into_iter()
+            .filter(|&i| {
+                path.moves.get(i).is_some_and(|m| {
+                    let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
+                    dx * dx + dy * dy > cx.z_tol * cx.z_tol
+                })
+            })
+            .collect();
         let read = solids.filter(|s| error.is_finite() && verify::closed_solids(s));
         let unproved = |of: &[usize]| read.as_ref().map_or_else(|| of.to_vec(), |s| if s.is_empty() { Vec::new() } else { verify::rapid_stack_unproved(path, cx, s, 0.0, of) });
         let struck = unproved(&lateral);

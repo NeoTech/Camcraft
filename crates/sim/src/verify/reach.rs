@@ -88,7 +88,7 @@ fn band_reach_with(
     }
     if !matches!(
         cx.mode,
-        Mode::Mark | Mode::Carve | Mode::Radial | Mode::Rotary
+        Mode::Mark | Mode::Radial | Mode::Rotary
     ) {
         super::sample_batch::judge(path, cx, rest, chord_tol, acquit_ceiling, warns, &mut stats);
     }
