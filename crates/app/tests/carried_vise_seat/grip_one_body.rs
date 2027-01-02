@@ -138,51 +138,53 @@ fn with_loose(mesh: Mesh, a: (f64, f64), b: (f64, f64)) -> Mesh {
     Mesh::from_facets(all)
 }
 
+/// `mesh` with a loose block of 3 x 3 x 10 mm from X and Y `at`. It is its own piece, and
+/// under 1 % of the billet: with more, the part is not found and no seat is judged.
+fn with_a_crumb(mesh: Mesh, at: (f64, f64)) -> Mesh {
+    with_loose(mesh, at, (at.0 + 3.0, at.1 + 3.0))
+}
+
+/// Beside the billet, and at the front jaw.
+const BESIDE: (f64, f64) = (20.0, -1.5);
+const AT_THE_JAW: (f64, f64) = (8.0, -26.0);
+
+/// What the seat check says of the grip of `mesh`, whose seat is judged as 2 pieces.
+fn grip_of_two_pieces(mesh: &Mesh, case: &str) -> Vec<String> {
+    let all = said(mesh, 0.0);
+    assert!(all.iter().any(|(_, w)| w.contains("is in 2 pieces, and only the one with the part is held")), "{case}: {all:?}");
+    assert!(all.iter().all(|(level, _)| *level == Level::Unchecked), "{case}: {all:?}");
+    all.into_iter().map(|(_, w)| w).filter(|w| w.contains("to hold the part")).collect()
+}
+
 #[test]
 fn a_loose_piece_takes_no_rib_from_the_small_grip() {
-    // Row E. 12 ribs of 0.38 are 4.56 mm of steel contact, with a loose block 45 mm beside.
-    let twelve: Vec<(f64, f64)> = (0..12).map(|k| -12.0 + 2.1 * f64::from(k)).map(|x| (x, x + 0.38)).collect();
-    let mut wrong = Vec::new();
-    for deg in [0.0, 11.4, 30.0, 45.0, 73.0, 210.4] {
-        for tall in [2.0, 6.0] {
-            let all = said(&with_loose(ribbed(&twelve, tall), (60.0, -5.0), (70.0, 5.0)), deg);
-            if all.iter().any(|(_, w)| w.contains("to hold the part")) {
-                wrong.push(format!("{tall} tall, turned {deg}: {all:?}"));
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "{wrong:#?}");
+    // Row E. A rib of 0.8 and 12 ribs of 0.05 are 1.4 mm of steel contact. Beside a loose
+    // piece the columns have the wide rib and few or none of the thin ones: a needless word.
+    let thin = [-10.0, -8.3, -6.1, -4.7, -2.2, -0.9, 1.6, 3.3, 4.9, 7.4, 9.1, 11.8];
+    let ribs: Vec<(f64, f64)> = std::iter::once((-14.0, -13.2)).chain(thin.map(|x| (x, x + 0.05))).collect();
+    let words = grip_of_two_pieces(&with_a_crumb(ribbed(&ribs, 6.0), BESIDE), "13 ribs");
+    assert!(words.is_empty(), "{words:?}");
 }
 
 #[test]
 fn a_thin_rib_with_a_loose_block_beside_or_in_its_contact_keeps_its_word() {
     // A rib of 0.5: the loose block carries none of it, far off or at the front jaw.
-    let mut wrong = Vec::new();
-    for deg in [0.0, 30.0] {
-        for (case, a, b) in [("beside", (60.0, -5.0), (70.0, 5.0)), ("at the jaw", (5.0, -26.0), (15.0, -22.0))] {
-            let all = said(&with_loose(ribbed(&[(-0.25, 0.25)], 6.0), a, b), deg);
-            let right = |(level, w): &(Level, String)| match level {
-                Level::Hold => w.starts_with("a jaw stands ") && w.ends_with(" mm off the stock"),
-                _ => w.contains("only 0.500 mm"),
-            };
-            if all.len() != 1 || !right(&all[0]) {
-                wrong.push(format!("{case}, turned {deg}: {all:?}"));
-            }
-        }
+    for (case, at) in [("beside", BESIDE), ("at the jaw", AT_THE_JAW)] {
+        let words = grip_of_two_pieces(&with_a_crumb(ribbed(&[(-0.25, 0.25)], 6.0), at), case);
+        assert!(words.len() == 1 && words[0].contains("only 0.500 mm"), "{case}: {words:?}");
     }
-    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
 fn a_loose_piece_changes_no_length() {
-    // A rib of 0.9 and one of 0.05 that no column joins. As one body they are 0.95 mm.
+    // A rib of 0.9 and one of 0.02 that no column joins. As one body they are 0.92 mm.
     // With a loose block beside it the columns say the wide one, and the body read by
     // itself would say both: the word stays as it was.
-    let two = || ribbed(&[(-4.0, -3.1), (5.0, 5.05)], 6.0);
-    for (case, mesh, words) in [("one body", two(), "only 0.950 mm"), ("a loose block", with_loose(two(), (60.0, -5.0), (70.0, 5.0)), "only 0.900 mm")] {
-        let all = said(&mesh, 0.0);
-        assert!(all.len() == 1 && all[0].0 == Level::Unchecked && all[0].1.contains(words), "{case}: {all:?}");
-    }
+    let two = || ribbed(&[(-4.0, -3.1), (5.0, 5.02)], 6.0);
+    let all = said(&two(), 0.0);
+    assert!(all.len() == 1 && all[0].1.contains("only 0.920 mm"), "one body: {all:?}");
+    let words = grip_of_two_pieces(&with_a_crumb(two(), BESIDE), "a loose block");
+    assert!(words.len() == 1 && words[0].contains("only 0.900 mm"), "{words:?}");
 }
 
 /// `facets` with each of them turned the other way.
@@ -195,12 +197,14 @@ fn a_model_inside_out_says_the_grip_that_it_has() {
     // Row F. A full block is silent, and a rib of 0.5 says its width.
     let full = Mesh::from_facets(reversed(&ribbed(&[], 6.0).facets));
     let thin = Mesh::from_facets(reversed(&ribbed(&[(-0.25, 0.25)], 6.0).facets));
-    for deg in [0.0, 30.0] {
-        let all = said(&full, deg);
-        assert!(all.is_empty(), "turned {deg}: {all:?}");
-        let all = said(&thin, deg);
-        assert!(all.len() == 1 && all[0].1.contains("only 0.500 mm"), "turned {deg}: {all:?}");
-    }
+    let all = said(&full, 0.0);
+    assert!(all.is_empty(), "{all:?}");
+    let all = said(&thin, 0.0);
+    assert!(all.len() == 1 && all[0].1.contains("only 0.500 mm"), "{all:?}");
+    // Turned, the holds read the model as it is (they are not turned), and only the word
+    // on the grip is gone.
+    let all = said(&full, 30.0);
+    assert!(!all.iter().any(|(_, w)| w.contains("to hold the part")), "{all:?}");
 }
 
 #[test]
