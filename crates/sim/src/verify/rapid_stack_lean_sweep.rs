@@ -77,6 +77,7 @@ fn cylinder_t_range(
     a: [f64; 3],
     (s0, s1): (f64, f64),
     r: f64,
+    clip_half: bool,
 ) -> Option<(f64, f64)> {
     let h = a[0].hypot(a[1]);
     if h <= 1e-12 {
@@ -90,14 +91,27 @@ fn cylinder_t_range(
         let off = a0 - s * h;
         let half = if keep_ge { linear_le(-off, -va) } else { linear_le(off, va) };
         let cap = quad_le(va * va + az * az * vb * vb, 2.0 * (off * va + az * az * b0 * vb), off * off + az * az * (b0 * b0 - r * r));
-        convex_union(half, cap)
+        convex_union(if clip_half { intersect(Some(strip), half) } else { half }, cap)
     };
     intersect(intersect(Some(strip), cap_side(s0, true)), cap_side(s1, false))
 }
 
-/// Z-interval cleared at `q` by a tilted cylinder `(s0..s1, r)` swept along `p0..p1`.
+/// Z-interval cleared at `q` by a tilted cylinder `(s0..s1, r)` swept along `p0..p1`,
+/// keeping the unclipped half-space range of `main` for earlier leaning cuts (`Piece::spans`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn swept_cyl_span(p0: Point3, p1: Point3, a: [f64; 3], s0: f64, s1: f64, r: f64, q: Point2, how: Reading) -> Option<(f64, f64)> {
+    swept_cyl_span_in(p0, p1, a, s0, s1, r, q, how, false)
+}
+
+/// Z-interval at `q` for a swept rapid band (`Swept::span`), clipping each end's
+/// half-space to `strip` so a short chord near the end of travel is never missed (#10017).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn swept_cyl_span_clipped(p0: Point3, p1: Point3, a: [f64; 3], s0: f64, s1: f64, r: f64, q: Point2, how: Reading) -> Option<(f64, f64)> {
+    swept_cyl_span_in(p0, p1, a, s0, s1, r, q, how, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn swept_cyl_span_in(p0: Point3, p1: Point3, a: [f64; 3], s0: f64, s1: f64, r: f64, q: Point2, how: Reading, clip_half: bool) -> Option<(f64, f64)> {
     let (vx, vy, vz) = (p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
     let (dx0, dy0) = (q.x - p0.x, q.y - p0.y);
     if vx == 0.0 && vy == 0.0 {
@@ -105,7 +119,7 @@ pub(super) fn swept_cyl_span(p0: Point3, p1: Point3, a: [f64; 3], s0: f64, s1: f
         let (u_lo, u_hi) = line_span(&a, s0, r, s1 - s0, dx0, dy0)?;
         return Some((p0.z.min(p1.z) + u_lo, p0.z.max(p1.z) + u_hi));
     }
-    let (t_lo, t_hi) = cylinder_t_range((dx0, dy0), (vx, vy), a, (s0, s1), r)?;
+    let (t_lo, t_hi) = cylinder_t_range((dx0, dy0), (vx, vy), a, (s0, s1), r, clip_half)?;
     optimize_span(t_lo, t_hi, how, |t| line_span(&a, s0, r, s1 - s0, dx0 - t * vx, dy0 - t * vy).map(|(lo, hi)| (p0.z + t * vz + lo, p0.z + t * vz + hi)))
 }
 
@@ -170,3 +184,7 @@ fn optimize_span(t_lo: f64, t_hi: f64, how: Reading, eval: impl Fn(f64) -> Optio
     }
     (min_z <= max_z && min_z.is_finite() && max_z.is_finite()).then_some((min_z, max_z))
 }
+
+#[cfg(test)]
+#[path = "rapid_stack_lean_sweep_tests.rs"]
+mod tests;

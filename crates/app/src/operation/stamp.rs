@@ -309,6 +309,7 @@ fn stamp_full(
     super::stamp_10002::write(params, &mut h); // #10002: the cutter on a rapid after a leaning cut
     super::stamp_10189::write(world, tool_name, params, &mut h); // #10189: a tap in a smaller hole on the axis of its own
     super::stamp_10187::write(params, &mut h); // #10187: the first rapid from the clearance height down
+    super::stamp_10017::write(params, &mut h); // #10017: swept_cyl_span clips half-space to strip for leaning bands
     super::stamp_9729::write(params, &mut h); // #9729: a leaning rapid turn over 180 degrees in B on the short way round
     super::stamp_9395::write(params, &mut h); // #9395: the flutes on a leaning rapid through standing stock
     super::stamp_9852::write(world, tool_name, setup, params, &mut h); // #9852: the shank of a rotary operation in the true round of its stock, and over a flute shorter than its ball
@@ -424,6 +425,11 @@ fn stamp_full(
     if let Some(digest) = digest {
         h.write_u8(b'R');
         h.write_u64(digest);
+    }
+    // #6481: a change to controller compensation or an unsupported
+    // cutter can withdraw prior credit even if its CL did not change.
+    if params.links().is_some_and(|l| l.approach.air_only) {
+        h.write_u8(u8::from(super::drill_prior::air_prior_supported(world, op_name, setup)));
     }
     super::tap_pair::stamp_into(&mut h, world, op_name, tool_name, params, setup); // #6125
     // M3.2 B what-the-program-clamps-to is deliberately NOT here.

@@ -154,12 +154,25 @@ fn highest_version_wins_with_spindle_rpm_and_in_mixed_libraries() {
 }
 
 #[test]
+fn an_air_only_recipe_steps_the_library_to_version_6_and_keeps_the_policy() {
+    for (kind, key) in [(OpType::Pocket, "pocket"), (OpType::Adaptive2D, "adaptive2_d"), (OpType::Pocket3D, "pocket3d")] {
+        let strict = with_json_patch(kind, key, |v| {
+            v[key]["links"] = json!({ "approach": { "air_only": true } });
+        });
+        assert!(strict.params.links().is_some_and(|l| l.approach.air_only), "{key}");
+        let text = cut_recipe::to_text(std::slice::from_ref(&strict)).expect("write strict");
+        assert_eq!(version_of(&text), cut_recipe::AIR_ONLY_VERSION, "{key}");
+        assert_eq!(cut_recipe::parse(&text).expect("parse strict"), [strict], "{key}");
+    }
+}
+
+#[test]
 fn version_above_newest_is_refused_naming_supported_versions() {
     let text = cut_recipe::to_text(&[plain(OpType::Face, "f")]).expect("write");
     let mut doc: Value = serde_json::from_str(&text).expect("json");
-    doc["version"] = json!(6);
-    let err = cut_recipe::parse(&doc.to_string()).expect_err("v6 refused");
-    assert_eq!(err, "cut recipe library version Some(6) is not 1, 2, 3, 4 or 5");
+    doc["version"] = json!(7);
+    let err = cut_recipe::parse(&doc.to_string()).expect_err("v7 refused");
+    assert_eq!(err, "cut recipe library version Some(7) is not 1, 2, 3, 4, 5 or 6");
 }
 
 #[test]

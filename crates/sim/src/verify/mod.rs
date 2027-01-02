@@ -67,8 +67,8 @@
 //!   move's commanded letters includes every lerp of them at every
 //!   point along (and down) the path. Both endpoints pass (c); the
 //!   grid in between may not. Area/Boundary paths only; moves (c)
-//!   already convicted are skipped; advisory by nature - the same
-//!   angles the replay timeline turns on screen.
+//!   already convicted are skipped; advisory by nature - the
+//!   canonical letters, not the joints of one machine.
 //! - [`Warning::RapidInStock`] - a lateral rapid whose XY path still
 //!   has material above it - under the clearance plane or (#2121) at
 //!   it: a plane set inside the stock is no promise of air, so every
@@ -389,6 +389,7 @@ mod undercut;
 mod plunge_depth;
 // #5681: law (d4), descents into thin stock the prism footprint misses.
 mod thin_stock; mod plunge_there; mod feed_there;
+pub mod air_only;
 pub use {thin_stock::ThinStock, plunge_there::{PlungesThere, StockThere, feeds_straight_down}, feed_there::{FeedsThere, feed_suspects, feeds_unproved}};
 // #5447: the ramp limit law (d5).
 mod ramp_limit;
