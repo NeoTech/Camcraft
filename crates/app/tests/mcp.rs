@@ -42,6 +42,7 @@ mod add_tool_spindle_warning;
 // #6878: the edit hold - the GUI and the MCP store the same speed.
 #[path = "mcp/edit_tool_spindle_hold.rs"]
 mod edit_tool_spindle_hold;
+#[path = "mcp/edit_tool_spindle_hold_noop.rs"] mod edit_tool_spindle_hold_noop; // #9836: no-op held edits and open_feeds
 #[path = "mcp/cutting_default_machine.rs"]
 mod cutting_default_machine;
 #[path = "mcp/background_generate.rs"]

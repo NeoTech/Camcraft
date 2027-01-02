@@ -78,9 +78,10 @@ and can take its place; the stored numbers need no change then.
   happens before the operation is created or before the stock material changes, a held pair
   that comes into force later posts with `chip_pair.rs`'s warning when between 1x and 2x the
   upper chip-load limit.
-- No-op held edit (`r5083669243`, fixed in `#9836`): `tool_hold::chip_load_refusal` now skips
-  operations only when the effective `(rpm, feed)` and the chip-load tool inputs
-  `(diameter, tool_material, flutes, kind)` are identical before and after the edit, using the
-  same `face_feed` / `stored.params` formula on both sides.
+- No-op held edit (`r5083669243`, fixed in `#9836`): `tool_hold::chip_load_refusal` skips an
+  operation only when the effective speed (`rpm_in`), the judged feed (`face_feed` or
+  `stored.params`), the running feed pair (`open_feeds::with_tool`), and the chip-load tool
+  inputs `(diameter, tool_material, flutes, kind)` are identical before and after the edit.
+  For non-Face operations with `open_feeds`, an edit that changes the running cutting or plunge
+  feed is still judged and refused when over the limit.
 - Feeds under 0.5 mm/min posting `F0` on Fanuc (`r5076015951`): tracked separately by `#9785`.
-

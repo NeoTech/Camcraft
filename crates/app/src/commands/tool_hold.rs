@@ -125,8 +125,8 @@ impl ChangeTool {
                 continue;
             }
             // #9836 (r5083669243): skip an operation whose effective speed,
-            // feed and chip-load tool inputs are identical before and after
-            // the edit (a true no-op hold).
+            // judged feed, running open-feed pair, and chip-load tool inputs
+            // are identical before and after the edit (a true no-op hold).
             if let Some(prev) = prev {
                 let same_chip_tool = (prev.diameter, prev.tool_material, prev.flutes, prev.kind)
                     == (held.diameter, held.tool_material, held.flutes, held.kind);
@@ -135,7 +135,9 @@ impl ChangeTool {
                     let prev_over = |f: f64| f / (prev_rpm * f64::from(flutes)) > upper + 1e-9;
                     let prev_feed = face_feed(world, &stored, open, prev, prev_over)
                         .or_else(|| crate::cutting::feed_of(&stored.params));
-                    if prev_rpm == top && prev_feed == Some(feed) {
+                    let same_running = crate::open_feeds::with_tool(world, &stored, open, prev)
+                        == crate::open_feeds::with_tool(world, &stored, open, held);
+                    if prev_rpm == top && prev_feed == Some(feed) && same_running {
                         continue;
                     }
                 }
