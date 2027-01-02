@@ -42,7 +42,7 @@ pub(super) fn in_the_jaws<'a>(tagged: &'a [Steel], v: &Steel, p: &ViseParams, pl
             let b = o.solid?;
             let (along, across) = plan.local(0.5 * (b.min.x + b.max.x), 0.5 * (b.min.y + b.max.y));
             let inside = across > lo && across < hi && along.abs() < 0.5 * (p.width + width);
-            let level = o.at.pos.z < v.at.pos.z + p.jaw_height && o.at.pos.z + height > v.at.pos.z;
+            let level = b.min.z < v.at.pos.z + p.jaw_height && b.max.z > v.at.pos.z;
             (inside && level).then_some(Soft {
                 steel: o,
                 width: *width,
@@ -115,7 +115,8 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: Ve
     let sides = |up: f64| {
         let mut sides: Vec<(String, Result<f64, String>)> = Vec::new();
         for j in soft {
-            let z: Range = (j.steel.at.pos.z + up, j.steel.at.pos.z + up + j.height);
+            let jz = j.steel_box(plan)[2];
+            let z: Range = (jz.0 + up, jz.1 + up);
             let gap = match j.nest {
                 Some(n) => in_the_nest(s, j, n, z.1),
                 None => s.held.faces(plan, z, around(0.0, j.width)).map(|on| side_gap(jaws, on, j.fixed_side)),
@@ -154,7 +155,7 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: Ve
     if what.is_empty() {
         // Plain jaws on an edge of the stock, as the jaws of the vise itself.
         let edge = soft.iter().filter(|j| j.nest.is_none()).find_map(|j| {
-            let (z, wide) = ((j.steel.at.pos.z, j.steel.at.pos.z + j.height), around(0.0, j.width));
+            let (z, wide) = (j.steel_box(plan)[2], around(0.0, j.width));
             super::edge::on_an_edge(s, plan, z, wide, s.held.faces(plan, z, wide).ok()??)
         });
         return edge.and_then(|what| super::unless_seen(s.unchecked(&v.name, what), s.word.as_ref(), v));
@@ -214,17 +215,6 @@ fn meet(a: Range, b: Range) -> bool {
     a.1.min(b.1) - a.0.max(b.0) > TOL
 }
 
-/// A span of the plan `plan` read in the frame of the jaw `own`, which is
-/// parallel to it: the two along axes differ by a sign and a shift, so the
-/// same steel is read in both frames (#9669 review, BLOCKER 2).
-fn into_jaw(span: Range, own: &Plan, plan: &Plan) -> Range {
-    let (o0, p0) = (own.local(0.0, 0.0).0, plan.local(0.0, 0.0).0);
-    let sign = (own.local(1.0, 0.0).0 - o0) * (plan.local(1.0, 0.0).0 - p0)
-        + (own.local(0.0, 1.0).0 - o0) * (plan.local(0.0, 1.0).0 - p0);
-    let (lo, hi) = (sign * span.0 + o0 - sign * p0, sign * span.1 + o0 - sign * p0);
-    (lo.min(hi), lo.max(hi))
-}
-
 impl Soft<'_> {
     /// Its steel (along, across, Z) with no nest in it, from the corners of the
     /// box: a plain jaw that faces the other way is the same steel.
@@ -250,17 +240,36 @@ impl Soft<'_> {
     /// its clearance. 0 where steel can meet it: the jaw then counts as a full
     /// block.
     fn open(&self, along: Range, z: Range, plan: &Plan) -> f64 {
-        let foot = self.steel.at.pos.z;
         let Some(n) = self.nest else { return 0.0 };
-        let Some(own) = Plan::of(&self.steel.at).filter(|q| q.parallel_to(plan)) else { return 0.0 };
-        let floor = (foot, foot + self.height - n.depth);
-        // The nest opens at y = 0 of the jaw, which must be the side of the part.
-        let (a, b) = (own.world(0.0, 0.0), own.world(0.0, 1.0));
-        let faces_part = (plan.local(b.0, b.1).1 > plan.local(a.0, a.1).1) == self.fixed_side;
-        if !faces_part || meet(z, floor) {
+        let at = &self.steel.at;
+        let ex = quat_rotate_point(at.rot, Point3::new(1.0, 0.0, 0.0));
+        let ey = quat_rotate_point(at.rot, Point3::new(0.0, 1.0, 0.0));
+        let ez = quat_rotate_point(at.rot, Point3::new(0.0, 0.0, 1.0));
+        let (p0, p1) = (plan.world(0.0, 0.0), plan.world(1.0, 0.0));
+        let (px, py) = (p1.0 - p0.0, p1.1 - p0.1);
+        let parallel = (ex.x * py - ex.y * px).abs() < 1e-6;
+        if ez.z.abs() <= 1.0 - 1e-9 || ex.x.hypot(ex.y) <= 0.5 || !parallel {
             return 0.0;
         }
-        let (bar, jaw) = (into_jaw(along, &own, plan), around(0.0, self.width));
+        let jz = self.steel_box(plan)[2];
+        let floor_thick = self.height - n.depth;
+        let floor = if floor_thick <= 0.0 {
+            None
+        } else if ez.z > 0.0 {
+            Some((jz.0, jz.0 + floor_thick))
+        } else {
+            Some((jz.1 - floor_thick, jz.1))
+        };
+        // The nest opens at y = 0 of the jaw, which must be the side of the part.
+        let (a, b) = (plan.local(at.pos.x, at.pos.y).1, plan.local(at.pos.x + ey.x, at.pos.y + ey.y).1);
+        let faces_part = (b > a) == self.fixed_side;
+        if !faces_part || floor.is_some_and(|f| meet(z, f)) {
+            return 0.0;
+        }
+        let (w0, w1) = (plan.world(along.0, 0.0), plan.world(along.1, 0.0));
+        let to_x = |(wx, wy): (f64, f64)| (wx - at.pos.x) * ex.x + (wy - at.pos.y) * ex.y;
+        let (x0, x1) = (to_x(w0), to_x(w1));
+        let (bar, jaw) = ((x0.min(x1), x0.max(x1)), around(0.0, self.width));
         n.cut().map_or(0.0, |cut| open_depth(&cut, (bar.0.max(jaw.0) + TOL, bar.1.min(jaw.1) - TOL)))
     }
 }
