@@ -92,6 +92,14 @@ impl AvoidSpec {
         union_all(polys)
     }
 
+    /// The parts of the tool from the tip up, each as `(z0, z1, radius)`: an
+    /// upright cylinder about the axis that holds it, heights over the tip
+    /// (#8738). So a distance to these is never more than the one to the tool.
+    #[must_use]
+    pub fn tool_bands(&self) -> Vec<(f64, f64, f64)> {
+        self.cutter.atoms().iter().map(|a| (a.z0, a.z1, a.rho_max())).collect()
+    }
+
     /// 2D surface keep-out region covering protected items within `[z_lo, z_hi]`
     /// expanded by `self.clearance` only (without tool radius), for scoping
     /// surface verification checks to reachable, unprotected material.

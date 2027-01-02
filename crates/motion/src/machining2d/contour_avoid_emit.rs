@@ -1,6 +1,8 @@
 //! Closed-loop and trimmed-piece band emission for 2D Contour "Do not touch" (#3344).
 //! Provenance: clean-room per-level keep-out emission over `contour` helpers; no vendor material consulted.
 
+use std::collections::HashMap;
+
 use camcraft_sim::verify::{AVOID_PAD, AvoidSpec};
 
 use crate::cl::PathBuilder;
@@ -29,7 +31,7 @@ use super::fillet::Legal;
 use super::lead_ext::{extend_leads, retrace};
 use super::levels::{Cert, Motion};
 use super::ring::Ring;
-use super::tab_bridge::{at_seat, cached, fit_tabs};
+use super::tab_bridge::{TabFit, at_seat, cached, fit_tabs};
 
 /// Emit all levels & rings of one band while keeping every move clear of `avoid`.
 #[allow(clippy::too_many_arguments)]
@@ -59,6 +61,7 @@ pub(super) fn emit_band_avoid(
     let mut unclipped_last: Vec<bool> = vec![false; band.loops.len()];
     let mut last_arc: Vec<Option<OpenedArc>> = vec![None; band.loops.len()];
 
+    sink.rings.wall.extend(&band.wall);
     let mut whole = super::tab_leads::CutLeads::default();
     let is_tabbed = |z: f64| p.tab_count > 0 && z < p.bottom_z + p.tab_height;
     let legal_base_only = Legal { region: base_legal, inside, air_left: Some(p.climb) };
@@ -98,6 +101,17 @@ pub(super) fn emit_band_avoid(
         let exit_q = exit.filter(|&(ei, _)| ei == li).map(|(_, q)| q);
         check_pick_clear(picked, exit_q, &pts, &ko_cut, &ko_entry, avoid)?;
 
+        // #3453 (as `contour::emit_band`): an untabbed level of a tabbed ring
+        // that shares no level starts at its first window.
+        let alone = !tabbed
+            && picked.is_none()
+            && band.room.is_none()
+            && !(0..band.loops.len()).any(|lj| lj != li && rz.iter().any(|&q| lad.walks(lj, q)));
+        let start = |pts: Vec<Point2>, fits: &HashMap<usize, TabFit>, legal: &Legal, notes: &mut Vec<String>| {
+            let seated = contour_start::seat(pts.clone(), picked, tabbed, prog.is_some(), p, legal, notes);
+            super::tab_clear::level_start(seated, pts, fits.get(&li).filter(|_| alone && !tab_levels[li].is_empty()))
+        };
+
         match clip_polyline(&pts, &ko_cut, true) {
             Clip::AllBlocked => {
                 if prog.is_some() {
@@ -124,8 +138,11 @@ pub(super) fn emit_band_avoid(
                 let pieces = if tabbed {
                     let ring = Ring::new(contour_start::seat(pts, picked, true, false, p, &legal_entry, &mut sink.lead_notes));
                     let keeps = cached(&mut fits, li, || fit_tabs(&ring, p, picked.is_some(), &legal_entry), &mut sink.lead_notes);
+                    keeps.iter().for_each(|&(a, e)| sink.rings.read(z, &ring.arc_between(a, e), p));
                     tabbed_pieces(&ring, &keeps, &ko_cut)
                 } else {
+                    // #8664: the ring as the contour without items cuts it.
+                    sink.rings.read_ring(z, start(pts, &fits, &legal_base_only, &mut Vec::new()), p);
                     pieces
                 };
                 for piece in pieces {
@@ -139,20 +156,14 @@ pub(super) fn emit_band_avoid(
             Clip::Unclipped => {}
         }
 
-        let seated = contour_start::seat(pts.clone(), picked, tabbed, prog.is_some(), p, &legal_entry, &mut sink.lead_notes);
-        // #3453 (as `contour::emit_band`): an untabbed level of a tabbed ring
-        // that shares no level starts at its first window.
-        let alone = !tabbed
-            && picked.is_none()
-            && band.room.is_none()
-            && !(0..band.loops.len()).any(|lj| lj != li && rz.iter().any(|&q| lad.walks(lj, q)));
-        let seated = super::tab_clear::level_start(seated, pts, fits.get(&li).filter(|_| alone && !tab_levels[li].is_empty()));
+        let seated = start(pts, &fits, &legal_entry, &mut sink.lead_notes);
         let seated = if picked.is_none() && !tabbed && p.lead == Lead::None && ko_entry.contains(seated[0]) {
             match rotate_clear_start(seated.clone(), &ko_entry) {
                 Some(r) => r,
                 None => {
                     sink.clipped_any = true;
                     unclipped_last[li] = false;
+                    sink.rings.read_ring(z, seated.clone(), p);
                     push_open_piece(
                         b, &seated, z, hop_z, inside, (tabbed, first_tabbed), rzi == 0, p, band, &legal_cut, &legal_entry,
                         &ko_cut, &ko_entry, &center_avoid, &cert_avoid, &m, &mut prior_at_z.1, &mut dives, &mut last_leads, sink,
@@ -185,7 +196,7 @@ pub(super) fn emit_band_avoid(
         unclipped_last[li] = !tabbed;
 
         for (k, &ke) in keeps.iter().enumerate() {
-            let Some(mut window) = plan_window_avoid(&ring, ke, p, &legal_cut, &legal_entry, &ko_cut, &ko_entry, &prior_at_z.1, sink) else {
+            let Some(mut window) = plan_window_avoid(&ring, ke, p, &legal_cut, &legal_entry, &ko_cut, &ko_entry, (z, &prior_at_z.1), sink) else {
                 unclipped_last[li] = false;
                 continue;
             };

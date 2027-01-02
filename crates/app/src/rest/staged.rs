@@ -30,6 +30,7 @@ pub fn prior_simulations() -> u64 {
 
 /// A rest grid whose world reads are done: ready, or the stock and the
 /// cached moves ahead, still to be cut.
+#[derive(Clone)]
 pub struct StagedPrior {
     ready: Option<PriorState>,
     ahead: Option<(Source, Vec<Ahead>, u64)>,

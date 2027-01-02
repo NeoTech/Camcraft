@@ -10,6 +10,8 @@ use serde_json::json;
 
 #[path = "contour_modes.rs"]
 mod modes;
+#[path = "contour_round_hole.rs"]
+mod round_hole;
 #[path = "contour_yaw.rs"]
 mod yaw;
 

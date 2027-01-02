@@ -26,7 +26,7 @@ use crate::geometry::Point3;
 
 use super::ghost::Ghost;
 
-#[derive(Error, Debug, PartialEq)]
+#[derive(Clone, Error, Debug, PartialEq)]
 pub enum GenError {
     #[error("invalid machining parameters: {0}")]
     Invalid(String),

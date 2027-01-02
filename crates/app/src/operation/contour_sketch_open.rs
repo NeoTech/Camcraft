@@ -106,18 +106,29 @@ pub(super) fn sided_walls(items: &[ResolvedSketchChain], distance: f64) -> Resul
 }
 
 /// Only sided open chains impose the added wall constraint on other passes.
+///
+/// #8738: beside a "Do not touch" item `path` has its lines here, and its job puts new
+/// arcs into it later. An arc bows out of its lines. Where the arcs do not clear the
+/// walls that the lines clear, the job leaves them out of this cut.
 pub(super) fn check_closed_path(
     walls: &SidedWalls, closed: Option<&ResolvedSketchChain>,
-    path: &Toolpath, params: &ContourParams,
+    path: &Toolpath, params: &ContourParams, beside: Option<machining2d::Beside<'_>>,
 ) -> Result<(), GenError> {
     if walls.open.is_empty() { return Ok(()) }
-    machining2d::sided_chain_path_clear(path, &walls.open,
+    let clear = |path: &Toolpath| machining2d::sided_chain_path_clear(path, &walls.open,
         params.tool_diameter * 0.5 + params.stock_to_leave,
-        params.links.approach.entry_top(params.top_z))
-        .map_err(|error| error.map_msg(|message| match closed {
-            Some(chain) => format!("{}: {message}", chain.label),
-            None => format!("closed sketch loops cut as one group: {message}"),
-        }))
+        params.links.approach.entry_top(params.top_z));
+    clear(path).map_err(|error| error.map_msg(|message| match closed {
+        Some(chain) => format!("{}: {message}", chain.label),
+        None => format!("closed sketch loops cut as one group: {message}"),
+    }))?;
+    if let Some(beside) = beside
+        && let Some(arcs) = beside.to_come(path)
+        && clear(&arcs).is_err()
+    {
+        beside.leave_out(path);
+    }
+    Ok(())
 }
 
 /// Preserve a centerline's moves, but do not let a mixed operation cut a
@@ -127,7 +138,7 @@ pub(super) fn check_unset_path(
     path: &Toolpath, params: &ContourParams,
 ) -> Result<(), GenError> {
     if item.open_side.is_none() {
-        check_closed_path(walls, Some(item), path, params).map_err(|error| error.map_msg(|message|
+        check_closed_path(walls, Some(item), path, params, None).map_err(|error| error.map_msg(|message|
             format!("{message}; cut the unset chain in its own operation")))?;
     }
     Ok(())

@@ -8,6 +8,7 @@ use crate::verify;
 
 /// The solids that a carried stock is inside of, and the largest distance that
 /// a true stock stands past its mesh.
+#[derive(Clone)]
 pub(in crate::operation) struct Carried {
     pub(in crate::operation) solids: Vec<Vec<Triangle>>,
     pub(in crate::operation) error: f64,

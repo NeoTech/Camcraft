@@ -9,6 +9,7 @@ use crate::links::{Link, LinkTally};
 
 use super::arcs::{Seg, push_segs};
 use super::contour::{ContourParams, Lead, PreparedBand};
+use super::contour_avoid_arcs::RingArcs;
 use super::contour_avoid_clip::{Clip, clip_polyline, safe_walk, segs_clear_of, segs_cross_prior};
 use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_entry::{Engage, crosses, flatten, say, seam_leads};
@@ -33,6 +34,8 @@ pub(super) struct AvoidSink {
     pub blocked_any: bool,
     /// Tool-center cuts already posted, with the Z they reached (#8397).
     pub opened: Opened,
+    /// The arcs that the rings have without the items (#8664).
+    pub rings: RingArcs,
 }
 
 impl Default for AvoidSink {
@@ -46,6 +49,7 @@ impl Default for AvoidSink {
             clipped_any: false,
             blocked_any: false,
             opened: Opened::default(),
+            rings: RingArcs::default(),
         }
     }
 }
@@ -144,13 +148,14 @@ pub(super) fn plan_window_avoid(
     legal_entry: &Legal,
     ko_cut: &Region,
     ko_entry: &Region,
-    prior_z: &[Vec<Point2>],
+    (z, prior_z): (f64, &[Vec<Point2>]),
     sink: &mut AvoidSink,
 ) -> Option<Window> {
     let poly = ring.arc_between(ke.0, ke.1);
     if poly.len() < 2 {
         return None;
     }
+    sink.rings.read(z, &poly, p);
     let mut walk = safe_walk(&poly, p, legal_cut, ko_cut);
     if super::tab_round::each_cut(p) {
         let (filleted, t) = fillet_corners(&walk, poly[0], p.tool_diameter * 0.5, p.tolerance, legal_cut);

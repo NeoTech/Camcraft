@@ -14,6 +14,9 @@ mod area_support;
 mod bridged_mouth;
 #[path = "contour_open_side/join_kinds.rs"]
 mod join_kinds;
+// #8738: the new arcs beside a "Do not touch" item and the laws read on the plan.
+#[path = "contour_open_side/new_arcs.rs"]
+mod new_arcs;
 
 use area_support::*;
 use camcraft_app::commands::GenerateOperation;

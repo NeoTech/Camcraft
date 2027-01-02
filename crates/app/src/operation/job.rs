@@ -25,7 +25,7 @@ pub(super) mod setup_probe_aim;
 /// The world-touching precomputes ride as stored `Result`s, taken at
 /// their generation-time call sites, so a batch surfaces exactly the
 /// error the serial path surfaces, in the same precedence.
-pub struct GenJob {
+#[derive(Clone)] pub struct GenJob {
     /// The operation's own name, for the generation log (#163) - "" for
     /// a preview with no entity.
     pub(super) op_name: String,
@@ -202,7 +202,7 @@ pub struct GenJob {
     pub(super) part_off_side: Option<String>,
     /// #3100: what the setup's post declares about its first traverse
     /// (`first_traverse_posed::post_order`), read with the world here.
-    pub(super) post_order: super::first_traverse_posed::PostOrder,
+    pub(super) post_order: super::first_traverse_posed::PostOrder, pub(super) chorded: bool, pub(super) new_arcs: crate::machining2d::NewArcs, // #8738: `stamp_8738::chorded`
     /// #7971 audit: why the posed first-traverse law refuses this op's
     /// setup where it reads the turning chain
     /// (`first_traverse_posed::chain_read_refusal`, read with the world
@@ -757,7 +757,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         wcs_origin,
         spindle_note,
         part_off_side,
-        post_order: super::first_traverse_posed::post_order(world, setup, &op.params),
+        post_order: super::first_traverse_posed::post_order(world, setup, &op.params), chorded: super::stamp_8738::chorded(world, op, frame.as_ref()), new_arcs: Default::default(),
         posed_turn_refusal: super::first_traverse_posed::chain_read_refusal(world, setup, &op.params),
         carried_overhang,
         floor_note, over_note,

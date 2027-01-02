@@ -8,6 +8,7 @@ use super::rapid_copies::box_round;
 use super::rapid_stack::share_a_point;
 use crate::geometry::Triangle;
 
+#[derive(Clone)]
 pub(super) struct ClippedBlocks {
     /// The solid of each block; none where the shape of one is not known, so no shift is proved to be on one block.
     proof: Option<Vec<Vec<Triangle>>>,

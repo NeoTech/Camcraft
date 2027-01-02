@@ -49,6 +49,7 @@ pub(super) fn near(a: V, b: V) -> bool {
 }
 
 /// Where the program cuts one operation and the ones ahead of it.
+#[derive(Clone)]
 pub(super) struct Placing {
     pub(super) folder: String,
     /// The first place, and the other enabled copies: number and shift. The first place is read also when copy 1 is off: so a

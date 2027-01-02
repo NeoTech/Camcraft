@@ -119,7 +119,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         wcs_yaw,
         spindle_note: _,
         part_off_side,
-        post_order,
+        post_order, chorded: _, new_arcs,
         posed_turn_refusal,
         carried_overhang: _,
         floor_note: _, over_note: _,
@@ -768,14 +768,14 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 let mut carry = |reach: &Region, candidate: &Toolpath| ls.carry_need(reach, candidate, &mut verify_prior);
                 let first_area = area.take();
                 let (mut got, mut refused) = super::contour_first_plan::first_plan(&cp, again.is_some(), |cp| {
-                    super::contour_sketch::generate_plan(plan.clone(), cp, *side, *climb, first_area.clone(), d, comp_name, avoid_spec.as_ref(), &mut carry)
+                    super::contour_sketch::generate_plan(plan.clone(), cp, *side, *climb, first_area.clone(), d, comp_name, avoid_spec.as_ref().map(|s| new_arcs.beside(s)), &mut carry)
                 })?;
                 if let Some((plan, a)) = again {
                     let raw = cp.links.approach.stock_top;
                     match ls.reread_box(&mut verify_prior, &mut lv, raw, &got.1, |st, prior| {
                         st.lay(&mut cp.links.approach);
                         let mut carry = |reach: &Region, candidate: &Toolpath| ls.carry_need(reach, candidate, prior);
-                        super::contour_sketch::generate_plan(plan.clone(), &cp, *side, *climb, a.clone(), d, comp_name, avoid_spec.as_ref(), &mut carry)
+                        super::contour_sketch::generate_plan(plan.clone(), &cp, *side, *climb, a.clone(), d, comp_name, avoid_spec.as_ref().map(|s| new_arcs.beside(s)), &mut carry)
                     }, |g| &g.1)? { Some(g) => { (got, refused) = (g, None); (lk.approach.stock_top, lk.approach.stay_down_top) = (cp.links.approach.stock_top, cp.links.approach.stay_down_top); } None => cp.links.approach.stock_top = raw }
                 }
                 if let Some(e) = refused { return Err(e); } // #9115: the stock is not proved lower.
@@ -875,12 +875,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             // #1927: a picked ring that meets its wall at no
                             // level - the side stands in the part - is refused.
                             match avoid_active {
-                                Some(spec) => machining2d::contour_on_picked_avoid(&region, &m_gen.facets, &m_gen.bodies, cp, spec),
+                                Some(spec) => machining2d::contour_on_picked_avoid(&region, &m_gen.facets, &m_gen.bodies, cp, new_arcs.beside(spec)),
                                 None => machining2d::contour_on_picked(&region, &m_gen.facets, &m_gen.bodies, cp),
                             }
                         } else {
                             match avoid_active {
-                                Some(spec) => machining2d::contour_avoid(&region, cp, spec),
+                                Some(spec) => machining2d::contour_avoid(&region, cp, new_arcs.beside(spec)),
                                 None => machining2d::contour(&region, cp),
                             }
                         }
@@ -1078,7 +1078,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             let mut area_at = |r: Region| apply_area_full(r, whole_contour_area.as_ref()).map(|a| a.region);
                             let (facets, bodies) = (&m_gen.facets[..], &m_gen.bodies[..]);
                             let (path, bands) = match (avoid, finish) {
-                                (Some(spec), _) => machining2d::contour_whole_bodies_with_avoid(&region, facets, bodies, cp, spec, &mut area_at)?,
+                                (Some(spec), _) => machining2d::contour_whole_bodies_with_avoid(&region, facets, bodies, cp, new_arcs.beside(spec), &mut area_at)?,
                                 (None, Some(f)) => machining2d::contour_finish_whole(&region, facets, bodies, cp, f, *finish_feed, &mut area_at)?,
                                 (None, None) => machining2d::contour_whole_bodies_with(&region, facets, bodies, cp, &mut area_at)?,
                             };
@@ -1094,7 +1094,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                             Ok((path, reach))
                         } else {
                             let path = match (avoid, finish) {
-                                (Some(spec), _) => machining2d::contour_avoid(&region, cp, spec)?,
+                                (Some(spec), _) => machining2d::contour_avoid(&region, cp, new_arcs.beside(spec))?,
                                 (None, Some(f)) => machining2d::contour_finish_bands(&region, None, cp, f, *finish_feed)?,
                                 (None, None) => machining2d::contour(&region, cp)?,
                             };
@@ -1153,7 +1153,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             } else {
                 super::tab_stock::none_cut(*tab_count, *tab_height)
             });
-            (region, path)
+            (region, super::tab_stock::given(&mut lk.approach.tab_lift_held, path, &new_arcs)) // #8738: after all that plans.
         }
         OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::pocket::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, corner: None, stock: None }, || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
         OpParams::Pocket {

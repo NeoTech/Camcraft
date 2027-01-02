@@ -22,7 +22,7 @@
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::Point3;
 use crate::links::Links;
-use crate::machining2d::{ContourParams, TABS_HELD_NOTE, TabLift};
+use crate::machining2d::{ContourParams, NewArcs, TABS_HELD_NOTE, TabLift};
 use crate::units::{self, Unit};
 
 use super::OpParams;
@@ -60,6 +60,14 @@ pub(super) fn held_turned(held: Option<(usize, Option<f64>)>, path: &Toolpath, t
     let last = path.moves.iter().enumerate().filter(|(_, m)| cut(m)).take(cuts).last();
     let loops = Toolpath::new(path.moves.iter().take(last.map_or(0, |(i, _)| i + 1)).copied().collect());
     Some((turn(&loops).moves.iter().filter(|m| cut(m)).count(), top))
+}
+
+/// #8738: `path` with the new arcs of its job. An arc stands for many lines, so the
+/// count of the cuts of the closed loops in `held` is made again. The old count would
+/// reach into the open runs after them, and lift their rapids (#9462).
+pub(super) fn given(held: &mut Option<(usize, Option<f64>)>, path: Toolpath, arcs: &NewArcs) -> Toolpath {
+    *held = held_turned(*held, &path, |loops| arcs.given(loops.clone()));
+    arcs.given(path)
 }
 
 /// The lift of the rapids beside the tabbed levels of a 2D Contour (#8648), from

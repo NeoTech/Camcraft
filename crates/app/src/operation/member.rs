@@ -11,6 +11,9 @@
 
 use flecs_ecs::prelude::World;
 
+#[path = "new_arc_choice.rs"]
+mod new_arc_choice;
+
 use super::generate::run_one;
 use super::GenJob;
 use super::job::collect_one;
@@ -36,7 +39,11 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
 ///
 /// # Errors
 /// The refusal of the operation in no folder, then the one with the copies.
-pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+pub fn run_job(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    new_arc_choice::settled(job, run_both) // #8738: with new arcs, or without them.
+}
+
+fn run_both(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let Some(alone) = job.alone.take() else { return run_one(job) };
     let (first, found) = run_one(*alone)?;
     if held(&first, &found) {

@@ -26,6 +26,8 @@ pub(super) struct PreparedBand {
     pub below: Vec<super::tab_band::TabsBelow>,
     /// #8995: what the bands above left, which this band's cuts keep out of (`tab_above`).
     pub above: Vec<super::tab_above::BandAbove>,
+    /// The corners of the wall (#8738: `contour_new_arc_corners`).
+    pub wall: Vec<Point2>,
     pub prior: Vec<crate::cl::Move>, // #7158: the moves of the bands cut before this one (`helix_onto` reads them)
 }
 
@@ -67,5 +69,6 @@ pub(super) fn prepare_band(region: &Region, p: &ContourParams) -> Result<Prepare
             v
         })
         .collect();
-    Ok(PreparedBand { center, leave: p.stock_to_leave, prog, loops, plan, room: None, below: Vec::new(), above: Vec::new(), prior: Vec::new() })
+    let wall = region.loops().iter().flat_map(Loop::points).copied().collect();
+    Ok(PreparedBand { center, leave: p.stock_to_leave, prog, loops, plan, room: None, below: Vec::new(), above: Vec::new(), wall, prior: Vec::new() })
 }

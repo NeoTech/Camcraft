@@ -6,7 +6,7 @@
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region, point_segment_distance};
-use camcraft_motion::machining2d::{ContourParams, GenError, KeepClear, KeepWall, Lead, Side, clear_of_cuts, closed_contour, closed_contour_clear};
+use camcraft_motion::machining2d::{Beside, ContourParams, GenError, KeepClear, KeepWall, Lead, NewArcs, Side, SidedWall, sided_chain_path_clear, clear_of_cuts, closed_contour, closed_contour_clear};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
@@ -85,7 +85,7 @@ fn gap(path: &Toolpath, pts: &[Point2]) -> f64 {
 }
 
 fn cut(own: &[Point2], p: &ContourParams, avoid: Option<&AvoidSpec>, walls: &[KeepWall]) -> Result<Toolpath, GenError> {
-    closed_contour_clear(&region(own), p, avoid, KeepClear { walls, own: None })
+    closed_contour_clear(&region(own), p, avoid.map(Beside::from), KeepClear { walls, own: None })
 }
 
 /// Cuts `own` beside `other`: without the wall the tool enters it, with the wall it does not.
@@ -93,7 +93,7 @@ fn moves_clear(tag: &str, own: &[Point2], other: &[Point2], p: &ContourParams) {
     let far = far_item();
     for avoid in [None, Some(&far)] {
         let tag = format!("{tag}, do not touch {}", avoid.is_some());
-        let before = closed_contour(&region(own), p, avoid).expect("the cut alone");
+        let before = closed_contour(&region(own), p, avoid.map(Beside::from)).expect("the cut alone");
         // The inside dive of the emitter beside "Do not touch" starts at the ring, so it was clear.
         let shown = gap(&before, other) < RADIUS - 0.1;
         assert!(shown || (p.side == Side::Inside && avoid.is_some()), "{tag}: the case shows nothing, the cut alone is clear");
@@ -199,4 +199,69 @@ fn the_leads_of_an_island_do_not_cross_the_entry_of_its_window() {
     let hole = [wall("a hole in the island", circle(0.0, 0.0, 2.0))];
     let keep = KeepClear { walls: &hole, own: None };
     assert_eq!(clear_of_cuts(alone.clone(), &region(&island), &p, None, keep, &first.moves).expect("kept"), alone);
+}
+
+/// A box, from `lo` to `hi`.
+fn block(lo: Point3, hi: Point3) -> Vec<Triangle> {
+    let at = |k: usize| Point3::new([lo.x, hi.x][k & 1], [lo.y, hi.y][k >> 1 & 1], [lo.z, hi.z][k >> 2]);
+    [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]
+        .iter().flat_map(|&[a, b, c, d]| [[a, b, c], [a, c, d]]).map(|[a, b, c]| Triangle { a: at(a), b: at(b), c: at(c) }).collect()
+}
+
+/// #8738: beside an item the cut round a part has lines, and its job puts arcs there later. An arc
+/// bows out of its lines, to the wall of the next part. The arcs stay away where that wall is too near.
+#[test]
+fn the_new_arcs_of_a_job_stay_clear_of_the_wall_beside_the_cut() {
+    const SIDES: u32 = 128;
+    let half = std::f64::consts::PI / f64::from(SIDES);
+    let own: Vec<Point2> = (0..SIDES).map(|k| f64::from(2 * k + 1) * half).map(|a| Point2::new(20.0 * a.cos(), 20.0 * a.sin())).collect();
+    let mut items = far_item();
+    items.items[0].tris = block(Point3::new(0.0, 21.0, -5.0), Point3::new(1.0, 32.0, 5.0));
+    let p = ContourParams { climb: false, ..cp(Side::Outside, Lead::None) };
+    // The axis of the tool goes along the middle facet on the right at this X.
+    let axis = 20.0 * half.cos() + RADIUS;
+    let arcs = |t: &Toolpath| t.moves.iter().filter(|m| m.arc.is_some()).count();
+    let (mut with, mut without) = (0, 0);
+    for k in 0..=30 {
+        let x = axis + RADIUS - 0.015 + 0.001 * f64::from(k);
+        let walls = [wall("the next part", rect(x, -10.0, x + 10.0, 10.0))];
+        let keep = KeepClear { walls: &walls, own: None };
+        let job = NewArcs::default();
+        let Ok(path) = closed_contour_clear(&region(&own), &p, Some(job.beside(&items)), keep) else { continue };
+        let given = job.given(path.clone());
+        let next = SidedWall { label: "the next part".into(), pts: [rect(x, -10.0, x + 10.0, 10.0), vec![Point2::new(x, -10.0)]].concat(), error: 0.0 };
+        let clear = |t: &Toolpath| sided_chain_path_clear(t, std::slice::from_ref(&next), RADIUS, 0.0).is_ok();
+        assert!(clear(&path) && clear(&given), "wall at {x:.3}: an arc enters the next part");
+        if arcs(&given) > arcs(&path) { with += 1 } else { without += 1 }
+    }
+    assert!(with > 5 && without > 2, "the case shows nothing: {with} with new arcs, {without} without");
+}
+
+/// #8738: a call with the items alone has no job. With its arcs in the path at once it was
+/// refused for a wall that the lines of the same cut clear.
+#[test]
+fn a_call_with_the_items_alone_refuses_no_wall_that_the_lines_clear() {
+    const SIDES: u32 = 128;
+    let half = std::f64::consts::PI / f64::from(SIDES);
+    let own: Vec<Point2> = (0..SIDES).map(|k| f64::from(2 * k + 1) * half).map(|a| Point2::new(20.0 * a.cos(), 20.0 * a.sin())).collect();
+    let mut items = far_item();
+    items.items[0].tris = block(Point3::new(0.0, 21.0, -5.0), Point3::new(1.0, 32.0, 5.0));
+    let p = ContourParams { climb: false, ..cp(Side::Outside, Lead::None) };
+    let axis = 20.0 * half.cos() + RADIUS;
+    let mut cuts = 0;
+    for k in 0..=30 {
+        let x = axis + RADIUS - 0.015 + 0.001 * f64::from(k);
+        let walls = [wall("the next part", rect(x, -10.0, x + 10.0, 10.0))];
+        let keep = KeepClear { walls: &walls, own: None };
+        let job = NewArcs::default();
+        let as_a_job = closed_contour_clear(&region(&own), &p, Some(job.beside(&items)), keep).map(|path| job.given(path));
+        let alone = closed_contour_clear(&region(&own), &p, Some(Beside::from(&items)), keep);
+        match (as_a_job, alone) {
+            (Ok(a), Ok(b)) => assert_eq!(a.moves, b.moves, "wall at {x:.3}"),
+            (Err(_), Err(_)) => continue,
+            (a, b) => panic!("wall at {x:.3}: {:?} as a job, {:?} alone", a.err(), b.err()),
+        }
+        cuts += 1;
+    }
+    assert!(cuts > 5, "the case shows nothing: {cuts} cuts");
 }

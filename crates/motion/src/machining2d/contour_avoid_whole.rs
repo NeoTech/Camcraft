@@ -10,7 +10,7 @@ use crate::geo2d::Region;
 use crate::geometry::{Point3, Triangle};
 
 use super::contour::prepare_band;
-use super::contour_avoid::{contour_on_bodies_avoid, finish_avoid_contour};
+use super::contour_avoid::{Beside, contour_on_bodies_avoid, finish_avoid_contour};
 use super::contour_avoid_emit::{AvoidSink, emit_band_avoid};
 use super::contour_comp;
 use super::contour_depth::{PlaneScope, ladder};
@@ -47,20 +47,22 @@ fn flush_avoid(
 }
 
 /// Whole-model [`super::contour_whole::contour_whole_bodies_with`] with "Do not touch" protection.
-pub fn contour_whole_bodies_with_avoid(
+pub fn contour_whole_bodies_with_avoid<'a>(
     top_region: &Region,
     part: &[Triangle],
     bodies: &[Range<usize>],
     p: &ContourParams,
-    avoid: &AvoidSpec,
+    avoid: impl Into<Beside<'a>>,
     area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
 ) -> Result<(Toolpath, Vec<Region>), GenError> {
+    let beside = avoid.into();
+    let avoid = beside.spec;
     if avoid.is_empty() {
         return super::contour_whole::contour_whole_bodies_with(top_region, part, bodies, p, area_at);
     }
     super::contour_tab_at::not_here(p, "beside 'Do not touch' items")?; // #7882: slice 2
     if p.side == Side::Inside {
-        let path = contour_on_bodies_avoid(top_region, part, bodies, p, avoid)?;
+        let path = contour_on_bodies_avoid(top_region, part, bodies, p, beside)?;
         return Ok((path, vec![top_region.clone()]));
     }
     let _plane_budget = PlaneScope::enter(); // one plane budget for the whole generate (#6534)
@@ -193,6 +195,6 @@ pub fn contour_whole_bodies_with_avoid(
     {
         return Err(e);
     }
-    let path = finish_avoid_contour(b, sink, p, avoid)?;
+    let path = finish_avoid_contour(b, sink, p, beside)?;
     Ok((path, walked))
 }

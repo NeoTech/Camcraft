@@ -62,6 +62,7 @@ pub(crate) fn rounding_of(kind: &PatternKind, [i, j]: [i64; 2]) -> V {
 }
 
 /// What the rounding of the pitches of all the folders can take from a shift.
+#[derive(Clone)]
 pub(super) struct Rounding {
     /// [`stretch_of`] them.
     pub(super) stretch: f64,

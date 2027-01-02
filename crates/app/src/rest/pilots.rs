@@ -32,6 +32,7 @@ pub struct DrillAhead {
 /// credits it (#159): its moves (nose centres) and its insert's nose
 /// radius - a blade or gauge states none and credits its centre line
 /// alone (less removed, never more).
+#[derive(Clone)]
 pub struct TurnedAhead {
     pub nose: f64,
     /// Half-width of a grooving blade (#2878); 0 for non-blade tools.
@@ -125,6 +126,7 @@ fn descent(m: &Move) -> Option<V> {
 type Holes = HashMap<(i64, i64), Vec<(V, f64, f64)>>;
 
 /// The drills ahead of an operation, and what each copy of a pattern folder has of them (#9212).
+#[derive(Clone)]
 pub struct DrillsAhead {
     /// The holes that each place has: all the drills for an operation in no folder.
     pub(crate) common: Vec<DrillAhead>,

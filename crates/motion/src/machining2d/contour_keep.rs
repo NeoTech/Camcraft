@@ -14,7 +14,7 @@ use crate::geo2d::{Loop, Point2, Region, segments_cross};
 use crate::geometry::Point3;
 
 use super::contour::{ContourParams, PreparedBand, Side};
-use super::contour_avoid::contour_avoid_kept;
+use super::contour_avoid::{Beside, NewArcs, contour_avoid_kept};
 use super::contour_chain_room::{SidedWall, sided_chain_path_clear};
 use super::contour_parts::closed_contour;
 use super::contour_region::contour_kept;
@@ -89,18 +89,48 @@ pub(super) struct Fence<'a> {
 }
 
 /// [`closed_contour`] that stays clear of `keep`. A path that is clear as it
-/// stands is returned as it stands.
+/// stands is returned as it stands. In a job that keeps its new arcs (#8738) the
+/// path has its lines here; its arcs go into it later only where they are clear too.
 pub fn closed_contour_clear(
     region: &Region,
     p: &ContourParams,
-    avoid: Option<&AvoidSpec>,
+    avoid: Option<Beside<'_>>,
     keep: KeepClear<'_>,
 ) -> Result<Toolpath, GenError> {
+    if let Some(items) = avoid.and_then(Beside::alone) {
+        return as_a_job(items, |beside| closed_contour_clear(region, p, Some(beside), keep));
+    }
     let path = closed_contour(region, p, avoid)?;
     match entered(&path, region, p, keep)? {
         Some(_) => plan_again(&path, region, p, avoid, keep, Vec::new()),
-        None => Ok(path),
+        None => with_clear_arcs(path, region, p, avoid, keep),
     }
+}
+
+/// `plan` for a call with the items alone, as a job of its own: the walls are read
+/// against the lines first, and an arc that does not clear them stays out (#8738). With
+/// the arcs in the path at once, the cut was refused for a wall that its lines clear.
+fn as_a_job(items: &AvoidSpec, plan: impl FnOnce(Beside<'_>) -> Result<Toolpath, GenError>) -> Result<Toolpath, GenError> {
+    let job = NewArcs::default();
+    plan(job.beside(items)).map(|path| job.given(path))
+}
+
+/// `path`, which is clear of `keep`. Where its new arcs are not, its job leaves them out.
+fn with_clear_arcs(
+    path: Toolpath,
+    region: &Region,
+    p: &ContourParams,
+    avoid: Option<Beside<'_>>,
+    keep: KeepClear<'_>,
+) -> Result<Toolpath, GenError> {
+    if !keep.walls.is_empty()
+        && let Some(beside) = avoid
+        && let Some(arcs) = beside.to_come(&path)
+        && entered(&arcs, region, p, keep)?.is_some()
+    {
+        beside.leave_out(&path);
+    }
+    Ok(path)
 }
 
 /// `path`, or the same cut with its leads and links clear of the feeds of
@@ -111,7 +141,7 @@ pub fn clear_of_cuts(
     path: Toolpath,
     region: &Region,
     p: &ContourParams,
-    avoid: Option<&AvoidSpec>,
+    avoid: Option<Beside<'_>>,
     keep: KeepClear<'_>,
     before: &[Move],
 ) -> Result<Toolpath, GenError> {
@@ -144,7 +174,7 @@ fn plan_again(
     path: &Toolpath,
     region: &Region,
     p: &ContourParams,
-    avoid: Option<&AvoidSpec>,
+    avoid: Option<Beside<'_>>,
     keep: KeepClear<'_>,
     cuts: Vec<(Point2, Point2)>,
 ) -> Result<Toolpath, GenError> {
@@ -156,12 +186,12 @@ fn plan_again(
         }
     }
     let next = match avoid {
-        Some(spec) => contour_avoid_kept(region, p, spec, &fence),
+        Some(beside) => contour_avoid_kept(region, p, beside, &fence),
         None => contour_kept(region, p, &fence),
     }?;
     match entered(&next, region, p, keep)? {
         Some(error) => Err(error),
-        None => Ok(next),
+        None => with_clear_arcs(next, region, p, avoid, keep),
     }
 }
 
