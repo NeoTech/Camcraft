@@ -5,6 +5,7 @@ use camcraft_tools::connection_code::ConnectionCode;
 use camcraft_tools::holder_library::{Clamp, HolderEntry, HolderRef};
 use flecs_ecs::prelude::{Entity, World};
 
+use crate::commands::CommandError;
 use crate::posting::GateWarning;
 use crate::tools::ToolKind;
 use crate::{model, tool_assembly};
@@ -110,4 +111,38 @@ pub fn texts(world: &World, ops: Option<&[String]>) -> Vec<String> {
         .filter(|w| ops.is_none_or(|o| o.contains(&w.op)))
         .map(|w| format!("{}: {}", w.op, w.message))
         .collect()
+}
+
+/// A tool record may be edited independently of its component definition.
+/// Only the jaws directly around the solid see that shank diameter.
+pub(crate) fn stack_fit(
+    name: &str,
+    shank_d: f64,
+    stack: &crate::schema::ToolAssembly,
+    table: &[crate::schema::DocumentComponent],
+) -> Result<(), String> {
+    let kind = |link: &crate::schema::AssemblyLink| {
+        table.iter().find(|r| r.component.id() == link.component).map(|row| row.component.kind())
+    };
+    for link in &stack.0 {
+        if let Some(parent) = link.mount.as_ref().and_then(|m| stack.0.get(m.parent))
+            && let Some(ComponentKind::AdaptiveItem { csw: jaws @ ConnectionCode::DrillChuck { .. }, .. }) = kind(parent)
+            && matches!(kind(link), Some(ComponentKind::CuttingItem(camcraft_tools::component::CuttingItem::Solid { .. })))
+            && !jaws.takes(&ConnectionCode::Cylindrical { d: shank_d })
+        {
+            return Err(format!("tool '{name}': {jaws} cannot grip a Ø{shank_d} mm shank"));
+        }
+    }
+    Ok(())
+}
+
+/// #8719: a shank edit of a tool whose stack has keyless jaws round the solid cutter is refused when the jaws cannot grip the new size.
+pub(crate) fn retained_fit(world: &World, tool: &Entity, name: &str, was: f64, now: f64) -> Result<(), CommandError> {
+    if now == was {
+        return Ok(());
+    }
+    match tool_assembly::assembly_of(world, tool) {
+        Some(stack) => stack_fit(name, now, &stack, &tool_assembly::components(world)).map_err(CommandError::Invalid),
+        None => Ok(()),
+    }
 }

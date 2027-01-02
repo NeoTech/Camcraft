@@ -16,6 +16,7 @@ pub(crate) mod causes;
 pub(crate) mod checks;
 pub(crate) mod checks_cache;
 mod counts;
+mod shank_out;
 mod edit_words;
 mod entry_lines;
 pub(crate) mod edm_reasons;

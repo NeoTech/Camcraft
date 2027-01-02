@@ -24,6 +24,15 @@ fn dxf() -> String {
 
 /// The word, the row and the post of a 34 mm deep contour.
 fn case(stepdown: f64, shank_d: f64) -> (Word, Option<IssueRow>, bool) {
+    let st = job(stepdown, shank_d);
+    let e = model::find_by_name(&st.world, "O1").expect("op");
+    let word = crate::operation_state::OperationState::of(&st.world, &e).word;
+    let row = collect(&st).into_iter().find(|r| r.op.as_deref() == Some("O1"));
+    (word, row, camcraft_app::posting::post_setup_unwritten(&st.world).is_ok())
+}
+
+/// The job of [`case`], generated.
+fn job(stepdown: f64, shank_d: f64) -> State {
     let mut st = State::new();
     st.run(CommandKind::SetStock { shape: StockShape::Box { dx: 80.0, dy: 60.0, dz: 40.0 }, pos: [0.0; 3], yaw_deg: 0.0 });
     let plate = ImportDxf::from_bytes(&st.world, None, "plate.dxf", dxf().as_bytes(), &DxfOptions::default()).expect("dxf");
@@ -42,10 +51,7 @@ fn case(stepdown: f64, shank_d: f64) -> (Word, Option<IssueRow>, bool) {
     st.run(CommandKind::CreateOperation { name: "O1".into(), tool: "T".into(), src, params });
     st.run(CommandKind::GenerateOperation("O1".into()));
     st.settle();
-    let e = model::find_by_name(&st.world, "O1").expect("op");
-    let word = crate::operation_state::OperationState::of(&st.world, &e).word;
-    let row = collect(&st).into_iter().find(|r| r.op.as_deref() == Some("O1"));
-    (word, row, camcraft_app::posting::post_setup_unwritten(&st.world).is_ok())
+    st
 }
 
 /// A: steps within the flutes and a shank of the cutter's diameter. It posts,
@@ -80,7 +86,51 @@ fn a_wide_shank_sends_to_the_tool() {
     let (word, row, posts) = case(10.0, 12.0);
     let row = row.expect("a row");
     assert!(!posts && word == Word::PostRefused);
-    assert!(row.subtitle().contains("give the tool a neck, or clear the stock wider first"), "{}", row.subtitle());
+    assert!(row.subtitle().contains("use a tool with at least 34 mm of flutes, give the tool a neck, or clear the stock wider first"), "{}", row.subtitle());
     assert!(!row.subtitle().contains("steps"), "smaller steps do not help here: {}", row.subtitle());
     assert_eq!(row.fix.label(), "Choose tool");
+}
+
+/// A neck: the flutes, a neck a little thinner than the cutter up to `top`, then the shank. Read from the tool.
+fn necked(st: &mut State, name: &str, top: f64) {
+    necked_op(st, name, "O1", top);
+}
+
+fn necked_op(st: &mut State, name: &str, op: &str, top: f64) {
+    use camcraft_app::spun::SpunPoint;
+    let e = model::find_by_name(&st.world, name).expect("tool");
+    let t = model::tool_of(&st.world, &e).expect("record");
+    let (r, rn, rs) = (t.diameter * 0.5, t.diameter * 0.5 - 0.5, t.shank_d * 0.5);
+    let (f, end) = (t.flute_len, t.flute_len + t.shank_len);
+    let p = SpunPoint::line;
+    let pts = vec![p(0.0, 0.0), p(0.0, r), p(f, r), p(f, rn), p(top, rn), p(top, rs), p(end, rs), p(end, 0.0)];
+    st.history.execute(&st.world, camcraft_app::commands::SetToolCutter::new(&st.world, name, Some(pts)).expect("a neck"));
+    st.run(CommandKind::GenerateOperation(op.into()));
+    st.settle();
+}
+
+/// The neck that the row names works: in uncut stock (10 mm cutter, 12 mm shank, 15 mm flutes, 34 mm deep) a
+/// neck to 40 mm lets the post pass, where the same tool without it is refused.
+#[test]
+fn the_neck_that_the_words_name_posts_in_uncut_stock() {
+    let mut st = job(10.0, 12.0);
+    assert!(camcraft_app::posting::post_setup_unwritten(&st.world).is_err(), "the setup: refused without a neck");
+    necked(&mut st, "T", 40.0);
+    assert!(camcraft_app::posting::post_setup_unwritten(&st.world).is_ok(), "with a neck the post passes");
+}
+
+/// The same beside the finished part: the seed's 6 mm cutter gets a 8 mm shank; a neck lets the post pass.
+#[test]
+fn the_neck_that_the_words_name_posts_beside_the_part() {
+    let mut h = super::super::pane_fold::seeded();
+    let st = &mut h.state_mut().state;
+    let e = model::find_by_name(&st.world, "EM-0600-4FL").expect("the seed's tool");
+    let mut t = model::tool_of(&st.world, &e).expect("record");
+    t.shank_d = t.diameter + 2.0;
+    st.run(CommandKind::ChangeTool { name: "EM-0600-4FL".into(), tool: t.clone() });
+    st.run(CommandKind::GenerateOperation("Contour1".into()));
+    assert!(camcraft_app::posting::post_setup_unwritten(&st.world).is_err(), "the setup: refused with a wide shank");
+    let top = (t.flute_len + t.shank_len - 2.0).min(40.0);
+    necked_op(st, "EM-0600-4FL", "Contour1", top);
+    assert!(camcraft_app::posting::post_setup_unwritten(&st.world).is_ok(), "with a neck the post passes beside the part");
 }

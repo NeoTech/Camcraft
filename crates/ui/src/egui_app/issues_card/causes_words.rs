@@ -186,8 +186,16 @@ impl Named {
         let deep_step = depth.is_some() && self.flutes > 0.0 && self.stepdown.is_some_and(|s| s > self.flutes + 1e-6);
         if deep_step {
             let steps = format!("take steps of at most {}, or use longer flutes", at_most(self.flutes, u));
-            let then = if self.wide { format!("; then {}", if part { PART_OUT } else { WIDE_OUT }) } else { String::new() };
+            // A wide shank also needs its own way out, with the number where the depth is known.
+            let wide_out = |part: bool| match depth {
+                Some(d) => crate::egui_app::issues_card::shank_out::words(d, part, self.holder_from.is_none_or(|from| d <= from), u),
+                None => (if part { PART_OUT } else { WIDE_OUT }).to_owned(),
+            };
+            let then = if self.wide { format!("; then {}", wide_out(part)) } else { String::new() };
             return (Cow::Owned(steps + &then), STEPDOWN_FIELD);
+        }
+        if let Some(d) = depth.filter(|_| self.wide) {
+            return (crate::egui_app::issues_card::shank_out::words(d, part, self.holder_from.is_none_or(|from| d <= from), u).into(), TOOL_FIELD);
         }
         let words = if self.wide {
             if part { PART_OUT } else { WIDE_OUT }

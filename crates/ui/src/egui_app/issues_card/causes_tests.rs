@@ -142,9 +142,9 @@ fn the_ways_out_follow_the_cause() {
     let step = Named { stepdown: Some(34.0), ..em() };
     let wide = Named { wide: true, ..em() };
     assert_eq!(out(&step, 34.0), ("take steps of at most 15 mm, or use longer flutes".into(), Some(STEPDOWN_FIELD)));
-    assert_eq!(out(&wide, 34.0), ("give the tool a neck, or clear the stock wider first".into(), Some(TOOL_FIELD)));
+    assert_eq!(out(&wide, 34.0), ("use a tool with at least 34 mm of flutes, give the tool a neck, or clear the stock wider first".into(), Some(TOOL_FIELD)));
     let both = Named { wide: true, ..step.clone() };
-    assert!(out(&both, 34.0).0.starts_with("take steps of at most 15 mm") && out(&both, 34.0).0.contains("then give the tool a neck"));
+    assert!(out(&both, 34.0).0.starts_with("take steps of at most 15 mm") && out(&both, 34.0).0.contains("; then use a tool with at least 34 mm of flutes, give the tool a neck, or clear the stock wider first"));
     assert_eq!(out(&em(), 36.0).0, "use a longer tool, or cut less deep");
     // The shank meets the finished part: clearing the stock would not help.
     let part = group(&[Warning::ShankHit { at: 4, part: true, point: None, short_mm: 0.0 }], &[], &wide, Unit::Millimeters);

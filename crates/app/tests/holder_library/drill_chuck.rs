@@ -145,3 +145,56 @@ fn a_drill_in_a_drill_chuck_gets_no_side_load_warning_anywhere() {
     assert!(camcraft_app::tool_body::drill_chuck::texts(&w, None).is_empty(), "none on post");
     assert!(camcraft_app::tool_body::drill_chuck::texts(&w, Some(&["Drill1".to_owned()])).is_empty());
 }
+
+/// #8719: the jaws of a component stack grip the solid cutter. A shank edit of the tool that they cannot grip is
+/// refused by name and the document stays as it was; a size that they grip is accepted; a collet and a tool with no
+/// stack are not asked.
+#[test]
+fn a_shank_edit_that_the_jaws_of_a_stack_cannot_grip_is_refused() {
+    use camcraft_app::commands::{ChangeTool, SetToolAssembly, UpsertDocumentComponent};
+    use camcraft_app::component_library::builtins;
+    use camcraft_app::schema::AssemblyLink;
+    use camcraft_app::tool_assembly::Mount;
+
+    let mount = |parent, projection_mm| Some(Mount { parent, port: None, z_rot_deg: 0.0, projection_mm });
+    let stacked = |ids: &[&str]| {
+        let (world, mut history) = face_world();
+        let all = builtins();
+        let stick = catalog_tool(TOOL).flute_len + 10.0;
+        let mut links = Vec::new();
+        for (i, id) in ids.iter().enumerate() {
+            let c = all.iter().find(|c| c.component.id() == *id).unwrap_or_else(|| panic!("no built-in {id}"));
+            history.execute(&world, UpsertDocumentComponent::new(&world, c.component.clone(), c.geometry.clone()).expect("component"));
+            let at = (i > 0).then(|| mount(i - 1, (i == ids.len() - 1).then_some(stick))).flatten();
+            links.push(AssemblyLink { component: (*id).to_owned(), mount: at });
+        }
+        history.execute(&world, SetToolAssembly::new(&world, TOOL, links).expect("stack"));
+        (world, history)
+    };
+    let edit = |world: &World, shank_d: f64| {
+        let tool = model::tool_of(world, &model::find_by_name(world, TOOL).expect("tool")).expect("record");
+        ChangeTool::new(world, TOOL, Tool { shank_d, ..tool })
+    };
+    let chuck = "builtin:holder:BT40 Keyless drill chuck 1-13 mm";
+    let (world, mut history) = stacked(&[chuck, "builtin:tool:EM-0400-2FL"]);
+    let before = camcraft_app::project::save_text(&world).expect("saved");
+
+    let why = match edit(&world, 16.0) {
+        Err(CommandError::Invalid(why)) => why,
+        Err(other) => panic!("wrong refusal: {other}"),
+        Ok(_) => panic!("a 16 mm shank is past the 13 mm jaws"),
+    };
+    assert!(why.contains(TOOL) && why.contains("16") && why.contains("cannot grip"), "{why}");
+    assert_eq!(camcraft_app::project::save_text(&world).expect("saved"), before, "a refusal changes nothing");
+
+    history.execute(&world, edit(&world, 10.0).expect("10 mm is inside 1-13 mm"));
+    let tool = model::tool_of(&world, &model::find_by_name(&world, TOOL).expect("tool")).expect("record");
+    assert!((tool.shank_d - 10.0).abs() < 1e-9, "the new shank is stored: {}", tool.shank_d);
+
+    // A collet is not the jaws: the edit is judged as before, and the chuck is not asked.
+    let (world, _) = stacked(&["builtin:holder:BT40 ER32", "builtin:collet:ER32 6", "builtin:tool:EM-0400-2FL"]);
+    edit(&world, 5.5).expect("a collet stack takes the edit as before");
+    // A tool with no stack is as before.
+    let (world, _) = face_world();
+    edit(&world, 16.0).expect("no stack, no jaws");
+}

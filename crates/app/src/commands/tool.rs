@@ -347,8 +347,8 @@ impl ChangeTool {
         {
             return Err(CommandError::Invalid(msg));
         }
-        // #368: an edit that would stand the tool's body over its flutes
-        // (or retype it to a lathe insert) is refused by name.
+        // #368, #8719: a body over its flutes, a lathe-insert retype, or a shank that a drill chuck cannot grip is refused by name.
+        if body.is_none() { crate::tool_body::drill_chuck::retained_fit(world, &entity, name, prev.shank_d, next.shank_d)?; }
         if let Some(body) = body.map_or_else(|| crate::tool_body::body_of(world, &entity), |b| b.cloned()) {
             crate::tool_body::fits(&next, &body)
                 .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
