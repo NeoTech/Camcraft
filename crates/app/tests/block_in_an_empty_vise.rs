@@ -29,6 +29,8 @@ use camcraft_app::world::new_world;
 
 #[path = "block_in_an_empty_vise/soft_jaw_alone.rs"]
 mod soft_jaw_alone;
+#[path = "block_in_an_empty_vise/stray_jaw_unchecked.rs"]
+mod stray_jaw_unchecked;
 
 const CENTRED: &str = "125 mm self-centering";
 const STRIKES: &str = "strikes a fixture";

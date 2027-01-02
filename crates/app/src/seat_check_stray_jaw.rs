@@ -20,10 +20,10 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::{Finding, Level, finding};
+use super::{Finding, Level, NOT_CHECKED, finding};
 use crate::accessory::Accessory;
 use crate::accessory::mesh::same_facets;
-use crate::geometry::{Point3, Triangle, quat_rotate_point, transform_point};
+use crate::geometry::{Aabb, Point3, Triangle, quat_rotate_point, transform_point};
 use crate::held_stock::{Range, TOL};
 use crate::schema::{FixtureDef, Location};
 use crate::{fixture, held_stock, model, setup};
@@ -157,7 +157,7 @@ impl Body {
 
     /// The shortest straight move that takes it out of all of `jaws`, mm. Out of one part it can
     /// come into the next one. `up`: the height of the jaw that it is in.
-    fn way_out(&self, jaws: &[Body], up: Point3) -> f64 {
+    fn way_out(&self, jaws: &[&Body], up: Point3) -> f64 {
         let sides = self.axes.iter().chain(jaws.iter().flat_map(|j| &j.axes));
         let ways = sides.flat_map(|d| [*d, Point3::new(-d.x, -d.y, -d.z)]).filter(|d| dot(*d, up) > -1e-9);
         ways.map(|d| {
@@ -182,37 +182,68 @@ pub(super) fn judge(world: &World, out: &mut Vec<Finding>) {
     }
 }
 
-/// One hold for each piece of setup `declared` in a soft jaw.
+/// Can the real shapes of `a` and `b` meet, by the boxes round them? Two that have no box can.
+fn can_meet(a: Option<&Aabb>, b: Option<&Aabb>) -> bool {
+    a.zip(b).is_none_or(|(a, b)| {
+        let over = |a0: f64, a1: f64, b0: f64, b1: f64| a1.min(b1) - a0.max(b0) > TOL;
+        over(a.min.x, a.max.x, b.min.x, b.max.x)
+            && over(a.min.y, a.max.y, b.min.y, b.max.y)
+            && over(a.min.z, a.max.z, b.min.z, b.max.z)
+    })
+}
+
+/// One hold for each piece of setup `declared` in a soft jaw, or an unchecked finding where the
+/// real shape of the piece or of the jaw differs from its sizes and their boxes meet (#10417).
 fn of_setup(world: &World, declared: Option<&str>) -> Vec<Finding> {
     let tagged: Vec<(String, Entity, FixtureDef, Location)> = fixture::tagged(world, declared)
         .into_iter()
         .filter_map(|(n, e)| Some((n, e, fixture::def_of(world, &e)?, model::transform_of(world, &e).unwrap_or_default())))
         .collect();
-    // The steel of a fixture that is drawn as its sizes say.
-    let body = |(name, e, def, at): &(String, Entity, FixtureDef, Location)| {
-        let a = def.accessory.as_ref()?;
-        let made = a.mesh().ok()?;
-        let drawn = model::facets_of(world, e).unwrap_or_default();
-        (drawn.is_empty() || same_facets(&made, &drawn)).then(|| Body::of(name, a, at, &made))?
-    };
     let is_jaw = |def: &FixtureDef| matches!(def.accessory, Some(Accessory::SoftJaw { .. }));
+    let is_piece = |def: &FixtureDef| matches!(def.accessory, Some(Accessory::Block { .. } | Accessory::Parallels { .. } | Accessory::StepBlock { .. }));
+    let read = |t: &(String, Entity, FixtureDef, Location)| {
+        let (name, e, def, at) = t;
+        let a = def.accessory.as_ref()?;
+        let solid = model::entity_world_aabb(world, e);
+        let sized = a.mesh().ok().and_then(|made| {
+            let drawn = model::facets_of(world, e).unwrap_or_default();
+            (drawn.is_empty() || same_facets(&made, &drawn)).then(|| Body::of(name, a, at, &made))?
+        });
+        Some((solid, sized))
+    };
     let (jaws, others): (Vec<_>, Vec<_>) = tagged.iter().partition(|t| is_jaw(&t.2));
-    let jaws: Vec<Body> = jaws.into_iter().filter_map(body).collect();
+    let jaws: Vec<_> = jaws.into_iter().filter_map(|t| read(t).map(|(solid, sized)| (t, solid, sized))).collect();
     if jaws.is_empty() {
         return Vec::new();
     }
     let from = declared.and_then(|n| held_stock::taken(world, Some(n))).map(|t| t.1);
     let (setup, mut out) = (declared.unwrap_or_default(), Vec::new());
-    for (t, b) in others.into_iter().filter_map(|t| Some((t, body(t)?))) {
-        let in_it: Vec<&Body> = jaws.iter().filter(|j| b.meets(j)).collect();
-        let Some(first) = in_it.first() else { continue };
-        let deep = b.way_out(&jaws, first.axes[2]);
-        let whose: Vec<String> = in_it.iter().map(|j| format!("'{}'", j.name)).collect();
-        let whose = format!("the soft jaw{} {}", if whose.len() > 1 { "s" } else { "" }, whose.join(" and "));
+    let from_name = from.as_deref().unwrap_or(setup);
+    let sized_jaws: Vec<&Body> = jaws.iter().filter_map(|(_, _, b)| b.as_ref()).collect();
+    for (t, (solid, body)) in others.into_iter().filter(|t| is_piece(&t.2)).filter_map(|t| read(t).map(|r| (t, r))) {
         let (they, them) = if matches!(t.2.accessory, Some(Accessory::Parallels { .. })) { ("they stand", "them") } else { ("it stands", "it") };
-        let it = if them == "it" { "it" } else { "they" };
-        let what = format!("{they} {deep:.3} mm in {whose}. On the machine {it} cannot stand there: move {them} clear of the steel (the shortest way is {deep:.3} mm)");
-        out.push(finding(&b.name, setup, from.as_deref().unwrap_or(setup), Level::Hold, "fixture_in_a_jaw", what));
+        if let Some(b) = body.as_ref() {
+            let in_it: Vec<&Body> = sized_jaws.iter().copied().filter(|j| b.meets(j)).collect();
+            if let Some(first) = in_it.first() {
+                let deep = b.way_out(&sized_jaws, first.axes[2]);
+                let whose: Vec<String> = in_it.iter().map(|j| format!("'{}'", j.name)).collect();
+                let whose = format!("the soft jaw{} {}", if whose.len() > 1 { "s" } else { "" }, whose.join(" and "));
+                let it = if them == "it" { "it" } else { "they" };
+                let what = format!("{they} {deep:.3} mm in {whose}. On the machine {it} cannot stand there: move {them} clear of the steel (the shortest way is {deep:.3} mm)");
+                out.push(finding(&b.name, setup, from_name, Level::Hold, "fixture_in_a_jaw", what));
+            }
+        }
+        for (jt, j_solid, j_body) in &jaws {
+            if (body.is_some() && j_body.is_some()) || !can_meet(solid.as_ref(), j_solid.as_ref()) {
+                continue;
+            }
+            let what = match (body.is_none(), j_body.is_none()) {
+                (true, true) => format!("{they} at the soft jaw '{}', and '{}' and '{}' have imported or changed shapes: nothing checked if the two are in each other", jt.0, t.0, jt.0),
+                (true, false) => format!("{they} at the soft jaw '{}', and '{}' has an imported or changed shape: nothing checked if the two are in each other", jt.0, t.0),
+                _ => format!("{they} at the soft jaw '{}', and '{}' has an imported or changed shape: nothing checked if the two are in each other", jt.0, jt.0),
+            };
+            out.push(finding(&t.0, setup, from_name, Level::Unchecked, NOT_CHECKED, what));
+        }
     }
     out
 }
