@@ -245,3 +245,50 @@ fn duplicate_comp_span_marks_operation_stale_and_refuses_post_after_load() {
         );
     }
 }
+
+/// #9816: an invalid edge break record produces a load note, marks the op
+/// Stale, and keeps its dropped-record reason across save/reopen/post.
+#[test]
+fn unsane_edge_break_marks_operation_stale_and_keeps_reason_across_resave() {
+    let world = four_ring_contour_world(Compensation::Control);
+    let op = model::find_by_name(&world, "Contour1").expect("op");
+    let mut cache = model::toolpath_of(&world, &op).expect("cache");
+    cache.path.breaks.push(camcraft_app::cl::EdgeBreak {
+        edge: Vec::new(),
+        depth: 0.0,
+        slope: 0.0,
+        volume: None,
+    });
+    op.entity_view(&world).set(cache);
+
+    let saved = project::save_text(&world).expect("save project");
+    let reloaded = new_world();
+    let notes = project::open_noted(&reloaded, &saved).expect("project still opens");
+    assert!(
+        notes.iter().any(|n| n.contains("Contour1") && n.contains("edge breaks")),
+        "expected load note naming dropped edge breaks, got {notes:?}"
+    );
+    let op = model::find_by_name(&reloaded, "Contour1").expect("op");
+    assert_eq!(operation::status_of(&reloaded, &op), OpStatus::Stale);
+    let err1 = posting::post_hold(&reloaded, false).expect_err("refuse after load");
+    assert!(
+        err1.contains("Contour1") && err1.contains("records of the path were not usable"),
+        "expected dropped-record refusal after load: {err1}"
+    );
+    assert!(
+        operation::stale_reason(&reloaded, &op)
+            .is_some_and(|r| r.contains("records of the path were not usable"))
+    );
+
+    // Open, save, open again, post: the refusal must still name the cause.
+    let resaved = project::save_text(&reloaded).expect("resave project");
+    let reopened = new_world();
+    project::open(&reopened, &resaved).expect("reopen project");
+    let op_again = model::find_by_name(&reopened, "Contour1").expect("op");
+    assert_eq!(operation::status_of(&reopened, &op_again), OpStatus::Stale);
+    let err2 = posting::post_hold(&reopened, false).expect_err("refuse after resave");
+    assert!(
+        err2.contains("Contour1") && err2.contains("records of the path were not usable"),
+        "expected dropped-record refusal to persist across resave: {err2}"
+    );
+}

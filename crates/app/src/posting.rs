@@ -837,7 +837,11 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
             }
             OpStatus::Stale => {
                 // #8181: a V2 path under v1 is stale too; its hold line is the advice.
+                // #9816: keep the dropped-record reason across save/reopen.
+                let dropped = model::toolpath_of(world, e)
+                    .and_then(|tp| crate::project::dropped_records_note(&tp.path).map(|why| format!("{name}: {why}")));
                 return Err(review::experimental_problem(world, name, e)
+                    .or(dropped)
                     .unwrap_or_else(|| format!("{name}: inputs moved since generation - regenerate before posting")))
             }
             // #4480: the old cache of a failed op never posts.

@@ -1,6 +1,6 @@
 // Provenance: our own pins of the document copy on session documents
 // (#7054 S1, plan 1.3 and 1.4 steps 2-3).
-use camcraft_app::cl::{CompSide, CompSpan, EdgeBreak};
+use camcraft_app::cl::{CompSide, CompSpan};
 use camcraft_app::commands::{DeleteOperation, GenerateOperation, History};
 use camcraft_app::schema::Toolpath;
 use camcraft_app::document_copy::{census, Staged};
@@ -120,9 +120,9 @@ fn the_guard_passes_a_document_with_many_components() {
 }
 
 /// The fixed point: a copy that does not save as the document is refused.
-/// An unsane edge break is saved, and the open drops it with no load note
-/// (`break_dto::load` keeps sane breaks only), so the copy saves other
-/// text.
+/// Two valid, non-overlapping compensation spans saved out of order are
+/// sorted by `first` on load with no load note (`cache_load::load`), so the
+/// copy saves different text.
 #[test]
 fn a_copy_that_does_not_collect_the_same_is_refused() {
     let live = casting_job(true);
@@ -130,7 +130,42 @@ fn a_copy_that_does_not_collect_the_same_is_refused() {
     let tp = model::toolpath_of(&live, &op1).expect("Op1 toolpath");
     let warnings = tp.warnings;
     let mut path = tp.path;
-    path.breaks.push(EdgeBreak { edge: Vec::new(), depth: 0.0, slope: 0.0, volume: None });
+    let feeds: Vec<usize> = path
+        .moves
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.kind == camcraft_app::cl::MoveKind::Feed)
+        .map(|(i, _)| i)
+        .take(2)
+        .collect();
+    assert_eq!(feeds.len(), 2, "Op1 has at least two feed moves");
+    let span = |i: usize| {
+        let m = path.moves[i];
+        let mid = camcraft_app::geometry::Point3::new(
+            0.5 * (m.from.x + m.to.x),
+            0.5 * (m.from.y + m.to.y),
+            0.5 * (m.from.z + m.to.z),
+        );
+        let mut m0 = m;
+        m0.to = mid;
+        m0.arc = None;
+        let mut m1 = m;
+        m1.from = mid;
+        m1.arc = None;
+        CompSpan {
+            side: CompSide::Left,
+            radius: 4.0,
+            wear: false,
+            first: i,
+            last: i,
+            programmed: vec![m0, m1],
+        }
+    };
+    let s0 = span(feeds[0]);
+    let s1 = span(feeds[1]);
+    assert!(s0.is_sane(&path.moves) && s1.is_sane(&path.moves));
+    path.comps.push(s1);
+    path.comps.push(s0);
     op1.entity_view(&live).set(Toolpath::new(path, warnings));
     let staged = Staged::of(&live).expect("the guard passes");
     let refused = staged.into_world().err().expect("a copy that saves other text is refused");

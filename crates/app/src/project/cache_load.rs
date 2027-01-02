@@ -38,11 +38,24 @@ pub(super) fn load_for_op(
     Ok((Some(loaded.cache), stamp))
 }
 
+/// Prefix written to `Toolpath::notes` when project load drops invalid
+/// path records (#9816), so the stale reason survives save/reopen until
+/// the operation is regenerated.
+pub(crate) const DROPPED_RECORDS_PREFIX: &str = "records of the path were not usable on load";
+
+/// Return the persisted dropped-record stale note from `path`, if any.
+pub(crate) fn dropped_records_note(path: &Toolpath) -> Option<&str> {
+    path.notes
+        .iter()
+        .map(String::as_str)
+        .find(|n| n.starts_with(DROPPED_RECORDS_PREFIX))
+}
+
 /// Build a [`ToolpathCache`] from `dto`. If any move-indexed record
-/// (`comps`, `probes`, `threads`, or `plasma`) fails its sanity check
-/// against the loaded moves, or if a compensation span overlaps an
-/// earlier span, drop the invalid record and return a note so the
-/// caller clears the operation stamp.
+/// (`comps`, `probes`, `threads`, `breaks`, or `plasma`) fails its sanity
+/// check, or if a compensation span overlaps an earlier span, drop the
+/// invalid record, record a persisted note on `path.notes`, and return a
+/// load note so the caller clears the operation stamp.
 pub(super) fn load(dto: &PathDto, op_name: &str) -> LoadedCache {
     let mut path = Toolpath::new(dto.moves.iter().map(|m| m.to_move()).collect());
     path.cycles = dto.cycles.iter().copied().map(CycleDto::to_cycle).collect();
@@ -83,6 +96,9 @@ pub(super) fn load(dto: &PathDto, op_name: &str) -> LoadedCache {
     if path.threads.len() < dto.threads.len() {
         dropped.push("threading cycles");
     }
+    if path.breaks.len() < dto.breaks.len() {
+        dropped.push("edge breaks");
+    }
     if dto.plasma.is_some() && path.plasma.is_none() {
         dropped.push("plasma cut record");
     }
@@ -91,6 +107,12 @@ pub(super) fn load(dto: &PathDto, op_name: &str) -> LoadedCache {
         None
     } else {
         let what = dropped.join(", ");
+        let persisted = format!(
+            "{DROPPED_RECORDS_PREFIX} (dropped invalid {what}); generate the operation again before posting"
+        );
+        if !path.notes.iter().any(|n| n == &persisted) {
+            path.notes.push(persisted);
+        }
         Some(format!(
             "operation '{op_name}': dropped invalid {what} on load; generate the operation again before posting"
         ))

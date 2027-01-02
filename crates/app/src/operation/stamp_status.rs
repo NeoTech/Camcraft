@@ -90,5 +90,10 @@ pub fn stale_reason(
     {
         return Some(why);
     }
+    if let Some(tp) = model::toolpath_of(world, entity)
+        && let Some(why) = crate::project::dropped_records_note(&tp.path)
+    {
+        return Some(why.to_owned());
+    }
     Some("the geometry or tool inputs changed since it was generated".into())
 }

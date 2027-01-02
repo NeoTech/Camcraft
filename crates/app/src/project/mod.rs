@@ -266,6 +266,7 @@ mod save;
 pub use save::{save, save_text};
 mod cache_codec;
 mod cache_load;
+pub(crate) use cache_load::dropped_records_note;
 // #3609: a project open read-only refuses a save over its own file.
 mod read_only;
 pub use read_only::refuse_read_only_save;
