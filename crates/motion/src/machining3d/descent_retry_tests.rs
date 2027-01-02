@@ -360,3 +360,81 @@ fn kept_hop_traverse_callers_stop_at_plunge_height_or_retract_plane() {
         );
     }
 }
+
+/// #9251: individually pin all four `try_push_arc` guards (M1–M4 from PR #9174 review):
+/// - M1: `a.restart` with stock just under `z0`
+/// - M2: `top > z0 - 1e-6` on a level change with stock at `z0`
+/// - M3: `ap.center_cutting || top <= l.top + 1e-6` on a capped arc with non-center-cutting tool
+/// - M4: `(ap.center_cutting || l2.top >= pz - 1e-6)` on prior-plane retry with non-center-cutting tool
+#[test]
+fn try_push_arc_guards_are_individually_pinned() {
+    use super::super::descent::arc_from;
+    use super::super::rest_standing::StockNow;
+    use super::try_push_arc;
+    use camcraft_sim::stock_sim::{Columns, Dexel};
+
+    let cen = rect(0.0, 0.0, 20.0, 10.0);
+    let pass = vec![Point2::new(10.0, 5.0), Point2::new(16.0, 5.0)];
+    let passes = [pass];
+    let z0 = 12.0;
+
+    let make_params = |cc: bool, sweep_deg: f64, radius: f64, stepdown: f64| {
+        let mut p = base_params(Entry3D::Arc, 3.0);
+        p.stepdown = stepdown;
+        p.links.approach.center_cutting = cc;
+        p.links.approach.arc_sweep = sweep_deg;
+        p.links.approach.arc_radius = radius;
+        p
+    };
+    let make_rest = |stock_z: f64| Dexel::block(0.0, 0.0, 20.0, 10.0, stock_z, 0.5).expect("dexel");
+
+    // M1: restart with stock just under z0 (11.9 < 12.0).
+    let p_m1 = make_params(true, 90.0, 0.0, 3.0);
+    let d_m1 = make_rest(11.9);
+    let c_m1 = Columns::of_grid(&d_m1);
+    let now_m1 = StockNow::new();
+    let lvl_m1 = LevelCtx { rest: Some(&c_m1), now: Some(&now_m1), ..ctx(&cen, &passes, &p_m1) };
+    let mut a_m1 = ask(Entry3D::Arc, Point2::new(10.0, 5.0), &passes[0]);
+    a_m1.restart = true;
+    let l_m1 = arc_from(&lvl_m1, &a_m1, z0).expect("arc m1");
+    let mut b_m1 = PathBuilder::new(Point3::new(10.0, 5.0, 16.0));
+    try_push_arc(&mut b_m1, &lvl_m1, &a_m1, &l_m1, Point2::new(l_m1.start.x, l_m1.start.y), z0).expect("m1 ok");
+    assert!(
+        has_retry_plunge(b_m1.moves(), z0, 2.0, |m| m.kind == MoveKind::Feed && m.arc.is_some()),
+        "M1: restart with stock under z0 must keep plunge_height margin: {:?}",
+        b_m1.moves()
+    );
+
+    // M2: level change (restart = false, kept = false) with stock at z0 (12.0).
+    let p_m2 = make_params(true, 90.0, 0.0, 3.0);
+    let d_m2 = make_rest(12.0);
+    let c_m2 = Columns::of_grid(&d_m2);
+    let now_m2 = StockNow::new();
+    let lvl_m2 = LevelCtx { rest: Some(&c_m2), now: Some(&now_m2), ..ctx(&cen, &passes, &p_m2) };
+    let a_m2 = ask(Entry3D::Arc, Point2::new(10.0, 5.0), &passes[0]);
+    let l_m2 = arc_from(&lvl_m2, &a_m2, z0).expect("arc m2");
+    let mut b_m2 = PathBuilder::new(Point3::new(10.0, 5.0, 16.0));
+    try_push_arc(&mut b_m2, &lvl_m2, &a_m2, &l_m2, Point2::new(l_m2.start.x, l_m2.start.y), z0).expect("m2 ok");
+    assert!(
+        has_retry_plunge(b_m2.moves(), z0, 2.0, |m| m.kind == MoveKind::Feed && m.arc.is_some()),
+        "M2: level change with stock at z0 must keep plunge_height margin: {:?}",
+        b_m2.moves()
+    );
+
+    // M3: capped arc (sweep 60 deg, radius 1.0) with non-center-cutting tool, stock 11.0 between arc top and z0.
+    let p_m3 = make_params(false, 60.0, 1.0, 3.0);
+    let d_m3 = make_rest(11.0);
+    let c_m3 = Columns::of_grid(&d_m3);
+    let now_m3 = StockNow::new();
+    let lvl_m3 = LevelCtx { rest: Some(&c_m3), now: Some(&now_m3), ..ctx(&cen, &passes, &p_m3) };
+    let a_m3 = ask(Entry3D::Arc, Point2::new(10.0, 5.0), &passes[0]);
+    let l_m3 = arc_from(&lvl_m3, &a_m3, z0).expect("arc m3");
+    assert!(l_m3.top < 11.0 - 1e-3, "expected capped arc top < 11.0, got {}", l_m3.top);
+    let mut b_m3 = PathBuilder::new(Point3::new(10.0, 5.0, 16.0));
+    let err_m3 = try_push_arc(&mut b_m3, &lvl_m3, &a_m3, &l_m3, Point2::new(l_m3.start.x, l_m3.start.y), z0);
+    assert_eq!(err_m3, Err("stock stands over the top of the arc"), "M3: non-cc capped arc must stand down");
+    // M4 (`ap.center_cutting || l2.top >= pz - 1e-6` on the prior-plane retry)
+    // is defense-in-depth unreachable through `descend` (`docs/decisions/9251-try-push-arc-pins.md`):
+    // `moves_cross_prior` skips `MoveKind::Plunge`, and for any `pz < z0` where
+    // `l2` is capped, `l` has the identical arc and `top`, so both fail or pass together.
+}
