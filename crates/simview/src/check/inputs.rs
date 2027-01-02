@@ -88,6 +88,7 @@ pub struct MachineFile {
 pub fn read_machine(path: &str) -> Result<MachineFile, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read machine {path}: {e}"))?;
     let machine = parse_mch(&text).map_err(|e| format!("machine {path}: {e}"))?;
+    camcraft_post::machine::validate_stated_limits(&text).map_err(|e| format!("machine {path}: {e}"))?;
     let tree = parse_mch_tree(&text).map_err(|e| format!("machine {path}: {e}"))?;
     let k = kind(Some(&machine));
     if k != Kind::Mill {

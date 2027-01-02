@@ -243,6 +243,9 @@ fn run(args: RunArgs<'_>) -> ExitCode {
             // An inverted X/Y posts: the engine mirrors the stream.
             let parsed = match camcraft_post::machine::parse_mch(&text) {
                 Ok(m) => {
+                    if let Err(why) = camcraft_post::machine::validate_stated_limits(&text) {
+                        return die(format!("{path}: {why}"));
+                    }
                     if let Some(why) = m.inverted_post_refusal() {
                         return die(why);
                     }

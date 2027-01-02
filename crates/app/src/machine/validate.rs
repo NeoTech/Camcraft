@@ -185,6 +185,12 @@ fn axis_rules(axes: &[(String, &Value, bool)], out: &mut Vec<Refusal>) {
                 positive(&format!("{name} stroke"), r, out);
             }
         }
+        if *rotary
+            && let Some(d) = part.get("direction").filter(|d| !d.is_null())
+            && !matches!(d.as_f64(), Some(1.0 | -1.0))
+        {
+            out.push(Refusal::new(format!("{name} direction"), format!("{d} must be +1 or -1")));
+        }
         if let Some(a) = part.get("axis") {
             let d: Option<Vec<f64>> = a
                 .as_array()
@@ -224,11 +230,27 @@ fn positive(key: &str, x: &Value, out: &mut Vec<Refusal>) {
     }
 }
 
+/// A stated length/size limit that allows `0.0` (used as unstated in shipped
+/// lathe files), refusing non-numbers, non-finite values, and negatives (#9791).
+fn non_negative(key: &str, x: &Value, out: &mut Vec<Refusal>) {
+    if x.is_null() {
+        return;
+    }
+    if !x.as_f64().is_some_and(|x| x.is_finite() && x >= 0.0) {
+        out.push(Refusal::new(key, format!("{x} must be a number >= 0 (leave the key out when unstated)")));
+    }
+}
+
 fn spindle(sp: Option<&Value>, out: &mut Vec<Refusal>) {
     let Some(sp) = sp.filter(|s| !s.is_null()) else { return };
     for k in ["min_speed", "max_speed", "power"] {
         if let Some(x) = sp.get(k) {
             positive(&format!("spindle {k}"), x, out);
+        }
+    }
+    for k in ["body_diameter", "body_length"] {
+        if let Some(x) = sp.get(k) {
+            non_negative(&format!("spindle {k}"), x, out);
         }
     }
     if let Some(x) = sp.get("rigid_tapping").filter(|x| !x.is_null() && !x.is_boolean()) {
@@ -265,6 +287,11 @@ fn spindle(sp: Option<&Value>, out: &mut Vec<Refusal>) {
 
 fn station(ts: Option<&Value>, out: &mut Vec<Refusal>) {
     let Some(ts) = ts.filter(|t| !t.is_null()) else { return };
+    for k in ["max_tool_length", "max_tool_diameter"] {
+        if let Some(x) = ts.get(k) {
+            non_negative(&format!("tool_station {k}"), x, out);
+        }
+    }
     coolants(ts.get("coolants"), out);
     if let Some(lt) = ts.get("live_tool").filter(|l| !l.is_null()) {
         let words = ["c_axis_on", "c_axis_off", "spindle_on", "spindle_off"];

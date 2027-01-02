@@ -58,7 +58,7 @@ pub use edm_conditions::{
     MAX_WIRE_MM, WIRE_MATCH_MM,
 };
 pub use edm_taper::{AngleSide, TaperAngle, TaperCorner};
-pub use parse::{parse_mch, parse_mch_with};
+pub use parse::{parse_mch, parse_mch_with, validate_stated_limits};
 pub use default_coolant::default_coolant_refusal;
 pub use plasma::plasma_refusals;
 pub use post_name::{parse_post_name, post_name_refusal};

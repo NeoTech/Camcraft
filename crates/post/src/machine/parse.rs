@@ -173,3 +173,76 @@ pub(super) fn scale(v: Option<f64>, f: f64) -> Option<f64> {
     v.map(|x| x * f)
 }
 
+/// Refuse stated numeric machine limits that are not readable numbers (e.g.
+/// `"max_speed": "4500"`, `"max_tool_length": "120"`, `"direction": "reversed"`),
+/// for callers that do not depend on `camcraft-app`'s full validator (`post`,
+/// `camcraft-sim check`) (#9791).
+pub fn validate_stated_limits(text: &str) -> Result<(), String> {
+    use serde_json::Value;
+    let v: Value = serde_json::from_str(text).map_err(|e| format!("machine file: not readable JSON ({e})"))?;
+    fn pos(key: &str, x: Option<&Value>) -> Result<(), String> {
+        let Some(x) = x.filter(|x| !x.is_null()) else { return Ok(()) };
+        if x.as_f64().is_some_and(|n| n.is_finite() && n > 0.0) {
+            Ok(())
+        } else {
+            Err(format!("machine file: {key} must be a number above 0, not {x}"))
+        }
+    }
+    fn non_neg(key: &str, x: Option<&Value>) -> Result<(), String> {
+        let Some(x) = x.filter(|x| !x.is_null()) else { return Ok(()) };
+        if x.as_f64().is_some_and(|n| n.is_finite() && n >= 0.0) {
+            Ok(())
+        } else {
+            Err(format!("machine file: {key} must be a number >= 0, not {x}"))
+        }
+    }
+    fn walk_parts(parts: Option<&Value>) -> Result<(), String> {
+        let Some(arr) = parts.and_then(Value::as_array) else { return Ok(()) };
+        for p in arr {
+            let ty = p.get("type").and_then(Value::as_str);
+            let name = p.get("name").and_then(Value::as_str).or_else(|| p.get("id").and_then(Value::as_str)).unwrap_or("");
+            if ty == Some("head") {
+                if let Some(sp) = p.get("spindle").filter(|s| !s.is_null()) {
+                    for k in ["min_speed", "max_speed", "power"] {
+                        pos(&format!("spindle {k}"), sp.get(k))?;
+                    }
+                    for k in ["body_diameter", "body_length"] {
+                        non_neg(&format!("spindle {k}"), sp.get(k))?;
+                    }
+                    if let Some(ranges) = sp.get("ranges").and_then(Value::as_array) {
+                        for (i, r) in ranges.iter().enumerate() {
+                            pos(&format!("spindle range {} min_speed", i + 1), r.get("min_speed"))?;
+                            pos(&format!("spindle range {} max_speed", i + 1), r.get("max_speed"))?;
+                        }
+                    }
+                }
+                if let Some(ts) = p.get("tool_station").filter(|t| !t.is_null()) {
+                    for k in ["max_tool_length", "max_tool_diameter"] {
+                        non_neg(&format!("tool_station {k}"), ts.get(k))?;
+                    }
+                }
+            }
+            if matches!(ty, Some("linear" | "rotary")) && !name.is_empty() {
+                pos(&format!("{name} resolution"), p.get("resolution"))?;
+                if ty == Some("linear") {
+                    pos(&format!("{name} stroke"), p.get("stroke"))?;
+                } else if let Some(d) = p.get("direction").filter(|d| !d.is_null())
+                    && !matches!(d.as_f64(), Some(1.0 | -1.0))
+                {
+                    return Err(format!("machine file: {name} direction must be +1 or -1, not {d}"));
+                }
+            }
+            walk_parts(p.get("parts"))?;
+        }
+        Ok(())
+    }
+    walk_parts(v.pointer("/kinematics/default/parts"))?;
+    if let Some(parts) = v.pointer("/controller/synced_configuration/parts").and_then(Value::as_object) {
+        for (ax, entry) in parts {
+            pos(&format!("{ax} feed (max_normal_speed)"), entry.get("max_normal_speed"))?;
+            pos(&format!("{ax} rapid (max_rapid_speed)"), entry.get("max_rapid_speed"))?;
+        }
+    }
+    Ok(())
+}
+
