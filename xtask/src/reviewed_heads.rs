@@ -53,6 +53,7 @@ pub struct HeadCount {
     pub head: String,
     pub have: usize,
     pub need: usize,
+    pub need_unknown: bool,
     pub agents: Vec<String>,
 }
 
@@ -256,12 +257,18 @@ pub fn count_pr(
     }
 
     let agents: Vec<String> = counted.into_iter().collect();
+    let need_unknown = !is_p1
+        && pr.unread.iter().any(|u| {
+            u.starts_with(|c: char| c.is_ascii_digit())
+                && (u.contains("commits") || u.contains("issues that the PR closes"))
+        });
     HeadCount {
         number: pr.number,
         author: pr.author.clone(),
         head: pr.head.clone(),
         have: agents.len(),
         need,
+        need_unknown,
         agents,
     }
 }
@@ -271,7 +278,8 @@ pub fn format_counts(counts: &[HeadCount]) -> String {
     let mut out = String::new();
     for c in counts {
         let agents = if c.agents.is_empty() { "-".to_string() } else { c.agents.join(",") };
-        out.push_str(&format!("{} {} {} {}/{} {}\n", c.number, c.author, c.head, c.have, c.need, agents));
+        let need = if c.need_unknown { "not known".to_string() } else { c.need.to_string() };
+        out.push_str(&format!("{} {} {} {}/{} {}\n", c.number, c.author, c.head, c.have, need, agents));
     }
     out
 }
@@ -366,7 +374,7 @@ pub fn run(repo: Option<&str>, filter_pr: Option<u32>, mut gh: impl FnMut(&[&str
     }
 
     if filter_pr.is_none() {
-        counts.retain(|c| c.have < c.need);
+        counts.retain(|c| c.need_unknown || c.have < c.need);
     }
     Ok(format_counts(&counts))
 }

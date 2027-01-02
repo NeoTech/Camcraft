@@ -4,7 +4,7 @@
 use crate::json::{self, Json};
 use crate::reviewed_heads::{ReadyPr, ReviewRecord};
 
-pub(crate) const PR_QUERY: &str = "query($owner:String!, $name:String!, $number:Int!) { repository(owner:$owner, name:$name) { pullRequest(number:$number) { number isDraft state createdAt headRefOid body author { login } closingIssuesReferences(first:50) { totalCount nodes { number } } commits(last:100) { totalCount nodes { commit { message oid committedDate } } } files(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { path } } reviews(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { author { login } editor { login } lastEditedAt submittedAt body } } comments(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { author { login } editor { login } lastEditedAt createdAt body } } } } }";
+pub(crate) const PR_QUERY: &str = "query($owner:String!, $name:String!, $number:Int!) { repository(owner:$owner, name:$name) { pullRequest(number:$number) { number isDraft state createdAt headRefOid body author { login } closingIssuesReferences(first:50) { totalCount pageInfo { hasNextPage endCursor } nodes { number } } commits(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { commit { message oid committedDate } } } files(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { path } } reviews(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { author { login } editor { login } lastEditedAt submittedAt body } } comments(first:100) { totalCount pageInfo { hasNextPage endCursor } nodes { author { login } editor { login } lastEditedAt createdAt body } } } } }";
 
 /// The items of a GitHub list, and how many of its `totalCount` are not among the items and the `more` that later
 /// pages gave. `None`: the answer has no count, so nobody knows. Each list that a query asks for goes through here.
@@ -117,37 +117,55 @@ pub fn parse_pr(
     let created_at = pr.text("createdAt").unwrap_or_default().to_string();
     let body = pr.text("body").unwrap_or_default().to_string();
 
+    let num_s = num.to_string();
     let mut unread = Vec::new();
     let mut closing_issues = Vec::new();
     let (nodes, missing) = read_list(pr.get("closingIssuesReferences"));
-    unread.extend(left_out("issues that the PR closes", missing(0)));
-    for n in nodes {
+    let mut more = 0;
+    let take_issue = |n: &Json, out: &mut Vec<u32>| {
         if let Some(Json::Num(v)) = n.get("number")
             && *v >= 0.0
         {
-            closing_issues.push(*v as u32);
+            out.push(*v as u32);
         }
+    };
+    for n in nodes {
+        take_issue(n, &mut closing_issues);
     }
+    if let Some(conn) = pr.get("closingIssuesReferences") {
+        page_conn((owner, name, &num_s), "closingIssuesReferences", "number", page_cursor(conn), &mut gh, |n| {
+            more += 1;
+            take_issue(n, &mut closing_issues);
+        })?;
+    }
+    unread.extend(left_out("issues that the PR closes", missing(more)));
     let mut commit_messages = Vec::new();
     // #8139: the commit date of the head commit (`oid` == `headRefOid`) is
     // the proxy for the head push time. When the head commit is not in the
     // fetched commits, it stays `None` and the edit check is skipped.
     let mut head_committed_date = None;
     let (nodes, missing) = read_list(pr.get("commits"));
-    unread.extend(left_out("commits (their messages can name more issues)", missing(0)));
-    for n in nodes {
-        let Some(commit) = n.get("commit") else { continue };
+    let mut more = 0;
+    let take_commit = |n: &Json, msgs: &mut Vec<String>, head_date: &mut Option<String>| {
+        let Some(commit) = n.get("commit") else { return };
         if let Some(msg) = commit.text("message") {
-            commit_messages.push(msg.to_string());
+            msgs.push(msg.to_string());
         }
-        if head_committed_date.is_none()
-            && commit.text("oid") == Some(head.as_str())
-        {
-            head_committed_date = commit.text("committedDate").map(str::to_string);
+        if head_date.is_none() && commit.text("oid") == Some(head.as_str()) {
+            *head_date = commit.text("committedDate").map(str::to_string);
         }
+    };
+    for n in nodes {
+        take_commit(n, &mut commit_messages, &mut head_committed_date);
     }
+    if let Some(conn) = pr.get("commits") {
+        page_conn((owner, name, &num_s), "commits", "commit { message oid committedDate }", page_cursor(conn), &mut gh, |n| {
+            more += 1;
+            take_commit(n, &mut commit_messages, &mut head_committed_date);
+        })?;
+    }
+    unread.extend(left_out("commits (their messages can name more issues)", missing(more)));
 
-    let num_s = num.to_string();
     let mut files = Vec::new();
     let (nodes, missing) = read_list(pr.get("files"));
     let mut more = 0;

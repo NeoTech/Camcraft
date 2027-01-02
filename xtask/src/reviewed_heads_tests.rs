@@ -347,3 +347,64 @@ fn merge_plan_parse_rejects_incompatible_reviewed_heads_flags() {
         .expect_err("must reject > 1 PR");
     assert!(err2.contains("at most one"), "{err2}");
 }
+
+#[test]
+fn paginates_101_commits_and_51_closing_issues_so_old_p1_raises_need_to_two() {
+    assert!(crate::reviewed_heads_graphql::PR_QUERY.contains("commits(first:100)"));
+    assert!(crate::reviewed_heads_graphql::PR_QUERY.contains("closingIssuesReferences(first:50) { totalCount pageInfo { hasNextPage endCursor }"));
+
+    let mut page1_commits = Vec::new();
+    for i in 1..=100 {
+        let msg = if i == 1 { "first commit\\n\\nRefs #100" } else { "chore: step" };
+        page1_commits.push(format!(r#"{{"commit":{{"message":"{msg}","oid":"c{i:03}","committedDate":"2026-12-05T00:00:00Z"}}}}"#));
+    }
+    let page1_issues: Vec<String> = (1..=50).map(|i| format!(r#"{{"number":{i}}}"#)).collect();
+    let rev_body = format!("<!-- pr-reviewer: {HEAD} -->\\nAgent: rev-1 · mkinney\\nLevel: safety floor\\n\\n| C | R |\\n|---|---|\\n| ok | ok |");
+    let first_page = format!(
+        r#"{{"data":{{"repository":{{"pullRequest":{{"number":9815,"isDraft":false,"state":"OPEN","createdAt":"2026-12-05T00:00:00Z","headRefOid":"{HEAD}","body":"Agent: worker-1 · paulsvc","author":{{"login":"paulsvc"}},"closingIssuesReferences":{{"totalCount":51,"pageInfo":{{"hasNextPage":true,"endCursor":"i50"}},"nodes":[{}]}},"commits":{{"totalCount":101,"pageInfo":{{"hasNextPage":true,"endCursor":"c100"}},"nodes":[{}]}},"files":{{"totalCount":1,"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[{{"path":"crates/app/src/a.rs"}}]}},"reviews":{{"totalCount":1,"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[{{"author":{{"login":"mkinney"}},"editor":null,"lastEditedAt":null,"submittedAt":"2026-12-06T01:00:00Z","body":"{rev_body}"}}]}},"comments":{{"totalCount":0,"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}}}}}}}}}}"#,
+        page1_issues.join(","),
+        page1_commits.join(","),
+    );
+    let page2_issues = r#"{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"number":51}]}}}}}"#;
+    let page2_commits = format!(
+        r#"{{"data":{{"repository":{{"pullRequest":{{"commits":{{"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[{{"commit":{{"message":"tip commit","oid":"{HEAD}","committedDate":"2026-12-05T02:00:00Z"}}}}]}}}}}}}}}}"#
+    );
+    let parsed = parse_pr_json(&first_page, "NeoTech", "Camcraft", 9815, |args| {
+        if args.iter().any(|a| a.contains("closingIssuesReferences")) {
+            Ok(page2_issues.into())
+        } else if args.iter().any(|a| a.contains("commits")) {
+            Ok(page2_commits.clone())
+        } else {
+            Err(format!("unexpected page request: {args:?}"))
+        }
+    })
+    .expect("parse")
+    .expect("open ready");
+
+    assert_eq!(parsed.closing_issues.len(), 51);
+    assert_eq!(parsed.commit_messages.len(), 101);
+    assert!(parsed.commit_messages[0].contains("Refs #100"));
+    assert_eq!(parsed.head_committed_date.as_deref(), Some("2026-12-05T02:00:00Z"));
+    assert!(parsed.unread.is_empty(), "unread: {:?}", parsed.unread);
+
+    let mut p1 = BTreeSet::new();
+    p1.insert(100);
+    let c = count_pr(&parsed, &collabs(), RULE_FROM, &p1);
+    assert_eq!(c.have, 1);
+    assert_eq!(c.need, 2);
+    assert!(!c.need_unknown);
+}
+
+#[test]
+fn truncated_commits_reports_need_not_known_instead_of_one() {
+    let first_page = format!(
+        r#"{{"data":{{"repository":{{"pullRequest":{{"number":9815,"isDraft":false,"state":"OPEN","createdAt":"2026-12-05T00:00:00Z","headRefOid":"{HEAD}","body":"Agent: worker-1 · paulsvc","author":{{"login":"paulsvc"}},"closingIssuesReferences":{{"totalCount":0,"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}},"commits":{{"totalCount":101,"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[{{"commit":{{"message":"tip commit","oid":"{HEAD}","committedDate":"2026-12-05T02:00:00Z"}}}}]}},"files":{{"totalCount":1,"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[{{"path":"crates/app/src/a.rs"}}]}},"reviews":{{"totalCount":0,"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}},"comments":{{"totalCount":0,"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}}}}}}}}}}"#
+    );
+    let parsed = parse_pr_json(&first_page, "NeoTech", "Camcraft", 9815, |_| Err("unexpected".into()))
+        .expect("parse")
+        .expect("open ready");
+    assert!(parsed.unread.iter().any(|u| u.contains("100 commits")), "unread: {:?}", parsed.unread);
+    let c = count_pr(&parsed, &collabs(), RULE_FROM, &BTreeSet::new());
+    assert!(c.need_unknown);
+    assert_eq!(format_counts(&[c]).trim(), format!("9815 paulsvc {HEAD} 0/not known -"));
+}
