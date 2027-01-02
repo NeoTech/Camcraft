@@ -18,7 +18,7 @@ use super::fillet::{Legal, fillet_corners};
 use super::fillet_tally::FilletTally;
 use super::lead_ext::extend_leads;
 use super::levels::{Cert, Motion};
-use super::ring::{Ring, dist};
+use super::ring::{Ring, dist, on_boundary};
 use super::tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
 use super::face::GenError;
 
@@ -361,7 +361,7 @@ pub(super) fn push_open_piece(
                 prev_z: p.clearance_z,
                 first: true,
                 opened: false,
-                inside: inside && center_avoid.contains(e2),
+                inside: inside && (center_avoid.contains(e2) || on_boundary(center_avoid, e2)),
                 tabbed,
                 lead_top,
                 // A piece's first entry is the path's first engagement, from clearance.

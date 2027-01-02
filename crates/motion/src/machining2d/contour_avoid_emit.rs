@@ -28,7 +28,7 @@ use super::face::GenError;
 use super::fillet::Legal;
 use super::lead_ext::{extend_leads, retrace};
 use super::levels::{Cert, Motion};
-use super::ring::Ring;
+use super::ring::{Ring, on_boundary};
 use super::tab_bridge::{at_seat, cached, fit_tabs};
 
 /// Emit all levels & rings of one band while keeping every move clear of `avoid`.
@@ -252,7 +252,7 @@ pub(super) fn emit_band_avoid(
             }
 
             let eng = Engage { p, center: &center_avoid, cert: &cert_avoid, plan: &band.plan, m: &m, legal: &legal_entry, prior: &band.prior };
-            let use_inside = inside && center_avoid.contains(e2);
+            let use_inside = inside && (center_avoid.contains(e2) || on_boundary(&center_avoid, e2));
             let above = if rzi == 0 { p.clearance_z } else { rz[rzi - 1] };
             // #9037: a later band's leads, as `contour::emit_band`.
             let own = band_arm(p, sink.first_entry, same_level && rzi == 0);
