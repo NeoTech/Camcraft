@@ -353,3 +353,46 @@ fn upper_controls_and_split_straight_holes_under_declared_entry_stay_clean() {
         }
     }
 }
+
+/// M8x1.25 hole radius 3.4 from Z0 to Z10. `rings` bands from the entry up to
+/// `(end_r, 10 + height)`. The entry of the record is the foot of that face.
+fn entry_face_mesh(rings: usize, end_r: f64, height: f64) -> Mesh {
+    let plate = rect(0.0, 0.0, 40.0, 40.0);
+    let hole = circle(C, 3.4, N);
+    let top = 10.0 + height;
+    let mouth = circle(C, end_r, N);
+    let mut f: Vec<Triangle> = Vec::new();
+    walls(&plate, 0.0, top, true, &mut f);
+    cap(&plate, Some(&mouth[..]), top, true, &mut f);
+    walls(&hole, 0.0, 10.0, false, &mut f);
+    for i in 0..rings {
+        let t0 = i as f64 / rings as f64;
+        let t1 = (i + 1) as f64 / rings as f64;
+        ring_band(3.4 + (end_r - 3.4) * t0, 10.0 + height * t0, 3.4 + (end_r - 3.4) * t1, 10.0 + height * t1, false, &mut f);
+    }
+    cap(&plate, Some(&hole[..]), 0.0, false, &mut f);
+    Mesh::from_facets(f)
+}
+
+fn run_m8(part: Mesh, stock_hi: f64) -> Vec<String> {
+    let mut tm = thread_mill(4.0, 1.25, 0.0, 15.0);
+    tm.flute_len = 15.0;
+    tm.shank_d = 2.6;
+    tm.shank_len = 40.0;
+    let hole = Hole { xy: Point2::new(C.0, C.1), radius: 3.4, entry_z: 10.0, floor_z: 0.0, through: true, stepped: false };
+    run_drilled(part, stock_hi, (3.4, stock_hi, 0.0), vec![hole], (tm, 1.25), None, None)
+}
+
+#[test]
+fn a_one_ring_four_degree_cone_over_the_entry_blocks_the_post() {
+    let gate = run_m8(entry_face_mesh(1, 3.82, 6.0), 16.0);
+    assert!(!gate.is_empty(), "one-ring 4 degree cone must block the post, got {gate:?}");
+}
+
+#[test]
+fn a_forty_five_degree_chamfer_of_one_at_the_entry_foot_posts_in_one_ring_and_in_four() {
+    for rings in [1usize, 4] {
+        let gate = run_m8(entry_face_mesh(rings, 4.4, 1.0), 11.0);
+        assert_eq!(gate, Vec::<String>::new(), "{rings} ring 45 degree chamfer must post, got {gate:?}");
+    }
+}

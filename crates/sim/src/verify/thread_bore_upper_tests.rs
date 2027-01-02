@@ -139,3 +139,72 @@ fn slow_cone_drift_to_wider_wall_is_refused_below_exit_and_above_entry() {
         .with_arc(Point2::new(0.0, 0.0), true);
     assert!(!law_r(&upper_cone.0, sti, helix_hi, m3_tool, 3.0, 0.5, 0.5).is_empty(), "slow cone above entry must refuse upper wall");
 }
+
+/// #10288: M8x1.25, hole radius 3.4, crest 4.0766. A 4 degree cone, 6 mm
+/// high, is not the thread wall. One ring and four rings give one answer.
+const CONE_R: f64 = 3.4;
+const CONE_END: f64 = 3.82;
+const CONE_H: f64 = 6.0;
+const CREST: f64 = 4.0766;
+const MILL_R: f64 = 2.0;
+
+fn cone_bore() -> ThreadBore {
+    ThreadBore {
+        xy: Point2::new(0.0, 0.0),
+        minor: 3.3234375,
+        major: CREST,
+        top: 10.0,
+        exit: Some(0.0),
+        opening_floor: None,
+        wall: Some(CONE_R),
+        insert: None,
+    }
+}
+
+fn inward(a: f64) -> Point3 {
+    Point3::new(-a.cos(), -a.sin(), 0.0)
+}
+
+/// Closed plate. `over` puts the cone above Z10; otherwise it puts the cone below Z0.
+fn cone_mesh(rings: usize, over: bool) -> Vec<Triangle> {
+    let mut p = Plate(Vec::new());
+    let (near, far) = if over { (10.0, 10.0 + CONE_H) } else { (0.0, -CONE_H) };
+    let radius = |z: f64| CONE_R + (CONE_END - CONE_R) * (z - near) / (far - near);
+    let (hi, lo) = if over { (30.0, 0.0) } else { (10.0, -20.0) };
+    let mouth = if over { radius(far) } else { CONE_R };
+    let foot = if over { CONE_R } else { radius(far) };
+    p.band((mouth, hi), (15.0, hi), |_| UP);
+    p.band((CONE_R, 10.0), (CONE_R, 0.0), inward);
+    for i in 0..rings {
+        let za = near + (far - near) * i as f64 / rings as f64;
+        let zb = near + (far - near) * (i + 1) as f64 / rings as f64;
+        p.band((radius(za), za), (radius(zb), zb), inward);
+    }
+    if over {
+        p.band((radius(far), far), (radius(far), hi), inward);
+    } else {
+        p.band((radius(far), far), (radius(far), lo), inward);
+    }
+    p.band((15.0, hi), (15.0, lo), |a| Point3::new(a.cos(), a.sin(), 0.0));
+    p.band((foot, lo), (15.0, lo), |_| DOWN);
+    p.0
+}
+
+fn long_flute(faces: &[Triangle], z: f64) -> Vec<Warning> {
+    let orbit = CREST - MILL_R;
+    let m = Move::new(MoveKind::Feed, Point3::new(orbit, 0.0, z), Point3::new(0.0, orbit, z + 0.3125), Some(300.0))
+        .with_arc(Point2::new(0.0, 0.0), true);
+    law_r(faces, cone_bore(), m, MILL_R, 6.0, 1.3, 1.3)
+}
+
+#[test]
+fn a_four_degree_cone_over_the_entry_is_refused_in_one_ring_and_in_four() {
+    let posted: Vec<_> = [1usize, 4].into_iter().filter(|&rings| long_flute(&cone_mesh(rings, true), 9.0).is_empty()).collect();
+    assert!(posted.is_empty(), "over the entry posted for rings {posted:?}");
+}
+
+#[test]
+fn a_four_degree_cone_under_the_exit_is_refused_in_one_ring_and_in_four() {
+    let posted: Vec<_> = [1usize, 4].into_iter().filter(|&rings| long_flute(&cone_mesh(rings, false), -3.0).is_empty()).collect();
+    assert!(posted.is_empty(), "under the exit posted for rings {posted:?}");
+}

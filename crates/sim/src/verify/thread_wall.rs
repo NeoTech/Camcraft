@@ -24,14 +24,9 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use super::super::thread_bore::{CHORD_CREDIT, ThreadBore, WALL_BAND};
+use super::super::thread_bore::{CHORD_CREDIT, MOUTH_NZ, ThreadBore, WALL_BAND};
 use super::{PLANE_TOL, Vertex, flood, key, neighbours};
 use crate::geometry::{Point3, Triangle};
-
-/// The least upward part of a mouth face's normal, 27 degrees off the axis. A
-/// chosen limit: of the cones measured in #10288 the crests of a thread stand
-/// in the one of 20 degrees and leave the one of 30.
-const MOUTH_NZ: f64 = 0.45;
 
 /// How far a corner of a round can stand off its circle, mm: two times the
 /// tolerance of the simulation verdict, for a mesh with two decimals.
@@ -334,9 +329,34 @@ fn own_mouth(facets: &[Triangle], links: &[Vec<usize>], hole: usize, bore: &Thre
             false
         });
         if open.len() == before {
-            return found;
+            break;
         }
     }
+    // #10288: a mouth drawn in several rings. The ring on the circle is
+    // [`ThreadBore::reach`]'s. A later ring leaves the circle, and it is the
+    // same mouth while it stays at least [`MOUTH_NZ`] off the axis and is not
+    // a flat face. A cone closer to the axis than that is not.
+    let steep = |t: &Triangle| ThreadBore::opens_off_axis(t) && upward(t).abs() < 1.0 - PLANE_TOL;
+    let mut seen = HashSet::new();
+    let mut q = Vec::new();
+    for (i, t) in facets.iter().enumerate() {
+        let Some(wall) = bore.reach(t) else { continue };
+        if heights(t).0 >= bore.top - WALL_BAND && steep(t) && seen.insert(i) {
+            q.push((i, wall));
+        }
+    }
+    while let Some((i, wall)) = q.pop() {
+        for &k in &links[i] {
+            let t = &facets[k];
+            if heights(t).0 < bore.top - WALL_BAND || !steep(t) || !seen.insert(k) {
+                continue;
+            }
+            let (lo, hi) = heights(t);
+            found.push((k, Grant { hole, wall, lo, hi }));
+            q.push((k, wall));
+        }
+    }
+    found
 }
 
 /// Sparse mapping from the facets of a bore's own wall and mouth to their grants

@@ -11,11 +11,8 @@
 //! straight feed get none (#6374). A hit is excused only when BOTH hold:
 //! - the facet is the thread's own material: the hole's minor wall
 //!   (near-vertical, every vertex on the declared minor circle within
-//!   [`WALL_BAND`]), the face the hole opens through (a facet with a
-//!   vertex on the minor circle, wholly at or above the hole's entry
-//!   height, where the thread breaks out at its mouth), or - for a through
-//!   hole - the exit face where it opens out of the bottom (no vertex above
-//!   the exit height, and every on-circle vertex at the exit height).
+//!   [`WALL_BAND`]), or a mouth or exit face at least 27 degrees off the
+//!   axis ([`MOUTH_NZ`], #10288) whose on-circle vertices stand at that end.
 //!   A planar mouth facet can also start between the minor and major
 //!   circles; that one is granted only to the cutting edge on a cutting
 //!   arc, and only when [`super::thread_opening`] proves it faces up and
@@ -87,6 +84,7 @@ pub const CHORD_CREDIT: f64 = crate::stock_sim::DEV_TOL;
 
 /// The most a wall facet's unit normal may lean out of the XY plane.
 const WALL_NZ: f64 = 0.1;
+pub(super) const MOUTH_NZ: f64 = 0.45;
 
 /// Models can carry a round rim and its planar mouth in separate facets.
 const MOUTH_PLANE_TOL: f64 = 1.0e-6;
@@ -180,15 +178,21 @@ impl ThreadBore {
         self.at_top(t, on) || self.exit.is_some_and(|exit| self.at_exit(t, exit, on))
     }
 
-    /// Non-vertical entry facet at `top`: on-circle vertices stay `<= top + WALL_BAND`.
+    pub(super) fn opens_off_axis(t: &Triangle) -> bool {
+        let n = (t.b - t.a).cross(t.c - t.a);
+        let len = n.dot(n).sqrt();
+        len > f64::EPSILON && n.z.abs() / len >= MOUTH_NZ
+    }
+
     fn at_top(&self, t: &Triangle, on: impl Fn(f64) -> bool) -> bool {
         t.a.z.min(t.b.z).min(t.c.z) >= self.top - WALL_BAND
+            && Self::opens_off_axis(t)
             && [t.a, t.b, t.c].into_iter().all(|p| !on(self.rho(p)) || p.z <= self.top + WALL_BAND)
     }
 
-    /// Exit-face check at `exit`: no vertex above `exit + WALL_BAND`, on-circle `>= exit - WALL_BAND`.
     fn at_exit(&self, t: &Triangle, exit: f64, on: impl Fn(f64) -> bool) -> bool {
         t.a.z.max(t.b.z).max(t.c.z) <= exit + WALL_BAND
+            && Self::opens_off_axis(t)
             && [t.a, t.b, t.c].into_iter().all(|p| !on(self.rho(p)) || p.z >= exit - WALL_BAND)
     }
 
@@ -338,11 +342,7 @@ mod tests {
         assert!(bore(5.0).wall_radius(&m).is_some());
     }
 
-    /// #5267 review finding 1: a facet in the entry plane with no rim
-    /// vertex is not the bore's own material by its position alone. The
-    /// general law refuses it, whatever its facing; only the proved mouth
-    /// grant ([`ThreadBore::holds_mouth`]) may pass it, and that grant
-    /// keeps the major-circle cap and the entry plane.
+    /// #5267: a planar facet with no rim vertex needs [`ThreadBore::holds_mouth`].
     #[test]
     fn a_planar_mouth_facet_without_a_rim_vertex_needs_the_proved_mouth_grant() {
         let b = bore(5.0);
