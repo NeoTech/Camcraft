@@ -60,9 +60,9 @@ fn draw(seed: u64) -> Job {
             };
             // A coarse side of a small hole is in the core of the tap, and a
             // different law holds it: the coarse meshes are for the own hole.
-            // 16 or 18 sides beside a finer plate on one circle are not proven, so
-            // they stand alone (the limit of the decision file).
-            let sides = [24, 32, 48, 96, 16, 18][g.pick(if count == 1 && r >= own && off == 0.0 { 6 } else { 4 })];
+            // 16 or 18 sides in stacks of 2 and 3 are re-enabled (#10398); a
+            // visible refusal there is allowed just as for nearly_one_size.
+            let sides = [24, 32, 48, 96, 16, 18][g.pick(if r >= own && off == 0.0 { 6 } else { 4 })];
             let sides = if off != 0.0 { sides.max(48) } else { sides };
             Plate { hi: z[0], lo: z[1], r, sides, split: 1 + g.pick(4), turn: g.within(0.0, 20.0), off }
         })
@@ -117,14 +117,13 @@ fn stacks(job: &Job) -> [Vec<Plate>; 2] {
 }
 
 /// The judge: it reads the drawing only. The hole that is meant is the one
-/// with the radius of the record; else the widest one that the thread can
-/// meet, down to the floor of the record. Wrong is a tap that goes into a
-/// hole more than 0.01 mm smaller than that.
+/// with the radius of the record along the way of the tap (#10398); else the
+/// widest one that the thread can meet, down to the floor of the record.
+/// Wrong is a tap that goes into a hole more than 0.01 mm smaller than that.
 fn is_wrong(job: &Job, stack: &[Plate]) -> bool {
     let end = job.record.floor_z.max(job.to);
-    let holes = || stack.iter().filter(|p| p.hi > end).map(|p| p.r);
-    let named = holes().find(|r| (r - job.record.radius).abs() < 1e-9);
-    let meant = named.or_else(|| holes().filter(|r| *r <= MAJOR).reduce(f64::max));
+    let named = stack.iter().filter(|p| p.hi > job.to).map(|p| p.r).find(|r| (r - job.record.radius).abs() < 1e-9);
+    let meant = named.or_else(|| stack.iter().filter(|p| p.hi > end).map(|p| p.r).filter(|r| *r <= MAJOR).reduce(f64::max));
     let meant = meant.unwrap_or(job.record.radius);
     stack.iter().any(|p| p.hi > job.to && p.r < meant - 0.01)
 }
@@ -150,8 +149,12 @@ fn nearly_one_size(job: &Job, stack: &[Plate]) -> bool {
     pairs.any(|(a, b)| a.r - b.r > 1e-9 && a.r - b.r <= 0.01 + sag(a).max(sag(b)))
 }
 
+fn coarse_in_stack(job: &Job, stack: &[Plate]) -> bool {
+    stack.len() > 1 && cut(job, stack).any(|p| p.sides <= 18)
+}
+
 fn judged(job: &Job, v: &Verdicts) -> Vec<String> {
-    let [before, after] = stacks(job).map(|s| (is_wrong(job, &s), names_the_narrowest(job, &s), nearly_one_size(job, &s)));
+    let [before, after] = stacks(job).map(|s| (is_wrong(job, &s), names_the_narrowest(job, &s), nearly_one_size(job, &s) || coarse_in_stack(job, &s)));
     let mut bad = Vec::new();
     if v.first.is_none() && v.post.is_some() != v.fresh.is_some() {
         bad.push("the post and a new generation do not agree".to_owned());

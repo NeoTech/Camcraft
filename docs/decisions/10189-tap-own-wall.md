@@ -33,6 +33,14 @@ nearer to the axis than the wall of the tapped hole
   generated again.
 - The tolerance is 0.01 mm.
 - The rule reads a smaller hole over the tapped hole in the same way.
+- Follow-up (#10398): `own_wall` searches for a round wall on the declared
+  radius along the whole way of the tap (`[bottom_z, entry_z]`) before falling
+  back to the span over `floor_z`, so a smaller hole on top with the record
+  floor at the step is refused. The random multi-plate generator
+  (`random_bodies_10189`) now includes 16- and 18-sided plates in stacks of 2
+  and 3 (permitting visible refusals there like `nearly_one_size`): in 200 jobs
+  `163` were right, `23` of those right jobs were visibly refused, and `0`
+  wrong unnamed jobs posted.
 
 **Each way in which a facet passes, and why it is proven.** There is no other
 way through `tap_wall.rs`.

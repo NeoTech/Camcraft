@@ -177,3 +177,31 @@ fn a_wider_wall_under_the_end_of_the_tap_names_nothing() {
     assert_eq!(inside(TappedHole { bottom_z: 9.0, ..hole(4.0, 0.0) }, &model), 0);
     assert_eq!(inside(TappedHole { bottom_z: 4.0, ..hole(4.0, 0.0) }, &model), 192, "the limit of the decision file");
 }
+
+#[test]
+fn a_smaller_hole_on_top_with_floor_at_step_is_inside() {
+    // #10398: the record names the lower hole while its floor sits at the step (z 12).
+    for (top_d, low_d) in [(6.7, 7.6), (6.7, 6.8), (6.7, 7.0), (6.8, 8.0)] {
+        let model: Vec<_> = ring(top_d / 2.0, 96, 12.0, 20.0).into_iter().chain(ring(low_d / 2.0, 96, 0.0, 12.0)).collect();
+        let h = TappedHole { bottom_z: 4.0, ..hole(low_d / 2.0, 12.0) };
+        assert_eq!(inside(h, &model), 192, "{top_d} over {low_d}, floor at step");
+    }
+}
+
+/// Pin the parallel condition (`planes.iter().any(twin)`) for a wider coarse wall (#10398).
+#[test]
+fn a_turned_wider_coarse_wall_is_not_proven_by_the_tapped_hole() {
+    let ring_turned = |r: f64, n: usize, lo: f64, hi: f64, turn: f64| {
+        let at = |k: usize, z: f64| {
+            let a = turn + k as f64 * std::f64::consts::TAU / n as f64;
+            Point3::new(r * a.cos(), r * a.sin(), z)
+        };
+        (0..n)
+            .flat_map(|k| [Triangle::new(at(k, lo), at(k, hi), at(k + 1, hi)), Triangle::new(at(k, lo), at(k + 1, hi), at(k + 1, lo))])
+            .collect::<Vec<_>>()
+    };
+    let model: Vec<_> = ring_turned(3.4, 16, 12.0, 20.0, 0.0).into_iter().chain(ring_turned(3.42, 16, 0.0, 12.0, 0.1)).collect();
+    for radius in [3.4, 4.0] {
+        assert!(inside(hole(radius, 0.0), &model) > 0, "record {radius}: turned wider 16-gon must have metal inside");
+    }
+}
