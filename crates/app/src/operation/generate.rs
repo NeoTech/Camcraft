@@ -5227,7 +5227,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // the revolved stock standing at each instant.
             super::turning_holder::judge(&params, &path, &meridian, lathe_body.as_deref(), &tool, &mut verify_prior, &mut warns)
                 .map_err(GenError::Invalid)?;
-            warns.extend(workholding_warnings(&path, (&steel_geom, &holder), &fixture_boxes, &workholding, (fixed_rotary_axis, a_turn_short), spindle, mesh_steel));
+            // #10260: the steel too meets the first rapid as the post sends it, and with the head in its turn.
+            let steel_hits = |p: &Toolpath| workholding_warnings(p, (&steel_geom, &holder), &fixture_boxes, &workholding, (fixed_rotary_axis, a_turn_short), spindle, mesh_steel);
+            warns.extend(steel_hits(posted.as_ref().unwrap_or(&path)));
+            for w in posted.as_ref().and_then(verify::turning_start).iter().flat_map(steel_hits).map(verify::on_first_move) {
+                if !warns.contains(&w) { warns.push(w); }
+            }
             for w in super::turning_pick_steel::pick_and_footprint_hits(
                 &params, &path, &material.facets, &tool, (&workholding.0, &workholding.1),
             ).map_err(GenError::Invalid)? {

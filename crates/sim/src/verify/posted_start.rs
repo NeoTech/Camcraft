@@ -9,7 +9,7 @@
 
 use super::types::{Mode, Warning};
 use super::upright::is_upright;
-use crate::cl::{MoveKind, Toolpath, normalize_axis};
+use crate::cl::{Move, MoveKind, Toolpath, normalize_axis};
 
 /// Travel in X/Y under which the first rapid only moves along Z, mm.
 const STANDS: f64 = 1e-6;
@@ -54,6 +54,30 @@ pub fn leave_to_the_leaning_law(posted: &Toolpath, mode: Mode, warns: &mut Vec<W
     let read = !matches!(mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve);
     if read && axis.is_some_and(|a| !is_upright(&a)) {
         warns.retain(|w| !matches!(w, Warning::RapidInStock { at: 0 }));
+    }
+}
+
+/// The way down of `posted` ([`posted_start`]'s answer) with the head in its turn (#10260): from upright at
+/// the clearance height to its lean at the end of the first rapid, or `None` where that rapid does not lean.
+///
+/// A post can write the rotary words in the block that goes down. The tool then turns while it goes, and it meets steel
+/// that the tool with its lean held goes past. The laws start the first move of a path on its own axis. So the answer
+/// has two moves: a stand of no length, upright, and the way. Each finding on it is one on move 0 of the path
+/// ([`on_first_move`]).
+#[must_use]
+pub fn turning_start(posted: &Toolpath) -> Option<Toolpath> {
+    let way = *posted.moves.first()?;
+    way.axis.and_then(normalize_axis).filter(|a| !is_upright(a))?;
+    let stand = Move { to: way.from, axis: Some([0.0, 0.0, 1.0]), ..way };
+    Some(Toolpath::new(vec![stand, way]))
+}
+
+/// A finding on [`turning_start`]'s answer as one on the path that it is from.
+#[must_use]
+pub fn on_first_move(w: Warning) -> Warning {
+    match w {
+        Warning::FixtureHit { fixture_part, .. } => Warning::FixtureHit { at: 0, fixture_part },
+        other => other,
     }
 }
 

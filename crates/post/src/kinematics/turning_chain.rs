@@ -264,12 +264,22 @@ impl ChainMachine {
     /// along, posted as `posting` says ([`Posting`]). Err names the
     /// solver's refusal.
     pub fn track(&self, path: &Toolpath, wcs: [f64; 3], posting: Posting) -> Result<Track, String> {
+        self.track_with(path, wcs, posting, false)
+    }
+
+    /// [`Self::track`], subdividing indexed rapids as well when `subdivide_rapids`
+    /// is true (for a turning opening move whose head turns from upright on the way down).
+    pub fn track_subdivided(&self, path: &Toolpath, wcs: [f64; 3], posting: Posting) -> Result<Track, String> {
+        self.track_with(path, wcs, posting, true)
+    }
+
+    fn track_with(&self, path: &Toolpath, wcs: [f64; 3], posting: Posting, subdivide_rapids: bool) -> Result<Track, String> {
         let (moves, owner) = match posting {
             Posting::Indexed => self.path_moves(path, wcs),
             Posting::Simultaneous { entry } => self.pass_moves(path, wcs, entry)?,
         };
         let solved = match posting {
-            Posting::Indexed => solve_path(&self.cfg, &moves, &PathOptions::default()),
+            Posting::Indexed => solve_path(&self.cfg, &moves, &PathOptions { subdivide_rapids, ..PathOptions::default() }),
             Posting::Simultaneous { entry } => {
                 let seed = match entry {
                     Some(Entry::Solved(m)) => Some(m),
@@ -347,13 +357,13 @@ impl ChainMachine {
             held = a1;
             let chords = m.segments3(CHORD_MM);
             let n = chords.len().max(1) as f64;
-            for (k, (_, q)) in chords.iter().enumerate() {
+            for (k, (p, q)) in chords.iter().enumerate() {
                 let axis = unit([0, 1, 2].map(|j| a0[j] + (a1[j] - a0[j]) * ((k + 1) as f64 / n))).unwrap_or(a1);
                 let now = (rel(*q), axis);
                 let from = match prev {
                     Some(p) if same_pose(p, now) && !out.is_empty() => continue,
                     Some(p) => p,
-                    None => now,
+                    None => (rel(*p), a0),
                 };
                 out.push(PathMove {
                     kind: m.kind,

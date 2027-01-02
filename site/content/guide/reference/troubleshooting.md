@@ -227,6 +227,12 @@ on, a retract height that is lower than the stock top gives this message
 when the tool meets stock there. Raise the retract height above the stock
 top, or cut that stock in an earlier operation of the same setup.
 
+A `fixture hit` at move 0 of a Multi-Axis Contour is the same way down: a
+clamp is in the way of the tool between the clearance height and the retract
+height. The head can turn from upright to its lean on that way, so a clamp
+beside the leaning tool can be hit too. Move the clamp, or raise the retract
+height so that the tool stays above it.
+
 The NC simulation of a posted or external program cuts the stock in program
 order and judges each rapid against the stock that the earlier moves leave,
 so a rapid into stock that is not cut yet is found there too. A rapid that

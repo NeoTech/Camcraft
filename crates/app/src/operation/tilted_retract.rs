@@ -273,7 +273,7 @@ fn in_fixture(world: &World, op_name: &str, op: &Operation, path: &Toolpath, way
         for m in &mut there.moves {
             (m.from, m.to) = (moved(m.from, p), moved(m.to, p));
         }
-        let hits = crate::fixture_struck::op_hits_at(world, None, op, &there, &turning, &fixed, &meshes)?;
+        let hits = crate::fixture_struck::op_hits_raw(world, None, op, &there, &turning, &fixed, &meshes)?;
         if hits.iter().any(|w| matches!(w, Warning::FixtureHit { at, .. } if *at == last)) {
             return Ok(true);
         }

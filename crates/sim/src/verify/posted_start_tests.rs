@@ -1,7 +1,8 @@
 //! Tests of the first rapid as the post sends it (#10187); our own fixtures.
 
 use super::*;
-use crate::cl::{ArcMove, Move};
+use crate::cl::ArcMove;
+use crate::verify::FixturePart;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{Mesh, Point3, cube};
 use crate::tools::ToolGeom;
@@ -164,4 +165,20 @@ fn a_first_rapid_that_is_not_finite_keeps_its_finding() {
 fn a_first_rapid_from_or_to_no_place_is_left_alone() {
     let changed: Vec<String> = not_finite(&COORDINATES).into_iter().filter(|(_, p)| posted_start(p, CLEARANCE).is_some()).map(|(n, _)| n).collect();
     assert_eq!(changed, Vec::<String>::new());
+}
+
+/// #10260: the turn of the head on the way down is a stand, upright at the clearance height, and the way.
+#[test]
+fn the_way_down_in_the_turn_of_the_head_starts_upright() {
+    let way = posted_start(&standing(1.0, 42.0, LEANS), CLEARANCE).expect("a way down");
+    let turn = turning_start(&way).expect("the head turns");
+    assert_eq!(turn.moves.len(), 2);
+    let top = Point3::new(1.0, 5.0, CLEARANCE);
+    assert_eq!((turn.moves[0].from, turn.moves[0].to, turn.moves[0].axis), (top, top, Some([0.0, 0.0, 1.0])));
+    assert_eq!(turn.moves[1], way.moves[0]);
+    for axis in [UP, Some([0.0, 0.0, 1.0]), Some([0.0; 3]), Some([f64::NAN, 0.0, 1.0])] {
+        assert_eq!(turning_start(&standing(1.0, 42.0, axis)), None, "{axis:?}");
+    }
+    assert_eq!(turning_start(&Toolpath::new(vec![])), None);
+    assert_eq!(on_first_move(Warning::FixtureHit { at: 1, fixture_part: FixturePart::Holder }), Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder });
 }
