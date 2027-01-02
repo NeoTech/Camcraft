@@ -20,10 +20,18 @@ use crate::held_stock::{Program, Way, fits};
 use crate::setup_stock;
 use crate::stock_sim::Body;
 
+struct Unread {
+    why: String,
+    superset: Option<(String, Arc<Body>)>,
+}
+
 pub(super) struct Stock<'a> {
     program: &'a Program<'a>,
     setup: String,
     chain: Option<(String, Arc<Body>)>,
+    /// Why `entered_body` failed outside `rest::carry_refusal`, plus the upright
+    /// superset body (when available) that can clear fixtures outside it (#10478).
+    unread: Option<Unread>,
     /// The setup before: it leaves the real body.
     from: String,
     way: OnceCell<Way>,
@@ -31,18 +39,44 @@ pub(super) struct Stock<'a> {
 }
 
 impl<'a> Stock<'a> {
-    /// The stock that comes into `setup` before its operation `name`; `None` where the carry is refused: each
-    /// operation of the setup refuses then.
+    /// The stock that comes into `setup` before its operation `name`; `None` only where
+    /// `rest::carry_refusal` also refuses, so every operation of the setup refuses then.
     pub(super) fn of(program: &'a Program<'a>, name: &str, setup: Option<&str>, tool_r: f64) -> Option<Self> {
-        let chain = crate::rest::entered_body(program.world, name, setup, tool_r).ok()?;
+        let (chain, unread) = match crate::rest::entered_body(program.world, name, setup, tool_r) {
+            Ok(chain) => (chain, None),
+            Err(why) => {
+                // Only skip the fixture gate where every op in the setup refuses generation too (#10478).
+                if crate::rest::carry_refusal(program.world, name, setup).is_some() {
+                    return None;
+                }
+                // A tilted cut in an earlier setup errors in the column engine; the upright body
+                // is a superset of the real stock (cuts only remove material), so it can clear a
+                // fixture that stands outside it while anything touching or inside is held unread.
+                let superset = crate::rest::entered_upright_body(program.world, name, setup, tool_r)
+                    .ok()
+                    .flatten();
+                (None, Some(Unread { why, superset }))
+            }
+        };
         // With no declared setup there is one hold: no chain crosses, and no stock is taken over.
         let setup = setup.unwrap_or_default().to_owned();
         let from = setup_stock::previous(program.world, &setup).unwrap_or_default();
-        Some(Self { program, setup, chain, from, way: OnceCell::new(), real: OnceCell::new() })
+        Some(Self { program, setup, chain, unread, from, way: OnceCell::new(), real: OnceCell::new() })
     }
 
     fn way(&self) -> &Way {
-        self.way.get_or_init(|| if self.setup.is_empty() { Way::InTheChain } else { self.program.way(&self.setup, self.chain.as_ref().map(|c| c.0.as_str())) })
+        self.way.get_or_init(|| {
+            if self.setup.is_empty() {
+                Way::InTheChain
+            } else {
+                let chain_origin = self
+                    .chain
+                    .as_ref()
+                    .map(|c| c.0.as_str())
+                    .or_else(|| self.unread.as_ref().and_then(|u| u.superset.as_ref()).map(|c| c.0.as_str()));
+                self.program.way(&self.setup, chain_origin)
+            }
+        })
     }
 
     /// The real body, where the chain does not have it.
@@ -54,6 +88,10 @@ impl<'a> Stock<'a> {
         }
     }
 
+    fn origin<'s>(&'s self, fallback: &'s str) -> &'s str {
+        if self.from.is_empty() { fallback } else { self.from.as_str() }
+    }
+
     /// What `judge` says of `fixture`, the body that it read, and the setup that leaves it.
     /// `clear`: no steel stands in it. `None`: the setup takes no cut stock over.
     ///
@@ -62,7 +100,24 @@ impl<'a> Stock<'a> {
     pub(super) fn read<T>(
         &self, fixture: &str, mut judge: impl FnMut(&Body) -> T, clear: impl Fn(&T) -> bool,
     ) -> Option<Result<(T, &Body, &str), String>> {
-        let said = self.chain.as_ref().map(|(origin, body)| (judge(body), &**body, origin.as_str()));
+        let hold = |origin: &str, why: &str| {
+            format!(
+                "setup '{}': fixture '{fixture}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': {why} - the post is held; give '{}' its own stock and keep the fixture clear of it",
+                self.setup, self.setup
+            )
+        };
+        let said = match (&self.unread, &self.chain) {
+            (Some(Unread { why, superset: Some((origin, body)) }), _) => {
+                let read = judge(body);
+                if !clear(&read) {
+                    return Some(Err(hold(self.origin(origin), why)));
+                }
+                Some((read, &**body, origin.as_str()))
+            }
+            (Some(Unread { why, superset: None }), _) => return Some(Err(hold(self.origin(""), why))),
+            (None, Some((origin, body))) => Some((judge(body), &**body, origin.as_str())),
+            (None, None) => None,
+        };
         if said.as_ref().is_some_and(|s| !clear(&s.0)) {
             return said.map(Ok);
         }
