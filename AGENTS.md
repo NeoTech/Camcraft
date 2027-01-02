@@ -417,6 +417,20 @@ role of each session and the overall work.
   machine-tool handbooks, and our own design notes.
 - Write new geometry or toolpath algorithms from published technical
   literature, not from an inspection of HSMWorks output.
+- **Measured comparison with MitCad.** This is the one exception to "no
+  binary". An agent that the maintainer names may run a released MitCad
+  program, in a container without network, on parts of our own. It compares
+  the toolpath with the toolpath of CamCraft by our own measures (engagement,
+  full-width cuts, lifts, length, time) and by a picture.
+  - Nobody reads, decompiles or traces the source or the program of MitCad.
+  - No MitCad toolpath, NC program, text or asset goes into this repository,
+    an issue, a pull request or a test. Only the measures and our own words
+    about the behaviour go there.
+  - No code is tuned until it gives the same path. A better result is a goal,
+    and the algorithm for it comes from published technical literature.
+  - The agent that runs MitCad writes no planner code.
+  - This exception covers no other product. It never covers HSMWorks or
+    Fusion, and not their output.
 - Each module has a one-line provenance comment: what it implements, and
   from which public source.
 
