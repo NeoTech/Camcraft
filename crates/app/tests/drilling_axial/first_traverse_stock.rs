@@ -223,3 +223,97 @@ fn a_stock_that_gets_taller_after_the_generate_holds_the_post() {
     );
     assert!(post(&world, "tall").is_err());
 }
+
+fn flange_part() -> Mesh {
+    revolve(&[(0.0, -40.0), (20.0, -40.0), (20.0, 0.0), (10.0, 0.0), (10.0, 20.0), (BORE, 20.0), (BORE, 10.0), (0.0, 10.0)])
+}
+
+fn flange_base() -> Vec<Triangle> {
+    revolve(&[(0.0, -40.0), (20.0, -40.0), (20.0, 0.0), (10.0, 0.0), (10.0, 20.0), (0.0, 20.0)]).facets.to_vec()
+}
+
+fn lug_box(x0: f64, x1: f64, y0: f64, y1: f64, z0: f64, z1: f64) -> Vec<Triangle> {
+    camcraft_app::geometry::cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)).facets.to_vec()
+}
+
+fn sector_prism(a0: f64, a1: f64, r_in: f64, r_out: f64, z0: f64, z1: f64) -> Vec<Triangle> {
+    let pt = |r: f64, a: f64, z: f64| Point3::new(r * a.cos(), r * a.sin(), z);
+    let mut f = Vec::new();
+    let n = 8usize;
+    for k in 0..n {
+        let b0 = a0 + (a1 - a0) * k as f64 / n as f64;
+        let b1 = a0 + (a1 - a0) * (k + 1) as f64 / n as f64;
+        let (i0, i1, o0, o1) = (pt(r_in, b0, z0), pt(r_in, b1, z0), pt(r_out, b0, z0), pt(r_out, b1, z0));
+        let (j0, j1, p0, p1) = (pt(r_in, b0, z1), pt(r_in, b1, z1), pt(r_out, b0, z1), pt(r_out, b1, z1));
+        f.extend([
+            Triangle::new(i0, o1, o0), Triangle::new(i0, i1, o1),
+            Triangle::new(j0, p0, p1), Triangle::new(j0, p1, j1),
+            Triangle::new(i0, j0, j1), Triangle::new(i0, j1, i1),
+            Triangle::new(o0, o1, p1), Triangle::new(o0, p1, p0),
+        ]);
+    }
+    let (ia0, oa0, ja0, pa0) = (pt(r_in, a0, z0), pt(r_out, a0, z0), pt(r_in, a0, z1), pt(r_out, a0, z1));
+    let (ia1, oa1, ja1, pa1) = (pt(r_in, a1, z0), pt(r_out, a1, z0), pt(r_in, a1, z1), pt(r_out, a1, z1));
+    f.extend([
+        Triangle::new(ia0, oa0, pa0), Triangle::new(ia0, pa0, ja0),
+        Triangle::new(ia1, pa1, oa1), Triangle::new(ia1, ja1, pa1),
+    ]);
+    f
+}
+
+#[test]
+fn a_flange_with_narrow_lugs_over_r_is_refused_and_posts_over_them() {
+    let mut facets = flange_base();
+    facets.extend(lug_box(13.0, 19.0, -4.0, 4.0, 0.0, 30.0));
+    facets.extend(lug_box(-19.0, -13.0, -4.0, 4.0, 0.0, 30.0));
+    let raw = Mesh::from_facets(facets);
+
+    let (world, mut h) = on("lathe", flange_part(), None);
+    h.execute(&world, ImportModel::from_mesh("raw", raw.clone()));
+    set_stock(&world, &mut h, StockShape::FromModel { source: "raw".into() }, 0.0);
+    h.execute(&world, camcraft_app::commands::SetStockSourceOnly::new(&world, true).expect("raw stock only"));
+    create(&world, &mut h, "AX1", drill(TOP, FLOOR, 21.0, 40.0));
+    let (r, top) = stock_low(&world, "AX1").expect("lugs stand over R21");
+    assert!((r - 21.0).abs() < 1e-6 && (top - 30.0).abs() < 1e-6, "R {r}, top {top}");
+    let why = post(&world, "lugs-r21").expect_err("lugs hold the post at R21");
+    assert!(why.contains("AX1") && why.contains("Z21.000"), "{why}");
+
+    let (world, mut h) = on("lathe", flange_part(), None);
+    h.execute(&world, ImportModel::from_mesh("raw", raw));
+    set_stock(&world, &mut h, StockShape::FromModel { source: "raw".into() }, 0.0);
+    h.execute(&world, camcraft_app::commands::SetStockSourceOnly::new(&world, true).expect("raw stock only"));
+    create(&world, &mut h, "AX1", drill(TOP, FLOOR, 31.0, 40.0));
+    assert_eq!(stock_low(&world, "AX1"), None);
+    post(&world, "lugs-r31").unwrap_or_else(|e| panic!("R31 over lugs posts: {e}"));
+}
+
+#[test]
+fn a_flange_with_four_narrow_teeth_at_0_and_45_deg_over_r_is_refused_and_posts_over_them() {
+    let half = 20.0_f64.to_radians();
+    for (tag, base_deg) in [("0deg", 0.0_f64), ("45deg", 45.0_f64)] {
+        let mut facets = flange_base();
+        for k in 0..4 {
+            let center = (base_deg + 90.0 * k as f64).to_radians();
+            facets.extend(sector_prism(center - half, center + half, 13.0, 19.0, 0.0, 30.0));
+        }
+        let raw = Mesh::from_facets(facets);
+
+        let (world, mut h) = on("lathe", flange_part(), None);
+        h.execute(&world, ImportModel::from_mesh("raw", raw.clone()));
+        set_stock(&world, &mut h, StockShape::FromModel { source: "raw".into() }, 0.0);
+        h.execute(&world, camcraft_app::commands::SetStockSourceOnly::new(&world, true).expect("raw stock only"));
+        create(&world, &mut h, "AX1", drill(TOP, FLOOR, 21.0, 40.0));
+        let (r, top) = stock_low(&world, "AX1").unwrap_or_else(|| panic!("{tag}: teeth over R21 were missed"));
+        assert!((r - 21.0).abs() < 1e-6 && (top - 30.0).abs() < 1e-6, "{tag}: R {r}, top {top}");
+        let why = post(&world, &format!("teeth-{tag}-r21")).expect_err("teeth hold the post at R21");
+        assert!(why.contains("AX1") && why.contains("Z21.000"), "{tag}: {why}");
+
+        let (world, mut h) = on("lathe", flange_part(), None);
+        h.execute(&world, ImportModel::from_mesh("raw", raw));
+        set_stock(&world, &mut h, StockShape::FromModel { source: "raw".into() }, 0.0);
+        h.execute(&world, camcraft_app::commands::SetStockSourceOnly::new(&world, true).expect("raw stock only"));
+        create(&world, &mut h, "AX1", drill(TOP, FLOOR, 31.0, 40.0));
+        assert_eq!(stock_low(&world, "AX1"), None, "{tag}: R31 clears teeth");
+        post(&world, &format!("teeth-{tag}-r31")).unwrap_or_else(|e| panic!("{tag} R31 over teeth posts: {e}"));
+    }
+}

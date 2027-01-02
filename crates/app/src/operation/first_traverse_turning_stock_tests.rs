@@ -183,6 +183,57 @@ fn a_body_that_cannot_be_read_stands_whole() {
     assert!(over(&bar(), None, &[], &[], f64::NAN).is_some(), "an R that is no number is never clear");
 }
 
+/// Closed angular sector prism from `a0` to `a1` (radians), `r_in..r_out`, `z0..z1`.
+fn sector(a0: f64, a1: f64, r_in: f64, r_out: f64, z0: f64, z1: f64) -> Vec<Triangle> {
+    let pt = |r: f64, a: f64, z: f64| Point3::new(r * a.cos(), r * a.sin(), z);
+    let mut f = Vec::new();
+    let n = 6usize;
+    for k in 0..n {
+        let b0 = a0 + (a1 - a0) * k as f64 / n as f64;
+        let b1 = a0 + (a1 - a0) * (k + 1) as f64 / n as f64;
+        let (i0, i1, o0, o1) = (pt(r_in, b0, z0), pt(r_in, b1, z0), pt(r_out, b0, z0), pt(r_out, b1, z0));
+        let (j0, j1, p0, p1) = (pt(r_in, b0, z1), pt(r_in, b1, z1), pt(r_out, b0, z1), pt(r_out, b1, z1));
+        f.extend([
+            Triangle::new(i0, o1, o0), Triangle::new(i0, i1, o1),
+            Triangle::new(j0, p0, p1), Triangle::new(j0, p1, j1),
+            Triangle::new(i0, j0, j1), Triangle::new(i0, j1, i1),
+            Triangle::new(o0, o1, p1), Triangle::new(o0, p1, p0),
+        ]);
+    }
+    let (ia0, oa0, ja0, pa0) = (pt(r_in, a0, z0), pt(r_out, a0, z0), pt(r_in, a0, z1), pt(r_out, a0, z1));
+    let (ia1, oa1, ja1, pa1) = (pt(r_in, a1, z0), pt(r_out, a1, z0), pt(r_in, a1, z1), pt(r_out, a1, z1));
+    f.extend([
+        Triangle::new(ia0, oa0, pa0), Triangle::new(ia0, pa0, ja0),
+        Triangle::new(ia1, pa1, oa1), Triangle::new(ia1, ja1, pa1),
+    ]);
+    f
+}
+
+#[test]
+fn narrow_lugs_and_teeth_that_rays_miss_stand_over_r() {
+    let flange = revolve(&[(0.0, -40.0), (20.0, -40.0), (20.0, 0.0), (10.0, 0.0), (10.0, 20.0), (0.0, 20.0)]);
+    // Two ±17° lugs (0° and 180°, r 13..19, Z 0..30): all four ANGLES rays miss them.
+    let mut lugs = flange.clone();
+    let w = 17.0_f64.to_radians();
+    lugs.extend(sector(-w, w, 13.0, 19.0, 0.0, 30.0));
+    lugs.extend(sector(std::f64::consts::PI - w, std::f64::consts::PI + w, 13.0, 19.0, 0.0, 30.0));
+    assert!(near(over(&flange, Some(&lugs), &[], &[], 21.0), 30.0), "lugs between rays stand over R21");
+    assert_eq!(over(&flange, Some(&lugs), &[], &[], 31.0), None, "R31 clears the lugs");
+
+    // A turning pass over r 12..20 clears the lugs, unless a closer tooth at r 8..19 stands between the rays.
+    let turn_outer = [turned(false, vec![feed((12.0, 31.0), (12.0, -1.0)), feed((19.0, 31.0), (19.0, -1.0))])];
+    let turn_all = [turned(false, (12..=19).map(|r| feed((r as f64, 31.0), (r as f64, -1.0))).collect())];
+    let _ = turn_outer;
+    assert_eq!(over(&flange, Some(&lugs), &turn_all, &[], 21.0), None, "turned-off lugs clear");
+
+    // One ray-hit tooth at 21° (r 13..19) plus one tooth between rays at 0° (r 8..19):
+    // turning off r 12..20 leaves r 8..12 standing on the inner tooth.
+    let mut mixed = flange.clone();
+    mixed.extend(sector(0.30, 0.44, 13.0, 19.0, 0.0, 30.0));
+    mixed.extend(sector(-0.15, 0.15, 8.0, 19.0, 0.0, 30.0));
+    assert!(near(over(&flange, Some(&mixed), &turn_all, &[], 21.0), 30.0), "closer tooth between rays still stands");
+}
+
 /// The swept capsule at a station: on a slope, on the flat and past its end.
 #[test]
 fn the_radii_of_a_kerf_are_its_capsule() {

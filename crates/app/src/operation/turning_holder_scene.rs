@@ -126,8 +126,8 @@ impl<'a> Table<'a> {
 /// `margin` (the meridian laws' reading): `None` when it holds none.
 pub(super) fn material((inner, outer): (f64, f64), margin: f64) -> Option<(f64, f64)> {
     let hi = outer - margin;
-    // A hole that cannot be read (NaN) is no hole: material to the axis.
-    let lo = if inner > 0.0 { inner + margin } else { f64::NEG_INFINITY };
+    // A hole that cannot be read (NaN or INFINITY) is no hole: material to the axis.
+    let lo = if inner.is_finite() && inner > 0.0 { inner + margin } else { f64::NEG_INFINITY };
     (hi > lo && hi > 0.0).then_some((lo, hi))
 }
 
@@ -348,6 +348,8 @@ mod tests {
         assert_eq!(standing(2.0, 10.0, &mut all), 0.0);
         assert_eq!(material((0.0, 10.0), 0.01), Some((f64::NEG_INFINITY, 9.99)));
         assert_eq!(material((f64::INFINITY, 0.0), 0.01), None);
+        assert_eq!(material((f64::INFINITY, 10.0), 0.01), Some((f64::NEG_INFINITY, 9.99)));
+        assert_eq!(material((10.0, 10.0), 0.01), None);
         assert_eq!(material((6.0, 10.0), 0.01), Some((6.01, 9.99)));
     }
 }

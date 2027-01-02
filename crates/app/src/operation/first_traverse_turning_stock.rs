@@ -181,9 +181,10 @@ impl Cuts {
         gone.extend(self.pilots.iter().map(|p| (0.0, p.radius(s))).filter(|g| g.1 > 0.0));
         gone.sort_by(|a, b| a.0.total_cmp(&b.0));
         // The hole's ray parity is the dear reading: only where the skin's
-        // own disc has something left.
+        // own disc has something left. Unknown hole is stock.
         left(0.0, skin, &gone, self.slack) && {
             let hole = body.annulus(s).0;
+            let hole = if hole.is_finite() { hole } else { 0.0 };
             hole < skin && left(hole, skin, &gone, self.slack)
         }
     }
