@@ -294,3 +294,40 @@ fn a_wide_helix_refuses_a_tool_that_does_not_cut_at_its_centre() {
         fit.stepdown
     );
 }
+
+/// #9345: an Auto vault with extra stock above Top Z refuses when the
+/// clearance plane lies inside that stock; clearance at the stock top passes.
+#[test]
+fn auto_vault_refuses_clearance_plane_inside_stock_above_rings() {
+    let mut links = Links::PLANAR;
+    links.approach.stock_top = Some(23.0);
+    let base = CircularParams {
+        center: Point2::new(0.0, 0.0),
+        radius: 20.0,
+        bottom_z: 8.0,
+        top_z: 20.0,
+        tool_diameter: 10.0,
+        stock_to_leave: 0.0,
+        stepover: 4.0,
+        stepdown: 2.0,
+        clearance_z: 21.0,
+        retract_z: None,
+        feed: 800.0,
+        plunge_feed: 200.0,
+        climb: true,
+        vault: true,
+        pass_start: PassStart::Auto,
+        entry: Entry3D::Plunge,
+        helix_radius: 1.0,
+        links,
+    };
+    let why = circular(&Region::empty(), &base)
+        .expect_err("clearance 21 inside stock 23 must refuse")
+        .to_string();
+    assert!(
+        why.contains("the clearance plane must clear the stock above the rings"),
+        "{why}"
+    );
+    let clear = CircularParams { clearance_z: 23.0, ..base };
+    circular(&Region::empty(), &clear).expect("clearance at stock top 23 passes");
+}
