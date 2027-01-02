@@ -1,6 +1,6 @@
 //! A lying round model on a top (#9505): where the whole stock is a regular prism that
-//! lies level, its lowest edge is the side of a round (#8587), and no small grip. The
-//! proof is strict, and a model that it misses keeps its word.
+//! lies level, its lowest side is that of a round (#8587), and no small grip where the
+//! whole of it is on the foot. The proof is strict, and a model that it misses keeps its word.
 //! Provenance: our own design; the circle is the least squares fit of [`super::scan`].
 
 use super::{ENOUGH, scan};
@@ -11,19 +11,26 @@ use crate::held_stock::{Foot, Held, Plan, Range};
 const ON: f64 = 0.001;
 /// So near are two directions the same one, as the sine between them.
 const SAME_WAY: f64 = 1e-3;
+/// So near over the lowest corner is a corner of the lowest side too, mm.
+const LOWEST: f64 = 0.01;
 /// The fewest sides of a prism that is a round, and the least diameter, mm.
 const LEAST: (usize, f64) = (12, 2.0);
 
-/// Is the stock a regular prism that lies level, with its lowest edge at the height `z`
-/// of a top, over more than 1.0 mm of it on the foot `foot`?
+/// Is the stock a regular prism that lies level, with its lowest side at the height `z`
+/// of a top and the whole width of that side on the foot `foot`, over more than 1.0 mm?
 pub(super) fn lies_along(held: &Held, plan: &Plan, z: f64, foot: Foot) -> bool {
     if held.cut() {
         return false;
     }
-    let Some(edge) = held.surface_facets().and_then(lowest_edge) else { return false };
-    let [a, b] = edge.map(|p| (p.z, plan.local(p.x, p.y)));
+    let Some(edges) = held.surface_facets().and_then(lowest_edges) else { return false };
+    let low = edges.iter().fold(f64::INFINITY, |low, e| low.min(e[0].z));
+    // A flat side over the edge of the foot in part is a grip that can be small.
+    let on = |e: &[Point3; 2]| {
+        let [a, b] = e.map(|p| plan.local(p.x, p.y));
+        on_the_foot(a, b, foot) > ENOUGH
+    };
     // The dearest question last.
-    (a.0 - z).abs() <= held.tol && on_the_foot(a.1, b.1, foot) > ENOUGH && held.surface_is_one_body()
+    (low - z).abs() <= held.tol && edges.iter().all(on) && held.surface_is_one_body()
 }
 
 /// How long the part of the line from `a` to `b` is that lies on `foot`.
@@ -43,9 +50,9 @@ fn on_the_foot(a: Range, b: Range, foot: Foot) -> f64 {
     (part.1 - part.0).max(0.0) * (b.0 - a.0).hypot(b.1 - a.1)
 }
 
-/// The lowest edge along the axis of the regular prism that `facets` are; `None` when
-/// they are none that lies level.
-fn lowest_edge(facets: &[Triangle]) -> Option<[Point3; 2]> {
+/// The lowest edges along the axis of the regular prism that `facets` are: one where a
+/// corner is down, two where a side is; `None` when they are none that lies level.
+fn lowest_edges(facets: &[Triangle]) -> Option<Vec<[Point3; 2]>> {
     // A prism that lies level has facets that stand upright in two directions at most:
     // its ends, and the sides at a right angle to them.
     let mut ways: Vec<Range> = Vec::new();
@@ -71,8 +78,8 @@ fn lowest_edge(facets: &[Triangle]) -> Option<[Point3; 2]> {
     ways.into_iter().find_map(|axis| prism(facets, axis))
 }
 
-/// [`lowest_edge`] for the axis that runs `(x, y)`.
-fn prism(facets: &[Triangle], (x, y): Range) -> Option<[Point3; 2]> {
+/// [`lowest_edges`] for the axis that runs `(x, y)`.
+fn prism(facets: &[Triangle], (x, y): Range) -> Option<Vec<[Point3; 2]>> {
     // Along the axis, and (across it, up).
     let along = |p: Point3| p.x * x + p.y * y;
     let section = |p: Point3| (p.y * x - p.x * y, p.z);
@@ -135,6 +142,7 @@ fn prism(facets: &[Triangle], (x, y): Range) -> Option<[Point3; 2]> {
             return None;
         }
     }
-    let low = ring.iter().copied().min_by(|a, b| a.1.total_cmp(&b.1))?;
-    Some([from, to].map(|s| Point3::new(s * x - low.0 * y, s * y + low.0 * x, low.1)))
+    let low = ring.iter().fold(f64::INFINITY, |low, p| low.min(p.1));
+    let edge = |&(across, up): &Range| [from, to].map(|s| Point3::new(s * x - across * y, s * y + across * x, up));
+    Some(ring.iter().filter(|p| p.1 <= low + LOWEST).map(edge).collect())
 }

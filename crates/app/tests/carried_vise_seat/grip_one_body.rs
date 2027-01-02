@@ -44,6 +44,15 @@ fn ribbed(ribs: &[(f64, f64)], tall: f64) -> Mesh {
 /// What the seat check says of `mesh` with a part of 20 mm in its middle, in a vise that is
 /// closed on all of it. All of them are turned by `deg` about Z.
 fn said(mesh: &Mesh, deg: f64) -> Vec<(Level, String)> {
+    words(&job(mesh, deg))
+}
+
+fn words(world: &World) -> Vec<(Level, String)> {
+    seat_check::findings(world).into_iter().map(|f| (f.level, f.what)).collect()
+}
+
+/// The job of [`said`].
+fn job(mesh: &Mesh, deg: f64) -> World {
     let ys = || mesh.facets.iter().flat_map(|t| [t.a.y, t.b.y, t.c.y]);
     let (front, back) = (ys().fold(f64::INFINITY, f64::min), ys().fold(f64::NEG_INFINITY, f64::max));
     let (world, mut h) = (new_world(), History::default());
@@ -55,7 +64,7 @@ fn said(mesh: &Mesh, deg: f64) -> Vec<(Level, String)> {
     let (sin, cos) = deg.to_radians().sin_cos();
     let to = Location { pos: Point3::new(-back * sin, back * cos, 0.0), rot: quat_from_axis_angle(2, deg.to_radians()) };
     h.execute(&world, InsertVise::new(&world, &p, None, VisePlacement::At(to)).expect("vise"));
-    seat_check::findings(&world).into_iter().map(|f| (f.level, f.what)).collect()
+    world
 }
 
 /// Each row: the stock, the turn, and how far off it `main` says that a jaw stands.
@@ -150,8 +159,11 @@ const AT_THE_JAW: (f64, f64) = (8.0, -26.0);
 
 /// What the seat check says of the grip of `mesh`, whose seat is judged as 2 pieces.
 fn grip_of_two_pieces(mesh: &Mesh, case: &str) -> Vec<String> {
-    let all = said(mesh, 0.0);
-    assert!(all.iter().any(|(_, w)| w.contains("is in 2 pieces, and only the one with the part is held")), "{case}: {all:?}");
+    let world = job(mesh, 0.0);
+    let held = camcraft_app::held_stock::standing(&world, None).expect(case).expect("a stock");
+    assert_eq!(held.pieces, 2, "{case}");
+    let all = words(&world);
+    assert!(!all.iter().any(|(_, w)| w.contains("its seat cannot be judged")), "{case}: {all:?}");
     assert!(all.iter().all(|(level, _)| *level == Level::Unchecked), "{case}: {all:?}");
     all.into_iter().map(|(_, w)| w).filter(|w| w.contains("to hold the part")).collect()
 }

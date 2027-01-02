@@ -91,7 +91,8 @@ fn volume6(facets: &[Triangle]) -> f64 {
 /// `None` for each other surface: it is read as it is.
 pub(super) fn turned_out(facets: &[Triangle]) -> Option<Small> {
     // The cheap question first: a model the right way round is asked no more.
-    if volume6(facets) >= 0.0 || !closed_bodies(facets).is_some_and(|b| b.len() == 1) {
+    let volume = volume6(facets);
+    if !volume.is_finite() || volume >= 0.0 || !closed_bodies(facets).is_some_and(|b| b.len() == 1) {
         return None;
     }
     let out: Vec<Triangle> = facets.iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect();
