@@ -64,7 +64,7 @@ fn disc_into_solid(moves: &[Move], xy: Point2, z: f64, top: f64) -> bool {
 /// never onto the stock): the nearest end, within one tool diameter, of
 /// an earlier cut of this level, a straight or an arc (#5440) - [`disc_into_solid`] proves its
 /// disc cleared - from which a feed at the level reaches `s` inside the
-/// cutter-center area, crossing no planned path and no earlier cut.
+/// cutter-center area, crossing no planned path, no earlier cut and no arc of [`super::keep_off`].
 fn open_side(moves: &[Move], lvl: &LevelCtx, s: Point2, tip: f64) -> Option<Point2> {
     let reach2 = lvl.p.tool_diameter * lvl.p.tool_diameter;
     let mut ends: Vec<(f64, Point2)> = moves
@@ -79,6 +79,7 @@ fn open_side(moves: &[Move], lvl: &LevelCtx, s: Point2, tip: f64) -> Option<Poin
         let leg = Move::new(MoveKind::Feed, Point3::new(e.x, e.y, tip), Point3::new(s.x, s.y, tip), Some(lvl.p.feed));
         crate::machining2d::chord_clears(lvl.cen, e, s)
             && !crate::entry::chord_hits_plan(e, s, lvl.passes)
+            && super::keep_off::clears(e, s, tip)
             && !crate::machining2d::moves_cross_prior(&[leg], moves)
     })
 }
@@ -319,6 +320,74 @@ mod tests {
         assert_eq!(dives, vec![(2.0, 4.0, -1.0)], "one plunge, at the cut's end: {new:?}");
         let last = new.last().expect("moves");
         assert!(last.kind == MoveKind::Feed && (last.to.x, last.to.y, last.to.z) == (0.0, 0.0, -1.0), "fed in to the pass start: {new:?}");
+    }
+
+    /// #8650: the open side's feed-in keeps off the arcs of a second plan
+    /// (`keep_off`). Pass 2 is planned as the chord
+    /// (0, 0) - (4, 0) and walked on an arc about (2, -1) that bows up to
+    /// Y 1.236. The nearest earlier cut ends under that bow; its feed in
+    /// to the restart at (2.3, 5) clears the chord but crosses the arc.
+    #[test]
+    fn the_open_side_feed_in_crosses_no_later_pass_arc() {
+        let mut p = crate::machining3d::Pocket3DParams {
+            pass_start: Default::default(),
+            tool_diameter: 6.0,
+            stepover: 2.4,
+            stock_to_leave: 0.0,
+            clearance_z: 5.0,
+            top_z: 0.0,
+            bottom_z: -1.0,
+            stepdown: 1.0,
+            feed: 1000.0,
+            plunge_feed: 300.0,
+            climb: true,
+            strategy: crate::machining2d::PocketStrategy::OffsetRings,
+            retract_z: None,
+            entry: Entry3D::Plunge,
+            helix_radius: 1.5,
+            optimal_load: crate::load::DEFAULT_OPTIMAL_LOAD,
+            links: crate::links::Links::ROUGH3D,
+        };
+        p.links.approach.center_cutting = false;
+        p.validate().expect("valid params");
+        let pt = Point2::new;
+        let sq = crate::geo2d::Loop::new(vec![pt(-20.0, -20.0), pt(20.0, -20.0), pt(20.0, 20.0), pt(-20.0, 20.0)]).expect("loop");
+        let cen = crate::geo2d::Region::new(vec![sq]).expect("region");
+        let passes = vec![vec![pt(1.5, 0.5), pt(2.0, 0.5)], vec![pt(2.3, 5.0), pt(6.0, 5.0)], vec![pt(0.0, 0.0), pt(4.0, 0.0)]];
+        let mut arc = PathBuilder::new(Point3::new(0.0, 0.0, -1.0));
+        crate::machining2d::push_segs(&mut arc, &[crate::machining2d::Seg::Arc { center: pt(2.0, -1.0), ccw: false, to: pt(4.0, 0.0) }], -1.0, p.feed);
+        let arc = arc.finish().moves;
+        let open = |on_arcs: bool, cuts: &[(Point2, Point2)]| {
+            let _arcs = crate::machining3d::keep_off::Scope::install(if on_arcs { arc.clone() } else { Vec::new() });
+            let lvl = LevelCtx {
+                cen: &cen,
+                passes: &passes,
+                z: -1.0,
+                hop_z: 2.0,
+                p: &p,
+                field: None,
+                rest: None,
+                rest_whole: false,
+                now: None,
+                tz: 2.0,
+                kept: false,
+                settle: std::cell::Cell::new(0.0),
+                arcs: None,
+                feed_scales: &[],
+                active_feed_scale: std::cell::Cell::new(1.0),
+            };
+            let moves: Vec<Move> = cuts
+                .iter()
+                .map(|&(a, b)| Move::new(MoveKind::Feed, Point3::new(a.x, a.y, -1.0), Point3::new(b.x, b.y, -1.0), Some(p.feed)))
+                .collect();
+            open_side(&moves, &lvl, pt(2.3, 5.0), -1.0)
+        };
+        let pass0 = (pt(1.5, 0.5), pt(2.0, 0.5));
+        assert_eq!(open(false, &[pass0]), Some(pt(2.0, 0.5)), "on its points the feed in under the bow is proved");
+        assert_eq!(open(true, &[pass0]), None, "walked on its arc, both ends of pass 0 feed across it");
+        // A cut that ends beside the bow still opens the side.
+        let beside = (pt(5.0, 1.0), pt(5.5, 1.0));
+        assert_eq!(open(true, &[pass0, beside]), Some(pt(5.0, 1.0)));
     }
 
     /// The core law is unchanged: over an uncleared core (the earlier cut

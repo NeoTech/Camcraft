@@ -26,7 +26,7 @@ mod shank; // the 400-line law: the tool-above-the-ball builder
 mod flow_lead; // #6762 1b: the lead with a stepdown or a leave, refused
 use shank::shank_of;
 pub(super) mod v2;
-pub(super) mod shadow; // #8351: main's decision kept for a turned op
+pub(super) mod shadow; mod clear_link; // #8351: main's decision kept for a turned op; #8650: a 3D Pocket's second plan
 pub use shadow::{collect_generating, kept_note, MAIN_KEPT};
 mod leave;
 pub(crate) use leave::stock_to_leave_of;
@@ -91,7 +91,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         verify_prior, stock_doubt,
         mut drills_ahead,
         mut round_stock,
-        turned_ahead, tap_pair, thread_walls, copy_gap: _, alone: _, leave_ahead,
+        turned_ahead, tap_pair, thread_walls, copy_gap: _, alone: _, again: _, leave_ahead,
         is_mill,
         machine_kind, mounted_kind,
         machine_rotaries, rotary_turns,

@@ -50,7 +50,7 @@ pub(super) fn along_pass(lvl: &LevelCtx, a: &Ask) -> Vec<Point2> {
             let (px, py) = (prev.x + (q.x - prev.x) * f, prev.y + (q.y - prev.y) * f);
             for (dx, dy) in [(0.0, 0.0), (nx, ny), (-nx, -ny)] {
                 let c = Point2::new(lattice(px + dx), lattice(py + dy));
-                if chord_clears(lvl.cen, c, e) && !chord_hits_plan(c, e, lvl.passes) {
+                if chord_clears(lvl.cen, c, e) && !chord_hits_plan(c, e, lvl.passes) && super::keep_off::clears(c, e, lvl.z) {
                     out.push(c);
                 }
             }
