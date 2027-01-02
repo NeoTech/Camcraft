@@ -395,7 +395,7 @@ fn stamp_full(
     // the v1 stamp is the stamp of before, and other kinds do not change.
     if super::planner_choice::Planner::of(world).plans_v2(params) {
         h.write(b"planner-v2-8181"); if matches!(params, OpParams::Bore { .. } | OpParams::Circular { .. }) { crate::rest::opened::write(world, op_name, setup, &mut h); }
-        super::stamp_8831::write(params, &mut h); // #8831: one floor for each wall edge
+        super::stamp_8831::write(params, &mut h); super::stamp_9561::write(params, &mut h); // #8831: one floor for each wall edge; #9561: the helix start of an Adaptive and a Trochoidal Slot
     }
     setup_frame::write(world, setup, params, &mut h);
     source::write(world, setup, src, params, op_name, sketch_chamfer, &mut h)?;

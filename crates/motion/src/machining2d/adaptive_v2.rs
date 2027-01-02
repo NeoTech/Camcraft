@@ -24,7 +24,7 @@ use super::face::GenError;
 use super::kernel_region::selection_of_area;
 use super::pocket::PocketParams;
 use super::v2_links::supported_links;
-use super::v2_shared::{Solid, exit_at, finish_steps, flat, named, refused};
+use super::v2_shared::{Solid, exit_at, finish_steps, flat, helix_start, named, refused};
 use crate::cl::Toolpath;
 use crate::entry::Entry3D;
 use crate::geo2d::Region;
@@ -257,6 +257,8 @@ pub fn adaptive_v2(
     let plan_at = |step: f64| -> Result<(Toolpath, Vec<String>), GenError> {
         let mut levels: Vec<(Plan, WorkPlane)> = Vec::new();
         let mut notes: Vec<String> = Vec::new();
+        let typed = choice.material().angle();
+        let mut flattest = typed;
         // #7800: each outline whole, all its levels, then the next one; the
         // tool goes to the clearance plane between them as between levels.
         for (k, (selection, z)) in selections.iter().flat_map(|s| levels_z.iter().map(move |z| (s, *z))).enumerate() {
@@ -264,6 +266,9 @@ pub fn adaptive_v2(
             let of = outline_of(k / levels_z.len().max(1), selections.len());
             let heights = geometry(Heights::new(p.top_z - z, air, p.clearance_z - z))?;
             let plane = geometry(WorkPlane::setup_xy(z))?;
+            // #9561: no helix starts above the clearance plane.
+            let choice = geometry(helix_start::under_clearance(&choice, heights))?;
+            flattest = flattest.min(choice.material().angle());
             let recipe = SpiralRecipe {
                 engine: PlannerEngine::New,
                 selection,
@@ -299,6 +304,9 @@ pub fn adaptive_v2(
         }
         if levels.is_empty() {
             return Err(GenError::Empty("the pocket has no level".into()));
+        }
+        if flattest < typed {
+            notes.push(helix_start::lowered(V2_ADAPTIVE, typed, flattest));
         }
         let plans: Vec<LevelPlan<'_>> = levels
             .iter()
