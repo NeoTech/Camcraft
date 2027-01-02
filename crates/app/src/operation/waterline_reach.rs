@@ -47,7 +47,7 @@ fn tip_diameter(tool: &Tool) -> f64 {
 
 /// The widest stepover at which the rings of `tool` stay inside the ridge
 /// bound, mm. Continuous from a square end mill through a bull-nose to a ball.
-fn limit(tool: &Tool) -> f64 {
+pub(super) fn limit(tool: &Tool) -> f64 {
     let flat = tool.face_width();
     let at_tip = tip_diameter(tool);
     let (r, ridge) = (at_tip * 0.5, at_tip * BALL_RIDGE);
@@ -87,6 +87,12 @@ fn most_of(tool: &Tool, how: PocketStrategy, step: f64, pocket: bool, rest: bool
     }
 }
 
+/// Rounded down to the micrometre, so the value is never over the limit it was
+/// taken from: a seed, and the limit that the refusal text names.
+pub(super) fn floor_um(v: f64) -> f64 {
+    (v * 1e3 + 1e-6).floor() * 1e-3
+}
+
 /// #8798: clamps a newly seeded stepover to the reach limit of `tool` for
 /// 3D Pocket, Rotary Offset and Multi-Axis Rough, so a small ball or narrow
 /// tool is not refused before the user changes a value. Larger tools and
@@ -105,7 +111,7 @@ pub(super) fn seed_stepover_for_tool(params: &mut OpParams, tool: &Tool) {
         return;
     };
     if bound.is_finite() && bound > 0.0 && *stepover > bound {
-        let rounded = (bound * 1e3 + 1e-6).floor() * 1e-3;
+        let rounded = floor_um(bound);
         *stepover = if rounded > 0.0 { rounded.min(tool.diameter) } else { bound };
     }
 }
@@ -174,7 +180,7 @@ pub(super) fn check(tool: &Tool, params: &OpParams) -> Result<(), GenError> {
         _ => "",
     };
     // Rounded down, so the value in the text is always accepted.
-    let most = (most * 1e3 + 1e-6).floor() * 1e-3;
+    let most = floor_um(most);
     Err(GenError::Invalid(format!(
         "stepover {step:.3} mm leaves bands the tool cannot reach (at most {most:.3} mm for the {name} strategy{tier}: {why})"
     )))
