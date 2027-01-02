@@ -32,14 +32,42 @@ mod indexed_play;
 mod machine_pose;
 // #9060: the tool length between the tip and the spindle nose.
 mod gauge;
+// #9456: what the window reads out at the playhead.
+mod readout;
+// #9456: the path of the tool, with no UI.
+mod path;
 #[cfg(feature = "window")]
 mod window;
+// #9456: the cards over the 3D view.
+#[cfg(feature = "window")]
+mod window_cards;
 #[cfg(feature = "window")]
 mod window_contrast;
+// #9456: the view cube of the 3D view.
+#[cfg(feature = "window")]
+mod window_cube;
+// #9456: the path of the tool follows the playhead and the eye.
+#[cfg(feature = "window")]
+mod window_follow;
+// #9456: the key to the lines of the path, in the ribbon.
+#[cfg(feature = "window")]
+mod window_key;
+// #9456: the layout of the window.
+#[cfg(feature = "window")]
+mod window_layout;
 #[cfg(feature = "window")]
 mod window_look;
+// #9456: what a screen reader gets of the window.
+#[cfg(feature = "window")]
+mod window_names;
+// #9456: the path of the tool over the picture.
+#[cfg(feature = "window")]
+mod window_path;
 #[cfg(feature = "window")]
 mod window_playback;
+// #9456: the top bar and the ribbon.
+#[cfg(feature = "window")]
+mod window_ribbon;
 #[cfg(feature = "window")]
 mod window_machine;
 

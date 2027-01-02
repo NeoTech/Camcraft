@@ -19,6 +19,11 @@ use super::{program, tmp, TOOLS};
 
 /// Draw one frame and give the texts it painted, each with its place.
 pub(super) fn frame(ctx: &egui::Context, window: &mut Window, events: Vec<Event>) -> Vec<(String, Rect)> {
+    frame_in(ctx, window, egui::vec2(1100.0, 750.0), events)
+}
+
+/// The same for a window of `size` points.
+pub(super) fn frame_in(ctx: &egui::Context, window: &mut Window, size: egui::Vec2, events: Vec<Event>) -> Vec<(String, Rect)> {
     fn texts(shape: &Shape, out: &mut Vec<(String, Rect)>) {
         match shape {
             Shape::Text(t) => out.push((t.galley.text().to_owned(), t.galley.rect.translate(t.pos.to_vec2()))),
@@ -26,11 +31,7 @@ pub(super) fn frame(ctx: &egui::Context, window: &mut Window, events: Vec<Event>
             _ => {}
         }
     }
-    let input = RawInput {
-        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1100.0, 750.0))),
-        events,
-        ..Default::default()
-    };
+    let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)), events, ..Default::default() };
     let mut full = ctx.run_ui(input, |ui| window.draw(ui));
     full.textures_delta.clear();
     let mut out = Vec::new();
@@ -50,7 +51,7 @@ fn press(ctx: &egui::Context, window: &mut Window, pos: Pos2) {
     frame(ctx, window, vec![Event::PointerGone]);
 }
 
-fn place(ctx: &egui::Context, window: &mut Window, label: &str) -> Rect {
+pub(super) fn place(ctx: &egui::Context, window: &mut Window, label: &str) -> Rect {
     let painted = frame(ctx, window, Vec::new());
     painted.iter().find(|(t, _)| t == label).unwrap_or_else(|| panic!("{label:?} is not painted: {painted:?}")).1
 }
@@ -61,7 +62,12 @@ pub(super) fn button(ctx: &egui::Context, window: &mut Window, label: &str) {
 }
 
 pub(super) fn open(model: Model) -> (egui::Context, Window) {
-    let mut window = Window::new("part.nc".to_owned(), Job::spawn(move || Ok(model)));
+    open_as("part.nc", model)
+}
+
+/// A window on `model`, with its program at `path`.
+pub(super) fn open_as(path: &str, model: Model) -> (egui::Context, Window) {
+    let mut window = Window::new(path.to_owned(), Job::spawn(move || Ok(model)));
     let ctx = egui::Context::default();
     for _ in 0..2000 {
         frame(&ctx, &mut window, Vec::new());
@@ -119,11 +125,10 @@ fn the_controls_play_step_scrub_and_change_the_speed() {
     let at = playback(&window).transport.position();
     frame(&ctx, &mut window, Vec::new());
     assert_eq!(playback(&window).transport.position(), at);
-    // The middle of the slider, which stands left of "Fit view".
-    let fit = place(&ctx, &mut window, "Fit view");
-    let gap = ctx.global_style().spacing.item_spacing.x + ctx.global_style().spacing.button_padding.x;
-    let half = ctx.global_style().spacing.slider_width / 2.0;
-    press(&ctx, &mut window, Pos2::new(fit.left() - gap - half, fit.center().y));
+    // The middle of the slider, which fills the room from "Step forward" to "x1".
+    let (left, right) = (place(&ctx, &mut window, "Step forward"), place(&ctx, &mut window, "x1"));
+    assert!(right.left() - left.right() > 100.0, "the slider has room: {left:?} {right:?}");
+    press(&ctx, &mut window, Pos2::new(0.5 * (left.right() + right.left()), left.center().y));
     let position = playback(&window).transport.position();
     assert!((2.0..3.0).contains(&position), "{position}");
 }
@@ -155,6 +160,8 @@ fn a_click_on_a_finding_seeks_and_pauses() {
         .iter()
         .position(|f| f.lines.as_ref().and_then(|l| l.first()) == Some(13))
         .expect("line 13");
+    // The check failed: the card of the findings is open, at the failure.
+    assert!(window.drawn_findings().contains(&fail), "{:?}", window.drawn_findings());
     button(&ctx, &mut window, "x1");
     button(&ctx, &mut window, "Play");
     let pos = ctx.read_response(Id::unique(("sim-finding", fail))).expect("the row").rect.center();
@@ -213,14 +220,16 @@ fn a_refused_seed_is_shown_in_full_with_the_findings_still_there() {
     for want in ["No 3D playback of this program", &why, &verdict, "do not change", "G0 X-30. Y0. Z10."] {
         assert!(painted.contains(want), "{want:?}:\n{painted}");
     }
-    // The last line of the refusal ends above the listing: none of it is cut.
-    let last = place(&ctx, &mut window, "The findings and the result above do not change.");
-    let first = ctx.read_response(Id::unique(("sim-line", 1_usize))).expect("the first row").rect;
-    assert!(last.bottom() <= first.top(), "{last:?} {first:?}");
+    // The last line of the refusal ends left of the listing and above the
+    // findings, which take its place in the middle: none of it is cut.
+    let last = place(&ctx, &mut window, "The findings and the result below do not change.");
+    let line = ctx.read_response(Id::unique(("sim-line", 1_usize))).expect("the first line").rect;
+    let row = ctx.read_response(Id::unique(("sim-finding", 0_usize))).expect("the first finding").rect;
+    assert!(last.right() <= line.left() && last.bottom() <= row.top(), "{last:?} {line:?} {row:?}");
     assert!(!painted.contains("Play\n") && window.picture().is_none(), "{painted}");
-    // The refusal takes little height: the listing keeps most of the window.
+    // The listing keeps the height of the window, and the findings most of the middle.
     assert!(window.drawn_lines().len() > 16, "{:?}", window.drawn_lines());
-    assert!(ctx.read_response(Id::unique(("sim-finding", 0_usize))).is_some());
+    assert!(window.drawn_findings().len() > 4, "{:?}", window.drawn_findings());
 }
 
 /// A window over the slot program on an 80 x 40 stock `z` mm thick.
@@ -235,10 +244,9 @@ fn the_pane_says_when_the_stock_is_at_most_a_cell_thick() {
     const SAYS: &str = "The stock is not thicker than a cell: the picture can be empty.";
     let (ctx, mut window) = open(thick("pane-thin.nc", 0.5));
     let at = place(&ctx, &mut window, SAYS);
-    // In full: on one line, left of the findings, above the listing.
-    let row = ctx.read_response(Id::unique(("sim-finding", 0_usize))).expect("the findings").rect;
-    let first = ctx.read_response(Id::unique(("sim-line", 1_usize))).expect("the listing").rect;
-    assert!(at.left() >= 0.0 && at.right() < row.left() && at.bottom() <= first.top(), "{at:?} {row:?} {first:?}");
+    // In full: on one line of the status bar, under the view, in the window.
+    let view = ctx.read_response(Id::unique("sim-picture")).expect("the view").rect;
+    assert!(at.left() >= 0.0 && at.right() <= 1100.0 && at.top() >= view.bottom() && at.bottom() <= 750.0, "{at:?} {view:?}");
     assert!(at.height() < 20.0, "{at:?}");
     let (ctx, mut window) = open(thick("pane-normal.nc", 10.0));
     assert!(!words(&ctx, &mut window).contains("not thicker than a cell"));
@@ -250,7 +258,7 @@ fn the_pane_says_when_the_stock_is_at_most_a_cell_thick() {
     place(&ctx, &mut window, SAYS);
 }
 
-fn key(key: Key) -> Vec<Event> {
+pub(super) fn key(key: Key) -> Vec<Event> {
     let to = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
     vec![to(true), to(false)]
 }

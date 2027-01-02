@@ -6,7 +6,8 @@
 //!
 //! Provenance: our own tests over the public palettes of `solidcraft-theme`.
 
-use camcraft_simview::window::look;
+use camcraft_simview::viewer::Job;
+use camcraft_simview::window::{Window, look};
 use egui::{FontFamily, TextStyle, Theme};
 use solidcraft_theme::Tokens;
 
@@ -47,4 +48,20 @@ fn each_text_is_in_the_fonts_and_the_sizes_of_the_look() {
         let sizes = [size(TextStyle::Body), size(TextStyle::Button), size(TextStyle::Monospace), size(TextStyle::Small), size(TextStyle::Heading)];
         assert_eq!(sizes, [t.font_body, t.font_body, t.font_body, t.font_small, t.font_heading], "{theme:?}");
     }
+}
+
+/// The program makes its window with `Window::open`, and that call gives the look. The
+/// program has no second call for the look, which it can lose with no test red.
+#[test]
+fn a_window_that_is_opened_has_the_look() {
+    let ctx = egui::Context::default();
+    let _window = Window::open(&ctx, "part.nc".to_owned(), Job::spawn(|| Err("part.nc: no such file".to_owned())));
+    for (theme, t) in [(Theme::Light, Tokens::light()), (Theme::Dark, Tokens::dark())] {
+        frame(&ctx, Some(theme));
+        let v = ctx.global_style().visuals.clone();
+        assert_eq!((v.dark_mode, v.panel_fill, v.extreme_bg_color), (theme == Theme::Dark, t.panel, t.field), "{theme:?}");
+        assert_eq!(ctx.global_style().text_styles[&TextStyle::Small].size, t.font_small, "{theme:?}");
+    }
+    let first = ctx.fonts(|f| f.definitions().families[&FontFamily::Proportional][0].clone());
+    assert_eq!(first, "plex-sans");
 }

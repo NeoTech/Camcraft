@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use camcraft_simview::check::args::{self, Parsed};
 use camcraft_simview::viewer::{Job, load};
-use camcraft_simview::window::{Window, look};
+use camcraft_simview::window::{LEAST_SIZE, Window};
 use camcraft_simview::{EXIT_BAD_INPUT, EXIT_NOT_JUDGED, EXIT_OK};
 
 struct App {
@@ -47,16 +47,16 @@ fn main() -> ExitCode {
     let exit = Rc::new(Cell::new(EXIT_NOT_JUDGED));
     let shared = Rc::clone(&exit);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("camcraft-sim").with_inner_size([1100.0, 750.0]),
+        // The least size has room for the 3D view with its cards and the listing.
+        viewport: egui::ViewportBuilder::default().with_title("camcraft-sim").with_inner_size([1100.0, 750.0]).with_min_inner_size(LEAST_SIZE),
         ..Default::default()
     };
     let ran = eframe::run_native(
         "camcraft-sim-window",
         options,
         Box::new(move |cc| {
-            look::install(&cc.egui_ctx);
             let path = a.program.clone();
-            let window = Window::new(path, Job::spawn(move || load(&a)));
+            let window = Window::open(&cc.egui_ctx, path, Job::spawn(move || load(&a)));
             Ok(Box::new(App { window, exit: shared }))
         }),
     );

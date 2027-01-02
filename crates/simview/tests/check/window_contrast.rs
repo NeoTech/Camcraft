@@ -33,21 +33,44 @@ pub fn over(top: Color32, under: Color32) -> Color32 {
 }
 
 /// A painted text, its colour, its ground and the middle of its place.
-struct Painted {
-    text: String,
-    ink: Color32,
-    ground: Color32,
-    at: Pos2,
+pub(super) struct Painted {
+    pub(super) text: String,
+    pub(super) ink: Color32,
+    pub(super) ground: Color32,
+    pub(super) at: Pos2,
 }
 
-/// The texts of `shapes` in paint order, each on the last filled rect under it.
-fn painted(shape: &Shape, panel: Color32, grounds: &mut Vec<(Rect, Color32)>, out: &mut Vec<Painted>) {
+/// The texts among `shapes` in paint order, each on the filled shapes under
+/// it, with `panel` under them all.
+pub(super) fn read(shapes: &[Shape], panel: Color32) -> Vec<Painted> {
+    let (mut grounds, mut out) = (Vec::new(), Vec::new());
+    shapes.iter().for_each(|shape| painted(shape, panel, &mut grounds, &mut out));
+    out
+}
+
+/// Whether `at` is in the convex shape with the corners `corners`: on one side of each edge.
+pub(super) fn holds(corners: &[Pos2], at: Pos2) -> bool {
+    let sides: Vec<f32> = (0..corners.len())
+        .map(|k| {
+            let (a, b) = (corners[k], corners[(k + 1) % corners.len()]);
+            (b.x - a.x) * (at.y - a.y) - (b.y - a.y) * (at.x - a.x)
+        })
+        .collect();
+    sides.iter().all(|s| *s >= 0.0) || sides.iter().all(|s| *s <= 0.0)
+}
+
+/// The texts of `shapes` in paint order, each on the filled shapes under it:
+/// a rect, or a closed shape with a fill, as a face of the view cube is.
+fn painted(shape: &Shape, panel: Color32, grounds: &mut Vec<(Vec<Pos2>, Color32)>, out: &mut Vec<Painted>) {
     match shape {
         Shape::Vec(v) => v.iter().for_each(|s| painted(s, panel, grounds, out)),
-        Shape::Rect(r) if r.fill != Color32::TRANSPARENT => grounds.push((r.rect, r.fill)),
+        Shape::Rect(r) if r.fill != Color32::TRANSPARENT => {
+            grounds.push((vec![r.rect.left_top(), r.rect.right_top(), r.rect.right_bottom(), r.rect.left_bottom()], r.fill));
+        }
+        Shape::Path(p) if p.closed && p.fill != Color32::TRANSPARENT => grounds.push((p.points.clone(), p.fill)),
         Shape::Text(t) => {
             let at = t.pos + t.galley.rect.center().to_vec2();
-            let ground = grounds.iter().filter(|(r, _)| r.contains(at)).fold(panel, |under, (_, fill)| over(*fill, under));
+            let ground = grounds.iter().filter(|(corners, _)| holds(corners, at)).fold(panel, |under, (_, fill)| over(*fill, under));
             for section in &t.galley.job.sections {
                 let text = t.galley.job.text[section.byte_range.start.0..section.byte_range.end.0].to_owned();
                 let own = if section.format.color == Color32::PLACEHOLDER { t.fallback_color } else { section.format.color };
@@ -66,6 +89,12 @@ fn texts(theme: Theme, job: Job, select: Option<usize>) -> Vec<Painted> {
 
 /// The same, with the context that drew them: it has the place of each row.
 fn shown(theme: Theme, job: Job, select: Option<usize>) -> (Vec<Painted>, egui::Context) {
+    at_frame(theme, job, select, 4)
+}
+
+/// The texts of frame `last` of the window, and the context that drew them. The frames
+/// count from the first one that has the result of the check.
+fn at_frame(theme: Theme, job: Job, select: Option<usize>, last: usize) -> (Vec<Painted>, egui::Context) {
     let ctx = egui::Context::default();
     look::install(&ctx);
     ctx.set_theme(theme);
@@ -87,13 +116,11 @@ fn shown(theme: Theme, job: Job, select: Option<usize>) -> (Vec<Painted>, egui::
         if frames == 2 && let Some(finding) = select {
             window.select(finding);
         }
-        if frames == 4 {
+        if frames == last {
             let style = ctx.global_style();
             assert_eq!(style.visuals.dark_mode, theme == Theme::Dark);
-            let mut out = Vec::new();
-            let mut grounds = Vec::new();
-            full.shapes.iter().for_each(|s| painted(&s.shape, style.visuals.panel_fill, &mut grounds, &mut out));
-            return (out, ctx);
+            let all: Vec<Shape> = full.shapes.into_iter().map(|s| s.shape).collect();
+            return (read(&all, style.visuals.panel_fill), ctx);
         }
     }
 }
@@ -181,6 +208,9 @@ fn each_text_of_the_window_reads_in_both_themes() {
         all.extend(texts(theme, played("ink-refused.nc", "G55\nG0 X0. Y0. Z10.\n"), None));
         let thin = super::window_playback::thick("ink-thin.nc", 0.5);
         all.extend(texts(theme, Job::spawn(move || Ok(thin)), None));
+        // The first frame of the 3D view. The view asks for its first picture in that frame,
+        // so no picture is there, and the card of the notes says so.
+        all.extend(at_frame(theme, played("ink-first.nc", ""), None, 1).0);
         for want in [
             "result: FAILED",
             "result: NOT JUDGED",
@@ -197,7 +227,17 @@ fn each_text_of_the_window_reads_in_both_themes() {
             "Material only",
             "not thicker than a cell",
             "the playhead did not move",
+            "Drawing the stock...",
             "No 3D playback of this program",
+            "CamCraft Simulator",
+            "part.nc",
+            "Toolpath",
+            "Fit view",
+            "Show",
+            "Path lines",
+            "Feed",
+            "Rapid",
+            "Front",
         ] {
             assert!(all.iter().any(|p| p.text.contains(want)), "{theme:?}: {want:?} is not painted");
         }
@@ -205,6 +245,26 @@ fn each_text_of_the_window_reads_in_both_themes() {
         let selection = t.accent_soft;
         assert!(all.iter().any(|p| p.ground == t.panel), "{theme:?}: no text on the panel of the look is measured");
         assert!(all.iter().any(|p| p.ground == selection), "{theme:?}: no text on a selected row is measured");
+        // The top bar, a switch of the ribbon that is on and one that is off, the
+        // key to the lines of the path, and a face of the view cube.
+        let on = |text: &str, ground: Color32| all.iter().any(|p| p.text == text && p.ground == ground);
+        for (text, ground, name) in [
+            ("CamCraft Simulator", t.app_bar, "app_bar"),
+            ("part.nc", t.app_bar, "app_bar"),
+            ("Toolpath", selection, "accent_soft"),
+            ("Fit view", t.panel, "panel"),
+            ("Feed", t.panel, "panel"),
+            ("Rapid", t.panel, "panel"),
+            ("Front", t.navigator_face, "navigator_face"),
+        ] {
+            assert!(on(text, ground), "{theme:?}: {text:?} is not measured on {name}");
+        }
+        // The note of a playback that stopped is on the card of the notes also, in the ink of
+        // a failure. No input of a test loses a thread of the picture, so that ink is measured
+        // on the ground of the note that is there.
+        let note = all.iter().find(|p| p.text.starts_with("Drawing the stock")).unwrap_or_else(|| panic!("{theme:?}: no note of the view"));
+        let stopped = ratio(t.form_error, note.ground);
+        assert!(note.ground == t.panel && stopped >= 4.5, "{theme:?}: the note of a stopped playback reads {stopped:.2}:1 on {:?}", note.ground);
         for p in &all {
             let read = ratio(p.ink, p.ground);
             assert!(read >= 4.5, "{theme:?}: {:?} reads {read:.2}:1 ({:?} on {:?})", p.text, p.ink, p.ground);
