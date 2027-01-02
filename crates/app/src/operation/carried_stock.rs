@@ -246,6 +246,10 @@ pub(super) struct Overhang {
 }
 
 impl Overhang {
+    /// A carried `body` in a `declared` stock, both boxes.
+    #[cfg(test)]
+    pub(super) fn of_boxes(declared: (Point3, Point3), body: (Point3, Point3)) -> Self { Self { declared, body, grid: None, origin: "A".into(), to: "B".into() } }
+
     /// The first feed move whose cutter (radius `r`, its body standing up
     /// from the tip) may reach carried material outside the declared stock.
     fn engaged_by(&self, path: &crate::cl::Toolpath, r: f64) -> Option<usize> {

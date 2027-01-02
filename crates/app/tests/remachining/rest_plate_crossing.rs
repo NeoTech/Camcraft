@@ -28,6 +28,9 @@ use camcraft_app::world::new_world;
 // #8220: the helices of one rest-rough 3D Pocket on a pyramid.
 #[path = "rest_pyramid_helix.rs"]
 mod rest_pyramid_helix;
+// #8650: a rest leg's dive link against its own ring arcs, on a cube.
+#[path = "rest_cube_plunge.rs"]
+mod rest_cube_plunge;
 // #7122: the rest leg's restarts against the coarse leg, on a cube.
 #[path = "rest_cube_crossing.rs"]
 mod rest_cube_crossing;
