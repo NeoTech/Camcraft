@@ -171,3 +171,35 @@ fn soft_jaws_with_a_nest_fit_a_model_stock_and_a_gap_there_holds() {
         }
     }
 }
+
+/// #9409 rule 3: `Held::entered_by` skips the line test for an open model stock
+/// (`.filter(|_| self.exact())`). Dropping the single +Z top triangle over the
+/// block's centre leaves the +Z ray test seeing air, while the scan still sees
+/// the other half of the block under the remaining top triangle.
+#[test]
+fn an_open_model_stock_with_steel_inside_is_held_and_beside_is_quiet() {
+    let mut open = blank(64.0);
+    // Drop the last facet (the +Z diagonal triangle covering (0.00123, 0.00234)).
+    open.pop();
+    let block = Accessory::Block { width: 10.0, length: 10.0, height: 10.0 };
+    let make = |x: f64| {
+        let mut j = own(false);
+        j.1.execute(&j.0, ImportModel::from_mesh("billet", Mesh::from_facets(open.clone())));
+        stock(&mut j, StockShape::FromModel { source: "billet".into() }, 0.0);
+        j.1.execute(&j.0, InsertAccessory::new(&j.0, &block, None, AccessoryPlacement::At(at(x, 0.0, 10.0))).expect("block"));
+        j
+    };
+    let inside = make(0.0);
+    let held = held_stock::own(&inside.0, None).expect("read").expect("own");
+    assert!(!held.exact(), "missing +X wall must make stock non-exact");
+    let findings = seat_check::findings(&inside.0);
+    assert!(
+        findings.iter().any(|f| f.level == Level::Hold && f.what.contains("stands inside the stock")),
+        "expected hold for steel inside open stock: {findings:?}"
+    );
+    let mut beside = make(100.0);
+    let p = vise::size("125 mm").expect("125 mm").half_open();
+    beside.1.execute(&beside.0, InsertVise::new(&beside.0, &p, None, VisePlacement::FitStock).expect("vise"));
+    let quiet = seat_check::findings(&beside.0);
+    assert!(quiet.is_empty(), "expected quiet for steel beside open stock: {quiet:?}");
+}
