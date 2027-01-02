@@ -320,6 +320,7 @@ fn stamp_full(
     super::stamp_8488::write(src, params, &mut h); // #8488: 3D paths on picked faces - the face map of another facet order
     super::stamp_9318::write(world, setup, src, params, &mut h); // #9318: a lateral rapid through a core thinner than a ring of the march
     super::stamp_9658::write(world, tool_name, setup, src, params, &mut h); // #9658: the peak that a round end leaves between its passes
+    super::stamp_10506::write(world, tool_name, setup, src, params, &mut h); // #10506: the ridge that a sharp point cone leaves between its passes
     super::stamp_8995::write(params, &mut h); // #8995: the tabs of one depth band, cut by the next one
     super::stamp_9257::write(params, &mut h); // #9257: the ring the tab fit holds whole stands whole under the tab top
     super::stamp_9439::write(params, &mut h); // #9439: close radial finish bands (< 0.15 mm apart)
