@@ -10,6 +10,7 @@ mod recorded;
 #[allow(dead_code)]
 mod reader;
 
+mod arc_ceiling;
 mod arc_planes;
 mod arc_radius_agreement;
 mod arc_start;

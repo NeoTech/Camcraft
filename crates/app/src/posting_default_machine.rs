@@ -162,8 +162,9 @@ pub(super) fn default_machine_problems(world: &World) -> Vec<String> {
 /// machine's stated limits (#2321): each op's spindle speed against the
 /// spindle range, and each feed move against each axis's share of its feed.
 /// The same two judgements a mounted machine's check makes, in the same
-/// words. Only these: the default file states no stroke, no tool table
-/// and no rotaries, so nothing else is claimed for it.
+/// words, and the arcs that no program can state (#10285). Only these: the
+/// default file states no stroke, no tool table and no rotaries, so nothing
+/// else is claimed for it.
 pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, Entity)]) -> Result<MachineCheck, String> {
     let mut out = MachineCheck::default();
     let mut say = |s: String| {
@@ -205,6 +206,7 @@ pub(super) fn default_limit_check(world: &World, m: &Machine, ops: &[(String, En
             }
         }
     }
+    crate::machine::check_arcs(world, ops, &mut out);
     Ok(out)
 }
 

@@ -31,6 +31,9 @@ use super::{WireParams, COVER_TOL, PATH_TOL};
 /// The most points the cover law samples along the profile.
 const MAX_SAMPLES: f64 = 40_000.0;
 
+// #10285: the chords that stand in for an arc over 100 m keep the kerf law.
+const _: () = assert!(2.0 * crate::cl::ARC_CEILING_BOW <= PATH_TOL);
+
 /// A recorded move as a span, with how far (mm) the recorded curve may
 /// stand from that span. `None` for a move that is not a flat XY move.
 pub(super) fn move_span(m: &Move) -> Option<(Span, f64)> {

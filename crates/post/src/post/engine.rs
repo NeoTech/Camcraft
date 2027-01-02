@@ -411,11 +411,11 @@ pub fn run_program_with<'a>(
                     super::cnc_signal::fire_signal(&mut s, g)?;
                 }
             }
-            // #4680: a saved stream can hold an arc that the writer
-            // refuses. Its start is a nominal point at best, so a short
-            // arc could post as a full circle. Refuse it, never guess.
-            Record::Move(m) if m.center.is_some() && known.start().is_none() => {
-                warnings.push(super::arc_start::warning(i + 1));
+            // #4680: a saved stream can hold an arc with a nominal start at
+            // best, so a short arc could post as a full circle, or (#10285)
+            // one that no program can state. Refuse it, never guess.
+            Record::Move(m) if known.refusal(i + 1, m).is_some() => {
+                warnings.extend(known.refusal(i + 1, m));
                 swallow = true;
             }
             Record::Move(m) => {

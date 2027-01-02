@@ -3,7 +3,8 @@
 //! probing touch, threading cycle, or plasma cut record fails its
 //! sanity check against the loaded moves, the loader drops the invalid
 //! record, clears the operation stamp so the operation reads Stale,
-//! and records a load note.
+//! and records a load note. An arc that no program can state (#10285)
+//! clears the stamp in the same way.
 //! Provenance: our own `.camproj` loader; no vendor material.
 
 use super::{CompSpanDto, CycleDto, GenStamp, OperationDto, PathDto, ProjectError, ToolpathCache};
@@ -87,14 +88,17 @@ pub(super) fn load(dto: &PathDto, op_name: &str) -> LoadedCache {
         dropped.push("plasma cut record");
     }
 
-    let note = if dropped.is_empty() {
-        None
-    } else {
-        let what = dropped.join(", ");
-        Some(format!(
-            "operation '{op_name}': dropped invalid {what} on load; generate the operation again before posting"
-        ))
-    };
+    let mut said: Vec<String> = Vec::new();
+    if !dropped.is_empty() {
+        said.push(format!("dropped invalid {} on load", dropped.join(", ")));
+    }
+    // #10285: a path saved before the fit had a largest radius can hold an
+    // arc that no program can state. Only that path reads Stale.
+    if let Some((_, why)) = crate::cl::refused_arcs(&path).next() {
+        said.push(format!("the saved path has an arc that can not post ({why})"));
+    }
+    let note = (!said.is_empty())
+        .then(|| format!("operation '{op_name}': {}; generate the operation again before posting", said.join("; ")));
 
     LoadedCache {
         cache: ToolpathCache::new(path, dto.warnings.clone()),
@@ -130,6 +134,35 @@ mod tests {
             skipped: 0,
             lost: Vec::new(),
         }
+    }
+
+    /// #10285: only the path that holds an arc no program can state reads
+    /// Stale. Its moves stay, so the person still sees the path.
+    #[test]
+    fn a_saved_arc_that_no_program_can_state_clears_the_stamp_of_its_path_only() {
+        let loaded = |center: Option<[f64; 2]>| {
+            let mut dto = one_feed_path();
+            dto.moves[0].arc = center.map(|c| serde_json::from_value(json!({"center": c, "ccw": true})).expect("arc dto"));
+            load(&dto, "Rest1")
+        };
+        for kept in [None, Some([5.0, 3000.0]), Some([5.0, 99_000.0])] {
+            assert_eq!(loaded(kept).note, None, "{kept:?}");
+        }
+        let mut dto = one_feed_path();
+        dto.moves = [0.0, 10.0, 20.0].map(|x| feed_move([x, 0.0, 0.0], [x + 10.0, 0.0, 0.0])).to_vec();
+        let mut far = dto.moves[1];
+        far.arc = Some(serde_json::from_value(json!({"center": [5.0, 2.0e14], "ccw": true})).expect("arc dto"));
+        let span = json!({"side": "left", "radius": 3.0, "first": 0, "last": 2, "programmed": [&dto.moves[0], far, &dto.moves[2]]});
+        dto.comps = vec![serde_json::from_value(span).expect("span")];
+        let comp = load(&dto, "Rest1");
+        assert_eq!(comp.cache.path.comps.len(), 1);
+        let far = loaded(Some([5.0, 2.0e14]));
+        assert_eq!(comp.note, far.note, "the compensated span posts in place of the walk");
+        assert_eq!(far.cache.path.moves.len(), 1);
+        assert_eq!(
+            far.note.as_deref(),
+            Some("operation 'Rest1': the saved path has an arc that can not post (the radius of the arc is 200000000000 m, and a program can state up to 100 m); generate the operation again before posting")
+        );
     }
 
     #[test]

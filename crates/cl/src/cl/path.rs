@@ -12,7 +12,7 @@ use super::torch::PlasmaCut;
 use super::touch::ProbeTouch;
 use super::moves::{lattice, Move, MoveKind};
 use super::plane::{z_extrema, ArcPlane};
-use super::arc_floor::arc_under_floor;
+use super::arc_ceiling::flat_walk;
 use super::cycle::Cycle;
 
 #[path = "path_approach.rs"]
@@ -305,9 +305,10 @@ impl PathBuilder {
     /// is dropped like any no-motion move - which is why `fit_arcs`
     /// splits full circles before they reach this call, so a ring is
     /// never silently erased - and a non-finite center, or an arc under
-    /// the floor of [`super::arc_floor`] (#3463), falls back to the
-    /// straight move: the motion always posts, only its exact shape gets
-    /// the honest simpler answer. A Z change is a helix (M2.1).
+    /// the floor (#3463) or over the ceiling (#10285) of the arc radius
+    /// ([`super::arc_ceiling`]), falls back to straight moves: the motion
+    /// always posts, only its shape gets the honest simpler answer. A Z
+    /// change is a helix (M2.1).
     pub fn push_arc(
         &mut self,
         kind: MoveKind,
@@ -316,9 +317,8 @@ impl PathBuilder {
         center: Point2,
         ccw: bool,
     ) {
-        let arcable = (to.x != self.at.x || to.y != self.at.y) && center.x.is_finite() && center.y.is_finite();
-        if !arcable || arc_under_floor(self.at, to, center, ccw, ArcPlane::Xy) {
-            self.push(kind, to, feed);
+        if let Some(walk) = flat_walk(self.at, to, center, ccw, ArcPlane::Xy) {
+            walk.into_iter().for_each(|p| self.push(kind, p, feed));
             return;
         }
         self.open(kind);
@@ -350,11 +350,8 @@ impl PathBuilder {
             self.push_arc(kind, to, feed, center, ccw);
             return;
         }
-        let (u0, v0, _) = plane.uvw(self.at);
-        let (u1, v1, _) = plane.uvw(to);
-        let arcable = (u0 != u1 || v0 != v1) && center.x.is_finite() && center.y.is_finite();
-        if !arcable || arc_under_floor(self.at, to, center, ccw, plane) {
-            self.push(kind, to, feed);
+        if let Some(walk) = flat_walk(self.at, to, center, ccw, plane) {
+            walk.into_iter().for_each(|p| self.push(kind, p, feed));
             return;
         }
         let probe = Move::new(kind, self.at, to, feed).with_arc_in(center, ccw, plane);

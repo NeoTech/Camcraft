@@ -376,7 +376,7 @@ pub(crate) fn lattice_angle(v: f64) -> f64 {
     crate::cl::tilt_chain::lattice_angle(v)
 }
 
-pub use super::arc_start::is_unknown_arc_start_warning;
+pub use super::arc_start::{is_refused_arc_warning, is_unknown_arc_start_warning};
 
 /// The writer side: the stream as text, `records` in driver order. The
 /// canonical v1 spelling keys every coordinate (`X 1000`, spaced, as

@@ -298,7 +298,7 @@ fn run(args: RunArgs<'_>) -> ExitCode {
             {
                 return die(format!("cannot write {path}: {e}"));
             }
-            if let Some(warning) = out.warnings.iter().find(|text| post::cnc::is_unknown_arc_start_warning(text)) {
+            if let Some(warning) = out.warnings.iter().find(|text| post::cnc::is_refused_arc_warning(text)) {
                 return die(format!("output not written: {warning}"));
             }
             // #7820: a swallowed move is a hole. Do not write it unless
