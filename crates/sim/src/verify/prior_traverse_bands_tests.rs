@@ -151,3 +151,24 @@ fn a_drawn_holder_is_read_at_its_own_flange() {
     assert!(judged(&dex, &[], &drawn(19.0)).is_empty(), "the flange at Z 31 is over it");
     assert_eq!(judged(&dex, &[], &wide_bands(&g, None, 0.0)), hit(false), "the cylinder around it is not");
 }
+
+/// #9045: `acquit_traverses_by_prior` reads wide bands at the low end of a
+/// slanted rapid (holder at Z24 at the low end, Z32 at the high end).
+#[test]
+fn a_slanted_rapid_reads_the_band_at_its_low_end() {
+    let dex = trench(4.0);
+    let path = Toolpath::new(vec![Move {
+        rotary: None,
+        kind: MoveKind::Rapid,
+        from: Point3::new(-30.0, 0.0, 12.0),
+        to: Point3::new(30.0, 0.0, 20.0),
+        feed: None,
+        arc: None,
+        axis: None,
+    }]);
+    let bands = [(12.0, 10.0)];
+    let cx = Traverse { part: &[], tool_r: 3.0, clearance_z: 50.0, z_tol: 1e-3, excess: 0.0, under_plane: true, bands: &bands };
+    let mut w = vec![Warning::RapidInStock { at: 0 }];
+    acquit_traverses_by_prior(&path, Mode::Boundary, &Columns::of_grid(&dex), &cx, &mut w);
+    assert_eq!(w, hit(false));
+}
