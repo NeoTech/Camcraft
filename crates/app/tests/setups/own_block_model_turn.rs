@@ -66,13 +66,25 @@ fn model_stock_turned_across_setups_keeps_prior_cuts_for_probe() {
         let z = probe_target_z(&world);
         assert!((z - 14.0).abs() < 1e-4, "angles={angles:?} folder={folder} first_on={first_on}: expected Z14.0, got {z}");
     }
+    // AlignPartToSetup rotates around model_block's center (0, 0, 10.0).
+    // A horizontal face at z0 becomes -y * sin(30) + (z - 10) * cos(30) = z0 - 10.
+    // Uncut [0, 20] stays centered at y = 0 -> z = 10 + 10 / cos(30 deg).
+    // Cut to 14 shifts the block center down 3 mm in local Z -> ~1.5 mm in Y ->
+    // z = 10 + (4 + 1.5 * sin(30 deg)) / cos(30 deg).
+    let (sin30, cos30) = 30.0_f64.to_radians().sin_cos();
+    let expected_cut = 10.0 + (4.0 + 1.5 * sin30) / cos30;
+    let expected_uncut = 10.0 + 10.0 / cos30;
     for folder in [false, true] {
         let (world, mut h) = model_world([30.0, 0.0, 0.0], folder, false);
         let z_cut = probe_target_z(&world);
         h.execute(&world, DeleteOperation::new(&world, "Face1").expect("delete"));
         h.execute(&world, RegenerateProgram::new(&world));
         let z_uncut = probe_target_z(&world);
-        assert!(z_cut < 16.0 && z_uncut - z_cut > 6.0, "tilt 30 X folder={folder}: z_cut={z_cut}, z_uncut={z_uncut}");
+        // Half a cell (0.1875 mm for the 60 mm block's 0.375 mm cell).
+        assert!(
+            (z_cut - expected_cut).abs() < 0.1875 && (z_uncut - expected_uncut).abs() < 0.1875,
+            "tilt 30 X folder={folder}: z_cut={z_cut:.6} (expected {expected_cut:.6}), z_uncut={z_uncut:.6} (expected {expected_uncut:.6})"
+        );
     }
 }
 

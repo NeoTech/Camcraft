@@ -32,6 +32,9 @@ fn edge() -> (f64, f64) {
 /// level. `ahead`: an operation of Setup2 before it, away from the edge.
 /// `folder`: the disc is in a pattern folder, and copy 2 is beside the edge too.
 /// Setup1 has a cut then, so that each copy is read with its own stock (#9212).
+/// Together with `ahead`, Setup2 cuts into the block before `Disc`, so `seen_by_each`
+/// keeps the folder split (an earlier-setup cut alone is skipped on one block) and
+/// the folder's covering read (`rest/highest.rs::opened`) is exercised.
 fn beside(under: f64, ahead: bool, folder: bool) -> Doc {
     let (y, z) = edge();
     let mut d = Doc::new(30.0, None);
@@ -58,13 +61,20 @@ fn beside(under: f64, ahead: bool, folder: bool) -> Doc {
         p
     };
     if ahead {
-        d.add("Ahead", "Mill", SrcRef::Stock, at(0.0, y + 40.0, z));
+        let mut p = at(-20.0, -5.0, 27.0);
+        if folder && let OpParams::Circular { top_z, .. } = &mut p {
+            *top_z = Height::fixed(z);
+        }
+        d.add("Ahead", "Mill", SrcRef::Stock, if folder { p } else { at(0.0, y + 40.0, z) });
     }
     d.add("Disc", "Short", SrcRef::Stock, at(0.0, y + 11.0, tip));
     if folder {
         let w = &d.world;
         let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 20.0 };
         d.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &["Disc".to_owned()]).expect("folder"));
+        if ahead {
+            d.generate("Ahead");
+        }
         d.generate("Disc");
     }
     d
@@ -76,7 +86,7 @@ fn verdict(d: &Doc) -> (bool, Result<(), String>) {
 }
 
 /// An operation ahead, and a pattern folder.
-const ROWS: [(bool, bool); 3] = [(false, false), (true, false), (false, true)];
+const ROWS: [(bool, bool); 4] = [(false, false), (true, false), (false, true), (true, true)];
 
 #[test]
 fn a_holder_just_under_the_edge_of_a_tilted_stock_holds_the_post() {
