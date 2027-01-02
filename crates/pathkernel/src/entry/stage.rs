@@ -164,6 +164,9 @@ fn missed(asked: EntryKind) -> &'static str {
 /// helix that does not fit refuses by name (#4895 a1), so the ramp after it
 /// is never flown in its place.
 fn order(asked: EntryKind) -> Vec<EntryKind> {
+    if asked == EntryKind::ArcRamp {
+        return vec![EntryKind::ArcRamp];
+    }
     let asked = if asked == EntryKind::Air { EntryKind::ArcLead } else { asked };
     let mut out = Vec::with_capacity(6);
     if !asked.into_material() {

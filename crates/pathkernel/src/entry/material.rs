@@ -177,7 +177,9 @@ pub(super) fn arc_ramp(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusa
         let theta0 = (1.0 - h / r).clamp(-1.0, 1.0).acos();
         let reach = r * theta0.sin();
         let start = Point2::new(s.x - reach * u.x, s.y - reach * u.y);
-        if ctx.clears(&[start, s], 0.0)? {
+        let in_cleared = ctx.cleared.is_empty()
+            || (ctx.cleared.contains(start) && geo(ctx.cleared.holds_path(&[start, s]))?);
+        if in_cleared && ctx.clears(&[start, s], 0.0)? {
             let dtheta = if tol < r { 2.0 * (1.0 - tol / r).acos() } else { std::f64::consts::FRAC_PI_2 };
             let raw_n = (theta0 / dtheta.max(1e-9)).ceil();
             if !(raw_n.is_finite() && raw_n <= ARC_RAMP_MAX_CHORDS as f64) {
@@ -187,7 +189,9 @@ pub(super) fn arc_ramp(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusa
                 r = (0.5 * r).max(r_min);
                 continue;
             }
-            let n = (raw_n as usize).max(1);
+            // Keep at least two chords so a coarse tolerance never collapses the
+            // arc into one straight chord lacking bottom tangency.
+            let n = (raw_n as usize).max(2);
             let mut descent = Vec::with_capacity(n);
             for i in 1..=n {
                 let theta = theta0 * (1.0 - i as f64 / n as f64);

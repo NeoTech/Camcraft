@@ -84,3 +84,67 @@ fn arc_ramp_refuses_by_name_when_room_is_too_short() {
     let heights = Heights::new(4.0, 0.3, 10.0).unwrap();
     assert_eq!(plan(&r, &cut, heights, 10.0), Err(ARC_RAMP_NO_ROOM));
 }
+
+#[test]
+fn arc_ramp_halves_radius_when_initial_radius_exceeds_room_or_cleared_band() {
+    // Pocket half-width 10 mm -> legal centre room roughly [-7, 7].
+    // With s at x=0 and u=+X, initial r=5.0 has reach ~4.9 mm (fits at 25 deg),
+    // wait: use s at x=-3.5 so r=5.0 starts at -8.4 (outside room), while r_min
+    // for h=2.0, angle=89 deg is ~2.036 mm (starts at -5.54, inside room).
+    let r = pocket(20.0);
+    let cut = Cut::new(curve(&[(-3.5, 0.0), (2.0, 0.0)], false, 0, Family::Row), None).unwrap();
+    let heights = Heights::new(2.0, 0.0, 5.0).unwrap();
+    let e = plan(&r, &cut, heights, 89.0).expect("halved radius must fit inside room");
+    assert_eq!(e.kind(), EntryKind::ArcRamp);
+    let start = e.approach().last().expect("approach").at();
+    let reach = (-3.5 - start.x).abs();
+    assert!(reach < 3.5, "expected radius halving below initial r=5.0, got reach {reach:.3}");
+
+    // Cleared band 2.5 mm behind s=(10,0) inside wide pocket(80): initial r=5.0
+    // (reach 4.0) clears legal_room but exits `cleared`, so arc_ramp must halve
+    // down to r_min (~2.036 mm, reach ~2.0 mm).
+    let wide = pocket(80.0);
+    let cut_wide = Cut::new(curve(&[(10.0, 0.0), (20.0, 0.0)], false, 0, Family::Row), None).unwrap();
+    let cleared = square_region(7.5, -5.0, 15.0);
+    let stage = EntryStage::new(heights, ArcChoice::new(5.0, 90.0).unwrap(), 0.005).unwrap();
+    let choice = EntryChoice::new(EntryKind::ArcRamp, 0.0, vec![])
+        .unwrap()
+        .with_material(MaterialChoice::new(89.0, None).unwrap());
+    let s: &dyn EntryPlanner = &stage;
+    let out = match s.entry(&cut_wide, &wide, &cleared, &choice).expect("cleared band must halve") {
+        Verdict::Done { out, fallbacks, .. } => {
+            assert!(fallbacks.is_empty(), "must have no fallback: {fallbacks:?}");
+            out
+        }
+        other => panic!("unexpected verdict: {other:?}"),
+    };
+    let cleared_start = out.approach().last().expect("approach").at();
+    assert!(cleared.contains(cleared_start), "entry start {cleared_start:?} must lie inside cleared band");
+}
+
+#[test]
+fn arc_ramp_handles_oblique_cut_direction_and_coarse_tolerance() {
+    let r = pocket(80.0);
+    let cut = Cut::new(curve(&[(0.0, 0.0), (6.0, 8.0)], false, 0, Family::Row), None).unwrap();
+    let heights = Heights::new(2.0, 0.0, 5.0).unwrap();
+    // Coarse tolerance >= r=5.0 must still emit at least 2 descent chords.
+    let stage = EntryStage::new(heights, ArcChoice::new(5.0, 90.0).unwrap(), 10.0).unwrap();
+    let choice = EntryChoice::new(EntryKind::ArcRamp, 0.0, vec![])
+        .unwrap()
+        .with_material(MaterialChoice::new(89.0, None).unwrap());
+    let s: &dyn EntryPlanner = &stage;
+    let e = match s.entry(&cut, &r, &Region::empty(), &choice).expect("oblique coarse arc") {
+        Verdict::Done { out, fallbacks, .. } => {
+            assert!(fallbacks.is_empty(), "{fallbacks:?}");
+            out
+        }
+        other => panic!("unexpected verdict: {other:?}"),
+    };
+    assert!(e.descent().len() >= 2, "coarse tolerance must emit >= 2 chords, got {}", e.descent().len());
+    let start = e.approach().last().expect("approach").at();
+    // Every point lies on the line through (0,0) with direction (0.6, 0.8).
+    for q in std::iter::once(start).chain(e.descent().iter().map(|pt| pt.at())) {
+        let cross = q.x * 0.8 - q.y * 0.6;
+        assert!(cross.abs() <= 1e-6, "point {q:?} left oblique vertical plane (cross={cross})");
+    }
+}
