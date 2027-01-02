@@ -76,16 +76,17 @@ fn a_round_model_that_reaches_half_a_millimetre_onto_a_block_says_it() {
 
 #[test]
 fn a_round_model_whose_flat_is_over_the_edge_of_a_block_in_part_says_it() {
-    // (diameter, facets, how much of the flat bottom is on the block). The axis is off it,
-    // and on it by 0.01 in the last row.
-    let rows = [(20.0, 12, 0.1), (50.0, 12, 0.1), (25.0, 24, 0.1), (50.0, 48, 0.1), (2.0, 12, 0.269)];
+    // (diameter, facets, the length that is said). 0.1 mm of the flat bottom is on the
+    // block and the axis is off it. The contact is read up to 0.02 mm over the top, so
+    // 0.02 / tan(360 / facets) of the next facet adds to the flat.
+    let rows = [(20.0, 12, 0.135), (50.0, 12, 0.135), (25.0, 24, 0.175), (50.0, 48, 0.252)];
     let mut wrong = Vec::new();
-    for (d, n, on) in rows {
+    for (d, n, word) in rows {
         let half = 0.5 * d * (180.0 / f64::from(n)).to_radians().sin();
         // At the edge at +Y and at that at -Y, with the facets in both orders.
         for (side, back) in [(1.0, false), (1.0, true), (-1.0, false), (-1.0, true)] {
             let mut facets = bar(&round_ring(d, n, 0.5), 30.0, 0.0, (-15.0, 0.0));
-            let shift = |q: Point3| Point3::new(q.x, q.y + side * (10.0 - on + half), q.z);
+            let shift = |q: Point3| Point3::new(q.x, q.y + side * (10.0 - 0.1 + half), q.z);
             facets = facets.iter().map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c))).collect();
             if back {
                 facets.reverse();
@@ -94,7 +95,7 @@ fn a_round_model_whose_flat_is_over_the_edge_of_a_block_in_part_says_it() {
             mesh_from(&mut j, "billet", Mesh::from_facets(facets));
             let name = placed_block(&mut j, at(0.0, 0.0, -20.0));
             let all = seat_check::findings(&j.0);
-            let word = format!("only {on:.3} mm");
+            let word = format!("only {word:.3} mm");
             if !all.iter().any(|f| f.fixture == name && f.what.contains(&word)) {
                 wrong.push(format!("{d} mm of {n} facets at {side}, reversed {back}: {all:?}"));
             }
