@@ -384,3 +384,41 @@ pub(super) fn term(world: &World, name: &str, setup: Option<&str>, chain: &Chain
     }
     Some(h.finish())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #9394: after a cut in an earlier setup (`chain.crosses() == true`), an
+    /// `outside` place inside the first block that is NOT proved on the narrowed
+    /// part (`part.holds(v, ..) == false`) must stay in `blocks_of_others`.
+    /// Mutating `(*v, !chain.crosses())` to `(*v, true)` drops it silently.
+    #[test]
+    fn outside_place_in_a_crossed_chain_is_not_assumed_on_the_first_part() {
+        let world = crate::world::new_world();
+        let placing = Placing {
+            folder: "F".into(),
+            own: vec![(1, [0.0; 3])],
+            first_off: false,
+            same: HashSet::new(),
+            others: HashMap::new(),
+            stretch: 1.0,
+        };
+        let carried = Chain {
+            segments: vec![
+                Segment { setup: Some("Setup1".into()), turn: None, ops: Vec::new() },
+                Segment { setup: Some("Setup2".into()), turn: None, ops: Vec::new() },
+            ],
+        };
+        assert!(carried.crosses());
+        let same = Chain { segments: vec![Segment { setup: Some("Setup1".into()), turn: None, ops: Vec::new() }] };
+        assert!(!same.crosses());
+        let outside = [[10.0, 0.0, 0.0]];
+        let narrowed = OnePart::Cut(None);
+        assert!(!narrowed.holds(outside[0], || true));
+        let got_crossed = blocks_of_others(&world, &placing, (&carried, &outside), &[], |_| true, &narrowed);
+        assert_eq!(got_crossed, vec![outside[0]], "crossed chain must keep unproved outside block");
+        let got_same = blocks_of_others(&world, &placing, (&same, &outside), &[], |_| true, &narrowed);
+        assert!(got_same.is_empty(), "same-setup chain knows the uncut block holds the outside place");
+    }
+}
