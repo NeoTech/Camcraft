@@ -261,3 +261,55 @@ fn a_standing_table_does_not_turn_the_clamp_about_the_line_of_the_operation() {
         assert_eq!(crate::fixture_struck::warned_moves(&hits), vec![0, 1], "{kind:?}");
     }
 }
+
+/// A unit tool axis at `a_deg` about X, leaned `x` off the YZ plane.
+fn off_yz(a_deg: f64, x: f64) -> [f64; 3] {
+    let (s, c) = a_deg.to_radians().sin_cos();
+    let r = (1.0 - x * x).sqrt();
+    [x, -s * r, c * r]
+}
+
+/// A saved script writes A alone when a pose's letters round onto the YZ plane, even when the axis vector is a hair
+/// off it (#10520): the gate must read every pose the script accepts, hold a clamp on the shank, let a clamp 60 mm
+/// aside post, and leave poses the script refuses to the script's own refusal.
+#[test]
+fn a_pose_a_hair_off_the_yz_plane_that_a_saved_script_accepts_is_held_for_the_clamp() {
+    let post_with = |post: &str, a_deg: f64, x: f64, by: f64| {
+        let mut path = swing(MoveKind::Rapid, &[[a_deg, 0.0], [a_deg, 0.0]]);
+        for mv in &mut path.moves {
+            mv.axis = Some(off_yz(a_deg, x));
+        }
+        let steel = aside(on_the_shank(a_deg), by);
+        let (path, steel) = if a_deg == 90.0 { off_the_part(path, steel) } else { (path, steel) };
+        let world = job(post, &endless_b_table(), path, steel);
+        let dir = tempfile::tempdir().expect("a folder");
+        crate::posting::post_script(&world, &dir.path().join("post.nc"), &saved_before_9901(post)).map(|p| p.program)
+    };
+    for post in ["Haas", "Tormach PathPilot"] {
+        // Accepted by the rounded 0.001-degree stream (B180 at A120, A90 at A90).
+        for (a_deg, x) in [(120.0, 0.000_002), (120.0, 0.000_004), (120.0, 0.000_004_36), (90.0, 0.000_008_72)] {
+            let what = format!("{post} A{a_deg} x={x}");
+            let why = post_with(post, a_deg, x, 0.0).expect_err(&what);
+            assert!(why.contains("strikes a fixture"), "{what}: {why}");
+            let program = post_with(post, a_deg, x, 60.0).unwrap_or_else(|why| panic!("{what}, 60 mm aside: {why}"));
+            assert!(program.contains(&format!("G0 A{a_deg}")), "{what}: {program}");
+        }
+        // Refused by the script itself (B179.999 at A120, A89.999 B90 at A90).
+        for (a_deg, x) in [(120.0, 0.000_004_37), (120.0, 0.000_007), (120.0, 0.000_01), (90.0, 0.000_01)] {
+            let what = format!("{post} A{a_deg} x={x}");
+            let why = post_with(post, a_deg, x, 0.0).expect_err(&what);
+            assert!(why.contains("cannot reach it"), "{what}: {why}");
+        }
+        // The way out (Z retract) after A120 with X = 0.000002 is read too.
+        let mut steel = on_the_shank(120.0);
+        (steel.min.z, steel.max.z) = (steel.min.z + 30.0, steel.max.z + 30.0);
+        let mut path = swing(MoveKind::Rapid, &[[120.0, 0.0], [120.0, 0.0]]);
+        for mv in &mut path.moves {
+            mv.axis = Some(off_yz(120.0, 0.000_002));
+        }
+        let world = job(post, &endless_b_table(), path, steel);
+        let dir = tempfile::tempdir().expect("a folder");
+        let why = crate::posting::post_script(&world, &dir.path().join("post.nc"), &saved_before_9901(post)).expect_err("way out");
+        assert!(why.contains("the Z retract after move 1") && why.contains("strikes a fixture"), "{post} way out: {why}");
+    }
+}
