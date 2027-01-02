@@ -38,6 +38,12 @@ pub(super) fn op_tilt(ui: &Ui) -> Option<camcraft_app::operation::Tilt> {
         .flatten()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The titles of the height editors that this thread drew (#9679).
+    pub(super) static EDITORS_DRAWN: std::cell::RefCell<std::collections::BTreeSet<String>> = const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
+}
+
 /// One height as a titled group. `tag` scopes the widgets' egui ids: the
 /// combos salt through `make_persistent_id`, which ignores position, so
 /// five height editors in one panel would otherwise share one id per
@@ -101,6 +107,8 @@ fn height_editor_as(
     tag: &str,
     radius: bool,
 ) {
+    #[cfg(test)]
+    EDITORS_DRAWN.with(|d| d.borrow_mut().insert(title.to_owned()));
     ui.push_id(tag, |ui| {
         reveal(ui, title, tag);
         let rows: (Echo, Shift) = if radius { (radius_echo, |_, _, _, _| 0.0) } else { (height_echo, field_shift) };

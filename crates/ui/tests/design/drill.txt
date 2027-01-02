@@ -1,0 +1,69 @@
+The design of the Drill page (#9679). The test op_page_design compares the page with this file.
+pane 284 wide
+label column from 0 to 114, control column from 114 to 284
+control 22 high, gap 2, group header 20 high
+
+[header]
+  button "Operation actions"
+
+[group] Tool group
+  choice "Tool" -> feed, plunge_feed, tool  at 136 to 284
+  button "Choose from library…"
+  choice "Coolant" -> coolant
+  number "Feed" -> feed, plunge_feed
+  section "Cutting data"  gap 4
+  text "Material"  gap 5
+  text "Not stated"
+  button "Open Stock page"  gap 5
+  choice "Tool material" -> no field of the operation
+  choice "Flutes" -> no field of the operation
+  number "Spindle speed" -> no field of the operation  at 114 to 244
+  button "rpm"
+  text "(rpm)"  gap 9
+  text field "Operation spindle speed" -> spindle_rpm  at 186 to 284
+  text "Surface speed (Vc)"  gap 5
+  text "# m/min"
+  number "Plunge fz" -> feed, plunge_feed  gap 5
+  text "No suggestion: no workpiece material is stated - state it on the Stock page or the document"
+
+[group] Geometry
+  choice "Source" -> src
+  text "Holes"  gap 5
+  text "Selected holes: #"  gap 5
+  button "Detect holes"
+  text "none yet - Detect holes reads them from the model"
+  button "Pick holes"
+  text "Start"  gap 5
+  button "Pick start"
+  button "Type X Y"
+  text "Automatic: this operation picks its own start"  gap 5
+  text "Exit"  gap 11
+  button "Pick exit"
+  button "Type X Y"
+  text "Automatic: this operation picks its own exit"  gap 5
+
+[group] Heights
+  section "Clearance Z"
+  choice "From" -> clearance_z.offset, clearance_z.reference
+  number "Offset" -> clearance_z.offset
+  text "(= Z +# in G#)"  gap 6
+  section "R plane (feed starts here)"  gap 16
+  choice "From" -> top_z.offset, top_z.reference
+  number "Offset" -> top_z.offset
+  text "(= Z +# in G#)"  gap 6
+  section "Levels"  gap 16
+  check "Hop below clearance" -> retract_z  at 133 to 155
+  check "Override the hole floors" -> bottom_z  at 147 to 169
+  check "Break-through: Default" -> break_through
+  choice "Break-through from" -> no field of the operation  at 126 to 284
+
+[group] Passes
+  choice "Cycle" -> cycle
+  text "Auto picks the cycle from the tool and each hole's depth."
+  check "Peck depth: Auto" -> peck
+  number "Dwell at bottom" -> dwell
+
+[action bar]
+  button "Close"
+  button "Apply"
+  button "Generate"

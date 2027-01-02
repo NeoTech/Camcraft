@@ -1,0 +1,123 @@
+The design of the Pocket3D page (#9679). The test op_page_design compares the page with this file.
+pane 284 wide
+label column from 0 to 114, control column from 114 to 286
+control 22 high, gap 2, group header 20 high
+
+[header]
+  button "Operation actions"
+
+[group] Tool group
+  choice "Tool" -> tool  at 136 to 284
+  button "Choose from library…"
+  choice "Coolant" -> coolant  at 114 to 284
+  number "Feed" -> feed  at 114 to 284
+  number "Plunge feed" -> plunge_feed  at 114 to 284
+  check "Climb milling" -> climb  at 114 to 136
+  section "Cutting data"  gap 4
+  text "Material"  gap 5
+  text "Not stated"
+  button "Open Stock page"  gap 5
+  choice "Tool material" -> no field of the operation  at 114 to 284
+  choice "Flutes" -> no field of the operation  at 114 to 284
+  number "Spindle speed" -> no field of the operation  at 114 to 244
+  button "rpm"
+  text "(rpm)"  gap 9
+  text field "Operation spindle speed" -> spindle_rpm  at 186 to 284
+  text "Surface speed (Vc)"  gap 5
+  text "# m/min"
+  number "Feed per tooth (fz)" -> feed  at 119 to 284  gap 5
+  number "Plunge fz" -> plunge_feed  at 114 to 284
+  text "No suggestion: no workpiece material is stated - state it on the Stock page or the document"
+
+[group] Geometry
+  choice "Source" -> src  at 114 to 284
+  text "Click selects:"
+  button "Models"
+  button "Faces"
+  button "Edges"
+  button "Vertices"
+  text "Whole stock contour (default) - picks bound the operation."
+  section "Boundary"  gap 4
+  text "Clears the stock."
+  text "Tool as #D Pocket cuts: the whole tool stays inside the area."
+  section "Tool"  gap 8
+  choice "Containment" -> area.containment  at 114 to 284
+  number "Inside boundary offset" -> area.offset  at 142 to 284
+  number "Outside boundary offset" -> area.outer_offset  at 151 to 284
+  choice "Offset corners" -> area.corner  at 114 to 284
+  check "Extend past open edges: Off" -> area.extension  at 150 to 284
+  section "Boundaries"  gap 10
+  text "None - the selection bounds the area."
+  button "+ Pick a boundary"  gap 5
+  button "+ Pick an open boundary"
+  button "+ Stock outline"
+  button "+ Part silhouette"
+  text "Do not touch"  gap 10
+  number "Clearance" -> area.do_not_touch.clearance  at 60 to 156
+  button "Pick protected"
+  text "None - pick faces or edges the tool assembly must never touch."
+  text "(i) roles, picking and the fill"
+  button "Reset boundary"  gap 8
+
+[group] Heights
+  section "Clearance Z"
+  choice "From" -> clearance_z.offset, clearance_z.reference
+  number "Offset" -> clearance_z.offset
+  text "(= Z +# in G#)"  gap 6
+  section "Top Z"  gap 16
+  choice "From" -> top_z.reference
+  number "Offset" -> top_z.offset
+  text "(= Z +# in G#)"  gap 6
+  section "Bottom Z"  gap 16
+  choice "From" -> bottom_z.reference
+  number "Offset" -> bottom_z.offset
+  text "(= Z +# in G#)"  gap 6
+  section "Levels"  gap 16
+  check "Hop below clearance" -> retract_z  at 133 to 155
+  number "Stepdown" -> stepdown
+
+[group] Passes
+  number "Stepover" -> stepover
+  number "Stock to leave" -> stock_to_leave
+  choice "Strategy" -> strategy
+  choice "Pass starts at" -> pass_start
+  text "Zigzag has no inside or outside order. With Adaptive, this orders only the levels that fall back to Offset rings."
+  check "Offset shells" -> shell  at 114 to 136
+  check "Rest roughing" -> rest_rough  at 114 to 136
+  check "Feed optimization" -> feed_opt  at 116 to 138
+
+[group] Entry and exit
+  section "Entry"
+  choice "Type" -> entry
+  number "Helix radius" -> helix_radius
+  check "Minimum radius: Auto" -> links.approach.helix_min_radius
+  check "Helix pitch: Auto" -> links.approach.helix_pitch
+  check "Helix angle: Auto" -> links.approach.helix_angle
+  check "Clockwise (G#)" -> links.approach.helix_cw  at 114 to 136
+  text "where the helix cannot fit, a ramp and then a plunge stand in"
+  section "Linking"  gap 10
+  choice "Level to level" -> links.transition
+  check "Equal depth steps" -> links.approach.equal_steps  at 116 to 138
+  choice "Between levels" -> links.level
+  choice "Between passes" -> links.pass
+  check "Max stay-down distance: No limit" -> links.max_stay_down  at 151 to 286
+  check "Use Plunge" -> links.approach.plunge_height  at 18 to 40  gap 8
+  text "Plunge"
+  number "Height above material" -> links.approach.plunge_height  at 159 to 286  label at 20  gap 5
+  section "Entry feeds"  gap 12
+  check "Ramp / helix / arc feed: Auto" -> links.approach.ramp_feed  at 142 to 286
+  check "Entry plunge feed: Auto" -> links.approach.plunge_feed
+  number "Lead-in feed" -> links.approach.lead_feed_pct
+  check "Use Engagement" -> links.approach.max_engagement  at 18 to 40  gap 8
+  text "Engagement"
+  text "Start"  gap 16
+  button "Type X Y"
+  text "Automatic: this operation picks its own start"  gap 5
+  text "Exit"  gap 11
+  button "Type X Y"
+  text "Automatic: this operation picks its own exit"  gap 5
+
+[action bar]
+  button "Close"
+  button "Apply"
+  button "Generate"

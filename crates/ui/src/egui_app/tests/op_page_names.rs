@@ -15,6 +15,10 @@ use egui_kittest::kittest::NodeT;
 #[path = "auto_row_wiring.rs"]
 mod auto_row_wiring;
 
+// #9679: the design files of the operation pages, a sibling page walk too.
+#[path = "op_page_design.rs"]
+mod op_page_design;
+
 fn is_input(role: Role) -> bool {
     matches!(role, Role::SpinButton | Role::TextInput | Role::MultilineTextInput | Role::ComboBox | Role::Slider)
 }
