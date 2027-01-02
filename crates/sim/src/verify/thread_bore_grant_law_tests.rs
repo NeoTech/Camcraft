@@ -323,3 +323,62 @@ fn a_small_round_in_a_rounded_mesh_is_the_mouth() {
         }
     }
 }
+
+/// A 48-corner body with a hole down `profile` ((r, z), top to bottom).
+fn body_48(profile: &[(f64, f64)]) -> Vec<Triangle> {
+    let sides = 48usize;
+    let mut tris = Vec::new();
+    let mut band = |(r0, z0): (f64, f64), (r1, z1): (f64, f64), want: fn(f64) -> Point3| {
+        for k in 0..sides {
+            let pt = |r: f64, i: usize, z: f64| {
+                let a = std::f64::consts::TAU * (i % sides) as f64 / sides as f64;
+                Point3::new(r * a.cos(), r * a.sin(), z)
+            };
+            let w = want(std::f64::consts::TAU * (k as f64 + 0.5) / sides as f64);
+            let push = |out: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3| {
+                let n = (b - a).cross(c - a);
+                if n.dot(n) >= 1e-18 {
+                    out.push(if n.dot(w) >= 0.0 { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
+                }
+            };
+            let (p0, p1, p2, p3) = (pt(r0, k, z0), pt(r0, k + 1, z0), pt(r1, k + 1, z1), pt(r1, k, z1));
+            push(&mut tris, p0, p1, p2);
+            push(&mut tris, p0, p2, p3);
+        }
+    };
+    let ((r0, z0), (r1, z1)) = (profile[0], profile[profile.len() - 1]);
+    band((r0, z0), (8.0, z0), |_| UP);
+    for w in profile.windows(2) {
+        band(w[0], w[1], |a| Point3::new(-a.cos(), -a.sin(), 0.0));
+    }
+    band((8.0, z0), (8.0, z1), |a| Point3::new(a.cos(), a.sin(), 0.0));
+    band((r1, z1), (8.0, z1), |_| DOWN);
+    tris
+}
+
+/// #10515 point 3: a low steep wall over the entry stays refused when meshed into thin sliver rings.
+#[test]
+fn a_low_steep_wall_over_entry_is_refused_in_thin_rings() {
+    let cases = [
+        ("M3", 1.25, 0.5, 0.9, 0.5, 2.5_f64, 0.25, &[1usize, 5, 14][..]),
+        ("M8", 3.3234, 1.25, 3.0, 2.0, 2.0_f64, 0.6, &[1usize, 10, 32][..]),
+    ];
+    let mut bad = Vec::new();
+    for (name, minor, pitch, edge, shank, deg, high, counts) in cases {
+        let major = minor + 0.5413 * pitch;
+        let bore = ThreadBore { xy: Point2::new(0.0, 0.0), minor, major, top: MOUTH, exit: Some(12.0), opening_floor: None, wall: None, insert: None };
+        let geom = ToolGeom { radius: edge, nose_radius: 0.0, flute_len: 15.0, shank_radius: shank, shank_len: 4.0, holder_radius: shank, holder_len: 20.0 };
+        let r = major - edge;
+        let m = Move::new(MoveKind::Feed, Point3::new(r, 0.0, MOUTH - 1.0), Point3::new(0.0, r, MOUTH - 0.8), Some(300.0)).with_arc(Point2::new(0.0, 0.0), true);
+        let path = Toolpath { moves: vec![m], ..Toolpath::default() };
+        let top_r = minor + high * deg.to_radians().tan();
+        for &n in counts {
+            let mut profile = rings((top_r, MOUTH + high), (minor, MOUTH), n);
+            profile.push((minor, 12.0));
+            if solid_hits_threaded(&path, &body_48(&profile), &Cutter::flat(&geom), &SolidLaw { step: 0.25, allow: 0.01, hole_walls: false }, &[], &[bore]).is_empty() {
+                bad.push(format!("{name} {deg} deg {high} mm high in {n} ring(s)"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "must be refused: {bad:?}");
+}

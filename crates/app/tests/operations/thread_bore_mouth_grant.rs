@@ -229,3 +229,34 @@ fn a_small_round_of_an_insert_bore_posts() {
     }
     rows.done();
 }
+
+/// #10515 point 3: low steep walls over the entry split into thin sliver rings
+/// must still fail the post gate (M3 in 14 rings, M8 in 32 rings).
+#[test]
+fn a_low_steep_wall_in_many_thin_rings_is_refused() {
+    let wall = |r: f64, deg: f64, high: f64, n: usize| -> Profile {
+        let top_r = r + high * deg.to_radians().tan();
+        (0..=n).rev().map(|k| {
+            let f = k as f64 / n as f64;
+            (r + f * (top_r - r), 20.0 + f * high)
+        }).chain([(r, 12.0)]).collect()
+    };
+    let mut m3 = Job::m3(wall(1.25, 2.5, 0.25, 14));
+    m3.corners = 48;
+    let mut m8 = Job {
+        bodies: vec![(wall(3.3234, 2.0, 0.6, 32), 20.0)],
+        corners: 48,
+        grid: 0.0,
+        drill: 3.3234,
+        hole: (3.3234, 20.0, 12.0, true),
+        mill: (6.0, 4.0),
+        pitch: 1.25,
+        insert: None,
+    };
+    let mut rows = Rows::default();
+    rows.see("M3, 2.5 deg, 0.25 high, 14 rings", &m3, 15.0, false);
+    rows.see("M8, 2.0 deg, 0.6 high, 32 rings", &m8, 15.0, false);
+    m8.hole.3 = false;
+    rows.see("M8 blind, 2.0 deg, 0.6 high, 32 rings", &m8, 15.0, false);
+    rows.done();
+}

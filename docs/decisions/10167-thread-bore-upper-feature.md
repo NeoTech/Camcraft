@@ -57,5 +57,5 @@
   - A cone under 1 degree that crosses a declared end is read as a draft, also when a wider wall follows it.
   - A steeper cone that crosses a declared end with no ring there, and covers half of the span, keeps the grant past that end. The bands of 0.1 mm at the two ends keep a cut of that height. The two post on `main` too (#10437).
   - In a cut that hits only the upper feature, the text of some findings can still name the break-through, when the hole's own wall has a ring under the floor. The job is held.
-  - A cone in one ring over the entry or under the exit (#10288), and a blind record whose floor is under the exit of a through record at the same place (#10247).
+  - A cone in one ring over the entry or under the exit (#10288), a nearly straight upper wall in one ring over a chamfer whose top corners leave the bore band (#10515, closed there in `at_top`), and a blind record whose floor is under the exit of a through record at the same place (#10247).
 - **Cost to change later:** local to `sim::verify` (`thread_wall`, `thread_bore`, `solid_index`) and `app::operation` (`thread_rims`, `stamp_10167`). A change of the grant needs a new stamp salt.

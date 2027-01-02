@@ -139,3 +139,33 @@ fn slow_cone_drift_to_wider_wall_is_refused_below_exit_and_above_entry() {
         .with_arc(Point2::new(0.0, 0.0), true);
     assert!(!law_r(&upper_cone.0, sti, helix_hi, m3_tool, 3.0, 0.5, 0.5).is_empty(), "slow cone above entry must refuse upper wall");
 }
+
+/// #10515 point 2: M5 x 0.8 blind bore with a 0.086 mm entry chamfer and a
+/// 0.34-degree drafted upper wall up to Z28.8 must be refused in 1 and 4 rings.
+#[test]
+fn a_nearly_straight_upper_wall_over_a_chamfer_is_refused_in_one_and_four_rings() {
+    let minor = 2.067;
+    let major = minor + 0.5413 * 0.8;
+    let bore = ThreadBore { xy: Point2::new(0.0, 0.0), minor, major, top: 20.0, exit: None, opening_floor: Some(9.921), wall: None, insert: None };
+    let tool = 1.5;
+    let r = major - tool;
+    let helix = Move::new(MoveKind::Feed, Point3::new(r, 0.0, 19.0), Point3::new(0.0, r, 19.2), Some(300.0))
+        .with_arc(Point2::new(0.0, 0.0), true);
+    let (r_ch, z_ch, z_hi) = (minor + 0.086, 20.086, 28.8);
+    let r_hi = r_ch + (z_hi - z_ch) * 0.34_f64.to_radians().tan();
+    for rings in [1usize, 4] {
+        let mut p = Plate(Vec::new());
+        p.band((r_hi, z_hi), (6.0, z_hi), |_| UP);
+        for k in (0..rings).rev() {
+            let (f0, f1) = (k as f64 / rings as f64, (k + 1) as f64 / rings as f64);
+            let a = (r_ch + f1 * (r_hi - r_ch), z_ch + f1 * (z_hi - z_ch));
+            let b = (r_ch + f0 * (r_hi - r_ch), z_ch + f0 * (z_hi - z_ch));
+            p.band(a, b, |ang| Point3::new(-ang.cos(), -ang.sin(), 0.0));
+        }
+        p.band((r_ch, z_ch), (minor, 20.0), |ang| Point3::new(-ang.cos(), -ang.sin(), 0.0));
+        p.band((minor, 20.0), (minor, 9.921), |ang| Point3::new(-ang.cos(), -ang.sin(), 0.0));
+        p.band((6.0, z_hi), (6.0, 9.921), |ang| Point3::new(ang.cos(), ang.sin(), 0.0));
+        p.band((minor, 9.921), (6.0, 9.921), |_| DOWN);
+        assert!(!law_r(&p.0, bore, helix, tool, 6.0, 1.0, 1.0).is_empty(), "0.34 deg upper wall in {rings} ring(s) must be refused");
+    }
+}

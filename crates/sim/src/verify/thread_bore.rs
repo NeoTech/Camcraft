@@ -1,72 +1,26 @@
-//! The thread mill's grant in the solid law (#1071): a threaded hole's
-//! model shows its MINOR cylinder (what CAD draws of a tapped bore), and
-//! the helix cuts the thread depth past it, out to the major circle, by
-//! design. Material between the two circles is the thread being cut, not
-//! part the tool must keep. Specced from the ISO 724 minor/major relation
-//! the generator cites (`machining2d::thread_mill`) read against our own
-//! solid law ([`super::solid`]).
+//! Thread mill grant in the solid law (#1071): CAD draws a tapped hole at
+//! its minor cylinder; the helix cuts out to the major circle by design.
 //!
-//! The grant is narrow on purpose. It is the cutting edge's, on a cutting arc
-//! (a thread is milled on a helix): the shank, the holder, a rapid and a
-//! straight feed get none (#6374). A hit is excused only when BOTH hold:
-//! - the facet is the thread's own material: the hole's minor wall
-//!   (near-vertical, every vertex on the declared minor circle within
-//!   [`WALL_BAND`]), the face the hole opens through (a facet with a
-//!   vertex on the minor circle, wholly at or above the hole's entry
-//!   height, where the thread breaks out at its mouth), or - for a through
-//!   hole - the exit face where it opens out of the bottom (no vertex above
-//!   the exit height, and every on-circle vertex at the exit height).
-//!   A planar mouth facet can also start between the minor and major
-//!   circles; that one is granted only to the cutting edge on a cutting
-//!   arc, and only when [`super::thread_opening`] proves it faces up and
-//!   is edge-linked to this bore's rim ([`ThreadBore::holds_mouth`]).
-//!   For a facet that shares the rim, the NEAREST POINT to the axis must be
-//!   on the band as well as the vertices: a chord between two on-circle vertices (a D-bore's
-//!   flat, a coarse polygon's side) dips inside the circle by its
-//!   sagitta, and is read as a wall only when that dip fits the band
-//!   (PR #1099 third review). The wall then stands at that nearest point,
-//!   credited at most [`CHORD_CREDIT`] of the dip - tessellation of a
-//!   round hole, never a flat. A floor, a wall of another radius, another
-//!   hole, or an unproved interruption is never excused. A blind bore can
-//!   open into a slot; those faces are proved by the edge links in
-//!   [`super::thread_opening`];
-//! - the swept cutter piece stays inside the major cylinder OF THE MODEL'S
-//!   OWN WALL: the farther tip end's distance from the axis plus the
-//!   atom's radius is at most the hit facet's own nearest distance to the
-//!   axis plus the thread depth plus the law's allowance (PR #1099
-//!   reviews).
+//! Narrow on purpose: cutting edge on a cutting arc only (never shank, holder,
+//! rapid or straight feed, #6374). Both must hold:
+//! - the facet is the thread's own: minor wall (within [`WALL_BAND`]), entry
+//!   face opening through at or above `top`, or through-hole exit face. Planar
+//!   mouth facets between minor and major need [`super::thread_opening`] edge
+//!   links ([`ThreadBore::holds_mouth`]). Nearest point to the axis must be on
+//!   the band (sagitta dips get at most [`CHORD_CREDIT`]). Slot openings are
+//!   proved by edge links in [`super::thread_opening`];
+//! - the swept piece stays within the facet's own wall radius plus thread
+//!   depth plus allowance (PR #1099).
 //!
-//! The band only RECOGNISES the wall; the cap measures the cut. A hole
-//! declared wider than the model's, or off its centre, by more than the
-//! allowance therefore convicts - the helix would cut that much past the
-//! model's real major circle - however small the mismatch, and so do a
-//! thread cut past its major circle and a plunge through the hole's floor.
+//! The band recognises the wall; the cap measures the cut, so an oversized or
+//! off-centre hole convicts.
 //!
-//! One declared exception: a wire thread insert (STI) bore. CAD draws a
-//! hole for a helical wire insert at the insert's NOMINAL size (Ø3 for an
-//! M3 insert), while the hole the shop cuts is the larger STI tapped hole
-//! the insert screws into (its minor and major circles stand about
-//! 0.11 x pitch and 0.65 x pitch past the nominal radius - our own reading
-//! of the STI basic profile: the tapped hole is the 60-degree thread of
-//! diameter D + 2 x 3/4 H). Read against the model's wall, that thread
-//! cuts past the wall's own major circle and convicts. When the operation
-//! declares the insert ([`ThreadBore::insert`], the nominal radius), a
-//! facet recognised on the NOMINAL circle's band - by the same rules as
-//! the minor wall - is the insert's prep bore, and the cap is the
-//! declared major circle (plus the allowance), not that wall plus the
-//! thread depth. A facet not on the nominal band keeps the reading above,
-//! and nothing is granted past the declared major circle. The operation
-//! layer bounds the declaration (pitch, form, the declared minor inside
-//! the STI minor band) before any bore carries it.
+//! Wire thread insert (STI) exception: CAD draws the nominal prep bore, so
+//! [`ThreadBore::insert`] recognises facets on the nominal band and caps them
+//! at the declared `major` (bounded by the operation layer).
 //!
-//! A tap-drill bore is wider than the minor circle of its thread (6.8 against
-//! 6.647 mm for M8x1.25). Where the operation layer knows that bore from the
-//! thread callout of the hole (#6374), it states the radius of the bore
-//! ([`ThreadBore::wall`]) beside the declared thread. The wall and the rim are
-//! then proved on THAT circle, each vertex within [`CHORD_CREDIT`] of it, and
-//! the cap is the declared major circle, not the wall plus the thread depth. A
-//! statement that the facets do not bear out proves nothing: no other circle
-//! is tried, a declared insert's nominal included.
+//! Stated tap-drill bore (#6374): [`ThreadBore::wall`] proves the wall and rim
+//! within [`CHORD_CREDIT`] of that circle and caps at the declared `major`.
 
 use super::laws::dist2_seg;
 use crate::geo2d::Point2;
@@ -88,8 +42,19 @@ pub const CHORD_CREDIT: f64 = crate::stock_sim::DEV_TOL;
 /// The most a wall facet's unit normal may lean out of the XY plane.
 const WALL_NZ: f64 = 0.1;
 
+/// Least vertical component of a mouth facet's unit normal (~27 degrees off
+/// the axis): crests enter a 20-degree cone and leave a 30-degree one (#10167).
+pub(super) const MOUTH_NZ: f64 = 0.45;
+
 /// Models can carry a round rim and its planar mouth in separate facets.
 const MOUTH_PLANE_TOL: f64 = 1.0e-6;
+
+/// Absolute Z component of `t`'s unit normal, or `None` when degenerate.
+fn abs_nz(t: &Triangle) -> Option<f64> {
+    let n = (t.b - t.a).cross(t.c - t.a);
+    let len = n.dot(n).sqrt();
+    (len > f64::EPSILON).then(|| (n.z / len).abs())
+}
 
 /// One threaded hole: its axis in XY, the declared minor radius (the
 /// model's wall), the major radius the helix is cut to, the height
@@ -145,11 +110,7 @@ impl ThreadBore {
         }
         let vertex = ons.iter().copied().fold(f64::INFINITY, f64::min);
         let nearest = plan + (vertex - plan).clamp(0.0, CHORD_CREDIT);
-        let vertical = ons.len() == 3 && {
-            let n = (t.b - t.a).cross(t.c - t.a);
-            let len = n.dot(n).sqrt();
-            len > f64::EPSILON && (n.z / len).abs() <= WALL_NZ
-        };
+        let vertical = ons.len() == 3 && abs_nz(t).is_some_and(|nz| nz <= WALL_NZ);
         Some((nearest, vertical))
     }
 
@@ -180,9 +141,10 @@ impl ThreadBore {
         self.at_top(t, on) || self.exit.is_some_and(|exit| self.at_exit(t, exit, on))
     }
 
-    /// Non-vertical entry facet at `top`: on-circle vertices stay `<= top + WALL_BAND`.
+    /// Entry facet at `top`: opens at least [`MOUTH_NZ`] out of XY; on-circle `<= top + WALL_BAND`.
     fn at_top(&self, t: &Triangle, on: impl Fn(f64) -> bool) -> bool {
-        t.a.z.min(t.b.z).min(t.c.z) >= self.top - WALL_BAND
+        abs_nz(t).is_some_and(|nz| nz >= MOUTH_NZ)
+            && t.a.z.min(t.b.z).min(t.c.z) >= self.top - WALL_BAND
             && [t.a, t.b, t.c].into_iter().all(|p| !on(self.rho(p)) || p.z <= self.top + WALL_BAND)
     }
 

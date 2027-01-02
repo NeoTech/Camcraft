@@ -24,14 +24,9 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use super::super::thread_bore::{CHORD_CREDIT, ThreadBore, WALL_BAND};
+use super::super::thread_bore::{CHORD_CREDIT, MOUTH_NZ, ThreadBore, WALL_BAND};
 use super::{PLANE_TOL, Vertex, flood, key, neighbours};
 use crate::geometry::{Point3, Triangle};
-
-/// The least upward part of a mouth face's normal, 27 degrees off the axis. A
-/// chosen limit: of the cones measured in #10288 the crests of a thread stand
-/// in the one of 20 degrees and leave the one of 30.
-const MOUTH_NZ: f64 = 0.45;
 
 /// How far a corner of a round can stand off its circle, mm: two times the
 /// tolerance of the simulation verdict, for a mesh with two decimals.
@@ -230,8 +225,9 @@ fn sliver(t: &Triangle, bore: &ThreadBore) -> bool {
 /// there. A cone is not, in each number of rings, and with a chamfer over it neither.
 /// The face itself ends at or under that flatter face: a wall that stands on a small
 /// round or chamfer is no part of it. A mouth that ends in a level face inside
-/// [`WALL_BAND`] is an edge break, and needs no circle. So is a sliver of a mouth that
-/// is no higher than the thread is deep. Each other one does.
+/// [`WALL_BAND`] is an edge break, and needs no circle. So is a single rounded sliver
+/// ring (connected slivers within [`ROUND_TOL`] in height) no higher than the thread
+/// is deep; a stacked chain of slivers does not get that exception (#10515).
 fn opens(facets: &[Triangle], links: &[Vec<usize>], bore: &ThreadBore, from: usize, foot: (f64, f64)) -> bool {
     let near = |t: &Triangle| corners(t).iter().map(|p| bore.rho(*p) - foot.1).fold(f64::INFINITY, f64::min);
     let sloped = |t: &Triangle| (0.02..1.0 - PLANE_TOL).contains(&upward(t)) && near(t) <= 2.0 * (bore.major - bore.minor);
@@ -241,7 +237,24 @@ fn opens(facets: &[Triangle], links: &[Vec<usize>], bore: &ThreadBore, from: usi
         level = links[i].iter().map(|&k| &facets[k]).filter(|t| upward(t) >= 1.0 - PLANE_TOL && !sliver(t, bore)).map(|t| heights(t).1 - foot.0).fold(level, f64::min);
         queue.extend(links[i].iter().copied().filter(|&k| (sloped(&facets[k]) || sliver(&facets[k], bore)) && seen.insert(k)));
     }
-    let small = if sliver(&facets[from], bore) { bore.major - bore.minor } else { WALL_BAND };
+    // A single rounded sliver ring (height within ROUND_TOL) gets the thread depth
+    // limit; a chain of thin sliver rings stacked taller than that does not (#10515).
+    let single_sliver = sliver(&facets[from], bore) && {
+        let (mut s_seen, mut s_queue) = (BTreeSet::from([from]), vec![from]);
+        let (mut lo, mut hi) = heights(&facets[from]);
+        while let Some(i) = s_queue.pop() {
+            for &k in &links[i] {
+                if sliver(&facets[k], bore) && s_seen.insert(k) {
+                    let (klo, khi) = heights(&facets[k]);
+                    lo = lo.min(klo);
+                    hi = hi.max(khi);
+                    s_queue.push(k);
+                }
+            }
+        }
+        hi - lo <= ROUND_TOL + PLANE_TOL
+    };
+    let small = if single_sliver { bore.major - bore.minor } else { WALL_BAND };
     if level <= small + PLANE_TOL && high <= level + PLANE_TOL {
         return true;
     }
