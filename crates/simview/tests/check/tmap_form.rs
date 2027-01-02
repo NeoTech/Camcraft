@@ -153,3 +153,66 @@ fn check_help_names_the_word_form() {
     let out = text(&check(&["--help"]));
     assert!(out.contains("`form` states a tool that is none of these"), "{out}");
 }
+
+#[test]
+fn form_feed_is_reported_even_when_a_later_move_hits_the_work_limit() {
+    // Line 7 is the form feed; line 9 lowers a wide holder into the stock's Z slab
+    // outside XY so the ring disc probe exceeds MAX_DISC_READS immediately at --cell 0.25.
+    // Both lines must be reported as NOT JUDGED, with no PASS.
+    let body = "G21 G90 G17\nG54\nT2 M6\nS3000 M3\nG0 X-50. Y-23. Z10.\nG0 Z-5.\nG1 X50. F300.\nG0 Z10.\nG0 Z-25.\nM30\n";
+    let nc = tmp("form-work-limit.nc", body);
+    let o = check(&[
+        &nc,
+        "--dialect",
+        "fanuc",
+        "--stock",
+        STOCK,
+        "--tools",
+        "T2=10:flute=20:holder=400x50:form",
+        "--cell",
+        "0.25",
+        "--start",
+        "0,0,100",
+        "--no-fixture",
+    ]);
+    let out = text(&o);
+    assert_eq!(o.status.code(), Some(3), "{out}");
+    assert!(out.contains("line 7") && out.contains("form tool"), "expected line 7 form feed:\n{out}");
+    assert!(out.contains("line 9") && out.contains("this and later moves are not judged"), "expected line 9 work limit:\n{out}");
+    assert!(!out.contains("PASS        stock:"), "must not print PASS:\n{out}");
+}
+
+#[test]
+fn probe_and_form_together_are_refused_by_name() {
+    for tools in ["T2=10:probe:form", "T2=10:form:probe"] {
+        let why = parsed(tools).expect_err(tools);
+        assert!(why.contains("probe") && why.contains("form"), "{tools}: {why}");
+    }
+}
+
+#[test]
+fn form_feed_is_reported_even_when_an_earlier_move_hits_the_work_limit() {
+    // Line 6 lowers the wide holder into the stock's Z slab BEFORE line 7's form feed.
+    // The section-level reporter still emits line 7 NOT JUDGED, and no stock PASS follows.
+    let body = "G21 G90 G17\nG54\nT2 M6\nS3000 M3\nG0 X-50. Y-23. Z10.\nG0 Z-25.\nG1 X50. F300.\nG0 Z10.\nM30\n";
+    let nc = tmp("form-earlier-work-limit.nc", body);
+    let o = check(&[
+        &nc,
+        "--dialect",
+        "fanuc",
+        "--stock",
+        STOCK,
+        "--tools",
+        "T2=10:flute=20:holder=400x50:form",
+        "--cell",
+        "0.25",
+        "--start",
+        "0,0,100",
+        "--no-fixture",
+    ]);
+    let out = text(&o);
+    assert_eq!(o.status.code(), Some(3), "{out}");
+    assert!(out.contains("line 6") && out.contains("this and later moves are not judged"), "expected line 6 work limit:\n{out}");
+    assert!(out.contains("line 7") && out.contains("form tool"), "expected line 7 form feed:\n{out}");
+    assert!(!out.contains("PASS        stock:"), "must not print PASS:\n{out}");
+}

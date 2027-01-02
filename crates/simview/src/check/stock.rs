@@ -242,6 +242,7 @@ pub fn check(
         if stack.is_none() && !holder_unstated.contains(&t_no) {
             holder_unstated.push(t_no);
         }
+        uncut |= tool.form && uncut_feeds(s, t_no, CHECK, report);
         let mut pending: Vec<Move> = Vec::new();
         entry.section(t_no, &tool, s.offset, s.origin, s.index_a);
         for (((mv, line), skip), blind) in s.moves.iter().zip(&s.lines).zip(&s.skip).zip(&s.blind) {
@@ -350,7 +351,6 @@ pub fn check(
             }
             judged += 1;
         }
-        uncut |= tool.form && uncut_feeds(s, t_no, CHECK, report);
         if let Err(e) = cut(&mut stock, &mut pending, shape) {
             let why = format!("lines {first}-{last}: the stock engine refuses a move: {e}; later moves are not judged");
             report.not_judged(CHECK, &why);
