@@ -89,22 +89,28 @@ fn judge_on(region: &Region, moves: Vec<Move>) -> Vec<Warning> {
 
 /// The same with the facets of a modeled part.
 pub(super) fn judge_part(region: &Region, model: Option<&[Triangle]>, moves: Vec<Move>) -> Vec<Warning> {
+    judge_cutter(region, model, None, moves)
+}
+
+/// The same with a stated tip corner radius (0 flat, `R` ball, between bull).
+fn judge_cutter(region: &Region, model: Option<&[Triangle]>, corner_r: Option<f64>, moves: Vec<Move>) -> Vec<Warning> {
     let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
     let tool = ToolGeom {
         radius: R,
-        nose_radius: 0.0,
+        nose_radius: corner_r.unwrap_or(0.0),
         flute_len: 30.0,
         shank_radius: R,
         shank_len: 20.0,
         holder_radius: R,
         holder_len: 1.0,
     };
+    let cutter = corner_r.map(|cr| camcraft_sim::verify::Cutter { corner_r: cr, ..camcraft_sim::verify::Cutter::flat(&tool) });
     let cx = VerifyContext {
         region,
         stock: Some(region),
         model,
         tool: &tool,
-        cutter: None,
+        cutter,
         mode: Mode::Area,
         stock_top_z: 25.0,
         clearance_z: 35.0,
@@ -363,4 +369,37 @@ fn a_set_stop_flag_ends_the_read_and_marks_it_not_complete() {
     drop(scope);
     let (w, _) = link_over_passes(40.0, &[-5.0, 0.0, 5.0]);
     assert!(w.is_empty() && !camcraft_sim::stop::cut_short(), "{w:?}");
+}
+
+/// #9420: pin `rapids_capsule` `min_rho = (d_seg - hd).max(0.0)` for a ball tool.
+/// With `(d_seg + hd).min(d)`, a square holding the thin pin is dropped by the
+/// lifted tip at its far corner before subdivision.
+#[test]
+fn a_ball_tool_finds_a_thin_pin_under_the_curved_rim() {
+    let l = |x: f64, y: f64| Point2::new(x, y);
+    let pin = |x: f64, y: f64| Loop::new(vec![l(x, y), l(x + 0.06, y), l(x + 0.06, y + 0.06), l(x, y + 0.06)]).expect("pin");
+    let stock = region(vec![round(50.0), round(30.0), pin(0.57, 1.23)]);
+    let rapid = |z: f64| vec![at(MoveKind::Rapid, (-15.0, 0.0, z), (15.0, 0.0, z))];
+    // At y = 1.26, ball tip lifts 0.277 mm (hits at Z 24.0, clears at Z 24.8).
+    let w_ball_hit = judge_cutter(&stock, None, Some(R), rapid(24.0));
+    assert!(w_ball_hit.contains(&Warning::RapidInStock { at: 0 }), "ball hit at Z24.0: {w_ball_hit:?}");
+    let w_ball_clear = judge_cutter(&stock, None, Some(R), rapid(24.8));
+    assert!(!w_ball_clear.contains(&Warning::RapidInStock { at: 0 }), "ball clear at Z24.8: {w_ball_clear:?}");
+}
+
+/// #9420: pin `rapids_capsule` `min_rho = (d_seg - hd).max(0.0)` for a bull tool.
+/// With `(d_seg + hd).min(d)`, a square holding the thin pin is dropped by the
+/// lifted tip at its far corner before subdivision.
+#[test]
+fn a_bull_tool_finds_a_thin_pin_under_the_curved_rim() {
+    let l = |x: f64, y: f64| Point2::new(x, y);
+    let pin = |x: f64, y: f64| Loop::new(vec![l(x, y), l(x + 0.06, y), l(x + 0.06, y + 0.06), l(x, y + 0.06)]).expect("pin");
+    let stock = region(vec![round(50.0), round(30.0), pin(0.57, 1.23)]);
+    let rapid = |z: f64| vec![at(MoveKind::Rapid, (-15.0, 0.0, z), (15.0, 0.0, z))];
+    // At y = 1.26, bull tip (corner_r = 1.5) is on its flat bottom (lift 0.0, hits at Z 24.0);
+    // at Z 24.0 the curved corner at d = 2.99 lifts to Z 25.327 > Z 25.0.
+    let w_bull_hit = judge_cutter(&stock, None, Some(1.5), rapid(24.0));
+    assert!(w_bull_hit.contains(&Warning::RapidInStock { at: 0 }), "bull hit at Z24.0: {w_bull_hit:?}");
+    let w_bull_clear = judge_cutter(&stock, None, Some(1.5), rapid(25.1));
+    assert!(!w_bull_clear.contains(&Warning::RapidInStock { at: 0 }), "bull clear at Z25.1: {w_bull_clear:?}");
 }
