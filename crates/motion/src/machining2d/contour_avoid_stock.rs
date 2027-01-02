@@ -31,6 +31,7 @@ const LEAF: f64 = 0.2;
 const CHORD: f64 = 0.005;
 
 /// One tool-center polyline already cut, with the Z it reached.
+#[derive(Clone)]
 struct Cut {
     path: Vec<Point2>,
     z: f64,
@@ -39,7 +40,7 @@ struct Cut {
 }
 
 /// The tool-center cuts already posted, read from the path itself.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Opened {
     cuts: Vec<Cut>,
     read: usize,
@@ -49,7 +50,13 @@ impl Opened {
     /// Read the moves posted since the last call. A sloped cut counts at
     /// its higher end; a straight dive opens its column to its lower end.
     pub(super) fn read(&mut self, moves: &[Move]) {
-        for m in moves.get(self.read..).unwrap_or_default() {
+        self.read_slice(moves.get(self.read..).unwrap_or_default());
+        self.read = moves.len();
+    }
+
+    /// Read every move in `moves` without moving the incremental cursor.
+    pub(super) fn read_slice(&mut self, moves: &[Move]) {
+        for m in moves {
             if m.kind == MoveKind::Rapid {
                 continue;
             }
@@ -58,7 +65,6 @@ impl Opened {
                 self.remember(Point2::new(a.x, a.y), Point2::new(b.x, b.y), z);
             }
         }
-        self.read = moves.len();
     }
 
     /// One cut from `a` to `b` at `z`, joined to the cut before it.
@@ -150,7 +156,7 @@ impl Disc<'_> {
 
 /// The highest stock that stands under the tool anywhere on `paths`, or
 /// `low` when none stands above it.
-fn standing(opened: &Opened, top: f64, low: f64, tool_r: f64, paths: &[&[Point2]]) -> f64 {
+pub(super) fn standing(opened: &Opened, top: f64, low: f64, tool_r: f64, paths: &[&[Point2]]) -> f64 {
     let inset = OPEN_INSET.min(tool_r * 0.25);
     let r = tool_r - inset;
     // Between two samples the swept disc bulges past both by the sagitta
@@ -167,6 +173,52 @@ fn standing(opened: &Opened, top: f64, low: f64, tool_r: f64, paths: &[&[Point2]
             if known < top && !opened.near(q, inset).any(|(_, _, z)| z <= known) {
                 let cuts: Vec<_> = opened.near(q, r + tool_r).collect();
                 known = Disc { cuts: &cuts, q, r, tool_r, top, leaf: inset * LEAF }.highest(q, r, known);
+            }
+        };
+        if let Some(&q) = path.first() {
+            at(q);
+        }
+        for w in path.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if along(a, b) {
+                continue;
+            }
+            let n = ((b.x - a.x).hypot(b.y - a.y) / gap).ceil().clamp(1.0, 1e6) as usize;
+            for k in 1..=n {
+                let t = k as f64 / n as f64;
+                at(Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+            }
+        }
+    }
+    known
+}
+
+/// Conservative stock-height proof for retry acceptance (#9118):
+/// checks the full cutter disc (`r = tool_r`) against prior cuts whose
+/// opened radius is inward-eroded by `erode`, so narrow crumbs at the
+/// cutter rim cannot slip past the gate. A move re-running directly on
+/// an earlier cut (within `CHORD`) still proves opened.
+pub(super) fn standing_sound(
+    opened: &Opened,
+    top: f64,
+    low: f64,
+    tool_r: f64,
+    paths: &[&[Point2]],
+    erode: f64,
+) -> f64 {
+    let erode = erode.min(tool_r * 0.25);
+    let cut_r = tool_r - erode;
+    let leaf = (OPEN_INSET * LEAF).min(erode * 0.5).max(1e-3);
+    let gap = (8.0 * tool_r * leaf).sqrt();
+    let mut known = low;
+    for path in paths {
+        let along = |a: Point2, b: Point2| {
+            opened.near(a, CHORD).any(|(c, d, z)| z <= low && dist2_seg(c, d, b) <= CHORD * CHORD)
+        };
+        let mut at = |q: Point2| {
+            if known < top && !opened.near(q, CHORD).any(|(_, _, z)| z <= known) {
+                let cuts: Vec<_> = opened.near(q, tool_r + cut_r).collect();
+                known = Disc { cuts: &cuts, q, r: tool_r, tool_r: cut_r, top, leaf }.highest(q, tool_r, known);
             }
         };
         if let Some(&q) = path.first() {

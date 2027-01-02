@@ -23,6 +23,7 @@ use super::tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
 use super::face::GenError;
 
 /// Mutable cross-band emission state shared by single-band and whole-model avoid contours.
+#[derive(Clone)]
 pub(super) struct AvoidSink {
     pub said: Said,
     pub lead_notes: Vec<String>,
@@ -353,7 +354,8 @@ pub(super) fn push_open_piece(
             // The bore side's entry room is the centre region less the
             // keep-out, never the whole centre: an entry point outside that
             // room grazes at itself, as `emit_band_avoid` does for a ring.
-            let eng = Engage { p, center: center_avoid, cert: cert_avoid, plan: &band.plan, m, legal: legal_entry, prior: &band.prior };
+            // First engagement of the band (`sink.first_entry` is true): no earlier ring spans exist yet.
+            let eng = Engage { p, center: center_avoid, cert: cert_avoid, plan: &band.plan, m, legal: legal_entry, prior: &band.prior, ring_spans: &[], ring: 0 };
             let step = Step {
                 arm,
                 e2,

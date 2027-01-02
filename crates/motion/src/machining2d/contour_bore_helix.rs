@@ -12,19 +12,38 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::helix_turns;
 
-use super::arc_cross::seg_crosses_prior;
+use super::arc_cross::{moves_cross_prior, seg_crosses_prior};
 use super::arcs::ARC_FIT_TOL;
+use super::contour::ContourParams;
+use super::contour_arc_lane::stock_ceiling;
 use super::contour_bore::{BoreStep, dist};
 use super::contour_entry::Engage;
-use super::contour_new_column::{Orbit, helix_with_link};
+use super::contour_new_column::{Orbit, helix_with_link, helix_with_link_over};
 use super::descent::Lvl;
+use super::descent_pass_room::links_to;
+
+#[path = "contour_helix_retry.rs"]
+mod retry;
+
+#[cfg(test)]
+use retry::{accept_band_retry, may_helix_cross};
+pub(super) use retry::run_with_helix_retry;
+use retry::{cand_flat_feeds_within_step, cand_safe_in_stock};
+
+fn pick_main_site(sites: &[(Point2, Point2)], top: f64, bottom: f64, prior: &[Move]) -> Option<(Point2, Point2)> {
+    let &first = sites.first()?;
+    if prior.is_empty() {
+        return Some(first);
+    }
+    Some(sites.iter().copied().find(|&(d, c)| !orbit_crosses_prior(d, c, top, bottom, prior)).unwrap_or(first))
+}
 
 /// The bore side's helix from `from` (M11.3): the orbit placed to close
 /// ON the lead-in's start where a center a radius off it has the room, else
 /// on the first cut a little along it, else on an earlier band's orbit that
 /// still fits (#7158), else the floor's widest room with a link; radii down
 /// to the minimum. A site that crosses a feed of an earlier band is passed
-/// over ([`orbit_crosses`]). `None` (nothing posted) where none fits.
+/// over ([`orbit_crosses_prior`]). `None` (nothing posted) where none fits.
 ///
 /// The site never depends on the level's own Z: a lower level starts at the
 /// plane above (`BoreStep::opened`), which is open only under the orbit that
@@ -40,62 +59,215 @@ pub(super) fn helix_onto(
     leg: Point2,
     from: f64,
 ) -> Option<(Point2, Option<Point2>)> {
-    let Engage { p, center, prior, .. } = *eng;
+    let Engage { p, center, prior, ring_spans, ring, .. } = *eng;
     let a = &p.links.approach;
-    let BoreStep { e2, z, tz, .. } = *s;
-    for r in a.helix_radii(p.helix_radius) {
-        let Some(t) = helix_turns(from - z, r, pitch_of(r)) else {
-            continue;
-        };
-        let at_e = std::iter::once(e2).chain(along.iter().copied()).flat_map(|q| {
-            (0..8).filter_map(move |k| {
-                let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
-                let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
-                disc_clears(center, c, r + 1e-3).then_some((q, c))
-            })
-        });
-        // #7158: an earlier band's own orbit, where it still fits: the
-        // same circle descends through the column that band cleared.
-        let earlier = earlier_orbits(prior, r).into_iter().filter(|&(_, c)| disc_clears(center, c, r + 1e-3));
-        let room = std::iter::once_with(|| {
-            dive_room(center, r + 1e-3).map(|c| {
-                let d = Point2::new(c.x - r, c.y);
-                (d, Point2::new(lattice(d.x + r), lattice(d.y)))
-            })
-        })
-        .flatten();
-        // The first site whose helix crosses no feed of an earlier band;
-        // where every site does, the first one (the verifier names it).
-        // Judged over the band's full depth, so each level answers the same.
-        let top = (p.entry_top() + a.plunge_height.max(0.0)).min(p.clearance_z);
-        let crosses = |&(d, c): &(Point2, Point2)| orbit_crosses(d, c, top, p.bottom_z, prior);
-        let mut sites = at_e.chain(earlier).chain(room).peekable();
-        let first = sites.peek().copied();
-        let placed = if prior.is_empty() { first } else { sites.find(|s| !crosses(s)).or(first) };
-        if let Some((d, c)) = placed {
-            // #9163: turns are a whole number, so the real drop of one turn is
-            // not the same on each level. Over the floor of a turn that drops
-            // `up`, the last turn of a helix that drops `own` cuts up to
-            // `stepdown + up - own`, and never more than `own` (its first turn
-            // cuts no deeper). That is over one stepdown only where
-            // `up > own > stepdown`; a turn of one stepdown is safe there.
-            let own = (from - z) / t;
-            let steep = own > p.stepdown + 1e-6 && floor_drop(b.moves(), prior, d, c, z).is_some_and(|up| up > own + 1e-6);
-            let pitch = if steep { p.stepdown } else { pitch_of(r) };
-            let Some(turns) = (if steep { helix_turns(from - z, r, pitch) } else { Some(t) }) else {
-                continue;
-            };
-            if leg.x != d.x || leg.y != d.y {
-                b.push(MoveKind::Rapid, Point3::new(d.x, d.y, tz), None);
-            }
-            if r < p.helix_radius {
-                b.note_once(&format!("entry: the helix fits only under its radius - flown at {r:.3} mm, within the minimum radius"));
-            }
-            b.push(MoveKind::Rapid, Point3::new(d.x, d.y, from), None);
-            return Some((d, helix_with_link(b, eng, s, lvl, &Orbit { start: d, center: c, from, turns, pitch })));
+    let BoreStep { e2, z, prev_z, .. } = *s;
+    let stock_top = stock_ceiling(p);
+    // #9118: if this ring already opened a helix column on the level above
+    // during a crossing-triggered retry, reuse that exact orbit first so a
+    // lower level never leaves its opened column into uncut stock — provided
+    // the link to `e2` is direct and every flat feed stays within one stepdown.
+    if !ring_spans.is_empty()
+        && s.opened
+        && let Some((d, c)) = ring_orbit(b.moves(), ring_spans, ring, prev_z)
+        && let r = dist(d, c)
+        && r > 0.0
+        && disc_clears(center, c, r + 1e-3)
+        && ((d.x == e2.x && d.y == e2.y) || links_to(lvl, d, e2))
+        && let Some((turns, pitch)) = helix_schedule(b.moves(), prior, p, d, c, r, from, z, pitch_of)
+    {
+        let cand = simulate_helix(b, eng, s, lvl, leg, from, d, c, turns, pitch);
+        if cand_flat_feeds_within_step(b.moves(), &cand, p) {
+            return Some(emit_helix(b, eng, s, lvl, leg, from, d, c, r, turns, pitch));
         }
     }
-    None
+    // #9118: moves already emitted by other rings of the current band.
+    // Excluding the current ring's own moves keeps a lower level's first
+    // helix (e.g. after a Ramp entry) from reacting to its own earlier moves.
+    let other: Vec<Move> = ring_spans
+        .iter()
+        .filter(|&&(ri, _)| ri != ring)
+        .flat_map(|(_, span)| b.moves().get(span.clone()).unwrap_or_default().iter().copied())
+        .collect();
+    // #9118: a level that starts below the stock top must never jump to an
+    // unopened replacement site (rapids would enter uncut stock and helices
+    // would cut deeper than one stepdown). Check this once before the radius
+    // loop so no radius ever searches for an unopened replacement.
+    let below_stock = s.opened || from < stock_top - 1e-6;
+    let top = (p.entry_top() + a.plunge_height.max(0.0)).min(p.clearance_z);
+    if other.is_empty() || below_stock {
+        for r in a.helix_radii(p.helix_radius) {
+            if helix_turns(from - z, r, pitch_of(r)).is_none() {
+                continue;
+            }
+            let sites = radius_sites(center, e2, along, prior, r);
+            let Some((d, c)) = pick_main_site(&sites, top, p.bottom_z, prior) else {
+                continue;
+            };
+            if let Some((turns, pitch)) = helix_schedule(b.moves(), prior, p, d, c, r, from, z, pitch_of) {
+                return Some(emit_helix(b, eng, s, lvl, leg, from, d, c, r, turns, pitch));
+            }
+        }
+        return None;
+    }
+    // Keep the first radius's `prior`-clear site as the fallback if no
+    // proved-safe replacement exists at any radius.
+    let mut fallback: Option<(f64, Point2, Point2, f64, f64)> = None;
+    for r in a.helix_radii(p.helix_radius) {
+        if helix_turns(from - z, r, pitch_of(r)).is_none() {
+            continue;
+        }
+        let sites = radius_sites(center, e2, along, prior, r);
+        let Some(main_site) = pick_main_site(&sites, top, p.bottom_z, prior) else {
+            continue;
+        };
+        let is_first_radius = fallback.is_none();
+        if is_first_radius
+            && let Some((turns, pitch)) = helix_schedule(b.moves(), prior, p, main_site.0, main_site.1, r, from, z, pitch_of)
+        {
+            if !orbit_crosses_prior(main_site.0, main_site.1, top, p.bottom_z, &other) {
+                return Some(emit_helix(b, eng, s, lvl, leg, from, main_site.0, main_site.1, r, turns, pitch));
+            }
+            fallback = Some((r, main_site.0, main_site.1, turns, pitch));
+        }
+        // Main's site crossed another ring at overlapping Z on a top/fresh
+        // level: search for a replacement site whose full-band orbit is clear
+        // of `other` and whose simulated entry (rapid + helix + direct link to
+        // `e2`) is proved free of crossings, plunges, and deep/stock cuts.
+        for (d, c) in sites {
+            if is_first_radius && (d, c) == main_site {
+                continue;
+            }
+            if (d.x != e2.x || d.y != e2.y)
+                && (p.lead != super::contour::Lead::None || !links_to(lvl, d, e2))
+            {
+                continue;
+            }
+            if !prior.is_empty() && orbit_crosses_prior(d, c, top, p.bottom_z, prior) {
+                continue;
+            }
+            if orbit_crosses_prior(d, c, top, p.bottom_z, &other) {
+                continue;
+            }
+            let Some((turns, pitch)) = helix_schedule(b.moves(), prior, p, d, c, r, from, z, pitch_of) else {
+                continue;
+            };
+            let cand = simulate_helix(b, eng, s, lvl, leg, from, d, c, turns, pitch);
+            if moves_cross_prior(&cand, prior) || moves_cross_prior(&cand, b.moves()) {
+                continue;
+            }
+            if !cand_safe_in_stock(b.moves(), &cand, p) {
+                continue;
+            }
+            return Some(emit_helix(b, eng, s, lvl, leg, from, d, c, r, turns, pitch));
+        }
+    }
+    let (r, d, c, turns, pitch) = fallback?;
+    Some(emit_helix(b, eng, s, lvl, leg, from, d, c, r, turns, pitch))
+}
+
+/// Candidate `(start, center)` sites at radius `r`: on `e2`, along the pass,
+/// on earlier bands' orbits (#7158), and in the floor's widest room.
+fn radius_sites(
+    center: &crate::geo2d::Region,
+    e2: Point2,
+    along: &[Point2],
+    prior: &[Move],
+    r: f64,
+) -> Vec<(Point2, Point2)> {
+    let at_e = std::iter::once(e2).chain(along.iter().copied()).flat_map(|q| {
+        (0..8).filter_map(move |k| {
+            let (sn, cs) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
+            let c = Point2::new(lattice(q.x + r * cs), lattice(q.y + r * sn));
+            disc_clears(center, c, r + 1e-3).then_some((q, c))
+        })
+    });
+    // #7158: an earlier band's own orbit, where it still fits: the
+    // same circle descends through the column that band cleared.
+    let earlier = earlier_orbits(prior, r).into_iter().filter(|&(_, c)| disc_clears(center, c, r + 1e-3));
+    let room = std::iter::once_with(|| {
+        dive_room(center, r + 1e-3).map(|c| {
+            let d = Point2::new(c.x - r, c.y);
+            (d, Point2::new(lattice(d.x + r), lattice(d.y)))
+        })
+    })
+    .flatten();
+    at_e.chain(earlier).chain(room).collect()
+}
+
+/// Turns and pitch for a helix at `(d, c)` of radius `r`, applying the #9163
+/// steep-floor cap when an earlier turn over `z` dropped faster than `own`.
+#[allow(clippy::too_many_arguments)]
+fn helix_schedule(
+    done: &[Move],
+    prior: &[Move],
+    p: &ContourParams,
+    d: Point2,
+    c: Point2,
+    r: f64,
+    from: f64,
+    z: f64,
+    pitch_of: &dyn Fn(f64) -> f64,
+) -> Option<(f64, f64)> {
+    let t = helix_turns(from - z, r, pitch_of(r))?;
+    // #9163: turns are a whole number, so the real drop of one turn is
+    // not the same on each level. Over the floor of a turn that drops
+    // `up`, the last turn of a helix that drops `own` cuts up to
+    // `stepdown + up - own`, and never more than `own` (its first turn
+    // cuts no deeper). That is over one stepdown only where
+    // `up > own > stepdown`; a turn of one stepdown is safe there.
+    let own = (from - z) / t;
+    let steep = own > p.stepdown + 1e-6 && floor_drop(done, prior, d, c, z).is_some_and(|up| up > own + 1e-6);
+    let pitch = if steep { p.stepdown } else { pitch_of(r) };
+    let turns = if steep { helix_turns(from - z, r, pitch)? } else { t };
+    Some((turns, pitch))
+}
+
+/// Simulate only the candidate's own moves in a fresh `PathBuilder` without
+/// cloning `b`'s prior moves.
+#[allow(clippy::too_many_arguments)]
+fn simulate_helix(
+    b: &PathBuilder, eng: &Engage, s: &BoreStep, lvl: &Lvl, leg: Point2,
+    from: f64, d: Point2, c: Point2, turns: f64, pitch: f64,
+) -> Vec<Move> {
+    let mut trial = PathBuilder::new(b.at());
+    if leg.x != d.x || leg.y != d.y {
+        trial.push(MoveKind::Rapid, Point3::new(d.x, d.y, s.tz), None);
+    }
+    trial.push(MoveKind::Rapid, Point3::new(d.x, d.y, from), None);
+    let _ = helix_with_link_over(&mut trial, b.moves(), eng, s, lvl, &Orbit { start: d, center: c, from, turns, pitch });
+    trial.finish().moves
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_helix(
+    b: &mut PathBuilder, eng: &Engage, s: &BoreStep, lvl: &Lvl, leg: Point2,
+    from: f64, d: Point2, c: Point2, r: f64, turns: f64, pitch: f64,
+) -> (Point2, Option<Point2>) {
+    if leg.x != d.x || leg.y != d.y {
+        b.push(MoveKind::Rapid, Point3::new(d.x, d.y, s.tz), None);
+    }
+    if r + 1e-3 < eng.p.helix_radius {
+        b.note_once(&format!("entry: the helix fits only under its radius - flown at {r:.3} mm, within the minimum radius"));
+    }
+    b.push(MoveKind::Rapid, Point3::new(d.x, d.y, from), None);
+    (d, helix_with_link(b, eng, s, lvl, &Orbit { start: d, center: c, from, turns, pitch }))
+}
+
+/// The `(start, center)` of the helix that `ring` itself landed at `prev_z`
+/// (#9118), so a lower level stays on the exact orbit that opened its column.
+fn ring_orbit(done: &[Move], ring_spans: &[(usize, std::ops::Range<usize>)], ring: usize, prev_z: f64) -> Option<(Point2, Point2)> {
+    let tail_start = ring_spans.last().map_or(0, |(_, sp)| sp.end);
+    let find_in = |slice: &[Move]| {
+        slice.iter().rev().find_map(|m| {
+            let arc = m.arc.as_ref().filter(|_| m.kind == MoveKind::Feed && m.to.z < m.from.z && (m.to.z - prev_z).abs() <= 1e-6)?;
+            Some((Point2::new(m.to.x, m.to.y), Point2::new(arc.center.x, arc.center.y)))
+        })
+    };
+    if let Some(hit) = done.get(tail_start..).and_then(find_in) {
+        return Some(hit);
+    }
+    ring_spans.iter().rev().filter(|&&(ri, _)| ri == ring).find_map(|(_, span)| done.get(span.clone()).and_then(find_in))
 }
 
 /// The drop of one turn of the last helix that landed over `z` on the orbit
@@ -118,7 +290,7 @@ pub(super) fn floor_drop(done: &[Move], prior: &[Move], d: Point2, c: Point2, z:
 /// depth from `top` down to `bottom` (#7158)? Each chord is held over the
 /// whole range, not over the turn that cuts it: the answer is the same for
 /// each level of the band, and it never misses a crossing of one of them.
-fn orbit_crosses(d: Point2, c: Point2, top: f64, bottom: f64, prior: &[Move]) -> bool {
+fn orbit_crosses_prior(d: Point2, c: Point2, top: f64, bottom: f64, prior: &[Move]) -> bool {
     let mut orbit = PathBuilder::new(Point3::new(d.x, d.y, top));
     helix_closed(&mut orbit, d, c, top, bottom, 1.0, 1.0, true);
     orbit.moves().iter().flat_map(|m| m.chords(ARC_FIT_TOL)).any(|(a0, a1)| seg_crosses_prior(a0, a1, top, bottom, prior))
@@ -140,3 +312,15 @@ fn earlier_orbits(prior: &[Move], r: f64) -> Vec<(Point2, Point2)> {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "contour_bore_helix_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "contour_bore_helix_guard_tests.rs"]
+mod guard_tests;
+
+#[cfg(test)]
+#[path = "contour_bore_helix_mutant_tests.rs"]
+mod mutant_tests;
