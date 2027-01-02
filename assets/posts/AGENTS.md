@@ -12,7 +12,10 @@ naming its sources; a new post must not ship without one.
 
 Plain JavaScript, evaluated once with the engine's PRELUDE prepended
 (`crates/app/src/post/js.rs`). No module system, no host calls beyond
-the prelude's functions. The consumer is `crates/app/src/post/` — the
+the prelude's functions. `.cps` files written for other CAM programs do
+not run in CamCraft — even though they share the `.cps` extension, their
+host API differs. Select a built-in CamCraft post or write one against
+the contract below. The consumer is `crates/app/src/post/` — the
 in-app post gate (`app::posting`) and `post.exe`. The record stream it
 consumes is specced in `docs/CNC-INTERMEDIATE.md` — read that first;
 the property table there is the vocabulary, this file is the grammar.
