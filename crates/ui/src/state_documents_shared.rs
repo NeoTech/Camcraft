@@ -17,7 +17,6 @@ impl State {
             sheet_stand,
             // #8410: a fault of the window's graphics, not of one tab.
             frame_fault,
-            frame_fault_writes,
             stock_notice_browser,
             spindle_as_vc,
             tool_search,

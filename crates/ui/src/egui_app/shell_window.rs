@@ -28,7 +28,7 @@ use super::{gpu, gpu_init, icons, theme, world};
 mod capture;
 mod eye_boot;
 mod frame;
-pub(in crate::egui_app) mod frame_skips;
+pub(crate) mod frame_skips;
 #[cfg(test)]
 mod sheet_stand_eye;
 mod native_frame;

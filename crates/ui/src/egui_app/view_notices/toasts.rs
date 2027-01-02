@@ -191,16 +191,16 @@ fn origin(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
 /// #8410: the line of a frame fault, on its own. Each write starts its life
 /// again, so it lasts as long as the frames fail.
 fn frame_fault(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
-    let text = state.frame_fault.as_str();
+    let text = state.frame_fault.text.as_str();
     if text.is_empty() {
         return None;
     }
     let id = Id::unique("view-notices-frame-fault");
-    let fresh = || (state.frame_fault_writes, NoticeLifetime::new(STATUS_SECONDS));
+    let fresh = || (state.frame_fault.writes, NoticeLifetime::new(STATUS_SECONDS));
     let (writes, mut life) = ui
         .ctx()
         .data(|d| d.get_temp::<(u64, NoticeLifetime)>(id))
-        .filter(|(writes, _)| *writes == state.frame_fault_writes)
+        .filter(|(writes, _)| *writes == state.frame_fault.writes)
         .unwrap_or_else(fresh);
     let expired = life.advance(ui.input(|i| i.time), false);
     let countdown = Some(((life.remaining() / STATUS_SECONDS) as f32, STATUS_SECONDS));

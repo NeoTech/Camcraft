@@ -29,8 +29,16 @@ pub(in crate::egui_app) fn notice(reason: &str) -> String {
 /// a standing warning stays (decision 8304684962); the toast starts its life
 /// again at each write.
 pub(in crate::egui_app) fn say(state: &mut State, line: String) {
-    state.frame_fault = line;
-    state.frame_fault_writes = state.frame_fault_writes.wrapping_add(1);
+    state.frame_fault.text = line;
+    state.frame_fault.writes = state.frame_fault.writes.wrapping_add(1);
+}
+
+/// The line of the last frame fault and the count of its writes, for its
+/// toast. Empty until a frame fails.
+#[derive(Default)]
+pub(crate) struct FrameFault {
+    pub(in crate::egui_app) text: String,
+    pub(in crate::egui_app) writes: u64,
 }
 
 /// Why a frame was not drawn.

@@ -1320,18 +1320,14 @@ pub struct State {
     /// has no close). The status says it too, but the next click or
     /// command writes over the status; this keeps the reason.
     pub post_refusal: Option<crate::egui_app::post_refusal::PostRefusal>,
-    /// #8281: the last anchored origin a command carried, as a toast that
-    /// stays until closed (the status line's note is replaced at the next write).
     pub origin_notice: crate::origin_notice::OriginNotice,
     /// #9589: the cut stock cannot be drawn on this device, for each project
     /// tab (`swap_application`). The status line is replaced by the next
     /// command; this sentence has its own toast while a simulation shows
     /// the uncut stock. Empty when the device can draw.
     pub sheet_stand: String,
-    /// #8410: the line of the last frame fault, for its own toast, and the
-    /// count of its writes (`frame_skips::say`). Empty until a frame fails.
-    pub frame_fault: String,
-    pub frame_fault_writes: u64,
+    /// #8410: the last frame fault, for its own toast.
+    pub(crate) frame_fault: crate::egui_app::shell_window::frame_skips::FrameFault,
     /// #9589: the browser shell sets this before the stock eye is built,
     /// so the lasting sentence names the desktop program. Native shells
     /// leave it false: the user is already in the desktop program.
