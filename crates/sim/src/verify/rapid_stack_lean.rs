@@ -167,8 +167,9 @@ fn reads(m: &Move, pose: (Pose, Pose)) -> bool {
     m.kind == MoveKind::Rapid && (off(pose.0) || off(pose.1))
 }
 
-/// The unit axis and the length of `m` where it is a straight run up its own
-/// axis under one pose.
+/// The unit axis and the non-zero length of `m` where it is a straight run up
+/// its own axis under one pose. A zero-length move (`h <= LIFT_TOL`) has not
+/// withdrawn and is read at its pose (#10261).
 fn withdraws(m: &Move, pose: (Pose, Pose)) -> Option<([f64; 3], f64)> {
     let a = pose.1.and_then(normalize_axis)?;
     if m.arc.is_some() || midpose::change(pose.0, pose.1).is_some() {
@@ -177,7 +178,7 @@ fn withdraws(m: &Move, pose: (Pose, Pose)) -> Option<([f64; 3], f64)> {
     let d = [m.to.x - m.from.x, m.to.y - m.from.y, m.to.z - m.from.z];
     let h = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
     let off = [d[0] - a[0] * h, d[1] - a[1] * h, d[2] - a[2] * h];
-    (h >= 0.0 && off[0].hypot(off[1]).hypot(off[2]) <= LIFT_TOL).then_some((a, h))
+    (h > LIFT_TOL && off[0].hypot(off[1]).hypot(off[2]) <= LIFT_TOL).then_some((a, h))
 }
 
 /// The space that `bands` enter on a run of `run` up their own axis, as bands

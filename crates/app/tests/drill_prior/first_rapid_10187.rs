@@ -85,11 +85,11 @@ impl Job {
     }
 }
 
-fn contour(retract: f64) -> OpParams {
+fn contour_at(clearance: f64, retract: Option<f64>) -> OpParams {
     OpParams::MultiAxisContour {
         tolerance: 0.05,
-        clearance_z: Height::fixed(CLEARANCE),
-        retract_z: Some(Height::fixed(retract)),
+        clearance_z: Height::fixed(clearance),
+        retract_z: retract.map(Height::fixed),
         top_z: Height::fixed(TOP + 1.0),
         bottom_z: Height::fixed(TOP - 1.0),
         feed: 500.0,
@@ -105,6 +105,10 @@ fn contour(retract: f64) -> OpParams {
 
 /// The job of the issue: the contour on the top edge at Y 5, or on the ridge.
 fn job(retract: f64, air: Air) -> Job {
+    job_at(CLEARANCE, Some(retract), air)
+}
+
+fn job_at(clearance: f64, retract: Option<f64>, air: Air) -> Job {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
@@ -145,7 +149,7 @@ fn job(retract: f64, air: Air) -> Job {
         h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
         h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
     }
-    h.execute(&world, CreateOperation::new(&world, "Edge", "Ball", SrcRef::Selection(vec![edge]), contour(retract)).expect("create"));
+    h.execute(&world, CreateOperation::new(&world, "Edge", "Ball", SrcRef::Selection(vec![edge]), contour_at(clearance, retract)).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "Edge").expect("generate"));
     let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Edge").expect("op")).expect("path");
     let named = tp.warnings.iter().filter_map(|w| match *w {
@@ -268,5 +272,29 @@ fn a_first_rapid_whose_flutes_go_into_the_wall_of_the_channel_holds_the_post() {
         let depth = depth_in_channel(&j, NARROW);
         assert!(depth > 1.0, "{air:?}: {depth:.3} mm");
         assert!(j.held_at_the_first_rapid(), "{air:?}: {:?}", j.named);
+    }
+}
+
+/// #10261: a leaning first pose that stands at or just over the stock top still
+/// dips its ball below the tip (`r * (1 - cos 45 deg) = 0.88 mm`), and must be
+/// held when that ball enters uncut stock.
+#[test]
+fn a_leaning_first_pose_at_the_clearance_height_holds_when_the_ball_dips_in_stock() {
+    for (clearance, retract) in [(44.0, Some(44.0)), (44.0, None), (44.3, Some(44.3)), (44.1, Some(44.6))] {
+        let j = job_at(clearance, retract, Air::default());
+        opens_standing(&j, retract.unwrap_or(clearance));
+        assert!(j.held_at_the_first_rapid(), "({clearance}, {retract:?}): named {:?}, posted {}", j.named, j.posted.is_ok());
+    }
+    let high = job_at(45.0, Some(45.0), Air::default());
+    opens_standing(&high, 45.0);
+    assert!(high.named.is_empty() && high.posted.is_ok(), "Z45 posts: {:?} {:?}", high.named, high.posted.err());
+
+    let upright = job_at(44.0, Some(44.0), Air { upright: true, ..Air::default() });
+    assert!(upright.named.is_empty() && upright.posted.is_ok(), "upright Z44 posts: {:?} {:?}", upright.named, upright.posted.err());
+
+    for air in channels(WIDE) {
+        let ch = job_at(44.0, Some(44.0), air);
+        opens_standing(&ch, 44.0);
+        assert!(ch.named.is_empty() && ch.posted.is_ok(), "{air:?}: {:?} {:?}", ch.named, ch.posted.err());
     }
 }
