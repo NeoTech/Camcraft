@@ -80,17 +80,15 @@ fn surface_slacked(rest: &Rest, cuts: &[Cut], chords: &[usize], q: Point2, top: 
     cleared.min(top)
 }
 
-/// Whether any candidate triangle clipped to the terminal leaf square `[p ± half]`
-/// still enters the capsule above the cutter surface outside the 2D sliced outline.
+/// Whether any candidate triangle clipped to `[p ± half]` still enters the
+/// capsule above the cutter surface outside the 2D outline without an earlier
+/// cut wholly clearing it down to that cutter surface.
+struct LeafCuts<'a> { cuts: &'a [Cut], chords: &'a [usize], r2: f64, cap_box: (Point2, Point2), islands: &'a mut HashMap<u64, Option<IslandView>> }
 fn leaf_has_candidate_metal(
-    tris: &[ClippedTri],
-    near_tris: &[usize],
-    rest: &Rest,
-    cutter: &Cutter,
-    (a, b): (Point2, Point2),
-    (low, d2_max): (f64, f64),
-    (p, half): (Point2, f64),
+    tris: &[ClippedTri], near_tris: &[usize], rest: &Rest, cutter: &Cutter,
+    (a, b, low, d2_max): (Point2, Point2, f64, f64), (p, half): (Point2, f64), ctx: LeafCuts<'_>,
 ) -> bool {
+    let LeafCuts { cuts, chords, r2, cap_box, islands } = ctx;
     for &k in near_tris {
         let Some(ct) = tris.get(k) else { continue };
         let t = &ct.tri;
@@ -106,20 +104,32 @@ fn leaf_has_candidate_metal(
             let [v1, v2] = *w else { continue };
             let sub = Triangle::new(*v0, v1, v2);
             let d2 = dist2_seg_tri(a, b, &sub);
-            if d2 > d2_max {
-                continue;
-            }
-            if sub.a.z.max(sub.b.z).max(sub.c.z) <= low + cutter.lift_at(d2.sqrt()) + GRAZE {
-                continue;
-            }
-            let in_outline = [sub.a, sub.b, sub.c].into_iter().all(|v| rest.in_stock(Point2::new(v.x, v.y)));
-            if !in_outline {
-                return true;
-            }
+            if d2 > d2_max { continue; }
+            let sub_tip = low + cutter.lift_at(d2.sqrt());
+            if sub.a.z.max(sub.b.z).max(sub.c.z) <= sub_tip + GRAZE { continue; }
+            if [sub.a, sub.b, sub.c].into_iter().all(|v| rest.in_stock(Point2::new(v.x, v.y))) { continue; }
+            let vs = [Point2::new(sub.a.x, sub.a.y), Point2::new(sub.b.x, sub.b.y), Point2::new(sub.c.x, sub.c.y)];
+            let c0 = Point2::new((vs[0].x + vs[1].x + vs[2].x) / 3.0, (vs[0].y + vs[1].y + vs[2].y) / 3.0);
+            let rad = vs.iter().map(|v| (v.x - c0.x).hypot(v.y - c0.y)).fold(0.0_f64, f64::max);
+            let cleared = chords.iter().rev().filter_map(|&ck| cuts.get(ck)).any(|c| {
+                let far_d2 = vs.iter().map(|&v| dist2_seg(v, c.0, c.1)).fold(0.0_f64, f64::max);
+                // #9789 / #9658: compare the cut surface at the piece's farthest corner, not c.2 (tip).
+                far_d2 <= r2
+                    && c.2 + cutter.lift_at(far_d2.sqrt()) <= sub_tip + GRAZE
+                    && clear_of_island(rest, c, c0, rad, cap_box, islands)
+            });
+            if rest.law_failed() { return false; }
+            if !cleared { return true; }
         }
     }
     false
 }
+#[cfg(test)]
+thread_local! { pub(super) static TEST_SQUARE_LIMIT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) }; }
+#[cfg(test)]
+fn square_limit(len: f64) -> usize { TEST_SQUARE_LIMIT.with(|c| c.get()).unwrap_or_else(|| max_squares(len)) }
+#[cfg(not(test))]
+fn square_limit(len: f64) -> usize { max_squares(len) }
 
 impl SlicedStock<'_> {
     /// Whether uncut metal of this stock stands inside the swept capsule of
@@ -225,7 +235,7 @@ impl SlicedStock<'_> {
         let root_walls = walls_near(&all_walls, Point2::new(root_cx, root_cy), root_half * std::f64::consts::SQRT_2);
         let mut stack = vec![(root_cx, root_cy, root_half, local, all_tris, root_walls)];
 
-        let limit = max_squares((b.x - a.x).hypot(b.y - a.y));
+        let limit = square_limit((b.x - a.x).hypot(b.y - a.y));
         let mut squares = 0_usize;
         while let Some((px, py, half, chords, cell_tris, walls)) = stack.pop() {
             if squares.is_multiple_of(STOP_EVERY) && crate::stop::requested() {
@@ -292,9 +302,9 @@ impl SlicedStock<'_> {
             }
 
             if half <= min_half {
-                if leaf_has_candidate_metal(&tris, &near_tris, rest, cutter, (a, b), (low, d2_max), (p, half)) {
-                    return true;
-                }
+                let hit = leaf_has_candidate_metal(&tris, &near_tris, rest, cutter, (a, b, low, d2_max), (p, half), LeafCuts { cuts, chords: &chords, r2, cap_box, islands: &mut islands });
+                if rest.law_failed() { return false; }
+                if hit { return true; }
                 continue;
             }
 

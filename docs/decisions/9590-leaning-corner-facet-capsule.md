@@ -8,7 +8,7 @@ the swept capsule of radius `d` (and over the disc of a vertical rapid down):
 - Candidate facets from the stock's XY bins are clipped to `z >= low` and to
   the strip rectangle enclosing the capsule. Clipped triangles that enter the
   capsule and rise above `low + cutter.lift_at(min_rho) + GRAZE` are kept,
-  with per-square plane-gradient Z bounds (`min_z_in_square`, `max_z_in_square`;
+  with per-square plane-gradient Z bounds (`z_bounds_in_square`;
   full `[min_z, max_z]` for near-vertical facets) so gentle faces under a
   conical drill or ball lift prune immediately.
 - Prior cuts past the outline use the same `gouge_tol` radius slack as
@@ -23,7 +23,8 @@ the swept capsule of radius `d` (and over the disc of a vertical rapid down):
   (`below.is_finite()`). At a terminal leaf (`half <= min_half`) that is not
   cleared by a cut, any candidate triangle clipped to the square that still
   enters the capsule above the cutter surface outside the 2D outline fails
-  closed (`true`), so sub-leaf corners cannot be dropped silently.
+  closed (`true`), unless a single earlier cut wholly covers the clipped
+  sub-triangle down to `<= sub_tip + GRAZE` with no holding model island (#9789).
 - The scoped salt in `crates/app/src/operation/stamp_9360.rs` moves from
   `rapid-metal-past-outline-9360` to `rapid-metal-past-outline-9590` so paths
   cached before this repair read Stale once.
@@ -43,6 +44,10 @@ channels opened by earlier cuts of the same operation.
 - Distance to facets at flat height `low` without `cutter.lift_at` or `rest`:
   would reject a drill whose conical point clears the corner and would reject a
   hop through a channel that an earlier cut of the same operation opened.
+
+**Known limit (#9789).** A vertical rapid **down** wholly inside the 2D sliced
+outline is still read at the 16 rim samples only; a wall corner falling between
+two rim samples can pass with contact up to about `0.019 * radius`.
 
 **Cost to change later.** Small: one sibling module
 `crates/sim/src/verify/sliced_stock_capsule.rs`, two call sites in

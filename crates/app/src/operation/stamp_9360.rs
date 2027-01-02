@@ -109,4 +109,26 @@ mod tests {
         assert!(!salted(&round, 0.0, -10.0, None), "an upright round");
         assert!(!salted(&cube, 45.0, 85.0, None), "over the top");
     }
+
+    #[test]
+    fn the_salt_moves_a_path_saved_with_the_9360_salt() {
+        let cube = StockShape::Box { dx: 80.0, dy: 60.0, dz: 60.0 };
+        let mut p = seed_params(OpType::Face.ordinal());
+        let OpParams::Face { cut_z, clearance_z, .. } = &mut p else { panic!("a face") };
+        (*cut_z, *clearance_z) = (Height::fixed(-10.0), Height::fixed(90.0));
+        let world = crate::world::new_world();
+        let mut h = History::default();
+        let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("end mill");
+        h.execute(&world, AddTool::new(&world, "EM8", mill).expect("tool"));
+        let (s, c) = (45.0_f64.to_radians() * 0.5).sin_cos();
+        h.execute(&world, SetStock::new(&world, cube, Location { rot: [s, 0.0, 0.0, c], ..Location::default() }).expect("stock"));
+        let mut old = std::hash::DefaultHasher::new();
+        let mut expected = std::hash::DefaultHasher::new();
+        let mut cur = std::hash::DefaultHasher::new();
+        old.write(b"rapid-metal-past-outline-9360");
+        expected.write(b"rapid-metal-past-outline-9590");
+        write(&world, None, &SrcRef::Stock, &p, &mut cur);
+        assert_eq!(std::hash::Hasher::finish(&cur), std::hash::Hasher::finish(&expected), "live salt is rapid-metal-past-outline-9590");
+        assert_ne!(std::hash::Hasher::finish(&old), std::hash::Hasher::finish(&cur), "9590 salt differs from 9360");
+    }
 }

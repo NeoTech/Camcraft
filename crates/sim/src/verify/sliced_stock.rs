@@ -135,3 +135,6 @@ mod tests;
 #[cfg(test)]
 #[path = "sliced_stock_capsule_tests.rs"]
 mod capsule_tests;
+#[cfg(test)]
+#[path = "sliced_stock_capsule_9789_tests.rs"]
+mod capsule_9789_tests;
