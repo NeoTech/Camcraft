@@ -7,8 +7,8 @@
 //! command (one undo step) seats it again.
 //! Provenance: our own fixtures over plain vise practice.
 //! Gate map (#8305): covers app::held_stock, app::vise_grip, app::vise_fit,
-//! app::seat_check, app::commands (accessory, builtin_vise, mod_vise,
-//! mod_vise_edit, seat_fixture), app::mcp::vise_tools, app::posting.
+//! app::seat_check, app::fixture_carried, app::commands (accessory, builtin_vise,
+//! mod_vise, mod_vise_edit, seat_fixture), app::mcp::vise_tools, app::posting.
 //! Lane shape (M4.4): all tests here run in seconds.
 use flecs_ecs::prelude::World;
 
@@ -54,6 +54,8 @@ mod pins;
 mod placed;
 #[path = "carried_vise_seat/tips.rs"]
 mod tips;
+#[path = "carried_vise_seat/turned_stock.rs"]
+mod turned_stock;
 #[path = "carried_vise_seat/who_carries.rs"]
 mod who_carries;
 
