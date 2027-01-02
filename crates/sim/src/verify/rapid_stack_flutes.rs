@@ -232,3 +232,7 @@ impl Wall {
 #[cfg(test)]
 #[path = "rapid_stack_flutes_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rapid_stack_scrape_tests.rs"]
+mod scrape_tests;
