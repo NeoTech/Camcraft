@@ -35,7 +35,7 @@
 
 use super::field::SdfField;
 use super::field_cut::Sweep;
-use super::field_solid::RevKind;
+use super::field_solid::{dot, sub, RevKind};
 
 use crate::geometry::Point3;
 
@@ -83,7 +83,8 @@ impl SdfField {
 /// NaN when the ray stays clear of the solid for the whole cell.
 pub(crate) fn vertical_entry(ax: [f64; 3], sw: &Sweep, q: Point3, cell: f64) -> f64 {
     let g = |t: f64| sw.dist(ax, Point3::new(q.x, q.y, q.z + t));
-    if g(0.0) < 0.0 {
+    let g0 = g(0.0);
+    if g0 < 0.0 {
         return 0.0; // the solid already covers the center
     }
     if let Some(u) = flat_floor_entry(ax, sw, q, cell) {
@@ -92,11 +93,21 @@ pub(crate) fn vertical_entry(ax: [f64; 3], sw: &Sweep, q: Point3, cell: f64) -> 
     // Convex minimum of g on [0, cell]: golden section, same floor
     // as `field_cut`'s sweep search.
     const PHI: f64 = 0.6180339887498949;
-    let (mut lo, mut hi) = (0.0f64, cell);
+    let clear = clear_over(sw, q, cell);
+    let (mut lo, mut hi, mut flo) = (0.0f64, cell, g0);
     let mut c = hi - PHI * (hi - lo);
     let mut d = lo + PHI * (hi - lo);
     let (mut fc, mut fd) = (g(c), g(d));
     for _ in 0..32 {
+        // The least a convex `g` can reach between `lo` and `hi`: each
+        // stretch lies above the line through the two probes beside it.
+        // The probes split the bracket 1 : PHI : 1, so the lines need no
+        // division.
+        let beside = (fc - (fd - fc) * (1.0 + PHI)).min(fd - (fc - fd) * (1.0 + PHI));
+        let between = fc.min(fd).min(fc - (flo - fc) * PHI);
+        if beside.min(between) > clear {
+            return f64::NAN; // the search can only end on a value above zero
+        }
         if fc < fd {
             hi = d;
             d = c;
@@ -104,15 +115,15 @@ pub(crate) fn vertical_entry(ax: [f64; 3], sw: &Sweep, q: Point3, cell: f64) -> 
             c = hi - PHI * (hi - lo);
             fc = g(c);
         } else {
-            lo = c;
+            (lo, flo) = (c, fc);
             c = d;
             fc = fd;
             d = lo + PHI * (hi - lo);
             fd = g(d);
         }
     }
-    let t_min = if fc <= fd { c } else { d };
-    if g(t_min) >= 0.0 {
+    let (t_min, f_min) = if fc <= fd { (c, fc) } else { (d, fd) };
+    if f_min >= 0.0 {
         return f64::NAN; // the ray never meets the solid inside this cell
     }
     // Bisect the decreasing leg [0, t_min], keeping the INSIDE side
@@ -127,6 +138,42 @@ pub(crate) fn vertical_entry(ax: [f64; 3], sw: &Sweep, q: Point3, cell: f64) -> 
         }
     }
     inside
+}
+
+/// The bound above which a proven minimum of `g` ends `vertical_entry`'s
+/// search: infinity (never) where `g` is not known to be convex.
+///
+/// Convex up the ray: the sweep of a convex solid along a segment (the
+/// module header), and a level arc of an upright tool, whose nearest
+/// anchor is the same at every height. A helical arc and the lathe's
+/// ring are not.
+///
+/// A read of `g` is off the true distance by the search residual and by
+/// rounding. The worst rounding is `pose_dist`'s `rho` beside the axis,
+/// a square root of a difference: some 3e-8 of the offset from the
+/// anchor, and the sweep search may add it up 100 times over. `slack`
+/// is over that, and the lines above stretch it by less than 5.
+fn clear_over(sw: &Sweep, q: Point3, cell: f64) -> f64 {
+    let convex = match sw {
+        Sweep::Ball { .. } | Sweep::Revolve { .. } => true,
+        // A shank almost along the path has a plane only rounding holds.
+        Sweep::Shanked { c0, c1, up, .. } => {
+            let d = sub(*c1, *c0);
+            let along = dot(d, *up);
+            let most = dot(d, d) * dot(*up, *up);
+            (d[0] == 0.0 && d[1] == 0.0 && up[0] == 0.0 && up[1] == 0.0) || most - along * along > 1e-6 * most || most == 0.0
+        }
+        Sweep::Arc(p) => p.level(),
+        Sweep::Lathe(_) => false,
+    };
+    if !convex {
+        return f64::INFINITY;
+    }
+    let (a, b) = sw.path();
+    let size = |v: [f64; 3]| v[0].abs() + v[1].abs() + v[2].abs();
+    let (lat, axial) = sw.reach();
+    let slack = sw.residual() + 1e-5 * (size(sub(q, a)) + size(sub(b, a)) + cell) + 1e-9 * (size([q.x, q.y, q.z]) + lat + axial);
+    6.0 * slack
 }
 
 /// The upright flat tool's floor, in closed form (M7.3): a level move
@@ -202,3 +249,7 @@ fn floor_entry(rho: f64, r: f64, tip: f64, q: Point3, cell: f64) -> Option<f64> 
     }
     (u.is_finite() && u >= 0.0 && q.z + u >= tip).then_some(u)
 }
+
+#[cfg(test)]
+#[path = "field_ray_tests.rs"]
+mod tests;
