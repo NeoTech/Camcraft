@@ -213,7 +213,7 @@ impl Shell {
                     diag_warn!("{line}");
                 }
                 if let Some(line) = said.status {
-                    *state.status = line;
+                    super::frame_skips::say(state, line);
                 }
                 // After the log line: a reconfigure that hangs or aborts
                 // still leaves the reason in the log.

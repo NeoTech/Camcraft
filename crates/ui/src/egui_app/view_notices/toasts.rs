@@ -23,7 +23,6 @@
 use egui::{Id, Rect, Ui};
 use solidcraft_ui_kit::toast::{self, Action, Extras, Lead, NoticeLifetime, Place};
 
-use crate::egui_app::shell_window::frame_skips;
 use crate::egui_app::{status_alert, update_notice};
 use crate::post_job::{CHECKING, WAITING};
 use crate::state::State;
@@ -74,6 +73,8 @@ pub(super) fn paint(ui: &Ui, free: Rect, state: &mut State) -> Vec<Rect> {
     stack(shown, &mut rects, &mut free);
     let shown = status(ui, free, state);
     stack(shown, &mut rects, &mut free);
+    let shown = frame_fault(ui, free, state);
+    stack(shown, &mut rects, &mut free);
     let shown = update(ui, free, state);
     stack(shown, &mut rects, &mut free);
     rects
@@ -105,11 +106,8 @@ fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
     let id = Id::unique("view-notices-status");
     let mut st: StatusToast = ui.ctx().data(|d| d.get_temp(id)).unwrap_or_default();
     let key = state.status.serial();
-    // New words, or the same words written again after the toast went - or,
-    // for the line of a frame fault, written again at all: it lasts as long
-    // as the fault does.
-    let again = st.key != key && (st.closed || st.expired || frame_skips::is_notice(&state.status));
-    if st.text != *state.status || again {
+    // New words, or the same words written again after the toast went.
+    if st.text != *state.status || (st.key != key && (st.closed || st.expired)) {
         let alert = status_alert::is_alert(state);
         let life = (!sticky(state)).then(|| NoticeLifetime::new(STATUS_SECONDS));
         st = StatusToast { text: state.status.to_string(), alert, life, ..StatusToast::default() };
@@ -187,6 +185,32 @@ fn origin(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
     if shown.as_ref().is_some_and(|s| s.closed) {
         ui.ctx().data_mut(|d| d.insert_temp(id, serial));
     }
+    shown
+}
+
+/// #8410: the line of a frame fault, on its own. Each write starts its life
+/// again, so it lasts as long as the frames fail.
+fn frame_fault(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
+    let text = state.frame_fault.as_str();
+    if text.is_empty() {
+        return None;
+    }
+    let id = Id::unique("view-notices-frame-fault");
+    let fresh = || (state.frame_fault_writes, NoticeLifetime::new(STATUS_SECONDS));
+    let (writes, mut life) = ui
+        .ctx()
+        .data(|d| d.get_temp::<(u64, NoticeLifetime)>(id))
+        .filter(|(writes, _)| *writes == state.frame_fault_writes)
+        .unwrap_or_else(fresh);
+    let expired = life.advance(ui.input(|i| i.time), false);
+    let countdown = Some(((life.remaining() / STATUS_SECONDS) as f32, STATUS_SECONDS));
+    ui.ctx().data_mut(|d| d.insert_temp(id, (writes, life)));
+    if expired {
+        return None;
+    }
+    let extras = Extras { countdown, ..Extras::default() };
+    let shown = toast::show(ui, free, Place::Corner, text.to_owned(), Lead::Dot(true), &[], extras);
+    announce(ui, shown.as_ref(), text, "frame-fault");
     shown
 }
 

@@ -1,5 +1,5 @@
 //! #8410: a frame that is not drawn says so - in the log with its reason, and
-//! in the status bar for as long as frames fail, so that the user can send both. An occluded or
+//! in a toast for as long as frames fail, so that the user can send both. An occluded or
 //! outdated surface is the normal course of a window (minimised, resized): it
 //! goes to the log only.
 //!
@@ -9,25 +9,28 @@ use std::time::Duration;
 
 use camcraft_app::clock::Instant;
 
+use crate::state::State;
+
 /// The same reason again is logged after this long, with its count.
 const QUIET: Duration = Duration::from_secs(10);
-/// The status line is written again after this long of failing frames: a
+/// The line is written again after this long of failing frames: a
 /// message goes away from the screen after 6 s (early read 8298690070).
 const REPEAT: Duration = Duration::from_secs(3);
 
-/// The status line of a fault, with `{reason}` still to fill.
+/// The line of a fault, with `{reason}` still to fill.
 const NOTICE: &str = "The window could not draw a frame ({reason}). Please send the log file with a problem report.";
 
-/// The status line of a fault with this reason.
+/// The line of a fault with this reason.
 pub(in crate::egui_app) fn notice(reason: &str) -> String {
     camcraft_i18n::tr(NOTICE).replace("{reason}", &camcraft_i18n::tr(reason))
 }
 
-/// Whether `status` is the line of a fault. Its toast starts its life again
-/// at each new write (review 6588967207).
-pub(in crate::egui_app) fn is_notice(status: &str) -> bool {
-    let words = camcraft_i18n::tr(NOTICE);
-    words.split_once("{reason}").is_some_and(|(head, tail)| status.starts_with(head) && status.ends_with(tail))
+/// Put the line in the fault's own toast. It never writes over the status, so
+/// a standing warning stays (decision 8304684962); the toast starts its life
+/// again at each write.
+pub(in crate::egui_app) fn say(state: &mut State, line: String) {
+    state.frame_fault = line;
+    state.frame_fault_writes = state.frame_fault_writes.wrapping_add(1);
 }
 
 /// Why a frame was not drawn.

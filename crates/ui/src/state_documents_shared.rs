@@ -15,6 +15,9 @@ impl State {
             browser_build,
             // #9589: the device refuses the cut stock for the window, not for one tab.
             sheet_stand,
+            // #8410: a fault of the window's graphics, not of one tab.
+            frame_fault,
+            frame_fault_writes,
             stock_notice_browser,
             spindle_as_vc,
             tool_search,

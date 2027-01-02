@@ -1328,6 +1328,10 @@ pub struct State {
     /// command; this sentence has its own toast while a simulation shows
     /// the uncut stock. Empty when the device can draw.
     pub sheet_stand: String,
+    /// #8410: the line of the last frame fault, for its own toast, and the
+    /// count of its writes (`frame_skips::say`). Empty until a frame fails.
+    pub frame_fault: String,
+    pub frame_fault_writes: u64,
     /// #9589: the browser shell sets this before the stock eye is built,
     /// so the lasting sentence names the desktop program. Native shells
     /// leave it false: the user is already in the desktop program.

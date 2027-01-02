@@ -3,8 +3,9 @@
 **Decided** (order of sarge-coordinator). `frame_skips.rs` logs each surface
 state that stops a frame, with its reason, at once for a new reason and then at
 most each 10 seconds with a count. A timeout, a validation error or a lost
-surface also writes a status line for the user, again each 3 seconds while such
-frames come, so that it does not go away while the fault lasts.
+surface also shows a toast of its own, written again each 3 seconds while such
+frames come. It does not use the status line: one failed frame would take a
+standing warning off the screen (decision 8304684962).
 
 **Not decided here.** No draw is repaired. The report of #8410 shows the user
 interface with no model, thus its fault can be inside a frame that is drawn,
