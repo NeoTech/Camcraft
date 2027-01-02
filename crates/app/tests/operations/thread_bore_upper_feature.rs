@@ -353,3 +353,26 @@ fn upper_controls_and_split_straight_holes_under_declared_entry_stay_clean() {
         }
     }
 }
+
+/// #10515 point 2: M5 x 0.8 blind bore with a 0.086 mm entry chamfer and a
+/// 0.34-degree upper wall up to Z28.8 in one ring must fail the post gate.
+#[test]
+fn nearly_straight_upper_wall_in_one_ring_is_refused() {
+    let (minor, r_ch, z_ch, z_hi) = (2.067, 2.067 + 0.086, 20.086, 28.8);
+    let r_hi = r_ch + (z_hi - z_ch) * 0.34_f64.to_radians().tan();
+    let plate = rect(0.0, 0.0, 40.0, 40.0);
+    let (top_h, bot_h) = (circle(C, r_hi, N), circle(C, minor, N));
+    let mut f = Vec::new();
+    walls(&plate, 9.921, z_hi, true, &mut f);
+    cap(&plate, Some(&top_h[..]), z_hi, true, &mut f);
+    ring_band(r_hi, z_hi, r_ch, z_ch, false, &mut f);
+    ring_band(r_ch, z_ch, minor, ENTRY_Z, false, &mut f);
+    walls(&bot_h, 9.921, ENTRY_Z, false, &mut f);
+    cap(&plate, Some(&bot_h[..]), 9.921, false, &mut f);
+    let mut tm = thread_mill(3.0, 1.2, 0.64, 6.0);
+    tm.shank_d = 2.0;
+    tm.shank_len = 35.0;
+    let hole = Hole { xy: Point2::new(C.0, C.1), radius: minor, entry_z: ENTRY_Z, floor_z: 9.921, through: false, stepped: false };
+    let gate = run_drilled(Mesh::from_facets(f), z_hi, (minor, z_hi, 9.921), vec![hole], (tm, 0.8), None, None);
+    assert!(!gate.is_empty(), "0.34 deg upper wall in one ring must refuse to post");
+}
