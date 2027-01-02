@@ -46,9 +46,11 @@ pub fn posted_start(path: &Toolpath, height: f64) -> Option<Toolpath> {
 /// highest point of the stock. The re-reads that know the stock's own shape are
 /// for an upright tool. So a leaning tool that comes down in a channel of the
 /// raw stock stayed named. The other law reads the tool as it leans, against the
-/// raw stock, the program ahead and a carried stock; a stock whose shape is not known
-/// stands whole. It does not read the undercut and the rotary modes, and this one leaves a tool
-/// that stands upright and an axis that is no direction to the column law: these keep their finding.
+/// raw stock (exact sweep against a closed raw-stock shell for a constant-pose
+/// first rapid, #10337), the program ahead and a carried stock; a stock whose
+/// shape is not known stands whole. It does not read the undercut and the rotary
+/// modes, and this one leaves a tool that stands upright and an axis that is no
+/// direction to the column law: these keep their finding.
 pub fn leave_to_the_leaning_law(posted: &Toolpath, mode: Mode, warns: &mut Vec<Warning>) {
     let axis = posted.moves.first().and_then(|m| m.axis).and_then(normalize_axis);
     let read = !matches!(mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve);

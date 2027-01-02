@@ -84,6 +84,8 @@ mod places;
 use places::{places, walks, Walks};
 #[path = "rapid_stack_lean_sure.rs"]
 mod sure;
+#[path = "rapid_stack_lean_exact.rs"]
+mod exact;
 
 /// The most travel at the stack's far end between two poses, mm:
 /// [`midpose`]'s own interval. A wider one is a walk at its count cap.
@@ -341,6 +343,14 @@ pub fn leaning_stack_hits_under(
     let cut_by = |i: usize| lean_cuts.first().is_some_and(|k| k < i);
     for i in open {
         let (Some(m), Some(&pose)) = (path.moves.get(i), poses.get(i)) else { continue };
+        if let Some(solid) = stock.solid.filter(|_| stock.prior.is_none())
+            && let Some(verdict) = exact::exact_first_rapid_hit(cx, solid, i, m, pose)
+        {
+            if let Some(w) = verdict {
+                warns.push(w);
+            }
+            continue;
+        }
         let (leans, discs) = (reads(m, pose), |q| before.leaves(q, i));
         let rapid = Rapid { path, poses: &poses, at: i, discs: if leans { None } else { Some(&discs) } };
         let hit = |part: Part, scrape: bool| match read(m, pose, &tool, part, cx) {

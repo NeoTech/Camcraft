@@ -165,3 +165,87 @@ fn a_first_rapid_from_or_to_no_place_is_left_alone() {
     let changed: Vec<String> = not_finite(&COORDINATES).into_iter().filter(|(_, p)| posted_start(p, CLEARANCE).is_some()).map(|(n, _)| n).collect();
     assert_eq!(changed, Vec::<String>::new());
 }
+
+fn judge_on(path: &Toolpath, tool: &ToolGeom, cutter: Option<crate::verify::Cutter>, outline: &Region, solid: &[crate::geometry::Triangle], (top, clearance): (f64, f64), model: Option<&[crate::geometry::Triangle]>) -> Vec<Warning> {
+    let cx = VerifyContext {
+        stock: Some(outline),
+        region: outline,
+        model,
+        tool,
+        cutter,
+        mode: Mode::Boundary,
+        stock_top_z: top,
+        clearance_z: clearance,
+        gouge_tol: 0.01,
+        z_tol: 1e-3,
+        ..Default::default()
+    };
+    let stock = StandingStock { solid: Some(solid), outline: Some(outline), facets: Some(solid), prior: None };
+    let p = posted_start(path, clearance).unwrap_or_else(|| path.clone());
+    let mut w = verify(&p, &cx);
+    w.retain(|w| matches!(w, Warning::RapidInStock { .. } | Warning::ShankHit { .. } | Warning::NonFinite { .. }));
+    leave_to_the_leaning_law(&p, cx.mode, &mut w);
+    leaning_stack_hits(&p, &cx, &[], &leaning_stack_suspects(&p, &cx), &stock, &mut w);
+    w
+}
+
+fn ball_cutter(tool: &ToolGeom) -> crate::verify::Cutter {
+    let mut c = crate::verify::Cutter::flat(tool);
+    c.corner_r = tool.nose_radius;
+    c
+}
+
+/// #10337 row 1: a leaning first rapid beside a vertical stock edge must catch
+/// thin overlaps down past the 0.2..0.5 mm lattice spacing, and keep clear jobs clear.
+#[test]
+fn a_thin_overlap_at_a_leaning_first_rapid_beside_the_stock_edge_is_held() {
+    let tool = ToolGeom { radius: 3.0, nose_radius: 3.0, flute_len: 15.0, shank_radius: 3.0, shank_len: 40.0, holder_radius: 0.0, holder_len: 0.0 };
+    let ball = ball_cutter(&tool);
+    let part = cube(Point3::new(-12.0, -5.0, 0.0), Point3::new(12.0, 5.0, 40.0));
+    let raw = standing(11.976, 42.0, LEANS);
+    for (label, cutter) in [("flat", None), ("ball", Some(ball))] {
+        for overlap in [0.02, 0.05, 0.11, 0.13, 0.20] {
+            let edge = 11.976 - 3.0 + overlap;
+            let ring = Loop::new(vec![Point2::new(-20.0, -20.0), Point2::new(edge, -20.0), Point2::new(edge, 20.0), Point2::new(-20.0, 20.0)]).expect("loop");
+            let outline = Region::new(vec![ring]).expect("region");
+            let solid = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(edge, 20.0, STOCK_TOP));
+            assert_eq!(judge_on(&raw, &tool, cutter, &outline, &solid.facets, (STOCK_TOP, CLEARANCE), None), vec![Warning::RapidInStock { at: 0 }], "{label} overlap {overlap}");
+            assert_eq!(judge_on(&raw, &tool, cutter, &outline, &solid.facets, (STOCK_TOP, CLEARANCE), Some(&part.facets)), vec![Warning::RapidInStock { at: 0 }], "{label} with part, overlap {overlap}");
+        }
+        for gap in [0.02, 0.05, 0.50] {
+            let edge = 11.976 - 3.0 - gap;
+            let ring = Loop::new(vec![Point2::new(-20.0, -20.0), Point2::new(edge, -20.0), Point2::new(edge, 20.0), Point2::new(-20.0, 20.0)]).expect("loop");
+            let outline = Region::new(vec![ring]).expect("region");
+            let solid = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(edge, 20.0, STOCK_TOP));
+            assert_eq!(judge_on(&raw, &tool, cutter, &outline, &solid.facets, (STOCK_TOP, CLEARANCE), Some(&part.facets)), vec![], "{label} clear gap {gap}");
+        }
+    }
+    let (solid, outline) = block();
+    assert_eq!(judge_on(&standing(0.0, 44.87, LEANS), &tool, Some(ball), &outline, &solid.facets, (STOCK_TOP, CLEARANCE), None), vec![Warning::RapidInStock { at: 0 }], "Z44.87");
+    assert_eq!(judge_on(&standing(0.0, 44.89, LEANS), &tool, Some(ball), &outline, &solid.facets, (STOCK_TOP, CLEARANCE), None), vec![], "Z44.89");
+}
+
+/// #10337 row 2: the clear cave-edge case from PR #10253 review 6571343679 (comment 5106853978).
+/// A 3.508 mm ball is clear by ~0.94 mm and passes; without `cx.cutter`, the conservative
+/// flat cylinder genuinely penetrates the roof edge at y = 5.099, z = 38.140 and is held.
+#[test]
+fn a_leaning_first_rapid_clear_beside_a_roof_edge_passes_for_a_ball() {
+    use crate::geometry::Triangle;
+
+    let (base_z, wall_y, roof_lo, roof_hi, roof_y) = (23.123, -13.493, 34.526, 38.140, 5.099);
+    let (x0, x1) = (-20.0, 40.0);
+    let prof = [(-20.0, 0.0), (20.0, 0.0), (20.0, base_z), (wall_y, base_z), (wall_y, roof_lo), (roof_y, roof_lo), (roof_y, roof_hi), (-20.0, roof_hi)];
+    let pt = |x: f64, i: usize| Point3::new(x, prof[i % 8].0, prof[i % 8].1);
+    let mut tris: Vec<Triangle> = (0..8).flat_map(|i| [Triangle::new(pt(x0, i), pt(x0, i + 1), pt(x1, i + 1)), Triangle::new(pt(x0, i), pt(x1, i + 1), pt(x1, i))]).collect();
+    for [a, b, c] in [[0, 1, 2], [0, 2, 3], [0, 3, 7], [3, 4, 7], [4, 6, 7], [4, 5, 6]] {
+        tris.extend([Triangle::new(pt(x1, a), pt(x1, b), pt(x1, c)), Triangle::new(pt(x0, a), pt(x0, c), pt(x0, b))]);
+    }
+    let outline = Region::new(vec![Loop::new(vec![Point2::new(x0, -20.0), Point2::new(x1, -20.0), Point2::new(x1, 20.0), Point2::new(x0, 20.0)]).expect("loop")]).expect("region");
+    let r = 3.508;
+    let tool = ToolGeom { radius: r, nose_radius: r, flute_len: 15.0, shank_radius: r, shank_len: 40.0, holder_radius: 0.0, holder_len: 0.0 };
+    let axis = crate::cl::normalize_axis([0.2759, 0.9003, 0.3366]).expect("axis");
+    let end = Point3::new(15.590, 5.123, 40.074);
+    let raw = Toolpath::new(vec![rapid(end, end, Some(axis))]);
+    assert_eq!(judge_on(&raw, &tool, Some(ball_cutter(&tool)), &outline, &tris, (roof_hi, 45.218), None), vec![]);
+    assert_eq!(judge_on(&raw, &tool, None, &outline, &tris, (roof_hi, 45.218), None), vec![Warning::RapidInStock { at: 0 }]);
+}
