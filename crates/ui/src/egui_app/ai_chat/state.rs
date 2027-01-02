@@ -146,9 +146,9 @@ impl AiChatState {
     }
 
     /// The card shows the question that a yes answers, read one time (#10170).
-    pub(crate) fn name_confirm(&mut self, world: &flecs_ecs::prelude::World) {
+    pub(crate) fn name_confirm(&mut self, read: impl FnOnce(&ConfirmRequest) -> Option<camcraft_app::mcp::Named>) {
         if let Some(req) = self.pending_confirm.as_mut().filter(|r| r.named.is_none()) {
-            req.named = camcraft_app::mcp::named(world, &req.tool_name, &req.arguments);
+            req.named = read(req);
         }
     }
 

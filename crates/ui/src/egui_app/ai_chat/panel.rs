@@ -23,7 +23,7 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State) {
             draw_banners(ui, state, inks);
             ui.add_space(4.0);
 
-            state.ai_chat.name_confirm(&state.world);
+            state.ai_chat.name_confirm(|r| camcraft_app::mcp::named(&state.world, &r.tool_name, &r.arguments));
             if let Some(req) = state.ai_chat.pending_confirm().cloned() {
                 draw_confirm_banner(ui, &req, inks, &pal, &mut actions);
                 ui.add_space(4.0);
