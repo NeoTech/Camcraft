@@ -52,7 +52,8 @@ the letters of the path say it. Along Y these letters can say a B that the
 table is not at, so a clamp on the way to A 90 was not found when the table
 turned in a different move. `sim::verify::machine_path` now gives each such
 move the axis of the head. A post that writes A alone never turns a B table,
-so there this steel is read on the way of A too, in the frame of the part.
+so there this steel is read on the way of A too, in the frame of the part: on the
+whole path, and not only on the turns that A makes on its own way (#10156).
 Dropped: a second machine path for the pieces of each turn, with a solver that
 starts at each piece. It does not know the B that the table held, and it does
 not repair the cause.
@@ -112,7 +113,8 @@ stock or the part. No new kind.
   be held. The message tells the user to move the tool away before the turn.
 - Steel that stands still under a turning table with a tilting head is read at the
   joints of the solver, also for a post that writes A alone. For a B table under
-  an A head the way of A is read too. For an A table under a B head it is not: a
+  an A head and such a post, it is also read where it stands, on each move of the
+  path that A alone reaches (#10156). For an A table under a B head it is not: a
   turn that such a post counts on through 180 is read the long way round only,
   unless the table can wrap. The other way round
   of the table (#9841) is read for the fixtures only, not for the parts.

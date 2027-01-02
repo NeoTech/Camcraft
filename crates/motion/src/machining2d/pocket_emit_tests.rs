@@ -80,6 +80,7 @@ fn missed_relief_notes_name_and_deduplicate_boundary_corners() {
             air: None,
             seam: LevelSeam::default(),
             stock_footprint: None,
+            blend_stock: None,
         },
     )
     .expect("emit disconnected pocket passes");
@@ -164,6 +165,7 @@ fn offset_rings_across_one_micron_vertex_step_post_crossing_free() {
             air: None,
             seam: LevelSeam::default(),
             stock_footprint: None,
+            blend_stock: None,
         },
     ) else {
         panic!("emit_pocket_passes")

@@ -36,6 +36,7 @@ use super::levels::{Cert, Motion};
 const RADIUS_TRIES: usize = 5;
 
 /// What a start-side ladder knows of the air round the stock (#3746).
+#[derive(Clone)]
 pub(super) struct AirRoom {
     /// The stock box in XY: the footprint's bounds.
     lo: Point2,

@@ -273,7 +273,7 @@ pub(super) fn pocket_avoid_over(
                 _ => None,
             })
             .with_air(air)
-            .with_stock_footprint(stock_footprint);
+            .with_stock_footprint(stock_footprint).with_blend_rest(src.blend_stock(p), p.stepdown); // #9219
         let cert_entry = room.as_ref().map(|rm| Cert::Region(&rm.tess));
         let cert_center = Cert::Region(&level_center);
         // #2032: a cleared-space plunge stands outside the rest center. Certify it against the legal centers, or the dive walks back into the cusp.

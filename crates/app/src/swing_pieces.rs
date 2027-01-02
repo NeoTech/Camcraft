@@ -28,6 +28,11 @@ const ARC_SAG: f64 = 0.002;
 const IN_PLANE: f64 = 1e-6;
 /// A turn this close to 180 degrees can post on either side.
 const HALF_TURN: f64 = 1e-3;
+/// The same for [`each_way_about_x`]. The letters of a record have three decimals, so the turn of the program is up to
+/// 0.001 degrees off the turn of the path. This is over it.
+const EITHER_SIDE: f64 = 5e-3;
+/// A turn up to this is none, degrees: the posts write no A word for it (`A_EPS`).
+const NO_TURN: f64 = 1e-6;
 /// The part of an axis across Y at a pole. It is only there to hold a B.
 const AT_POLE: f64 = 1e-12;
 /// The most that the letters leave the way inside a piece, degrees.
@@ -167,6 +172,41 @@ pub(crate) fn short_about_x(path: &Toolpath) -> Option<Pieces> {
         }
     }
     (!out.path.moves.is_empty()).then_some(out)
+}
+
+/// Each move of `path` that a post that writes A alone can make, on each way that A can take to it: a held pose, a
+/// turn that the letters state too, and the two sides of a half turn. [`short_about_x`] has only the turns that leave
+/// the way of the letters. This has the whole way of the tool in the frame of a table that stands (#10156).
+///
+/// A move with an end off the YZ plane is not here: A alone does not reach it, and the post refuses it by name.
+pub(crate) fn each_way_about_x(path: &Toolpath) -> Pieces {
+    let mut out = Pieces::default();
+    // The first move starts on its own pose (`verify::midpose`).
+    let mut held = path.moves.first().and_then(|mv| mv.axis).unwrap_or(UP);
+    for (i, mv) in path.moves.iter().enumerate() {
+        let from = held;
+        held = mv.axis.unwrap_or(from);
+        let (Some(a), Some(b)) = (angle_about_x(from), angle_about_x(held)) else { continue };
+        let whole = (b - a) - 360.0 * ((b - a) / 360.0).round();
+        // No turn. A point that is no number has no pieces: the laws read the whole move as a strike.
+        if whole.abs() <= NO_TURN || !(mv.from.is_finite() && mv.to.is_finite()) {
+            out.push(Move { axis: Some(from), ..Move::new(MoveKind::Rapid, mv.from, mv.from, None) }, None);
+            // A 180 and A -180 are one pose, and their letters are B 180 and B -180: the move keeps the one axis.
+            out.push(Move { axis: mv.axis.map(|_| from), ..*mv }, Some(i));
+            continue;
+        }
+        let other = (whole.abs() > 180.0 - EITHER_SIDE).then(|| whole - 360.0_f64.copysign(whole));
+        for turn in std::iter::once(whole).chain(other) {
+            let axis = |s: f64| {
+                let (sin, cos) = (a + turn * s).to_radians().sin_cos();
+                [0.0, -sin, cos]
+            };
+            let mut poles = [-270.0, -90.0, 90.0, 270.0].map(|p| (p - a) / turn);
+            poles.sort_by(f64::total_cmp);
+            out.turn((i, mv), turn.abs(), &axis, &poles);
+        }
+    }
+    out
 }
 
 /// The angle about X of a tool axis, degrees from the upright. None off the YZ
