@@ -174,3 +174,33 @@ fn stage_outputs_and_wires_stay_read_only_rows() {
     assert!(h.query_by_role_and_label(Role::SpinButton, "Depth range").is_none(), "no field on a wire");
     assert!(h.query_by_role_and_label(Role::SpinButton, "Tool").is_none(), "tool choice is not in this slice");
 }
+
+/// #9919: a click on each of ten places across a number field in the
+/// Operation graph must give that field the focus.
+#[test]
+fn a_click_anywhere_across_a_graph_number_field_gives_it_focus() {
+    use egui::{Event, Modifiers, PointerButton};
+    let mut misses = Vec::new();
+    for label in ["Plunge feed", "Feed"] {
+        for i in 0..10 {
+            let frac = 0.05 + 0.1 * (i as f32);
+            let mut h = graph(state());
+            let to_screen = h.state().op_graph_layout.to_global.expect("the editor reported its view");
+            let rect = h.get_by_role_and_label(Role::SpinButton, label).rect();
+            let x = rect.left() + rect.width() * frac;
+            let at = to_screen * egui::pos2(x, rect.center().y);
+            h.event(Event::PointerMoved(at));
+            h.run();
+            h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+            h.run();
+            h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+            h.run_steps(2);
+            let node = h.get_by_role_and_label(Role::SpinButton, label);
+            if !node.is_focused() {
+                let srect = egui::Rect::from_two_pos(to_screen * rect.min, to_screen * rect.max);
+                misses.push(format!("{label} at {:.0}% (graph {x:.1},{:.1}; screen {at:?}; field {srect:?})", frac * 100.0, rect.center().y));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "clicks did not focus field:\n{}", misses.join("\n"));
+}
