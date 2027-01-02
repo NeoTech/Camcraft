@@ -16,7 +16,9 @@ pub(in crate::operation) fn write(params: &OpParams, h: &mut std::hash::DefaultH
     if matches!(
         params,
         OpParams::Contour { finish: Some(f), .. }
-            if f.passes > 0 && f.allowance > 0.0 && f.allowance / f64::from(f.passes) < 0.15
+            if f.passes > 0
+                && f.allowance > 0.0
+                && f.allowance / f64::from(f.passes) < camcraft_motion::machining2d::CLOSE_BAND_SPACING
     ) {
         h.write(b"contour-close-finish-bands-9439");
     }
@@ -44,6 +46,14 @@ mod tests {
             *finish = Some(ContourFinish { allowance: 0.3, passes: 2, spring_passes: 0 });
         }
         assert!(!salted(&p), "passes >= 0.15 mm apart keep their stamp");
+        if let OpParams::Contour { finish, .. } = &mut p {
+            *finish = Some(ContourFinish { allowance: 0.15, passes: 1, spring_passes: 0 });
+        }
+        assert!(!salted(&p), "single pass at exactly 0.15 mm keeps its stamp (#9784)");
+        if let OpParams::Contour { finish, .. } = &mut p {
+            *finish = Some(ContourFinish { allowance: 0.1499, passes: 1, spring_passes: 0 });
+        }
+        assert!(salted(&p), "single pass below 0.15 mm reads stale (#9784)");
         if let OpParams::Contour { finish, .. } = &mut p {
             *finish = Some(ContourFinish { allowance: 0.2, passes: 2, spring_passes: 0 });
         }

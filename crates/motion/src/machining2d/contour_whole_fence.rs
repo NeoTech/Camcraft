@@ -39,9 +39,15 @@ const OWN_GAP: f64 = 2.0 * FENCE_HALF_WIDTH;
 /// the neighbouring ring.
 const FENCE_CHORD_MARGIN: f64 = 0.005;
 
+/// Spacing (mm) below which two radial finish bands use the shrunk `own_gap`
+/// cutout instead of [`OWN_GAP`]. Shared with `stamp_9439` so both compare the
+/// exact same IEEE-754 value at 0.15 mm (`2.0 * 0.05 + 0.05` rounds above
+/// `0.15`) (#9784).
+pub const CLOSE_BAND_SPACING: f64 = 0.15;
+
 /// The gap (mm) around the rings of `me` that the fence of `other` keeps.
 /// It is [`OWN_GAP`], except when two radial bands (#4303) lie nearer than
-/// `OWN_GAP + FENCE_HALF_WIDTH`: then the near side of the fence would vanish
+/// [`CLOSE_BAND_SPACING`]: then the near side of the fence would vanish
 /// and a lead could cross the other band's ring (#9439). Their rings come
 /// from offsetting one wall contour, as far apart as their allowances, so
 /// `gap + LEAD_SLACK + FENCE_CHORD_MARGIN < step` keeps even a slack-tolerance
@@ -55,7 +61,7 @@ const FENCE_CHORD_MARGIN: f64 = 0.005;
 /// `other` still takes the full gap cutout; tracked in #9728.
 fn own_gap(me: &PreparedBand, other: &PreparedBand) -> Option<f64> {
     let step = other.leave - me.leave;
-    if step <= SAME_LEVEL || step >= OWN_GAP + FENCE_HALF_WIDTH {
+    if step <= SAME_LEVEL || step >= CLOSE_BAND_SPACING {
         return Some(OWN_GAP);
     }
     let ceiling = step - LEAD_SLACK - FENCE_CHORD_MARGIN;

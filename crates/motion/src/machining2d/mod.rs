@@ -123,6 +123,7 @@ mod contour_wall_ramp;
 mod contour_way_cut;
 mod contour_whole;
 mod contour_whole_fence;
+pub use contour_whole_fence::CLOSE_BAND_SPACING;
 mod contour_whole_finish;
 mod contour_part_gap;
 mod contour_whole_gap;
