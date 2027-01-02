@@ -154,6 +154,17 @@ thread_local! {
     pub(super) static SCAN_FOR_TEST: std::cell::RefCell<Option<FolderScan>> = const { std::cell::RefCell::new(None) };
 }
 
+/// The scan counter for cache keys (#9388): when a test supplies its own
+/// thread-local `SCAN_FOR_TEST`, return `0` so a `posting::rescan()` on
+/// another test thread cannot invalidate this thread's row cache.
+pub(super) fn scan_key() -> u64 {
+    #[cfg(test)]
+    if SCAN_FOR_TEST.with(|s| s.borrow().is_some()) {
+        return 0;
+    }
+    posting::scan_reads()
+}
+
 /// The post folder as last scanned (a test can set its own on its thread).
 pub(super) fn folder_scan() -> FolderScan {
     #[cfg(test)]
