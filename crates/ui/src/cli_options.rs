@@ -105,6 +105,14 @@ pub const OPTIONS: &[Opt] = &[
         help: "Start with the window minimized. It does not take the focus and it covers no other window. This also sets --no-activate.",
     },
     Opt {
+        flag: "--maximized",
+        short: None,
+        value: None,
+        env: None,
+        default: "off",
+        help: "Start with the window maximized to fill the screen. Cannot be combined with --minimized.",
+    },
+    Opt {
         flag: "--read-only",
         short: None,
         value: None,
@@ -194,6 +202,8 @@ pub struct StartMode {
     pub minimized: bool,
     /// `--no-activate` (also set by `--minimized`): the window does not take the focus.
     pub no_activate: bool,
+    /// `--maximized`: the window opens maximized to fill the screen.
+    pub maximized: bool,
 }
 
 /// The window start mode of the arguments. The default (all false) is the
@@ -268,8 +278,12 @@ fn scan(args: &[String]) -> Result<Scan, String> {
                 start.minimized = true;
                 start.no_activate = true;
             }
+            "--maximized" => start.maximized = true,
             _ => {}
         }
+    }
+    if start.minimized && start.maximized {
+        return Err("options '--minimized' and '--maximized' cannot be used together. Run camcraft-ui --help to see the options.".into());
     }
     Ok(Scan { help, version, read_only, files, start })
 }
