@@ -36,6 +36,9 @@ fn angle() -> Mesh {
 
 #[test]
 fn the_corner_of_a_thin_angle_on_a_turned_block_says_its_wall() {
+    // A regression pin: it does not pin the one-piece reading. Each of these places says
+    // its word without it too; the scan of the issue saw some of these distances silent
+    // in its own set-up. `two_walls_with_air_between_them_are_not_one_wall` pins it.
     // The corner is `over` mm past the middle of the side of a block turned 40 degrees.
     // The block is a square: turned 220 degrees it is the same steel, read from the
     // other end.

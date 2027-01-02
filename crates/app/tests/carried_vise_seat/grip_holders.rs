@@ -129,23 +129,23 @@ fn a_vise_with_a_sliver_beside_a_longer_pair_says_it() {
 
 #[test]
 fn a_vise_with_a_hold_hushes_no_small_top() {
-    // The block has a corner of the stock; the vise stands far from it and holds nothing.
-    let p = vise::size("125 mm").expect("125 mm").half_open();
-    for (x, says_it) in [(45.642, true), (0.0, false)] {
+    // A corner of the block is under the stock. The moving jaw of the vise stands 10 mm off
+    // it, and the vise is 50 mm wide and ends before the block.
+    let mut p = vise::size("125 mm").expect("125 mm").half_open().with_opening(63.72);
+    (p.jaw_width, p.width) = (50.0, 50.0);
+    for (x, says_it) in [(45.642, true), (43.142, false)] {
         let mut j = own(false);
         let to = Location { pos: Point3::new(x, 0.0, -20.0), rot: quat_from_axis_angle(2, std::f64::consts::FRAC_PI_4) };
         let cmd = InsertAccessory::new(&j.0, &Accessory::Block { length: 20.0, width: 20.0, height: 20.0 }, None, AccessoryPlacement::At(to)).expect("block");
         let block = cmd.name().to_owned();
         j.1.execute(&j.0, cmd);
-        let cmd = InsertVise::new(&j.0, &p, None, VisePlacement::At(at(200.0, 200.0, 0.0))).expect("vise");
+        let floor = 10.0 - vise_grip::jaw_reach(&p);
+        let cmd = InsertVise::new(&j.0, &p, None, VisePlacement::At(at(0.0, 26.86, floor))).expect("vise");
         let vise = cmd.name().to_owned();
         j.1.execute(&j.0, cmd);
         assert!(of(&j.0, Level::Hold).iter().any(|f| f.fixture == vise), "the vise has a hold: {:?}", seat_check::findings(&j.0));
-        if says_it {
-            says(&j.0, &block, "only 0.707 mm of the stock is still on it");
-        } else {
-            silent(&j.0);
-        }
+        let said: Vec<_> = small(&j.0).into_iter().filter(|f| f.0 == block).collect();
+        assert!(if says_it { said.len() == 1 && said[0].1.contains("only 0.707 mm") } else { said.is_empty() }, "{x}: {:?}", seat_check::findings(&j.0));
     }
 }
 
