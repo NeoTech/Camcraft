@@ -343,6 +343,7 @@ pub(super) fn deepest(t: &Shim, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[
         deep = past.max(deep);
         if part.plus { hi.0 = part.face().min(hi.0) } else { lo.0 = part.face().max(lo.0) }
     }
+    let in_vise = deep;
     for j in soft {
         let [jaw_along, jaw_across, jz] = j.steel_box(plan);
         if !meet(along, jaw_along) || !meet(z, jz) {
@@ -350,6 +351,15 @@ pub(super) fn deepest(t: &Shim, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[
         }
         let open = j.open(along, z, plan);
         let span = cut(&[jaw_along]);
+        // #10109: a piece that stands wholly behind the back of this jaw, where the steel of
+        // the vise does not hold it either, is clear: the depth from the face would count the
+        // thickness of the jaw as steel. The back is also taken from the vise jaw (#10498
+        // review, BLOCKER 1): a soft jaw drawn off its vise jaw stands against it in truth, so
+        // a piece in that gap is in the jaw.
+        let behind = if j.fixed_side { span.0 >= jaw_across.1.max(own.1) - TOL } else { span.1 <= jaw_across.0.min(own.0) + TOL };
+        if behind && in_vise <= TOL {
+            continue;
+        }
         if j.fixed_side {
             let face = jaw_across.0.min(own.1 - j.thickness) + open;
             let d = span.1 - face;

@@ -28,6 +28,9 @@ use camcraft_app::world::new_world;
 #[path = "parallels_in_an_empty_vise/bed.rs"]
 mod bed;
 
+#[path = "parallels_in_an_empty_vise/behind.rs"]
+mod behind;
+
 const CENTRED: &str = "125 mm self-centering";
 const ADVICE: &str = "stand the parallels between the jaws, along them";
 const BED: &str = "the bed of the vise";
