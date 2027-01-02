@@ -37,6 +37,8 @@ struct ProfileMeta {
     name: String,
     entity: Option<Entity>,
     sketch: Option<SketchRef>,
+    /// Populated only when 2+ profiles participate (cross-drawing Auto nesting depends on pose).
+    pose: Option<Location>,
 }
 
 #[derive(PartialEq)]
@@ -129,16 +131,20 @@ pub fn sketch_chain_infos(world: &World, src: &SrcRef) -> Vec<SketchChainInfo> {
     if profiles.is_empty() {
         return Vec::new();
     }
+    let multi = profiles.iter().collect::<std::collections::BTreeSet<_>>().len() > 1;
     let key = InfoKey {
         src: src.clone(),
         profiles: profiles
             .into_iter()
             .map(|name| {
                 let found = crate::sketch::find(world, &name);
+                let entity = found.as_ref().map(|(e, _)| *e);
+                let pose = multi.then(|| entity.as_ref().and_then(|e| crate::sketch::world_pose(world, e))).flatten();
                 ProfileMeta {
                     name,
-                    entity: found.as_ref().map(|(e, _)| *e),
+                    entity,
                     sketch: found.map(|(_, s)| SketchRef(Arc::downgrade(&s.data))),
+                    pose,
                 }
             })
             .collect(),

@@ -345,3 +345,6 @@ mod dxf_broken_outline;
 // #9675: each way out of the text, followed up to the post.
 #[path = "plasma_post/dxf_way_out.rs"]
 mod dxf_way_out;
+// #10512: DXF side Auto across two drawings of one operation.
+#[path = "plasma_post/dxf_two_drawings.rs"]
+mod dxf_two_drawings;

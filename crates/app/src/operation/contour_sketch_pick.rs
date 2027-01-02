@@ -177,14 +177,19 @@ pub fn sketch_chain_infos_fresh(world: &World, src: &SrcRef) -> Vec<SketchChainI
     }
     let mut infos = Vec::new();
     let mut auto = super::dxf_outline::AutoSides::default();
+    let combined = super::dxf_multi_nest::for_src_lenient(world, src);
     let _ = visit_src_chains(world, src, |entity_name, _, chain, label| {
-        let sure = chain.nesting().filter(|_| auto.unsure_chain(world, entity_name, chain.id()).is_none());
-        let auto_side = sure.and_then(|res| {
-            res.as_ref().ok().map(|n| match n.role {
-                LoopRole::Outer => Side::Outside,
-                LoopRole::Hole => Side::Inside,
+        let auto_side = if let Some(map) = &combined {
+            chain.is_closed().then(|| map.auto_side(world, entity_name, chain.id())).flatten()
+        } else {
+            let sure = chain.nesting().filter(|_| auto.unsure_chain(world, entity_name, chain.id()).is_none());
+            sure.and_then(|res| {
+                res.as_ref().ok().map(|n| match n.role {
+                    LoopRole::Outer => Side::Outside,
+                    LoopRole::Hole => Side::Inside,
+                })
             })
-        });
+        };
         infos.push(SketchChainInfo {
             entity: entity_name.to_owned(),
             chain: chain.id(),
@@ -208,6 +213,11 @@ pub(super) fn collect_chains(
 ) -> Result<Vec<ResolvedSketchChain>, GenError> {
     let mut out: Vec<ResolvedSketchChain> = Vec::new();
     let mut auto = super::dxf_outline::AutoSides::default();
+    let combined = if op_side == Side::Auto {
+        super::dxf_multi_nest::for_src(world, src)?
+    } else {
+        None
+    };
     visit_src_chains(world, src, |entity_name, pose_opt, chain, label| {
         let Some(pose) = pose_opt else {
             return Err(GenError::Invalid(format!(
@@ -275,7 +285,20 @@ pub(super) fn collect_chains(
             eff_side = Some(op_side);
         } else {
             natural_auto = true;
-            if let Some(nest) = chain.nesting() {
+            if let Some(map) = &combined {
+                match map.resolve(world, entity_name, chain_id) {
+                    Ok(r) => {
+                        parent = r.same_drawing_parent;
+                        eff_side = Some(match r.role {
+                            LoopRole::Outer => Side::Outside,
+                            LoopRole::Hole => Side::Inside,
+                        });
+                    }
+                    Err((why, way_out)) => {
+                        auto_role_err = Some(format!("{label}: cannot determine inside vs outside automatically, because {why} {way_out}"));
+                    }
+                }
+            } else if let Some(nest) = chain.nesting() {
                 let unsure = nest.is_ok().then(|| auto.unsure_chain(world, entity_name, chain_id)).flatten();
                 match (nest, unsure) {
                     // #9580, #9675, #10168: the nesting does not know a contour that is not closed or not drawn.

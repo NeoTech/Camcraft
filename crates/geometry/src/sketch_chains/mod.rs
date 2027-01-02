@@ -16,6 +16,8 @@
 
 mod clearance;
 pub use clearance::ChainClearance;
+mod combined;
+pub use combined::{CombinedNestError, CombinedNesting, nest_loops};
 mod connect;
 mod crossing;
 mod curve;
