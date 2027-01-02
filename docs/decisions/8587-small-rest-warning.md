@@ -192,8 +192,8 @@ brackets says what #9505 did.
 - **Thin ribs on a stock with a loose piece beside it**: the mesh is no one body, so a rib that
   no column joins counts as scrap again. 3.693 mm of ribs said `only 0.575 mm`. Of the 300 random
   jobs above 5 have a needless word of this kind, and in 4 more the word is right and its
-  length too small (0.999 mm said 0.577). In #9505. [#9505: where the bodies stand apart, the ribs are read on their
-  own body; see `9505-seat-2b.md`.]
+  length too small (0.999 mm said 0.577). In #9505. [#9505: where the bodies stand apart, a word that the body with the
+  part does not have goes; a word that stays keeps its length. See `9505-seat-2b.md`.]
 - **A chuck reads its jaws 0.21 mm deep** (a grip of 38 mm), to find the flats of
   a round model. A shank that is thinner than its collar by less than that
   counts as held, and a short one adds to the number. In #9505. [#9505 looks at the

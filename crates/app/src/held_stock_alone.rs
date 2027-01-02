@@ -4,10 +4,11 @@
 //! have (#8587), and the labelling is the union-find of the piece module.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use camcraft_sim::fixture_mesh::FixtureMesh;
 
-use super::super::{Held, TOL, Uncut};
+use super::super::{Held, Kept, TOL, Uncut};
 use super::{Spans, root};
 use crate::geometry::{Aabb, Point3, Triangle};
 use crate::stock_sim::Body;
@@ -17,9 +18,12 @@ use crate::stock_sim::Body;
 pub(in crate::held_stock) enum Small {
     /// Its closed surface is one body: a rib that no column joins is no scrap.
     OneBody(Uncut),
-    /// A surface and its solid that the small grip reads by themselves: of bodies that
-    /// stand apart the one with the part, and a model inside out turned right.
-    Alone(Uncut, FixtureMesh),
+    /// It is bodies that stand apart: the one with the part. The small grip reads it
+    /// only for the question if a word goes ([`Held::with_the_body_alone`]).
+    Apart(Arc<(Uncut, FixtureMesh)>),
+    /// A surface and its solid that the small grip reads by themselves: a model inside
+    /// out turned right, and the body of [`Small::Apart`] for that question.
+    Alone(Arc<(Uncut, FixtureMesh)>),
 }
 
 type Corner = [u64; 3];
@@ -92,7 +96,7 @@ pub(super) fn turned_out(facets: &[Triangle]) -> Option<Small> {
     }
     let out: Vec<Triangle> = facets.iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect();
     let solid = FixtureMesh::build(&out).ok()?;
-    Some(Small::Alone(Uncut::Mesh(out), solid))
+    Some(Small::Alone(Arc::new((Uncut::Mesh(out), solid))))
 }
 
 /// The one body of `facets` that holds all the material of `columns`, read by itself.
@@ -122,7 +126,7 @@ pub(super) fn body_with(facets: &[Triangle], columns: &[Spans], body: &Body) -> 
     let [one] = mine[..] else { return None };
     let own = bodies.into_iter().nth(one).filter(|b| volume6(b) > 0.0)?;
     let solid = FixtureMesh::build(&own).ok()?;
-    Some(Small::Alone(Uncut::Mesh(own), solid))
+    Some(Small::Apart(Arc::new((Uncut::Mesh(own), solid))))
 }
 
 impl Held {
@@ -131,12 +135,22 @@ impl Held {
         self.exact() || matches!(self.kept.small, Some(Small::Alone(..)))
     }
 
+    /// This stock with the small grip read on the body with the part by itself; `None`
+    /// where it is not bodies that stand apart.
+    pub(crate) fn with_the_body_alone(&self) -> Option<Held> {
+        let Some(Small::Apart(own)) = &self.kept.small else { return None };
+        let k = &self.kept;
+        let small = Some(Small::Alone(own.clone()));
+        let kept = Kept { body: k.body.clone(), columns: k.columns.clone(), pieces: k.pieces, cut: k.cut, whole: None, small };
+        Some(Held { kept: Arc::new(kept), from: self.from.clone(), raw_low: self.raw_low, own: self.own, pieces: self.pieces, tol: self.tol })
+    }
+
     /// The surface that the small grip reads; `None` where none is known.
     pub(in crate::held_stock) fn surface_read(&self) -> Option<&Uncut> {
         match &self.kept.small {
-            Some(Small::Alone(own, _)) => Some(own),
+            Some(Small::Alone(own)) => Some(&own.0),
             Some(Small::OneBody(all)) => self.kept.whole.as_ref().or(Some(all)),
-            None => self.kept.whole.as_ref(),
+            Some(Small::Apart(_)) | None => self.kept.whole.as_ref(),
         }
     }
 

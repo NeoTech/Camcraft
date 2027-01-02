@@ -12,6 +12,7 @@ use crate::schema::{FixtureDef, Location};
 use crate::{fixture, model};
 
 /// A fixture under judgement.
+#[derive(Clone)]
 pub(super) struct Steel {
     pub(super) name: String,
     pub(super) def: FixtureDef,

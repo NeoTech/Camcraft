@@ -173,6 +173,18 @@ fn a_thin_rib_with_a_loose_block_beside_or_in_its_contact_keeps_its_word() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+#[test]
+fn a_loose_piece_changes_no_length() {
+    // A rib of 0.9 and one of 0.05 that no column joins. As one body they are 0.95 mm.
+    // With a loose block beside it the columns say the wide one, and the body read by
+    // itself would say both: the word stays as it was.
+    let two = || ribbed(&[(-4.0, -3.1), (5.0, 5.05)], 6.0);
+    for (case, mesh, words) in [("one body", two(), "only 0.950 mm"), ("a loose block", with_loose(two(), (60.0, -5.0), (70.0, 5.0)), "only 0.900 mm")] {
+        let all = said(&mesh, 0.0);
+        assert!(all.len() == 1 && all[0].0 == Level::Unchecked && all[0].1.contains(words), "{case}: {all:?}");
+    }
+}
+
 /// `facets` with each of them turned the other way.
 fn reversed(facets: &[Triangle]) -> Vec<Triangle> {
     facets.iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect()

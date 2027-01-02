@@ -53,12 +53,12 @@ impl Held {
     /// cut free from it is in the body too, and it is not held. Nothing is cut free from an
     /// uncut stock that is one body.
     pub(crate) fn spans_at(&self, x: f64, y: f64) -> Result<Spans, String> {
-        if let Some(Small::Alone(_, solid)) = &self.kept.small {
+        if let Some(Small::Alone(own)) = &self.kept.small {
             let mut budget = MESH_VISIT_BUDGET;
-            return solid.steel_on_line(x, y, &mut budget).ok_or_else(|| "the body of the stock with the part cannot be read".to_owned());
+            return own.1.steel_on_line(x, y, &mut budget).ok_or_else(|| "the body of the stock with the part cannot be read".to_owned());
         }
         let mut spans = self.kept.body.continuous_spans_at(x, y)?;
-        if self.kept.pieces > 1 && self.kept.small.is_none() {
+        if self.kept.pieces > 1 && !matches!(self.kept.small, Some(Small::OneBody(_))) {
             let held = self.columns_round(x, y);
             spans.retain(|s| of_one(&held, s));
         }
