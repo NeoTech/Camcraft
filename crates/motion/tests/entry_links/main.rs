@@ -18,6 +18,7 @@ mod contour_lead_height_ridge;
 mod contour_lead_out_depth;
 mod contour_avoid_blocked_ring;
 mod contour_avoid_corner_rest;
+mod contour_avoid_edge_entry;
 mod contour_avoid_open_depth;
 mod contour_avoid_ring_depth;
 mod contour_avoid_ring_start;
