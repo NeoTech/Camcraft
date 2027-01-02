@@ -16,8 +16,12 @@
 //! specification; the limit report is `MachineModel::limit_findings`;
 //! the extreme points of a move are `camcraft_post::machine::move_extremes`.
 
+use std::collections::BTreeMap;
+
 use camcraft_post::machine::move_extremes;
 use camcraft_sim::machine_model::{BodySource, LimitFinding};
+
+use super::args::ToolSpec;
 
 use super::frames::span;
 use super::gauge;
@@ -46,7 +50,7 @@ enum Nose {
 
 /// Judge each move of each section whose origin is given against the
 /// URDF stops of `m`.
-pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
+pub fn check(program: &Program, m: Option<&MachineFile>, tools: &BTreeMap<u32, ToolSpec>, from_job: bool, report: &mut Report) {
     let Some(u) = m.and_then(|m| m.urdf.as_ref()) else { return };
     let (mut judged, mut found, mut left_out) = (0usize, 0usize, false);
     for s in &program.sections {
@@ -66,7 +70,7 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
         let o = [o[0], o[1], o[2] + lift.unwrap_or(0.0)];
         if lift.is_none() {
             left_out = true;
-            report.not_judged(CHECK, &format!("lines {first}-{last}: {}; a tip that is not past the upper stop is not judged on Z", gauge::unknown(s.tool)));
+            report.not_judged(CHECK, &format!("lines {first}-{last}: {}; a tip that is not past the upper stop is not judged on Z", gauge::unknown_in(s.tool, tools, from_job)));
         }
         for (((mv, line), skip), stated) in s.moves.iter().zip(&s.lines).zip(&s.skip).zip(&s.gauge) {
             if *skip {
