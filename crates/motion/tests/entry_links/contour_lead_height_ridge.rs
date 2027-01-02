@@ -208,30 +208,46 @@ fn a_level_above_a_tabbed_level_keeps_its_lead_height() {
 fn a_clipped_ring_with_an_arc_transition_cuts_at_most_one_stepdown() {
     let clamp = avoid_box("clamp", [25.0, 35.0], [0.5, 10.0], [20.0, 42.0]);
     for height in [2.0, 3.5] {
-        for level in [Link::Clearance, Link::KeepDown] {
-            let p = params(Entry3D::Plunge, Some(Entry3D::Arc), level, Lead::Perpendicular { length: 5.0 }, height);
+        for pass in [Link::Clearance, Link::KeepDown] {
+            let mut p = params(Entry3D::Plunge, Some(Entry3D::Arc), Link::Clearance, Lead::Perpendicular { length: 5.0 }, height);
+            p.links.pass = pass;
             let t = contour_avoid(&part(), &p, &clamp).unwrap();
-            let label = format!("clipped {level:?} height {height}");
+            let label = format!("clipped pass={pass:?} height {height}");
             assert_safe(&label, &t);
             assert!(
                 t.notes.iter().any(|n| n.contains("at a later piece beside 'Do not touch'")),
                 "{label}: expected clipped open-piece path with lead height: {:?}",
                 t.notes
             );
+            if pass == Link::KeepDown {
+                assert!(
+                    t.notes.iter().any(|n| n.contains("lifted to the retract plane")),
+                    "{label}: expected keep-down lift note: {:?}",
+                    t.notes
+                );
+            }
         }
     }
 }
 
-/// #8916: on the bore side (`Side::Inside`), `contour_step::lead_top` keeps
-/// the vertical lead-in height with an Arc transition instead of standing it
-/// down above the next level.
+/// #8916, #9197: on the bore side (`Side::Inside`), the moves do not change
+/// between lead heights 0 and 2.0 for this input; this test pins that neither
+/// path emits the "stands down above a level" note and that the plain path
+/// notes that the vertical lead-in rides only a dive at the lead-in's start.
 #[test]
-fn a_bore_side_ring_keeps_its_lead_height_with_an_arc_transition() {
+fn a_bore_side_ring_does_not_stand_down_its_lead_height_note() {
     let outside = avoid_box("outside", [70.0, 80.0], [10.0, 20.0], [20.0, 42.0]);
     let mut p = params(Entry3D::Plunge, Some(Entry3D::Arc), Link::Clearance, Lead::Linear { length: 5.0 }, 2.0);
     p.side = Side::Inside;
     for (word, t) in [("plain", contour(&part(), &p).unwrap()), ("avoid", contour_avoid(&part(), &p, &outside).unwrap())] {
         assert_safe(word, &t);
         assert!(!stands_down(&t), "{word}: bore side stood down lead height: {:?}", t.notes);
+        if word == "plain" {
+            assert!(
+                t.notes.iter().any(|n| n.contains("rides only a dive at the lead-in's start")),
+                "{word}: expected dive-only lead-in note: {:?}",
+                t.notes
+            );
+        }
     }
 }
