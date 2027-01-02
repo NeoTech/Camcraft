@@ -61,7 +61,7 @@ fn the_job_of_7469_is_refused_before_it_posts() {
     // The job enters by a Helix: the refusal says the entry does not
     // remove this plunge, and names what does (#7469 review).
     assert!(err.contains("the Helix entry does not remove this plunge"), "the refusal answers the job's own entry: {err}");
-    assert!(err.contains("a centre-cutting tool permits it"), "the refusal names what helps: {err}");
+    assert!(err.contains("use a centre-cutting tool, or a pre-drilled hole"), "the refusal names what helps: {err}");
     // The refusal is the program's only output: nothing was written.
     assert!(!out.exists(), "a refused post writes no program to {}", out.display());
     let _ = std::fs::remove_file(&out);

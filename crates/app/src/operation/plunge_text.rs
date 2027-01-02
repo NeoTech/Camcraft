@@ -56,10 +56,10 @@ pub fn plunge_named(w: &Warning, op: &Operation, path: &Toolpath) -> String {
     // a tool that cuts at its centre, or a hole drilled ahead (#7469).
     match op_entry(&op.params) {
         Some(crate::machining3d::Entry3D::Helix) => {
-            format!("{named} - the Helix entry does not remove this plunge: a centre-cutting tool permits it")
+            format!("{named} - the Helix entry does not remove this plunge: use a centre-cutting tool, or a pre-drilled hole")
         }
         Some(crate::machining3d::Entry3D::Ramp) => {
-            format!("{named} - the Ramp entry does not remove this plunge: a centre-cutting tool permits it")
+            format!("{named} - the Ramp entry does not remove this plunge: use a centre-cutting tool, or a pre-drilled hole")
         }
         _ => named,
     }
