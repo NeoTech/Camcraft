@@ -365,3 +365,19 @@ fn the_users_z15_bore_plans_the_short_spiral() {
     assert!(first_crossing(&pl.passes).is_none(), "{:?}", pl.notes);
     assert!(pl.rest < crate::machining2d::pocket_hsm::HSM_REST_MAX * reach.area(), "rest {} {:?}", pl.rest, pl.notes);
 }
+
+/// #8690: a pick at (25, 28) near the wall of the T pocket goes through `plan`
+/// using `budget::channel_half_width(&d0)` in `grow.rs:128`, so at default load
+/// the refusal reports the pocket's average width (~27 mm), not the narrow
+/// wall-pick width ("16.0 mm wide").
+#[test]
+fn a_t_pocket_pick_near_a_wall_uses_channel_half_width_in_growth() {
+    let (center, mut spec) = control2_t_center();
+    spec.seed = Point2::new(25.0, 28.0);
+    spec.start = Point2::new(25.0 - spec.helix_r, 28.0);
+    spec.load = crate::load::DEFAULT_OPTIMAL_LOAD;
+    let res = plan(&center, &center, &spec).expect("plan");
+    let refused = res.refused.expect("expected channel width refusal");
+    assert!(!refused.contains("16.0 mm wide"), "misread as narrow band at wall pick: {refused}");
+    assert!(refused.contains("mm wide"), "expected channel width refusal text, got: {refused}");
+}
