@@ -13,6 +13,10 @@ use crate::egui_app::test_harness::Harness;
 #[path = "number_owner.rs"]
 mod number_owner;
 
+// #10501: focus and open lists end when the Properties page switches owner.
+#[path = "page_switch_focus.rs"]
+mod page_switch_focus;
+
 // #9287: a typed number that reads as the stored one is stored.
 #[path = "typed_inch_digits.rs"]
 mod typed_inch_digits;

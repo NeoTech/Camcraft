@@ -31,7 +31,7 @@ pub(super) fn header(ui: &mut Ui, state: &mut State, target: &str, label: &str, 
             resp.ctx.accesskit_node_builder(resp.id, |b| b.set_label(MENU_NAME));
             let resp = resp.on_hover_text(MENU_NAME);
             let items = items(exists, has_path, state.has_page_edits());
-            if let Some(item) = solidcraft_ui_kit::Menu::button_items(&resp, &items) {
+            if let Some(item) = super::super::layout::shelf_popup::button_items(&resp, &items) {
                 pick(state, target, label, &item.id);
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

@@ -81,10 +81,57 @@ pub(crate) use super::fields::{field, num, num_plain};
 /// scrolls whole.
 /// The Setups page's pick rows mark themselves drawn; the shell's
 /// per-frame sweep (#664, #667) disarms the rest after the dock.
+#[derive(Clone)]
+struct LastPage {
+    id: String,
+    rect: egui::Rect,
+    layer: egui::LayerId,
+}
+
+fn last_page_key() -> Id {
+    Id::unique("camcraft.properties.last_page")
+}
+
+/// Focus and open lists in the Properties pane belong to the page that opened
+/// them (#10501): when the page switches to another operation, setup or
+/// document, clear focus from the old page and close open popups so a key or
+/// click meant for the old page cannot change the new one.
+fn leave_previous_page(ui: &Ui, page: &str) {
+    let ctx = ui.ctx();
+    let Some(prev) = ctx.data(|d| d.get_temp::<LastPage>(last_page_key())) else {
+        return;
+    };
+    if prev.id == page {
+        return;
+    }
+    let no_modal = ctx.memory(|m| m.top_modal_layer().is_none());
+    let popup_open = egui::Popup::is_any_open(ctx);
+    if let Some(id) = ui.memory(|m| m.focused()) {
+        let drop_focus = ctx.read_response(id).is_some_and(|r| {
+            let in_pane = r.layer_id == prev.layer && prev.rect.intersects(r.rect);
+            let in_popup = no_modal && popup_open && r.layer_id.order == egui::Order::Foreground;
+            in_pane || in_popup
+        });
+        if drop_focus {
+            ui.memory_mut(|m| m.surrender_focus(id));
+        }
+    }
+    if no_modal && (popup_open || solidcraft_ui_kit::Menu::any_open(ctx)) {
+        egui::Popup::close_all(ctx);
+        super::layout::shelf_popup::dismiss(ctx);
+    }
+}
+
 pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     // The number fields of the page belong to the thing it edits (#8935).
     let (page, label) = (page_id::of(state), page_id::label(state));
+    leave_previous_page(ui, &page);
+    let room = ui.available_rect_before_wrap();
+    let layer = ui.layer_id();
     super::fields::owner::owned(ui, &page, &label, |ui| properties_inner(ui, state, pal));
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(last_page_key(), LastPage { id: page, rect: room, layer });
+    });
 }
 
 fn properties_inner(ui: &mut Ui, state: &mut State, pal: &Tokens) {
