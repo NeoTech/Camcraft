@@ -61,16 +61,18 @@ fn of_the_stock(world: &World, declared: Option<&str>, tagged: Vec<Steel>, setup
     let holders = judged::steel(&scene, &mut found);
     inside::steel_inside(world, &scene, &mut found);
     beside::judge(&scene, &holders, &mut found);
+    let keep = |f: &Finding| f.level != Level::Unchecked || ([NOT_CHECKED, GRIP_SMALL, carriers::LOWER].contains(&f.kind) && !f.by_eye());
     if scene.held.tol > TOL {
         let read = format!("the side faces of the stock are read to {:.3} mm only", scene.held.cell());
         scene.held.tol = TOL;
         let mut within = Vec::new();
         judged::steel(&scene, &mut within);
         // A small grip is one more word on the same steel, and no answer to its gap (#9489).
-        within.retain(|f| f.level == Level::Hold && !found.iter().any(|o| o.fixture == f.fixture && o.kind != GRIP_SMALL));
+        // Ignore findings that `found.retain(keep)` drops below (e.g. `fixture_carrier_line`, #10429).
+        within.retain(|f| f.level == Level::Hold && !found.iter().any(|o| o.fixture == f.fixture && o.kind != GRIP_SMALL && keep(o)));
         found.extend(within.iter().map(|f| scene.unchecked(&f.fixture, format!("{read}. Measured: {}", f.what))));
     }
     // Not the words on fixtures under each other (#8329), or on a bar that can roll.
-    found.retain(|f| f.level != Level::Unchecked || ([NOT_CHECKED, GRIP_SMALL, carriers::LOWER].contains(&f.kind) && !f.by_eye()));
+    found.retain(keep);
     out.extend(found);
 }

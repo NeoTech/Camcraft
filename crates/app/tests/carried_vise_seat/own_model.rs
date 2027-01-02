@@ -171,3 +171,29 @@ fn soft_jaws_with_a_nest_fit_a_model_stock_and_a_gap_there_holds() {
         }
     }
 }
+
+/// #10429: a gap under one grid cell between an own stock in two pieces and a
+/// block under it must produce an `Unchecked` finding naming the measured gap
+/// (not silently drop both the line finding and the `TOL` gap finding).
+#[test]
+fn a_gap_under_one_grid_cell_over_a_block_is_reported() {
+    let block = Accessory::Block { length: 20.0, width: 20.0, height: 20.0 };
+    for x in [0.0, 309.2] {
+        let mut j = in_two_pieces();
+        let held = held_stock::own(&j.0, None).expect("read").expect("own");
+        assert!(held.pieces == 2 && held.tol > 0.5, "{} {}", held.pieces, held.tol);
+        j.1.execute(&j.0, InsertAccessory::new(&j.0, &block, None, AccessoryPlacement::At(at(x, 0.0, -20.5))).expect("block"));
+        let all = seat_check::findings(&j.0);
+        let gaps: Vec<_> = all.iter().filter(|f| f.kind == "fixture_seat_not_checked").collect();
+        assert!(
+            gaps.len() == 1 && gaps[0].level == Level::Unchecked && gaps[0].text().contains("0.500 mm") && !gaps[0].by_eye(),
+            "x={x}: expected one Unchecked gap finding with 0.500 mm, got {all:?}"
+        );
+    }
+
+    // Flat against the block: no gap finding.
+    let mut j = in_two_pieces();
+    j.1.execute(&j.0, InsertAccessory::new(&j.0, &block, None, AccessoryPlacement::At(at(0.0, 0.0, -20.0))).expect("block"));
+    let all = seat_check::findings(&j.0);
+    assert!(all.iter().all(|f| !f.text().contains("0.500 mm") && !f.text().contains("over ")), "flat on block: {all:?}");
+}
