@@ -360,13 +360,13 @@ fn cone_of_a_drill_clears_a_wall_beside_the_tip_at_a_copy() {
     let mut tall = g.clone();
     for k in 0..tall.nx * tall.ny {
         if tall.top_at(k) > 29.0 {
-            tall.set(k, 32.0);
+            tall.set(k, 31.1); // cone is at Z31.08; Z31.1 catches even a 0.5-cell lift error (#9860)
         }
     }
-    let cx_tall = VerifyContext { stock_top_z: 32.0, ..cx };
+    let cx_tall = VerifyContext { stock_top_z: 31.1, ..cx };
     let mut warns_tall = Vec::new();
     rapid_hits(&path, &cx_tall, &[], (&[0], Reads::Whole), &StandingStock { solid: None, outline: None, facets: None, prior: Some(&Columns::of_grid(&tall)) }, &mut warns_tall);
-    assert_eq!(warns_tall, vec![Warning::RapidInStock { at: 0 }], "118-deg cone hits Z32 wall");
+    assert_eq!(warns_tall, vec![Warning::RapidInStock { at: 0 }], "118-deg cone hits Z31.1 wall");
 
     let cx_flat = VerifyContext { cutter: Some(Cutter::flat(&TOOL)), ..cx };
     let mut warns_flat = Vec::new();

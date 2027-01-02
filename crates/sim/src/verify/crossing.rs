@@ -13,12 +13,12 @@
 
 use super::crossing_apart::Proofs;
 use super::crossing_arcs::{planar_circles_non_crossing, planar_feed_runs};
-use super::crossing_joint::{VERTEX_SNAP_SHARE, joint_touch};
+use super::crossing_joint::{VERTEX_SNAP_SHARE, joint_touch, retrace_sides};
 use super::crossing_meet::{Along, DESCENT_DEPTH_TOL, along, meet_depths};
 use super::laws::{CROSSING_TOUCH, dist2_seg, orient, proper_cross_touch};
 use super::types::{Mode, VerifyContext, Warning};
 
-use crate::cl::{MoveKind, Toolpath};
+use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 
 /// A Feed chord: its move, its XY ends, the move's Z ends, and how its
@@ -162,7 +162,7 @@ fn rests(p: Point2, u: Point2, w: Option<Point2>, q0: Point2, q1: Point2) -> boo
 /// are apart over their whole curves clears them (#8220). `na` and `nb`
 /// are the chords' [`walk_ends`]; `snap` is the verifier's joint reach
 /// (`None`: the exact law the generators check by).
-fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> Option<bool> {
+fn crosses(moves: &[Move], a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> Option<bool> {
     let (ia, a0, a1, za0, za1, wa) = *a;
     let (ib, b0, b1, zb0, zb1, wb) = *b;
     if ia == ib {
@@ -207,7 +207,7 @@ fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> Optio
         && !rests(b1, b0, nb[1], a0, a1)
         // In the verifier only: a joint a tenth of the gouge tolerance
         // apart, the walks only touching there, is a touch too (#7035).
-        && !snap.is_some_and(|s| joint_touch([(a0, a1, na[0]), (a1, a0, na[1])], [(b0, b1, nb[0]), (b1, b0, nb[1])], s));
+        && !snap.is_some_and(|s| joint_touch([(a0, a1, na[0]), (a1, a0, na[1])], [(b0, b1, nb[0]), (b1, b0, nb[1])], retrace_sides(moves, ia, ib, (za0, za1, zb0, zb1)), s));
     hit.then_some(unless_apart)
 }
 
@@ -215,7 +215,7 @@ fn crosses(a: &Chord, b: &Chord, na: Ends, nb: Ends, snap: Option<f64>) -> Optio
 /// [`crossed_pairs_all`] so the grid broad phase and all-pairs reference agree.
 /// Each chord comes with its [`walk_ends`].
 fn crosses_moves(path: &Toolpath, (runs, proofs): (&[usize], &mut Proofs), (chord_tol, snap): (f64, Option<f64>), (a, na): (&Chord, Ends), (b, nb): (&Chord, Ends)) -> bool {
-    let Some(unless_apart) = crosses(a, b, na, nb, snap) else {
+    let Some(unless_apart) = crosses(&path.moves, a, b, na, nb, snap) else {
         return false;
     };
     if let (Some(ra), Some(rb), Some(ma), Some(mb)) = (runs.get(a.0), runs.get(b.0), path.moves.get(a.0), path.moves.get(b.0))
