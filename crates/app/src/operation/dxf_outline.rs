@@ -195,8 +195,8 @@ pub(crate) fn unsure_role(data: &SketchData) -> Option<String> {
     let fault = lost.or_else(|| smallest_gap(&faults, data.chains())).or(faults.first())?;
     let place = Place::of(data);
     let what = match fault {
-        OutlineFault::Lost { layer, at, error } => {
-            format!("on layer '{layer}', at {} (drawing coordinates, {}) {}.", place.at(*at), place.unit, why(error))
+        OutlineFault::Lost { layer, at, error, pieces } => {
+            format!("on layer '{layer}', at {} (drawing coordinates, {}) {}.", place.at(*at), place.unit, why(error, *pieces))
         }
         OutlineFault::Open { chain, layer, left_out } => format!("on layer '{layer}', {}", place.gap(data, *chain, *left_out)),
     };
@@ -299,12 +299,12 @@ impl Place {
 
     fn text(&self, data: &SketchData, name: &str, fault: &OutlineFault, how: How, cut: Cut) -> String {
         match fault {
-            OutlineFault::Lost { layer, at, error } => format!(
+            OutlineFault::Lost { layer, at, error, pieces } => format!(
                 "DXF profile '{name}' has an outline on layer '{layer}' that cannot be cut, and the program would leave it out: \
                  at {} (drawing coordinates, {}) {}. Repair the drawing there.",
                 self.at(*at),
                 self.unit,
-                why(error)
+                why(error, *pieces)
             ),
             OutlineFault::Open { layer, left_out: Some(l), .. } if how == How::Picked && !l.between => format!(
                 "DXF profile '{name}' has an open run on layer '{layer}' that lost a part at its end, {}. {}, and the program \
@@ -345,12 +345,12 @@ fn alone(data: &SketchData) -> bool {
 }
 
 /// What stands at the place of lost geometry.
-fn why(error: &ChainError) -> String {
+fn why(error: &ChainError, pieces: usize) -> String {
     match error {
         ChainError::Branch { degree, .. } => format!("{degree} curve ends meet, and an outline cannot branch"),
         ChainError::SelfCrossing { .. } => "the outline crosses or touches itself".to_owned(),
         ChainError::ZeroArea => "the outline encloses no area".to_owned(),
-        ChainError::DegenerateSegment { .. } => "all the pieces are shorter than the join tolerance".to_owned(),
+        ChainError::DegenerateSegment { .. } => format!("all the {}pieces are shorter than the join tolerance", if pieces > 1 { format!("{pieces} ") } else { String::new() }),
         other => other.to_string(),
     }
 }

@@ -6,6 +6,8 @@
 //! join tolerance is no fault by itself (#5610): its loop is kept, or it is a dot. A run of such
 //! pieces is one when it stands between two free ends, because it holds the outline open there,
 //! or when it goes farther than [`DETAIL`] tolerances from the chain that it touches (#9574).
+//! A dot that touches no chain is no fault, but two or more such dots on one layer are: they are
+//! what is left of an outline drawn in dashes within the tolerance (#10366).
 //!
 //! Provenance: our own reading of the chainer's result (issue 1861); no vendor material.
 
@@ -28,6 +30,8 @@ pub enum OutlineFault {
         layer: String,
         at: Point2,
         error: ChainError,
+        /// The pieces that this fault stands for: a dashed outline is many dots.
+        pieces: usize,
     },
     /// A chain with two free ends. [`SketchChains::gap_of`] has its gap.
     Open {
@@ -88,6 +92,7 @@ pub fn outline_faults(
             layer: rejected.layer.clone(),
             at: place(&rejected.error, &piece),
             error: rejected.error.clone(),
+            pieces: rejected.primitives.len(),
         });
     }
 
@@ -147,6 +152,8 @@ fn read_runs(
     items.extend(opened.flat_map(|c| &c.segments).map(joints));
 
     let mut lost = Vec::new();
+    // The dots that touch no chain, by their first piece, and their pieces.
+    let mut dots: Vec<(usize, usize)> = Vec::new();
     // The two ends of a short piece are one joint, so a run of them is one cluster.
     for ends in clusters(&items, tol, budget)?.members {
         let at = |end: usize| end_point(&items, end);
@@ -171,14 +178,14 @@ fn read_runs(
             let joint = ends.iter().copied().find(|e| e / 2 >= open_end);
             let is_lost = match joint.and_then(at) {
                 Some(p) => farthest(p).is_some(),
-                None => span(of_run().filter_map(at)) > tol,
+                None if span(of_run().filter_map(at)) > tol => true,
+                None => {
+                    dots.push((first / 2, pieces));
+                    false
+                }
             };
-            if let (true, Some(&(primitive, piece))) = (is_lost, items.get(first / 2)) {
-                lost.push(OutlineFault::Lost {
-                    layer: layer.into(),
-                    at: piece.a,
-                    error: ChainError::DegenerateSegment { primitive },
-                });
+            if is_lost {
+                lost.extend(lost_at(layer, &items, first / 2, pieces));
             }
             continue;
         }
@@ -205,7 +212,22 @@ fn read_runs(
             }
         }
     }
+    // One dot is no outline; more are a dashed one, named at its first dot.
+    if let [(first, _), _, ..] = dots.as_slice() {
+        lost.extend(lost_at(layer, &items, *first, dots.iter().map(|d| d.1).sum()));
+    }
     Ok(lost)
+}
+
+/// The lost run of `pieces` short pieces whose first piece is `items[first]`.
+fn lost_at(layer: &str, items: &[(usize, Piece)], first: usize, pieces: usize) -> Option<OutlineFault> {
+    let &(primitive, piece) = items.get(first)?;
+    Some(OutlineFault::Lost {
+        layer: layer.into(),
+        at: piece.a,
+        error: ChainError::DegenerateSegment { primitive },
+        pieces,
+    })
 }
 
 impl SketchChains {

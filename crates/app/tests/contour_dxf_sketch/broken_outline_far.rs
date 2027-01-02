@@ -141,3 +141,33 @@ fn a_stated_side_in_a_drawing_with_an_open_contour_posts() {
     assert!(posted.program.contains("G2") || posted.program.contains("G3"), "{}", posted.program);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #10366: the window of the plate in dashes of 0.008 mm, one each 0.02 mm, at the default join
+/// tolerance. Import leaves out each dash, so no contour of the drawing is open, but the window is
+/// lost. The island was cut on its inside, with no question. `closed` has the window in lines and
+/// one dot on its own: a dot is no outline, so Auto gives the side there.
+fn dashed() -> Job {
+    let (plate, window, ring): ([f64; 4], [f64; 4], [f64; 3]) = ([40.0, 40.0, 240.0, 200.0], [130.0, 110.0, 150.0, 130.0], [140.0, 120.0, 5.0]);
+    let [x, y, u, v] = window;
+    let mut dashes = String::new();
+    for [a, b, c, d] in [[x, y, u, y], [u, y, u, v], [u, v, x, v], [x, v, x, y]] {
+        let len = (c - a).hypot(d - b);
+        let mut t = 0.0;
+        while t + 0.008 < len {
+            let (s, e) = (t / len, (t + 0.008) / len);
+            dashes += &lines("outer", &[[a + (c - a) * s, b + (d - b) * s, a + (c - a) * e, b + (d - b) * e]]);
+            t += 0.02;
+        }
+    }
+    let (outer, ring_of) = (sides("outer", plate, 0.0), circle("ring", ring));
+    let dot = lines("outer", &[[60.0, 60.0, 60.005, 60.0]]);
+    let closed = outer.clone() + &sides("outer", window, 0.0) + &dot + &ring_of;
+    Job { tag: "dashes", open: drawing(&(outer + &dashes + &ring_of)), closed: drawing(&closed), ring, hole: false }
+}
+
+#[test]
+fn an_island_in_a_window_of_dashes_within_the_tolerance_asks() {
+    let job = dashed();
+    asks(&job);
+    cuts_right(&job);
+}

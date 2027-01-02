@@ -245,8 +245,8 @@ fn lost_geometry_comes_first_with_its_place() {
     ]);
     let (_, faults) = read(&input);
     let [
-        OutlineFault::Lost { layer: a, at: corner, error: ChainError::Branch { degree: 3, .. } },
-        OutlineFault::Lost { layer: b, at: cross, error: ChainError::SelfCrossing { .. } },
+        OutlineFault::Lost { layer: a, at: corner, error: ChainError::Branch { degree: 3, .. }, .. },
+        OutlineFault::Lost { layer: b, at: cross, error: ChainError::SelfCrossing { .. }, .. },
         OutlineFault::Open { layer: c, left_out: None, .. },
     ] = faults.as_slice()
     else {
@@ -256,4 +256,47 @@ fn lost_geometry_comes_first_with_its_place() {
     assert_eq!(*corner, p(100.0, 80.0));
     near(cross.x, 205.0);
     near(cross.y, 5.0);
+}
+
+/// Lines of length `dash`, one each `pitch`, round the box from (`x`, `y`) to (`u`, `v`): a dashed
+/// line as a drawing program breaks it.
+fn dashes(layer: &str, [x, y, u, v]: [f64; 4], dash: f64, pitch: f64) -> Vec<LayeredPrimitive> {
+    let corners = [(x, y), (u, y), (u, v), (x, v), (x, y)];
+    let mut out = Vec::new();
+    for w in corners.windows(2) {
+        let ((a, b), (c, d)) = (w[0], w[1]);
+        let len = (c - a).hypot(d - b);
+        let mut t = 0.0;
+        while t + dash < len {
+            let (s, e) = (t / len, (t + dash) / len);
+            out.push(line(layer, a + (c - a) * s, b + (d - b) * s, a + (c - a) * e, b + (d - b) * e));
+            t += pitch;
+        }
+    }
+    out
+}
+
+/// #10366: a window drawn in dashes that are each within the tolerance and stand apart by more.
+/// Import leaves out each dash, and no chain is open, but the window is lost.
+#[test]
+fn an_outline_of_dashes_within_the_tolerance_is_lost() {
+    let rows = [(0.5, [80.0, 80.0, 200.0, 160.0], 0.45, 1.0, 400, 15.0), (TOL, [130.0, 110.0, 150.0, 130.0], 0.008, 0.02, 4000, 5.0)];
+    for (tol, window, dash, pitch, n, r) in rows {
+        let mut input = rect("cut", 40.0, 40.0, 240.0, 200.0);
+        input.extend(dashes("cut", window, dash, pitch));
+        input.push(circle("cut", 140.0, 120.0, r));
+        let chains = chain(&input, ChainOptions { join_tolerance: tol }).unwrap();
+        assert_eq!((chains.closed.len(), chains.open.len(), chains.rejected.len()), (2, 0, n), "{tol}");
+        let faults = outline_faults(&input, &chains, tol).unwrap();
+        let [OutlineFault::Lost { layer, at, error: ChainError::DegenerateSegment { .. }, pieces }] = faults.as_slice() else {
+            panic!("{tol}: {faults:?}")
+        };
+        assert_eq!((layer.as_str(), *pieces), ("cut", n), "{tol}");
+        let [x, y, u, v] = window;
+        assert!((x..=u).contains(&at.x) && (y..=v).contains(&at.y), "{tol}: {at:?}");
+    }
+    // The limit: one dot that touches nothing is no fault (above), two are an outline of dots.
+    let mut two = rect("cut", 0.0, 0.0, 100.0, 80.0);
+    two.extend([line("cut", 50.0, 40.0, 50.005, 40.0), line("cut", 60.0, 40.0, 60.005, 40.0)]);
+    assert!(matches!(read(&two).1.as_slice(), [OutlineFault::Lost { pieces: 2, .. }]), "{:?}", read(&two).1);
 }
