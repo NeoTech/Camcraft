@@ -5,6 +5,7 @@
 //! operations, de Berg et al., Computational Geometry, ch. 13); G0/G1/G2/G3 of RS-274 / ISO 6983.
 
 use crate::cl::{Move, MoveKind, PathBuilder, Toolpath};
+#[cfg(test)]
 use crate::entry::Entry3D;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
@@ -65,7 +66,7 @@ fn supported(cp: &ContourParams) -> Result<(comp::LapLead, Option<f64>), GenErro
         tab_count,
         tab_width: _,
         tab_height: _,
-        entry,
+        entry: _,
         helix_radius: _,
         blend_turns,
         blend_radius,
@@ -90,11 +91,8 @@ fn supported(cp: &ContourParams) -> Result<(comp::LapLead, Option<f64>), GenErro
     if *tab_count != 0 {
         return Err(refuse("does not plan tabs yet"));
     }
-    // #8183: the kernel entry stage plans a ramp or a helix in cleared
-    // material (`entry::asked`); no stage proves an arc ramp yet.
-    if *entry == Entry3D::Arc {
-        return Err(refuse(&format!("does not plan an arc entry yet: {}", entry::NO_ARC)));
-    }
+    // #8183, #8324: the kernel entry stage plans a ramp, helix or vertical
+    // arc ramp in cleared material (`entry::asked`).
     // #8184: each turn is blended at the old planner's door radius (none: the tool radius).
     let blend = blend_turns.then(|| super::fillet_tally::corner_arc_radius(*blend_radius, *tool_diameter)).transpose().map_err(GenError::Invalid)?;
     if !picks.start.is_empty() {
@@ -121,11 +119,8 @@ fn supported(cp: &ContourParams) -> Result<(comp::LapLead, Option<f64>), GenErro
 }
 
 fn supported_links(links: &Links) -> Result<(), GenError> {
-    let Links { transition, ramp_angle: _, helix_pitch: _, level: _, pass: _, max_stay_down: _, approach } = links;
-    // #7781, #8183: each level is entered as its entry (`entry::asked`).
-    if *transition == Some(Entry3D::Arc) {
-        return Err(refuse(&format!("does not plan an arc level transition yet: {}", entry::NO_ARC)));
-    }
+    let Links { transition: _, ramp_angle: _, helix_pitch: _, level: _, pass: _, max_stay_down: _, approach } = links;
+    // #7781, #8183, #8324: each level is entered as its entry (`entry::asked`).
     match approach::setting(approach) {
         Some(what) => Err(refuse(&format!("does not plan the Lead in / Lead out approach setting {what} yet"))),
         None => Ok(()),

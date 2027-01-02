@@ -31,6 +31,7 @@ pub use exit::{
 pub use helix_exact::{
     ANGLE_TOL, EntryArc, ExactHelix, HELIX_CORE, HELIX_GEOMETRY, HELIX_NO_ROOM, HELIX_SLOPE, HELIX_TOO_LONG, MAX_END_ANGLE, MAX_HELIX_HALF_TURNS, half_turns,
 };
+pub use material::ARC_RAMP_NO_ROOM;
 pub use proof::{
     ARCS_BROKEN, Area, BAD_AREA, Entry, HOLE_NEEDS_PLUNGE, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE,
     OFF_PROOF, PLUNGE_NOT_ALLOWED, Proof, WRONG_PROOF,
@@ -60,6 +61,7 @@ pub enum EntryKind {
     ClearedColumn,
     Helix,
     Ramp,
+    ArcRamp,
     ArcLead,
     Plunge,
 }
@@ -74,16 +76,17 @@ impl EntryKind {
             Self::ClearedColumn => "cleared column",
             Self::Helix => "helix",
             Self::Ramp => "ramp",
+            Self::ArcRamp => "arc ramp",
             Self::ArcLead => "arc lead from the air",
             Self::Plunge => "plunge",
         }
     }
 
-    /// True for the kinds that go down into material: a helix, a ramp or a
-    /// plunge. The other kinds go down where no material stands.
+    /// True for the kinds that go down into material: a helix, a ramp, an
+    /// arc ramp or a plunge. The other kinds go down where no material stands.
     #[must_use]
     pub fn into_material(self) -> bool {
-        matches!(self, Self::Helix | Self::Ramp | Self::Plunge)
+        matches!(self, Self::Helix | Self::Ramp | Self::ArcRamp | Self::Plunge)
     }
 
     /// The entries in air are one family: an arc lead is an air entry with

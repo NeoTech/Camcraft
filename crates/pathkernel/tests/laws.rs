@@ -14,6 +14,8 @@
 
 #[path = "laws/arc_fit.rs"]
 mod arc_fit;
+#[path = "laws/arc_ramp_entry.rs"]
+mod arc_ramp_entry;
 #[path = "laws/boundary_field.rs"]
 mod boundary_field;
 #[path = "laws/catalogue.rs"]

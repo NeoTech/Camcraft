@@ -140,6 +140,91 @@ pub(super) fn ramp(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> {
     Ok(ctx.checked(EntryKind::Ramp, made))
 }
 
+/// The most chords one vertical arc ramp may post.
+const ARC_RAMP_MAX_CHORDS: usize = 4096;
+/// How many radii a vertical arc ramp tries while halving toward its minimum.
+const ARC_RAMP_RADIUS_TRIES: usize = 24;
+/// Refusal reason: no vertical arc ramp fits at the start of the cut within
+/// the asked angle (#8324).
+pub const ARC_RAMP_NO_ROOM: &str = "no vertical arc ramp fits at the start of the cut within the asked angle";
+
+/// The vertical arc ramp entry (#8324): a circular arc in the vertical plane
+/// spanned by the first cut's unit direction `u` and `+Z`, ending tangent to
+/// `+u` at `ctx.start` with steepest slope at most the asked angle. When the
+/// user asked for `ArcRamp`, a refusal is returned by name (never silently
+/// substituted with a straight ramp or plunge).
+pub(super) fn arc_ramp(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> {
+    let why = || {
+        crate::Refusal::new(Stage::Entry, ARC_RAMP_NO_ROOM)
+            .at(ctx.start.at())
+            .fix("allow a steeper angle, pick an entry with more room along the first cut, or use a helix or ramp")
+    };
+    let h = height(ctx);
+    let deg = ctx.choice.material().angle();
+    let (s, u, tol) = (ctx.start.at(), ctx.dir, ctx.stage.chord_tol());
+    let z_cut = ctx.depth();
+    let denom = 1.0 - deg.to_radians().cos();
+    if !(h.is_finite() && h > KERNEL_TOL && denom.is_finite() && denom > 0.0) {
+        return if ctx.choice.asked() == EntryKind::ArcRamp { Err(why()) } else { Ok(None) };
+    }
+    let r_min = h / denom;
+    if !(r_min.is_finite() && r_min > 0.0) {
+        return if ctx.choice.asked() == EntryKind::ArcRamp { Err(why()) } else { Ok(None) };
+    }
+    let mut r = ctx.stage.arc().radius().max(r_min);
+    let mut last_err = why();
+    for _ in 0..ARC_RAMP_RADIUS_TRIES {
+        let theta0 = (1.0 - h / r).clamp(-1.0, 1.0).acos();
+        let reach = r * theta0.sin();
+        let start = Point2::new(s.x - reach * u.x, s.y - reach * u.y);
+        let in_cleared = ctx.cleared.is_empty()
+            || (ctx.cleared.contains(start) && geo(ctx.cleared.holds_path(&[start, s]))?);
+        if in_cleared && ctx.clears(&[start, s], 0.0)? {
+            let dtheta = if tol < r { 2.0 * (1.0 - tol / r).acos() } else { std::f64::consts::FRAC_PI_2 };
+            let raw_n = (theta0 / dtheta.max(1e-9)).ceil();
+            if !(raw_n.is_finite() && raw_n <= ARC_RAMP_MAX_CHORDS as f64) {
+                if r <= r_min {
+                    break;
+                }
+                r = (0.5 * r).max(r_min);
+                continue;
+            }
+            // Keep at least two chords so a coarse tolerance never collapses the
+            // arc into one straight chord lacking bottom tangency.
+            let n = (raw_n as usize).max(2);
+            let mut descent = Vec::with_capacity(n);
+            for i in 1..=n {
+                let theta = theta0 * (1.0 - i as f64 / n as f64);
+                let along = r * theta.sin();
+                let pt = Point2::new(s.x - along * u.x, s.y - along * u.y);
+                descent.push(PlanePoint::new(pt, z_cut + r * (1.0 - theta.cos()))?);
+            }
+            if let Some(last) = descent.last_mut() {
+                *last = ctx.start;
+            }
+            let area = Area::new(geo(Region::sweep(&[vec![start, s]], ROOM_TOL))?)?;
+            let proof = Proof::IntoMaterial { area, angle_or_pitch: Positive::new(Stage::Entry, deg)? };
+            let approach = vec![PlanePoint::new(start, ctx.stage.heights().start())?];
+            let made = Entry::new(EntryKind::ArcRamp, approach, descent, proof, ctx.choice, ctx.tool())
+                .and_then(|e| ctx.feeds_in_level(e));
+            match made {
+                Ok(e) => return Ok(Some(e)),
+                Err(err) => last_err = err,
+            }
+        }
+        if r <= r_min {
+            break;
+        }
+        r = (0.5 * r).max(r_min);
+    }
+    if ctx.choice.asked() == EntryKind::ArcRamp {
+        Err(last_err)
+    } else {
+        ctx.checked::<Entry>(EntryKind::ArcRamp, Err(last_err));
+        Ok(None)
+    }
+}
+
 /// The plunge at the cut start: only when the user asked for it and the
 /// tool can plunge.
 pub(super) fn plunge(ctx: &mut Ctx<'_>) -> Result<Option<Entry>, crate::Refusal> {

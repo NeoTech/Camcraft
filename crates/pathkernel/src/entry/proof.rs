@@ -231,7 +231,7 @@ impl Entry {
         let place = match (kind, &proof) {
             (EntryKind::Air | EntryKind::ArcLead, Proof::InAir(a))
             | (EntryKind::ClearedColumn, Proof::InColumn(a))
-            | (EntryKind::Helix | EntryKind::Ramp | EntryKind::Plunge, Proof::IntoMaterial { area: a, .. }) => Place::Area(a.region()),
+            | (EntryKind::Helix | EntryKind::Ramp | EntryKind::ArcRamp | EntryKind::Plunge, Proof::IntoMaterial { area: a, .. }) => Place::Area(a.region()),
             (EntryKind::Predrilled, Proof::InHole(h)) => {
                 if !choice.holes().iter().any(|c| c.near(h)) {
                     return refuse(NO_HOLE);

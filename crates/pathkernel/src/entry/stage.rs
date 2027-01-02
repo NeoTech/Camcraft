@@ -151,6 +151,7 @@ fn missed(asked: EntryKind) -> &'static str {
         EntryKind::ClearedColumn => "no cleared column serves the start of the cut",
         EntryKind::Helix => "the helix does not fit in the cutter-centre area at the start of the cut",
         EntryKind::Ramp => "the ramp does not fit along the first cut",
+        EntryKind::ArcRamp => "the arc ramp does not fit along the first cut",
         EntryKind::Plunge => "the tool cannot plunge",
         _ => "no entry in air with a lead fits at the start of the cut",
     }
@@ -163,6 +164,9 @@ fn missed(asked: EntryKind) -> &'static str {
 /// helix that does not fit refuses by name (#4895 a1), so the ramp after it
 /// is never flown in its place.
 fn order(asked: EntryKind) -> Vec<EntryKind> {
+    if asked == EntryKind::ArcRamp {
+        return vec![EntryKind::ArcRamp];
+    }
     let asked = if asked == EntryKind::Air { EntryKind::ArcLead } else { asked };
     let mut out = Vec::with_capacity(6);
     if !asked.into_material() {
@@ -191,6 +195,7 @@ fn attempt(k: EntryKind, ctx: &mut Ctx<'_>) -> Result<Option<Entry>, Refusal> {
         EntryKind::ClearedColumn => column::enter(ctx),
         EntryKind::Helix => material::helix(ctx),
         EntryKind::Ramp => material::ramp(ctx),
+        EntryKind::ArcRamp => material::arc_ramp(ctx),
         EntryKind::Plunge => material::plunge(ctx),
     }
 }

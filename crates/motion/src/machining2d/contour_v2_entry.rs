@@ -1,5 +1,5 @@
-//! The entry of each level of the V2 2D Contour (#8183): a helix or a ramp
-//! that the kernel entry stage plans onto the start of the lead in of the
+//! The entry of each level of the V2 2D Contour (#8183, #8324): a helix, a ramp or a
+//! vertical arc ramp that the kernel entry stage plans onto the start of the lead in of the
 //! first lap and proves in the material that the earlier passes cleared, as
 //! moves; the Plunge keeps the plunge of #7774. Provenance: our own design
 //! record `docs/decisions/8183-v2-contour-entry.md`; helical and ramp
@@ -18,8 +18,10 @@ use super::super::contour_params::ContourParams;
 use super::super::face::GenError;
 use super::{links, refuse};
 
-/// The reason why the arc entry and the arc level transition stay refused.
-pub(super) const NO_ARC: &str = "no kernel stage proves an arc ramp";
+/// Near-quarter-turn slope ceiling (degrees) for `Entry3D::Arc` (#8324):
+/// `MaterialChoice::new` requires strictly below 90 degrees, and 89 degrees
+/// keeps reach within ~1.02x the drop (matching v1's quarter-turn arc).
+const ARC_MAX_ANGLE_DEG: f64 = 89.0;
 
 /// The entry that the operation asks for one level: the entry stage of the
 /// level and the user's choice.
@@ -43,7 +45,7 @@ pub(super) fn asked(cp: &ContourParams, first: bool, above: f64, z: f64) -> Resu
     let kind = if first { cp.entry } else { cp.links.arm(cp.entry) };
     let (asked, what) = match kind {
         Entry3D::Plunge => return Ok(None),
-        Entry3D::Arc => return Err(refuse(&format!("does not plan an arc entry yet: {NO_ARC}"))),
+        Entry3D::Arc => (EntryKind::ArcRamp, "arc"),
         Entry3D::Ramp => (EntryKind::Ramp, "ramp"),
         Entry3D::Helix => (EntryKind::Helix, "helix"),
     };
@@ -51,11 +53,13 @@ pub(super) fn asked(cp: &ContourParams, first: bool, above: f64, z: f64) -> Resu
     let drop = above - z;
     let radius = (asked == EntryKind::Helix && cp.helix_radius > 0.0).then_some(cp.helix_radius);
     // As the old planner reads them: a ramp transition descends at the ramp
-    // angle and the first entry at the default; a helix after the first
+    // angle and the first entry at the default; an arc ramp uses a near-
+    // quarter-turn ceiling (matching v1's arc lead); a helix after the first
     // level drops the typed pitch, else one turn for each tool diameter of
     // drop (one turn at least). The radius is the typed one, or the
     // kernel's half of the tool radius.
     let angle = match asked {
+        EntryKind::ArcRamp => ARC_MAX_ANGLE_DEG,
         EntryKind::Ramp if !first && cp.links.transition == Some(Entry3D::Ramp) => cp.links.ramp_angle,
         EntryKind::Ramp => DEFAULT_RAMP_ANGLE,
         _ => {
@@ -63,9 +67,14 @@ pub(super) fn asked(cp: &ContourParams, first: bool, above: f64, z: f64) -> Resu
             helix_angle(pitch, radius.unwrap_or(0.25 * cp.tool_diameter))
         }
     };
+    let arc_r = if asked == EntryKind::ArcRamp && cp.links.approach.arc_radius > 0.0 {
+        cp.links.approach.arc_radius
+    } else {
+        0.5 * cp.tool_diameter
+    };
     let choice = EntryChoice::new(asked, 0.0, Vec::new()).map_err(named)?.with_material(MaterialChoice::new(angle, radius).map_err(named)?);
     let heights = Heights::new(drop, 0.0, drop.max(cp.retract_z - z)).map_err(named)?;
-    let stage = EntryStage::new(heights, ArcChoice::new(0.5 * cp.tool_diameter, 90.0).map_err(named)?, cp.tolerance).map_err(named)?;
+    let stage = EntryStage::new(heights, ArcChoice::new(arc_r, 90.0).map_err(named)?, cp.tolerance).map_err(named)?;
     Ok(Some(Asked { stage, choice }))
 }
 
@@ -95,8 +104,8 @@ fn feed(b: &mut PathBuilder, to: Point3, f: f64) {
 /// of the lap. The tool never moves up: each point above where the tool
 /// stands is flown at that height, in the cleared column above the level.
 pub(super) fn enter<'p>(b: &'p mut PathBuilder, last: Option<links::End>, cp: &ContourParams, e: &Entry, z: f64) -> Result<&'p mut PathBuilder, GenError> {
-    if !matches!(e.kind(), EntryKind::Helix | EntryKind::Ramp) {
-        return Err(refuse(&format!("planned a {} entry at Z{z:.3}, not the asked helix or ramp", e.kind().name())));
+    if !matches!(e.kind(), EntryKind::Helix | EntryKind::Ramp | EntryKind::ArcRamp) {
+        return Err(refuse(&format!("planned a {} entry at Z{z:.3}, not the asked helix, ramp or arc ramp", e.kind().name())));
     }
     let first = e.approach().last().or(e.descent().first()).ok_or_else(|| refuse(&format!("found no entry at Z{z:.3}")))?;
     let (at, top) = (first.at(), z + first.depth());

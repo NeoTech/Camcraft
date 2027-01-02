@@ -236,7 +236,7 @@ impl Pen {
                 std::iter::once(a.point(0.0)).chain(e.descent().iter().chain(lead_pts.iter().skip(1)).map(|p| (p.at(), p.depth()))).collect();
             self.entry_arcs(e, &chords)?;
         } else {
-            let ramp = matches!(e.kind(), EntryKind::Helix | EntryKind::Ramp);
+            let ramp = matches!(e.kind(), EntryKind::Helix | EntryKind::Ramp | EntryKind::ArcRamp);
             let rate = if ramp { self.f.ramp() } else { self.f.plunge() };
             for p in &descent {
                 self.builder(*p).push(MoveKind::Plunge, *p, Some(rate));
