@@ -112,8 +112,8 @@ pub fn level(gh: Gh, repo: &str, pr: &ReadyPr, files: &[FileDiff]) -> Level {
 }
 
 /// The head of the last counted review, and its agents. `paths` gives the paths that a reviewed head itself changes, or
-/// `None` for a head that does not belong here or that nobody could read: a review is judged by the files of its own
-/// head, never by `ReadyPr::files` of the newest one.
+/// `None` for a head that is not before the printed head or that nobody could read: a review is judged by the files of
+/// its own head, never by `ReadyPr::files` of the newest one.
 pub fn last_counted(gh: Gh, repo: &str, pr: &ReadyPr, p1: &BTreeSet<u32>, paths: &dyn Fn(&str) -> Option<Vec<String>>) -> Result<Option<(String, Vec<String>)>, String> {
     let (collaborators, rule_from) = reviewed_heads::counting_rule(repo, &mut |a: &[&str]| gh(a))?;
     let mut records: Vec<_> = pr.records.iter().filter_map(|r| Some((&r.timestamp, marker(&r.body)?))).collect();
