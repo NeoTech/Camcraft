@@ -7,7 +7,7 @@ use super::{GenError, Loop, Point2, Region, Triangle, Z_TOL};
 use crate::cl::Toolpath;
 use crate::stock_sim::Columns;
 mod level_stock;
-pub(super) use level_stock::LevelStock;
+pub(super) use level_stock::{LevelStock, reads_along};
 pub use level_stock::AIR_PASS_NOTE;
 #[cfg(test)]
 use crate::stock_sim::Dexel;
@@ -39,6 +39,44 @@ pub(super) fn note(
              approach rapids may enter uncut stock; raise Top or face first"
         ));
     }
+}
+
+/// #9114: the note of a tilted frame, read along the tool axis. The frame's
+/// stock cap is the stock's own top for the operation's frame; a declared
+/// box stock has no facets to read over the region, and a world-Z top is not
+/// the frame's top. The note says what is measured and what is true of every
+/// kind: the highest corner of the stock and part boxes along the tool axis
+/// (round-4 review SHOULD-FIX C: the reading is the box corner of stock and
+/// part, not what stands in the travel - with the stock box wholly under
+/// Top and the part over it, the corner is the part's, and the note names
+/// both boxes instead of calling the corner the stock's), and the depth the
+/// first level can engage along the tool axis - the upright case's law
+/// ([`carried_note`]) names its engagement, and the tilted frame's first
+/// descent is not stepped by the parameter stepdown (#3679). It claims no
+/// rapid behaviour: an emitter that does not read the cap still travels at
+/// the clearance top, so the move-level rapid law judges each entry instead
+/// (the pre-read of round 3). The upright case keeps [`note`].
+pub(super) fn note_frame(path: &mut Toolpath, top: Option<f64>, stock_top: Option<f64>, stepdown: Option<f64>) {
+    let Some(top) = top.filter(|z| z.is_finite()) else {
+        return;
+    };
+    let Some(remaining) = stock_top.filter(|z| z.is_finite() && *z > top + Z_TOL) else {
+        return;
+    };
+    let engaged = (remaining - top).max(0.0);
+    // The stepdown clause states the true relation: "above" only over the
+    // stepdown (beyond the read tolerance), else "at or below". A note that
+    // said "above" under it named a relation the numbers do not have (the
+    // pre-read of round 3, finding 2a).
+    let bite = match stepdown.filter(|s| s.is_finite() && *s > 0.0) {
+        Some(s) if engaged > s + Z_TOL => format!("the first level can engage up to {engaged:.3} mm, above the stepdown of {s:.3}"),
+        Some(s) => format!("the first level can engage up to {engaged:.3} mm, at or below the stepdown of {s:.3}"),
+        None => format!("the first level can engage up to {engaged:.3} mm"),
+    };
+    path.notes.push(format!(
+        "{TOP_STOCK_WARNING} the operation's top Z{top:.3} is below, up to the box corner of stock and part, Z{remaining:.3} along the tool axis - \
+         {bite}; the move-level rapid law judges each entry; raise Top or face first"
+    ));
 }
 
 /// #1559: the top of the material standing over `region` when it is
@@ -137,7 +175,7 @@ pub(super) fn dives_into(
 /// #7212: half a cell diagonal of the prior grid - how far past the
 /// tool's disc a column centre can be and still answer for a sample in
 /// the disc. A cell size that no number can read pads by nothing.
-fn law_pad(cell: f64) -> f64 {
+pub(super) fn law_pad(cell: f64) -> f64 {
     if cell.is_finite() && cell > 0.0 { cell * std::f64::consts::FRAC_1_SQRT_2 } else { 0.0 }
 }
 

@@ -44,9 +44,9 @@ fn convicted(path: &Toolpath, clearance: f64, warns: &[Warning]) -> Vec<(usize, 
 /// What a convicted traverse at the clearance plane is re-read against.
 pub(super) struct Reread<'a> {
     /// The stock the column law judged (`material_source::judged_stock`),
-    /// in the path's frame (`stock_top_law::stock_solids`); empty when the
-    /// op's own material is all the material there is (a stock-sourced op, a
-    /// document with no stock).
+    /// in the path's frame (`stock_top_law::clearance_solids`); empty when the
+    /// op's own material is all the material there is (a document with no
+    /// stock, a stock-sourced op but for the true round of its stock, #9335).
     pub stock: &'a [&'a [Triangle]],
     /// The op's own material, in the path's frame.
     pub part: &'a [Triangle],

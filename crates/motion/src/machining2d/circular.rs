@@ -323,7 +323,7 @@ pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPic
                 let site = if p.vault { "vault ring" } else { "rim helix" };
                 GenError::Invalid(format!("cannot certify the {site} at radius {rho:.6}")).with_ghost_moves(b.moves())
             })?;
-            Some(Cert::RingDisk { center: p.center, radius: rho, tess })
+            Some(Cert::RingDisk { center: p.center, radius: rho, stepdown: p.stepdown, tess })
         } else {
             center_region.as_ref().map(Cert::Region)
         };
@@ -351,7 +351,9 @@ pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPic
         }
         let before = b.moves_len();
         walk_ring(&mut b, p, &pass, &runs, &zs, &mut motion, cert.as_ref());
-        if helix
+        // #9269: a tool that is not centre-cutting flies a helix in place of
+        // an arc or a plunge, so the rings of each vault are read there too.
+        if (helix || !p.links.approach.center_cutting)
             && let Err(why) = flown.add(descents(b.moves().get(before..).unwrap_or(&[])))
         {
             return Err(GenError::Invalid(why).with_ghost_moves(b.moves()));

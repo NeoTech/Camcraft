@@ -85,7 +85,7 @@ fn a_carry_after_the_clip_still_reads_the_rim() {
 
 /// Setup1 with a block of 60 x 60 x `high` and no cut, probed when `probed`;
 /// Setup2 in the same hold, active, with its own stock.
-fn no_cut(high: f64, probed: bool) -> (World, History) {
+pub(super) fn no_cut(high: f64, probed: bool) -> (World, History) {
     let (world, mut h) = (new_world(), History::default());
     add_tool(&world, &mut h, "DR-0400");
     add_tool(&world, &mut h, "PRB-0400");
@@ -102,7 +102,8 @@ fn no_cut(high: f64, probed: bool) -> (World, History) {
 
 /// Setup1 only probes its block, so nothing cuts it: it stands to 60 round the
 /// block, or the model, of Setup2. With no operation in Setup1 the program
-/// starts on the block of Setup2. An equal outline covers the first block.
+/// starts on the block of Setup2: it posts, with a note (#9357). An equal outline
+/// covers the first block.
 #[test]
 fn a_block_that_the_program_only_probes_stands_to_its_top() {
     let own = |world: &World, h: &mut History, model: bool, half: f64| {
@@ -120,6 +121,12 @@ fn a_block_that_the_program_only_probes_stands_to_its_top() {
         drill_in(&world, &mut h, "Drill2", 10.0);
         let expected = if held { vec![60.0] } else { Vec::new() };
         assert_eq!(low_tops(&world, "Drill2"), expected, "probed {probed}, model {model}, {half}");
+        let notes = camcraft_app::operation::empty_block::warnings(&world);
+        assert_eq!(notes.len(), usize::from(!probed), "probed {probed}, model {model}, {half}: {notes:?}");
+        assert!(notes.iter().all(|n| n.op == "Drill2" && n.message.contains("'Setup1'") && n.message.contains("Z 60 mm")), "{notes:?}");
+        if !probed && !model {
+            assert!(super::own_block_in_standing_stock::post(&world).is_ok(), "{:?}", super::own_block_in_standing_stock::post(&world));
+        }
     }
 }
 
@@ -146,6 +153,23 @@ fn a_setup_that_the_program_does_not_run_in_is_not_read() {
     drill_in(&world, &mut h, "Drill3", 10.0);
     assert!(incoming(&world, "Setup3").is_err(), "the simulation refuses the tilted cut");
     assert_eq!(low_tops(&world, "Drill3"), vec![60.0]);
+}
+
+/// Setup2 cuts the block of Setup1, which has no operation, and the simulation
+/// refuses that cut. The block is in the program, so it holds, and has no note.
+#[test]
+fn a_carried_block_of_an_empty_setup_is_read() {
+    let (world, mut h) = no_cut(60.0, false);
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("from the setup before"));
+    h.execute(&world, CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Stock, plane(90.0, 58.0, 15.0, 0.0)).expect("a tilted face"));
+    generate(&world, &mut h, "Face2");
+    next(&world, &mut h, "Setup2", "Setup3", StockSource::Own);
+    box_stock(&world, &mut h, 40.0, 40.0, 15.0);
+    drill_in(&world, &mut h, "Drill3", 10.0);
+    assert!(incoming(&world, "Setup3").is_err(), "the simulation refuses the tilted cut");
+    assert_eq!(low_tops(&world, "Drill3"), vec![60.0]);
+    let notes = camcraft_app::operation::empty_block::warnings(&world);
+    assert!(notes.is_empty(), "{notes:?}");
 }
 
 /// Setup1 is faced to 19.5 and Setup2 has an equal block: the rim round the

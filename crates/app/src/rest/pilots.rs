@@ -21,6 +21,7 @@ use flecs_ecs::prelude::World;
 /// With explicit flat credit, `cone` is `None`. The full radius ends at
 /// the bottom of the credited moves: the tip for a 180-degree drill, the
 /// raised face for a piloted counterbore or a reamer with a lead.
+#[derive(Debug, Clone)]
 pub struct DrillAhead {
     pub radius: f64,
     pub cone: Option<f64>,
@@ -35,6 +36,11 @@ pub struct TurnedAhead {
     pub nose: f64,
     /// Half-width of a grooving blade (#2878); 0 for non-blade tools.
     pub band: f64,
+    /// A Facing (#10155): what its cut to the axis leaves over it comes off.
+    pub faces: bool,
+    /// How far out of its nose the cutting edge of an outside profile ride
+    /// takes the stock with it (#10155): half the insert's size, 0 for others.
+    pub edge: f64,
     pub moves: Vec<Move>,
 }
 
@@ -43,11 +49,27 @@ pub struct TurnedAhead {
 /// swept nose - the column grid's undercut objection (#89 review) does
 /// not arise.
 pub fn turned_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<TurnedAhead> {
+    turned_ahead_named(world, name, setup).into_iter().map(|(_, t)| t).collect()
+}
+
+/// [`turned_ahead`], each with its operation's name (#8351: main's walk
+/// of a ride ahead is read in its place).
+pub fn turned_ahead_named(world: &World, name: &str, setup: Option<&str>) -> Vec<(String, TurnedAhead)> {
     ahead_of(world, name, setup, true)
         .into_iter()
         .filter(|a| a.cut && a.kind.info().family() == crate::operation::Family::Turn)
-        .map(|a| TurnedAhead { nose: a.nose.unwrap_or(0.0), band: a.band, moves: a.moves })
+        .map(|a| {
+            let edge = edge_of(&a);
+            (a.name, TurnedAhead { nose: a.nose.unwrap_or(0.0), band: a.band, faces: a.kind == crate::operation::OpType::Facing, edge, moves: a.moves })
+        })
         .collect()
+}
+
+/// [`TurnedAhead::edge`]: the two kinds that ride the outside of the part.
+fn edge_of(a: &Ahead) -> f64 {
+    use crate::operation::OpType::{ProfileFinish, ProfileRough};
+    let outside = matches!(a.kind, ProfileRough | ProfileFinish) && a.nose.is_some();
+    if outside && a.radius.is_finite() { a.radius.max(0.0) } else { 0.0 }
 }
 
 /// cot(59 deg): the 118-degree twist drill point (machine-tool handbooks).
@@ -108,6 +130,16 @@ pub struct DrillsAhead {
     pub(crate) common: Vec<DrillAhead>,
     /// The drills as each copy sees them, the first place first: that one has the list of an operation in no folder.
     copies: Vec<Vec<DrillAhead>>,
+    /// The offset of each place from the operation's own position, beside
+    /// `copies` in the same order (#9850 review 6564841833): the R plane
+    /// law asks each place its own question, so each question reads its
+    /// own place's offset. Empty for an operation in no folder: its one
+    /// list has no offset.
+    places: Vec<V>,
+    /// True when the first list is the phantom of a disabled Copy 1
+    /// (#9212): that place posts no rapid, so the R plane law asks it
+    /// no question (#9850 review 6567953595 BLOCKER 2).
+    first_off: bool,
 }
 
 impl std::ops::Deref for DrillsAhead {
@@ -119,11 +151,18 @@ impl std::ops::Deref for DrillsAhead {
 
 impl DrillsAhead {
     pub(crate) fn of(world: &World, name: &str, setup: Option<&str>) -> Self {
-        Self { common: drills_ahead(world, name, setup), copies: at_places(world, name, setup).unwrap_or_default() }
+        let placing = Placing::of(world, name);
+        // The offsets of the places, in the same order as `copies`
+        // (#9850 review 6564841833): `at_places` maps `placing.own` one
+        // list per place, so the offsets are the same `own` shifts.
+        let places = placing.as_ref().map_or_else(Vec::new, |p| p.own.iter().map(|(_, c)| *c).collect());
+        let first_off = placing.as_ref().is_some_and(|p| p.first_off);
+        let copies = placing.map_or_else(Vec::new, |p| at_places(&p, &ahead_in(world, name, setup), true));
+        Self { common: drills_ahead(world, name, setup), copies, places, first_off }
     }
 
     pub(crate) fn none() -> Self {
-        Self { common: Vec::new(), copies: Vec::new() }
+        Self { common: Vec::new(), copies: Vec::new(), places: Vec::new(), first_off: false }
     }
 
     /// One list for each place that a hole must be right at.
@@ -131,28 +170,87 @@ impl DrillsAhead {
         let one = self.copies.is_empty().then_some(&self.common[..]);
         one.into_iter().chain(self.copies.iter().map(|c| &c[..]))
     }
+
+    /// True when the operation stands in a pattern folder: one list per
+    /// place, and every copy posts its own rapid (#9212, #9337).
+    pub(crate) fn folded(&self) -> bool {
+        !self.copies.is_empty()
+    }
+
+    /// Every move of every list, the common one first: a frame carry rotates
+    /// each place's moves, not the common list alone (#9850).
+    pub(crate) fn each_move_mut(&mut self, mut f: impl FnMut(&mut Move)) {
+        for d in &mut self.common {
+            for m in &mut d.moves {
+                f(m);
+            }
+        }
+        for list in &mut self.copies {
+            for d in list {
+                for m in &mut d.moves {
+                    f(m);
+                }
+            }
+        }
+    }
+
+    /// The offset of each place from the operation's own position, beside
+    /// the lists of [`each`](Self::each) in the same order (#9850 review
+    /// 6564841833). An operation in no folder has none: its one list has
+    /// no offset, and the caller reads `[0.0; 3]` for it.
+    pub(crate) fn place_offsets(&self) -> &[V] {
+        &self.places
+    }
+
+    /// Every place's offset, turned into the generation frame with the
+    /// copies' moves (#9850): the per-place tests of the R plane law
+    /// judge each place where the rapid travels.
+    pub(crate) fn each_place_offset_mut(&mut self, mut f: impl FnMut(&mut V)) {
+        for o in &mut self.places {
+            f(o);
+        }
+    }
+
+    /// True when the first list of [`each`](Self::each) is the phantom of
+    /// a disabled Copy 1 (#9212): that place posts no rapid, so the R
+    /// plane law's per-place question skips it (#9850 review 6567953595).
+    pub(crate) fn first_off(&self) -> bool {
+        self.first_off
+    }
+}
+
+/// The drills of `ahead`, one list for each place of `placing`, the first place first (#4889). A moved one keeps the width of its
+/// tool: its reader has no slack.
+pub(super) fn drills_at_each_place(placing: Option<&Placing>, ahead: Vec<Ahead>) -> Vec<Vec<DrillAhead>> {
+    let drills = drills_of(ahead);
+    match placing {
+        Some(p) => at_places(p, &drills, false),
+        None => vec![drills.into_iter().map(credited).collect()],
+    }
 }
 
 /// The drills of the setup ahead of `name`.
 fn ahead_in(world: &World, name: &str, setup: Option<&str>) -> Vec<Ahead> {
-    ahead_of(world, name, setup, true).into_iter().filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0).collect()
+    drills_of(ahead_of(world, name, setup, true))
+}
+
+fn drills_of(ahead: Vec<Ahead>) -> Vec<Ahead> {
+    ahead.into_iter().filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0).collect()
 }
 
 /// The drills as the place at `c` sees them. The first place has them as an operation in no folder: what another copy of a drill makes
-/// there does not count.
-fn seen_from(p: &Placing, drills: &[Ahead], c: V) -> Vec<DrillAhead> {
+/// there does not count. `wider`: a moved one has the width that the rounding of its places needs.
+fn seen_from(p: &Placing, drills: &[Ahead], c: V, wider: bool) -> Vec<DrillAhead> {
     let first = c == [0.0; 3];
     let places = |a: &Ahead| if first || p.with(a) { vec![c] } else { p.places(a) };
-    drills.iter().flat_map(|a| places(a).into_iter().filter_map(|s| moved(a, sub(s, c))).collect::<Vec<_>>()).map(credited).collect()
+    drills.iter().flat_map(|a| places(a).into_iter().filter_map(|s| moved(a, sub(s, c))).map(|m| Ahead { radius: if wider { m.radius } else { a.radius }, ..m }).collect::<Vec<_>>()).map(credited).collect()
 }
 
-/// One list for each place; none for an operation in no folder. With too much to read, the copies have no hole.
-fn at_places(world: &World, name: &str, setup: Option<&str>) -> Option<Vec<Vec<DrillAhead>>> {
-    let p = Placing::of(world, name)?;
-    let drills = ahead_in(world, name, setup);
+/// One list for each place. With too much to read, the copies have no hole.
+fn at_places(p: &Placing, drills: &[Ahead], wider: bool) -> Vec<Vec<DrillAhead>> {
     let work: usize = drills.iter().map(|a| a.moves.len() * p.places(a).len()).sum();
     let read = work.saturating_mul(p.own.len()) <= MOST_MOVES;
-    Some(p.own.iter().map(|(_, c)| if read || *c == [0.0; 3] { seen_from(&p, &drills, *c) } else { Vec::new() }).collect())
+    p.own.iter().map(|(_, c)| if read || *c == [0.0; 3] { seen_from(p, drills, *c, wider) } else { Vec::new() }).collect()
 }
 
 /// The holes that each copy of `name` has (#9212): each drill whole that cuts each copy in the same way, and of the others each way
@@ -171,7 +269,7 @@ fn at_each_copy(world: &World, name: &str, ahead: Vec<Ahead>) -> Vec<DrillAhead>
     }
     let cell = |v: f64| (v / 0.01).floor() as i64;
     let cot = |d: &DrillAhead| d.cone.unwrap_or(0.0);
-    let seen: Vec<Vec<DrillAhead>> = p.own.iter().map(|(_, c)| seen_from(&p, &others, *c)).collect();
+    let seen: Vec<Vec<DrillAhead>> = p.own.iter().map(|(_, c)| seen_from(&p, &others, *c, true)).collect();
     let maps: Vec<Holes> = seen.iter()
         .map(|drills| {
             let mut map = Holes::new();
@@ -215,4 +313,55 @@ pub(super) fn copy_without_hole(world: &World, name: &str, setup: Option<&str>, 
         let (has, not): (Vec<_>, Vec<_>) = p.own.iter().partition(|(_, c)| made(*c, hole.xy.x, hole.xy.y));
         not.first().filter(|_| !has.is_empty()).map(|(n, _)| *n)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geometry::Point3;
+
+    fn mv(from_x: f64) -> Move {
+        Move::new(MoveKind::Feed, Point3::new(from_x, 0.0, 5.0), Point3::new(from_x, 0.0, 0.0), Some(100.0))
+    }
+
+    /// #9850: a frame carry rotates the moves of every pattern copy, not the
+    /// common list alone. `copies` is private, so the pin is built here.
+    #[test]
+    fn each_move_mut_visits_the_common_list_and_every_copy() {
+        let mut drills = DrillsAhead {
+            common: vec![DrillAhead { radius: 1.0, cone: None, moves: vec![mv(1.0)] }],
+            copies: vec![vec![DrillAhead { radius: 2.0, cone: None, moves: vec![mv(2.0)] }], vec![DrillAhead { radius: 3.0, cone: None, moves: vec![mv(3.0)] }]],
+            places: vec![[0.0; 3], [30.0, 0.0, 0.0]],
+            first_off: false,
+        };
+        let mut seen = Vec::new();
+        drills.each_move_mut(|m| {
+            m.from.x += 10.0;
+            seen.push(m.from.x);
+        });
+        assert_eq!(seen, [11.0, 12.0, 13.0]);
+    }
+
+    /// #9850 review 6564841833: the place offsets sit beside the copies in
+    /// the same order, and the frame carry turns them with the copies'
+    /// moves, so the per-place tests judge each place where the rapid
+    /// travels.
+    #[test]
+    fn place_offsets_sit_beside_the_copies_and_turn() {
+        let mut drills = DrillsAhead {
+            common: vec![],
+            copies: vec![vec![], vec![]],
+            places: vec![[0.0; 3], [-30.0, 0.0, 0.0]],
+            first_off: false,
+        };
+        assert_eq!(drills.place_offsets().len(), 2);
+        // A quarter turn about Z, the way `WcsYaw::enter` turns them.
+        drills.each_place_offset_mut(|o| {
+            let (x, y) = (o[0], o[1]);
+            o[0] = -y;
+            o[1] = x;
+        });
+        assert_eq!(drills.place_offsets()[0], [0.0, 0.0, 0.0]);
+        assert_eq!(drills.place_offsets()[1], [0.0, -30.0, 0.0]);
+    }
 }

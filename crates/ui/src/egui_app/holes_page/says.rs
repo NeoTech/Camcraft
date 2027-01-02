@@ -6,7 +6,7 @@
 
 use super::super::fields::*;
 use super::super::fields::numeric::typed_in;
-use super::super::layout::list_row_wrapped;
+use super::super::layout::{list_row_wrapped, prop_row_hint};
 use camcraft_app::cl::CycleKind;
 use camcraft_app::drilling::{self, CycleChoice};
 use camcraft_app::tools::{Tool, ToolKind};
@@ -64,17 +64,23 @@ pub(in crate::egui_app) fn posted_feed(state: &State, plunge_feed: f64) -> f64 {
 
 /// The one feed of the page. Each cycle feeds down at the plunge feed and none
 /// reads `feed` (`cutting_hole::hole_feed`), so a typed number goes to both,
-/// also when it is the number that stood there. A tap has no field.
-pub(super) fn feed_row(ui: &mut Ui, u: Unit, tap: Option<TapFeed>, feed: &mut f64, plunge_feed: &mut f64) {
+/// also when it is the number that stood there. The feed per revolution at the speed `rpm` stands under it. A
+/// tap has no field.
+pub(super) fn feed_row(ui: &mut Ui, u: Unit, (tap, rpm): (Option<TapFeed>, Option<f64>), feed: &mut f64, plunge_feed: &mut f64) {
     if let Some(tap) = tap {
-        prop_row(ui, "Feed", |ui| list_row_wrapped(ui, units::feed(tap.feed(), u)));
-        consequence(ui, &format!("a tap feeds at its pitch: {} per turn at {:.0} rpm. Change the speed or the tap to change it.", units::len(tap.pitch, u, 4), tap.rpm));
+        prop_row_hint(ui, "Feed", "A tap feeds at its pitch, so its feed is the pitch times the speed. Another speed or another tap changes it.", |ui| {
+            list_row_wrapped(ui, format!("{} {}", units::feed(tap.feed(), u), u.feed_suffix()))
+        });
+        super::super::layout::result(ui, &format!("{} {}/rev, the pitch", units::len(tap.pitch, u, 4), u.suffix()));
         return;
     }
     let was = *plunge_feed;
     let typed = typed_in(ui, |ui| prop_row(ui, "Feed", |ui| num_feed(ui, u, plunge_feed)));
     if typed || was.to_bits() != plunge_feed.to_bits() {
         *feed = *plunge_feed;
+    }
+    if let Some(rpm) = rpm.filter(|r| r.is_finite() && *r > 0.0) {
+        super::super::layout::result(ui, &format!("{} {}/rev", units::len(*plunge_feed / rpm, u, 3), u.suffix()));
     }
 }
 
@@ -106,10 +112,9 @@ pub(in crate::egui_app) enum AutoCycle {
 }
 
 /// The cycle that Auto picks, by the kernel's own rule (`drilling::auto_kind`)
-/// over the depth that Generate counts: from the mouth, or from the uncut
-/// stock over it, to the stated Bottom or the hole's own end. How much stock
-/// is left over a mouth only Generate knows: where that decides, the
-/// answer is [`AutoCycle::EachHole`].
+/// over the depth that Generate counts: from the mouth to the stated Bottom or the
+/// hole's own end. How much stock is left over a mouth only Generate knows, and
+/// without a stock box it reads the part: both give [`AutoCycle::EachHole`].
 pub(in crate::egui_app) fn auto_cycle(state: &State) -> AutoCycle {
     pick(state).unwrap_or(AutoCycle::EachHole)
 }
@@ -128,7 +133,8 @@ fn pick(state: &State) -> Option<AutoCycle> {
         None => None,
     };
     let r_plane = z(top_z)?;
-    let stock_top = camcraft_app::setup_stock::effective_stock_aabb(&state.world, setup).map_or(f64::NEG_INFINITY, |b| b.max.z);
+    // With no stock box Generate reads the part, which the page does not.
+    let stock_top = camcraft_app::setup_stock::effective_stock_aabb(&state.world, setup)?.max.z;
     // A lathe's drill always counts to its tip.
     let lathe = camcraft_app::setup_mount::kind_of_setup(&state.world, setup) == camcraft_app::machine::Kind::Lathe;
     let from = if lathe { drilling::BreakThroughFrom::Tip } else { *break_through_from };
@@ -142,13 +148,15 @@ fn pick(state: &State) -> Option<AutoCycle> {
     let mut found: Option<(CycleKind, f64)> = None;
     for h in holes {
         let end = stated.unwrap_or(h.floor_z - if h.through { run } else { 0.0 });
-        let least = h.entry_z.min(r_plane) - end;
-        let most = h.entry_z.max(stock_top).min(r_plane) - end;
-        let one = kind(least);
-        if one != kind(most) || found.is_some_and(|(k, _)| k != one) {
+        let mouth = h.entry_z.min(r_plane);
+        let depth = mouth - end;
+        let one = kind(depth);
+        // Uncut stock over the mouth: the depth is not the one of the hole. A spot
+        // names no depth.
+        if (one != CycleKind::Spot && stock_top.min(r_plane) > mouth + 1e-6) || found.is_some_and(|(k, _)| k != one) {
             return None;
         }
-        found = Some((one, found.map_or(least, |(_, d)| d.max(least))));
+        found = Some((one, found.map_or(depth, |(_, d)| d.max(depth))));
     }
     found.map(|(k, depth)| AutoCycle::One { name: crate::operations::cycle_kind_name(k), depth: (k != CycleKind::Spot).then_some(depth) })
 }

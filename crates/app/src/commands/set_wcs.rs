@@ -314,7 +314,7 @@ pub fn place_setup_origin(world: &World, setup: &str, at: &OriginAt) -> Result<L
             crate::setup_align::pose_in(world, entity, Some(setup))
         }).map_err(CommandError::Invalid),
         OriginAt::ModelBox(point) => box_point(
-            crate::setup_align::solid_aabb_in(world, Some(setup)),
+            crate::setup_align::part_aabb_in(world, Some(setup)),
             *point,
             "there is no model to read a box from - import one first",
         ),

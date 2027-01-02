@@ -12,7 +12,7 @@ use super::*;
 mod two_blocks;
 
 /// The hop of `d` at `holes` in a folder with a second copy at `by`, and the copy `off`.
-fn folder(d: Doc, holes: [Hole; 2], by: Hole, off: Option<u32>) -> Doc {
+pub(super) fn folder(d: Doc, holes: [Hole; 2], by: Hole, off: Option<u32>) -> Doc {
     let kind = PatternKind::Linear { dir: [by.0, by.1, 0.0], count: 2, spacing: by.0.hypot(by.1) };
     pattern(d, holes, &kind, off.as_slice())
 }
@@ -34,7 +34,7 @@ fn switch(d: &mut Doc, copy: u32, on: bool) {
     d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, copy, on).expect("copy"));
 }
 
-fn held(d: &Doc) -> bool {
+pub(super) fn held(d: &Doc) -> bool {
     let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Drill1").expect("op")).expect("path");
     let named = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. } | Warning::RapidInStock { .. }));
     let posted = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}"));
@@ -198,8 +198,12 @@ fn a_stock_of_unknown_shape_is_read_as_its_box_at_a_copy() {
     for (gone, by, holds) in [(false, -20.0, false), (false, 20.0, false), (true, -20.0, true), (true, 20.0, true), (true, 150.0, false)] {
         let mut d = from_step();
         d.activate("Setup1");
+        // The model is the raw stock: as a finished part it would hold each copy that drills into it (#9434).
+        let w = &d.world;
+        d.history.execute(w, camcraft_app::commands::SetStockSourceOnly::new(w, true).expect("raw stock"));
+        let low = camcraft_app::geometry::cube(Point3::new(-10.0, -5.0, 0.0), Point3::new(10.0, 5.0, 5.0));
+        d.history.execute(w, camcraft_app::commands::ImportModel::from_mesh("finished", low));
         if gone {
-            let w = &d.world;
             d.history.execute(w, DeleteEntity::new(w, "blank").expect("delete"));
         }
         assert_eq!(held(&folder(d, [(65.0, -12.0), (65.0, 12.0)], (by, 0.0), None)), holds, "gone {gone}, copy 2 at X{by}");

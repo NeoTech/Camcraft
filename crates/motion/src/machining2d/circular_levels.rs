@@ -13,17 +13,28 @@ use crate::links::{Link, Links};
 pub(super) const KEEP_DOWN_LIFTS: &str = "links: the Keep down level link of this vault lifts to the retract plane - \
     the transition can open a new column over the core inside the ring, and it starts above that core";
 
-/// The links of an Auto vault (#9237); each other job keeps its own.
+/// The links of an Auto vault (#9237). A vault with a set Pass start gets one
+/// limit (#9269), and each other job keeps its own.
+///
 /// A turn of a helix drops one stepdown at most, in the entry, in the
 /// transition, and where a helix stands in for another entry. A transition
 /// that can open a new column does not stay down: from the floor of the level
 /// above, its first turn is already inside the core.
 pub(super) fn vault_links(p: &CircularParams) -> Links {
     let mut links = p.links;
-    if p.pass_start != PassStart::Auto || !p.vault {
+    if !p.vault {
         return links;
     }
     let steep = |pitch: f64| !(pitch > 0.0 && pitch <= p.stepdown);
+    if p.pass_start != PassStart::Auto {
+        // #9269: no level opened the core of the ring under a Helix transition
+        // after a different entry, so each of its turns drops at most one
+        // stepdown (the rule of #8835).
+        if p.entry != Entry3D::Helix && links.transition == Some(Entry3D::Helix) && steep(links.helix_pitch) {
+            links.helix_pitch = p.stepdown;
+        }
+        return links;
+    }
     if steep(links.helix_pitch) {
         links.helix_pitch = p.stepdown;
     }

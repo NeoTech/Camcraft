@@ -16,6 +16,7 @@ use super::drill_prior::{PriorCell, PriorRead};
 use super::thread_entry::lowest_in;
 use crate::cl::{MoveKind, Toolpath};
 use crate::drilling::Hole;
+use crate::geo2d::Point2;
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 use crate::rest::{DrillAhead, DrillsAhead};
@@ -82,7 +83,7 @@ pub(super) fn open_to(
     }
     let grid = (|| -> Result<(), Shut> {
         let Some(dex) = prior.get() else { return Err(Shut::NothingAhead(raw.flatten())) };
-        let read = PriorRead { dex, revolved };
+        let read = PriorRead { dex, per_place: None, revolved };
         let Some(ahead) = read.material_top(hole.xy, (r - dex.cell.abs()).max(0.0), Z_SLACK) else {
             return Err(Shut::Unreadable);
         };
@@ -99,7 +100,7 @@ pub(super) fn open_to(
     // A lathe hole is read in the meridian; this credit is the mill's XY.
     // #9212: the hole must be right at each place of a pattern folder.
     drills.each().try_for_each(|drills| {
-        let credited = (!revolved).then(|| drilled_radius(drills, hole, low)).flatten();
+        let credited = (!revolved).then(|| drilled_radius(drills, hole.xy, low)).flatten();
         answer(grid, credited, r, || Shut::Stands(raw.flatten().unwrap_or(low)))
     })
 }
@@ -121,11 +122,13 @@ fn answer(grid: Result<(), Shut>, credited: Option<f64>, r: f64, narrow: impl Fn
     grid
 }
 
-/// The widest open radius (mm) of a drill that reached `low` at `hole`'s
-/// centre, or `None` when none did. A point is full width only above
-/// `tip + radius * cot`; a flat drill (`cone: None`) is full width at
-/// the tip.
-fn drilled_radius(drills: &[DrillAhead], hole: &Hole, low: f64) -> Option<f64> {
+/// The widest open radius (mm) of a drill that reached `low` at the
+/// centre `at`, or `None` when none did. A point is full width only
+/// above `tip + radius * cot`; a flat drill (`cone: None`) is full width
+/// at the tip. #9337: the centre is a point, not a hole record - the R
+/// plane credit of [`super::drill_reach::axial_reach`] reads it at a
+/// cycle's own centre.
+pub(super) fn drilled_radius(drills: &[DrillAhead], at: Point2, low: f64) -> Option<f64> {
     let mut best: Option<f64> = None;
     for d in drills {
         let cot = d.cone.unwrap_or(0.0).max(0.0);
@@ -134,7 +137,7 @@ fn drilled_radius(drills: &[DrillAhead], hole: &Hole, low: f64) -> Option<f64> {
             if !(vertical && m.to.z < m.from.z && m.to.x.is_finite() && m.to.y.is_finite() && m.to.z.is_finite()) {
                 continue;
             }
-            if (m.to.x - hole.xy.x).hypot(m.to.y - hole.xy.y) > SAME_HOLE || m.to.z > low + Z_SLACK {
+            if (m.to.x - at.x).hypot(m.to.y - at.y) > SAME_HOLE || m.to.z > low + Z_SLACK {
                 continue;
             }
             let open = if cot <= f64::EPSILON { d.radius } else { ((low - m.to.z) / cot).min(d.radius).max(0.0) };
@@ -144,6 +147,67 @@ fn drilled_radius(drills: &[DrillAhead], hole: &Hole, low: f64) -> Option<f64> {
         }
     }
     best
+}
+
+/// The lowest height (mm) at which the whole disc of radius `body` about
+/// `at` stands in air, as the drills of one place prove it: a carrying
+/// move proves the disc open above its tip plus `(body + dist) * cot` -
+/// the height at which the cone widens to the disc's far edge, `dist`
+/// being the offset of the cycle's centre from the hole's axis - or
+/// above its tip alone for a flat drill; the lowest such height over
+/// the place's carrying moves. A move carries when the hole's radius
+/// less the offset still reaches the body at `low`; a move counts only
+/// inside the window where the two discs overlap (#9850: a centre
+/// 0.01 mm away is not the hole's credit). `None` when no move of the
+/// place lies in the window open to the disc - [`hole_ahead`] then says
+/// whether a hole stands here at all. #9337: the R plane credit reads
+/// the hole's true floor, not `low` (#9850's fourth point).
+pub(super) fn drilled_floor(drills: &[DrillAhead], at: Point2, low: f64, body: f64) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for d in drills {
+        let cot = d.cone.unwrap_or(0.0).max(0.0);
+        for m in d.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()) {
+            let vertical = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9;
+            if !(vertical && m.to.z < m.from.z && m.to.x.is_finite() && m.to.y.is_finite() && m.to.z.is_finite()) {
+                continue;
+            }
+            let dist = (m.to.x - at.x).hypot(m.to.y - at.y);
+            if dist > d.radius + body + Z_SLACK || m.to.z > low + Z_SLACK {
+                continue;
+            }
+            // The hole offers its radius less the offset of the cycle's
+            // centre from its axis (#9850's third point).
+            let (open, floor) = if cot <= f64::EPSILON {
+                (d.radius - dist, m.to.z)
+            } else {
+                ((((low - m.to.z) / cot).min(d.radius) - dist).max(0.0), m.to.z + (body + dist) * cot)
+            };
+            if open + Z_SLACK >= body && floor.is_finite() {
+                best = Some(best.map_or(floor, |b| b.min(floor)));
+            }
+        }
+    }
+    best
+}
+
+/// Whether a hole of the drills lies under the tool's disc of radius
+/// `body` at `at`: the two discs overlap (#9850's third point). A hole
+/// here that does not carry the tool is why the row is refused - the
+/// padded grid cannot be trusted over the disc - while no hole here
+/// leaves the grid's read to stand.
+pub(super) fn hole_ahead(drills: &[DrillAhead], at: Point2, body: f64) -> bool {
+    drills.iter().any(|d| {
+        d.moves.iter().any(|m| {
+            m.kind != MoveKind::Rapid
+                && m.arc.is_none()
+                && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9
+                && m.to.z < m.from.z
+                && m.to.x.is_finite()
+                && m.to.y.is_finite()
+                && m.to.z.is_finite()
+                && (m.to.x - at.x).hypot(m.to.y - at.y) <= d.radius + body + Z_SLACK
+        })
+    })
 }
 
 /// The lowest point of the stock's facets (#7218): no stock stands below

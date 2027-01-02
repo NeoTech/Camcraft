@@ -32,6 +32,7 @@ mod arcs;
 mod axial_entry;
 mod blend;
 mod blend_cross;
+mod blend_rest;
 mod bore;
 mod bore_core;
 mod bore_helix;
@@ -82,6 +83,7 @@ mod contour_bore_helix;
 mod contour_band_column;
 mod contour_chain;
 mod contour_chain_room;
+mod contour_keep;
 mod contour_comp;
 mod contour_comp_open;
 mod contour_comp_open_geom;
@@ -204,12 +206,13 @@ mod rest_entry;
 mod rest_rings;
 mod chord_clear;
 mod ring;
+mod ring_chain;
 mod seam_arc;
 mod tab_above;
 mod tab_band;
 mod tab_bridge;
 mod tab_clear;
-mod tab_leads;
+mod tab_leads; mod tab_lift;
 mod tab_kerf;
 mod tab_round;
 mod sketch_trace;
@@ -268,11 +271,13 @@ mod thread_lead_tests;
 mod thread_depth_tests;
 #[cfg(test)]
 mod thread_exit_tests;
+#[cfg(test)]
+mod thread_feed_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
-pub(crate) use arc_side::area_left;
+pub(crate) use {arc_side::area_left, arcs::fit_arcs_ends};
 pub use blend::MIN_BLEND_RADIUS;
-pub use bore::{bore, bore_carried, bore_started,BoreHole, BoreParams};
+pub use bore::{bore, bore_carried, bore_started, bore_started_ranges, BoreHole, BoreParams};
 pub use bore_helix::{
     helical_entry_refusal, helical_pass_start_refusal, helix_leaves_core, max_helix_bore_diameter, min_helix_bore_diameter_no_center_cut, BoreStrategy,
     MAX_HELIX_ANGLE_DEG,
@@ -285,7 +290,7 @@ pub use chamfer_ride::{
     partial_loop_note as chamfer_partial_loop_note, ride_loops as chamfer_ride_loops,
     ride_loops_with_note as chamfer_ride_loops_with_note, wall_lean as chamfer_wall_lean,
 };
-pub use circular::{CIRCULAR_PICK_Z_UNREAD, CircularParams, CircularPicks, CircularV2Job, V2_CIRCULAR, circular, circular_picked, circular_v2::circular_v2, circular_v2_settings};
+pub use circular::{CIRCULAR_PICK_Z_UNREAD, CircularParams, CircularPicks, CircularV2Job, V2_CIRCULAR, circular, circular_picked, circular_v2::circular_v2, circular_v2::bore_v2::{BoreV2Job, HoleFacts, V2_BORE, bore_v2, bore_v2_settings}, circular_v2_settings};
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
 pub use contour_v2::{contour_v2, ContourJob, V2_CONTOUR, V2_NOT_ROUGHED, WallPass};
@@ -294,7 +299,7 @@ pub use trochoid_v2::{trochoid_v2, trochoid_v2_settings, V2_TROCHOIDAL_SLOT};
 pub use {offset_v2::{offset_v2, offset_v2_settings, V2_OFFSET}, face_stage::face_v2::{face_v2, face_v2_envelope, Band, FaceV2Job, Obstacle, V2_FACE}};
 pub use pocket_v2::{pocket_v2, pocket_v2_settings, V2_FINISH_ALLOWANCE, V2_POCKET};
 pub use contour_params::{stock_to_leave_refusal, tab_depth_refusal, wall_stock_refusal, MAX_STOCK_TO_LEAVE_MM};
-pub use contour_stock_start::StockSolid;
+pub use {contour_start_reach::pick_reach, contour_stock_start::StockSolid};
 pub use contour_avoid::{contour_avoid, contour_on_bodies_avoid, contour_on_part_avoid, contour_on_picked_avoid};
 pub use contour_avoid_open::{
     contour_along_chain_avoid, contour_along_sided_chain_avoid, contour_open_run_avoid, contour_open_run_sided_avoid,
@@ -302,6 +307,7 @@ pub use contour_avoid_open::{
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
 pub use contour_tab_ride::TAB_RIDE_LIFT;
 pub use contour_tab_at::{door as tab_positions_refusal, not_here as tab_positions_not_here};
+pub use contour_keep::{KeepClear, KeepWall, clear_of_cuts, closed_contour_clear};
 pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
@@ -352,8 +358,9 @@ pub use pass_start::{
     PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, StartSide, advised, entry_advice, pass_start_fallbacks,
     uncounted as uncounted_fallback,
 };
+pub use blend_rest::{BLEND_REST_FEED, tilted_blend_hold};
 pub use pocket::{
-    pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, pocket_started_picked_on, PocketParams, PocketStrategy,
+    pocket, pocket_entered, pocket_entered_with_relief, pocket_picked_on, pocket_started, pocket_started_on, pocket_started_picked_on, POCKET_PICK_Z_UNREAD, PocketParams, PocketStrategy,
 };
 pub use pocket_avoid::{
     pocket_avoid, pocket_avoid_entered_started, pocket_avoid_entered_started_on, pocket_avoid_entered_with_relief,
@@ -387,10 +394,10 @@ pub use slot_along::slot_along;
 pub use slot_path::{CenterPath, CenterPiece, JOIN_TOL as SLOT_PATH_JOIN_TOL, PATH_SAG as SLOT_PATH_SAG};
 pub use slot_round::{round_floor_refusal, slot_round, FLOOR_TOL as SLOT_FLOOR_TOL};
 pub use tab_bridge::TABS_HELD_NOTE;
-pub use tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
+pub use tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT}; pub use tab_lift::{TAB_LIFT_LEFT, TabLift};
 pub use undercut_reach::undercut_step_limit;
 pub use undercut::{undercut, undercut_band, undercut_station, undercut_in_material, UndercutParams, MAX_BULGE as UNDERCUT_MAX_BULGE};
-pub use vcarve::{v_carve, VCarveParams};
+pub use vcarve::{goes_round_recess, has_recess, v_carve, VCarveParams, RECESS_NOTE};
 pub use vcarve_faces::{cut_beside, cut_into, CarveCone};
 pub use vcarve_source::carving_shape;
 pub use unreached::{unreached_corner_note, unreached_corners, unreached_note, unreached_pieces};
