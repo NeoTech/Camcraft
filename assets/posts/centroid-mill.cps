@@ -97,6 +97,7 @@ var curX = 0, curY = 0, curZ = 0;
 var xyKnown = false;
 var zKnown = false;
 var zAtSafe = true;
+var opening = false;         // #10259: no move of this section has placed the tool yet
 var needOffsetRetract = false;
 var offsetOrSetupReset = false;
 var setupNext = null;        // #1647: null means no marker; a cleaned name may be empty
@@ -402,6 +403,7 @@ function startPreamble() {
     return;
   }
   sectionOpen = true;
+  opening = true;
   feedKnown = false;
   smoothNoted = false;
   compOn = false;
@@ -600,11 +602,49 @@ function restorePlane(want) {
   }
 }
 
+// #10259: a section with the same tool starts where the one before stopped.
+// Its clearance height (else its retract height) is where it goes across, or
+// `least` (a hole's R) when that is higher. Up only: never down.
+function liftToClearance(least) {
+  var c = has(clearZ) ? clearZ : hopZ;
+  if (!has(c)) return;
+  var z = has(least) ? Math.max(Number(c), Number(least)) : Number(c);
+  if (!(z > curZ + EPS)) return;
+  block(["G00", wo("Z", z, orgZ)]);
+  curZ = z;
+}
+
+// #10259: the first move of a section that runs on is a feed, an arc or a
+// canned cycle. A rapid is handled in emitRapidTo.
+function runOn(kind, p) {
+  if (kind === "cycle") {
+    var across = Math.abs(p.X - curX) > EPS || Math.abs(p.Y - curY) > EPS;
+    // G98 comes back to the height the cycle starts from, between its holes.
+    if (across || String(opt("cycleRetract", "G99")) === "G98") liftToClearance(p.R);
+  } else if (Math.abs(p.StartX - curX) > EPS || Math.abs(p.StartY - curY) > EPS || p.StartZ > curZ + EPS) {
+    // The path starts somewhere else: go there, do not feed to its end from
+    // here. With no height stated, a rapid across has no proved height.
+    var xyOff = Math.abs(p.StartX - curX) > EPS || Math.abs(p.StartY - curY) > EPS;
+    if (xyOff && !has(clearZ) && !has(hopZ)) {
+      refuseSection("first X/Y traverse with no clearance height stated (no ClearancePlane or RetractPlane) - refused");
+      return;
+    }
+    emitRapidTo(Number(p.StartX), Number(p.StartY), Number(p.StartZ), false);
+  }
+  opening = false;
+}
+
 function emitRapidTo(tx, ty, tz, applyComp) {
   var dx = xyKnown ? Math.abs(tx - curX) : Infinity;
   var dy = xyKnown ? Math.abs(ty - curY) : Infinity;
-  var dz = zKnown ? (tz - curZ) : 0;
   var xyMoves = !xyKnown || dx > EPS || dy > EPS;
+  // #10259: a target at or over the clearance is its own way up (below).
+  if (opening && zKnown && xyMoves) {
+    var c = has(clearZ) ? clearZ : hopZ;
+    if (has(c) && Number(c) > tz + EPS) liftToClearance();
+  }
+  opening = false;
+  var dz = zKnown ? (tz - curZ) : 0;
   var zMoves = !zKnown || Math.abs(dz) > EPS;
 
   // Rapid Z order (Mill-Operator p. 241):
@@ -645,6 +685,8 @@ function emitRapidTo(tx, ty, tz, applyComp) {
 // One guard for all motion hooks (rapid, feed, arc, cycle):
 // establishes or refuses the tool position in the current offset before writing.
 function ensureKnownPosition(kind, p) {
+  if (opening && kind !== "rapid" && xyKnown && zKnown) runOn(kind, p);
+  if (sectionRefused) return false;
   if (xyKnown && zKnown) return true;
   if (kind === "rapid") {
     if (!has(p.X) || !has(p.Y) || !has(p.Z)) {

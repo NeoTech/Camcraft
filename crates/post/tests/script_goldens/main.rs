@@ -20,6 +20,8 @@ mod script_centroid_dry_run;
 mod script_centroid_refusals;
 #[path = "script_centroid/refused_section.rs"]
 mod script_centroid_refused_section;
+#[path = "script_centroid/same_tool.rs"]
+mod script_centroid_same_tool;
 #[path = "script_centroid/smoothing.rs"]
 mod script_centroid_smoothing;
 #[path = "script_centroid/trailing_zeroes.rs"]
