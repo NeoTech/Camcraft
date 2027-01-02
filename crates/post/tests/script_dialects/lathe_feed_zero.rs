@@ -52,6 +52,16 @@ fn post(name: &str, opts: &Value, what: &str, rpm: f64, feed: f64) -> engine::Po
             stream.push(mv(MoveKind::Rapid, 10.0, 0.0, None, None));
             stream.push(mv(MoveKind::Feed, 20.0, -10.0, Some(feed), Some((10.0, -10.0))));
         }
+        "plunge" => {
+            stream.push(mv(MoveKind::Rapid, 20.0, 2.0, None, None));
+            stream.push(mv(MoveKind::Plunge, 20.0, 0.0, Some(feed), None));
+        }
+        "modal" => {
+            stream.push(mv(MoveKind::Rapid, 20.0, 2.0, None, None));
+            stream.push(mv(MoveKind::Feed, 10.0, 0.0, Some(feed), None));
+            // Ends outside the stock: Tormach's G30 departure reads the end point.
+            stream.push(mv(MoveKind::Feed, 20.0, 0.0, None, None));
+        }
         _ => {
             stream.push(mv(MoveKind::Rapid, 20.0, 2.0, None, None));
             stream.push(mv(MoveKind::Feed, 10.0, 0.0, Some(feed), None));
@@ -89,6 +99,56 @@ fn a_feed_under_the_step_of_the_f_word_is_refused_and_never_f0() {
                     let cut = post(name, &opts, what, 1000.0, 200.0);
                     assert!(!cut.warnings.iter().any(|w| w.contains("F0") || w.contains("F range")), "{id}: {:?}", cut.warnings);
                     assert!(f_words(&cut.program).iter().any(|f| *f > 0.0), "{id}: {:?} {}", cut.warnings, cut.program);
+                }
+            }
+        }
+    }
+}
+
+/// #10365: a feed under half the stream's 0.001 mm/min step rounds to 0 in
+/// the stream; the post must still refuse it by name, on a cut, an arc and a
+/// plunge, as it refuses the next feed up.
+#[test]
+fn a_feed_that_rounds_to_zero_is_refused_by_name() {
+    for (name, modes) in POSTS {
+        for units in ["mm", "inch"] {
+            for mode in modes {
+                let opts = options(units, mode);
+                for what in ["line", "plunge", "arc"] {
+                    let out = post(name, &opts, what, 1500.0, 0.0004);
+                    let id = format!("{name}, {units}, {mode}, {what}");
+                    let refused = out
+                        .warnings
+                        .iter()
+                        .any(|w| w.contains("F0") || w.contains("outside control F range"));
+                    assert!(refused, "{id}: {:?}\n{}", out.warnings, out.program);
+                }
+            }
+        }
+    }
+}
+
+/// A move with no feed at all, after a cut that stated one: the modal feed
+/// stands in Fanuc, Haas, Tormach and Sinumerik; Doosan Puma and Centroid
+/// refuse a cut with no feed rate by name.
+#[test]
+fn a_move_with_no_feed_keeps_the_modal_feed_or_is_refused() {
+    for (name, modes) in POSTS {
+        for units in ["mm", "inch"] {
+            for mode in modes {
+                let opts = options(units, mode);
+                let id = format!("{name}, {units}, {mode}");
+                let out = post(name, &opts, "modal", 1500.0, 200.0);
+                if name == "doosan-puma-lathe" || name == "centroid-lathe" {
+                    let refused = out.warnings.iter().any(|w| w.contains("no positive feed rate"));
+                    assert!(refused, "{id}: {:?}\n{}", out.warnings, out.program);
+                } else {
+                    // No refusal that the cut alone does not get too.
+                    let cut = post(name, &opts, "line", 1500.0, 200.0);
+                    assert_eq!(out.warnings, cut.warnings, "{id}: {}", out.program);
+                    // One F word: the cut that stated the feed; the move with
+                    // no feed keeps it modal and writes none.
+                    assert_eq!(f_words(&out.program).len(), 1, "{id}: {}", out.program);
                 }
             }
         }

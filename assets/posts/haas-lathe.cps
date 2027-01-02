@@ -362,14 +362,14 @@ function radiusOf(x, y, what) {
 function xWord(r) { return has(r) ? "X" + fu(2 * r) : ""; }
 function zWord(z) { return has(z) ? "Z" + fu(z - orgZ) : ""; }
 function feedWord(f) {
-  if (!has(f) || f <= 0) return "";
+  if (!has(f)) return "";
   if (activeFeedMode === "G98") {
-    var wm = fm(f);
+    var wm = f > 0 ? fm(f) : "0";
     if (Number(wm) === 0) { refuse("feed per minute under the program's least increment (F0)"); return ""; }
     return "F" + wm;
   }
   if (!(sRpm > 0)) { refuse("feed per revolution needs a spindle speed - none stated"); return ""; }
-  var w = fr(f / sRpm);
+  var w = f > 0 ? fr(f / sRpm) : "0";
   if (Number(w) === 0) { refuse("feed per revolution under the program's least increment (F0) - refused, never posted as no feed"); return ""; }
   return "F" + w;
 }

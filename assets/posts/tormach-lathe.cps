@@ -225,9 +225,9 @@ function xWord(r) { return has(r) ? "X" + fu(2 * r) : ""; }         // G7: DIAME
 function zWord(z) { return has(z) ? "Z" + fu(z - orgZ) : ""; }
 // G95: feed per revolution from the stream's mm/min and the spindle rpm.
 function feedWord(f) {
-  if (!has(f) || f <= 0) return "";                                  // modal feed stands
+  if (!has(f)) return "";                                            // modal feed stands
   if (!(sRpm > 0)) { refuse("feed per revolution needs a spindle speed - none stated"); return ""; }
-  var w = fr(f / sRpm);
+  var w = f > 0 ? fr(f / sRpm) : "0";
   // #9426: a feed under the program's least increment writes F0 - refused
   // by name, never posted (the fanuc-lathe and haas-lathe guards).
   if (Number(w) === 0) { refuse("feed per revolution under the program's least increment (F0) - refused, never posted as no feed"); return ""; }

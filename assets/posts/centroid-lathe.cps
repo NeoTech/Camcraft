@@ -209,7 +209,7 @@ function radiusOf(x, y, what) {
 
 function feedWordPerRev(fMmMin) {
   var f = Number(fMmMin);
-  if (!(f > 0)) {
+  if (!has(fMmMin) || f < 0) {
     refuse("feed move has no positive feed rate");
     return null;
   }

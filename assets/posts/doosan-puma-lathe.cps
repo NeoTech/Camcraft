@@ -408,7 +408,7 @@ function ensureFeedMode(want) {
 }
 
 function feedWordForMode(mode, f) {
-  if (!has(f) || f <= 0) {
+  if (!has(f) || f < 0) {
     refuse("cutting move has no positive feed rate");
     return null;
   }

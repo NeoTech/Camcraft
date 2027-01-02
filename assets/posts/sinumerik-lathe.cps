@@ -737,7 +737,7 @@ function ensureFeedMode(mode) {
 function feedWord(f, forceMode) {
   var mode = forceMode || configFeedMode;
   ensureFeedMode(mode);
-  if (!has(f) || f <= 0) {
+  if (!has(f)) {
     if (needFeedWord) {
       refuse("feed rate is required after a feed mode change (" + mode + ")");
     }
