@@ -35,7 +35,7 @@ pub(super) fn resolve_plan(
         return Err(GenError::Invalid("not a 2D Chamfer operation".into()));
     };
     dxf_outline::refuse_broken_outline(world, src, dxf_outline::Cut::Chamfer)?;
-    let items = collect_chains(world, src, *tolerance, *side, *climb, &[])?;
+    let items = collect_chains(world, src, *tolerance, *side, *climb, &[], super::dxf_answer::by_side)?;
     let mut region_loops = Vec::with_capacity(items.len());
     // Validate the entire selection before making any path: an open chain
     // must not disappear from a mixed profile's generated result.

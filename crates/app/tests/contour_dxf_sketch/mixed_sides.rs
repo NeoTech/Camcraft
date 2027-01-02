@@ -103,6 +103,21 @@ fn a_contour_with_a_side_of_its_own_needs_no_operation_of_its_own() {
     assert_eq!(made(job, &[op], &[], true), Ok(Vec::new()));
 }
 
+/// Two groups ask, and the only other contour has a side of its own: it is the rest, and it keeps its side.
+#[test]
+fn a_contour_with_a_side_of_its_own_is_the_rest_beside_two_groups() {
+    let jobs = jobs();
+    let job = jobs.iter().find(|j| j.tag == "plate 1 whole, and a plate in a frame").expect("the job");
+    let rows = vec![(1, Side::Inside)];
+    let op = Op { picks: vec![1, 3, 4], side: None, rows: rows.clone() };
+    let (_, text) = made(job, &[op], &[], true).expect_err("the plate in the frame asks");
+    assert!(text.contains("Operation 1: Closed loop 5 (holes) of 'plate'. Operation 2: Closed loop 2 (cut) of 'plate'. "), "{text}");
+    assert!(text.contains(" Operation 3: all the rest of this operation, with Side on Auto."), "{text}");
+    let one = |pick, side| Op { picks: vec![pick], side: Some(side), rows: Vec::new() };
+    let rest = Op { picks: vec![1], side: None, rows };
+    assert_eq!(made(job, &[one(4, Side::Inside), one(3, Side::Outside), rest], &[], true), Ok(Vec::new()));
+}
+
 /// A line of an other drawing refuses each Side but Auto. With "set Side to Inside" for the hole, and "choose Side
 /// Auto" for the line, the two texts are a loop. So the line stays in an operation on Auto.
 #[test]

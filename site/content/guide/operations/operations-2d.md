@@ -126,7 +126,7 @@ for this operation, plate 1 is cut on its inside. Here the text says which conto
 into which operation: the hole of plate 2 into one of its own, where you set the side,
 and all the rest into a second one that stays on Auto. A plate and its hole in a frame
 that you do not pick are two operations too, one for each Side. The numbers in the text
-are those of the chain rows. CamCraft does not check a side that you state.
+are those of the chain rows in a 2D Contour, and of the chains that you pick one by one. CamCraft does not check a side that you state.
 
 Do not pick the outline of the plate for this: then it is cut too. Pick it only when
 the operation must cut it, and then Side can stay on Auto. This is for 2D Contour and

@@ -15,13 +15,14 @@ use std::collections::HashMap;
 
 use flecs_ecs::prelude::World;
 
-use crate::geometry::sketch_chains::ChainId;
+use crate::geometry::sketch_chains::{ChainId, SketchChainRef};
 
+use super::dxf_sides::{Reason, first};
 use super::dxf_way_out::{HOLES_OR_PARTS, KEEPS_CLEAR_PLASMA};
 
 /// Where a chain of an operation gets its side from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Gets {
+enum Gets {
     /// The person must say it. `odd`: an odd number of contours stands round it.
     Person { odd: bool },
     /// Auto: the side is sure, or it is a line, which takes no other Side than Auto.
@@ -32,10 +33,42 @@ pub(super) enum Gets {
 
 /// A chain that the operation cuts.
 pub(super) struct Taken {
-    pub(super) entity: String,
-    pub(super) layer: String,
-    pub(super) chain: ChainId,
-    pub(super) from: Gets,
+    entity: String,
+    layer: String,
+    chain: ChainId,
+    from: Gets,
+}
+
+/// What an operation says to the question for a side, for all the chains that it cuts.
+pub(super) type Answer = fn(&World, &[Taken]) -> String;
+
+/// The chains that an operation cuts, and why Auto has no side for some of them.
+#[derive(Default)]
+pub(super) struct Asked {
+    doubts: Vec<(Reason, String)>,
+    taken: Vec<Taken>,
+}
+
+impl Asked {
+    /// Adds `chain`. `auto`: Auto gives its side. `line`: it is open and has no side of its own. A fault of the
+    /// drawing counts also for a chain with a stated side.
+    pub(super) fn take(&mut self, entity: &str, chain: SketchChainRef<'_>, doubt: Option<(Reason, String)>, auto: bool, line: bool) {
+        let from = match &doubt {
+            Some((Reason::NotCut, _)) if auto => {
+                Gets::Person { odd: chain.nesting().and_then(|n| n.as_ref().ok()).is_some_and(|n| n.depth % 2 == 1) }
+            }
+            _ if auto || line => Gets::Auto,
+            _ => Gets::Row,
+        };
+        self.taken.push(Taken { entity: entity.to_owned(), layer: chain.layer().to_owned(), chain: chain.id(), from });
+        self.doubts.extend(doubt.filter(|(reason, _)| auto || reason.of_the_drawing()));
+    }
+
+    /// The one text of the operation; `None` when each side is sure or stated.
+    pub(super) fn text(self, world: &World, answer: Answer) -> Option<String> {
+        let (reason, text) = first(self.doubts)?;
+        Some(if reason == Reason::NotCut { format!("{text} {}", answer(world, &self.taken)) } else { text })
+    }
 }
 
 /// The answer for an operation with one Side for all its chains: 2D Contour and 2D Chamfer.

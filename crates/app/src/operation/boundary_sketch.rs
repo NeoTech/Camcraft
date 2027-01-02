@@ -69,7 +69,7 @@ pub(crate) fn gate(world: &World, setup: Option<&str>, src: &SrcRef, params: &Op
     if let Some(why) = frame_problem(world, setup, params) {
         return Err(why);
     }
-    let chains = super::contour_sketch_pick::collect_chains(world, src, CHAIN_TOL, Side::Inside, true, &[])
+    let chains = super::contour_sketch_pick::collect_chains(world, src, CHAIN_TOL, Side::Inside, true, &[], super::dxf_answer::by_side)
         .map_err(|e| e.to_string())?;
     for c in &chains {
         if !c.closed {
