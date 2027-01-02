@@ -351,6 +351,16 @@ fn a_flat_end_mill_waterline_plans_clear_at_its_stepdown_and_posts() {
 }
 
 #[test]
+fn a_flat_end_mill_waterline_posts_at_the_model_bottom() {
+    let tool = "EM-0600-4FL";
+    let (world, mut h) = world_with(tool);
+    // The closed step ends at Z 0. Its underside is not a surface to finish (#10443).
+    let params = finish_between(FinishPattern::Waterline, Some(1.0), 11.0, 0.0);
+    let t = generate_in(&world, &mut h, tool, params);
+    assert_measured_and_posts(&world, &t, tool, 0.0);
+}
+
+#[test]
 fn a_bull_nose_waterline_plans_clear_at_its_stepdown_and_posts() {
     assert_clear("BB-0600-R1", 1.0);
 }
