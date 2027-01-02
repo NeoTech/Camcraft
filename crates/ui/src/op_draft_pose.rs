@@ -169,3 +169,78 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use camcraft_app::commands::turn_places::Lost;
+    use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, ImportModel, MoveModel, SetStock};
+    use camcraft_app::geo2d::Point2;
+    use camcraft_app::geometry::{Mesh, Point3, cube, feature};
+    use camcraft_app::model;
+    use camcraft_app::operation::{self, FeatureSel, GeoSel, OpType, SrcRef};
+    use camcraft_app::path_picks::PathPick;
+    use camcraft_app::schema::Location;
+    use camcraft_app::stock::StockShape;
+
+    use crate::op_draft::tests::open;
+    use crate::state::State;
+
+    fn top_edges(st: &State, name: &str) -> SrcRef {
+        let f = model::features_of(&st.world, &model::find_by_name(&st.world, name).unwrap()).unwrap();
+        SrcRef::Selection(
+            feature::chains(&f)
+                .into_iter()
+                .filter(|c| feature::chain_points(&f, c).iter().all(|p| (p[2] - 2.0).abs() < 1e-9))
+                .map(|c| GeoSel { entity: name.into(), feature: FeatureSel::Chain(c.id) })
+                .collect(),
+        )
+    }
+
+    /// When a move of the old source and a new place happen between two reads
+    /// under another Source, `before` follows the old source so the moved old
+    /// place is still recognised as old and dropped when it leaves the new Source.
+    #[test]
+    fn a_move_and_new_place_between_reads_under_another_source_follow_before() {
+        let mut st = State::new();
+        let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").unwrap().1;
+        st.execute_edit(AddTool::new(&st.world, "EM-0600-4FL", tool).unwrap());
+        st.execute_edit(CreateSetup::new(&st.world, None, None).unwrap());
+        for name in ["Plate", "B"] {
+            let mesh = Mesh::from_facets(cube(Point3::new(-30.0, -15.0, -5.0), Point3::new(30.0, 15.0, 2.0)).facets.to_vec());
+            st.execute_edit(ImportModel::from_mesh(name, mesh));
+        }
+        let stock = StockShape::Box { dx: 240.0, dy: 300.0, dz: 10.0 };
+        st.execute_edit(SetStock::new(&st.world, stock, Location { pos: Point3::new(0.0, 0.0, -5.0), ..Default::default() }).unwrap());
+        let src_a = top_edges(&st, "Plate");
+        let src_b = top_edges(&st, "B");
+        let params = operation::seed_params(OpType::Contour.ordinal());
+        st.execute_edit(CreateOperation::new(&st.world, "Cut", "EM-0600-4FL", src_a, params).unwrap());
+        open(&mut st, "Cut");
+        st.drain_actions();
+
+        // Pick a start on Plate (which overlaps B at the origin), then read.
+        st.op_ui.params.path_picks_mut().unwrap().start = vec![PathPick::xy(Point2::new(30.0, 5.0))];
+        st.drain_actions();
+
+        // Switch the page's Source to B (unapplied), then read. `places` stays
+        // on Plate while `stood` records B with the pending start at (30, 5).
+        st.op_ui.set_src(&src_b);
+        st.drain_actions();
+
+        // Between two reads: move Plate away to Y=80 AND add a new exit on B.
+        st.execute_edit(MoveModel::new(&st.world, "Plate", Location { pos: Point3::new(0.0, 80.0, 0.0), ..Default::default() }).unwrap());
+        st.op_ui.params.path_picks_mut().unwrap().exit = vec![PathPick::xy(Point2::new(-30.0, 5.0))];
+
+        // On the next read, `before` follows Plate to (30, 85), so `adopt` sees
+        // that the moved start is old and off B, and drops it with Lost::NOTES[1].
+        st.page_to_the_part();
+        assert!(st.op_ui.lost.any(), "expected lost start, got {:?}", st.op_ui.lost);
+        assert!(st.op_ui.params.path_picks().start.is_empty(), "start should be dropped back to stored");
+
+        st.apply_operation_params("Cut");
+        st.drain_actions();
+        let e = model::find_by_name(&st.world, "Cut").unwrap();
+        let notes = model::operation_meta_of(&st.world, &e).needs_review;
+        assert!(notes.iter().any(|n| n == Lost::NOTES[1]), "missing dropped-start note: {notes:?}");
+    }
+}
