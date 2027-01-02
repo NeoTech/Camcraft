@@ -87,12 +87,15 @@ impl<'a> LinkCeiling<'a> {
     /// `verify::bands_clear_part` convicts a hop whose holder rides below
     /// such a feature. The lift is the tip height every band needs over the
     /// part ([`crate::verify::part_band_ceiling`]) plus the model excess the
-    /// verify acquits with, over the grid read. No proof on either read
-    /// leaves the hop at its grid ceiling.
+    /// verify acquits with, over the grid read. A non-finite excess or a
+    /// refusal from either read propagates `None` (#9772).
     fn swept_over_drive(&self, a: Point2, b: Point2, drive: &[Triangle]) -> Option<f64> {
+        if !self.excess.is_finite() {
+            return None;
+        }
         let base = self.swept(a, b)?;
-        let lift = crate::verify::part_band_ceiling(drive, (a, b), &self.bands).map(|z| z + self.excess.max(0.0));
-        Some(lift.map_or(base, |z| base.max(z)))
+        let lift = crate::verify::part_band_ceiling(drive, (a, b), &self.bands)? + self.excess.max(0.0);
+        Some(base.max(lift))
     }
 
     fn ball(&self, q: Point2) -> Option<f64> {
@@ -369,5 +372,20 @@ mod tests {
             assert!(m.to.z >= 13.0, "the hop at Z{} runs into the lug at Z25", m.to.z);
             assert!(m.to.z + 12.0 >= 25.0, "the holder bottom at Z{} meets the lug", m.to.z + 12.0);
         }
+    }
+
+    /// #9772: non-finite excess and `part_band_ceiling` refusals propagate `None`,
+    /// while finite inputs keep their combined base/lift ceiling.
+    #[test]
+    fn swept_over_drive_refuses_non_finite_excess_and_band_refusals() {
+        let lug = cube((-2.0, 6.0, 0.0), (2.0, 8.0, 25.0));
+        let dex = Dexel::block(-20.0, -5.0, 20.0, 5.0, 10.0, 0.25).expect("block");
+        let (a, b) = (Point2::new(-15.0, 0.0), Point2::new(15.0, 0.0));
+        let nan_excess = LinkCeiling::of_grid(Some(&dex), 3.0, 10.0).under(vec![(12.0, 10.0)], f64::NAN);
+        assert_eq!(nan_excess.swept_over_drive(a, b, &lug), None, "NaN excess must refuse");
+        let nan_band = LinkCeiling::of_grid(Some(&dex), 3.0, 10.0).under(vec![(f64::NAN, 10.0)], 0.0);
+        assert_eq!(nan_band.swept_over_drive(a, b, &lug), None, "None from part_band_ceiling must propagate");
+        let finite = LinkCeiling::of_grid(Some(&dex), 3.0, 10.0).under(vec![(12.0, 10.0)], 1.5);
+        assert_eq!(finite.swept_over_drive(a, b, &lug), Some(14.5), "finite path unchanged");
     }
 }

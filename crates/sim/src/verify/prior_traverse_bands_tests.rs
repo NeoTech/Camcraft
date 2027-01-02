@@ -151,3 +151,15 @@ fn a_drawn_holder_is_read_at_its_own_flange() {
     assert!(judged(&dex, &[], &drawn(19.0)).is_empty(), "the flange at Z 31 is over it");
     assert_eq!(judged(&dex, &[], &wide_bands(&g, None, 0.0)), hit(false), "the cylinder around it is not");
 }
+
+/// #9772: a negative radius or non-finite endpoint must refuse (`None`), never `Some(-inf)`.
+#[test]
+fn part_band_ceiling_refuses_negative_radius_and_non_finite_endpoints() {
+    let lug = cube(Point3::new(-2.0, 6.0, 0.0), Point3::new(2.0, 8.0, 25.0)).facets;
+    let a = Point2::new(-15.0, 0.0);
+    let b = Point2::new(15.0, 0.0);
+    assert_eq!(part_band_ceiling(&lug, (a, b), &[(12.0, -1.0)]), None, "negative radius");
+    assert_eq!(part_band_ceiling(&lug, (Point2::new(f64::NAN, 0.0), b), &[(12.0, 10.0)]), None, "NaN endpoint");
+    assert_eq!(part_band_ceiling(&lug, (a, b), &[(f64::NAN, 10.0)]), None, "NaN band height");
+    assert!(part_band_ceiling(&lug, (a, b), &[(12.0, 10.0)]).is_some_and(|z| (z - 13.0).abs() < 1e-9));
+}
