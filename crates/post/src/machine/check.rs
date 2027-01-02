@@ -34,6 +34,20 @@ fn outside_spindle_range(machine: &Machine, rpm: f64) -> Vec<(&'static str, f64)
     above.into_iter().chain(below).collect()
 }
 
+/// The fix that a spindle-change finding names (#6684).
+pub const SPINDLE_CHANGE_FIX: &str = "set the boundary pass rpm inside the machine's range, or clear it";
+
+/// The refusal of a spindle speed change inside an operation (#6684)
+/// outside the machine's spindle range, in the words of the machine
+/// check. `None` inside the range, and for a machine that states none.
+#[must_use]
+pub fn spindle_change_problem(machine: &Machine, op_name: &str, rpm: f64) -> Option<String> {
+    let (side, limit) = outside_spindle_range(machine, rpm).into_iter().next()?;
+    Some(format!(
+        "{op_name}: the boundary pass runs {rpm:.0} rpm, {side} the machine's {limit:.0} - {SPINDLE_CHANGE_FIX}"
+    ))
+}
+
 /// The warning for a tool that enters a document outside the mounted
 /// machine's spindle range (#3792), in the words of the machine check.
 /// `None` inside the range, and for a machine that states no range.

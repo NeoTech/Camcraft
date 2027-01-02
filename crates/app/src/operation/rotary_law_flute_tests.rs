@@ -39,7 +39,7 @@ fn flute_pass(push: f64, tolerance: f64, excess: f64) -> Vec<Warning> {
     let r = 3.175;
     let z = 19.0 + r - push;
     let m = Move { rotary: None, kind: MoveKind::Feed, from: Point3::new(-2.0, 10.0, z), to: Point3::new(2.0, 10.0, z), feed: Some(300.0), arc: None, axis: Some([0.0, 1.0, 0.0]) };
-    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let path = Toolpath { moves: vec![m], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new(), spindle: Vec::new() };
     let cut = verify::Cutter { radius: r, corner_r: r, tip_angle: 0.0, flute_len: 22.0, shank_radius: r, shank_len: 16.0, holder_radius: 16.0, holder_len: 20.0, body: None, neck: None, undercut: None, pilot: None, outline: None };
     let ax = verify::RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [1.0, 0.0, 0.0] };
     let mut warns = Vec::new();

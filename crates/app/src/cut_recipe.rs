@@ -9,7 +9,8 @@
 //! any recipe has a nonzero floor allowance (version 2), a spindle speed
 //! override (version 3, #7206), open feeds on a non-Face operation
 //! (version 4), or any of the seven other `ParamsDto` keys with a project
-//! step (version 5, #10006), or Air Only (version 6, #6481), so an older
+//! step (version 5, #10006), Air Only (version 6, #6481), or a 3D Finish
+//! boundary pass's own rpm (version 7, #6684), so an older
 //! reader refuses the file rather than drop the value. An invalid entry causes the reader to refuse the whole file
 //! by entry name. Save -> load -> save is byte-stable. Parameters are
 //! written in the same form as in a `.camproj` (`project::ParamsDto`).
@@ -48,6 +49,9 @@ pub const PARAMS_STEP_VERSION: u64 = 5;
 /// #6481: a recipe asks Air Only. A reader of version 5 ignores the key, and
 /// version 5 gets no new meaning (the decision of #10006).
 pub const AIR_ONLY_VERSION: u64 = 6;
+/// #6684: a 3D Finish recipe states its boundary pass's own rpm. A build
+/// that reads v6 ignores the key and cuts the pass at the operation's speed.
+pub const BOUNDARY_RPM_VERSION: u64 = 7;
 
 /// One saved recipe.
 #[derive(Clone, Debug, PartialEq)]
@@ -191,10 +195,10 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
     }
     let version = doc.get("version").and_then(Value::as_u64);
     match version {
-        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION | OPEN_FEEDS_VERSION | PARAMS_STEP_VERSION | AIR_ONLY_VERSION) => {}
+        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION | OPEN_FEEDS_VERSION | PARAMS_STEP_VERSION | AIR_ONLY_VERSION | BOUNDARY_RPM_VERSION) => {}
         other => {
             return Err(format!(
-                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION}, {SPINDLE_RPM_VERSION}, {OPEN_FEEDS_VERSION}, {PARAMS_STEP_VERSION} or {AIR_ONLY_VERSION}"
+                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION}, {SPINDLE_RPM_VERSION}, {OPEN_FEEDS_VERSION}, {PARAMS_STEP_VERSION}, {AIR_ONLY_VERSION} or {BOUNDARY_RPM_VERSION}"
             ));
         }
     }

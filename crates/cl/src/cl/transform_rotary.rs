@@ -10,8 +10,9 @@
 //! so every arc is flattened to chords at `chord_tol` with exact
 //! endpoints. The move count then changes, so the records that index
 //! moves cannot follow: a canned cycle and a plasma statement are
-//! refused, a compensated span is dropped with a note (its cutter-centre
-//! moves still post, compensation in computer), as the tilted frame does.
+//! refused, as is a spindle speed change (#6684), a compensated span
+//! is dropped with a note (its cutter-centre moves still post,
+//! compensation in computer), as the tilted frame does.
 
 use crate::geometry::Point3;
 
@@ -57,6 +58,9 @@ pub fn rotate_about_axis(
     }
     if !tp.cycles.is_empty() {
         return Err(TransformError::CannedCycleTilt);
+    }
+    if !tp.spindle.is_empty() {
+        return Err(TransformError::SpindleChangeTilt);
     }
     if tp.plasma.is_some() {
         return Err(TransformError::PlasmaCut);

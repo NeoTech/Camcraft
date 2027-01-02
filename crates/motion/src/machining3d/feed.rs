@@ -172,6 +172,7 @@ pub fn optimize_feed(
         breaks: path.breaks.clone(),
         plasma: path.plasma.clone(),
         skipped: path.skipped,
+        spindle: path.spindle.clone(),
         lost: path.lost.clone(),
     };
     if !out.all_finite() {

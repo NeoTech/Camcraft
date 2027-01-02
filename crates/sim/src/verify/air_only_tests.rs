@@ -16,6 +16,7 @@ fn test_moves(moves: Vec<Move>) -> Result<(), (Point3, String)> {
         plasma: None,
         skipped: 0,
         lost: vec![],
+        spindle: vec![],
     };
     let stock = (
         Point3::new(-10.0, -10.0, 0.0),

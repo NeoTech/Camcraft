@@ -9,7 +9,9 @@
 //! speed by construction (generation reads the same speed, and the stamp
 //! digests it), so it is not judged here. Judged only where every input is
 //! stated (the unstated-limit law of `cutting`). A feed the user typed is
-//! kept, and judged like any other.
+//! kept, and judged like any other. #6684: a 3D Finish boundary pass with
+//! its own rpm has its feeds judged at that rpm ([`feeds::own_speed`]), and
+//! the line says so.
 //!
 //! Judged for every post, with or without a machine (the program gate's own
 //! clause, `ChipLoad`). Owner decision (22 Dec): a pair above
@@ -55,9 +57,11 @@ pub fn of_entity(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<F
     let tool = crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t))?;
     let rpm = crate::posting::posted_rpm_in(world, &op, &tool);
     let name = crate::model::name_of(world, entity).unwrap_or_default();
-    let feeds = crate::model::with_toolpath(world, entity, |t| feeds::posted_on(&op.params, Some(&t.path)))
-        .unwrap_or_else(|| feeds::posted(&op.params));
-    let judged = judge(world, &name, &op, &tool, rpm, &feeds).map(|(factor, message)| {
+    let (feeds, own) = crate::model::with_toolpath(world, entity, |t| {
+        (feeds::posted_on(&op.params, Some(&t.path)), feeds::own_speed(&op.params, Some(&t.path)))
+    })
+    .unwrap_or_else(|| (feeds::posted(&op.params), feeds::own_speed(&op.params, None)));
+    let judged = judge_split(world, &name, &op, &tool, rpm, feeds, own).map(|(factor, message)| {
         let material = crate::stock_material::in_force(world, op.setup.as_deref()).map_or("", crate::tools::WorkMaterial::label);
         Finding { factor, message, phrase: format!("chip load x{factor:.2} of the {material} table for {}", op.tool) }
     });
@@ -119,12 +123,45 @@ pub fn warnings(world: &World) -> Vec<GateWarning> {
 /// The line for `op` (named `name`) at the posted `rpm` when its pair is over the limit, at any factor.
 #[must_use]
 pub fn problem(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64) -> Option<String> {
-    judge(world, name, op, tool, rpm, &feeds::posted(&op.params)).map(|(_, m)| m)
+    judge_split(world, name, op, tool, rpm, feeds::posted(&op.params), feeds::own_speed(&op.params, None)).map(|(_, m)| m)
+}
+
+/// [`judge`] of `feeds` at the operation's `rpm`, and (#6684) of a 3D Finish
+/// boundary pass's own feeds at the pass's own speed (`own`, [`feeds::own_speed`]).
+/// The worse of the two speaks, and its line names the speed it was judged at.
+fn judge_split(
+    world: &World,
+    name: &str,
+    op: &Operation,
+    tool: &Tool,
+    rpm: f64,
+    feeds: Vec<PostedFeed>,
+    own: Option<(f64, Vec<PostedFeed>)>,
+) -> Option<(f64, String)> {
+    let Some((own, pass)) = own else {
+        return judge(world, name, op, tool, rpm, &feeds, Speed::Operation);
+    };
+    let rest: Vec<PostedFeed> = feeds.into_iter().filter(|f| f.what != feeds::BOUNDARY_FEED).collect();
+    let at_op = judge(world, name, op, tool, rpm, &rest, Speed::Operation);
+    let at_own = judge(world, name, op, tool, own, &pass, Speed::BoundaryPass);
+    match (at_op, at_own) {
+        (Some(a), Some(b)) => Some(if b.0 > a.0 + 1e-9 { b } else { a }),
+        (a, b) => a.or(b),
+    }
+}
+
+/// The speed that a list of feeds runs at, for the line's words.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Speed {
+    /// The operation's own: the row, the tool's or its override.
+    Operation,
+    /// #6684: the 3D Finish boundary pass's own rpm.
+    BoundaryPass,
 }
 
 /// The factor over the limit and the line of the worst of `feeds`, or `None`
 /// while each pair is inside the table.
-fn judge(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds: &[PostedFeed]) -> Option<(f64, String)> {
+fn judge(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds: &[PostedFeed], speed: Speed) -> Option<(f64, String)> {
     let material = crate::stock_material::in_force(world, op.setup.as_deref())?;
     let tm = tool.tool_material?;
     if !(rpm.is_finite() && rpm > 0.0) {
@@ -164,6 +201,15 @@ fn judge(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds
         }
     }
     let (factor, PostedFeed { feed, what, .. }, per, limit) = worst?;
+    if speed == Speed::BoundaryPass {
+        return Some((
+            factor,
+            format!(
+                "{name}: {what} {feed:.0} of the boundary pass at {rpm:.0} rpm (the pass's own speed) is {per:.4} {unit}, over the {limit:.4} that the table allows for {} (x{factor:.2}) - lower the {what}, or change the boundary pass rpm",
+                material.label()
+            ),
+        ));
+    }
     Some((
         factor,
         format!(

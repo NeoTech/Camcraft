@@ -79,6 +79,7 @@ impl Finish<'_> {
             picks: Default::default(),
             boundary_pass: false,
             boundary_feed: None,
+            boundary_rpm: None,
         }
     }
 

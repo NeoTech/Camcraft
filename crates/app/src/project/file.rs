@@ -425,7 +425,9 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
         super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))),
     ))))))))); // #4095: v108, #6374: v109, #6645: v110, #5447: v112, the proposed stock, the open feeds, the skipped hatches
     // #6481: v119 last
-    if AIR_ONLY_PROJECT_VERSION > conditional { AIR_ONLY_PROJECT_VERSION } else { conditional }
+    let air = if AIR_ONLY_PROJECT_VERSION > conditional { AIR_ONLY_PROJECT_VERSION } else { conditional };
+    // #6684: v120 above it
+    super::boundary_rpm_version::newest_with(air)
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,

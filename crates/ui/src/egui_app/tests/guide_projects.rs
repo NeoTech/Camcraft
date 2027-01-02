@@ -244,6 +244,7 @@ pub(super) fn build_3d_world() -> World {
         picks: Default::default(),
         boundary_pass: false,
         boundary_feed: None,
+        boundary_rpm: None,
     });
     world
 }

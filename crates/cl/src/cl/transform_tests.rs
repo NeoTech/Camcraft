@@ -351,6 +351,16 @@ fn rotate_about_an_axis_refuses_a_tilted_canned_cycle() {
 }
 
 #[test]
+fn rotate_about_an_axis_refuses_a_spindle_change_it_cannot_carry() {
+    // #6684: turned 90 degrees about A, the change must not vanish under an `Ok`.
+    let mut t = contour();
+    t.spindle.push(crate::cl::SpindleChange::before(&t.moves, 1, Some(9000.0)).expect("a change on move 1"));
+    let turn = rotate_about_axis(&t, RotaryAxis::A, p(0.0, 0.0, 0.0), 90.0, 0.01);
+    assert_eq!(turn, Err(TransformError::SpindleChangeTilt));
+    assert_eq!(rotate_about_axis(&t, RotaryAxis::A, p(0.0, 0.0, 0.0), 360.0, 0.01).expect("whole turn").spindle, t.spindle);
+}
+
+#[test]
 fn every_transform_refuses_thread_cycles_probe_touches_and_c_moves() {
     let mut probed = contour();
     probed.probes.push(ProbeTouch { index: 3, measure: None, target: p(1.0, 0.0, -2.0) });

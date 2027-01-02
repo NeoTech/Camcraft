@@ -8,6 +8,8 @@
 //! raster for the pass and is refused too. The link from the end of the
 //! pass to the first line is a feed move only where the ball's sweep is
 //! clear: a spike between the two makes it retract, and the note says so.
+//! With `retract_link` (#6684, the pass's own spindle speed) the link always
+//! takes the raster's retract hop, and the rest of the path is unchanged.
 //!
 //! Gate map (#5591): covers camcraft_motion::finishing3d (boundary_pass,
 //! raster, gaplink).
@@ -237,7 +239,7 @@ fn a_u_shaped_notched_block_is_refused_by_name() {
 /// while removing all raster lines must refuse explicitly, never fail open.
 #[test]
 fn an_empty_raster_clip_sliver_is_refused_by_name() {
-    let (_, plan) = parallel_with_boundary_plan(&square(), &params(STEP, true), 0.0, PASS_FEED).expect("square plan");
+    let (_, plan) = parallel_with_boundary_plan(&square(), &params(STEP, true), 0.0, PASS_FEED, false).expect("square plan");
     let keep = |a: Point2, b: Point2| -> Vec<(Point2, Point2)> {
         // Vertical sliver along x = 0 between y = 0.3 and y = 1.7 (misses lines at y = 0, 2, ...).
         if a.x.abs() < 1e-6 && b.x.abs() < 1e-6 {
@@ -250,4 +252,25 @@ fn an_empty_raster_clip_sliver_is_refused_by_name() {
     };
     let why = plan.uncovered_within(&keep).expect("empty raster after clip must refuse");
     assert!(why.contains("boundary pass") && why.contains("turn the boundary pass off"), "{why}");
+}
+
+/// #6684: with `retract_link` the pass never links straight to the first
+/// line. It rises in a rapid, so a spindle change after the pass stands in
+/// air, and the note says why. The pass and the lines keep their moves.
+#[test]
+fn retract_link_takes_the_hop_to_the_first_line_and_keeps_the_rest() {
+    let (straight, _) = parallel_with_boundary_plan(&square(), &params(STEP, true), 0.0, PASS_FEED, false).expect("plan");
+    let (hop, _) = parallel_with_boundary_plan(&square(), &params(STEP, true), 0.0, PASS_FEED, true).expect("plan");
+    let a = straight.moves.iter().rposition(|m| cuts_at(m, PASS_FEED)).expect("the pass");
+    let b = hop.moves.iter().rposition(|m| cuts_at(m, PASS_FEED)).expect("the pass");
+    assert_eq!(straight.moves[..=a], hop.moves[..=b], "the pass keeps its moves");
+    assert_eq!(straight.moves[a + 1].kind, MoveKind::Feed, "the square links straight: {:?}", straight.moves[a + 1]);
+    let rise = &hop.moves[b + 1];
+    assert!(rise.kind == MoveKind::Rapid && rise.to.z > rise.from.z, "the hop rises first: {rise:?}");
+    assert!(hop.moves.ends_with(&straight.moves[a + 2..]), "the lines keep their moves");
+    assert!(
+        hop.notes.iter().any(|n| n.ends_with("retracts (the pass's own spindle speed changes in air)")),
+        "{:?}",
+        hop.notes
+    );
 }

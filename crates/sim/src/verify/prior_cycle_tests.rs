@@ -69,7 +69,7 @@ fn drill_at_r() -> Toolpath {
         breaks: Vec::new(),
         plasma: None,
         skipped: 0,
-        lost: Vec::new(),
+        lost: Vec::new(), spindle: Vec::new(),
     }
 }
 

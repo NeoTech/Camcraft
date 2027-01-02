@@ -130,6 +130,7 @@ fn run_finish() -> Vec<Warning> {
         picks: Default::default(),
         boundary_pass: false,
         boundary_feed: None,
+        boundary_rpm: None,
     };
     let op = Operation {
         tool: TOOL.into(),

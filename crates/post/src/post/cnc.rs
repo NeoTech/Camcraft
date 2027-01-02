@@ -14,6 +14,10 @@ use crate::cl::{ArcPlane, CompSide, CycleKind, MoveKind};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+#[path = "cnc_words.rs"]
+mod words;
+use words::{cycle_kind, param_value};
+
 /// One named `PARAM`, a `WARN` line, the tool block, a section
 /// boundary, a motion record, or a cycle.
 #[derive(Clone, Debug, PartialEq)]
@@ -125,6 +129,11 @@ pub enum Record {
     /// closed after the previous one. A script without the jet hooks is
     /// refused by name.
     Jet(super::cnc_jet::JetRec),
+    /// A spindle speed change inside the section (#6684): the spindle
+    /// runs at `rpm` from the next motion record on. A script without
+    /// `onSpindleChange` is refused by name - the S word left out runs
+    /// the cut at the speed before it.
+    Spindle { rpm: f64 },
 }
 
 /// One feed/rapid/plunge/arc record. Coordinates are millimeters
@@ -330,6 +339,7 @@ impl Record {
             Record::Plasma(p) => p.label(),
             Record::Torch(t) => t.label(),
             Record::Mark => "mark".to_owned(),
+            Record::Spindle { rpm } => format!("spindle {rpm:.0} rpm"),
             Record::Signal(g) => g.label(),
             Record::TorchDwell(secs) => super::cnc_torch::dwell::label(*secs),
             Record::Waterjet(w) => w.label(),
@@ -522,6 +532,7 @@ pub fn serialize(records: &[Record]) -> String {
             Record::Plasma(p) => s.push_str(&p.line()),
             Record::Torch(t) => s.push_str(&t.line()),
             Record::Mark => s.push_str("MARK\n"),
+            Record::Spindle { rpm } => s.push_str(&format!("SPINDLE {}\n", milli_units(*rpm))),
             Record::Signal(g) => s.push_str(&g.line()),
             Record::TorchDwell(secs) => s.push_str(&super::cnc_torch::dwell::write_line(*secs)),
             Record::Waterjet(w) => s.push_str(&w.line()),
@@ -1122,6 +1133,10 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                     Record::Torch(super::cnc_torch::parse_torch(words).map_err(fail)?)
                 });
             }
+            "SPINDLE" => {
+                out.push(super::spindle_change::parse(it).map_err(fail)?);
+                in_section = true;
+            }
             "MARK" => {
                 if line.trim() != "MARK" {
                     return Err(fail("MARK takes no words".into()));
@@ -1154,36 +1169,4 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
         }
     }
     Ok(out)
-}
-
-fn cycle_kind(name: &str) -> Option<CycleKind> {
-    Some(match name.to_ascii_uppercase().as_str() {
-        "SPOT" => CycleKind::Spot,
-        "DRILL" => CycleKind::Drill,
-        "PECK" => CycleKind::Peck,
-        "DEEP" => CycleKind::Deep,
-        "TAP" => CycleKind::Tap,
-        "FLOATINGTAP" => CycleKind::FloatingTap,
-        "BORE" => CycleKind::Bore,
-        "BACKBORE" => CycleKind::BackBore,
-        "REAM" => CycleKind::Ream,
-        "FINEBORE" => CycleKind::FineBore,
-        _ => return None,
-    })
-}
-
-fn param_value(v: &str) -> Value {
-    let t = v.trim();
-    if t.eq_ignore_ascii_case("true") {
-        return json!(true);
-    }
-    if t.eq_ignore_ascii_case("false") {
-        return json!(false);
-    }
-    if let Ok(n) = t.parse::<f64>()
-        && n.is_finite()
-    {
-        return json!(n);
-    }
-    json!(t.trim_matches('"'))
 }

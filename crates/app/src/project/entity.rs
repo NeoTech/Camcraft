@@ -110,6 +110,10 @@ pub struct PathDto {
     /// `crate::cl::Toolpath::skipped`): the same additive law - absent is 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub skipped: u32,
+    /// The spindle speed changes (#6684, `crate::cl::SpindleChange`):
+    /// the same additive law - absent is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spindle: Vec<super::spindle_dto::SpindleChangeDto>,
     /// The lost-coverage notes (#7072, `crate::cl::Toolpath::lost`): the same additive law.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lost: Vec<String>,
@@ -541,6 +545,7 @@ impl PathDto {
             breaks: t.path.breaks.iter().map(super::break_dto::EdgeBreakDto::from_break).collect(),
             plasma: t.path.plasma.as_ref().map(super::plasma_dto::PlasmaCutDto::from_cut),
             skipped: t.path.skipped,
+            spindle: t.path.spindle.iter().map(super::spindle_dto::SpindleChangeDto::from_change).collect(),
             lost: t.path.lost.clone(),
         }
     }

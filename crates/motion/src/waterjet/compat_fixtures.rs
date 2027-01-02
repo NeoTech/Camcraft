@@ -123,7 +123,13 @@ pub(super) fn cuts(base: &WaterjetParams) -> Vec<(&'static str, String)> {
         ("zero leads", waterjet_profile(&plate, &[], &part, &WaterjetParams { lead_in: 0.0, lead_out: 0.0, ..base.clone() })),
         ("laser", waterjet_profile(&plate, &[], &part, &WaterjetParams { voice: crate::sheet::Voice::LASER, abrasive_delay: 0.0, ..straight.clone() })),
     ];
-    out.drain(..).map(|(name, r)| (name, format!("{r:?}"))).collect()
+    out.drain(..).map(|(name, r)| (name, before_spindle(format!("{r:?}")))).collect()
+}
+
+/// #6684: the `Debug` as the fingerprints were recorded, before the path
+/// had a spindle record: an empty one is what every earlier path held.
+fn before_spindle(debug: String) -> String {
+    debug.replace(", spindle: [] }", " }")
 }
 
 /// The `Debug` of one laser cut through `laser_profile` itself (its door,
@@ -134,7 +140,7 @@ pub(super) fn laser_cut(base: &crate::laser::LaserParams) -> String {
     let run = vec![vec![Point2::new(-20.0, 80.0), Point2::new(40.0, 80.0)]];
     let tabs = JetTabs { count: 2, width: 3.0, at: vec![Point2::new(50.0, 0.0), Point2::new(50.0, 60.0)], ..JetTabs::default() };
     let p = crate::laser::LaserParams { tabs: Some(tabs), ..base.clone() };
-    format!("{:?}", crate::laser::laser_profile(&plate, &run, &part, &p))
+    before_spindle(format!("{:?}", crate::laser::laser_profile(&plate, &run, &part, &p)))
 }
 
 #[cfg(test)]

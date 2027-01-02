@@ -69,17 +69,21 @@ pub fn parallel_with_boundary(
     direction_angle: f64,
     boundary_feed: f64,
 ) -> Result<Toolpath, GenError> {
-    parallel_with_boundary_plan(facets, p, direction_angle, boundary_feed).map(|(path, _)| path)
+    parallel_with_boundary_plan(facets, p, direction_angle, boundary_feed, false).map(|(path, _)| path)
 }
 
 /// [`parallel_with_boundary`] with the plan of the pass and the lines: a
 /// caller that clips the path to an area asks the cover law again of
-/// what the clip leaves ([`BoundaryPlan::uncovered_within`]).
+/// what the clip leaves ([`BoundaryPlan::uncovered_within`]). With
+/// `retract_link` the pass never links to the first line by a straight
+/// feed: it takes the raster's own retract hop, so that a change of the
+/// spindle speed after the pass (#6684) stands in air, not on the surface.
 pub fn parallel_with_boundary_plan(
     facets: &[Triangle],
     p: &Finish3DParams,
     direction_angle: f64,
     boundary_feed: f64,
+    retract_link: bool,
 ) -> Result<(Toolpath, BoundaryPlan), GenError> {
     if !matches!(p.pattern, FinishPattern::Parallel) {
         return Err(GenError::Invalid(format!(
@@ -102,7 +106,7 @@ pub fn parallel_with_boundary_plan(
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let dir = parallel_direction(direction_angle);
     let seam = RasterSeam::default();
-    let ask = Ask { feed: boundary_feed, plan: RefCell::new(None) };
+    let ask = Ask { feed: boundary_feed, retract_link, plan: RefCell::new(None) };
     let ends = raster_pass_seamed(&mut b, p, r, &sups, dir, false, p.tolerance, &seam, Some(&ask), None)?;
     // No raster line was cut (an all-steep model): the rings alone would
     // run, without the pass that the user asked for.
@@ -117,9 +121,11 @@ pub fn parallel_with_boundary_plan(
 }
 
 /// What the raster is asked for with a boundary pass: the pass's feed,
-/// and the slot where the raster leaves the plan that it cut.
+/// whether the pass must retract to the first line ([`emit`]), and the
+/// slot where the raster leaves the plan that it cut.
 pub(super) struct Ask {
     pub(super) feed: f64,
+    pub(super) retract_link: bool,
     plan: RefCell<Option<BoundaryPlan>>,
 }
 
@@ -286,9 +292,10 @@ fn join(runs: &mut Vec<Run>, piece: Run) {
 
 /// Emit the boundary pass at `feed`, then the raster `runs` at the
 /// operation's feed, linked by one straight feed where the sweep clears
-/// it, else by the raster's own hop. The caller has held `pass` to the
-/// lines ([`held_runs`]): it is not empty, and the note says what that
-/// check proved.
+/// it, else by the raster's own hop - always by the hop with
+/// `retract_link` (#6684). The caller has held `pass` to the lines
+/// ([`held_runs`]): it is not empty, and the note says what that check
+/// proved.
 #[allow(clippy::too_many_arguments)] // the raster's emit inputs plus the pass
 pub(super) fn emit(
     b: &mut PathBuilder,
@@ -299,6 +306,7 @@ pub(super) fn emit(
     runs: &[Run],
     feed: f64,
     continuing: bool,
+    retract_link: bool,
 ) {
     let q = Finish3DParams { feed, ..*p };
     emit_runs(b, &q, r, sups, pass, continuing);
@@ -307,7 +315,7 @@ pub(super) fn emit(
     let d = (next.x - cur.x).hypot(next.y - cur.y);
     let dz = cur.z - next.z;
     let ramp_ok = dz <= p.tolerance || (d > p.tolerance && dz <= d * p.ramp_angle.to_radians().tan() + p.tolerance);
-    let linked = ramp_ok && straight_ok(cur, next, r, sups);
+    let linked = !retract_link && ramp_ok && straight_ok(cur, next, r, sups);
     if linked {
         let link_feed = if dz > p.tolerance { p.plunge_feed.min(p.feed) } else { p.feed };
         b.push(crate::cl::MoveKind::Feed, next, Some(link_feed));
@@ -315,7 +323,13 @@ pub(super) fn emit(
     b.note(format!(
         "3D Finish boundary pass: one pass at {feed:.1} mm/min before the lines, within one stepover of each line end \
          and of the first and the last line{}",
-        if linked { ", linked to the first line without a retract" } else { "; the link to the first line retracts (no clear straight route)" }
+        if linked {
+            ", linked to the first line without a retract"
+        } else if retract_link {
+            "; the link to the first line retracts (the pass's own spindle speed changes in air)"
+        } else {
+            "; the link to the first line retracts (no clear straight route)"
+        }
     ));
     emit_runs(b, p, r, sups, runs, !linked);
 }
@@ -358,13 +372,13 @@ mod link_tests {
         let runs = vec![vec![(Point2::new(8.0, 0.0), 13.0), (Point2::new(12.0, 0.0), 13.0)]];
 
         let mut steep = PathBuilder::approached(Point3::new(0.0, 0.0, 25.0));
-        emit(&mut steep, &test_params(15.0), 3.0, &sups, &pass, &runs, 250.0, false);
+        emit(&mut steep, &test_params(15.0), 3.0, &sups, &pass, &runs, 250.0, false, false);
         let steep_path = steep.finish();
         assert!(steep_path.notes.iter().any(|n| n.contains("retracts")), "{:?}", steep_path.notes);
         assert!(steep_path.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.from.x == 4.0 && m.to.z == 25.0));
 
         let mut gentle = PathBuilder::approached(Point3::new(0.0, 0.0, 25.0));
-        emit(&mut gentle, &test_params(60.0), 3.0, &sups, &pass, &runs, 250.0, false);
+        emit(&mut gentle, &test_params(60.0), 3.0, &sups, &pass, &runs, 250.0, false, false);
         let gentle_path = gentle.finish();
         assert!(gentle_path.notes.iter().any(|n| n.contains("without a retract")), "{:?}", gentle_path.notes);
         let link = gentle_path

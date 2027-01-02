@@ -79,6 +79,20 @@ pub struct Cycle {
     pub deep: Option<super::deep_peck::DeepPeck>,
 }
 
+/// The CL text spelling of each kind (`text.rs`), read and written.
+pub(super) const CYCLE_KINDS: [(&str, CycleKind); 10] = [
+    ("Spot", CycleKind::Spot),
+    ("Drill", CycleKind::Drill),
+    ("Peck", CycleKind::Peck),
+    ("Deep", CycleKind::Deep),
+    ("Tap", CycleKind::Tap),
+    ("FloatingTap", CycleKind::FloatingTap),
+    ("Bore", CycleKind::Bore),
+    ("BackBore", CycleKind::BackBore),
+    ("Ream", CycleKind::Ream),
+    ("FineBore", CycleKind::FineBore),
+];
+
 /// Two lattice numbers are the same point (the chain is on a micrometre lattice).
 const SAME: f64 = 1e-6;
 

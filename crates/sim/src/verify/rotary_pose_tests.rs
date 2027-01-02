@@ -81,7 +81,7 @@ fn path_of(x: f64, axes: &[[f64; 3]]) -> Toolpath {
         moves.push(Move { rotary: None, kind: MoveKind::Feed, from, to: at(a), feed: Some(300.0), arc: None, axis: Some(*a) });
         from = at(a);
     }
-    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new(), spindle: Vec::new() }
 }
 
 /// The ring through `axes` on the shaft, the ball 0.03 mm off it at the

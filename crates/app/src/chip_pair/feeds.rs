@@ -94,7 +94,7 @@ pub fn posted(p: &OpParams) -> Vec<PostedFeed> {
         OpParams::Finish3D { feed, plunge_feed, boundary_pass, boundary_feed, .. } => {
             let mut out = pair(*feed, *plunge_feed);
             if let (true, Some(f)) = (*boundary_pass, boundary_feed) {
-                out.push(pass(*f, "boundary feed"));
+                out.push(pass(*f, BOUNDARY_FEED));
             }
             out
         }
@@ -148,11 +148,40 @@ pub fn posted(p: &OpParams) -> Vec<PostedFeed> {
 /// counts where a move of `path` runs at it. No path yet: every feed counts.
 #[must_use]
 pub fn posted_on(p: &OpParams, path: Option<&crate::cl::Toolpath>) -> Vec<PostedFeed> {
-    let mut out = posted(p);
+    on_path(posted(p), path)
+}
+
+/// `feeds` less those that only some paths post and that no move of `path` runs at.
+fn on_path(mut feeds: Vec<PostedFeed>, path: Option<&crate::cl::Toolpath>) -> Vec<PostedFeed> {
     if let Some(path) = path.filter(|t| !t.moves.is_empty()) {
-        out.retain(|f| f.always || path.moves.iter().any(|m| m.feed.is_some_and(|v| (v - f.feed).abs() < 1e-6)));
+        feeds.retain(|f| f.always || path.moves.iter().any(|m| m.feed.is_some_and(|v| (v - f.feed).abs() < 1e-6)));
     }
-    out
+    feeds
+}
+
+/// The row of [`posted`] that the 3D Finish boundary pass alone runs at.
+pub const BOUNDARY_FEED: &str = "boundary feed";
+
+/// #6684: a 3D Finish boundary pass with its own spindle speed: that speed,
+/// and the feeds that run at it - the pass's feed (`boundary_feed`, or the
+/// operation's `feed` when it states none) and the plunge into the pass
+/// (the speed changes before the pass's first cutting move). The other
+/// feeds of [`posted`] are judged at the operation's speed, the
+/// [`BOUNDARY_FEED`] row excepted. The links that link certification lays
+/// between pieces of the pass run under the pass's speed at the
+/// operation's feed; they ride over the stock and cut no chip, so they are
+/// not judged (review 8297501943, NIT 3). `None` without the pass or
+/// without its own rpm: the pass then runs at the operation's speed.
+#[must_use]
+pub fn own_speed(p: &OpParams, path: Option<&crate::cl::Toolpath>) -> Option<(f64, Vec<PostedFeed>)> {
+    let OpParams::Finish3D { feed, plunge_feed, boundary_pass: true, boundary_feed, boundary_rpm: Some(rpm), .. } = p else {
+        return None;
+    };
+    let pass_feed = match boundary_feed {
+        Some(f) => pass(*f, BOUNDARY_FEED),
+        None => pass(*feed, "feed"),
+    };
+    Some((*rpm, on_path(vec![pass_feed, full(*plunge_feed, "plunge feed")], path)))
 }
 
 /// The feeds of moves that cut nothing: a trochoidal return over the slot's

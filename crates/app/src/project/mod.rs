@@ -129,6 +129,9 @@ mod open_feeds_version;
 pub use open_feeds_version::OPEN_FEEDS_PROJECT_VERSION;
 mod skipped_hatch_version;
 pub use skipped_hatch_version::SKIPPED_HATCH_PROJECT_VERSION;
+// #6684: the boundary pass rpm step (v120).
+mod boundary_rpm_version;
+pub use boundary_rpm_version::BOUNDARY_RPM_PROJECT_VERSION;
 mod proposed_stock_version;
 pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
@@ -197,6 +200,7 @@ pub use thread_dto::{
     ThreadSpecDto,
 };
 mod touch_dto;
+mod spindle_dto;
 pub use touch_dto::ProbeTouchDto;
 mod params_impl;
 // #6509: the Trace's edge-follow record and its v100 step.

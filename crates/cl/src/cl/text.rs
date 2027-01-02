@@ -9,7 +9,7 @@
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
-use super::cycle::{Cycle, CycleKind};
+use super::cycle::{Cycle, CYCLE_KINDS};
 use super::moves::{Move, MoveKind};
 use super::path::Toolpath;
 use super::plane::ArcPlane;
@@ -39,19 +39,6 @@ impl std::fmt::Display for TextError {
 
 impl std::error::Error for TextError {}
 
-const CYCLE_KINDS: [(&str, CycleKind); 10] = [
-    ("Spot", CycleKind::Spot),
-    ("Drill", CycleKind::Drill),
-    ("Peck", CycleKind::Peck),
-    ("Deep", CycleKind::Deep),
-    ("Tap", CycleKind::Tap),
-    ("FloatingTap", CycleKind::FloatingTap),
-    ("Bore", CycleKind::Bore),
-    ("BackBore", CycleKind::BackBore),
-    ("Ream", CycleKind::Ream),
-    ("FineBore", CycleKind::FineBore),
-];
-
 fn q(mm: f64) -> i64 {
     (mm / TEXT_SCALE).round() as i64
 }
@@ -61,6 +48,10 @@ fn q(mm: f64) -> i64 {
 pub fn to_text(t: &Toolpath) -> Result<String, String> {
     if !t.all_finite() {
         return Err("path carries a non-finite coordinate".into());
+    }
+    // #6684: the grammar has no spindle change - never drop one silently.
+    if !t.spindle.is_empty() {
+        return Err("path changes the spindle speed inside the operation, which the CL text cannot state".into());
     }
     let version = if !t.is_prismatic() {
         4

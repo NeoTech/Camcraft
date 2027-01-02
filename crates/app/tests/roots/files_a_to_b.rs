@@ -93,6 +93,8 @@ mod f0_bore_facet_sagitta;
 mod f0_bore_helical;
 #[path = "../bore_pass_start.rs"]
 mod f0_bore_pass_start;
+#[path = "../boundary_rpm_project.rs"]
+mod f0_boundary_rpm_project;
 #[path = "../bore_stock_over.rs"]
 mod f0_bore_stock_over;
 #[path = "../box_pick.rs"]

@@ -112,6 +112,10 @@ impl Leave {
                 arc.center.y = lattice(arc.center.y + up.y);
             }
         }
+        // #6684: a spindle change's witness rides with its move.
+        for c in &mut path.spindle {
+            c.from.z = lattice(c.from.z + s);
+        }
         path.notes.push(format!(
             "3D Finish: {s:.3} mm stock to leave - planned for the ball grown by it, so the tool keeps {s:.3} mm off the model along its normal (a Z named in the notes above is {s:.3} mm under the posted one)"
         ));

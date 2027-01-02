@@ -89,7 +89,7 @@ fn judge_on(region: &Region, moves: Vec<Move>) -> Vec<Warning> {
 
 /// The same with the facets of a modeled part.
 pub(super) fn judge_part(region: &Region, model: Option<&[Triangle]>, moves: Vec<Move>) -> Vec<Warning> {
-    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
+    let p = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new(), spindle: Vec::new() };
     let tool = ToolGeom {
         radius: R,
         nose_radius: 0.0,
