@@ -21,7 +21,7 @@
 //! predicate, O'Rourke; uniform grid, Franklin 1989) over the tangent
 //! circle of `fillet.rs`; clean-room, no vendor material consulted.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::cl::{PathBuilder, Toolpath};
 use crate::geo2d::Point2;
@@ -30,6 +30,7 @@ use super::arc_cross::{CROSS_ROUNDS, Key, crossing_arcs, key, own_keys, post_cro
 use super::arc_proof::ProofTally;
 use super::arcs::{ARC_FIT_TOL, Seg};
 use super::fillet::{Legal, Source, Traced, fillet_corners_except};
+use super::fillet_tally::{Fitted, next_visit};
 use super::fillet_tally::{FilletTally, fillet_floor};
 
 /// The corner arcs asked for: the radius and where an arc may stand.
@@ -46,11 +47,22 @@ type Corner = (usize, u64, u64);
 pub(super) struct Bans {
     corners: HashSet<Corner>,
     all: bool,
+    /// #9241: the vertices of an arc that went back to its lines, each
+    /// as the fit had it (`fillet_corners_except`).
+    fitted: HashMap<(usize, usize), Fitted>,
 }
 
 impl Bans {
     pub(super) fn ban(&mut self, pass: usize, at: Point2) {
         self.corners.insert((pass, at.x.to_bits(), at.y.to_bits()));
+    }
+    pub(super) fn hold(&mut self, pass: usize, at: usize, as_fitted: Fitted) {
+        self.fitted.insert((pass, at), as_fitted);
+    }
+    /// `at` is judged as any vertex again: the fit did not see the walk
+    /// that arrives there (the approach line before a fitted ring).
+    pub(super) fn unhold(&mut self, pass: usize, at: usize) {
+        self.fitted.remove(&(pass, at));
     }
 }
 
@@ -79,7 +91,12 @@ pub(super) fn round_walks(passes: &[Vec<Point2>], base: &[Vec<Seg>], blend: &Ble
             continue;
         };
         let banned = |v: Point2| bans.all || bans.corners.contains(&(i, v.x.to_bits(), v.y.to_bits()));
-        let (walk, t, trace) = fillet_corners_except(walk, *first, blend.rho, ARC_FIT_TOL, &blend.legal, &banned);
+        let mut at = 0;
+        let mut fitted = |v: Point2| {
+            at = next_visit(pass, at, v);
+            bans.fitted.get(&(i, at)).filter(|_| pass.get(at) == Some(&v)).copied()
+        };
+        let (walk, t, trace) = fillet_corners_except(walk, *first, blend.rho, ARC_FIT_TOL, &blend.legal, &banned, &mut fitted);
         out.tally.add(t);
         out.trace.extend(trace.into_iter().map(|t| (i, t)));
         out.runs.push(walk);

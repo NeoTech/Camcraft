@@ -33,6 +33,26 @@ pub trait ProgramAhead {
     }
 }
 
+/// A plan that the runs of one job share (#9276).
+/// Each method is passed on: a default here would hide the plan's own answer.
+impl<P: ProgramAhead> ProgramAhead for std::sync::Arc<P> {
+    fn left(&self) -> Result<Dexel, String> {
+        P::left(self)
+    }
+
+    fn sure(&self) -> Result<Dexel, String> {
+        P::sure(self)
+    }
+
+    fn setup_sure(&self) -> Result<Dexel, String> {
+        P::setup_sure(self)
+    }
+
+    fn upright_sure(&self) -> Result<Dexel, String> {
+        P::upright_sure(self)
+    }
+}
+
 /// The stock at the start of one operation: the program ahead (or none)
 /// and its grids, each cut once on the first read, with a copy
 /// turned by the work offset's yaw when one is set.

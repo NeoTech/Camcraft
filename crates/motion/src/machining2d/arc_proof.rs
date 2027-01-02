@@ -50,8 +50,9 @@ use super::slots::chord_clears;
 const MAX_CHORDS: usize = 512;
 
 /// What the proof did over a plan: arcs kept (biarc arcs included),
-/// arcs refused by the area, kink and crossing laws, and the kinked arcs
-/// refitted as tangent biarcs.
+/// arcs refused by the area, kink and crossing laws, the kinked arcs
+/// refitted as tangent biarcs, and the pieces of refused arcs that stay
+/// arcs (#9241: they are in `arcs`, and are no fitted arcs of their own).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct ProofTally {
     pub arcs: usize,
@@ -59,15 +60,19 @@ pub(crate) struct ProofTally {
     pub kinked: usize,
     pub crossed: usize,
     pub biarcs: usize,
+    pub pieces: usize,
 }
+
+/// How the note of [`ProofTally::note`] begins.
+pub(super) const ARCS_HELD_NOTE: &str = "arc output: of ";
 
 impl ProofTally {
     /// The note when any arc was refused (none: nothing to say).
     pub(crate) fn note(&self) -> Option<String> {
         (self.refused + self.kinked + self.crossed > 0).then(|| {
             format!(
-                "arc output: of {} fitted arcs, {} could not be proved inside the cutter-centre area, {} would add a kink and {} would cross another feed - those stay chords",
-                self.arcs + self.refused + self.kinked + self.crossed,
+                "{ARCS_HELD_NOTE}{} fitted arcs, {} could not be proved inside the cutter-centre area, {} would add a kink and {} would cross another feed - those stay chords",
+                (self.arcs + self.refused + self.kinked + self.crossed).saturating_sub(self.pieces),
                 self.refused,
                 self.kinked,
                 self.crossed

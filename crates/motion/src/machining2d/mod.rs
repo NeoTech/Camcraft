@@ -381,7 +381,7 @@ pub use rest_prior_adaptive::{rest_adaptive_previous, REST_ADAPTIVE_ENTERED, RES
 pub use ring::{on_boundary, ring_is_circular};
 pub use sketch_trace::TraceStrokes;
 pub use slot_band::slot_centre_band;
-pub use pocket_plan::pocket_tool_fits;
+pub use {arc_side::{RING_BOW_LEAVE, ring_arc_main::notes_but_fit, ring_arc_twin}, pocket_plan::pocket_tool_fits};
 pub use slot_predrilled::slot;
 pub use slots::{chord_clears, slot_drilled, trace, SlotParams, TraceParams};
 pub use trace_avoid::trace_avoid;

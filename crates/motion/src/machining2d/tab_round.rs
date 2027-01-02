@@ -62,7 +62,7 @@ pub(super) fn ring(pts: Vec<Point2>, p: &ContourParams, legal: &Legal) -> (Vec<P
     // A radius that the door of the operation refuses rounds nothing.
     let rho = corner_arc_radius(p.blend_radius, p.tool_diameter).unwrap_or(0.0);
     let walk = fit_arcs_sided(&open, p.tolerance, legal.air_left);
-    let (round, tally, trace) = fillet_corners_except(&walk, open[0], rho, p.tolerance, legal, &|_| false);
+    let (round, tally, trace) = fillet_corners_except(&walk, open[0], rho, p.tolerance, legal, &|_| false, &mut |_| None);
     if tally.rounded == 0 {
         return (pts, tally);
     }

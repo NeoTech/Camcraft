@@ -119,7 +119,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         wcs_yaw,
         spindle_note: _,
         part_off_side,
-        post_order,
+        post_order, chorded: _,
         posed_turn_refusal,
         carried_overhang: _,
         floor_note: _, over_note: _,
@@ -279,7 +279,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         return Ok((path, warnings));
     }
     // #5680: the thickest skin the program ahead may have left on a wall.
-    let prior_leave = verify_prior.as_ref().map_or(0.0, crate::rest::PriorPlan::leave).max(leave_ahead);
+    let prior_leave = verify_prior.as_ref().map_or(0.0, |ahead| ahead.leave()).max(leave_ahead);
     // #9850 review 6567953595 BLOCKER 2: the R plane law's per-place read
     // of a pattern folder asks each enabled place its own question at the
     // operation's own place, against the world grid - every cutting

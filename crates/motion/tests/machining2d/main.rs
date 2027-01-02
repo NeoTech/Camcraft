@@ -40,6 +40,7 @@ mod rest_previous;
 mod rest_relief;
 mod rest_zigzag;
 mod rest_zigzag_pins;
+mod ring_arc_keep_out;
 mod second_dive_carried_hop;
 mod slot_full_width;
 mod tiny_step;

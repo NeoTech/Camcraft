@@ -21,6 +21,7 @@ mod bore_carry;
 use crate::links::Approach;
 use crate::machining2d::is_stand_in_dive;
 use crate::cl::{ArcPlane, Move, Toolpath};
+use crate::machining2d::ring_arc_twin::main_of;
 use crate::stock_sim::{LevelTop, SweptTop, Unproven};
 
 /// What one generation knows about its stock, read once before the arms.
@@ -202,6 +203,7 @@ impl LevelStock<'_> {
     /// not fit: more axial dives into stock than `first` has. `plan` runs a
     /// second time when the box of its first answer reads higher: the link
     /// then takes `raw`, as it did when that plan was refused.
+    /// #9276: each path is read as the one of `main` ([`main_of`]).
     pub fn reread<T, E>(
         &self,
         prior: &mut PriorCell,
@@ -242,6 +244,7 @@ impl LevelStock<'_> {
         if !self.may_read(prior) {
             return Ok(None);
         }
+        let first = &*main_of(first);
         let a = match swept_bounds(first, self.tool_r) {
             Ok(bounds) => bounds,
             Err(why) => {
@@ -290,10 +293,10 @@ impl LevelStock<'_> {
         let ceiling = raw.unwrap_or(f64::INFINITY);
         let dives = |p: &Toolpath| p.notes.iter().filter(|n| is_stand_in_dive(n)).count();
         loop {
-            if z < boxed && dives(path_of(&again)) > dives(first) {
+            if z < boxed && dives(&main_of(path_of(&again))) > dives(first) {
                 return Ok(None);
             }
-            let b = match swept_bounds(path_of(&again), self.tool_r) {
+            let b = match swept_bounds(&main_of(path_of(&again)), self.tool_r) {
                 Ok(bounds) => bounds,
                 Err(why) => {
                     self.keep_raw_note(raw.or(Some(z)), why, notes);
@@ -316,7 +319,7 @@ impl LevelStock<'_> {
             // Where the box read must stand, both boxes read the same top.
             let kept = z.max(top);
             let same = |w: f64| if along { w <= kept } else { w == z };
-            let why = match (self.sweep(along, path_of(&again), prior), wide) {
+            let why = match (self.sweep(along, &main_of(path_of(&again)), prior), wide) {
                 (SweptTop::Top(s), _) if s <= kept => return Ok(Some(again)),
                 (SweptTop::Top(_), _) => Unproven::ReplanReachesStock,
                 (_, Some(LevelTop::Read(w))) if same(w) => return Ok(Some(again)),

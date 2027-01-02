@@ -263,9 +263,12 @@ fn time_letter_pocket(wide: usize) -> Result<(std::time::Duration, usize), Strin
 #[test]
 fn a_pocket_of_shattered_letter_strokes_answers_within_seconds() {
     let (small_t, small_n) = time_letter_pocket(40).expect("40 strokes");
-    assert_eq!(small_n, 920, "the path of 40 wide strokes changed");
+    // #9241: at stock to leave 0 the ring arcs that bow more than 0.007 mm
+    // toward the wall are lines again, round the piece of each that stays
+    // an arc beside a join chord: 25 moves a stroke for the 23 before.
+    assert_eq!(small_n, 1000, "the path of 40 wide strokes changed");
     assert!(small_t.as_millis() < 2_000, "40 strokes took {small_t:?}");
     let (wide_t, wide_n) = time_letter_pocket(400).expect("400 strokes");
-    assert_eq!(wide_n, 9_200, "400 strokes did not keep one path per stroke");
+    assert_eq!(wide_n, 10_000, "400 strokes did not keep one path per stroke");
     assert!(wide_t.as_secs() < 10, "400 strokes took {wide_t:?}");
 }

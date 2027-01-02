@@ -12,6 +12,8 @@
 //! rest grid; a body of revolution's surface as a function of radius);
 //! no vendor material consulted.
 
+use std::sync::Arc;
+
 use crate::geo2d::{Point2, Region};
 use crate::rest::PriorPlan;
 use crate::stock_sim::{Columns, Dexel, ProgramAhead, StockAtStart};
@@ -33,7 +35,7 @@ pub(crate) fn reads_prior(params: &super::OpParams) -> bool {
 /// cut (a posed predecessor the column grid refuses) is logged and read
 /// as unknown - the raw stock, never air. #6555: a thin view over the
 /// operation's [`StockAtStart`].
-pub struct PriorCell(StockAtStart<PriorPlan>);
+pub struct PriorCell(StockAtStart<Arc<PriorPlan>>);
 
 impl ProgramAhead for PriorPlan {
     fn left(&self) -> Result<Dexel, String> {
@@ -54,7 +56,7 @@ impl ProgramAhead for PriorPlan {
 }
 
 impl PriorCell {
-    pub(super) fn new(plan: Option<PriorPlan>) -> Self {
+    pub(super) fn new(plan: Option<Arc<PriorPlan>>) -> Self {
         Self(StockAtStart::new(plan))
     }
 
@@ -87,7 +89,7 @@ impl PriorCell {
 
     /// #9581: [`Self::sure`] with the program that cut it.
     pub(super) fn sure_and_ahead(&mut self) -> Option<(&Dexel, Option<&PriorPlan>)> {
-        self.0.sure_and_ahead()
+        self.0.sure_and_ahead().map(|(grid, ahead)| (grid, ahead.map(|a| &**a)))
     }
 
     /// #7236: the grid the operations ahead in this setup SURELY cut over
@@ -162,7 +164,7 @@ pub(super) fn stage(
     tool_r: f64,
     wire: bool,
     (upright, unposed): (bool, bool),
-) -> (Option<PriorPlan>, Option<crate::stock_sim::Unproven>) {
+) -> (Option<Arc<PriorPlan>>, Option<crate::stock_sim::Unproven>) {
     use crate::stock_sim::Unproven;
     if wire {
         return (None, None);
@@ -170,7 +172,7 @@ pub(super) fn stage(
     let not_staged = if unposed { Unproven::CarriedDistrusted } else { Unproven::TiltedFrame };
     match crate::rest::prior_plan(world, op_name, setup, tool_r) {
         Ok(None) => (None, None),
-        Ok(Some(p)) if upright => (Some(p), None),
+        Ok(Some(p)) if upright => (Some(Arc::new(p)), None),
         Ok(Some(_)) => (None, Some(not_staged)),
         Err(e) if upright => {
             tracing::warn!(op = %op_name, "the program ahead is unreadable for the rapid law, raw stock stands: {e}");

@@ -60,7 +60,7 @@ fn missed_relief_notes_name_and_deduplicate_boundary_corners() {
         blend_radius: None,
         links: Links::PLANAR,
     };
-    let path = emit_pocket_passes(
+    let path = emit_passes_once(
         PathBuilder::approached(Point3::new(23.0, 23.0, pp.clearance_z)),
         &pp,
         PocketWalks {
@@ -145,7 +145,7 @@ fn offset_rings_across_one_micron_vertex_step_post_crossing_free() {
         links: Links::PLANAR,
     };
     let b = PathBuilder::approached(Point3::new(0.0, 0.0, pp.clearance_z));
-    let Ok(path) = emit_pocket_passes(
+    let Ok(path) = emit_passes_once(
         b,
         &pp,
         PocketWalks {
@@ -168,7 +168,7 @@ fn offset_rings_across_one_micron_vertex_step_post_crossing_free() {
             blend_stock: None,
         },
     ) else {
-        panic!("emit_pocket_passes")
+        panic!("emit_passes_once")
     };
     let crossed = crate::verify::crossed_pairs(&path, ARC_FIT_TOL);
     assert!(crossed.is_empty(), "OffsetRings fitted arcs must never cross: {crossed:?}");

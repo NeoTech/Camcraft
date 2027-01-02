@@ -147,3 +147,33 @@ fn a_cell_with_no_verdict_makes_the_region_unknown() {
     assert_eq!(region_top(&square(2.0, 4.0), &cols), None, "NaN is unknown, never air");
     assert_eq!(region_top(&square(6.0, 8.0), &cols), Some(3.0));
 }
+
+/// A plan that gives a grid of its own height to each reading.
+struct Four;
+
+impl ProgramAhead for Four {
+    fn left(&self) -> Result<Dexel, String> {
+        Counted::new(1.0, false).grid()
+    }
+
+    fn sure(&self) -> Result<Dexel, String> {
+        Counted::new(2.0, false).grid()
+    }
+
+    fn setup_sure(&self) -> Result<Dexel, String> {
+        Counted::new(3.0, false).grid()
+    }
+
+    fn upright_sure(&self) -> Result<Dexel, String> {
+        Counted::new(4.0, false).grid()
+    }
+}
+
+/// #9276: with a reading that is not passed on, the stock a Face took off ahead of a leaning cut stood again.
+#[test]
+fn a_shared_plan_gives_each_reading_of_the_plan() {
+    fn tops(p: &impl ProgramAhead) -> [Option<f64>; 4] {
+        [p.left(), p.sure(), p.setup_sure(), p.upright_sure()].map(|d| d.ok().map(|d| d.stock_z))
+    }
+    assert_eq!(tops(&std::sync::Arc::new(Four)), [1.0, 2.0, 3.0, 4.0].map(Some));
+}

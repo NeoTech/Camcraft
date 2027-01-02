@@ -7,6 +7,8 @@ use crate::geometry::Point3;
 
 #[path = "level_stock_along_tests.rs"]
 mod along;
+#[path = "level_stock_ring_arc_tests.rs"]
+mod ring_arc;
 
 fn bounds(r: &Region) -> (Point2, Point2) {
     r.bounds().expect("bounds")

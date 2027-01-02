@@ -125,7 +125,7 @@ pub fn carried_prior_sweeps() -> u64 {
 /// is needed) and the digest of everything the mask depends on
 /// (`None` when no predecessor has cut - the first-operation case and
 /// #6551's uncut ones ahead, whose stamps must not churn).
-pub struct PriorState {
+#[derive(Clone)] pub struct PriorState {
     pub grid: Option<Dexel>,
     pub digest: Option<u64>,
 }

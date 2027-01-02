@@ -25,7 +25,7 @@ pub(super) mod setup_probe_aim;
 /// The world-touching precomputes ride as stored `Result`s, taken at
 /// their generation-time call sites, so a batch surfaces exactly the
 /// error the serial path surfaces, in the same precedence.
-pub struct GenJob {
+#[derive(Clone)] pub struct GenJob {
     /// The operation's own name, for the generation log (#163) - "" for
     /// a preview with no entity.
     pub(super) op_name: String,
@@ -68,7 +68,7 @@ pub struct GenJob {
     /// #9001: the excess of the holder law, without the mark of an unknown chord (`material::judged_excess`).
     pub(super) stack_excess: f64,
     /// #9001: the true shape of a carried stock that is judged as a box, for the holder law; #9212: and the copies of the path.
-    pub(super) stack_carried: super::rapid_copies::Stock,
+    pub(super) stack_carried: Arc<super::rapid_copies::Stock>,
     /// #9377: the points of the blocks at the places past the first one (`blocks_beside::points`), for the first traverse.
     pub(super) blocks_beside: Vec<Point3>,
     pub(super) section_z: Option<Result<f64, GenError>>,
@@ -102,7 +102,7 @@ pub struct GenJob {
     /// the stock it leaves standing. `None` is nothing ahead cut, a
     /// tilted or turned op (whose verify runs in another frame or the
     /// meridian), or an unreadable stock - all the raw-stock reading.
-    pub(super) verify_prior: Option<crate::rest::PriorPlan>,
+    pub(super) verify_prior: Option<Arc<crate::rest::PriorPlan>>,
     /// #6555 (S2): why the program ahead is not staged, when one cuts.
     pub(super) stock_doubt: Option<crate::stock_sim::Unproven>,
     /// The Drill ops ahead, for the turned family's rapid law (#103)
@@ -202,7 +202,7 @@ pub struct GenJob {
     pub(super) part_off_side: Option<String>,
     /// #3100: what the setup's post declares about its first traverse
     /// (`first_traverse_posed::post_order`), read with the world here.
-    pub(super) post_order: super::first_traverse_posed::PostOrder,
+    pub(super) post_order: super::first_traverse_posed::PostOrder, pub(super) chorded: bool, // #9276: `stamp_9241::chorded`
     /// #7971 audit: why the posed first-traverse law refuses this op's
     /// setup where it reads the turning chain
     /// (`first_traverse_posed::chain_read_refusal`, read with the world
@@ -711,7 +711,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         stock_fidelity_known:crate::model_fidelity::stock_fidelity_known(world, setup),
         round_stock,
         stack_excess: super::material::judged_excess(world, setup, &op.src),
-        stack_carried,
+        stack_carried: Arc::new(stack_carried),
         blocks_beside,
         section_z,
         picked_region,
@@ -757,7 +757,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
         wcs_origin,
         spindle_note,
         part_off_side,
-        post_order: super::first_traverse_posed::post_order(world, setup, &op.params),
+        post_order: super::first_traverse_posed::post_order(world, setup, &op.params), chorded: super::stamp_9241::chorded(world, setup, &op.params, frame.as_ref()),
         posed_turn_refusal: super::first_traverse_posed::chain_read_refusal(world, setup, &op.params),
         carried_overhang,
         floor_note, over_note,

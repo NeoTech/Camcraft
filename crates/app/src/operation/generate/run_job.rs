@@ -5,6 +5,8 @@
 
 use super::*;
 
+mod ring_arc_choice; // #9276: lines or the ring arcs of `main`.
+
 /// Run a fully-collected job: every world read happened in
 /// [`collect_job`], on the caller's thread, and nothing here names a
 /// `World`. Batch jobs run on worker threads, where a `&World` cannot
@@ -21,6 +23,11 @@ pub fn run_one(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // #3035: the rest grid's stock simulation, on this (the job's) thread.
     job.settle_prior();
     camcraft_motion::cancel::check()?;
+    ring_arc_choice::settled(job, run_settled)
+}
+
+/// [`run_job`] once the rest grid is cut.
+fn run_settled(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // The spindle law's set-aside note (issue #71 review) rides the
     // path whichever arm cut it: a note, never a warning - the post
     // is not held for features the op honestly leaves standing.

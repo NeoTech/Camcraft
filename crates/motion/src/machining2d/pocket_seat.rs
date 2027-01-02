@@ -114,7 +114,7 @@ pub(super) fn pocket_avoid_seated_on(
         return Err(GenError::Invalid("pocket is narrower than the tool".into()));
     }
     let relief_plan = plan_corner_reliefs(region, &base_center, off, relief)?;
-    super::pocket_avoid::pocket_avoid_over(
+    super::arc_side::ring_arc_main::pocket_avoid_over(
         &base_center,
         p,
         super::pocket_plan::narrow_piece_notes(region, off)?,

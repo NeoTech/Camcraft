@@ -30,10 +30,11 @@ pub fn prior_simulations() -> u64 {
 
 /// A rest grid whose world reads are done: ready, or the stock and the
 /// cached moves ahead, still to be cut.
+#[derive(Clone)]
 pub struct StagedPrior {
     ready: Option<PriorState>,
     ahead: Option<(Source, Vec<Ahead>, u64)>,
-    copies: Option<(PriorPlan, u64)>,
+    copies: Option<(std::sync::Arc<PriorPlan>, u64)>,
     keep_grid: bool,
 }
 
@@ -112,7 +113,7 @@ pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Res
         // #9212: the stock as each copy of a pattern folder has it.
         Credited::Copies(..) => {
             let plan = super::prior_plan(world, name, setup, tool_r).map_err(|e| GenError::Invalid(format!("rest from previous operations: {e}")))?;
-            return Ok(StagedPrior { ready: None, ahead: None, copies: plan.zip(prior_digest(world, name, setup)), keep_grid: true });
+            return Ok(StagedPrior { ready: None, ahead: None, copies: plan.map(std::sync::Arc::new).zip(prior_digest(world, name, setup)), keep_grid: true });
         }
     };
     if chain.crosses() {

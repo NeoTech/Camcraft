@@ -9,7 +9,7 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use super::GenError;
 use super::arc_proof::ProofTally;
-use super::{arc_side::ring_fit, arcs::{ARC_FIT_TOL, Seg}};
+use super::{arc_side::{ring_fit, ring_fit_rounded}, arcs::{ARC_FIT_TOL, Seg}};
 use crate::machining3d::LevelSeam;
 use super::corner_relief::{CornerRelief, ResolvedRelief};
 use super::corner_relief_spur::inject_relief_spurs;
@@ -23,6 +23,7 @@ use super::pocket_avoid_level::{check_reliefs_avoid, enforce_level_crossing_free
 use super::predrilled::PreHole;
 use super::rest2d::RestPlan;
 
+#[derive(Clone, Copy)]
 pub(super) enum AvoidSource<'a> {
     Plain { region: &'a Region, side: &'a StartSide, holes: &'a [PreHole], seam: LevelSeam },
     Rest(&'a RestPlan),
@@ -109,7 +110,7 @@ pub fn pocket_avoid_entered_started_on(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn pocket_avoid_over(
+pub(super) fn pocket_avoid_over_once(
     base_center: &Region,
     p: &PocketParams,
     initial_notes: Vec<String>,
@@ -117,6 +118,7 @@ pub(super) fn pocket_avoid_over(
     reliefs: &[ResolvedRelief],
     avoid: &AvoidSpec,
     src: AvoidSource<'_>,
+    kept: &super::arc_side::ring_arc_main::Kept,
 ) -> Result<Toolpath, GenError> {
     let strategy = match (&src, p.strategy) {
         (AvoidSource::Plain { region, .. }, PocketStrategy::Auto) => {
@@ -154,12 +156,10 @@ pub(super) fn pocket_avoid_over(
     crate::progress::expect(zs.len()); // #6956: one progress step per level
     for &z in &zs {
         crate::cancel::check()?; // #6956: a cancelled job stops at the next level
-        let ko = avoid.keepout_region(z, z, AVOID_PAD).map_err(GenError::Invalid)?;
         // Check overhead protected obstacles across the full descent/final-lift envelope up to clearance_z.
         let top_above = p.clearance_z.max(z);
-        let ko_entry = avoid
-            .keepout_region(z, top_above, AVOID_PAD)
-            .map_err(GenError::Invalid)?;
+        let regions = || Ok((avoid.keepout_region(z, z, AVOID_PAD)?, avoid.keepout_region(z, top_above, AVOID_PAD)?));
+        let (ko, ko_entry) = kept.regions.get(regions).map_err(GenError::Invalid)?;
         check_reliefs_avoid(reliefs, &ko, &ko_entry, avoid)?;
         let level_center = if ko.is_empty() { base_center.clone() } else { base_center.difference(&ko)? };
         let level_center = if ko_entry.is_empty() { level_center } else { level_center.difference(&ko_entry)? };
@@ -167,9 +167,10 @@ pub(super) fn pocket_avoid_over(
             blocked_levels.push(z);
             continue;
         }
-        let Some((passes, actual, room, joins, links_center)) =
-            plan_avoid_level(&src, &level_center, p, strategy, z, &mut notes)?
-        else {
+        let plan = || plan_avoid_level(&src, &level_center, p, strategy, z, &mut notes).map(|l| (l, std::mem::take(&mut notes)));
+        let (plan, so_far) = kept.plans.get(plan)?;
+        notes = so_far;
+        let Some((passes, actual, room, joins, links_center)) = plan else {
             blocked_levels.push(z);
             continue;
         };
@@ -206,11 +207,10 @@ pub(super) fn pocket_avoid_over(
                     let Some((first, rest)) = pass.split_first() else {
                         return Vec::new();
                     };
-                    let walk = match fit {
-                        Some(tol) => ring_fit(pass, tol, &level_center),
-                        None => vec![Seg::Line(rest.to_vec())],
+                    let (walk, t) = match fit {
+                        Some(tol) => ring_fit_rounded(pass, tol, (p.tool_diameter, p.stock_to_leave), (rho, &legal), &mut proof),
+                        None => fillet_corners(&[Seg::Line(rest.to_vec())], *first, rho, ARC_FIT_TOL, &legal),
                     };
-                    let (walk, t) = fillet_corners(&walk, *first, rho, ARC_FIT_TOL, &legal);
                     tally.add(t);
                     walk
                 })
@@ -221,7 +221,7 @@ pub(super) fn pocket_avoid_over(
                 passes
                     .iter()
                     .map(|ps| {
-                        let segs = ring_fit(ps, tol, &level_center);
+                        let segs = ring_fit(ps, tol, &level_center, (p.tool_diameter, p.stock_to_leave), &mut proof);
                         proof.arcs += segs.iter().filter(|s| matches!(s, Seg::Arc { .. })).count();
                         segs
                     })

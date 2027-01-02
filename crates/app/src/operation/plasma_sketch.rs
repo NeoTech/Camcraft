@@ -23,6 +23,7 @@ use super::{OpParams, PlasmaComp, SrcRef, dxf_way_out};
 
 const SKETCH_CHORD_TOL: f64 = 0.01;
 
+#[derive(Clone)]
 pub(super) struct SketchPlasmaPlan {
     pub(super) items: Vec<ResolvedSketchChain>,
     pub(super) loops: Vec<Loop>,

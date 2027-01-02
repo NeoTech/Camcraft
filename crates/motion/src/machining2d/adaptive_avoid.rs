@@ -122,9 +122,12 @@ pub fn adaptive_spiral_avoid_picked_on(
             "cannot cut clear of protected 'Do not touch' {names}: no safe cutting room remains"
         )));
     }
-    let path = pocket_over_with_relief(region, &center, p, super::pocket_plan::narrow_piece_notes(region, off)?, false, &[], &plan.reliefs, side, &crate::machining3d::LevelSeam::default(), start_pick)
-        .map_err(|e| e.map_msg(|m| format!("{m} - the 'Do not touch' keep-out of {names} takes part of the region")))?;
-    let mut path = finish(path, avoid, "the passes")?;
+    let narrow = super::pocket_plan::narrow_piece_notes(region, off)?;
+    let made = || {
+        pocket_over_with_relief(region, &center, p, narrow, false, &[], &plan.reliefs, side, &crate::machining3d::LevelSeam::default(), start_pick)
+            .map_err(|e| e.map_msg(|m| format!("{m} - the 'Do not touch' keep-out of {names} takes part of the region")))
+    };
+    let mut path = super::ring_arc_twin::then(made, |path| finish(path, avoid, "the passes"))?;
     // #3705: say what the keep-out leaves uncut, as the Trochoidal method
     // says what its lanes cannot reach.
     let r = 0.5 * p.tool_diameter;

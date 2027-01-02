@@ -53,7 +53,8 @@ fn assert_prefixes(world: &World, end: u32, radius: f64, yaw: f64) {
         let name = op_name(cut);
         let (batch_left, batch_sure) = batch(world, &name, radius, false);
         let (batch_mask, _) = batch(world, &name, radius, true);
-        let mut cell = PriorCell::new(Some(verify_plan(world, cut, radius)));
+        let plan = Arc::new(verify_plan(world, cut, radius));
+        let mut cell = PriorCell::new(Some(Arc::clone(&plan)));
         let mask = Arc::new(rest::stage_prior(world, &name, None, radius).unwrap().simulate().unwrap());
         assert_eq!(mask.digest, rest::prior_digest(world, &name, None));
         assert_grid_bits(mask.grid.as_ref().unwrap(), &batch_mask);
@@ -67,6 +68,8 @@ fn assert_prefixes(world: &World, end: u32, radius: f64, yaw: f64) {
             assert_eq!(actual.digest, mask.digest);
         }
         cell.clear_yaw();
+        let ahead = cell.sure_and_ahead().and_then(|(_, ahead)| ahead);
+        assert!(ahead.is_some_and(|a| std::ptr::eq(a, &raw const *plan)), "the proof of a dive reads the plan that the runs of a job share");
         assert_grid_bits(cell.get().unwrap(), &batch_left);
         assert_grid_bits(cell.sure().unwrap(), &batch_sure);
         assert_grid_bits(mask.grid.as_ref().unwrap(), &batch_mask);

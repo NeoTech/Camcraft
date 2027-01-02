@@ -42,6 +42,7 @@ pub(super) const CAP_MIN_SEGMENTS: usize = 16;
 pub(super) const CAP_MAX_SEGMENTS: usize = 2048;
 
 /// The source geometry in world coordinates, plus its top.
+#[derive(Clone)]
 pub(super) struct Material {
     pub(super) facets: Vec<Triangle>,
     pub(super) top: f64,

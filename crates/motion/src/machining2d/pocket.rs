@@ -17,7 +17,7 @@ use super::arcs::ARC_FIT_TOL;
 use super::fillet_tally::corner_arc_radius;
 use super::level_rings::ring_plan;
 use super::pass_start::{PassStart, StartSide};
-use super::pocket_emit::{PocketWalks, emit_pocket_passes};
+use super::{arc_side::ring_arc_main::emit_pocket_passes, pocket_emit::PocketWalks};
 use super::pocket_zigzag::closed_zigzag_passes;
 pub(crate) use super::pocket_plan::plan_passes;
 pub(super) use super::pocket_plan::non_sliver_center;

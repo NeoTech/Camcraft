@@ -20,7 +20,20 @@
 
 use crate::geo2d::{Point2, Region};
 
-use super::arcs::{Seg, fit_arcs, fit_arcs_sided};
+use super::arc_proof::{self, ProofTally};
+use super::arcs::{ARC_FIT_TOL, Seg, fit_arcs, fit_arcs_sided};
+use super::fillet::{Legal, fillet_corners_except};
+use super::fillet_tally::{FilletTally, Fitted, fitted_joints, next_visit};
+
+// #9241: the proof of a sided arc against the wall.
+#[path = "arc_wall_bow.rs"]
+mod arc_wall_bow;
+#[path = "ring_arc_main.rs"]
+pub(super) mod ring_arc_main;
+#[path = "ring_arc_twin.rs"]
+pub mod ring_arc_twin;
+pub use arc_wall_bow::RING_BOW_LEAVE;
+use arc_wall_bow::{Walk, proved};
 
 /// The side of a ring walk `w` on which the cutter-centre area `center`
 /// lies (#5440, shared with the 2D rings by #7126): `Some(true)` when the
@@ -49,8 +62,37 @@ pub(crate) fn area_left(center: &Region, w: &[Point2]) -> Option<bool> {
 /// across, and run along another wall with the area on its right. A run
 /// with the area on both sides (an inner ring) keeps its two-sided arc.
 /// Every arc ends on a pass vertex, so the runs chain exactly.
-pub(crate) fn ring_fit(pass: &[Point2], tol: f64, center: &Region) -> Vec<Seg> {
+/// #9241: `(diameter, leave)` are the tool's diameter and the radial stock
+/// to leave. Under a leave of less than `RING_BOW_LEAVE`, a
+/// sided arc that bows past the verifier's reading of the wall goes back
+/// to the lines of its vertices (`arc_wall_bow`) and is counted in
+/// `tally` as refused. Each chord is read with its own side of the area,
+/// which need not be the one that the fit read on the first.
+pub(crate) fn ring_fit(pass: &[Point2], tol: f64, center: &Region, dl: (f64, f64), tally: &mut ProofTally) -> Vec<Seg> {
+    ring_fit_held(pass, tol, center, dl, tally, &mut |_, _| {})
+}
+
+/// [`ring_fit`], with each vertex of an arc that went back to lines
+/// handed to `held` as the fit had it: no corner (a vertex between two
+/// lines of one such arc, and an end of it where the arc ran on straight
+/// into its neighbour), or the joint of the two fitted pieces. A caller
+/// that rounds the walk's corners judges those vertices as fitted
+/// (`fillet_corners_except`), so that the rounding leaves no stock there
+/// that it would not leave with the arc.
+pub(crate) fn ring_fit_held(
+    pass: &[Point2],
+    tol: f64,
+    center: &Region,
+    (diameter, leave): (f64, f64),
+    tally: &mut ProofTally,
+    held: &mut dyn FnMut(usize, Fitted),
+) -> Vec<Seg> {
+    // A closed pass runs on past its seam.
+    let closed = pass.len() > 2 && pass.first() == pass.last();
+    let read = (leave.is_nan() || leave < RING_BOW_LEAVE) && !ring_arc_main::main_fit();
     let mut out = Vec::new();
+    // The walk before any arc went back to lines, and the ends of those.
+    let (mut fit, mut ends) = (Vec::new(), Vec::new());
     let mut at = 0usize;
     for seg in fit_arcs(pass, tol) {
         match &seg {
@@ -58,17 +100,64 @@ pub(crate) fn ring_fit(pass: &[Point2], tol: f64, center: &Region) -> Vec<Seg> {
             Seg::Arc { to, .. } => {
                 let end = pass.iter().skip(at + 1).position(|q| q == to).map(|k| at + 1 + k);
                 if let Some(run) = end.and_then(|e| pass.get(at..=e)) {
-                    at += run.len() - 1;
+                    let (from, e) = (at, at + run.len() - 1);
+                    at = e;
                     if let Some(side) = run.windows(2).find_map(|w| area_left(center, w)) {
-                        out.extend(fit_arcs_sided(run, tol, Some(side)));
+                        let sided = fit_arcs_sided(run, tol, Some(side));
+                        if read {
+                            fit.extend(sided.iter().cloned());
+                            let sides: Vec<Option<bool>> = run.windows(2).map(|w| area_left(center, w)).collect();
+                            // The pass's point before the run and the one after it: a closed pass runs on.
+                            let before = if from > 0 { pass.get(from - 1) } else { pass.get(pass.len().wrapping_sub(2)).filter(|_| closed) };
+                            let after = pass.get(e + 1).or_else(|| pass.get(1).filter(|_| closed));
+                            let walk = Walk { run, side, sides: &sides, rho: 0.5 * diameter + leave, ends: (before.copied(), after.copied()) };
+                            let arcs = |s: &[Seg]| s.iter().filter(|s| matches!(s, Seg::Arc { .. })).count();
+                            let (fitted, was) = (arcs(&sided), tally.refused);
+                            let read = proved(&walk, sided, &mut tally.refused, &mut |k, end| if end { ends.push(from + k) } else { held(from + k, Fitted::NoCorner) });
+                            // An arc that went back to lines can leave pieces that stay arcs.
+                            tally.pieces += (arcs(&read) + tally.refused - was).saturating_sub(fitted);
+                            out.extend(read);
+                        } else {
+                            out.extend(sided);
+                        }
                         continue;
                     }
                 }
             }
         }
+        if read {
+            fit.push(seg.clone());
+        }
         out.push(seg);
     }
+    if !ends.is_empty() {
+        let joints = fitted_joints(&fit, pass);
+        // The seam of a closed pass is one vertex at its two indexes.
+        let twin = |v: usize| (closed && (v == 0 || v + 1 == pass.len())).then(|| pass.len() - 1 - v);
+        ends.iter().filter_map(|v| joints.iter().find(|(q, _)| q == v)).for_each(|(v, f)| [Some(*v), twin(*v)].into_iter().flatten().for_each(|k| held(k, *f)));
+    }
     out
+}
+
+/// #9241: [`ring_fit`] of `pass` in `legal.region`, then its corners
+/// rounded at `rho` (`blend_turns` where the walk is posted as rounded:
+/// the keep-out pocket). The fitted arcs are counted in `tally` as on
+/// the walk that is not rounded, so the arc note names a held arc here
+/// too; the vertices of a held arc are judged as the fit had them.
+pub(crate) fn ring_fit_rounded(pass: &[Point2], tol: f64, dl: (f64, f64), (rho, legal): (f64, &Legal), tally: &mut ProofTally) -> (Vec<Seg>, FilletTally) {
+    let Some(first) = pass.first() else {
+        return (Vec::new(), FilletTally::default());
+    };
+    let mut held = std::collections::HashMap::new();
+    let segs = ring_fit_held(pass, tol, legal.region, dl, tally, &mut |k, f| _ = held.insert(k, f));
+    tally.arcs += segs.iter().filter(|s| matches!(s, Seg::Arc { .. })).count();
+    let mut at = 0;
+    let mut fitted = |v: Point2| {
+        at = next_visit(pass, at, v);
+        held.get(&at).filter(|_| pass.get(at) == Some(&v)).copied()
+    };
+    let (walk, t, _) = fillet_corners_except(&segs, *first, rho, ARC_FIT_TOL, legal, &|_| false, &mut fitted);
+    (walk, t)
 }
 
 /// How far a vertex may stand on the part side of a fitted arc before

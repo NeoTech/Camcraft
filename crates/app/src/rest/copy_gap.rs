@@ -11,6 +11,7 @@ use super::across::chain_of;
 use super::copies::{Credited, Placing, credited, turns_after};
 
 /// The copies of an operation that do not have all that is cut ahead of its own place.
+#[derive(Clone)]
 pub struct CopyGap {
     /// The copy and what it does not have.
     pub what: String,

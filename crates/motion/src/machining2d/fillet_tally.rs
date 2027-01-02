@@ -6,7 +6,9 @@
 
 use crate::geo2d::Point2;
 
+use super::arcs::Seg;
 use super::blend::MIN_BLEND_RADIUS;
+use super::fillet::{CORNER_COS, El, elements};
 
 /// One joint's verdict: `Round(t1, t2, center, ccw, rest)`, no corner
 /// at all, or the refusal bucket it lands in.
@@ -139,4 +141,40 @@ pub fn fillet_floor(tol: f64) -> f64 {
     } else {
         MIN_BLEND_RADIUS
     }
+}
+
+/// A vertex of a fitted arc that was put back to its lines (#9241), as
+/// the fit had it: no corner, or the joint of the two pieces met there.
+#[derive(Clone, Copy)]
+pub(super) enum Fitted {
+    NoCorner,
+    Joint(El, El),
+}
+
+/// The joints of `walk` (from `start`), the seam of a closed walk too,
+/// each as [`fillet_corners`] reads it: a corner or none.
+pub(super) fn fitted_joints(walk: &[Seg], pass: &[Point2]) -> Vec<(usize, Fitted)> {
+    let Some(&start) = pass.first() else { return Vec::new() };
+    let els = elements(walk, start);
+    let read = |a: &El, b: &El| match (a.tangent(false), b.tangent(true)) {
+        (Some(u), Some(w)) if (u.x * w.x + u.y * w.y).is_finite() && u.x * w.x + u.y * w.y < CORNER_COS => Fitted::Joint(*a, *b),
+        _ => Fitted::NoCorner,
+    };
+    let seam = els.last().zip(els.first()).filter(|(l, _)| els.len() > 1 && l.to() == start);
+    let mut at = 0;
+    let mut out: Vec<(usize, Fitted)> = Vec::with_capacity(els.len() + 1);
+    for p in els.windows(2) {
+        at = next_visit(pass, at, p[0].to());
+        out.push((at, read(&p[0], &p[1])));
+    }
+    if let Some((l, f)) = seam {
+        out.extend([0, pass.len() - 1].map(|k| (k, read(l, f))));
+    }
+    out
+}
+
+/// The index in `pass` of its next visit to `v` after index `at` (`at`
+/// itself when there is none): a pass can visit one point twice.
+pub(super) fn next_visit(pass: &[Point2], at: usize, v: Point2) -> usize {
+    pass.iter().skip(at + 1).position(|q| *q == v).map_or(at, |k| at + 1 + k)
 }

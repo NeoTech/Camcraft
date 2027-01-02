@@ -238,8 +238,7 @@ fn stamp_full(
     if !skin_salt.is_empty() && crate::rest::thicker_leave_ahead(world, op_name, params) {
         h.write(skin_salt);
     }
-    // #5821: the 2D start-side air entry reads a model stock's whole silhouette.
-    super::stamp_air_stock::write(world, setup, params, &mut h);
+    super::stamp_air_stock::write(world, setup, params, &mut h); // #5821: the 2D start-side air entry reads a model stock's whole silhouette
     super::stamp_8755::write(world, op_name, setup, params, &mut h); // #8755: the setup probe on the stock that its setup stands on
     super::stamp_9091::write(world, op_name, setup, params, &mut h); // #9091: setup probe with declared stock beyond uncut carried stock
     super::stamp_9075::write(world, setup, &mut h); // #9075: a turned-over opening reads air in the carried rest grid
@@ -258,6 +257,7 @@ fn stamp_full(
     super::stamp_8369::write(params, &mut h); super::stamp_8648::write(world, setup, params, &mut h); // #8369, #8648: tab leads, and the traverse after a dropped one
     super::stamp_8471::write(params, &mut h); // #8471: tabs with Blend turns
     super::stamp_9043::write(params, &mut h); // #9043: a stay-down arc's chord on the second level under carried stock
+    super::stamp_9241::write(world, setup, params, &mut h); // #9241: a 2D ring arc that is not proved inside the verifier's reading of the wall
     super::stamp_7342::write(params, &mut h); // #7342: lean and shift
     super::stamp_7346::write(params, &mut h); // #7346: contour travel reach
     let stamp_face = matches!(params, OpParams::Face { .. });

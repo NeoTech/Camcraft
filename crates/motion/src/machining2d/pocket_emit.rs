@@ -13,7 +13,7 @@ use super::adaptive::Return;
 use super::arc_cross::post_crossing_free;
 use super::blend_cross::{Bans, Blend, post_blended_crossing_free, round_walks};
 use super::arc_proof::{ProofTally, fit_proved};
-use super::arc_side::ring_fit;
+use super::arc_side::ring_fit_held;
 use super::arcs::{ARC_FIT_TOL, Seg};
 use super::corner_relief::ResolvedRelief;
 use super::corner_relief_spur::inject_relief_spurs;
@@ -27,6 +27,7 @@ use super::pocket_hsm::EntryRoom;
 use super::predrilled::PreHole;
 
 /// Pre-planned XY cutter-center passes and entry/link certification areas.
+#[derive(Clone)]
 pub(super) struct PocketWalks<'a> {
     pub(super) center: &'a Region,
     /// Wider entry certificate (#2032); `None` keeps the dive on `center`.
@@ -40,8 +41,7 @@ pub(super) struct PocketWalks<'a> {
     pub(super) hold_crossings: bool,
     pub(super) holes: &'a [PreHole],
     pub(super) corner_reliefs: &'a [ResolvedRelief],
-    /// #3316: the start-side plan - its keep-down pass links must run
-    /// through cut material, and no pre-drilled hole re-seats its order.
+    /// #3316: the start-side plan - its keep-down pass links must run through cut material, and no pre-drilled hole re-seats its order.
     pub(super) cleared_links: bool,
     /// #3747: the ring law of an area round a part.
     pub(super) ring_links: Option<super::ring_links::RingLinks>,
@@ -58,7 +58,7 @@ pub(super) struct PocketWalks<'a> {
 }
 
 /// Fit, optionally fillet, descend, link, and post `walks` across all Z levels.
-pub(super) fn emit_pocket_passes(
+pub(super) fn emit_passes_once(
     mut b: PathBuilder,
     p: &PocketParams,
     walks: PocketWalks<'_>,
@@ -106,12 +106,12 @@ pub(super) fn emit_pocket_passes(
         PocketStrategy::Waterline | PocketStrategy::OffsetRings => Some(ARC_FIT_TOL),
         PocketStrategy::Adaptive => Some(ARC_FIT_TOL * 0.25),
     };
-    let mut proof = ProofTally::default();
-    let mut fit_pass = |pass: &[Point2], tol: f64| -> Vec<Seg> {
+    let (mut proof, mut seed_bans) = (ProofTally::default(), Bans::default());
+    let mut fit_pass = |pi: usize, off: usize, pass: &[Point2], tol: f64| -> Vec<Seg> {
         if strategy == PocketStrategy::Adaptive {
             fit_proved(pass, tol, center, &mut proof)
         } else {
-            let segs = ring_fit(pass, tol, center);
+            let segs = ring_fit_held(pass, tol, center, (p.tool_diameter, p.stock_to_leave), &mut proof, &mut |k, f| seed_bans.hold(pi, off + k, f));
             proof.arcs += segs.iter().filter(|s| matches!(s, Seg::Arc { .. })).count();
             segs
         }
@@ -133,15 +133,16 @@ pub(super) fn emit_pocket_passes(
         .with_stock_footprint(stock_footprint)
         .with_blend_rest(blend_stock.cloned(), p.stepdown);
     // #2032: the cleared approach stays a line, so the ring's arc fit cannot bow across the ring.
-    let fitted: Option<Vec<Vec<Seg>>> = fit.map(|tol| passes.iter().map(|pass| {
+    let fitted: Option<Vec<Vec<Seg>>> = fit.map(|tol| passes.iter().enumerate().map(|(pi, pass)| {
         if entry_area.is_some() && pass.len() > 2 {
-            let mut segs = fit_pass(&pass[1..], tol);
+            let mut segs = fit_pass(pi, 1, &pass[1..], tol);
             segs.insert(0, Seg::Line(vec![pass[1]]));
             segs
         } else {
-            fit_pass(pass, tol)
+            fit_pass(pi, 0, pass, tol)
         }
     }).collect());
+    passes.iter().enumerate().filter(|(_, q)| entry_area.is_some() && q.len() > 2).for_each(|(pi, _)| seed_bans.unhold(pi, 1)); // #9241: the approach line arrives there
     // #1733: the corner arcs asked for. They round the walks as fitted (a pass with no fit: its own chords).
     let blend = if p.blend_turns {
         let legal = Legal { region: center, inside: true, air_left: None };
@@ -183,7 +184,6 @@ pub(super) fn emit_pocket_passes(
             strategy,
             PocketStrategy::Adaptive | PocketStrategy::OffsetRings | PocketStrategy::Waterline
         );
-    let mut seed_bans = Bans::default();
     if blend.is_some() && !corner_reliefs.is_empty() {
         for (pi, pass) in passes.iter().enumerate() {
             for r in corner_reliefs {
