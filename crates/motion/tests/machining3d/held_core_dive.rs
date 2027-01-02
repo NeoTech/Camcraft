@@ -136,12 +136,16 @@ fn rect(x: f64, y: f64) -> Region {
 /// The job's path, and what the judge reads off it. The stock of the earlier
 /// setup stands over Top Z, less the swath of a big tool on the right.
 fn run(j: &Job, center_cutting: bool) -> Result<(Toolpath, Reading), GenError> {
+    run_with(j, center_cutting, Entry3D::Ramp, 0.0, false)
+}
+
+fn run_with(j: &Job, center_cutting: bool, entry: Entry3D, ramp_angle: f64, with_rest: bool) -> Result<(Toolpath, Reading), GenError> {
     let [tool_diameter, stepdown, stepover, helix_radius, plunge_height, stock_to_leave] = j.tool;
     let [w, l, deep, over] = j.size;
     let (ox, oy) = (w + tool_diameter, l + tool_diameter);
     let mut links = Links::ROUGH3D;
     (links.level, links.pass) = j.links;
-    links.approach.ramp_angle = 0.0;
+    links.approach.ramp_angle = ramp_angle;
     links.approach.helix_angle = j.helix_angle;
     links.approach.center_cutting = center_cutting;
     links.approach.plunge_height = plunge_height;
@@ -160,7 +164,7 @@ fn run(j: &Job, center_cutting: bool) -> Result<(Toolpath, Reading), GenError> {
         climb: true,
         strategy: j.strategy,
         retract_z: None,
-        entry: Entry3D::Ramp,
+        entry,
         helix_radius,
         optimal_load: camcraft_motion::load::DEFAULT_OPTIMAL_LOAD,
         links,
@@ -170,14 +174,18 @@ fn run(j: &Job, center_cutting: bool) -> Result<(Toolpath, Reading), GenError> {
     let mut dex = Dexel::block(-ox, -oy, ox, oy, over, 0.25).expect("stock");
     dex.subtract(&swath, br, 0.005);
     let (was, facets, fp) = (Columns::of_grid(&dex), part(j), rect(ox, oy));
-    let t = match j.kind {
-        Kind::Open => {
-            let reach = stock_band(tool_diameter * 0.5, true);
-            let stock = OpenStock { band: &fp, clear: Some(&fp) };
-            pocket3d_open_prev(&facets, &rect(ox + reach, oy + reach), Some(stock), &p, Some(&was))
+    let t = if with_rest {
+        pocket3d_with_rest_prev(&facets, &fp, &p, Some(&was)).map(|r| r.0)
+    } else {
+        match j.kind {
+            Kind::Open => {
+                let reach = stock_band(tool_diameter * 0.5, true);
+                let stock = OpenStock { band: &fp, clear: Some(&fp) };
+                pocket3d_open_prev(&facets, &rect(ox + reach, oy + reach), Some(stock), &p, Some(&was))
+            }
+            Kind::Closed | Kind::OneWall => pocket3d_prev(&facets, &fp, &p, Some(&was)),
+            Kind::Rest => pocket3d_with_rest_prev(&facets, &fp, &p, Some(&was)).map(|r| r.0),
         }
-        Kind::Closed | Kind::OneWall => pocket3d_prev(&facets, &fp, &p, Some(&was)),
-        Kind::Rest => pocket3d_with_rest_prev(&facets, &fp, &p, Some(&was)).map(|r| r.0),
     }?;
     let mut map = HeightMap::fine((-ox, -oy, ox, oy), over);
     judge(&Toolpath { moves: vec![swath], ..Toolpath::default() }, &mut map, br);
@@ -193,7 +201,7 @@ fn assert_held(j: &Job) {
         Err(e) => {
             let said = format!("{e:?}");
             assert!(said.contains(CENTER_CUT_REFUSAL), "{said}");
-            assert!(said.contains("takes stock beside its cleared core; pick a centre-cutting tool."), "{said}");
+            assert!(said.contains("pick a centre-cutting tool"), "{said}");
             assert!(e.ghost().is_some(), "the path with the plunge is shown: {said}");
         }
     }
@@ -234,11 +242,51 @@ fn a_path_with_no_such_plunge_stays_free() {
     assert!(got.straight <= 3.0 + 1e-3 && got.dive <= 0.02, "{} deg, dive {}", got.straight, got.dive);
 }
 
-/// Where the operation was posted with that plunge before, it still is, and
-/// the note names it (#3885): this rule only holds a plunge that is new.
+/// #10393: NAMED previously posted with a 0.92 mm rim plunge beside its
+/// cleared core (#3885). Under the full-disc-clear rule it is now refused by
+/// name, and a centre-cutting tool clears it without that plunge.
 #[test]
-fn a_plunge_that_was_posted_before_stays_named() {
-    let (t, got) = run(&NAMED, false).expect("posted before too");
-    assert!(got.dive > 0.9, "the judge sees the plunge: {}", got.dive);
-    assert!(t.notes.iter().any(|n| n.contains(CORE_DIVE)), "{:?}", t.notes);
+fn a_plunge_that_was_posted_before_is_now_refused() {
+    assert_held(&NAMED);
+}
+
+/// #10393: a non-centre-cutting tool on HELD with Entry Helix or Ramp 10 deg
+/// must not plunge into stock beside its cleared core (2.37 mm on `main`).
+/// It must either take another clean way in or be refused by name.
+#[test]
+fn non_cc_held_helix_does_not_plunge_beside_cleared_core() {
+    match run_with(&HELD, false, Entry3D::Helix, 0.0, false) {
+        Ok((_, got)) => assert!(got.dive <= 0.02, "posted with a plunge of {:.3} mm into stock", got.dive),
+        Err(e) => {
+            let said = format!("{e:?}");
+            assert!(said.contains(CENTER_CUT_REFUSAL), "{said}");
+            assert!(e.ghost().is_some(), "the path with the plunge is shown: {said}");
+        }
+    }
+}
+
+#[test]
+fn non_cc_held_ramp_10_does_not_plunge_beside_cleared_core() {
+    match run_with(&HELD, false, Entry3D::Ramp, 10.0, false) {
+        Ok((_, got)) => assert!(got.dive <= 0.02, "posted with a plunge of {:.3} mm into stock", got.dive),
+        Err(e) => {
+            let said = format!("{e:?}");
+            assert!(said.contains(CENTER_CUT_REFUSAL), "{said}");
+            assert!(e.ghost().is_some(), "the path with the plunge is shown: {said}");
+        }
+    }
+}
+
+#[test]
+fn non_cc_held_helix_and_ramp_10_with_rest_do_not_plunge_beside_cleared_core() {
+    for (entry, angle) in [(Entry3D::Helix, 0.0), (Entry3D::Ramp, 10.0)] {
+        match run_with(&HELD, false, entry, angle, true) {
+            Ok((_, got)) => assert!(got.dive <= 0.02, "{entry:?} {angle}: posted with {:.3} mm dive", got.dive),
+            Err(e) => {
+                let said = format!("{e:?}");
+                assert!(said.contains(CENTER_CUT_REFUSAL), "{entry:?} {angle}: {said}");
+                assert!(e.ghost().is_some(), "{entry:?} {angle}: ghost missing: {said}");
+            }
+        }
+    }
 }

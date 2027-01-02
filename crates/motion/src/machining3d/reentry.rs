@@ -1,6 +1,8 @@
 //! A pass restart inside a 3-D ladder level (#3670): the op's own entry,
-//! the ramp along the pass, or a named plunge, with a full-disc clearance
-//! proof separate from the non-centre-cutting plunge law (`plunge_law`).
+//! the ramp along the pass, or a named plunge. A tool that is not
+//! centre-cutting requires the full tool disc clear (#10393), not only
+//! its inner core (#3885); otherwise it takes a clean helix or ramp or
+//! is refused by name.
 //!
 //! Provenance: standard CNC entry motions (helix, ramp, plunge) per public
 //! G-code manuals and machining handbooks; the cleared-column test is this
@@ -21,10 +23,6 @@ use crate::geometry::Point3;
 /// Said once per path where a pass start inside a ring level is entered
 /// from its open side by a tool that is not centre-cutting.
 pub const OPEN_SIDE_ENTRY: &str = "entry: a pass start inside the level is entered by a plunge where an earlier cut of the level cleared the cutter, then a feed in sideways";
-
-/// Said where a tool that is not centre-cutting plunges at a pass start
-/// whose core alone is cleared (#3885). `held_refusal` reads it.
-pub(super) const CORE_DIVE: &str = "entry: a pass start inside the level has no room for a helix or ramp - the tool is not centre-cutting, plunged over its cleared core";
 
 /// A straight cut by this same tool clears its full disc at every point
 /// of its centre line. Require the restart axis on that line, rather
@@ -86,17 +84,18 @@ fn open_side(moves: &[Move], lvl: &LevelCtx, s: Point2, tip: f64) -> Option<Poin
 /// A pass start inside a level, reached by a hop (#3670): a straight
 /// plunge stands only over a cleared column, or when the user's entry is
 /// itself the plunge on a centre-cutting tool. A tool that is not
-/// centre-cutting takes [`fallback`] (M11.3): over an uncut core it can
-/// refuse; over a cleared core (#3885) a clean helix or ramp is kept,
-/// else the plunge that the core law permits, named. Any other tool takes
-/// the op's own `entry` (helix, ramp, arc) where that descent posts no
-/// plunge into solid itself, else the ramp along the pass, else the
-/// plunge, named. On a ring level (no HSM plan, no shell) a tool that is
-/// not centre-cutting first takes its [`open_side`]: a plunge over the
-/// cleared disc, then a feed in. `None`: plunge as before; `Some(dive
-/// start)`: posted. A Ramp with no angle of its own (#10184) never plunges
-/// into stock: the operation is refused by name. Only the closing leg of
-/// the own rest passes keeps the named plunge, through one stepdown at most.
+/// centre-cutting requires the full tool disc clear (#10393): over a
+/// cleared core whose outer disc still holds uncut stock, a clean helix or
+/// ramp is kept, else the operation is refused by name (no core-only
+/// plunge). Any other tool takes the op's own `entry` (helix, ramp, arc)
+/// where that descent posts no plunge into solid itself, else the ramp
+/// along the pass, else the plunge, named. On a ring level (no HSM plan,
+/// no shell) a tool that is not centre-cutting first takes its
+/// [`open_side`]: a plunge over the cleared disc, then a feed in. `None`:
+/// plunge as before; `Some(dive start)`: posted. A Ramp with no angle of
+/// its own (#10184) never plunges into stock: the operation is refused by
+/// name. Only the closing leg of the own rest passes keeps the named
+/// plunge, through one stepdown at most.
 pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry3D, coarse: &[Move]) -> Option<Option<Point2>> {
     const WHY: &str = "a pass start inside the level";
     let (top, tip) = (mat_top(lvl, a), lvl.tip(a.entry, 0.0));
@@ -141,20 +140,30 @@ pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry
                 return Some(Some(e));
             }
         }
-        if crate::plunge_law::into_solid(b, a.entry, tip, rest_top(lvl, a.entry, tip, top), lvl.p.tool_diameter * 0.5) {
-            return Some(fallback(b, lvl, &asked, WHY, false));
+        // #10393: a non-centre-cutting plunge requires the full tool disc
+        // clear, not only its inner core (#3885 allowed the rim to plunge
+        // into stock with a path note only). Try a clean helix or ramp
+        // first; otherwise refuse by name with a way out.
+        if crate::plunge_law::disc_cleared(b.moves(), a.entry, tip, lvl.p.tool_diameter * 0.5) {
+            return None;
         }
         let mut trial = b.clone();
         let dove = fallback(&mut trial, lvl, &asked, WHY, false);
-        // #3885: the core law permits the plunge here, so the fallback's
-        // refusal does not stand; only a posted, clean helix or ramp wins.
         let refused = trial.notes().iter().any(|n| n.starts_with(crate::approach::CENTER_CUT_REFUSAL));
-        if !refused && clean(&trial) {
+        if refused || clean(&trial) {
             *b = trial;
             return Some(dove);
         }
-        b.note_once(CORE_DIVE);
-        return None;
+        let way = if no_angle(lvl, &asked) && lvl.field.is_some() {
+            "; pick a centre-cutting tool or turn Offset shells off"
+        } else {
+            "; pick a centre-cutting tool"
+        };
+        b.note_once(&format!(
+            "{} - {WHY} at ({:.3}, {:.3}) has uncut stock under the tool disc onto Z {tip:.3}, and no clean helix or ramp fits{way}",
+            crate::approach::CENTER_CUT_REFUSAL, a.entry.x, a.entry.y
+        ));
+        return Some(None);
     }
     if entry == Entry3D::Plunge && deep_bite(b, lvl, a.entry, tip).is_none() {
         return None;
@@ -211,7 +220,7 @@ mod tests {
     /// Z 0) for a radius-3 tool that is not centre-cutting. One earlier
     /// cut at the level ran at `y = prior_y`. `room` gives the helix and
     /// the ramp space; without it, neither fits.
-    fn non_cc_restart(prior_y: f64, cut_end: f64, room: bool) -> (Option<Option<Point2>>, crate::cl::Toolpath, usize) {
+    fn non_cc_restart_with(moves_fn: impl FnOnce(&mut PathBuilder, f64), room: bool) -> (Option<Option<Point2>>, crate::cl::Toolpath, usize) {
         let mut p = crate::machining3d::Pocket3DParams {
             pass_start: Default::default(),
             tool_diameter: 6.0,
@@ -271,26 +280,55 @@ mod tests {
             air: false,
             restart: true,
         };
-        let mut b = PathBuilder::new(Point3::new(-10.0, prior_y, -1.0));
-        b.push(MoveKind::Feed, Point3::new(cut_end, prior_y, -1.0), Some(p.feed));
-        b.push(MoveKind::Rapid, Point3::new(cut_end, prior_y, 2.0), None);
+        let mut b = PathBuilder::new(Point3::new(-10.0, 0.0, -1.0));
+        moves_fn(&mut b, p.feed);
         let n0 = b.moves().len();
         let re = reenter(&mut b, &lvl, &a, p.entry, &[]);
         (re, b.finish(), n0)
     }
 
-    /// The core law of M11.3 (`plunge_law`) permits this plunge: the
-    /// earlier cut runs 1 mm from the axis, inside the half-radius core
-    /// reach. The outer disc is not proven clear. With no room for a
-    /// helix or a ramp, the restart plunges by name, as before #3857. It
-    /// is not refused.
+    fn non_cc_restart(prior_y: f64, cut_end: f64, room: bool) -> (Option<Option<Point2>>, crate::cl::Toolpath, usize) {
+        non_cc_restart_with(|b, feed| {
+            b.push(MoveKind::Rapid, Point3::new(-10.0, prior_y, -1.0), None);
+            b.push(MoveKind::Feed, Point3::new(cut_end, prior_y, -1.0), Some(feed));
+            b.push(MoveKind::Rapid, Point3::new(cut_end, prior_y, 2.0), None);
+        }, room)
+    }
+
+    /// #10393: a non-centre-cutting restart whose core alone is cleared
+    /// (earlier cut runs 1 mm from the axis, leaving outer rim stock) and
+    /// with no room for a helix or ramp is refused by name instead of
+    /// plunging beside its cleared core (#3885).
     #[test]
-    fn a_non_centre_cutting_restart_over_a_cleared_core_plunges_without_room() {
+    fn a_non_centre_cutting_restart_over_a_cleared_core_is_refused_without_room() {
         let (re, path, n0) = non_cc_restart(1.0, 10.0, false);
-        assert_eq!(crate::approach::refusal(&path), None, "a legal plunge is not refused: {:?}", path.notes);
-        assert_eq!(re, None, "the caller posts the plunge");
-        assert_eq!(path.moves.len(), n0, "no helix or ramp is posted: {:?}", &path.moves[n0..]);
-        assert!(path.notes.iter().any(|n| n.contains("plunged over its cleared core")), "the plunge is named: {:?}", path.notes);
+        let why = crate::approach::refusal(&path).expect("refused by the centre-cutting law");
+        assert!(why.starts_with(crate::approach::CENTER_CUT_REFUSAL), "{why}");
+        assert!(why.contains("a pass start inside the level"), "{why}");
+        assert_eq!(re, Some(None), "the caller must not post a plunge");
+        assert_eq!(path.moves.len(), n0, "no helix, ramp or plunge is posted: {:?}", &path.moves[n0..]);
+    }
+
+    /// #10393: a non-centre-cutting restart whose FULL tool disc is proved
+    /// clear - either by a single colinear cut or by multiple overlapping
+    /// cuts covering the whole disc - still plunges without refusal.
+    #[test]
+    fn a_non_centre_cutting_restart_over_a_cleared_full_disc_posts() {
+        let (re, path, _) = non_cc_restart(0.0, 10.0, false);
+        assert_eq!(crate::approach::refusal(&path), None, "{:?}", path.notes);
+        assert_eq!(re, None, "the caller posts the plunge over the cleared disc");
+
+        // Two offset cuts at y = +/-0.5 mm (inside radius 3.0 mm) cover the
+        // full disc at (0, 0) without either cut holding (0, 0) directly.
+        let (re, path, _) = non_cc_restart_with(|b, feed| {
+            b.push(MoveKind::Rapid, Point3::new(-10.0, 0.5, -1.0), None);
+            b.push(MoveKind::Feed, Point3::new(10.0, 0.5, -1.0), Some(feed));
+            b.push(MoveKind::Feed, Point3::new(10.0, -0.5, -1.0), Some(feed));
+            b.push(MoveKind::Feed, Point3::new(-10.0, -0.5, -1.0), Some(feed));
+            b.push(MoveKind::Rapid, Point3::new(-10.0, -0.5, 2.0), None);
+        }, false);
+        assert_eq!(crate::approach::refusal(&path), None, "{:?}", path.notes);
+        assert_eq!(re, None, "full disc covered by two offset cuts still plunges");
     }
 
     /// With room, the same restart takes the helix or the ramp of the

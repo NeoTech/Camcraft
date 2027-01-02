@@ -58,11 +58,12 @@ class Release027Batch6(unittest.TestCase):
         self.facts(
             text,
             "**Centre cutting**",
+            "full tool disc",
             "quarter of the tool diameter",
             "entry refused: the tool is not centre-cutting - a pass start inside the level, and no helix or ramp fits onto Z <z>",
-            "cleared core",
-            "does not refuse the operation",
-            "entry: a pass start inside the level has no room for a helix or ramp - the tool is not centre-cutting, plunged over its cleared core",
+            "pick a centre-cutting tool",
+            "actual plunges taking stock",
+            "turn **Offset shells** off",
         )
 
 

@@ -232,21 +232,24 @@ stock.
 When **Entry** is **Plunge** with a centre-cutting tool, or when the full disc
 is proved clear, the restart plunges without a note.
 
-If the tool has **Centre cutting** turned off, a pass
-restart inside a level also checks whether earlier cutting moves at or below
-that depth cleared the tool's core (within half the tool radius, or a quarter
-of the tool diameter, of the restart axis). When the core is still in solid,
-CamCraft tries a **Helix** or a zig-zag ramp along the first cut and refuses
-the operation by name if neither fits
-(`entry refused: the tool is not centre-cutting - a pass start inside the level, and no helix or ramp fits onto Z <z>`).
-When earlier cuts cleared the core, CamCraft still tries a clean **Helix** or
-**Ramp** first; if neither fits, it does not refuse the operation and plunges
-over the cleared core with the note
-`entry: a pass start inside the level has no room for a helix or ramp - the tool is not centre-cutting, plunged over its cleared core`.
-This plunge can take stock beside the core, so read the path there. With a
-**Ramp** with no ramp angle and **Offset shells** off, a path with this plunge
-is refused by name where one straight ramp to each level, at any angle, would
-be refused too or would need no such plunge. Pick a centre-cutting tool there.
+If the tool has **Centre cutting** turned off, a pass restart inside a level
+requires the **full tool disc** (not only the inner core of a quarter of the
+tool diameter) to be proved clear by earlier cutting moves at or below that
+depth. When any part of the disc is not proved clear, CamCraft tries a clean
+**Helix** or a zig-zag ramp along the first cut and refuses the operation by
+name if neither fits
+(`entry refused: the tool is not centre-cutting - a pass start inside the level, and no helix or ramp fits onto Z <z>`,
+or noting uncut stock under the tool disc); pick a centre-cutting tool (or turn
+**Offset shells** off where it applies). Previously a cleared core alone
+permitted a straight plunge with a path note only, which could drive the outer
+rim into uncut stock.
+
+With a **Ramp** with no ramp angle (including with **Offset shells** on), the
+plunge guard compares actual plunges taking stock (place and depth, not only
+a path note) against a baseline run with the old straight chord. If the new
+run introduces a plunge into stock that the baseline did not have, the
+operation is refused by name; pick a centre-cutting tool (or turn **Offset
+shells** off when it is on).
 
 **Picked faces limit the clearing.** A 3D Pocket with a face selection
 clears only the footprint of the picked faces, found as 3D Finish finds
