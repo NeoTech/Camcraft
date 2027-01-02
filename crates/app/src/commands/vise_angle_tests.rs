@@ -96,23 +96,43 @@ fn a_stock_that_a_setup_takes_over_turns_by_quarters_too() {
     goes(&mut j, &v, 90.0, 100.0);
 }
 
-/// The user placed the vise at 37 degrees, and "Put the part in the vise" closes it on two
-/// edges, as on `main`. No line says that it is right, after a raise either, and it goes with
-/// no stock and no turn.
+/// The user placed the vise at 37 degrees. "Put the part in the vise" does not close it on two
+/// edges, and the check holds the vise that is closed on them by hand (#9743). No line says
+/// that it is right, and it goes with no raise, no stock and no turn.
 #[test]
 fn no_good_word_on_a_block_that_is_held_by_its_edges() {
     let mut j = Job::new(Some("Setup1"), (100.0, 60.0));
     let a = 37.0_f64.to_radians();
     let to = Location { pos: Point3::new(-60.0 * a.sin(), 60.0 * a.cos(), 0.0), rot: quat_from_axis_angle(2, a) };
     let v = j.vise(&listed("125 mm").with_opening(120.0), VisePlacement::At(to));
-    j.h.execute(&j.w, SeatFixture::new(&j.w, &v).expect("as on main"));
+    let why = SeatFixture::new(&j.w, &v).err().expect("two edges").to_string();
+    assert!(why.contains(crate::seat_check::contact::TWO), "{why}");
+    assert!(j.h.undo(&j.w));
+    let wide = 100.0 * a.sin() + 60.0 * a.cos();
+    let to = Location { pos: Point3::new(-0.5 * wide * a.sin(), 0.5 * wide * a.cos(), 0.0), ..to };
+    let v = j.vise(&listed("125 mm").with_opening(wide), VisePlacement::At(to));
     let f = j.fact(&v);
-    assert!(f.placed && f.seat.is_some() && f.found.is_empty(), "the input state: {f:?}");
-    assert!((j.open(&v) - (100.0 * a.sin() + 60.0 * a.cos())).abs() < 2e-3, "{}", j.open(&v));
+    assert!(f.seat.is_some() && f.held().is_some_and(|f| f.what.contains(crate::seat_check::contact::TWO)), "{f:?}");
     assert!(f.on_edges && f.sound().is_none(), "{f:?}");
-    let raise = RaiseInVise::new(&j.w, j.setup, &v, 5.0).expect("raises");
-    assert!(raise.was().is_none() && raise.now().is_none());
+    let why = RaiseInVise::new(&j.w, j.setup, &v, 5.0).err().expect("no raise on two edges").to_string();
+    assert!(why.contains(crate::seat_check::contact::TWO), "{why}");
     refused(&j, &v, 180.0);
+    let was = j.pos(&v);
+    let said = j.follow(100.0, 70.0);
+    assert!(said.moved.is_empty(), "{:?}", said.moved);
+    assert_eq!(j.pos(&v), was);
+}
+
+/// A vise at 37 degrees that was seated on a round stays when a block comes: its jaws would meet
+/// two edges, and the user reads why.
+#[test]
+fn a_vise_that_would_meet_two_edges_of_a_new_stock_stays_and_says_why() {
+    let mut j = Job::new(Some("Setup1"), (40.0, 40.0));
+    j.h.execute(&j.w, SetStock::new(&j.w, StockShape::Cylinder { diameter: 60.0, height: 30.0 }, Location::default()).expect("a bar"));
+    let a = 37.0_f64.to_radians();
+    let to = Location { pos: Point3::new(-60.0 * a.sin(), 60.0 * a.cos(), 0.0), rot: quat_from_axis_angle(2, a) };
+    let v = j.vise(&listed("125 mm").with_opening(120.0), VisePlacement::At(to));
+    j.h.execute(&j.w, SeatFixture::new(&j.w, &v).expect("a round has its lines at each angle"));
     let was = j.pos(&v);
     let said = j.follow(100.0, 70.0);
     assert!(said.moved.is_empty() && said.stayed.len() == 1 && said.stayed[0].1.contains("an edge of it and no flat face"), "{:?}", said.stayed);

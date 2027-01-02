@@ -35,8 +35,12 @@ pub(super) fn on_faces(h: &Held, p: &ViseParams, plan: &Plan, floor: f64) -> Res
     if met { Ok(()) } else { Err(ON_EDGES.to_owned()) }
 }
 
-/// The refusal `why` of a turn, with what to do when it is one for edges.
+/// The refusal `why` of a turn, with what to do when it is one for edges. The seat check
+/// has its own words for them (#9743), and a turn says it in one way.
 pub(super) fn with_the_way_out(why: String) -> String {
+    if let Some((vise, _)) = why.split_once(crate::seat_check::contact::TWO) {
+        return format!("{vise}{ON_EDGES}: {WAY_OUT}");
+    }
     if why.ends_with(ON_EDGES) { format!("{why}: {WAY_OUT}") } else { why }
 }
 

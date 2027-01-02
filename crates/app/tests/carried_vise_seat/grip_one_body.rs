@@ -130,3 +130,25 @@ fn a_thin_rib_of_one_body_is_no_scrap_for_the_small_grip_at_any_turn() {
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(free >= 8, "only {free} jobs have no word: the rows say nothing of the small grip");
 }
+
+#[test]
+fn a_loose_piece_beside_the_stock_makes_no_edge_of_a_flat_side() {
+    // #9743, early read 8293418363. The loose piece is over the block, beside its corner. It
+    // stands in a jaw and has that hold; the grip on the block is not two edges.
+    let p = Point3::new;
+    for (bit, small) in [(0.5, true), (1.5, false), (3.0, false)] {
+        let mut all = cube(p(-15.0, -20.0, 0.0), p(15.0, 20.0, 20.0)).facets.to_vec();
+        all.extend(cube(p(15.0, -26.0, 22.0), p(20.0, -20.0, 28.0)).facets.iter().copied());
+        let (world, mut h) = (new_world(), History::default());
+        h.execute(&world, ImportModel::from_mesh("part", cube(p(-10.0, -10.0, 4.0), p(10.0, 10.0, 18.0))));
+        h.execute(&world, ImportModel::from_mesh("billet", Mesh::from_facets(all)));
+        h.execute(&world, SetStock::new(&world, model_stock(), Location::default()).expect("stock"));
+        let v = vise::size("125 mm").expect("125 mm").half_open().with_opening(40.0);
+        let to = Location { pos: p(77.5 - bit, 20.0, 0.0), ..Location::default() };
+        h.execute(&world, InsertVise::new(&world, &v, None, VisePlacement::At(to)).expect("vise"));
+        let all = seat_check::findings(&world);
+        let holds: Vec<&str> = all.iter().filter(|f| f.level == Level::Hold).map(|f| f.what.as_str()).collect();
+        assert_eq!(holds, ["a part of it stands inside the stock: move it, or change the stock"], "{bit}: {all:?}");
+        assert_eq!(all.iter().any(|f| f.what.contains("only 0.500 mm")), small, "{bit}: {all:?}");
+    }
+}

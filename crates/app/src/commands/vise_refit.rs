@@ -112,7 +112,7 @@ impl TurnInVise {
         let names: Vec<String> = placed_in(world, Some(setup)).into_iter().map(|p| p.name).collect();
         // Not known yet, or no stock: nothing says where a jaw goes.
         let before = held_stock::standing(world, Some(setup)).ok().flatten();
-        let held = before.as_ref().map_or(Ok(Vec::new()), |b| holdings(world, Some(setup), b, |_| true)).map_err(|(_, why)| CommandError::Invalid(why))?;
+        let held = before.as_ref().map_or(Ok(Vec::new()), |b| holdings(world, Some(setup), b, |_| true)).map_err(|(_, why)| CommandError::Invalid(vise_edges::with_the_way_out(why)))?;
         let Some(before) = before.filter(|_| !held.is_empty()) else {
             return Ok(Self { batch: BatchCommand::new("turn the part", vec![Box::new(turn)]), refitted: Vec::new(), left: names, moved: Vec::new() });
         };

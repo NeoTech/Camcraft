@@ -33,7 +33,7 @@ pub(super) fn carry(s: &Scene, steel: &Steel, rails: Rails, spacing: f64) -> boo
 
 /// The two bars when the jaws of a vise that is now open `opening` close on the faces `on`:
 /// against the jaws, where they stand so now or do not fit between them, else in the middle.
-/// `seat_check_vise::steps` moves the pair there.
+/// `seat_check_steps::steps` moves the pair there.
 pub(super) fn where_they_go(rails: Rails, spacing: f64, opening: f64, on: Range) -> [Foot; 2] {
     let wide = spacing + 2.0 * rails.thickness;
     let against = wide > on.1 - on.0 + TOL || (wide - opening).abs() <= TOL;

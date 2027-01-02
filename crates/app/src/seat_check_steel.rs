@@ -45,6 +45,11 @@ fn outline_of(world: &World, e: &flecs_ecs::prelude::Entity) -> Option<Foot> {
     (x.0 <= x.1 && y.0 <= y.1).then_some((x, y))
 }
 
+/// Is the seat of this fixture one that the document knows?
+pub(crate) fn has_seat(d: &FixtureDef) -> bool {
+    d.vise.is_some() || carriers::has_top(d) || d.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
+}
+
 /// A mesh whose seat nothing describes: an imported vise, a clamp, a fixture
 /// drawn from a profile.
 pub(super) fn is_plain(d: &FixtureDef) -> bool {

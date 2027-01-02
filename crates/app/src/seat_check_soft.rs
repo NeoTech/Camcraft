@@ -10,15 +10,20 @@
 //! Provenance: our own geometry over `accessory::nest` and the vise frame;
 //! soft jaws bored to the part are plain shop practice.
 
+use self::nest::{in_the_nest, open_depth};
+use super::contact::{Face, on_edges, said};
 use super::jaw;
 use super::shims::{self, Kind, Shim};
 use super::{Finding, Scene, Steel, Step, carriers};
 use crate::accessory::Accessory;
-use crate::accessory::nest::{Nest, NestShape};
+use crate::accessory::nest::Nest;
 use crate::geometry::{Point3, quat_rotate_point};
 use crate::held_stock::{Plan, Range, TOL};
 use crate::vise::ViseParams;
 use crate::vise_grip::{self, around};
+
+#[path = "seat_check_nest.rs"]
+mod nest;
 
 /// A soft jaw between the jaws of a vise.
 pub(super) struct Soft<'a> {
@@ -151,6 +156,19 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: Ve
         });
         f.refusal = Some("the soft jaws do not touch the part: place them and the vise again".into());
     }
+    // #9743: the faces of plain soft jaws, or of the vise where a side has none.
+    let edges = |up: f64| {
+        let floor = v.at.pos.z + up;
+        let own = Face { z: (floor, floor + vise_grip::jaw_reach(p)), wide: around(0.0, p.jaw_width) };
+        let of = |j: &Soft| Face { z: (j.steel.at.pos.z + up, j.steel.at.pos.z + up + j.height), wide: around(0.0, j.width) };
+        let faces = [false, true].map(|fixed| soft.iter().find(|j| j.fixed_side == fixed).map_or(own, of));
+        if soft.iter().any(|j| j.nest.is_some()) { Ok(None) } else { on_edges(&s.held, plan, faces) }
+    };
+    if touch && let Some((why, advice)) = said(edges(up)) {
+        what.push(why);
+        // A block in a jaw goes out first (#9721).
+        f.refusal.get_or_insert_with(|| advice.into());
+    }
     if what.is_empty() {
         // Plain jaws on an edge of the stock, as the jaws of the vise itself.
         let edge = soft.iter().filter(|j| j.nest.is_none()).find_map(|j| {
@@ -171,7 +189,7 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: Ve
     }
     // They must touch it where they stand now, not where they would go.
     let holds_it = || sides(0.0).iter().all(|(_, gap)| gap.as_ref().is_ok_and(|gap| gap.abs() <= s.held.tol));
-    if up > s.held.tol && touch && f.refusal.is_none() && holds_it() {
+    if up > s.held.tol && touch && f.refusal.is_none() && holds_it() && matches!(edges(0.0), Ok(None)) {
         let key = [jaws.0, jaws.1, p.opening, p.jaw_height].into_iter();
         f.hang = Some(s.hang(key.chain(soft.iter().flat_map(|j| [j.width, j.height, j.thickness])).collect(), &steel));
     }
@@ -380,74 +398,3 @@ pub(super) fn deepest(t: &Shim, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[
 fn side_gap(jaws: Range, on: Option<Range>, fixed: bool) -> f64 {
     on.map_or(f64::INFINITY, |on| if fixed { jaws.1 - on.1 } else { on.0 - jaws.0 })
 }
-
-/// How far soft jaw `j` must close before the wall of its nest meets the part,
-/// past the play that the nest was cut with; 0 when it meets it. `top`: the
-/// height of the jaw's top.
-fn in_the_nest(s: &Scene, j: &Soft, n: &Nest, top: f64) -> Result<f64, String> {
-    let own = Plan::of(&j.steel.at).ok_or("it is tilted")?;
-    let faces = s.held.outline(&own, (top - n.depth, top), around(0.0, j.width))?;
-    let near = faces.iter().filter_map(|(x, face)| {
-        let wall = wall_at(&n.shape, *x).unwrap_or(0.0).max(0.0);
-        // Past the back of the jaw the nest is open: no wall there.
-        (wall < j.thickness).then_some(wall - face)
-    });
-    let gap = near.fold(f64::INFINITY, f64::min);
-    // The part can lie against the wall of the other jaw: twice the clearance.
-    Ok(if gap <= 2.0 * n.clearance + s.held.tol { 0.0 } else { gap })
-}
-
-/// The wall of a nest at `x` along its jaw, furthest into the jaw.
-fn wall_at(shape: &NestShape, x: f64) -> Option<f64> {
-    match shape {
-        NestShape::Circle { diameter, centre } => {
-            let half = 0.25 * diameter * diameter - (x - centre[0]).powi(2);
-            (half >= 0.0).then(|| centre[1] + half.sqrt())
-        }
-        NestShape::Outline { loops } => {
-            let edges = loops.iter().flat_map(|l| l.iter().zip(l.iter().cycle().skip(1)));
-            let cross = edges.filter(|(a, b)| (a[0] - x) * (b[0] - x) <= 0.0 && a[0] != b[0]);
-            cross.map(|(a, b)| a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])).reduce(f64::max)
-        }
-    }
-}
-
-/// How deep a nest is open from the face of its jaw (y = 0) over all of `x`:
-/// the highest box on the face that no wall of the nest goes into. 0 when a wall
-/// stands at the face there.
-fn open_depth(shape: &NestShape, x: Range) -> f64 {
-    if x.1 <= x.0 {
-        return 0.0;
-    }
-    match shape {
-        // Its walls come nearest at the ends of `x`.
-        NestShape::Circle { diameter, centre } => {
-            let half = |x: f64| (0.25 * diameter * diameter - (x - centre[0]).powi(2)).max(0.0).sqrt();
-            let half = half(x.0).min(half(x.1));
-            if half > 0.0 && centre[1] - half <= TOL { (centre[1] + half).max(0.0) } else { 0.0 }
-        }
-        NestShape::Outline { loops } => {
-            let (mut depth, mut inside, middle) = (f64::INFINITY, false, 0.5 * (x.0 + x.1));
-            for (a, b) in loops.iter().flat_map(|l| l.iter().zip(l.iter().cycle().skip(1))) {
-                let y = |x: f64| a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
-                let (from, to) = (a[0].min(b[0]).max(x.0), a[0].max(b[0]).min(x.1));
-                if from > to {
-                    continue;
-                }
-                // This wall over `x`: a level or slanted one, or one straight in.
-                let (y0, y1) = if a[0] == b[0] { (a[1], b[1]) } else { (y(from), y(to)) };
-                if y0.max(y1) > TOL {
-                    depth = depth.min(y0.min(y1));
-                }
-                if (a[0] > middle) != (b[0] > middle) && y(middle) > TOL {
-                    inside = !inside;
-                }
-            }
-            if inside && depth > TOL && depth.is_finite() { depth } else { 0.0 }
-        }
-    }
-}
-
-#[cfg(test)]
-#[path = "seat_check_soft_tests.rs"]
-mod tests;

@@ -265,6 +265,12 @@ Fixture check does not pass, and the post is held. There are two answers:
   height only. When the stock, the jaws, the parallels or the vise change,
   CamCraft asks again.
 
+The jaws need a flat face of the stock, or a round. A stock from a
+model turns with its part. When its faces are then not along the jaws, they
+touch it on two edges and it can turn. The post is held, and **Seat on the
+stock** does not close the jaws on it. Turn the part or the vise until the jaws
+lie on a flat face, or opposite each other on a round one.
+
 A part that lies on a plate, a block or parallels without a vise must touch
 one of them. A clamp or a stop on the plate does not change that. The nest
 floor of a soft jaw counts too. When you put blocks or parallels up to a face that

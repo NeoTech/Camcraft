@@ -55,6 +55,8 @@ mod faces;
 mod memo;
 #[path = "held_stock_near.rs"]
 mod near;
+#[path = "held_stock_outline.rs"]
+mod outline;
 #[path = "held_stock_piece.rs"]
 mod piece;
 #[path = "held_stock_uncut.rs"]
@@ -62,6 +64,7 @@ mod uncut_faces;
 pub use faces::{ALL, Foot, Plan, Range, overlap};
 pub use memo::clear;
 pub(crate) use memo::Meshes;
+pub(crate) use outline::{Jaw, Outline};
 
 /// Less than this is contact, mm: over the chord error of a contoured wall.
 /// The same number says what is a film, so the box here is the one that the pages

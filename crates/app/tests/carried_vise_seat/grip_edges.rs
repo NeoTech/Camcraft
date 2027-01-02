@@ -86,7 +86,9 @@ fn a_block_that_the_jaws_hold_by_its_corners_is_no_small_rest() {
         let mut j = own(false);
         hold(&mut j, false);
         mesh_from(&mut j, "at_an_angle", Mesh::from_facets(plain.facets.iter().map(|t| Triangle::new(to(t.a), to(t.b), to(t.c))).collect::<Vec<_>>()));
-        assert!(seat_check::findings(&j.0).is_empty(), "{deg}: {:?}", seat_check::findings(&j.0));
+        // It is no small rest. That the jaws have it on two edges holds the post (#9743).
+        let all = seat_check::findings(&j.0);
+        assert!(all.len() == 1 && all[0].level == Level::Hold && all[0].what.starts_with("the jaws touch the stock on two "), "{deg}: {all:?}");
     }
 }
 

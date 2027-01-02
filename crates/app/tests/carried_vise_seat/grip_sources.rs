@@ -211,11 +211,24 @@ fn a_round_bar_that_lies_on_a_block_is_no_small_grip() {
 
 #[test]
 fn a_block_on_its_corners_is_no_small_grip_from_any_source() {
-    // By hand: a corner touches in a line too. That a jaw meets an edge is another word.
+    // By hand: a corner touches in a line too. That the jaws have two edges is another word,
+    // and it holds the post (#9743).
+    let mut wrong = Vec::new();
     for (x, y, deg) in [(40.0, 40.0, 45.0), (30.0, 20.0, 30.0), (25.4, 12.7, 60.0), (60.0, 30.0, 5.0), (10.0, 8.0, 4.0), (50.8, 50.8, 80.0)] {
         let plain = boxes(&[(Point3::new(-0.5 * x, -0.5 * y, 0.0), Point3::new(0.5 * x, 0.5 * y, TALL))]);
-        each(&model_stock(), Some(&turned(&plain, deg, 0.0)), None, &format!("{x} x {y} at {deg}"));
+        for from in EACH {
+            let world = held_in_a_vise(&model_stock(), Some(&turned(&plain, deg, 0.0)), from);
+            let opened = new_world();
+            project::open(&opened, &project::save_text(&world).expect("saves")).expect("opens");
+            for (w, how) in [(&world, "as made"), (&opened, "opened")] {
+                let all = seat_check::findings(w);
+                if !(all.len() == 1 && all[0].level == Level::Hold && all[0].what.starts_with("the jaws touch the stock on two ")) {
+                    wrong.push(format!("{x} x {y} at {deg}, {from:?}, {how}: {all:?}"));
+                }
+            }
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]

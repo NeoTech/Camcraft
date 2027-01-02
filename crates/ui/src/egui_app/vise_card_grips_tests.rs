@@ -150,17 +150,23 @@ fn steel_of_a_file_in_the_bed_has_the_words_of_the_seat_check() {
     assert!(h.query_by_label(why).is_none(), "the seat check has its own words");
 }
 
-/// A vise at 37 degrees that "Put the part in the vise" closed on two edges of the block: the
-/// page has no good word and says why, and the line of that step does not say "seated".
+/// A vise at 37 degrees that "Put the part in the vise" would close on two edges of the block:
+/// that step is refused with the reason. Closed on them by hand, the page has no good word and
+/// says what the seat check found (#9743).
 #[test]
 fn a_block_held_by_its_edges_has_no_good_word() {
-    let mut st = job(true, (100.0, 60.0));
+    const TWO: &str = "the jaws touch the stock on two edges only";
     let a = 37.0_f64.to_radians();
-    let to = Location { pos: Point3::new(-60.0 * a.sin(), 60.0 * a.cos(), 0.0), rot: quat_from_axis_angle(2, a) };
-    let v = place(&mut st, &listed("125 mm").with_opening(120.0), Some("Setup1"), VisePlacement::At(to));
+    let to = |y: f64| Location { pos: Point3::new(-y * a.sin(), y * a.cos(), 0.0), rot: quat_from_axis_angle(2, a) };
+    let mut st = job(true, (100.0, 60.0));
+    let v = place(&mut st, &listed("125 mm").with_opening(120.0), Some("Setup1"), VisePlacement::At(to(60.0)));
     st.seat_fixture(&v);
-    assert!(st.status.starts_with(&format!("{v} moved to the stock")), "{}", *st.status);
+    assert!(st.status.starts_with("fixture not seated") && st.status.contains(TWO), "{}", *st.status);
+    let wide = 100.0 * a.sin() + 60.0 * a.cos();
+    let mut st = job(true, (100.0, 60.0));
+    let v = place(&mut st, &listed("125 mm").with_opening(wide), Some("Setup1"), VisePlacement::At(to(0.5 * wide)));
+    assert_eq!(super::super::seated_words(&st, &v, Some("Setup1")), "moved to the stock");
     let h = super::page_of(st, Some("Setup1"));
     assert!(super::good(&h).is_empty(), "{:?}", super::good(&h));
-    assert!(h.query_by_label("The hold is not judged: a jaw meets an edge of the stock and no flat face.").is_some());
+    assert!(h.query_all_by_label_contains(TWO).count() > 0, "the page says the finding");
 }

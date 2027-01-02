@@ -2,6 +2,7 @@
 //! Provenance: our own geometry of a circle and of straight walls.
 
 use super::*;
+use crate::accessory::nest::Nest;
 
 fn outline(points: &[[f64; 2]]) -> NestShape {
     NestShape::Outline { loops: vec![points.to_vec()] }

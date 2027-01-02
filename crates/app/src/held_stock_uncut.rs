@@ -60,19 +60,36 @@ fn reach(w: &Uncut, plan: &Plan, within: [(usize, Range); 2], of: usize) -> Opti
             out = (out.0.min(mine.0), out.1.max(mine.1));
             return;
         }
-        let mut poly = t.to_vec();
-        for (k, r) in within {
-            for (at, side) in [(r.0, 1.0), (r.1, -1.0)] {
-                if at.is_finite() {
-                    poly = clip(&poly, k, at, side);
-                }
-            }
-        }
+        let poly = clipped(&t, within);
         for p in &poly {
             out = (out.0.min(p[of]), out.1.max(p[of]));
         }
     });
     (out.0 <= out.1).then_some(out)
+}
+
+/// What of facet `t` is within the ranges.
+fn clipped(t: &[At; 3], within: [(usize, Range); 2]) -> Vec<At> {
+    let mut poly = t.to_vec();
+    for (k, r) in within {
+        for (at, side) in [(r.0, 1.0), (r.1, -1.0)] {
+            if at.is_finite() && poly.iter().any(|p| side * (p[k] - at) < 0.0) {
+                poly = clip(&poly, k, at, side);
+            }
+        }
+    }
+    poly
+}
+
+/// Visit the corners (along, across) of the surface at the heights `z`, within `along`.
+pub(super) fn corners(w: &Uncut, plan: &Plan, z: Range, along: Range, mut visit: impl FnMut(f64, f64)) {
+    let within = [(2, inside(z)), (0, inside(along))];
+    facets(w, plan, |t| {
+        if within.iter().any(|(k, r)| t.iter().all(|p| p[*k] < r.0) || t.iter().all(|p| p[*k] > r.1)) {
+            return;
+        }
+        clipped(&t, within).iter().for_each(|p| visit(p[0], p[1]));
+    });
 }
 
 /// What of `poly` has `side * (number k - at) >= 0`.

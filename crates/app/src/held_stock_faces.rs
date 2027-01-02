@@ -89,7 +89,7 @@ fn holds(r: Range, v: f64, grow: f64) -> bool {
 }
 
 /// Does material stand at the heights `z`, deeper than a film?
-fn stands(spans: &[(f64, f64)], z: Range) -> bool {
+pub(super) fn stands(spans: &[(f64, f64)], z: Range) -> bool {
     deeper(spans, z, (TOL, 0.0))
 }
 
@@ -340,7 +340,7 @@ impl Held {
 }
 
 /// How far past a column's centre its side face can be, in cells.
-const REACH: f64 = 1.5;
+pub(super) const REACH: f64 = 1.5;
 
 /// The way out of the stock from a column's centre, across a frame.
 struct Ray<'a> {
