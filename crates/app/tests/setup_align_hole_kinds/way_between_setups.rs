@@ -6,7 +6,7 @@
 //! text (`posted_moves`).
 use super::between_cuts::{body, made, select};
 use super::no_proof::{document, slot, stock, tool, wire};
-use super::past_the_proof::{SMALL, after_setup1, asking, by_hand};
+use super::past_the_proof::{LARGE, SMALL, after_setup1, asking, by_hand};
 use super::posted_moves::strikes;
 use super::posted_words::in_iso;
 use super::random_job::Random;
@@ -209,4 +209,66 @@ fn no_random_job_goes_through_a_jaw_between_two_setups_with_no_question() {
     println!("{jobs} jobs; [no question, asks]: through a jaw {:?}, clear {:?}", all.through, all.clear);
     assert!(all.through[1] > 0 && all.clear[0] > 0, "the jobs say something: {:?}, {:?}", all.through, all.clear);
     assert!(all.wrong.is_empty(), "{} go through a jaw with no question:\n{}", all.wrong.len(), all.wrong.join("\n"));
+}
+
+/// Three setups on two blocks, at X0 and X300: the jaw between the blocks asks for the setup that the way
+/// goes to, if the program goes over it before the second setup that cuts or before the third one.
+#[test]
+fn a_jaw_in_a_program_of_three_setups_asks_for_the_setup_that_the_way_goes_to() {
+    let size = || StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 };
+    let mut bad = Vec::new();
+    for gap in [Gap::Pause, Gap::OptionalStop, Gap::Continue] {
+        for (blocks, asks) in [([300.0, 300.0], "Setup3"), ([0.0, 300.0], "Setup4")] {
+            let (world, mut h) = document(|w| LoadMachine::builtin(w, "VMC 3-axis").expect("the machine"));
+            stock(&world, &mut h, size(), -10.0);
+            tool(&world, &mut h, SMALL);
+            slot(&world, &mut h, "A", SMALL, [0.0, 0.0], (10.0, 30.0));
+            for (setup, op, x) in [("Setup3", "B", blocks[0]), ("Setup4", "C", blocks[1])] {
+                h.execute(&world, CreateSetup::new(&world, Some(setup), Some("Setup1")).expect("one more setup"));
+                h.execute(&world, ActivateSetup::new(&world, Some(setup)).expect("activate"));
+                let at = Location { pos: Point3::new(x, 0.0, -10.0), ..Default::default() };
+                h.execute(&world, SetStock::new(&world, size(), at).expect("its block"));
+                slot(&world, &mut h, op, SMALL, [x, 15.0], (10.0, 30.0));
+            }
+            select(&world, &mut h, "LinuxCNC");
+            set(&world, &mut h, gap, "A");
+            body(&world, &mut h, "Jaw", (150.0, 0.0), (20.0, 60.0), (-10.0, 60.0));
+            made(&world, &mut h);
+            let asked = asking(&world);
+            asked.iter().for_each(|s| super::one_question::yes(&world, &mut h, s));
+            let text = posted(&world).unwrap_or_else(|why| panic!("{gap:?}, {asks}: {why}"));
+            let through = strikes(&world, &format!("T1 M6\n{text}"));
+            if asked != [asks] || through != Some(true) {
+                bad.push(format!("{gap:?}, {asks}: asks {asked:?}, the judge says {through:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// The next setup cuts with another tool, so a tool change comes at the gap. The change can leave X and Y
+/// where they are, so the jaw in the way asks as with one tool, and one beside the way does not.
+#[test]
+fn a_jaw_between_two_blocks_asks_with_a_tool_change_at_the_gap() {
+    let mut bad = Vec::new();
+    for gap in GAPS {
+        let posts: &[&str] = if gap == Gap::Home { &["Mach4"] } else { &["LinuxCNC", "Fanuc", "Mach3", "Grbl 1.1"] };
+        for name in posts {
+            for (y, asks) in [(0.0, &["Setup3"][..]), (200.0, &[][..])] {
+                let (world, mut h) = two_blocks([0.0, 0.0], [30.0, 30.0]);
+                h.execute(&world, DeleteEntity::new(&world, "B").expect("no slot with the first tool"));
+                tool(&world, &mut h, LARGE);
+                slot(&world, &mut h, "B", LARGE, [300.0, 0.0], (10.0, 30.0));
+                select(&world, &mut h, name);
+                set(&world, &mut h, gap, "A");
+                body(&world, &mut h, "Jaw", (150.0, y), (20.0, 60.0), (-10.0, 60.0));
+                made(&world, &mut h);
+                let asked = asking(&world);
+                if asked != asks {
+                    bad.push(format!("{name}, {gap:?}, jaw at Y{y}: asks {asked:?}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));
 }
