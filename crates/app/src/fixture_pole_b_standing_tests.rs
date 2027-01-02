@@ -77,9 +77,17 @@ fn nothing_stated() -> Machine {
     m
 }
 
+/// A fixture declared fixed, so the refusal names it. The box the caller
+/// passes is the steel; this marker is what #10244 refuses on.
+fn declare_clamp(world: &flecs_ecs::prelude::World) {
+    let e = crate::model::spawn(world, "clamp");
+    e.entity_view(world).set(crate::schema::FixtureDef { fixed: true, ..Default::default() });
+}
+
 /// The gate on one still clamp, with a shank that reaches 30 mm up the tool.
 fn still(m: &Machine, path: &Toolpath, steel: FixtureBox) -> Result<Vec<usize>, String> {
     let (world, _h, _) = seam_world();
+    declare_clamp(&world);
     machine::set(&world, "m.mch", Some(m));
     let op = crate::model::operation_of(&world, &crate::model::find_by_name(&world, "OP").expect("op")).expect("operation");
     let tool = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 10.0, shank_radius: 3.0, shank_len: 40.0, holder_radius: 3.0, holder_len: 1.0 };
@@ -140,6 +148,7 @@ fn at_origin(poses: &[[f64; 2]]) -> Toolpath {
 /// The post gate (`op_hits_by`) on one still clamp.
 fn posted(m: &Machine, path: &Toolpath, steel: FixtureBox, joints: bool) -> Result<Vec<usize>, String> {
     let (world, _h, _) = seam_world();
+    declare_clamp(&world);
     machine::set(&world, "m.mch", Some(m));
     let op = crate::model::operation_of(&world, &crate::model::find_by_name(&world, "OP").expect("op")).expect("operation");
     let steel = [steel];
@@ -160,12 +169,28 @@ fn saved_before(inner: &str, outer: &str) -> Machine {
 /// A clear from the post gate is the bug. The refusal names the machine, and only an unstated pair says to load it again.
 fn refused_clear(what: &str, got: Result<Vec<usize>, String>, stated_tables: bool) {
     let why = got.expect_err(what);
-    assert!(why.contains("is not judged"), "{what}: {why}");
+    assert!(why.contains("is not judged") && why.contains("clamp"), "{what}: {why}");
     if stated_tables {
         assert!(why.contains("turns the part on both") && !why.contains("load the machine again"), "{what}: {why}");
     } else {
         assert!(why.contains("does not state whether its rotaries") && why.contains("load the machine again"), "{what}: {why}");
     }
+}
+
+/// #10244: the shipped two-table machine, a held A-90, and no fixture. The
+/// derived table is in the fixed list. That list alone does not refuse, so
+/// the post posts.
+#[test]
+fn a_shipped_machine_with_no_fixture_posts_a_held_a90() {
+    let m = crate::machine::parse_mch(include_str!("../../../assets/machines/horizontal-ab-5axis-g550style.mch")).expect("shipped");
+    let (world, _h, _) = seam_world();
+    machine::set(&world, "horizontal-ab-5axis-g550style.mch", Some(&m));
+    let op = crate::model::operation_of(&world, &crate::model::find_by_name(&world, "OP").expect("op")).expect("operation");
+    let (turning, fixed) = crate::fixture::workholding_for(&world, op.setup.as_deref());
+    assert!(crate::fixture::fixed_names(&world, op.setup.as_deref()).is_empty(), "no declared fixture");
+    assert!(!fixed.is_empty(), "the derived table stays in the list");
+    let path = swing(MoveKind::Rapid, &[[-90.0, 0.0], [-90.0, 0.0]]);
+    crate::fixture_struck::op_hits_by(&world, None, &op, &path, (&turning, &fixed), &[], true).expect("posts");
 }
 
 /// #10244: a file from before #804 nests the two tables and omits the work lengths. That is not a

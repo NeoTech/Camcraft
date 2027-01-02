@@ -144,24 +144,6 @@ pub fn location_label(move_index: usize, hole: Option<usize>) -> String {
     }
 }
 
-/// Why a measured pass is not a clearance (#10244), or None. A collision
-/// and a near miss stay in the report: this names only a path the part
-/// frame called clear when the machine has no path for steel that stands still.
-fn standing_clear_reason(world: &World, op: &crate::schema::Operation, path: &crate::cl::Toolpath, label: &str) -> Option<String> {
-    let m = crate::machine::of_setup(world, op.setup.as_deref()).1?;
-    crate::fixture_table_head::standing_not_proved(&m, path).map(|why| format!("{label}: {why}"))
-}
-
-/// `report` called the steel clear. The post refuses that, so the report does too.
-fn refuse_measured_clear(report: &mut OpClearanceReport, not_checked: &mut Vec<ClearanceNotChecked>, setup: Option<String>, reason: String) {
-    if report.entries.iter().any(|e| e.collision || e.below_threshold) || report.not_checked_reason.is_some() {
-        return;
-    }
-    not_checked.push(ClearanceNotChecked { setup, op_key: Some(report.key.clone()), reason: reason.clone() });
-    report.checked = false;
-    report.not_checked_reason = Some(reason);
-}
-
 /// Compute the clearance report for one setup using its configured threshold.
 #[must_use]
 pub fn for_setup(world: &World, declared: Option<&str>) -> SetupClearanceReport {
@@ -307,8 +289,8 @@ pub fn for_setup_with_threshold(
             is_turning,
         };
         let mut report = gate::eval_path(world, &fix, &ev, &mut acc);
-        if let Some(reason) = standing_clear_reason(world, &op, &cache.path, &name) {
-            refuse_measured_clear(&mut report, acc.not_checked, target.clone(), reason);
+        if let Some(reason) = gate::standing_clear_reason(world, &op, &cache.path, &name) {
+            gate::refuse_measured_clear(&mut report, acc.not_checked, target.clone(), reason);
         }
         operations.push(report);
 
@@ -321,8 +303,8 @@ pub fn for_setup_with_threshold(
                         ..ev
                     };
                     let mut report = gate::eval_path(world, &fix, &copy_ev, &mut acc);
-                    if let Some(reason) = standing_clear_reason(world, &op, &shifted_path, copy_label) {
-                        refuse_measured_clear(&mut report, acc.not_checked, target.clone(), reason);
+                    if let Some(reason) = gate::standing_clear_reason(world, &op, &shifted_path, copy_label) {
+                        gate::refuse_measured_clear(&mut report, acc.not_checked, target.clone(), reason);
                     }
                     operations.push(report);
                 }

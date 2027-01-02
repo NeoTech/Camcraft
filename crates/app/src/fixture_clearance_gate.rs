@@ -323,3 +323,29 @@ pub(super) fn eval_path(
         entries,
     }
 }
+
+/// Why a measured pass is not a clearance (#10244), or None. This names a
+/// path the part frame called clear when a fixture is declared fixed and
+/// the machine has no path for steel that stands still. The derived table
+/// is not that fixture.
+pub(super) fn standing_clear_reason(world: &World, op: &Operation, path: &ClPath, label: &str) -> Option<String> {
+    let names = crate::fixture::fixed_names(world, op.setup.as_deref());
+    let m = crate::machine::of_setup(world, op.setup.as_deref()).1?;
+    crate::fixture_table_head::standing_unjudged(&m, path, &names).map(|why| format!("{label}: {why}"))
+}
+
+/// `report` called the steel clear. The post refuses that, so the report does too.
+/// A collision already says the steel was hit, so it keeps its verdict. A near
+/// miss is not a hit: the entries stay, and the refusal is added beside them.
+pub(super) fn refuse_measured_clear(report: &mut OpClearanceReport, not_checked: &mut Vec<ClearanceNotChecked>, setup: Option<String>, reason: String) {
+    if report.entries.iter().any(|e| e.collision) || report.not_checked_reason.is_some() {
+        return;
+    }
+    not_checked.push(ClearanceNotChecked { setup, op_key: Some(report.key.clone()), reason: reason.clone() });
+    report.checked = false;
+    report.not_checked_reason = Some(reason);
+}
+
+#[cfg(test)]
+#[path = "fixture_clearance_gate_tests.rs"]
+mod tests;

@@ -288,8 +288,9 @@ fn a_lean_on_two_tables_or_an_unstated_pair_is_not_proved() {
     assert!(standing_not_proved(&tables, &at_x0()).is_none(), "an upright path");
 }
 
-/// #9702: a tilting head that states nothing reads as a head. A held lean
-/// is judged, not refused.
+/// #9702: this test checks `on_machine` only. A tilting head that states
+/// nothing reads as a head there, so a held lean is judged. The post uses
+/// `standing_not_proved`, which refuses a clear clamp on the same pair.
 #[test]
 fn a_held_lean_on_an_unstated_head_is_still_judged() {
     let mut m = parse_mch(include_str!("../../../assets/machines/tilthead.mch")).expect("tilthead");

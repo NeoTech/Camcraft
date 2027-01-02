@@ -115,6 +115,16 @@ pub(crate) fn standing_not_proved(m: &Machine, path: &Toolpath) -> Option<String
     Some(format!("a fixture that stands still is not judged: {} {why}", m.model))
 }
 
+/// [`standing_not_proved`] when `names` lists a fixture declared fixed
+/// (#10244), with those names in the text. An empty list, including a job
+/// whose only standing steel is the derived table, is not a refusal.
+pub(crate) fn standing_unjudged(m: &Machine, path: &Toolpath, names: &[String]) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    standing_not_proved(m, path).map(|why| format!("{why} ({})", names.join(", ")))
+}
+
 /// The head letter and the table rotary of a mixed A/B pair.
 pub(crate) fn table_and_head(m: &Machine) -> Option<(HeadTilt, &AxisLimits)> {
     let (a, b) = pair(m)?;
