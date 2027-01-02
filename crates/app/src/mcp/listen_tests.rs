@@ -102,8 +102,8 @@ fn a_tokenless_live_session_yields_to_a_waiting_client_after_max_session() {
         }
     };
     // The second client must already be in the accept queue. A sender
-    // thread that connects at loop index 8 (about 160 ms) misses the
-    // 120 ms cap, and the session ends Idle (#8887). The limits stay.
+    // thread that oversleeps sends no blank line for 120 ms and connects
+    // too late, and the session ends Idle (#8887). The limits stay.
     let second = TcpStream::connect(addr).expect("second client connects");
     let (tx, _rx) = mpsc::channel();
     let stop = AtomicBool::new(false);
