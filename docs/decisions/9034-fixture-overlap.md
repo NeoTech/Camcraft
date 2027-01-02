@@ -29,19 +29,29 @@
    fixture that we draw from a profile, add to the contact allowance of
    0.05 mm. An error that nobody knows adds nothing. An overlap that only
    this allowance excuses is named in the "not judged" line.
-   A facet sample stands a fixed 1e-4 mm short of the depth (#9137,
-   #9324): a shim exactly the allowance thick that only touches put the
-   sample on the shared face, which reads as inside. The tie is fixed and
-   not smaller because an STL file keeps f32 corners: an imported shim's
-   faces are off by up to 3.1e-5 mm each below 1024 mm, and a tie of 1e-6
-   mm still refused a touching shim at Z 32.3. Thus a body of exactly the
-   allowance thickness sunk by less than the tie (1e-4 mm) reads as
-   touching; the same shim 2e-4 mm or 0.001 mm in is refused. A body
-   thicker than the allowance is now refused from an overlap of 0.05 -
-   1e-4 = 0.0499 mm on (before #9137: from 0.05 mm). The margin is proven
-   to 1024 mm from the origin for an imported shim and to 100 m for any
-   mesh (the float pad, 1e-9 of the largest coordinate); past that, the
-   reading errs to refusing.
+   A facet sample stands a fixed 1e-4 mm short of the depth and counts
+   only when a second reading agrees, at the depth or else 2e-4 mm short
+   of it (#9137, #9324, #9645, from FlamingFire's reviews): a shim exactly
+   the allowance thick that only touches put a sample at the depth on the
+   shared face, which reads as inside, and the sample short of the depth
+   did the same to a touching body 0.0499 mm thick. A touching body puts
+   at most one of the three readings on a face. The fallback keeps a facet
+   centre 0.0499 to 0.05 mm deep counted, as on main before #9645: a
+   blunt point 0.1 mm in the stock is refused with it. The tie is fixed and not smaller because an STL
+   file keeps f32 corners: an imported shim's coordinates are off by up to
+   3.1e-5 mm each below 1024 mm (a bound per coordinate: along a tilted
+   normal the error can be up to about 1.7 times that), and a tie of 1e-6
+   mm still refused a touching shim at Z 32.3. The price is a band: a body
+   of exactly the allowance thickness sunk by less than the tie (1e-4 mm)
+   reads as touching, and the same shim 1.25e-4, 2e-4 or 0.001 mm in is
+   refused. A flat body on a face is refused from a sink of its thickness
+   less 0.0499 mm up to about 0.075 mm thick (main before #9324: less 0.05
+   mm), then from a third of its thickness up to 0.15 mm (the centres of
+   its side facets: a 0.1 mm body from 0.0333 mm), then from 0.0499 mm (main
+   before #9324: 0.05). The overlaps that this turns quiet against main
+   before #9324 are all inside the allowance. The margin is proven to 1024 mm from the origin for an
+   imported shim and to 100 m for any mesh (the float pad, 1e-9 of the
+   largest coordinate); past that, the reading errs to refusing.
    A built-in chuck gets no allowance. This check reads it with the flats of
    its bore on the circle, not inside it. A chuck that was fitted to a bar
    closed on the box of a polygon with 32 sides, up to 0.48 % smaller than

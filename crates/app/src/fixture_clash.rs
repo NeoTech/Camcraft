@@ -19,8 +19,9 @@
 //!   the two surfaces cross are read too (#9034).
 //! - **Touching is not interpenetrating.** An overlap counts only from
 //!   [`PENETRATION_MM`] on, so mated faces stay quiet. A facet sample
-//!   stands [`TIE_MM`] short of the depth, so a shim exactly the depth thick
-//!   that only touches is quiet too (#9137).
+//!   stands [`TIE_MM`] short of the depth and counts only when a second
+//!   reading, at the depth or two ties short of it, agrees, so a body
+//!   that only touches is quiet at any thickness (#9137, #9645).
 //! - **The winding is not trusted.** A closed mesh can hold bodies that
 //!   wind in different ways. A sample counts when it is proven to stand in
 //!   the two bodies, or when the two sides of its facet are in the other one.
@@ -44,17 +45,25 @@ use crate::setup_align;
 /// How deep (mm) a sample must sit inside the other body to count: the
 /// mated faces touch by design, and touching is not interpenetrating.
 pub const PENETRATION_MM: f64 = 0.05;
-/// How far short of the depth (mm) a facet sample stands (#9137, #9324).
-/// A body exactly the depth thick that only touches the other puts a sample
-/// at the full depth on the face that the two share, and a point on a
-/// surface reads as inside (`FixtureMesh::contains`). Standing short breaks
-/// that tie. It must also cover an imported mesh: an STL keeps `f32`
-/// corners, so each face of a shim is off by up to 3.1e-5 mm below 1024 mm
-/// (two faces 6.1e-5), and the float pad of a mesh (1e-9 of its largest
-/// coordinate) stays under it to 100 m. The margin is proven to those
-/// bounds; past them the reading errs to refusing. The price: a body of
-/// exactly the depth thickness sunk by less than this reads as touching,
-/// and a thicker body counts from an overlap of the depth less this.
+/// How far short of the depth (mm) a facet sample stands (#9137, #9324,
+/// #9645). A body exactly the depth thick that only touches the other puts
+/// a sample at the full depth on the face that the two share, and a point
+/// on a surface reads as inside (`FixtureMesh::contains`); so does a body
+/// this much thinner for the sample short of the depth. The sample counts
+/// only when a second reading agrees: at the depth, or else two ties short
+/// of it. A touching body puts at most one of the three on a face, and a
+/// facet centre between the depth less one tie and the depth still counts
+/// as on main before #9645. It must also
+/// cover an imported mesh: an STL keeps `f32` corners, so each coordinate
+/// of a shim is off by up to 3.1e-5 mm below 1024 mm (two faces 6.1e-5;
+/// along a tilted normal up to about 1.7 times that), and the float pad of
+/// a mesh (1e-9 of its largest coordinate) stays under it to 100 m. The
+/// margin is proven to those bounds; past them the reading errs to
+/// refusing. The price: a body of exactly the depth thickness sunk by less
+/// than this reads as touching. Flat bodies on a face count from a sink of
+/// their thickness less the depth less this (to 1.5 depths thick), then of
+/// a third of their thickness (the centres of the side facets, to 3
+/// depths), then of the depth less this.
 pub const TIE_MM: f64 = 1e-4;
 // Far under 0.001 mm, so a shim of the depth 0.001 mm in is always seen:
 // checked when the crate builds.
@@ -305,35 +314,40 @@ fn bounds(tris: &[Triangle]) -> Option<([f64; 3], [f64; 3])> {
     (lo.iter().chain(hi.iter()).all(|v| v.is_finite())).then_some((lo, hi))
 }
 
-/// A sample of `body` inside the closed `mesh`, if any: a point `depth` off
-/// a facet centre (less [`TIE_MM`]) that stands in the mesh and in the body
-/// itself (`own`, its closed solid, if it has one), or a facet with its two
-/// sides in the mesh.
+/// A sample of `body` inside the closed `mesh`, if any: a point off a facet
+/// centre that stands in the mesh and in the body itself (`own`, its closed
+/// solid, if it has one), or a facet with its two sides in the mesh. It
+/// must read so [`TIE_MM`] short of `depth`, and also either at `depth` or
+/// two ties short of it (#9137, #9645); the first point is the one named.
 fn sunk(body: &[Triangle], own: Option<&FixtureMesh>, mesh: &FixtureMesh, depth: f64) -> Option<[f64; 3]> {
     let stride = body.len().div_ceil(MAX_SAMPLES).max(1);
-    let reach = depth - TIE_MM;
+    let of_body = |q: Point3| own.is_some_and(|o| o.contains(q));
     body.iter().step_by(stride).find_map(|t| {
         let n = (t.b - t.a).cross(t.c - t.a);
         let l = n.dot(n).sqrt();
         if !(l.is_finite() && l > 1e-12) {
             return None;
         }
-        // The two sides of the facet: against its winding, and along it.
-        let [back, front] = [-reach, reach].map(|d| {
-            let s = d / l;
-            Point3::new(
-                (t.a.x + t.b.x + t.c.x) / 3.0 + n.x * s,
-                (t.a.y + t.b.y + t.c.y) / 3.0 + n.y * s,
-                (t.a.z + t.b.z + t.c.z) / 3.0 + n.z * s,
-            )
-        });
-        let of_body = |q: Point3| own.is_some_and(|o| o.contains(q));
-        let hit = match (mesh.contains(back), mesh.contains(front)) {
-            (true, true) => back,
-            (true, false) if of_body(back) => back,
-            (false, true) if of_body(front) => front,
-            _ => return None,
+        // The sample `reach` off the centre, if it reads as inside: of the
+        // two sides of the facet (against its winding, and along it).
+        let at = |reach: f64| {
+            let [back, front] = [-reach, reach].map(|d| {
+                let s = d / l;
+                Point3::new(
+                    (t.a.x + t.b.x + t.c.x) / 3.0 + n.x * s,
+                    (t.a.y + t.b.y + t.c.y) / 3.0 + n.y * s,
+                    (t.a.z + t.b.z + t.c.z) / 3.0 + n.z * s,
+                )
+            });
+            match (mesh.contains(back), mesh.contains(front)) {
+                (true, true) => Some(back),
+                (true, false) if of_body(back) => Some(back),
+                (false, true) if of_body(front) => Some(front),
+                _ => None,
+            }
         };
+        let hit = at(depth - TIE_MM)?;
+        at(depth).or_else(|| at(depth - 2.0 * TIE_MM))?;
         Some([hit.x, hit.y, hit.z])
     })
 }
