@@ -151,3 +151,37 @@ fn a_drawn_holder_is_read_at_its_own_flange() {
     assert!(judged(&dex, &[], &drawn(19.0)).is_empty(), "the flange at Z 31 is over it");
     assert_eq!(judged(&dex, &[], &wide_bands(&g, None, 0.0)), hit(false), "the cylinder around it is not");
 }
+
+/// #9082: `bands_clear_part` (and `part_band_ceiling`) bound each part facet
+/// over the true swept capsule of radius `r`, never at corners `sqrt(2) * r`
+/// outside it.
+#[test]
+fn a_drafted_wall_clear_of_the_band_capsule_is_acquitted() {
+    let dex = trench(30.0);
+    let run = Toolpath::new(vec![Move {
+        rotary: None,
+        kind: MoveKind::Rapid,
+        from: Point3::new(0.0, 0.0, HOP),
+        to: Point3::new(30.0, 0.0, HOP),
+        feed: None,
+        arc: None,
+        axis: None,
+    }]);
+    let bands = [(12.0, 10.0)];
+    let check = |wall: &[Triangle]| {
+        let cx = Traverse { part: wall, tool_r: 3.0, clearance_z: 50.0, z_tol: 1e-3, excess: 0.0, under_plane: true, bands: &bands };
+        let mut w = vec![Warning::RapidInStock { at: 0 }];
+        acquit_traverses_by_prior(&run, Mode::Boundary, &Columns::of_grid(&dex), &cx, &mut w);
+        w
+    };
+    // Row 1: enters the r=10 capsule near (0, 0) at (-7, -7) (d=9.8995), max Z inside capsule is 10.355 < 24.0.
+    // The enclosing rectangle corner (-10, -10) lies inside the triangle at Z 25.0.
+    let clear_wall = [Triangle::new(Point3::new(-14.0, 0.0, 10.0), Point3::new(0.0, -14.0, 10.0), Point3::new(-11.0, -11.0, 30.0))];
+    assert!(check(&clear_wall).is_empty(), "holder at Z24 clears wall top Z10.355 inside capsule");
+    let ceil = part_band_ceiling(&clear_wall, (Point2::new(0.0, 0.0), Point2::new(30.0, 0.0)), &bands).expect("finite ceiling");
+    let want_top = 10.0 + 2.5 * (10.0 * std::f64::consts::SQRT_2 - 14.0);
+    assert!((ceil - (want_top - 12.0)).abs() < 1e-6, "got {ceil}, want {}", want_top - 12.0);
+    // Row 2: shifted closer, reaches Z 25.355 > 24.0 inside the r=10 capsule -> must stay convicted.
+    let hit_wall = [Triangle::new(Point3::new(-8.0, 0.0, 10.0), Point3::new(0.0, -8.0, 10.0), Point3::new(-5.0, -5.0, 30.0))];
+    assert_eq!(check(&hit_wall), hit(true), "holder at Z24 hits wall top Z25.355 inside capsule");
+}

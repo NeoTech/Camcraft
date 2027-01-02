@@ -132,3 +132,49 @@ fn only_the_new_convictions_are_re_read_and_unknowns_stand() {
     acquit_traverses_by_solids(&path, Mode::Area, &[&low], &tool(), (8.0, 1e-3, f64::NAN), &mut w);
     assert_eq!(w.len(), 1);
 }
+
+#[test]
+fn top_over_capsule_covers_edge_cases_and_bounds_samples() {
+    let p = Point3::new;
+    // Flat triangle strictly enclosing disc at (0, 0) with r = 2.
+    let flat = [Triangle::new(p(-10.0, -10.0, 7.0), p(10.0, -10.0, 7.0), p(0.0, 10.0, 7.0))];
+    assert_eq!(top_over_capsule(&flat, Point2::new(0.0, 0.0), Point2::new(0.0, 0.0), 2.0), Some(7.0));
+    // Sloped triangle strictly enclosing disc: z = 3x + 4y, max on r=2 disc is 2 * 5 = 10.
+    let slope = [Triangle::new(p(-20.0, -20.0, -140.0), p(20.0, -20.0, -20.0), p(0.0, 20.0, 80.0))];
+    let z = top_over_capsule(&slope, Point2::new(0.0, 0.0), Point2::new(0.0, 0.0), 2.0).expect("slope hit");
+    assert!((z - 10.0).abs() < 1e-9, "got {z}");
+    // Vertical wall crossing end disc only (x = -3, y in [-2, 2], z in [0, 15]).
+    let wall = [Triangle::new(p(-3.0, -2.0, 0.0), p(-3.0, 2.0, 0.0), p(-3.0, 0.0, 15.0))];
+    let z = top_over_capsule(&wall, Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), 5.0).expect("wall hit");
+    assert!((z - 15.0).abs() < 1e-9, "got {z}");
+    // Outside true capsule but inside enclosing rectangle: must return None.
+    let corner = [Triangle::new(p(-9.0, -9.0, 50.0), p(-8.0, -9.0, 50.0), p(-9.0, -8.0, 50.0))];
+    assert_eq!(top_over_capsule(&corner, Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), 10.0), None);
+    assert!(top_over(&corner, Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), 10.0).is_some());
+    // Random check: never below sampled points inside capsule, never above enclosing rectangle.
+    let tri = [Triangle::new(p(-14.0, 0.0, 10.0), p(0.0, -14.0, 10.0), p(-11.0, -11.0, 30.0))];
+    let (a, b, r) = (Point2::new(0.0, 0.0), Point2::new(30.0, 0.0), 10.0);
+    let cap = top_over_capsule(&tri, a, b, r).expect("cap");
+    let rect = top_over(&tri, a, b, r).expect("rect");
+    assert!(cap <= rect + 1e-9, "cap {cap} > rect {rect}");
+    for iy in -20..=20 {
+        for ix in -20..=20 {
+            let (x, y) = (f64::from(ix) * 0.5, f64::from(iy) * 0.5);
+            let ux = x.clamp(0.0, 30.0);
+            if (x - ux).hypot(y) > r {
+                continue;
+            }
+            let t0 = &tri[0];
+            let (d1x, d1y) = (t0.b.x - t0.a.x, t0.b.y - t0.a.y);
+            let (d2x, d2y) = (t0.c.x - t0.a.x, t0.c.y - t0.a.y);
+            let det = d1x * d2y - d1y * d2x;
+            let w1 = ((x - t0.a.x) * d2y - (y - t0.a.y) * d2x) / det;
+            let w2 = (d1x * (y - t0.a.y) - d1y * (x - t0.a.x)) / det;
+            let w0 = 1.0 - w1 - w2;
+            if w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0 {
+                let z_pt = w0 * t0.a.z + w1 * t0.b.z + w2 * t0.c.z;
+                assert!(cap + 1e-9 >= z_pt, "cap {cap} below sample ({x}, {y}) = {z_pt}");
+            }
+        }
+    }
+}

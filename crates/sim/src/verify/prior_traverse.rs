@@ -51,7 +51,7 @@
 use super::laws::dist2_seg;
 use super::probe::Cutter;
 use super::stock_top::top_within;
-use super::traverse_solids::top_over;
+use super::traverse_solids::top_over_capsule;
 use super::types::{Mode, Warning};
 use super::upright::is_upright;
 
@@ -165,7 +165,7 @@ pub fn acquit_traverses_by_prior(
 fn bands_clear_part(cx: &Traverse<'_>, (a, b): (Point2, Point2), tip: f64) -> bool {
     cx.bands.iter().all(|&(above, r)| {
         let near = cx.part.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some());
-        (tip + above).is_finite() && r.is_finite() && top_over(near, a, b, r).is_none_or(|top| tip + above >= top - cx.z_tol)
+        (tip + above).is_finite() && r.is_finite() && top_over_capsule(near, a, b, r).is_none_or(|top| tip + above >= top - cx.z_tol)
     })
 }
 
@@ -193,7 +193,7 @@ pub fn prior_band_ceiling(dex: &Columns<'_>, ab: (Point2, Point2), bands: &[Wide
 /// (#9080), so a hop they lower is one that verify acquits.
 pub fn part_band_ceiling(part: &[Triangle], (a, b): (Point2, Point2), bands: &[WideBand]) -> Option<f64> {
     bands.iter().try_fold(f64::NEG_INFINITY, |low, &(above, r)| {
-        let top = top_over(part.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some()), a, b, r);
+        let top = top_over_capsule(part.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some()), a, b, r);
         (above.is_finite() && r.is_finite()).then(|| top.map_or(low, |z| low.max(z - above)))
     })
 }

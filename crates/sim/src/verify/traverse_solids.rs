@@ -120,6 +120,114 @@ pub(super) fn top_over<'t>(facets: impl IntoIterator<Item = &'t Triangle>, a: Po
     top.filter(|t| !t.is_nan())
 }
 
+/// The highest any facet of `facets` stands over the true swept capsule of
+/// radius `r` about the plan segment `a`-`b` (#9082): the middle strip
+/// `0 <= u <= len, -r <= v <= r` plus the two end discs of radius `r` about
+/// `a` and `b`. Never reads the enclosing rectangle corners `sqrt(2) * r`
+/// outside the capsule.
+pub(super) fn top_over_capsule<'t>(facets: impl IntoIterator<Item = &'t Triangle>, a: Point2, b: Point2, r: f64) -> Option<f64> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len = dx.hypot(dy);
+    if !(a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite() && len.is_finite() && r.is_finite() && r >= 0.0) {
+        return None;
+    }
+    let (ux, uy) = if len > 0.0 { (dx / len, dy / len) } else { (1.0, 0.0) };
+    let along = |p: &Point3| (p.x - a.x) * ux + (p.y - a.y) * uy;
+    let across = |p: &Point3| (p.y - a.y) * ux - (p.x - a.x) * uy;
+    let r_pad = if r > 0.0 { r * (1.0 + 1e-12) } else { 0.0 };
+    let r2 = r_pad * r_pad;
+    let mut top: Option<f64> = None;
+    let mut raise = |z: f64| {
+        if z.is_finite() {
+            top = Some(top.map_or(z, |t: f64| t.max(z)));
+        }
+    };
+    for t in facets {
+        // Middle rectangle: 0 <= along <= len, -r <= across <= r.
+        if len > 0.0 {
+            let mut poly = vec![t.a, t.b, t.c];
+            poly = clip(&poly, along);
+            poly = clip(&poly, |p| len - along(p));
+            poly = clip(&poly, |p| across(p) + r_pad);
+            poly = clip(&poly, |p| r_pad - across(p));
+            for p in &poly {
+                raise(p.z);
+            }
+        }
+        // End discs about `a` and (if non-zero length) `b`.
+        raise_disc(t, a, r_pad, r2, &mut raise);
+        if len > 0.0 {
+            raise_disc(t, b, r_pad, r2, &mut raise);
+        }
+    }
+    top
+}
+
+/// Raise `raise` with the exact maximum Z of triangle `t` over the 2D disc of
+/// center `c` and radius `r` (`r2 = r * r`). A linear function on the convex
+/// set `T ∩ C` peaks on a vertex in `C`, on a clipped edge endpoint, or at the
+/// uphill point `c + r * grad / |grad|` (or `c` itself) when inside `T`.
+fn raise_disc(t: &Triangle, c: Point2, r: f64, r2: f64, raise: &mut impl FnMut(f64)) {
+    let verts = [t.a, t.b, t.c];
+    if !verts.iter().all(|p| p.is_finite()) {
+        return;
+    }
+    for p in verts {
+        let (px, py) = (p.x - c.x, p.y - c.y);
+        if px * px + py * py <= r2 {
+            raise(p.z);
+        }
+    }
+    for (p, q) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
+        let (px, py) = (p.x - c.x, p.y - c.y);
+        let (ex, ey) = (q.x - p.x, q.y - p.y);
+        let a_q = ex * ex + ey * ey;
+        if a_q <= 0.0 {
+            continue;
+        }
+        let b_q = px * ex + py * ey;
+        let c_q = px * px + py * py - r2;
+        let disc = b_q * b_q - a_q * c_q;
+        if disc < 0.0 {
+            continue;
+        }
+        let root = disc.sqrt();
+        let lo = (-b_q - root) / a_q;
+        let hi = (-b_q + root) / a_q;
+        if lo <= 1.0 && hi >= 0.0 {
+            raise(p.z + (q.z - p.z) * lo.clamp(0.0, 1.0));
+            raise(p.z + (q.z - p.z) * hi.clamp(0.0, 1.0));
+        }
+    }
+    let (ux, uy) = (t.b.x - t.a.x, t.b.y - t.a.y);
+    let (vx, vy) = (t.c.x - t.a.x, t.c.y - t.a.y);
+    let det = ux * vy - uy * vx;
+    let scale = (ux * ux + uy * uy).max(vx * vx + vy * vy);
+    if !(det.is_finite() && scale > 0.0 && det.abs() > 1e-12 * scale) {
+        return;
+    }
+    let (duz, dvz) = (t.b.z - t.a.z, t.c.z - t.a.z);
+    let gx = (duz * vy - dvz * uy) / det;
+    let gy = (ux * dvz - vx * duz) / det;
+    let in_tri = |x: f64, y: f64| {
+        let (dx, dy) = (x - t.a.x, y - t.a.y);
+        let w1 = (dx * vy - dy * vx) / det;
+        let w2 = (ux * dy - uy * dx) / det;
+        let w0 = 1.0 - w1 - w2;
+        w0 >= -1e-11 && w1 >= -1e-11 && w2 >= -1e-11
+    };
+    if in_tri(c.x, c.y) {
+        raise(t.a.z + gx * (c.x - t.a.x) + gy * (c.y - t.a.y));
+    }
+    let g_len = gx.hypot(gy);
+    if g_len.is_finite() && g_len > 0.0 && r > 0.0 {
+        let (qx, qy) = (c.x + r * gx / g_len, c.y + r * gy / g_len);
+        if in_tri(qx, qy) {
+            raise(t.a.z + gx * (qx - t.a.x) + gy * (qy - t.a.y));
+        }
+    }
+}
+
 /// `poly` (planar, convex, in space) cut to the half-space `keep(p) >= 0`
 /// (Sutherland-Hodgman): the crossings are linear in the edge, so they
 /// stay on the facet's plane. A non-finite `keep` drops the point.
