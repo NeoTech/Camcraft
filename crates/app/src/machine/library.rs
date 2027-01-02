@@ -246,11 +246,11 @@ pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
         .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mch")))
         .collect();
     paths.sort();
-    read_files(paths)
+    read_files(paths, "the folder scan")
 }
 
 /// The entries of `paths`, in order, read within the total limits of one scan.
-fn read_files(paths: Vec<PathBuf>) -> Vec<MachineEntry> {
+fn read_files(paths: Vec<PathBuf>, source: &str) -> Vec<MachineEntry> {
     let mut total = 0u64;
     let mut out = Vec::with_capacity(paths.len());
     for (i, p) in paths.into_iter().enumerate() {
@@ -267,7 +267,7 @@ fn read_files(paths: Vec<PathBuf>) -> Vec<MachineEntry> {
             let mut entry = MachineEntry::from_text(&name, MachineSource::File(p), "{}");
             entry.refusals = vec![Refusal {
                 key: "file".to_owned(),
-                rule: format!("not read: the folder scan stopped at its limit of {limit}"),
+                rule: format!("not read: {source} stopped at its limit of {limit}"),
             }];
             out.push(entry);
             continue;
@@ -276,6 +276,17 @@ fn read_files(paths: Vec<PathBuf>) -> Vec<MachineEntry> {
         out.push(MachineEntry::from_file(&p));
     }
     out
+}
+
+/// True when two paths are equal lexically or resolve to the same canonical file (#9640).
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    matches!(
+        (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+        (Ok(ca), Ok(cb)) if ca == cb
+    )
 }
 
 /// A catalogue entry's file text: a built-in's shipped text, a file's
@@ -309,19 +320,25 @@ pub fn enumerate_known(world: &World, user_dir: Option<&Path>, remembered: &[Str
     if let Some(dir) = user_dir {
         out.extend(scan_dir(dir));
     }
-    let known: Vec<PathBuf> = remembered
-        .iter()
-        .map(PathBuf::from)
-        .filter(|p| p.is_file() && !out.iter().any(|e| matches!(&e.source, MachineSource::File(f) if f == p)))
-        .collect();
-    out.extend(read_files(known));
+    let mut known: Vec<PathBuf> = Vec::new();
+    for p in remembered.iter().map(PathBuf::from) {
+        if !p.is_file() {
+            continue;
+        }
+        let dup = out.iter().any(|e| matches!(&e.source, MachineSource::File(f) if same_file(f, &p)))
+            || known.iter().any(|k| same_file(k, &p));
+        if !dup {
+            known.push(p);
+        }
+    }
+    out.extend(read_files(known, "the kept files list"));
     // #2950: the session's own files (the browser's picks and drops).
     for name in crate::session_files::machine_names() {
         out.push(MachineEntry::from_file(Path::new(&name)));
     }
     let (path, _) = super::of(world);
     let listed = |p: &Path| {
-        out.iter().any(|e| matches!(&e.source, MachineSource::File(f) if f == p))
+        out.iter().any(|e| matches!(&e.source, MachineSource::File(f) if same_file(f, p)))
     };
     if !path.is_empty() && !path.starts_with(&posting::builtin_path("")) && !listed(Path::new(&path)) {
         out.push(MachineEntry::from_file(Path::new(&path)));

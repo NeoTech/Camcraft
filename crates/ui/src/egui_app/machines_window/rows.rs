@@ -311,4 +311,27 @@ mod tests {
         let top = sorted.groups.iter().find(|g| GROUPS[g.slot].0 == kind).and_then(|g| g.rows.first()).map(|r| r.index);
         assert_eq!(top, Some(1), "the star first within its kind");
     }
+
+    /// #9640: two file entries with the same display name show their parent
+    /// folder names in the Name column and row key (or full path when folders match).
+    #[test]
+    fn duplicate_file_machine_names_show_their_folder_or_path() {
+        let mut list = Vec::new();
+        list.push(MachineEntry::from_text("SHOP M", MachineSource::File("/a/old/shop.mch".into()), "{}"));
+        list.push(MachineEntry::from_text("SHOP M", MachineSource::File("/b/new/shop.mch".into()), "{}"));
+        let view = build(&list, ("", &[]), &Browse::default(), &LibraryPrefs::default());
+        let got: Vec<&str> = names(&view);
+        assert!(got.contains(&"SHOP M (old)") && got.contains(&"SHOP M (new)"), "{got:?}");
+
+        let same_parent = vec![
+            MachineEntry::from_text("SHOP M", MachineSource::File("/a/same/shop.mch".into()), "{}"),
+            MachineEntry::from_text("SHOP M", MachineSource::File("/b/same/shop.mch".into()), "{}"),
+        ];
+        let view2 = build(&same_parent, ("", &[]), &Browse::default(), &LibraryPrefs::default());
+        let got2: Vec<&str> = names(&view2);
+        assert!(
+            got2.contains(&"SHOP M (/a/same/shop.mch)") && got2.contains(&"SHOP M (/b/same/shop.mch)"),
+            "{got2:?}"
+        );
+    }
 }

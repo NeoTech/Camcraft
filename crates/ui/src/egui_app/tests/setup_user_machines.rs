@@ -161,7 +161,12 @@ fn rows_for(st: &mut State, path: &Path) -> Vec<MachineEntry> {
 fn a_loaded_machine_file_is_listed_after_a_restart() {
     let dir = user_dir("remember", &[("shop.mch", &mill("SHOP M"))]);
     let path = dir.join("shop.mch");
+    // #9640 point 2: seed the migration flag so the star assertion tests `star_machine` itself.
     let mut st = session(&dir);
+    st.session_prefs.library.machine_stars_seeded = true;
+    st.persist_prefs();
+    let mut st = session(&dir);
+    assert!(st.session_prefs.library.machine_stars_seeded, "seed flag loaded");
     load(&mut st, &path);
     assert!(st.status.starts_with("machine: "), "{}", st.status);
     assert_eq!(rows_for(&mut st, &path).len(), 1, "mounted and remembered is one row");
@@ -226,5 +231,57 @@ fn loading_a_known_machine_file_again_keeps_the_unstar() {
     load(&mut st, &path);
     assert_eq!(rows_for(&mut st, &path).len(), 1);
     assert!(!st.session_prefs.library.machine_is_favorite(&id), "the unstar stays");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #9640: two kept machine files sharing a model name are distinguishable in the
+/// library, forgetting one removes only its list entry (keeping the file on disk),
+/// and two spellings of the same path produce only one row.
+#[test]
+fn same_name_kept_files_are_distinguished_removable_and_deduplicated() {
+    let dir = user_dir("same_name_9640", &[]);
+    let old_dir = dir.join("old");
+    let new_dir = dir.join("new");
+    std::fs::create_dir_all(&old_dir).expect("old dir");
+    std::fs::create_dir_all(&new_dir).expect("new dir");
+    let old_path = old_dir.join("shop.mch");
+    let new_path = new_dir.join("shop.mch");
+    std::fs::write(&old_path, mill("SHOP M")).expect("old shop");
+    std::fs::write(&new_path, mill("SHOP M")).expect("new shop");
+    let mut st = session(&dir);
+    load(&mut st, &old_path);
+    load(&mut st, &new_path);
+    // Add an alternate spelling (`old/../new/shop.mch`) of the same file.
+    let alt = old_dir.join("..").join("new").join("shop.mch");
+    assert!(st.session_prefs.library.remember_machine_file(&alt.display().to_string()));
+    st.persist_prefs();
+
+    let mut st = session(&dir);
+    st.machines_pane.list = None;
+    crate::egui_app::machines_pane::refresh(&mut st);
+    let list = st.machines_pane.list.as_ref().expect("catalogue");
+    let shop_count = list.iter().filter(|e| e.name == "SHOP M").count();
+    assert_eq!(shop_count, 2, "alternate path spelling must not create a third row");
+
+    let view = crate::egui_app::machines_window::rows::view(&mut st);
+    let labels: Vec<String> = view
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .filter(|r| r.cells[0].starts_with("SHOP M"))
+        .map(|r| r.cells[0].clone())
+        .collect();
+    assert_eq!(labels.len(), 2, "{labels:?}");
+    assert!(labels.iter().any(|l| l == "SHOP M (old)"), "{labels:?}");
+    assert!(labels.iter().any(|l| l == "SHOP M (new)"), "{labels:?}");
+
+    assert!(st.session_prefs.library.forget_machine_files_matching(|f| {
+        camcraft_app::machine::library::same_file(Path::new(f), &new_path)
+    }));
+    assert!(new_path.is_file(), "removing from the list must leave the file on disk");
+    st.machines_pane.list = None;
+    crate::egui_app::machines_pane::refresh(&mut st);
+    assert_eq!(rows_for(&mut st, &new_path).len(), 0, "removed file and its alternate spelling are gone");
+    assert_eq!(rows_for(&mut st, &old_path).len(), 1, "the other copy remains");
     let _ = std::fs::remove_dir_all(&dir);
 }

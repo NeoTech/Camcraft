@@ -16,6 +16,7 @@ use crate::egui_app::machines_pane::{row_label, session_suffix, verdict};
 /// `used`: the mounted machine and the project's machine paths.
 pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String]), browse: &Browse, marks: &LibraryPrefs) -> View {
     let query = browse.query.to_lowercase();
+    let tags = disambiguators(list);
     let mut rows: Vec<(usize, Row)> = Vec::new();
     for (index, e) in list.iter().enumerate() {
         // The machine that the setup uses keeps its row under every source
@@ -34,8 +35,12 @@ pub(super) fn build(list: &[MachineEntry], (mounted, project): (&str, &[String])
             continue;
         }
         let slot = slot_of(e.kind);
-        let row = row(index, e, in_use, marks);
-        let text = [row.cells[NAME].as_str(), GROUPS[slot].1, &row.cells[AXES], &row.cells[POST], &row.about].join("\n");
+        let mut row = row(index, e, in_use, marks);
+        if let Some(tag) = tags[index].as_deref() {
+            row.cells[NAME] = format!("{} ({tag})", e.name);
+            row.key = format!("{} [{tag}]", row.key);
+        }
+        let text = [row.cells[NAME].as_str(), GROUPS[slot].1, &row.cells[AXES], &row.cells[POST], &row.about, &row.from].join("\n");
         if matches(&text.to_lowercase(), &query) {
             rows.push((slot, row));
         }
@@ -112,4 +117,43 @@ fn kind_label(value: &str) -> Option<String> {
     } else {
         Kind::from_word(value).map(|kind| kind.label().to_owned())
     }
+}
+
+/// Parent folder name (or full path when folders match) for each file entry
+/// whose display name collides with another entry in `list` (#9640).
+fn disambiguators(list: &[MachineEntry]) -> Vec<Option<String>> {
+    let mut out = vec![None; list.len()];
+    let mut by_name: std::collections::HashMap<&str, Vec<usize>> = std::collections::HashMap::new();
+    for (i, e) in list.iter().enumerate() {
+        by_name.entry(e.name.as_str()).or_default().push(i);
+    }
+    for idxs in by_name.into_values() {
+        if idxs.len() < 2 {
+            continue;
+        }
+        let folders: Vec<Option<String>> = idxs
+            .iter()
+            .map(|&i| match &list[i].source {
+                MachineSource::File(p) => p
+                    .parent()
+                    .and_then(|d| d.file_name())
+                    .and_then(|n| n.to_str())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned),
+                MachineSource::Builtin(_) => None,
+            })
+            .collect();
+        for (pos, &i) in idxs.iter().enumerate() {
+            let MachineSource::File(p) = &list[i].source else { continue };
+            let folder_unique = folders[pos].as_ref().is_some_and(|f| {
+                folders.iter().enumerate().all(|(j, other)| j == pos || other.as_deref() != Some(f.as_str()))
+            });
+            out[i] = Some(if folder_unique {
+                folders[pos].clone().unwrap_or_default()
+            } else {
+                p.display().to_string()
+            });
+        }
+    }
+    out
 }

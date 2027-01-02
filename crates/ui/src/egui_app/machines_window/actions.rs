@@ -68,6 +68,7 @@ pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
         None => {}
     }
     set_default(ui, state);
+    remove_kept(ui, state);
 }
 
 /// "Set as default": the selected machine becomes the one the library marks
@@ -81,5 +82,38 @@ fn set_default(ui: &mut Ui, state: &mut State) {
     if button_enabled(ui, ready, "Set as default").on_hover_text(hover).on_disabled_hover_text(why).clicked() {
         state.session_prefs.library.default_machine = id;
         state.persist_prefs();
+    }
+}
+
+/// "Remove": drop a kept machine file from the library list (#9640).
+/// Shown only when a kept file is selected so the footer stays unchanged
+/// for shipped and user-folder machines. Leaves the file on disk intact.
+fn remove_kept(ui: &mut Ui, state: &mut State) {
+    let id = selected(&state.machines_pane).map(|e| e.source.mount_path());
+    let Some(id) = id.filter(|id| {
+        let target = std::path::Path::new(id);
+        state
+            .session_prefs
+            .library
+            .machine_files
+            .iter()
+            .any(|f| camcraft_app::machine::library::same_file(std::path::Path::new(f), target))
+    }) else {
+        return;
+    };
+    if button(ui, "Remove")
+        .on_hover_text("Remove this loaded file from the machine library (the file on disk stays)")
+        .clicked()
+    {
+        let target = std::path::Path::new(&id);
+        if state
+            .session_prefs
+            .library
+            .forget_machine_files_matching(|f| camcraft_app::machine::library::same_file(std::path::Path::new(f), target))
+        {
+            state.machines_pane.list = None;
+            state.machines_pane.selected = None;
+            state.persist_prefs();
+        }
     }
 }

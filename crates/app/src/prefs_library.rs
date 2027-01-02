@@ -119,6 +119,14 @@ impl LibraryPrefs {
         true
     }
 
+    /// Remove every remembered machine file matching `drop` (#9640).
+    /// Returns whether any entry was removed. Leaves files on disk untouched.
+    pub fn forget_machine_files_matching(&mut self, mut drop: impl FnMut(&str) -> bool) -> bool {
+        let before = self.machine_files.len();
+        self.machine_files.retain(|p| !drop(p));
+        self.machine_files.len() != before
+    }
+
     /// The one-time migration: star each of `ids` (the user's machine files
     /// already there) and record that it ran, so an unstar later is kept.
     /// Returns whether it ran now (false: it had run before).
