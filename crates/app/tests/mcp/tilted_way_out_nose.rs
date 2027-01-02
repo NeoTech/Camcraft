@@ -114,10 +114,11 @@ fn a_nose_that_goes_up_through_the_block_holds_the_post() {
         assert!(nose_goes_through(last_posted(&nc), b_deg), "fixture: B{b_deg} clearance {clear}: {:?}", last_posted(&nc));
 
         let mut job = slot(b_deg, clear, false);
+        let straight = job.straight_up_post();
         let found = job.found();
         assert!(found.len() == 1 && found[0].0.contains("P1"), "B{b_deg} clearance {clear}: {found:?}");
         assert!(found[0].1.contains("goes through the stock that stands"), "{found:?}");
-        let why = job.post("Fanuc").expect_err("the nose goes through the block");
+        let why = job.post(&straight).expect_err("the nose goes through the block");
         assert!(why.contains("P1") && why.contains("straight up"), "{why}");
     }
 }

@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 
 #[path = "tilted_way_out_ahead.rs"]
 mod ahead;
+#[path = "tilted_way_out_exit.rs"]
+mod exit;
 #[path = "tilted_way_out_nose.rs"]
 mod nose;
 #[path = "tilted_way_out_words.rs"]
@@ -203,6 +205,18 @@ impl Job {
         self.c.ok("open_project", json!({ "path": file.display().to_string() }));
     }
 
+    /// Mount a user-edited copy of `fanuc.cps` (trailing newline, so its
+    /// digest does not match the shipped post) to keep exercising #9847's
+    /// straight-up hold and prove tamper resistance (#9883).
+    fn straight_up_post(&mut self) -> String {
+        let p = self.dir.join("straight_up.cps");
+        let text = include_str!("../../../../assets/posts/fanuc.cps");
+        std::fs::write(&p, format!("{text}\n")).expect("write straight_up.cps");
+        let s = p.display().to_string();
+        self.c.ok("select_post", json!({ "post": s }));
+        s
+    }
+
     /// `verify` names `op` alone, and `post` refuses with the way round.
     fn assert_held(&mut self, op: &str, post: &str) -> String {
         let found = self.found();
@@ -288,25 +302,35 @@ fn on_table_with(tag: &str, letters: &str, edit: impl FnOnce(&mut Value)) -> Job
 #[test]
 fn the_job_of_the_issue_is_held_and_names_the_way_round() {
     let mut job = Job::issue("issue", ISSUE, json!({}));
-    let text = job.assert_held("P1", "Fanuc");
+    let straight = job.straight_up_post();
+    let text = job.assert_held("P1", &straight);
     assert!(text.contains("at 120.0 degrees") && text.contains("comes from below") && text.contains("through the part"), "{text}");
 }
 
 #[test]
 fn the_second_part_of_the_issue_is_held_also_with_g53_and_a_low_clearance() {
-    Job::issue("lower", LOWER, json!({})).assert_held("P1", "Fanuc");
-    Job::issue("lower_1mm", LOWER, over_stock(LOWER, 1.0)).assert_held("P1", "Fanuc");
+    let mut j1 = Job::issue("lower", LOWER, json!({}));
+    let p1 = j1.straight_up_post();
+    j1.assert_held("P1", &p1);
+    let mut j2 = Job::issue("lower_1mm", LOWER, over_stock(LOWER, 1.0));
+    let p2 = j2.straight_up_post();
+    j2.assert_held("P1", &p2);
     let mut job = Job::issue("lower_g53", LOWER, json!({}));
+    let p3 = job.straight_up_post();
     job.c.ok("set_post_options", json!({ "script_options": { "safeRetract": "G53" } }));
-    job.assert_held("P1", "Fanuc");
+    job.assert_held("P1", &p3);
 }
 
 #[test]
 fn the_doosan_post_with_its_clamp_codes_is_held() {
     let mut job = Job::issue("doosan", LOWER, json!({}));
-    job.c.ok("select_post", json!({ "post": "Doosan DNM" }));
+    let p = job.dir.join("doosan_straight_up.cps");
+    let text = include_str!("../../../../assets/posts/doosan-dnm.cps");
+    std::fs::write(&p, format!("{text}\n")).expect("write doosan_straight_up.cps");
+    let s = p.display().to_string();
+    job.c.ok("select_post", json!({ "post": s }));
     job.c.ok("set_post_options", json!({ "script_options": { "rotaryClamp": "M10", "rotaryUnclamp": "M11" } }));
-    job.assert_held("P1", "Doosan DNM");
+    job.assert_held("P1", &s);
     // The same post and codes write the job when the way up is clear.
     let mut clear = Job::issue("doosan_clear", LOWER, over_top(LOWER));
     clear.c.ok("select_post", json!({ "post": "Doosan DNM" }));
@@ -321,7 +345,8 @@ fn the_retract_between_two_operations_is_read() {
     let mut job = Job::issue("two", LOWER, json!({}));
     job.tool("T17");
     job.pocket("P2", "T17", LOWER, over_top(LOWER));
-    job.assert_held("P1", "Fanuc");
+    let straight = job.straight_up_post();
+    job.assert_held("P1", &straight);
 }
 
 #[test]
@@ -359,7 +384,9 @@ fn a_clamp_beside_the_way_up_is_read() {
         job.c.ok("generate", json!({ "name": "P1" }));
         job
     };
-    let text = clamp("clamp", 0.0).assert_held("P1", "Fanuc");
+    let mut c_hit = clamp("clamp", 0.0);
+    let straight = c_hit.straight_up_post();
+    let text = c_hit.assert_held("P1", &straight);
     assert!(text.contains("strikes a fixture"), "{text}");
     clamp("clamp_far", 90.0).assert_posts("Fanuc");
 }
@@ -373,6 +400,7 @@ fn the_stock_that_stands_is_read() {
     job.c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 60.0, "dz": 45.0 }, "origin": [5.0, 0.0, 0.0] }));
     // Just over the corner of the box along the tool: the part is clear there.
     job.pocket("P1", "T16", part, json!({ "clearance_z": { "reference": "fixed", "offset": 39.0 } }));
+    job.straight_up_post();
     let text = job.found();
     assert!(text.len() == 1 && text[0].1.contains("through the stock that stands"), "{text:?}");
 }
@@ -382,21 +410,24 @@ fn the_stock_that_stands_is_read() {
 fn a_table_that_turns_the_part_is_clear_and_a_head_beside_a_table_is_not() {
     assert_eq!(on_table("ab", "AB").found(), Vec::new(), "the table does the whole tilt");
     assert_eq!(on_table("b", "B").found(), Vec::new(), "B is the table, and the head stands upright");
-    let found = on_table("a", "A").found();
+    let mut a_head = on_table("a", "A");
+    a_head.straight_up_post();
+    let found = a_head.found();
     assert!(found.len() == 1 && found[0].1.contains("at 120.0 degrees"), "B is the head: {found:?}");
 }
 
 #[test]
 fn undo_a_loaded_file_and_an_old_path_do_not_get_round_the_hold() {
     let mut job = Job::issue("undo", ISSUE, json!({}));
-    job.assert_held("P1", "Fanuc");
+    let straight = job.straight_up_post();
+    job.assert_held("P1", &straight);
     let raise = json!({ "name": "P1", "params": over_top(ISSUE) });
     job.c.ok("edit_operation", raise);
     job.c.ok("generate", json!({ "name": "P1" }));
-    job.assert_posts("Fanuc");
+    job.assert_posts(&straight);
     job.c.ok("undo", json!({}));
     job.c.ok("undo", json!({}));
-    job.assert_held("P1", "Fanuc");
+    job.assert_held("P1", &straight);
 
     // The finding is not kept with the path, so a file from before the law has
     // the same content: it is read again when the file opens.
@@ -406,7 +437,7 @@ fn undo_a_loaded_file_and_an_old_path_do_not_get_round_the_hold() {
     assert!(!saved.contains("TiltedRetract"), "the finding is live only");
     job.c = Client::new();
     job.c.ok("open_project", json!({ "path": file.display().to_string() }));
-    job.assert_held("P1", "Fanuc");
+    job.assert_held("P1", &straight);
 }
 
 /// The kinds of the findings that hold the post, each one time.

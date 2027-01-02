@@ -25,6 +25,7 @@ millSpindleReverse = true; // reads PARAM MillSpindle (#988): M4 for a left-hand
 fineBoring = true;         // #2886: writes G76 with Q only along the machine's stated spindle.fine_bore_shift (the direction parameter No. 5101 sets); any other shift is refused
 wcsRotation = true;        // #760: writes G68 X0. Y0. R / G69 in Control mode from PARAM WcsYaw & WcsRotationMode
 uprightReturn = true;      // #3477: uprightAfterTilt() retracts (G28 Z or G53 Z) and writes the rotaries to zero at each section after a tilted section (#3466); pinned by upright_after_tilt.rs
+tiltedExitAlongTool = true; // #9883: backs out along the tool axis by PARAM TiltedExitDistance before G49, Z home and head return to zero
 toolTipControl = true;     // #9837: each tilted section is written under G43.4 (tilt()), on a machine whose rtcp is true only; the gate then lets a WCS origin off the rotary line post
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before M30 when asked
@@ -315,12 +316,84 @@ var zUp = false;
 // or a setup change already lifted it. A reference return under TCPM is
 // one many controls alarm on, so a G43.4 left armed is cancelled first,
 // as Go home does.
+// #9883: when a tilting head ends past 90 degrees and the stream states
+// PARAM TiltedExitDistance (mm), move out along the tool axis under G43.4
+// before G49, Z home (G28 / G53), and the head back to zero.
+var tiltedExitDist = null;
+var exitPos = null;
+var exitAxis = null;
+var pendingExit = null;
+var exitTravelRefused = false;
+function poseAxis(p) {
+  function rad(v) { return has(v) ? Number(v) * Math.PI / 180 : 0; }
+  var a = rad(p.A), b = rad(p.B), c = rad(p.C);
+  var ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cc = Math.cos(c), sc = Math.sin(c);
+  var bx = ca * sb, by = -sa, bz = ca * cb;
+  return [cc * bx - sc * by, sc * bx + cc * by, bz];
+}
+function recordExitPos(x, y, z) {
+  if (has(x) && has(y) && has(z)) exitPos = { x: Number(x), y: Number(y), z: Number(z) };
+}
+function hasHeadOrUnstatedRotary(held) {
+  var rs = (typeof machine !== "undefined" && machine && machine.rotaries) || [];
+  for (var i = 0; i < held.length; i++) {
+    for (var j = 0; j < rs.length; j++) {
+      if (String(rs[j].name || "").toUpperCase() === held[i] && rs[j].turnsPart !== true) return true;
+    }
+  }
+  return false;
+}
+function buildPendingExit() {
+  if (!tcpmOn || !has(tiltedExitDist) || !(Number(tiltedExitDist) > 0)) return null;
+  if (!exitPos || !exitAxis || !(exitAxis[2] < -1e-9)) return null;
+  var held = heldRotaries();
+  if (!held.length || !hasHeadOrUnstatedRotary(held)) return null;
+  return {
+    x: exitPos.x, y: exitPos.y, z: exitPos.z,
+    ax: exitAxis[0], ay: exitAxis[1], az: exitAxis[2],
+    d: Number(tiltedExitDist),
+    orgX: orgX, orgY: orgY, orgZ: orgZ,
+    op: coolantOp,
+  };
+}
+function exitTravelFault(e, tx, ty, tz) {
+  var t = typeof machine !== "undefined" && machine ? machine.travel : null;
+  if (!t) return "";
+  var coords = [["X", tx - e.orgX], ["Y", ty - e.orgY], ["Z", tz - e.orgZ]];
+  for (var i = 0; i < coords.length; i++) {
+    var name = coords[i][0], at = coords[i][1], r = t[name];
+    if (!r || r.length !== 2 || !has(r[0]) || !has(r[1])) continue;
+    if (at < Number(r[0]) - 1e-6 || at > Number(r[1]) + 1e-6) {
+      return name + " " + fu(at) + " outside the machine's stated " + name + " travel " + fu(Number(r[0])) + " to " + fu(Number(r[1]));
+    }
+  }
+  return "";
+}
+function emitTiltedExit() {
+  var e = pendingExit;
+  pendingExit = null;
+  if (!e) return true;
+  var tx = e.x + e.d * e.ax, ty = e.y + e.d * e.ay, tz = e.z + e.d * e.az;
+  var fault = exitTravelFault(e, tx, ty, tz);
+  if (fault) {
+    if (!exitTravelRefused) {
+      exitTravelRefused = true;
+      msg("tilted retract along tool axis" + (e.op ? " in operation " + e.op : "") + " puts " + fault + " - refusing the program");
+    }
+    return false;
+  }
+  block(["G00", wo("X", tx, e.orgX), wo("Y", ty, e.orgY), wo("Z", tz, e.orgZ)]);
+  return true;
+}
 function retractBeforeChange() {
   // #9963: in a new work offset the lift is written also after a setup
   // change, because the operator may have moved Z at its stop.
   offsetSeen();
   if (secStarted > 0 && (!zUp || wcsNew)) {
-    if (tcpmLeft) block(["G49"]);
+    if (tcpmLeft) {
+      if (!emitTiltedExit()) { tcpmLeft = false; return; }
+      block(["G49"]);
+    }
     zUp = false;
     retractHome(false);
   }
@@ -448,6 +521,7 @@ function tilt(p, cutting) {  // words to append, [] if none, null if refused
   // The joints follow the held ones; a word outside the travel and a cut
   // with no continuous branch throw, by name (the prelude).
   if (!p.jointAngles) {
+    exitAxis = poseAxis(p);
     var j = chainAngles(p, cutting === true);
     if (j === null) {
       if (!tiltRefused) { tiltRefused = true; msg(tiltChainWhy); }
@@ -782,6 +856,7 @@ function offsetWord(value) {
 function onParameter(name, value) {
   if (name === "RetractPlane") hopZ = has(value) ? Number(value) : null;  // #1028
   if (name === "ClearancePlane") clearZ = has(value) ? Number(value) : null;  // #1633
+  if (name === "TiltedExitDistance") { tiltedExitDist = has(value) && Number(value) > 0 && isFinite(Number(value)) ? Number(value) : null; return; }  // #9883
   if (name === "StartX" || name === "StartY" || name === "StartZ") statedStart[name] = has(value);  // #9963
   if (name === "Smoothing") { smoothTol = Number(value) || 0; return; }
   if (name === "SmoothingMode") { smoothMode = String(value || ""); return; }
@@ -875,6 +950,7 @@ function aiccOff() {
 function uprightAfterTilt() {
   if (!heldRotaries().length) return;
   if (!zUp) {                // #4341: the preamble's retract already lifted Z
+    if (!emitTiltedExit()) return;
     retractHome(false);
     if (optStr("safeRetract", "G28") !== "G53") block(["G90"]);
   }
@@ -933,7 +1009,10 @@ function uprightAtEnd() {
   if (!heldRotaries().length) return false;
   var homed = linesWritten() === homedAt;
   var g28 = optStr("safeRetract", "G28") !== "G53";
-  if (!homed) { block(["G49"]); retractHome(false); }
+  if (!homed) {
+    if (!emitTiltedExit()) return true;
+    block(["G49"]); retractHome(false);
+  }
   if (g28 && !homed) block(["G90"]);  // a Go home wrote its own G90
   rotariesToZero();
   if (!homed && g28) block(["G91", "G28", "X0", "Y0"]);
@@ -1057,6 +1136,7 @@ function afterOp() {
         throw new Error("Fanuc: " + coolantWho() + "the setup change to '" + (next || "UNNAMED SETUP") + "' after a G43.4 section cannot cancel compensation safely: " + why +
           " - refusing the program; post a verified clearance exit and declare the verified installation before a setup-change stop");
       }
+      if (!emitTiltedExit()) { tcpmOn = false; return; }
       block(["G49"]); tcpmOn = false;
     }
     if (!retractHome(false)) return;  // #9867: refused by name - no name and no stop
@@ -1069,7 +1149,10 @@ function afterOp() {
     // A reference return under TCPM is one many controls alarm on:
     // G49 drops it (and the length offset) first; the next preamble
     // states G49 and its own H again, so nothing carries over.
-    if (tcpmOn) { block(["G49"]); tcpmOn = false; }
+    if (tcpmOn) {
+      if (!emitTiltedExit()) { tcpmOn = false; return; }
+      block(["G49"]); tcpmOn = false;
+    }
     retractHome(true);
     if (optStr("safeRetract", "G28") !== "G53") block(["G90"]); // absolute again before the next section
     homedAt = linesWritten();
@@ -1101,6 +1184,7 @@ function endPreamble() {
   spindleOn = false;
   probeSection = false;
   kindProbe = false;         // the next section states its own tool kind
+  pendingExit = buildPendingExit();  // #9883: snapshot before next section's PARAMs
   afterOp();
   // The next preamble carries G49, which cancels TCPM too - so the
   // arm and the angle memory reset here, and a later tilt re-arms by
@@ -1112,7 +1196,7 @@ function endPreamble() {
 }
 
 function onSection() { seatKnown = false; manualGuideBlank(); startPreamble(); }
-function onSectionEnd() { endPreamble(); hopZ = null; clearZ = null; statedStart = {}; }  // #1028, #1633: the next section states its own planes
+function onSectionEnd() { endPreamble(); hopZ = null; clearZ = null; statedStart = {}; tiltedExitDist = null; exitPos = null; exitAxis = null; }  // #1028, #1633: the next section states its own planes
 
 // ------------------------------------------------------------- motions
 // While a canned-cycle group is open its expanded hole chain (rapid,
@@ -1309,6 +1393,7 @@ function onRapid() {
   if (!xyFirst(properties.X, properties.Y, properties.Z, false)) return;  // #1633: refused - the move is not written
   block(["G00"].concat(xyz(properties), tw));
   heldAngles(properties, tw);
+  recordExitPos(properties.X, properties.Y, properties.Z);
   exitClear = verifiedClearExit();  // #4511 review: last move wins
 }
 // #885: a feed that turns a rotary under G43.4. Tool centre point
@@ -1356,6 +1441,7 @@ function onLinear() {
   compG = ""; compD = "";
   block([compPlaneWord(cg), "G01", cg].concat(xyz(properties), [cd], tw, [fwd]));
   heldAngles(properties, tw);
+  recordExitPos(properties.X, properties.Y, properties.Z);
 }
 function emitArcWithRadius(p, g, tw, fwd) {
   // Keep the original I/J/K arc when it writes rotary angles. Splitting
@@ -1450,6 +1536,7 @@ function onCircular() {
   var g = p.CircularDirection === "CW" ? "G02" : "G03";
   if (optBool("useRadiusArcs", false) && emitArcWithRadius(p, g, tw, fwd)) {
     heldAngles(properties, tw);
+    recordExitPos(p.X, p.Y, p.Z);
     return;
   }
   block([
@@ -1458,6 +1545,7 @@ function onCircular() {
     wo("X", p.X, orgX), wo("Y", p.Y, orgY), wo("Z", p.Z, orgZ),
   ].concat(centerWords(p)).concat(tw, [fwd]));
   heldAngles(properties, tw);
+  recordExitPos(p.X, p.Y, p.Z);
 }
 
 // ------------------------------------------------------- canned cycles

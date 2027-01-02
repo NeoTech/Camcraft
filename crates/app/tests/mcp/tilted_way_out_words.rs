@@ -98,8 +98,10 @@ fn near_180_degrees_the_text_does_not_ask_for_a_larger_clearance() {
         assert!(found.len() == 1 && found[0].1.contains("end the operation at a smaller head angle"), "{tag}: {found:?}");
         assert!(!found[0].1.contains("raise the clearance"), "{tag}: {found:?}");
     }
-    // At 140 degrees the tool goes out from under the cube, and the text says so.
-    let found = from_below("below_140", 140.0, 15.0).found();
+    // At 140 degrees the tool goes out from under the cube, and the text says so on a straight-up post.
+    let mut b140 = from_below("below_140", 140.0, 15.0);
+    b140.straight_up_post();
+    let found = b140.found();
     assert!(found.len() == 1 && found[0].1.contains("raise the clearance height"), "{found:?}");
     assert_eq!(from_below("below_140_far", 140.0, 80.0).found(), Vec::new(), "the way round works");
 }
