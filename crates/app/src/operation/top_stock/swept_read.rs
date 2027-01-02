@@ -6,10 +6,13 @@
 
 use std::f64::consts::TAU;
 
-use super::{Point2, PriorCell, Toolpath, arc_radii};
+use super::{LevelStock, Triangle, Point2, PriorCell, Toolpath, arc_radii, reads_new_source};
 use crate::cl::{ArcPlane, Move};
 use crate::geometry::Point3;
+use crate::machining2d::capsule_region;
+use crate::operation::OpParams;
 use crate::stock_sim::{Capsule, SweptTop};
+use crate::tools::ToolKind;
 
 /// The path note when the sweep of a plan is too long to read, and stock
 /// over the Top stands in its box.
@@ -90,6 +93,62 @@ fn sweep_top_within(path: &Toolpath, r: f64, prior: &mut PriorCell, max: usize) 
     }
     prior.swept_top(&capsules)
 }
+
+impl LevelStock<'_> {
+    /// #7370: whether a Contour on a sketch contour, an open boundary or an
+    /// open run reads the stock along `first`: the settings and the depth of
+    /// [`reads_new_source`], and no move of `first` cuts into a part (the
+    /// operation's own, or one of `others`, the setup's other parts). A
+    /// drawing that does gave new gouge warnings under a lower first level.
+    pub(in crate::operation) fn new_source_along(
+        &self, params: &OpParams, area_is_default: bool, (center_cutting, kind): (bool, ToolKind), first: &Toolpath,
+        others: [&[Triangle]; 2],
+    ) -> bool {
+        center_cutting
+            && reads_new_source(params, area_is_default, kind, first, self.top, self.tool_r)
+            && clears_the_parts(first, self.tool_r, [self.part, others[0], others[1]])
+    }
+}
+
+/// Whether no move of `path` cuts into one of `parts`. Only the facets that
+/// can stand over the lowest move, in the box of the path, are read, and of
+/// these only the ones over the move and in the box of its sweep are clipped.
+fn clears_the_parts(path: &Toolpath, r: f64, parts: [&[Triangle]; 3]) -> bool {
+    let Ok(bounds) = super::swept_bounds(path, r) else {
+        return false;
+    };
+    let lowest = path.moves.iter().map(|m| m.from.z.min(m.to.z)).fold(f64::INFINITY, f64::min) + PART_TOL;
+    let near: Vec<Triangle> = parts.iter().flat_map(|p| p.iter()).filter(|t| can_meet(t, bounds, lowest)).copied().collect();
+    path.moves.iter().all(|mv| {
+        let low = mv.from.z.min(mv.to.z) + PART_TOL;
+        chord_sweeps(mv, r - PART_TOL, arc_turn(mv)).is_some_and(|chords| {
+            chords.into_iter().all(|c| {
+                let sweep_box = (
+                    Point2::new(c.a.x.min(c.b.x) - c.r, c.a.y.min(c.b.y) - c.r),
+                    Point2::new(c.a.x.max(c.b.x) + c.r, c.a.y.max(c.b.y) + c.r),
+                );
+                let over: Vec<Triangle> = near.iter().filter(|t| can_meet(t, sweep_box, low)).copied().collect();
+                over.is_empty()
+                    || capsule_region(c.a, c.b, c.r)
+                        .is_ok_and(|sweep| super::super::raw_top(&sweep, &over).is_ok_and(|top| top.is_none_or(|z| z <= low)))
+            })
+        })
+    })
+}
+
+/// Whether a facet can stand over `low` in the box `at`. A facet with a
+/// coordinate that is not a number can.
+fn can_meet(t: &Triangle, at: (Point2, Point2), low: f64) -> bool {
+    let all = |f: &dyn Fn(Point3) -> bool| f(t.a) && f(t.b) && f(t.c);
+    !(all(&|p| p.z <= low)
+        || all(&|p| p.x < at.0.x)
+        || all(&|p| p.x > at.1.x)
+        || all(&|p| p.y < at.0.y)
+        || all(&|p| p.y > at.1.y))
+}
+
+/// How far (mm) the tool can touch the part's faces and still not cut them.
+const PART_TOL: f64 = 0.02;
 
 #[cfg(test)]
 #[path = "swept_read_tests.rs"]

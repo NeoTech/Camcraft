@@ -10,6 +10,8 @@ use super::*;
 use camcraft_app::links::Link;
 use camcraft_app::operation::AIR_PASS_NOTE;
 
+#[path = "stock_at_start_sources.rs"]
+mod sources;
 #[path = "stock_at_start_link.rs"]
 mod link;
 
@@ -36,6 +38,13 @@ fn round_boss() -> Mesh {
 /// A Face cuts the part's top to Z36.5. Two Outside rings then clear
 /// a band of one tool diameter plus `leave` beside the wall.
 fn after_band(part: Mesh, leave: f64, params: OpParams) -> ClPath {
+    let (world, mut history) = banded(part, leave);
+    let source = pocket_source(&world);
+    run(&world, &mut history, "Lead", source, params)
+}
+
+/// The part with its Face and its two rings generated.
+fn banded(part: Mesh, leave: f64) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("part", part));
@@ -50,8 +59,8 @@ fn after_band(part: Mesh, leave: f64, params: OpParams) -> ClPath {
     };
     run(&world, &mut history, "FacePart", SrcRef::Entity("part".into()), face);
     run(&world, &mut history, "Ring", source.clone(), ring_params(0.0, Lead::None, Link::Clearance));
-    run(&world, &mut history, "Ring2", source.clone(), ring_params(leave, Lead::None, Link::Clearance));
-    run(&world, &mut history, "Lead", source, params)
+    run(&world, &mut history, "Ring2", source, ring_params(leave, Lead::None, Link::Clearance));
+    (world, history)
 }
 
 /// How far the tool's edge goes past the wall, 30 mm from the centre (R3 tool).
