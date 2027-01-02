@@ -17,6 +17,18 @@ const PAIR_GRID_DEPTH: f64 = 16e-6;
 #[path = "chamfer_pair.rs"]
 mod pair;
 
+#[path = "chamfer_sketch_clear.rs"]
+mod clear;
+
+pub(super) fn stamp_neighbour(
+    world: &World,
+    src: &SrcRef,
+    params: &OpParams,
+    hash: &mut std::hash::DefaultHasher,
+) {
+    clear::stamp(world, src, params, hash);
+}
+
 pub(crate) fn is_sketch_chamfer(world: &World, src: &SrcRef, params: &OpParams) -> bool {
     matches!(params, OpParams::Chamfer2D { .. })
         && (!crate::sketch_model::source_profiles(world, src).is_empty()
@@ -169,7 +181,8 @@ pub(super) fn resolve_plan(
         "DXF sketch chamfer: {} outside, {inside} inside closed chains",
         items.len().saturating_sub(inside)
     )];
-    Ok(SketchContourPlan { items, region_loops, notes, others: Vec::new() })
+    let others = clear::unpicked(world, &items, *tolerance)?;
+    Ok(SketchContourPlan { items, region_loops, notes, others })
 }
 
 // Use exactly the Boolean bridge's monotone quantizer on the normalized
@@ -208,6 +221,21 @@ pub(super) fn generate_plan(
 ) -> Result<(Region, Toolpath), GenError> {
     let raw = plan.region()?.ok_or_else(|| GenError::Empty("no closed sketch chains to chamfer".into()))?;
     let region = apply_area_controls(raw, area.as_ref())?;
+    let check_items: Vec<(String, String, Region, bool, f64)> = plan
+        .items
+        .iter()
+        .map(|item| {
+            let r = Region::new(vec![Loop::new(item.pts.clone())?])?;
+            let inside = item.eff_side == Some(Side::Inside);
+            let mut local_area = area.clone();
+            if let Some(ctx) = &mut local_area {
+                ctx.contour_side(inside);
+            }
+            let r = apply_area_controls(r, local_area.as_ref())?;
+            Ok((item.entity.clone(), item.label.clone(), r, inside, item.sample_error))
+        })
+        .collect::<Result<_, GenError>>()?;
+    clear::check(&check_items, &plan.others, cp)?;
     let closed = plan.items.iter().collect::<Vec<_>>();
     if can_group_natural(&closed, cp.climb) {
         // Preserve the region's hole winding and the kernel's checks
@@ -313,5 +341,49 @@ mod pair_tests {
             assert_eq!(pair::grid_winding(ccw.points()), Some(true));
             assert_eq!(pair::grid_winding(cw.points()), Some(false));
         }
+    }
+
+    #[test]
+    fn stamp_salts_only_when_unpicked_neighbour_is_within_cone_reach() {
+        use std::hash::Hasher;
+        let rect = |layer: &str, h: f64| format!(
+            "0\nLWPOLYLINE\n8\n{layer}\n90\n4\n70\n1\n10\n-{h}\n20\n-{h}\n10\n{h}\n20\n-{h}\n10\n{h}\n20\n{h}\n10\n-{h}\n20\n{h}\n"
+        );
+        let salt_for = |space: f64| {
+            let w = crate::world::new_world();
+            let mut h = crate::commands::History::default();
+            let stock = crate::commands::SetStock::new(
+                &w,
+                crate::stock::StockShape::Box { dx: 120.0, dy: 120.0, dz: 10.0 },
+                crate::schema::Location::default(),
+            ).expect("stock");
+            h.execute(&w, stock);
+            let dxf = format!(
+                "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{}{}0\nENDSEC\n0\nEOF\n",
+                rect("window", 20.0 + space),
+                rect("part", 20.0),
+            );
+            let cmd = crate::commands::ImportDxf::from_bytes(&w, None, "d.dxf", dxf.as_bytes(), &Default::default()).expect("dxf");
+            h.execute(&w, cmd);
+            let src = SrcRef::Selection(vec![super::super::GeoSel {
+                entity: "d".into(),
+                feature: FeatureSel::SketchLayer("part".into()),
+            }]);
+            let mut params = super::super::seed_params(super::super::OpType::Chamfer2D.ordinal());
+            if let OpParams::Chamfer2D { width, angle_deg, minimum_cone_radius, side, tolerance, .. } = &mut params {
+                *width = 0.5;
+                *angle_deg = 45.0;
+                *minimum_cone_radius = 0.75;
+                *side = Side::Outside;
+                *tolerance = 0.01;
+            }
+            let mut hasher = std::hash::DefaultHasher::new();
+            clear::stamp(&w, &src, &params, &mut hasher);
+            hasher.finish()
+        };
+        let empty = std::hash::DefaultHasher::new().finish();
+        assert_ne!(salt_for(1.0), empty, "1.0 mm neighbour must salt stamp");
+        assert_ne!(salt_for(1.8), empty, "1.8 mm neighbour must salt stamp");
+        assert_eq!(salt_for(2.5), empty, "2.5 mm clear neighbour must not salt stamp");
     }
 }
