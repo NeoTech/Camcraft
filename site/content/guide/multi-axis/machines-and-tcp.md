@@ -97,7 +97,7 @@ Use a post that supports the machine's actual configuration. Without TCP,
 another rotary layout.
 
 `doosan-dnm.cps` and `fanuc.cps` tilt under `G43.4` only. On a machine
-whose file states `controller.rtcp` as `false`, they refuse the operation
-by name and write no program. Set `controller.rtcp` to `true` only when
+whose file states `controller.rtcp` as `false`, they refuse the tilted move
+and write no program. Set `controller.rtcp` to `true` only when
 the control has that function. Check the selected post's requirements
 before using its output.

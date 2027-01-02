@@ -601,8 +601,26 @@ function tilt(p, cutting) {  // words to append, [] if none, null if refused
     if (lean && rs.length) {
       if (!tiltRefused) {
         tiltRefused = true;
-        msg("tilted move" + (coolantOp ? " in operation " + coolantOp : "") + " to " + lean + fa(Number(p[lean])) +
-          " on a control with no tool tip control - this post tilts under G43.4 only (controller.rtcp true) and does not turn the positions with the part");
+        var opPart = coolantOp ? " in operation " + coolantOp : "";
+        var hasLetter = false, hasTiltDir = false;
+        for (var ri = 0; ri < rs.length; ri++) {
+          if (String(rs[ri].name || "").toUpperCase() === lean) hasLetter = true;
+          var rd = rs[ri].direction;
+          if (rd && rd.length === 3) {
+            var n2 = rd[0] * rd[0] + rd[1] * rd[1] + rd[2] * rd[2];
+            if (n2 > 0 && rd[2] * rd[2] < 0.999999 * n2) hasTiltDir = true;
+          }
+        }
+        if (!hasLetter) {
+          msg("tilted move" + opPart + " commands " + lean + fa(Number(p[lean])) +
+            " on a control with no tool tip control - the machine states no " + lean + " rotary");
+        } else if (!hasTiltDir) {
+          msg("tilted move" + opPart + " to " + lean + fa(Number(p[lean])) +
+            " on a control with no tool tip control - the machine states no tilting rotary direction (direction off Z)");
+        } else {
+          msg("tilted move" + opPart + " to " + lean + fa(Number(p[lean])) +
+            " on a control with no tool tip control - this post tilts under G43.4 only (controller.rtcp true) and does not turn the positions with the part");
+        }
       }
       return null;
     }
