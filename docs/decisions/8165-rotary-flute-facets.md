@@ -23,15 +23,25 @@ the corner of a bull nose, a cone.
 - **What can pass.** The halving ends when no point of the flute moves more than
   0.01 mm. Each pose is then within 0.005 mm of one that was looked at, so a cut
   less than 0.005 mm past the budget can pass, and no deeper one. This is so by
-  construction; no step leaves moves out that would have to be counted.
+  construction, at any length of the move; no step leaves moves out that would
+  have to be counted.
+- **A facet whose edges all stand clear of the body** can still cut through it
+  in its middle. One point of the cut says so. It is taken of the body moved in
+  by 0.000002 mm, never of its skin: an edge of the facet can stand on that skin
+  (a wall just as high as the flute is long), and float noise then said "clear"
+  for a cut 1.95 mm past the budget.
 - **A flute that touches no facet** is all in the part or all out of it: one
-  point, by the parity of three rays, says which.
-- **A tool no wider than the budget** has no body. Its axis is walked by the
-  distance from the skin.
+  point, by the parity of three rays, says which. The rays run in the plane of
+  the point's station, and that plane can be the face of a step. A ray on a rim
+  is cast again from some nanometres beside, as the field's own rays are.
+- **A tool no wider than the budget, or with a flute no longer than it,** has no
+  body. Its axis is walked by the distance from the skin.
 - **A flute with an outline, a pilot or an undercut** is `EnvelopeUnjudged`,
   never silence. The five rotary kinds take only ball, flat and bull nose, so no
   job of today gets there.
-- **An open mesh stays not judged,** station by station, as #7667 decided.
+- **An open mesh stays not judged,** station by station, as #7667 decided. A
+  facet that runs through open and closed stations is cut to its pieces in the
+  closed ones, so those are judged in full.
 - **Only the flute inside the part's outermost radius is read.** What stands
   farther out meets nothing, and the turn of a long flute would cost halvings.
 - **The stamp.** A saved clean verdict can be wrong, so each rotary operation
@@ -47,20 +57,20 @@ the Cusp height in the unit of the document and a way out that was run:
 | a ball of half or three quarters of the diameter | 0 of 12 and 0 of 8; mostly more such cuts |
 | a larger ball | some post, some do not |
 
-Only the first two are in the text. Rotary Offset, Flow and Guided get no
-advice: no random job of theirs was held by this finding alone. The row in the
-Issues card keeps its words.
+On a model that is imported coarser than promised the judged depth is less than
+the Cusp height; the text then says both. Only the first two are in the text.
+Rotary Offset, Flow and Guided get no advice: no random job of theirs was held
+by this finding alone. The row in the Issues card keeps its words.
 
 **Measured against `main`** (a241d4b747), flute pass and post:
 
 | Check | Result |
 |---|---|
-| 1,372 random jobs over the five kinds, 3,632,128 moves | 0 findings lost; 0 programs held on `main` and posted here |
-| the same jobs, new findings | 6,014 moves in 114 jobs; each is past its budget by an own reckoning that shares no code (least: 0.00002 mm) |
-| programs that `main` posts there | 759, of them 8 keyways; 1 is newly held, a keyway |
-| 120 keyway jobs with a slot just wider than the ball | 0 lost; 1,228 new findings, 0 false |
-| 20,000 random moves of ball, flat and bull nose | 13,367 held, 6,633 clear, 0 wrong in either direction |
-| time of the flute pass, 1,372 jobs | 83.8 s on `main`, 143.7 s here: 1.7 times; the worst single job 20 times (0.03 s to 0.61 s) |
+| 1,414 random jobs over the five kinds, 3,908,509 moves; 355 of them have their ends and steps just on a border or a ray of the field's stations and, with a collar or a keyway, a flute just as long as that wall is high | 0 findings lost; 0 programs held on `main` and posted here |
+| the same jobs, new findings | 5,024 moves; each is past its budget by an own reckoning that shares no code. One was so only when that reckoning read the posted words (0.001 degree) too, by 0.00001 mm |
+| programs that `main` posts there | 653; all of them post here. With the seeds of an earlier form 1 of 759 was newly held, a keyway |
+| 20,000 random moves of ball, flat and bull nose | 13,366 held, 6,634 clear, 0 wrong in either direction |
+| time of the flute pass on these jobs | 82.6 s on `main`, 184.9 s here: 2.2 times; the worst single job 23 times (0.02 s to 0.55 s), on a shared host |
 
 The generators do cut keyway edges too deep. That is #10543, and this check
 does not hide it.
@@ -68,8 +78,17 @@ does not hide it.
 **Limits, stated.**
 
 - A cut less than 0.005 mm past the budget.
-- A tool no wider than the budget, side-on: up to its own radius.
-- A station where the mesh is open.
+- A tool no wider than the budget, side-on: up to its own radius. A wide tool
+  with a flute no longer than the budget: between the rays only its axis is
+  read.
+- A station where the mesh is open. For a tool no wider than the budget also a
+  closed station beside it: the walk on its axis can step over it.
+- A finding that the verify tool of MCP lists has no way out with it; the post's
+  refusal has.
+- With a Stock to leave already set, the text names the Cusp height only.
+- Where the work's axis cannot be read, the operation is held without a measured
+  depth, and the text speaks of the Cusp height there too. The generator turns
+  about the same axis, and no random job got there.
 - The sweep off the diagonal (a head that arrives before or after the table) and
   the rapids, as before.
 - No random job with a flat or a bull nose posts on `main` (all are held for a

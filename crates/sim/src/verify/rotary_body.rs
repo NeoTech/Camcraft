@@ -18,6 +18,9 @@
 use super::probe::Cutter;
 use super::rotary_geom::{add_s, dot, sub, V3};
 
+/// A facet less than this in the flute does not count, mm: float noise.
+pub(super) const TOUCH: f64 = 1e-6;
+
 /// The flute less the budget, in the tool's frame (z up the axis from the tip).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Body {
@@ -31,7 +34,8 @@ pub(super) enum Body {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Read {
     Body(Body),
-    /// No wider than the budget: its axis is read by the distance from the skin.
+    /// No wider or no longer than the budget, or by a hair only: its axis is
+    /// read by the distance from the skin.
     Thin,
     /// A shape that this read has no body for.
     Unknown,
@@ -39,20 +43,29 @@ pub(super) enum Read {
 
 /// The read of the cutter's flute less `b`.
 pub(super) fn read(cu: &Cutter, b: f64) -> Read {
-    let (r, top) = (cu.radius, cu.flute_len);
+    let r = cu.radius;
     if cu.undercut.is_some() || cu.outline.is_some() || cu.pilot.is_some() {
         return Read::Unknown;
     }
-    if r <= b {
+    // Less than this is no body that one point inside it can speak for.
+    let hair = 2.0 * TOUCH;
+    if r <= b + hair {
         return Read::Thin;
     }
+    let body = shape(cu, b);
+    let (low, top) = body.heights();
+    if top <= low + hair { Read::Thin } else { Read::Body(body) }
+}
+
+fn shape(cu: &Cutter, b: f64) -> Body {
+    let (r, top) = (cu.radius, cu.flute_len);
     if cu.tip_angle > 0.0 && cu.tip_angle < 180.0 {
         let k = (cu.tip_angle.to_radians() * 0.5).tan();
-        return Read::Body(Body::Cone { k, b, r: r - b, top });
+        return Body::Cone { k, b, r: r - b, top };
     }
     let cr = if cu.corner_r.is_finite() { cu.corner_r.clamp(0.0, r) } else { 0.0 };
     let (f, zc, c) = if cr > b { (r - cr, cr, cr - b) } else { (r - b, b, 0.0) };
-    Read::Body(Body::Round { f, zc, c, top })
+    Body::Round { f, zc, c, top }
 }
 
 impl Body {
@@ -78,6 +91,21 @@ impl Body {
         *top = top.min(z);
         let (low, top) = self.heights();
         (top > low).then_some(self)
+    }
+
+    /// The points of the body at a level of -`by` or less; `None` when there
+    /// is none.
+    pub(super) fn inset(self, by: f64) -> Option<Self> {
+        let (wide, inner) = match self {
+            Body::Round { f, zc, c, top } => {
+                // The corner takes what it can, the core the rest.
+                let (c, d) = if c >= by { (c - by, 0.0) } else { (0.0, by - c) };
+                (f - d, Body::Round { f: f - d, zc: zc + d, c, top: top - by })
+            }
+            Body::Cone { k, b, r, top } => (r - by, Body::Cone { k, b: b + by, r: r - by, top: top - by }),
+        };
+        let (low, top) = inner.heights();
+        (wide >= 0.0 && top > low).then_some(inner)
     }
 
     /// The level at (`rho` out, `z` up), and its slope as (out, up).

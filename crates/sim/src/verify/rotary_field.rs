@@ -222,6 +222,11 @@ impl Field {
         if r.is_finite() { r.clamp(0.0, (self.nv.max(1) - 1) as f64) as usize } else { 0 }
     }
 
+    /// Where the station row `iv` starts along the axis.
+    pub(super) fn start(&self, iv: usize) -> f64 {
+        self.v0 + iv as f64 * self.dv
+    }
+
     /// The cells whose rays may meet `s`, or none when its nearest
     /// point stands outside every standing radius.
     pub(super) fn cells(&self, s: &Shape, mut each: impl FnMut(usize, usize)) {

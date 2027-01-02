@@ -117,6 +117,12 @@ pub(super) fn rotary_into(
     }
 }
 
+/// How deep the flute may stand in the part, for a rotary kind's
+/// `tolerance` on a model `excess` coarser than promised.
+pub(super) fn flute_allow(tolerance: f64, excess: f64) -> f64 {
+    tightened(tolerance.max(GOUGE_TOL), excess)
+}
+
 /// Append the flute pass (#7575: the flute in the finished part) to
 /// `warns`, after [`rotary_into`]: it only adds, and a move that the field
 /// law names keeps that finding. `turns` is what the machine's post writes
@@ -132,7 +138,7 @@ pub(super) fn flute_into(
     (axis, turns): (Option<&verify::RotaryAxis>, &verify::RotaryTurns),
 ) {
     let Some(ax) = axis_or_fit(axis, part) else { return };
-    let law = verify::FluteLaw { cell: CELL, step: STEP, allow: tightened(tolerance.max(GOUGE_TOL), excess) };
+    let law = verify::FluteLaw { cell: CELL, step: STEP, allow: flute_allow(tolerance, excess) };
     let run = || verify::rotary_flute_hits(turns, path, &ax, (stock, part), cutter, &law);
     let found = super::rotary_live::once(path, (part, stock), &format!("{cutter:?} {law:?} {ax:?} {turns:?}"), run);
     verify::add_flute_hits(warns, found);

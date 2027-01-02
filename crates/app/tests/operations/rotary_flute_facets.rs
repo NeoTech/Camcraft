@@ -47,8 +47,12 @@ fn across(tolerance: f64) -> Job {
 fn refusal(job: &Job, unit: Unit, leave: f64, name: &str) -> Option<String> {
     let (world, _) = made(job, leave);
     units::set(&world, unit);
+    refused(&world, name)
+}
+
+fn refused(world: &World, name: &str) -> Option<String> {
     let out = std::env::temp_dir().join(format!("camcraft-8165-{name}-{}.nc", std::process::id()));
-    let posted = posting::post_script(&world, &out, TORMACH);
+    let posted = posting::post_script(world, &out, TORMACH);
     let _ = std::fs::remove_file(&out);
     posted.err().map(|e| e.to_string())
 }
@@ -76,4 +80,16 @@ fn the_ways_out_of_a_keyways_edge_post_on_rotary_parallel() {
     assert!(text.contains("raise the Cusp height if the part may keep a deeper cut, or set a Stock to leave"), "{text}");
     assert_eq!(refusal(&across(0.1), Unit::Millimeters, 0.0, "across-raised"), None, "a larger Cusp height posts");
     assert_eq!(refusal(&across(0.05), Unit::Millimeters, 0.1, "across-leave"), None, "a Stock to leave posts");
+}
+
+#[test]
+fn on_a_coarse_model_the_refusal_says_the_depth_that_is_judged() {
+    // The importer's promise is 0.005 mm: this bar is 0.007 mm coarser, so the
+    // flute may stand 0.093 mm deep at a Cusp height of 0.1 mm.
+    let (world, _) = made(&bar(&keyway(6.5, 3.4, 3.2), 0.1), 0.0);
+    let model = model::find_by_name(&world, "bar").expect("the bar");
+    camcraft_app::model_fidelity::set(&world, &model, Some(0.012));
+    History::default().execute(&world, GenerateOperation::new(&world, "R").expect("generate"));
+    let text = refused(&world, "coarse").expect("refused");
+    assert!(text.contains("deeper than the 0.093 mm that is allowed here with a Cusp height of 0.100 mm: raise the Cusp height"), "{text}");
 }

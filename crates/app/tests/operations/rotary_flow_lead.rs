@@ -127,7 +127,9 @@ fn the_lead_edits_the_stamp_and_off_adds_nothing() {
     // Retaken for #7575's scoped salt (`stamp_7575`), which moves every
     // rotary kind's stamp once on purpose; without that salt the stamp is
     // main's 0xdde6_9fb5_1305_a253 (checked when #7667 merged main).
-    assert_eq!(off, Some(GenStamp(0x208a_392f_da9e_7b37)), "the lead-off stamp moved: {off:x?}");
+    // Retaken for #8165's scoped salt (`stamp_8165`), again on purpose: without
+    // that salt the stamp is main's 0x208a_392f_da9e_7b37 (checked).
+    assert_eq!(off, Some(GenStamp(0x00f9_0df9_c500_dedd)), "the lead-off stamp moved: {off:x?}");
     assert_ne!(off, on, "a lead edit regenerates");
     assert_ne!(stamp(&world_with(RotaryLead::Tangential { radius: 0.75 })), on, "the radius is in the stamp");
 }

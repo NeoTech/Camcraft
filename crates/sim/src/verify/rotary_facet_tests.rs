@@ -30,8 +30,8 @@ fn run(part: &[Triangle], t: &Cutter, [from, to]: [P; 2], a: P, b: f64) -> bool 
 /// the facets alone.
 fn by_facets(part: &[Triangle], t: &Cutter, [from, to]: [P; 2], [a0, a1]: [P; 2], b: f64) -> bool {
     let solid = Part::build(&X_AXIS, None, part, 0.25).expect("a part");
-    let (skin, closed) = (solid.skin(part), |q: V3| solid.closed(q));
-    let target = solid.target(&skin, &closed);
+    let (skin, pieces, closed) = (Skin::build(part), solid.pieces(part), |q: V3| solid.closed(q));
+    let target = solid.target(&skin, pieces.as_ref(), &closed);
     let moves = [feed(pt(from), pt(from), a0), feed(pt(from), pt(to), a1)];
     let turns = RotaryTurns::LoneA;
     let mut track = Track::new(&turns, moves.first());
@@ -379,3 +379,6 @@ fn twenty_thousand_random_moves_are_held_by_their_depth() {
     let wrong: Vec<&String> = runs.iter().flat_map(|r| &r.2).collect();
     assert!(wrong.is_empty(), "{} of 20,000: {:#?}", wrong.len(), &wrong[..wrong.len().min(20)]);
 }
+
+#[path = "rotary_witness_tests.rs"]
+mod witness;

@@ -9,7 +9,8 @@
 use crate::geometry::{Point3, Triangle};
 use crate::stock_sim::dist_pt_tri;
 
-use super::rotary_geom::{add_s, cross, dot, p3, ray_tri, sub, unit, V3};
+use super::rotary_geom::{add_s, cross, dot, p3, ray_hit, sub, unit, V3};
+use super::rotary_solid::{NUDGE, RIM};
 
 /// Facets in a leaf.
 const LEAF: usize = 4;
@@ -71,20 +72,34 @@ struct Node {
     right: u32,
 }
 
-/// The facets of the part that can be judged, in their tree.
+/// Facets of the part, in their tree.
 pub(super) struct Skin {
     tris: Vec<Facet>,
     nodes: Vec<Node>,
 }
 
 impl Skin {
-    /// The facets of `part` that `judged` keeps.
-    pub(super) fn build(part: &[Triangle], judged: impl Fn(&[V3; 3]) -> bool) -> Self {
-        let facet = |t: &Triangle| {
-            let v = [p3(t.a), p3(t.b), p3(t.c)];
-            judged(&v).then(|| Facet { v, n: unit(cross(sub(v[1], v[0]), sub(v[2], v[0]))) })
-        };
-        let mut s = Self { tris: part.iter().filter_map(facet).collect(), nodes: Vec::new() };
+    pub(super) fn build(part: &[Triangle]) -> Self {
+        Self::over(part.iter().map(facet).collect())
+    }
+
+    /// The pieces of the facets that stand in one of `slabs`, each from a
+    /// first to a last distance along `u` from `o`.
+    pub(super) fn within(part: &[Triangle], (o, u): (V3, V3), slabs: &[(f64, f64)]) -> Self {
+        let mut tris = Vec::new();
+        for f in part.iter().map(facet) {
+            for &(lo, hi) in slabs {
+                let along = |q: V3| dot(sub(q, o), u);
+                let piece = clip(&clip(&f.v, |q| along(q) - lo), |q| hi - along(q));
+                // A fan over the convex piece, in the facet's own plane.
+                tris.extend((2..piece.len()).map(|k| Facet { v: [piece[0], piece[k - 1], piece[k]], n: f.n }));
+            }
+        }
+        Self::over(tris)
+    }
+
+    fn over(tris: Vec<Facet>) -> Self {
+        let mut s = Self { tris, nodes: Vec::new() };
         if !s.tris.is_empty() {
             s.split(0, s.tris.len());
         }
@@ -155,19 +170,57 @@ impl Skin {
         best.get()
     }
 
-    /// Whether `q` stands in the part: an odd count of crossings on two of
-    /// three rays, so one ray that runs on an edge does not decide.
+    /// Whether `q` stands in the part, by the parity of three rays in the
+    /// plane of its station (`e1`, `e2` across the axis). That plane can be a
+    /// face of the part, or hold an edge of it: a ray that runs on a rim is
+    /// cast again from a point some nanometres beside `q`, along the axis too,
+    /// and says nothing if it stays on one.
     pub(super) fn holds(&self, q: V3, (e1, e2): (V3, V3)) -> bool {
-        let dirs = [[0.301, 0.954], [-0.873, 0.488], [0.417, -0.909]];
-        let odd = |d: &[f64; 2]| unit(add_s(e1.map(|x| x * d[0]), e2, d[1])).is_some_and(|d| self.crossings(q, d) % 2 == 1);
-        dirs.iter().filter(|d| odd(d)).count() >= 2
+        let off = add_s(add_s(cross(e1, e2), e1, 0.7), e2, 0.4);
+        let odd = |d: [f64; 2]| {
+            let d = unit(add_s(e1.map(|x| x * d[0]), e2, d[1]))?;
+            std::iter::once(0.0).chain(NUDGE).find_map(|n| self.odd(add_s(q, off, n), d))
+        };
+        let said = [[0.301, 0.954], [-0.873, 0.488], [0.417, -0.909]].map(odd);
+        let count = |what: bool| said.iter().filter(|s| **s == Some(what)).count();
+        count(true) > count(false)
     }
 
-    fn crossings(&self, q: V3, d: V3) -> usize {
-        let mut n = 0;
-        self.visit(|b| ray_box(q, d, b), |_, t| n += usize::from(ray_tri(q, d, &t.mesh()).is_some()));
-        n
+    /// Whether the ray `q + t d`, t > 0, crosses the skin an odd number of
+    /// times; `None` when a crossing is on a facet's rim or at `q` itself.
+    fn odd(&self, q: V3, d: V3) -> Option<bool> {
+        let (mut odd, mut clean) = (false, true);
+        self.visit(
+            |b| ray_box(q, d, b),
+            |_, t| {
+                if let Some((at, rim)) = ray_hit(q, d, &t.mesh()) {
+                    clean &= rim > RIM && at.abs() > RIM;
+                    odd ^= at > 0.0;
+                }
+            },
+        );
+        clean.then_some(odd)
     }
+}
+
+fn facet(t: &Triangle) -> Facet {
+    let v = [p3(t.a), p3(t.b), p3(t.c)];
+    Facet { v, n: unit(cross(sub(v[1], v[0]), sub(v[2], v[0]))) }
+}
+
+/// The part of a convex outline where `past` is not less than 0.
+fn clip(o: &[V3], past: impl Fn(V3) -> f64) -> Vec<V3> {
+    let mut out = Vec::with_capacity(o.len() + 1);
+    for (&p, &q) in o.iter().zip(o.iter().cycle().skip(1)) {
+        let (a, b) = (past(p), past(q));
+        if a >= 0.0 {
+            out.push(p);
+        }
+        if (a >= 0.0) != (b >= 0.0) {
+            out.push(add_s(p, sub(q, p), a / (a - b)));
+        }
+    }
+    out
 }
 
 /// Whether the ray `q + t d`, t >= 0, may meet the box (a hair wider).

@@ -33,10 +33,10 @@ const NONE: u32 = 0;
 const TO_P: u32 = 1;
 /// A crossing this near a facet's rim (barycentric) may be the crossing of
 /// its neighbour too; one this near the axis, mm, may be on either side.
-const RIM: f64 = 1e-9;
+pub(super) const RIM: f64 = 1e-9;
 /// How far the origin of a ray on an edge is moved, mm, one try after the
 /// other: past any rounding, far below what the law resolves.
-const NUDGE: [f64; 3] = [1e-6, 7e-6, 4e-5];
+pub(super) const NUDGE: [f64; 3] = [1e-6, 7e-6, 4e-5];
 
 /// The part's stretches on every ray of the field.
 #[derive(Default)]

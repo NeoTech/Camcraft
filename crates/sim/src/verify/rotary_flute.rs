@@ -26,8 +26,10 @@
 //! Limits, stated: a cut less than 0.005 mm past the budget can pass (half of
 //! the finest stretch of a move). A flute with an outline, a pilot or an
 //! undercut (dove) has no body to read and is not judged, never passed. A
-//! station where the part's mesh is open is not judged. The poses of a head
-//! that arrives early or late are not read.
+//! flute no wider or no longer than the budget is read by its axis and by the
+//! rays, not by its side. A station where the part's mesh is open is not
+//! judged; the closed ones beside it are. The poses of a head that arrives
+//! early or late are not read.
 //!
 //! Provenance: the geometry's sources are cited in [`super::rotary_geom`]
 //! and [`super::rotary_solid`]. Our own design.
@@ -81,9 +83,9 @@ pub fn rotary_flute_hits(
     }
     let bands = (cutter.flute_len, cutter.pilot_band());
     let read = rotary_body::read(cutter, law.allow);
-    let skin = solid.skin(part);
+    let (skin, pieces) = (Skin::build(part), solid.pieces(part));
     let closed = |q: V3| solid.closed(q);
-    let target = solid.target(&skin, &closed);
+    let target = solid.target(&skin, pieces.as_ref(), &closed);
     // A shape that the facets cannot be read against is not judged, never
     // passed; what the rays find is named too.
     let mut out = if read == Read::Unknown { unjudged(first_cut, EnvelopeUnjudgedWhy::Unjudgeable) } else { Vec::new() };
@@ -148,14 +150,24 @@ impl<'a> Part<'a> {
         Some(Self { f, solid })
     }
 
-    /// The facets that reach into a station where the mesh is closed.
-    fn skin(&self, part: &[Triangle]) -> Skin {
-        let row = |v: &V3| self.f.row(dot(sub(*v, self.f.o), self.f.u));
-        Skin::build(part, |v| {
-            let rows = [row(&v[0]), row(&v[1]), row(&v[2])];
-            let (a, b) = (rows[0].min(rows[1]).min(rows[2]), rows[0].max(rows[1]).max(rows[2]));
-            self.solid.closed.get(a..=b).is_some_and(|c| c.contains(&true))
-        })
+    /// The facets' pieces in the stations where the mesh is closed; `None`
+    /// where it is closed at each one and the facets are read whole. So a
+    /// facet that runs through an open station too is judged beside it.
+    fn pieces(&self, part: &[Triangle]) -> Option<Skin> {
+        let closed = &self.solid.closed;
+        if !closed.is_empty() && closed.iter().all(|c| *c) {
+            return None;
+        }
+        // The first row reads all that stands before it, the last all past it.
+        let edge = |iv: usize| if iv == 0 { f64::NEG_INFINITY } else if iv == closed.len() { f64::INFINITY } else { self.f.start(iv) };
+        let (mut slabs, mut iv) = (Vec::new(), 0);
+        for run in closed.chunk_by(|a, b| a == b) {
+            if run[0] {
+                slabs.push((edge(iv), edge(iv + run.len())));
+            }
+            iv += run.len();
+        }
+        Some(Skin::within(part, (self.f.o, self.f.u), &slabs))
     }
 
     /// Whether the mesh is closed at the station of `q`.
@@ -163,8 +175,8 @@ impl<'a> Part<'a> {
         self.solid.closed.get(self.f.row(dot(sub(q, self.f.o), self.f.u))).copied().unwrap_or(false)
     }
 
-    fn target<'t>(&self, skin: &'t Skin, closed: &'t dyn Fn(V3) -> bool) -> Target<'t> {
-        Target { skin, o: self.f.o, u: self.f.u, across: (self.f.e1, self.f.e2), top: skin.widest(self.f.o, self.f.u), closed }
+    fn target<'t>(&self, skin: &'t Skin, pieces: Option<&'t Skin>, closed: &'t dyn Fn(V3) -> bool) -> Target<'t> {
+        Target { skin, judged: pieces.unwrap_or(skin), o: self.f.o, u: self.f.u, across: (self.f.e1, self.f.e2), top: skin.widest(self.f.o, self.f.u), closed }
     }
 
     /// Whether the flute of a tool at `tip` along `a` stands more than

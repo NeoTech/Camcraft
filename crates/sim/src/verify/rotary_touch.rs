@@ -12,19 +12,28 @@
 //! Else the stretch is halved, with those facets alone.
 //!
 //! **What can be left out.** The halving ends when no point of the flute
-//! moves more than [`FINE`] in the stretch. Each pose is then within half of
-//! that of one that was looked at, so a cut that is left out is no more than
-//! half of `FINE` (0.005 mm) past the budget.
+//! moves more than [`FINE`] in the stretch, however long the move is. Each
+//! pose is then within half of that of one that was looked at, so a cut that
+//! is left out is no more than half of `FINE` (0.005 mm) past the budget.
+//!
+//! **One point speaks for a facet, or for the flute, only from the inside.**
+//! A point on the flute's own skin can stand on an edge of the facet too, and
+//! a ray in the plane of a step can run on an edge: float noise then says
+//! either. So the point that is asked stands [`TOUCH`] and more in the flute
+//! ([`cuts_through`]), and a ray on a rim is cast again ([`Skin::holds`]).
 //!
 //! **A flute that meets no facet** is all in the part or all out of it; one
-//! point of it says which. **A flute no wider than the budget** has no body;
-//! its axis is walked by the distance from the skin.
+//! point of it says which. **A flute no wider or no longer than the budget**
+//! has no body; its axis is walked by the distance from the skin.
+//!
+//! **Where the mesh is open** at some stations, the facets are cut to their
+//! pieces in the closed ones, and the pieces are read.
 //!
 //! Provenance: elementary geometry, worked out here: two convex sets with a
 //! plane between them do not meet, and an arc of angle θ and radius ρ leaves
 //! its chord by ρ (1 - cos(θ/2)), at most ρ θ² / 8. Our own design and code.
 
-use super::rotary_body::{Body, Pose, Read};
+use super::rotary_body::{Body, Pose, Read, TOUCH};
 use super::rotary_geom::{add_s, cross, dot, sub, unit, V3};
 use super::rotary_pose::Swing;
 use super::rotary_skin::{Bounds, Facet, Skin};
@@ -34,26 +43,23 @@ const FINE: f64 = 0.01;
 /// A plane clears a facet that stands this little behind it, mm: float noise,
 /// and a flute that rides at just its budget.
 const SLACK: f64 = 1e-4;
-/// A facet less than this in the flute does not count, mm: float noise.
-const TOUCH: f64 = 1e-6;
 /// The widest turn of one stretch, radians.
 const TURN: f64 = 0.35;
 /// An edge is searched to this, mm.
 const EDGE: f64 = 1e-7;
 /// An edge is searched to this part of its length for a first plane.
 const ROUGH: f64 = 0.05;
-/// How often a stretch is halved at most.
-const HALVES: u32 = 16;
-/// An open station says nothing, so a stretch is not halved below this for a
-/// facet that is met there only, mm.
-const COARSE: f64 = 0.25;
 /// The step of the walk on a thin flute's axis past what the distance from
 /// the skin allows, mm.
 const WALK: f64 = 0.002;
 
 /// The part that a flute is read against.
 pub(super) struct Target<'t> {
+    /// All its facets: the distance to them, and the side of a point.
     pub(super) skin: &'t Skin,
+    /// What a flute can strike: the facets, or where the mesh is open at some
+    /// stations their pieces in the closed ones.
+    pub(super) judged: &'t Skin,
     /// The work's axis: a point, its direction, and two across it.
     pub(super) o: V3,
     pub(super) u: V3,
@@ -110,8 +116,6 @@ impl Span {
 enum Look {
     Clear,
     Near,
-    /// Met in the middle of the stretch, at a station that is not judged.
-    Unjudged,
     Struck,
 }
 
@@ -147,8 +151,26 @@ fn lowest(at: &Pose, body: &Body, (p, q): (V3, V3), to: impl Fn(f64) -> f64) -> 
     (low.0, low.1, unit(g).unwrap_or(low.2))
 }
 
+/// Whether the facet `t`, none of whose edges is more than [`TOUCH`] in the
+/// body, cuts through it in its middle. What the facet's plane cuts of the
+/// body at a level past `TOUCH` is then convex and meets no edge: it is all in
+/// the facet or all out of it, and one point of it says which. That point is
+/// taken of the body moved in by twice as much, so it never stands on the
+/// body's own skin, where an edge of the facet can stand too.
+fn cuts_through(at: &Pose, body: &Body, t: &Facet) -> bool {
+    let Some((inner, n)) = body.inset(2.0 * TOUCH).zip(t.n) else { return false };
+    let (p, q) = (at.far(&inner, n.map(|x| -x)), at.far(&inner, n));
+    let (dp, dq) = (dot(sub(p, t.v[0]), n), dot(sub(q, t.v[0]), n));
+    if dp >= 0.0 || dq <= 0.0 {
+        return false;
+    }
+    let q = add_s(p, sub(q, p), -dp / (dq - dp));
+    let side = [0, 1, 2].map(|i| dot(cross(sub(t.v[(i + 1) % 3], t.v[i]), sub(q, t.v[i])), n));
+    side.iter().all(|s| *s >= 0.0) || side.iter().all(|s| *s <= 0.0)
+}
+
 /// What the stretch says about the facet.
-fn look(sp: &Span, body: &Body, t: &Facet, closed: &dyn Fn(V3) -> bool) -> Look {
+fn look(sp: &Span, body: &Body, t: &Facet) -> Look {
     let (lo, hi) = body.heights();
     let least = |g: V3| t.v.iter().map(|v| dot(*v, g)).fold(f64::INFINITY, f64::min);
     let away = t.n.map(|n| if dot(sub(sp.mid.up(0.5 * (lo + hi)), t.v[0]), n) > 0.0 { n.map(|x| -x) } else { n });
@@ -166,31 +188,8 @@ fn look(sp: &Span, body: &Body, t: &Facet, closed: &dyn Fn(V3) -> bool) -> Look 
         return Look::Clear;
     }
     let edges = edges(&|_| EDGE);
-    let mut met = false;
-    for (_, q, _) in edges.iter().filter(|e| e.0 < -TOUCH) {
-        met = true;
-        if closed(*q) {
-            return Look::Struck;
-        }
-    }
-    // Where no edge meets the body, what the facet's plane cuts of it is all
-    // in the facet or all out of it, and one point says which.
-    if let Some(g) = away.filter(|_| !met) {
-        let (p, q) = (sp.mid.far(body, g.map(|x| -x)), sp.mid.far(body, g));
-        let (dp, dq) = (dot(sub(p, t.v[0]), g), dot(sub(q, t.v[0]), g));
-        if dp < 0.0 && dq > TOUCH {
-            let q = add_s(p, sub(q, p), -dp / (dq - dp));
-            let side = [0, 1, 2].map(|i| dot(cross(sub(t.v[(i + 1) % 3], t.v[i]), sub(q, t.v[i])), g));
-            if side.iter().all(|s| *s >= 0.0) || side.iter().all(|s| *s <= 0.0) {
-                met = true;
-                if closed(q) {
-                    return Look::Struck;
-                }
-            }
-        }
-    }
-    if met {
-        return Look::Unjudged;
+    if edges.iter().any(|e| e.0 < -TOUCH) || cuts_through(&sp.mid, body, t) {
+        return Look::Struck;
     }
     let g = nearest(&edges);
     if sp.clears(body, g, least(g)) { Look::Clear } else { Look::Near }
@@ -216,7 +215,7 @@ impl Target<'_> {
             match read {
                 Read::Unknown => return false,
                 Read::Thin => {
-                    if self.thin(cut, s, (top, arm, allow), HALVES) {
+                    if self.thin(cut, s, (top, arm, allow)) {
                         return true;
                     }
                 }
@@ -224,8 +223,8 @@ impl Target<'_> {
                     let Some(body) = b.cut(top) else { continue };
                     let sp = self.span(cut, s, arm);
                     let mut left = Vec::new();
-                    self.skin.visit(|b| !sp.clears_box(&body, b), |i, _| left.push(i));
-                    if self.halve(cut, s, (&body, arm), &left, HALVES) {
+                    self.judged.visit(|b| !sp.clears_box(&body, b), |i, _| left.push(i));
+                    if self.halve(cut, s, (&body, arm), &left) {
                         return true;
                     }
                 }
@@ -235,8 +234,13 @@ impl Target<'_> {
         // out; else one point of it at the move's end says where it is.
         let (Read::Body(body), true) = (read, whole) else { return false };
         let (lo, hi) = body.heights();
-        let q = cut.at(1.0).up(0.5 * (lo.min(hi) + hi));
-        self.inside(q) && hi > lo
+        let end = cut.at(1.0);
+        let mid = end.up(0.5 * (lo + hi));
+        // Its middle, or half way out to either side along the work where the
+        // mesh is open there.
+        let beside = |g: V3| add_s(mid, sub(end.far(body, g), mid), 0.5);
+        let judged = [mid, beside(self.u), beside(self.u.map(|x| -x))].into_iter().find(|q| (self.closed)(*q));
+        hi > lo && judged.is_some_and(|q| self.inside(q))
     }
 
     /// Whether `q` stands in the part, at a station that is judged.
@@ -282,36 +286,32 @@ impl Target<'_> {
         if disc < 0.0 { 0.0 } else { ((-qb + disc.sqrt()) / qa).clamp(0.0, flute) }
     }
 
-    /// The stretch `s` against the facets `of`, halved where it is not plain.
-    fn halve(&self, cut: &Cut, s: (f64, f64), (body, arm): (&Body, f64), of: &[u32], halves: u32) -> bool {
+    /// The stretch `s` against the facets `of`, halved where it is not plain
+    /// until no point moves more than [`FINE`], however long the move is.
+    fn halve(&self, cut: &Cut, s: (f64, f64), (body, arm): (&Body, f64), of: &[u32]) -> bool {
         if of.is_empty() {
             return false;
         }
         let sp = self.span(cut, s, arm);
-        let (mut left, mut fine) = (Vec::new(), COARSE);
+        let mut left = Vec::new();
         for &k in of {
-            match look(&sp, body, self.skin.facet(k), self.closed) {
+            match look(&sp, body, self.judged.facet(k)) {
                 Look::Clear => {}
                 Look::Struck => return true,
-                Look::Unjudged => left.push(k),
-                Look::Near => {
-                    left.push(k);
-                    fine = FINE;
-                }
+                Look::Near => left.push(k),
             }
         }
-        if left.is_empty() || sp.moves <= fine || halves == 0 {
+        if left.is_empty() || sp.moves <= FINE {
             return false;
         }
-        let m = 0.5 * (s.0 + s.1);
-        self.halve(cut, (s.0, m), (body, arm), &left, halves - 1) || self.halve(cut, (m, s.1), (body, arm), &left, halves - 1)
+        halves(s).is_some_and(|h| h.into_iter().any(|s| self.halve(cut, s, (body, arm), &left)))
     }
 
     /// A flute no wider than the budget on the stretch `s`: whether a point of
     /// its axis stands in the part and more than `allow` from the skin.
     /// How deep a point stands (less than 0 in the air) changes by no more
     /// than the distance moved, on the axis and along the stretch alike.
-    fn thin(&self, cut: &Cut, s: (f64, f64), (top, arm, allow): (f64, f64, f64), halves: u32) -> bool {
+    fn thin(&self, cut: &Cut, s: (f64, f64), (top, arm, allow): (f64, f64, f64)) -> bool {
         let sp = self.span(cut, s, arm);
         // No deeper than this all along the axis is clear all the stretch.
         let calm = allow - 0.5 * sp.moves;
@@ -329,10 +329,17 @@ impl Target<'_> {
             let aim = if near { allow } else { calm };
             z += (aim - deep).max(0.0) + WALK;
         }
-        if !near || sp.moves <= FINE || halves == 0 {
+        // The walk leaves up to `WALK` out and the stretch half of its travel:
+        // together no more than half of `FINE`.
+        if !near || sp.moves <= FINE - 2.0 * WALK {
             return false;
         }
-        let m = 0.5 * (s.0 + s.1);
-        self.thin(cut, (s.0, m), (top, arm, allow), halves - 1) || self.thin(cut, (m, s.1), (top, arm, allow), halves - 1)
+        halves(s).is_some_and(|h| h.into_iter().any(|s| self.thin(cut, s, (top, arm, allow))))
     }
+}
+
+/// The two halves of a stretch; `None` where no number stands between its ends.
+fn halves((a, b): (f64, f64)) -> Option<[(f64, f64); 2]> {
+    let m = 0.5 * (a + b);
+    (a < m && m < b).then_some([(a, m), (m, b)])
 }
