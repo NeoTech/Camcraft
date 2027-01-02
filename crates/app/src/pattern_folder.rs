@@ -158,6 +158,12 @@ fn unit_xy(dir: [f64; 3], what: &str) -> Result<[f64; 3], String> {
     if len < 1e-9 {
         return Err(format!("{what} must not be zero"));
     }
+    // Re-opening a project passes an already-normalized vector back through
+    // checked_kind; skip division when it is already unit length so a
+    // diagonal like (1, 1) never drifts by 1 ulp (#9344).
+    if (len - 1.0).abs() <= 1e-15 {
+        return Ok([dir[0], dir[1], 0.0]);
+    }
     Ok([dir[0] / len, dir[1] / len, 0.0])
 }
 
@@ -244,4 +250,20 @@ pub fn gather(world: &World, rows: &[String], members: Option<(&str, &[String])>
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #9344 point 2: re-normalizing an already-unit diagonal direction on
+    /// save/open must not shift it by 1 ulp and stale pattern paths.
+    #[test]
+    fn diagonal_unit_direction_is_idempotent_under_unit_xy() {
+        for raw in [[1.0, 1.0, 0.0], [1.0, 2.0, 0.0], [3.0, 7.0, 0.0], [-5.0, 11.0, 0.0]] {
+            let first = unit_xy(raw, "dir").expect("first");
+            let second = unit_xy(first, "dir").expect("second");
+            assert_eq!(first.map(f64::to_bits), second.map(f64::to_bits), "raw={raw:?}");
+        }
+    }
 }
