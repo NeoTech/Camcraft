@@ -11,7 +11,7 @@ use crate::schema::Location;
 use crate::vise::ViseParams;
 
 /// How near to [`TOL`] a share is still a touch, mm: the rounding of the numbers.
-const ROUNDING: f64 = 1e-6;
+pub(super) const ROUNDING: f64 = 1e-6;
 
 /// How little of its area a facet shows from above and is still a wall: a wall of a turned body
 /// is not upright to the last digit.
@@ -133,14 +133,14 @@ fn seen_from_above(f: &[[f64; 3]; 3]) -> f64 {
 }
 
 /// A facet on a vertical line: its height there, and 1 for one that faces up, -1 for down.
-struct Face {
-    z: f64,
-    up: f64,
+pub(super) struct Face {
+    pub(super) z: f64,
+    pub(super) up: f64,
 }
 
 /// The facets on the vertical line at `at`: those under `z`, and those over it.
 /// A line through the common edge of two facets meets one of them.
-fn faces_at(facets: &[[[f64; 3]; 3]], at: [f64; 2], z: f64) -> (Vec<Face>, Vec<Face>) {
+pub(super) fn faces_at(facets: &[[[f64; 3]; 3]], at: [f64; 2], z: f64) -> (Vec<Face>, Vec<Face>) {
     let meets = |f: &&[[f64; 3]; 3]| {
         let right = |a: usize, b: usize| {
             // The same order for the two facets of an edge, so that the two agree.

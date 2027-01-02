@@ -22,6 +22,9 @@ use camcraft_app::tools::catalog;
 use camcraft_app::vise::{self, ViseParams, ViseStyle};
 use camcraft_app::world::new_world;
 
+#[path = "block_in_the_screw_housing/imported_shape.rs"]
+mod imported_shape;
+
 /// The stock: 44 x 44 x 15 on Z0, 15 over the floor of the vise, on a block in the middle.
 const TALL: f64 = 15.0;
 const UNDER: f64 = 15.0;

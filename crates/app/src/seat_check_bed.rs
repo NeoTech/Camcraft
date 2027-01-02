@@ -160,6 +160,12 @@ pub(super) fn is_in_the_bed(p: &ViseParams, at: &Location, what: &Accessory, sta
     blocks_of(what, stands).iter().any(|(sizes, stands)| depth(p, at, *sizes, stands).is_some())
 }
 
+/// Does the block or the pair `what` stand in the screw housing of the vise `p` at `at` by its
+/// sizes, so that [`judge`] names it there?
+pub(super) fn is_in_the_housing(p: &ViseParams, at: &Location, what: &Accessory, stands: &Location) -> bool {
+    blocks_of(what, stands).iter().any(|(sizes, stands)| housing::depth(p, &corners(at, *sizes, stands)).is_some())
+}
+
 /// The bed in the frame of its vise: along the jaws, across them, and up.
 pub(super) fn bed(p: &ViseParams) -> [Range; 3] {
     let across = match p.style {

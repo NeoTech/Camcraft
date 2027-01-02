@@ -19,15 +19,20 @@ use super::bed::{FACES, cut};
 use crate::held_stock::{Range, TOL};
 use crate::vise::ViseParams;
 
-/// How deep a block with the `corners` in the frame of the vise `p` stands in its screw
-/// housing; `None` for no more than a touch, and for a vise with no housing.
-pub(super) fn depth(p: &ViseParams, corners: &[[f64; 3]; 8]) -> Option<f64> {
+/// The screw housing box in the frame of vise `p`; `None` for a vise with no housing.
+pub(super) fn box_of(p: &ViseParams) -> Option<[Range; 3]> {
     if p.housing_length <= 0.0 || p.housing_height <= 0.0 {
         return None;
     }
     let front = p.jaw_body_depth - p.length;
     let floor = -p.seat_height();
-    let housing: [Range; 3] = [(-0.5 * p.width, 0.5 * p.width), (front, front + p.housing_length), (floor, floor + p.housing_height)];
+    Some([(-0.5 * p.width, 0.5 * p.width), (front, front + p.housing_length), (floor, floor + p.housing_height)])
+}
+
+/// How deep a block with the `corners` in the frame of the vise `p` stands in its screw
+/// housing; `None` for no more than a touch, and for a vise with no housing.
+pub(super) fn depth(p: &ViseParams, corners: &[[f64; 3]; 8]) -> Option<f64> {
+    let housing = box_of(p)?;
     let mut shared = [(0.0, 0.0); 3];
     for (k, s) in shared.iter_mut().enumerate() {
         // The block is convex, and the housing is a box: the part of the block within the
