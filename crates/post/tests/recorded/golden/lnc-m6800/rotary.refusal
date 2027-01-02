@@ -1,0 +1,2 @@
+; lnc-m6800.cps refused rotary: the post stopped, nothing written
+post: [script message] SYIL X7 LNC M6800: requires SYIL X7 and controller.identity.model LNC M6800

@@ -24,6 +24,9 @@ use camcraft_post::post::cnc::Record;
 use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::Path;
 
+#[path = "../lnc_m6800_support/mod.rs"]
+mod lnc;
+
 /// Every mill post's spindle-stop word: M5 in each dialect (Mazak too
 /// since #1411, Heidenhain's `M5` in its own block form).
 const STOP: &str = "M5";
@@ -32,8 +35,11 @@ const STOP: &str = "M5";
 /// of their refusal: pinned as refusing, not skipped. Heidenhain Klartext
 /// defines only cutting tool kinds; RichAuto's DSP starts the spindle in
 /// every section (#1914), so a 0 rpm section is an invalid speed.
-const REFUSES_PROBING: &[(&str, &str)] =
-    &[("heidenhain-klartext", "unsupported tool kind touch probe"), ("richauto", "invalid spindle rpm")];
+const REFUSES_PROBING: &[(&str, &str)] = &[
+    ("heidenhain-klartext", "unsupported tool kind touch probe"),
+    ("lnc-m6800", "probe tools cannot start the spindle"),
+    ("richauto", "invalid spindle rpm"),
+];
 
 /// Whether `stem` is pinned as refusing a probe section.
 fn refuses(stem: &str) -> bool {
@@ -273,7 +279,13 @@ fn a_mill_post_that_refuses_probing_refuses_it_by_name() {
     for &(stem, why) in REFUSES_PROBING {
         let cps = read(&format!("assets/posts/{stem}.cps"));
         // A counted warning is a refusal: the posting gate posts nothing.
-        let why_not = match engine::run(&cps, &machine_for(stem), &probe_stream(0.0, 1)) {
+        let stream = probe_stream(0.0, 1);
+        let result = if stem == "lnc-m6800" {
+            engine::run_with(&cps, &lnc::machine(), &stream, &lnc::options())
+        } else {
+            engine::run(&cps, &machine_for(stem), &stream)
+        };
+        let why_not = match result {
             Ok(o) => o.warnings.join("; "),
             Err(e) => e.to_string(),
         };

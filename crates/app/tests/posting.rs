@@ -1075,3 +1075,6 @@ mod belt_range; #[path = "posting/gate_problem_kinds.rs"] mod gate_problem_kinds
 // #7769: the bundled 3D guide posts.
 #[path = "posting/guide_3d_posts.rs"]
 mod guide_3d_posts;
+
+#[path = "posting/lnc_m6800.rs"]
+mod lnc_m6800;

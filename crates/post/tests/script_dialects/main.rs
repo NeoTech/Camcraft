@@ -53,6 +53,7 @@ mod lathe_spindle_direction_change; // #8549: a change of direction inside an op
 mod linuxcnc_manual_load; // #7144: a hand-loaded tool gets stops, never M6
 mod linuxcnc_pallet_start_note; // #8617: the pallet start note and the end-on-first-pallet check
 mod linuxcnc_post;
+mod lnc_m6800;
 mod mach3_post;
 mod note_active_words; // #8170: one ACTIVE rule for note() on every guarded post
 mod mach_manual_load; // #7144: Mach3 & Mach4 manualLoadTools stops, never M6

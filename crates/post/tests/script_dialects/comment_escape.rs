@@ -326,12 +326,23 @@ fn header_notes_use_each_shipped_dialect_and_keep_the_full_surface_bound() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts");
     let mut text_posts = 0;
     let mut native_refusals = 0;
+    let mut unverified_formats = 0;
     let mut shipped = Vec::new();
     for entry in std::fs::read_dir(dir).expect("shipped posts").flatten() {
         let p = entry.path();
         if p.extension().and_then(|s| s.to_str()) != Some("cps") { continue; }
         let stem = p.file_stem().and_then(|s| s.to_str()).expect("post name");
         shipped.push(stem.to_owned());
+        if stem == "lnc-m6800" {
+            // No verified comment syntax. Even a confirmed installation must refuse notes.
+            let error = engine::run_program_with(
+                &std::fs::read_to_string(&p).expect("post reads"), &super::lnc_m6800::machine(),
+                "", &super::lnc_m6800::options(), &id,
+            ).expect_err("M6800 must not drop setup notes");
+            assert!(error.to_string().contains("program notes require a verified comment format"), "{error}");
+            unverified_formats += 1;
+            continue;
+        }
         if stem == "heidenhain-klartext" {
             assert_klartext_header_notes(&std::fs::read_to_string(&p).unwrap(), &id, note);
             text_posts += 1;
@@ -395,7 +406,8 @@ fn header_notes_use_each_shipped_dialect_and_keep_the_full_surface_bound() {
     // count merged with no conflict to a count one too low.
     assert!(shipped.iter().any(|s| s == "fanuc"), "the read found the shipped posts folder: {shipped:?}");
     assert_eq!(native_refusals, 1, "the native Agie dispatcher refused the notes");
-    assert_eq!(text_posts, shipped.len() - native_refusals, "every shipped text post writes both notes: {shipped:?}");
+    assert_eq!(unverified_formats, 1, "the M6800 refused the notes");
+    assert_eq!(text_posts, shipped.len() - native_refusals - unverified_formats, "every other text post writes both notes: {shipped:?}");
 }
 
 #[test]

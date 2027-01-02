@@ -3,7 +3,7 @@
 //! run a different motion than the one that was verified. The audit runs one such hole
 //! through each shipped mill post and asserts, for each, that the program holds the chain's
 //! depths and no canned-cycle word, or that the post refuses by name (the list of those is
-//! pinned and empty).
+//! pinned below).
 //!
 //! Provenance: our own audit over the shipped posts; the cycle words are the public RS-274 /
 //! ISO 6983 canned cycles, Siemens CYCLE8x calls and the Klartext CYCL DEF / CYCL CALL words.
@@ -16,6 +16,9 @@ use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
 use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::Path;
+
+#[path = "../lnc_m6800_support/mod.rs"]
+mod lnc;
 
 const R: f64 = 0.0;
 const HOP: f64 = 5.0;
@@ -48,8 +51,8 @@ const LATHE_POSTS: [&str; 6] = [
     "tormach-lathe",
 ];
 
-/// The mill posts that refuse the chain by name. None: every one writes it.
-const REFUSE_THE_CHAIN: [&str; 0] = [];
+/// The M6800 requires the first rapid to end above stock. This hole starts at R = stock top.
+const REFUSE_THE_CHAIN: [&str; 1] = ["lnc-m6800"];
 
 fn read(rel: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel))
@@ -187,9 +190,18 @@ fn every_mill_post_writes_the_chain_as_plain_moves_or_refuses_by_name() {
             continue;
         }
         let cps = read(&format!("assets/posts/{stem}.cps"));
-        let out = match engine::run(&cps, &mill(&stem), &text) {
+        let result = if stem == "lnc-m6800" {
+            // The draft needs a named installation even for ordinary XYZ moves.
+            engine::run_with(&cps, &lnc::machine(), &text, &lnc::options())
+        } else {
+            engine::run(&cps, &mill(&stem), &text)
+        };
+        let out = match result {
             Ok(o) => o,
             Err(e) => {
+                if stem == "lnc-m6800" {
+                    assert!(e.to_string().contains("first rapid must end above stock"), "{e}");
+                }
                 refused.push(format!("{stem}: {e}"));
                 continue;
             }

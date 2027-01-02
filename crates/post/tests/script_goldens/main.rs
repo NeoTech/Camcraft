@@ -40,6 +40,7 @@ mod script_haas_lathe;
 mod script_heidenhain;
 mod script_heidenhain_klartext;
 mod script_linuxcnc;
+mod script_lnc_m6800;
 mod script_mach3;
 mod script_mach4;
 mod script_mazak;

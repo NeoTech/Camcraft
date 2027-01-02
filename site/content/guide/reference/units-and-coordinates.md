@@ -23,6 +23,8 @@ document's unit: each post is told that choice, never the machine file's.
 
 - Most posts write millimetre or inch programs. Set the document to inches
   and generate the program in inches.
+- The draft LNC M6800 post requires the confirmed control unit to match
+  the document. It sends no unit conversion command.
 - The Carvera, Heidenhain, Heidenhain Klartext, RichAuto, Siemens 810M, Agie
   Wire EDM and Sodick LN2W posts write millimetres only, and refuse an inch
   document by name.
