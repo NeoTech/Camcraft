@@ -15,14 +15,17 @@ fn has_arc(entry: Entry3D, links: &Links, feed: f64, plunge_feed: f64) -> bool {
     let uses_arc = entry == Entry3D::Arc || links.transition == Some(Entry3D::Arc);
     let pf = links.approach.plunge(plunge_feed);
     let df = links.approach.descent_feed(feed);
-    uses_arc && pf.is_finite() && pf > 0.0 && (df > pf || feed > pf)
+    uses_arc && pf.is_finite() && pf > 0.0 && df > pf
 }
 
 /// Whether this op can emit an Entry Arc capped by #9437.
 pub(super) fn applies(params: &OpParams) -> bool {
     match params {
-        OpParams::Contour { entry, links, feed, plunge_feed, .. }
-        | OpParams::Pocket { entry, links, feed, plunge_feed, .. }
+        OpParams::Contour { entry, links, feed, plunge_feed, finish, finish_feed, .. } => {
+            has_arc(*entry, links, *feed, *plunge_feed)
+                || (finish.is_some() && has_arc(*entry, links, finish_feed.unwrap_or(*feed), *plunge_feed))
+        }
+        OpParams::Pocket { entry, links, feed, plunge_feed, .. }
         | OpParams::Adaptive2D { entry, links, feed, plunge_feed, .. }
         | OpParams::Offset2D { entry, links, feed, plunge_feed, .. }
         | OpParams::Circular { entry, links, feed, plunge_feed, .. }
@@ -91,5 +94,70 @@ mod tests {
             *plunge_feed = 200.0;
         }
         assert_eq!(hash_with(&p, false), hash_with(&p, true), "helix entry must not be salted");
+    }
+
+    #[test]
+    fn saved_contour_with_fast_finish_feed_reads_stale_via_current_stamp() {
+        use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+        use crate::geometry::{Point3, cube};
+        use crate::machining2d::ContourFinish;
+        use crate::operation::{OpStatus, SrcRef, status_of};
+        use crate::stock::StockShape;
+        use crate::tools::catalog;
+
+        let world = crate::world::new_world();
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 20.0))));
+        let stock = StockShape::Box { dx: 32.0, dy: 32.0, dz: 22.0 };
+        h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+        let tool_name = "EM-1000-4FL";
+        let tool = catalog().into_iter().find(|(n, _)| *n == tool_name).map(|(_, t)| t).expect("catalog");
+        h.execute(&world, AddTool::new(&world, tool_name, tool).expect("tool"));
+
+        let mut p = seed_params(OpType::Contour.ordinal());
+        if let OpParams::Contour { entry, feed, plunge_feed, finish, finish_feed, .. } = &mut p {
+            *entry = Entry3D::Arc;
+            *feed = 200.0;
+            *plunge_feed = 200.0;
+            *finish = Some(ContourFinish::DEFAULT);
+            *finish_feed = Some(2000.0);
+        }
+        let src = SrcRef::Entity("part".into());
+        h.execute(&world, CreateOperation::new(&world, "Contour1", tool_name, src.clone(), p.clone()).expect("create"));
+        let current = super::super::stamp::current_stamp(&world, tool_name, &src, &p, "Contour1", None).expect("stamp");
+        SKIP_SALT.with(|s| s.set(true));
+        let pre_salt = super::super::stamp::current_stamp(&world, tool_name, &src, &p, "Contour1", None).expect("pre-salt stamp");
+        SKIP_SALT.with(|s| s.set(false));
+
+        assert_ne!(current, pre_salt, "fast finish_feed must move the full current_stamp (stamp.rs:277)");
+
+        let _ = h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
+        let e = crate::model::find_by_name(&world, "Contour1").expect("op entity");
+        let saved_stamp = crate::model::operation_of(&world, &e).expect("op").stamp.map(|s| s.0);
+        if let Some(cur) = saved_stamp {
+            assert_eq!(cur, current.0);
+            let path = std::env::temp_dir().join(format!("camcraft-9437-pre-salt-{}.camproj", std::process::id()));
+            let _ = std::fs::remove_file(&path);
+            crate::project::save(&world, &path).expect("save");
+            let text = std::fs::read_to_string(&path).expect("read");
+            let from = format!("\"stamp\": {cur}");
+            assert_eq!(text.matches(&from).count(), 1);
+            std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {}", pre_salt.0))).expect("rewrite");
+            let back = crate::world::new_world();
+            crate::project::load(&back, &path).expect("load");
+            let _ = std::fs::remove_file(&path);
+            let e_back = crate::model::find_by_name(&back, "Contour1").expect("loaded op");
+            assert_eq!(status_of(&back, &e_back), OpStatus::Stale);
+        }
+
+        // With ramp_feed <= plunge_feed and no fast finish_feed, the arc is not capped so the stamp must stay unchanged.
+        if let OpParams::Contour { links, feed, plunge_feed, finish, finish_feed, .. } = &mut p {
+            *feed = 800.0;
+            *plunge_feed = 200.0;
+            links.approach.ramp_feed = 150.0;
+            *finish = None;
+            *finish_feed = None;
+        }
+        assert_eq!(hash_with(&p, false), hash_with(&p, true), "ramp_feed <= plunge_feed must not be salted");
     }
 }

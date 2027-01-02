@@ -115,7 +115,7 @@ fn assert_true_entries(t: &Toolpath, plane: ArcPlane) {
     assert_eq!(arcs.len(), 4, "one split arc pair per level: {arcs:?}");
     let ends: Vec<f64> = [arcs[1].1.to.z, arcs[3].1.to.z].into_iter().collect();
     assert_eq!(ends, [-2.0, -4.0], "level endpoints");
-    for pair in arcs.chunks_exact(2) {
+    for pair in arcs.as_chunks::<2>().0 {
         let ((_, steep), (_, flat)) = (pair[0], pair[1]);
         assert_eq!(steep.arc, flat.arc, "split arcs share center/plane/sense");
         assert_eq!(steep.to, flat.from, "split arcs meet seamlessly");
@@ -137,6 +137,13 @@ fn assert_true_entries(t: &Toolpath, plane: ArcPlane) {
             let d = unit(m.to.x - m.from.x, m.to.y - m.from.y);
             let n = leaves(&t.moves[*i + 1]);
             assert!(d.0 * n.0 + d.1 * n.1 > 0.999_999, "tangent to the first cut: {d:?} vs {n:?}");
+        } else {
+            let flat = arcs[idx + 1].1;
+            let r = c.2 - flat.to.z;
+            let r_start = (m.from.x - c.0).hypot(m.from.y - c.1).hypot(m.from.z - c.2);
+            let r_mid = (m.to.x - c.0).hypot(m.to.y - c.1).hypot(m.to.z - c.2);
+            assert!(r > 0.0 && (r_start - r).abs() <= 2e-6 && (r_mid - r).abs() <= 2e-6, "upper arc on same circle: {r} vs {r_start}/{r_mid}");
+            assert!((c.0 - flat.to.x).abs() <= 1e-6 && (c.1 - flat.to.y).abs() <= 1e-6, "upper arc center above flat end: {m:?}");
         }
         assert!(m.from.x == m.to.x || m.from.y == m.to.y, "in the plane: {m:?}");
         // RS-274 from +normal: XZ's frame is (z, x), so travelling +X
