@@ -71,6 +71,9 @@ mod contour_whole_stock_start;
 // #8540: the 2D Pocket's stepover reads the flat at the tip.
 #[path = "operations/pocket_stepover.rs"]
 mod pocket_stepover;
+// #8894: the seeded 2D Pocket stepover.
+#[path = "operations/pocket2d_seed.rs"]
+mod pocket2d_seed;
 #[path = "operations/trochoid_stepover.rs"]
 mod trochoid_stepover;
 #[path = "operations/slot_round_floor.rs"]
