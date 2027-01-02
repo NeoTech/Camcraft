@@ -21,12 +21,11 @@ pub enum Mode {
     Mark,
     /// V-carve (#1443): a cone's tip rides the medial axis of the
     /// region, and each branch of the axis is ridden two times, one
-    /// time from each wall. The stand-downs of a mark apply (the cut is a
-    /// mark inside the region, proved by the generator), and the
-    /// crossing law (a) stands down too: the second ride of a branch
-    /// lies on the first within the chord tolerance, so their chords
-    /// cross at a shared depth by design. That is the pattern, not a
-    /// path defect.
+    /// time from each wall. The tangency gouge law and crossing law (a)
+    /// stand down (the second ride lies on the first within chord
+    /// tolerance at a shared depth). The neck, the shank and the holder
+    /// answer to the reach laws (c), (c4) and (c5) against standing stock,
+    /// as in `Mode::Engrave` (#10514).
     Carve,
     /// The cone rides (M2.5 E B): a chamfer mill whose GENERATRIX lies
     /// on the wall - the axis runs exactly on the edge's own XY, and

@@ -261,13 +261,31 @@ fn a_rapid_that_another_law_named_gets_one_word() {
 fn feeds_vertical_and_leaning_rapids_and_other_laws_modes_are_not_read() {
     let feed = go(MoveKind::Feed, (-30.0, 24.0, 12.0), (30.0, 24.0, 12.0));
     let down = go(MoveKind::Rapid, (0.0, 24.0, 50.0), (0.0, 24.0, 12.0));
+    let up = go(MoveKind::Rapid, (0.0, 24.0, 12.0), (0.0, 24.0, 50.0));
     let lean = Move { axis: Some([0.0, 0.5, 0.75_f64.sqrt()]), ..hop(24.0, 12.0) };
-    for m in [feed, down, lean] {
+    for m in [feed, down, up, lean] {
         assert_eq!(judged(vec![m], Mode::Boundary, true, None), vec![]);
     }
     for mode in [Mode::Undercut, Mode::Radial, Mode::Rotary, Mode::Revolve] {
         assert_eq!(judged(vec![hop(24.0, 12.0)], mode, true, None), vec![], "{mode:?}");
     }
+}
+
+/// #10514: in `Mode::Carve` and `Mode::Engrave`, an upright rapid straight down
+/// whose holder or wide shank meets standing stock is read by law (d6)
+/// (`Reads::Stack`), while a dive whose wide bands stay above the stock top or
+/// in air cleared ahead passes.
+#[test]
+fn a_straight_down_rapid_with_a_wide_holder_is_read_in_carve_and_engrave() {
+    let down = |y: f64, to: f64| go(MoveKind::Rapid, (0.0, y, 50.0), (0.0, y, to));
+    for mode in [Mode::Carve, Mode::Engrave] {
+        assert_eq!(judged(vec![down(24.0, 12.0)], mode, true, None), hit(0), "{mode:?}: holder bottom Z24 meets stock");
+        assert_eq!(judged(vec![down(24.0, 18.0)], mode, true, None), vec![], "{mode:?}: holder bottom at stock top Z30");
+        assert_eq!(judged(vec![down(30.1, 12.0)], mode, true, None), vec![], "{mode:?}: holder clear beside block");
+        assert_eq!(judged(vec![down(24.0, 12.0)], mode, true, Some(&grid(0.375, |c| c.y > 13.0))), vec![], "{mode:?}: cleared ahead");
+    }
+    assert_eq!(judged(vec![down(24.0, 12.0)], Mode::Boundary, true, None), vec![], "boundary keeps lateral-only scope");
+    assert_eq!(judged(vec![down(24.0, 12.0)], Mode::Undercut, true, None), vec![], "undercut stays excluded");
 }
 
 /// The suspects over the box of 34 x 40 x 30 that `solids` with `error` leave,

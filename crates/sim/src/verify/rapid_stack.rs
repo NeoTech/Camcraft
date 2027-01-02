@@ -1,4 +1,4 @@
-//! Law (d6), the shank and the holder on a lateral rapid (#9001) - our own reading of the shop rule "the whole tool, not the tip, must clear the work on a rapid" (machine-tool handbooks) on the verifier's rest model; no vendor material consulted.
+//! Law (d6), the shank and the holder on a lateral or straight-down rapid (#9001, #10514) - our own reading of the shop rule "the whole tool, not the tip, must clear the work on a rapid" (machine-tool handbooks) on the verifier's rest model; no vendor material consulted.
 //!
 //! Law (d) reads a lateral rapid under the cutter's disc, and only inside
 //! the stock outline. A drill that hops beside the block has its cutter in
@@ -32,7 +32,9 @@
 //! that place. A rapid that another law named keeps that word alone. A
 //! number that is not finite, and a capsule over more than [`MAX_CELLS`]
 //! cells, prove nothing: the rapid is named. Not read here: a leaning rapid
-//! ([`super::rapids_posed`]), a rapid with no travel in XY, and the modes
+//! ([`super::rapids_posed`]), a rapid straight up or level in place, a rapid
+//! straight down outside `Mode::Carve` / `Mode::Engrave` (#10514: carried/turned
+//! setups in `Area`/`Boundary` lack a prior grid here), and the modes
 //! whose bands other laws own (undercut, radial, rotary, turning). A turning
 //! path that rides on the centre of its nose is one of those: its mode is
 //! `Envelope` or `Revolve`. A boring bar keeps its nose radius on a mill too,
@@ -76,7 +78,8 @@ pub struct StandingStock<'a> {
 /// What a reading takes of a path.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reads {
-    /// The shank and the holder on a lateral rapid; other laws read the rest.
+    /// The shank and the holder on a lateral rapid (and a straight-down rapid
+    /// in `Mode::Carve` / `Mode::Engrave`, #10514); other laws read the rest.
     Stack,
     /// The cutter too, and a rapid straight down: for a place of the path that
     /// no other law reads (#9281, a copy of a pattern folder).
@@ -85,13 +88,16 @@ pub enum Reads {
 
 /// The trace of `m` and the height of its low end, when this law reads it. A
 /// rapid straight up starts where the move before it ended: nothing is new.
-fn trace(m: &Move, z_tol: f64, reads: Reads) -> Option<(Point2, Point2, f64)> {
+/// Straight-down rapids are read in `Reads::Whole` (#9281), and in `Reads::Stack`
+/// for `Mode::Carve` / `Mode::Engrave` (#10514).
+fn trace(m: &Move, z_tol: f64, mode: Mode, reads: Reads) -> Option<(Point2, Point2, f64)> {
     if m.kind != MoveKind::Rapid || !m.axis.is_none_or(|a| is_upright(&a)) || !(m.from.is_finite() && m.to.is_finite()) {
         return None;
     }
     let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
     let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let read = dx * dx + dy * dy > z_tol * z_tol || reads == Reads::Whole && m.to.z < m.from.z;
+    let down = m.to.z < m.from.z - z_tol && matches!(mode, Mode::Carve | Mode::Engrave);
+    let read = dx * dx + dy * dy > z_tol * z_tol || down || (reads == Reads::Whole && m.to.z < m.from.z);
     read.then(|| (a, b, m.from.z.min(m.to.z)))
 }
 
@@ -130,7 +136,7 @@ pub fn rapid_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&[Trian
     let mut shell: Option<bool> = None;
     let mut out = Vec::new();
     for (i, m) in path.moves.iter().enumerate() {
-        let Some(at) = trace(m, cx.z_tol, reads) else { continue };
+        let Some(at) = trace(m, cx.z_tol, cx.mode, reads) else { continue };
         let clear = bands.iter().all(|&band| {
             over_the_top(cx, at, band)
                 || solid.filter(|s| *shell.get_or_insert_with(|| closed_shell(s))).is_some_and(|s| clears(cx, at, band, s))
@@ -161,7 +167,7 @@ pub fn rapid_unproved(path: &Toolpath, cx: &VerifyContext, solids: &[Vec<Triangl
     let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
     let bands = bands(cx, reads);
     let clear = |i: usize| {
-        path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)).is_some_and(|at| {
+        path.moves.get(i).and_then(|m| trace(m, cx.z_tol, cx.mode, reads)).is_some_and(|at| {
             bands.iter().all(|&band| over_the_top(cx, at, band) || solids.iter().all(|s| clears(cx, at, band, s)))
         })
     };
@@ -228,7 +234,7 @@ pub fn rapid_hits(
     // An open shell bounds nothing: the raw stock then stands to its cap.
     let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), ..*stock };
     for i in open {
-        let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)) else { continue };
+        let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol, cx.mode, reads)) else { continue };
         let tip = low - cx.model_excess.max(0.0);
         if let Some(n) = bands.iter().enumerate().position(|(n, &(above, r))| {
             let conical = reads == Reads::Whole && n == 0;

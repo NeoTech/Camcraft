@@ -313,6 +313,7 @@ fn stamp_full(
     super::stamp_9395::write(params, &mut h); // #9395: the flutes on a leaning rapid through standing stock
     super::stamp_9852::write(world, tool_name, setup, params, &mut h); // #9852: the shank of a rotary operation in the true round of its stock, and over a flute shorter than its ball
     super::stamp_9000::write(world, tool_name, setup, src, params, &mut h); // #9000: a wide shank or holder in open stock on a feed
+    super::stamp_10514::write(world, tool_name, setup, src, params, &mut h); // #10514: a V-Carve shank, neck or holder entering stock
     super::stamp_9716::write(world, tool_name, setup, src, params, &mut h); // #9716: a neck in stock over the flutes on a feed
     super::stamp_9921::write(world, tool_name, setup, src, params, &mut h); // #9921: the shank and the holder on a feed in the true round of a bar that lies
     super::stamp_9073::write(world, op_name, setup, &mut h); // #9073: a declared block over the carried stock

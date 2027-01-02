@@ -52,10 +52,9 @@ fn a_rapid_in_the_stock_over_walls_without_lids_is_held() {
     }
 }
 
-/// The same walls with a second facet on the back of each one. In Carve law (c)
-/// reads no plane, so only the search for the top of the part can name one that
-/// can not be read: the halving reads Z 4 first. In Engrave law (c) can read the
-/// planes too (#9814), and then the plane that it reads first is named.
+/// The same walls with a second facet on the back of each one. In Engrave
+/// (#9814) and Carve (#10514), law (c) reads the planes too, so the first
+/// unreadable plane it reads is named.
 #[test]
 fn walls_with_two_sides_are_refused_in_carve_and_engrave() {
     let block = cube(Point3::new(20.0, 20.0, 0.0), Point3::new(80.0, 80.0, 9.5)).facets;
@@ -63,7 +62,7 @@ fn walls_with_two_sides_are_refused_in_carve_and_engrave() {
     let two_sided: Vec<Triangle> = walls.flat_map(|t| [*t, Triangle::new(t.a, t.c, t.b)]).collect();
     assert_eq!(two_sided.len(), 16);
     let carve = judge(&two_sided, Mode::Carve);
-    assert!(carve.contains(&Warning::SectionUnjudged { at: 2, z_mm: 4.0 }), "{carve:?}");
+    assert!(carve.iter().any(|w| matches!(w, Warning::SectionUnjudged { .. })), "{carve:?}");
     let engrave = judge(&two_sided, Mode::Engrave);
     assert!(engrave.iter().any(|w| matches!(w, Warning::SectionUnjudged { .. })), "{engrave:?}");
 }

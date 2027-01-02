@@ -81,8 +81,8 @@ pub(super) fn judge(
     // through the exact edge index (`IndexedSlice::contains` is
     // `Region::contains`, bit for bit): a query reads the edges near its Y.
     let region = IndexedSlice::new(cx.region.clone());
-    // #9814: the region of an Engrave is a line of the stock, so what stands outside is stock too.
-    let edge_is_part = cx.mode != Mode::Engrave;
+    // #9814, #10514: the region of an Engrave or Carve is the line or face being cut, so what stands outside is stock too.
+    let edge_is_part = !matches!(cx.mode, Mode::Engrave | Mode::Carve);
     let part_at = |q: Point2| -> bool {
         edge_is_part && !region.contains(q)
             || deepest_island

@@ -26,6 +26,9 @@ mod stock_outline_9814;
 // #9822: the neck and the shank on a Trace or an Engrave of a part under raw stock.
 #[path = "drill_prior/part_under_stock_9822.rs"]
 mod part_under_stock_9822;
+// #10514: V-Carve, Engrave and Trace holder/shank in a slot (rapid down and feeds).
+#[path = "drill_prior/vcarve_holder_10514.rs"]
+mod vcarve_holder_10514;
 #[path = "drill_prior/part_under_stock_tilted_9822.rs"]
 mod part_under_stock_tilted_9822;
 // #2443: Auto reads the depth in material over the stock the program
