@@ -278,6 +278,7 @@ fn post_per_op_with(
     let script_text = |setup: Option<&str>| {
         script(&crate::setup::effective(world, setup).unwrap_or_default()).map(|(_, text)| text)
     };
+    let empty_block_notes = crate::operation::empty_block::warnings(world);
     let mut files = Vec::with_capacity(units.len());
     for (k, (unit, (setup, cps))) in units.iter().zip(resolved).enumerate() {
         let name = &unit.name;
@@ -315,7 +316,7 @@ fn post_per_op_with(
         let line_pos = viewer_map(&records, &out);
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &setups, post_ref.as_ref(), Some(&cps));
         let mismatch = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps);
-        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))), crate::seat_check::said(world, &setups), crate::fixture_clearance::warnings_for_setups(world, &setups), crate::posting_mesh_judged::texts(world, &report, &setups), [crate::tool_body::drill_chuck::texts(world, Some(std::slice::from_ref(name))), crate::setup_stock_copy::texts(world, Some(std::slice::from_ref(name))), crate::operation::empty_block::texts(world, Some(std::slice::from_ref(name))), report.one_piece.texts(Some(std::slice::from_ref(name)))]);
+        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))), crate::seat_check::said(world, &setups), crate::fixture_clearance::warnings_for_setups(world, &setups), crate::posting_mesh_judged::texts(world, &report, &setups), [crate::tool_body::drill_chuck::texts(world, Some(std::slice::from_ref(name))), crate::setup_stock_copy::texts(world, Some(std::slice::from_ref(name))), crate::operation::empty_block::texts_from(&empty_block_notes, Some(std::slice::from_ref(name))), report.one_piece.texts(Some(std::slice::from_ref(name)))]);
         files.push(PostedFile {
             path: dir.join(format!("{}.{ext}", file_stem(program, index, name))),
             op: name.clone(),

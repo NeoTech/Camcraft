@@ -348,6 +348,7 @@ fn post_each(
     let explicit_post = explicit.and_then(|(p, _)| p);
     // #258: each mount's file is a whole program of its own; #7049: its number is `mount_program_index`'s.
     let of = mounts.len();
+    let empty_block_notes = crate::operation::empty_block::warnings(world);
     let mut files = Vec::with_capacity(of);
     for (k, (mount, (_, cps))) in mounts.into_iter().zip(scripts).enumerate() {
         camcraft_post::watch::enter(camcraft_post::watch::Stage::Mount { at: k + 1, of })?; // #7054
@@ -375,7 +376,7 @@ fn post_each(
         // #3596: an EXAMPLE condition row is a notice, not blocking.
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, mount_post, Some(&cps));
         let (warnings, warning_kinds) =
-            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake, crate::chip_pair::warning_texts(world, Some(&own_names)), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), crate::posting_mesh_judged::texts(world, &report, &mount.setups), [crate::tool_body::drill_chuck::texts(world, Some(&own_names)), crate::setup_stock_copy::texts(world, Some(&own_names)), crate::operation::empty_block::texts(world, Some(&own_names)), report.one_piece.texts(Some(&own_names))]);
+            super::gate_kind::posted_warnings(super::post_mismatch_warning(&mount.machine.1, mount_post, &cps), out.notices, bake, crate::chip_pair::warning_texts(world, Some(&own_names)), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), crate::posting_mesh_judged::texts(world, &report, &mount.setups), [crate::tool_body::drill_chuck::texts(world, Some(&own_names)), crate::setup_stock_copy::texts(world, Some(&own_names)), crate::operation::empty_block::texts_from(&empty_block_notes, Some(&own_names)), report.one_piece.texts(Some(&own_names))]);
         files.push(PostedMount {
             path,
             mount,
