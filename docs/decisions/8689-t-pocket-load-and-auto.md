@@ -1,0 +1,7 @@
+# #8689 - Clarify #8298 T-pocket refusal load/time and automatic paths
+
+- **What:** Amends the `#8298` entry (`#8625`, now gathered in `RECOMMENDED.md`) with two facts from the counted review (`#8625` comment `8033075575`) and its audit (`8033590708`):
+  1. **Load and refusal time:** The statement that the T pocket still exceeds `LEAST_WORK_MAX` (`2,000`) holds at `DEFAULT_OPTIMAL_LOAD` (`14.64%`), where picks are refused up front immediately. At `20%` load, the five T-pocket picks `(25, 28)`, `(40, 35)`, `(-25, 28)`, `(35, 30)`, and `(-35, 40)` pass the up-front check and are refused by the growth budget after roughly `7.9` to `8.8 s` each (release build, loaded host).
+  2. **Automatic paths can change too:** The change affects not only picked starts, but also automatic entries placed in narrow regions where `choose_entry` has room for the helix radius plus `0.02 mm`. On the bow-tie pocket `(-60,-35) (0,-8.5) (60,-35) (60,35) (0,8.5) (-60,35)` with a Helix entry and no pick, `main` fell back to Offset rings at `20%`, `30%`, and `40%` load (`110`, `77`, `57` moves), while the `grow.rs` change produces full HSM plans (`11226`, `10971`, `8892` moves). At `14.64%` both refuse up front and emit the same Offset rings. (The scoped stamp salt follow-up is recorded in `docs/decisions/8692-adaptive-channel-salt.md`.)
+- **Why:** Prevents readers from assuming `grow.rs:128` only affects immediate up-front refusals on picked starts.
+- **Dropped:** Editing `RECOMMENDED.md` directly on this issue branch (cut tooling gathers entries from `docs/decisions/`).
