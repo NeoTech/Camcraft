@@ -144,7 +144,9 @@ that you state does not repair these. Correct the drawing, and generate again.
 Auto asks in two more cases. There the answer is in the drawing or in the picks:
 
 - **Two contours lie on each other**, with a mean distance of 0.5 mm or less: an
-  outline that is drawn twice. Take one of the two out of the drawing.
+  outline that is drawn twice. Take one of the two out of the drawing. If the two are
+  the edges of a thin part, for example a ring with a wall of 0.5 mm, leave both in the
+  drawing, and use two operations: Outside for the outer one, Inside for the inner one.
 - **The operation takes the whole drawing, and contours stand in each other three
   deep** (a part with an island in a window, or a frame round a plate with holes).
   Take the frame out, or pick the layers or the chains to cut, and not the whole

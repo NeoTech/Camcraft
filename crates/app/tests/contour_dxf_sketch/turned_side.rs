@@ -13,6 +13,9 @@ use super::*;
 use camcraft_app::commands::ImportSvg;
 
 const ALL: [&str; 3] = ["cut", "holes", "stays"];
+/// The answer for two contours on each other that are no copy. `mixed_sides` follows it.
+const THIN: &str = "If they are the two edges of a thin part, leave both in the drawing and state their sides: Outside for the outer one \
+    and Inside for the inner one, in two operations, or in Per-chain overrides of a Plasma Profile.";
 
 /// The parameters without a lead, so each feed stands beside a contour. `follow` has the lead.
 fn plain(contour: bool, to: Side) -> OpParams {
@@ -40,8 +43,9 @@ fn asks(tag: &str, text: &str, contour: bool, says: &[&str]) {
         assert!(text.contains(says), "{tag}: '{says}' is not in: {text}");
     }
     let not: &[&str] = if contour { &["two operations", "per-chain", "Inside or Outside"] } else { &["one operation", "per-chain"] };
+    let rest = text.replace(THIN, "");
     for not in not {
-        assert!(!text.contains(not), "{tag}: '{not}' is in: {text}");
+        assert!(!rest.contains(not), "{tag}: '{not}' is in: {text}");
     }
     assert_eq!(text.matches("Closed loop").count(), 1, "{tag}: the chain is named one time: {text}");
 }
@@ -195,7 +199,7 @@ fn an_outline_that_is_drawn_twice_asks() {
                 if text.contains("2D Chamfer needs nonconflicting") {
                     continue;
                 }
-                asks(&tag, &text, contour, &["two contours lie on each other", "layer 'cut'", "layer 'again'", "Take one of the two out of the drawing"]);
+                asks(&tag, &text, contour, &["two contours lie on each other", "layer 'cut'", "layer 'again'", THIN, "If the outline is drawn twice, take one of the two out of the drawing."]);
             }
         }
     }

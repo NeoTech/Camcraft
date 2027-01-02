@@ -59,8 +59,12 @@ one time. If not, the job asks, and the text names the contour, its layer and it
    https://github.com/NeoTech/Camcraft/pull/10377#issuecomment-8279123694. A fault of the drawing at a
    contour that has its own side in the chain rows is told too, while another contour asks. When no contour
    asks, nothing changes: a stated side is cut as before.
-10. The texts for a contour that is drawn twice and for a whole drawing stay: there the answer is in the
-   drawing or in the picks.
+10. The text for a whole drawing stays: there the answer is in the drawing or in the picks. The text for two
+   contours on each other has two answers, because the lines do not say which it is. For an outline that is
+   drawn twice: take one out. For the two edges of a thin part: leave both, and state Outside for the outer one
+   and Inside for the inner one. Without one edge, a thin ring is cut as a disc
+   (https://github.com/NeoTech/Camcraft/pull/10377#pullrequestreview-6587562345). A Laser Profile has no side to
+   state, so it cannot cut such a part now, and `main` cut it. The rule of 0.5 mm stays.
 
 **Why.** A plate in a closed frame was cut 2 mm too small with its holes 2 mm too large, on `main`
 and after #9675, with no word. A Laser Profile did it too, for the holes alone, for the holes and an

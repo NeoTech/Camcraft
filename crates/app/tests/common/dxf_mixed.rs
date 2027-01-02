@@ -79,6 +79,12 @@ pub fn jobs() -> Vec<Job> {
     ]
 }
 
+/// A bezel with a wall of 0.5 mm: its two edges are as near to each other as an outline that is drawn twice.
+pub fn thin_ring() -> Job {
+    let edges = [rect("cut", [40.0, 40.0, 140.0, 100.0]), rect("holes", [40.5, 40.5, 139.5, 99.5])];
+    Job { tag: "a thin ring", drawn: edges.map(|s| (FIRST, s)).to_vec(), picks: vec![0, 1], sure: false }
+}
+
 impl Job {
     /// Its drawings, by profile. The contours `out` are taken out of them.
     pub fn drawings(&self, out: &[usize]) -> Vec<(&'static str, String)> {

@@ -148,8 +148,12 @@ fn contour(data: &SketchData, id: ChainId) -> String {
 /// its side is the turned one. The way out for a contour that is not cut is in `dxf_answer`.
 fn text(data: &SketchData, why: Turned) -> String {
     match why {
+        // The drawing does not say which of the two it is. Without one of its edges, a thin ring is cut as a disc.
         Turned::Twice { outer, inner } => format!(
-            "two contours lie on each other, so the outline can be drawn twice: {}, and {}. Take one of the two out of the drawing.",
+            "two contours lie on each other, so the outline can be drawn twice: {}, and {}. If they are the two edges of a thin part, leave \
+             both in the drawing and state their sides: Outside for the outer one and Inside for the inner one, in two operations, or in \
+             Per-chain overrides of a Plasma Profile. A Laser Profile has no side to state, so it cannot cut them. If the outline is drawn \
+             twice, take one of the two out of the drawing.",
             contour(data, outer),
             contour(data, inner)
         ),

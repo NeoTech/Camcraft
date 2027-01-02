@@ -6,7 +6,7 @@
 
 use super::broken_outline::{sheet, CONE};
 use super::layouts::{faults, posted_faults, HOLES_OR_PARTS};
-use super::mixed::{all_end_right, jobs, Job, Kind, Op};
+use super::mixed::{all_end_right, jobs, thin_ring, Job, Kind, Op};
 use super::open_contours::{drawing, lines};
 use super::way_out::with_side;
 use super::*;
@@ -116,6 +116,21 @@ fn a_contour_with_a_side_of_its_own_is_the_rest_beside_two_groups() {
     let one = |pick, side| Op { picks: vec![pick], side: Some(side), rows: Vec::new() };
     let rest = Op { picks: vec![1], side: None, rows };
     assert_eq!(made(job, &[one(4, Side::Inside), one(3, Side::Outside), rest], &[], true), Ok(Vec::new()));
+}
+
+/// https://github.com/NeoTech/Camcraft/pull/10377#pullrequestreview-6587562345: "take one of the two out of the
+/// drawing" makes a disc of a thin ring. The way out is one operation for each edge.
+#[test]
+fn the_two_edges_of_a_thin_ring_are_right_in_two_operations() {
+    let job = thin_ring();
+    for contour in [true, false] {
+        let both = Op { picks: job.picks.clone(), ..Op::default() };
+        let (_, text) = made(&job, &[both], &[], contour).expect_err("the ring can be an outline that is drawn twice");
+        // A 2D Chamfer can refuse two contours in one place before it reads the side.
+        assert!(text.contains("state their sides: Outside for the outer one and Inside for the inner one, in two operations") || text.contains("2D Chamfer needs nonconflicting"), "{text}");
+        let one = |pick, side| Op { picks: vec![pick], side: Some(side), rows: Vec::new() };
+        assert_eq!(made(&job, &[one(0, Side::Outside), one(1, Side::Inside)], &[], contour), Ok(Vec::new()), "contour {contour}");
+    }
 }
 
 /// A line of an other drawing refuses each Side but Auto. With "set Side to Inside" for the hole, and "choose Side

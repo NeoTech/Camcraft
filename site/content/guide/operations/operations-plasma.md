@@ -115,7 +115,9 @@ A program from before this rule reads Stale, also when it was right, and the rea
 the same text.
 
 Auto also asks where two contours lie on each other (0.5 mm or less), and where the
-whole drawing has contours that stand in each other three deep.
+whole drawing has contours that stand in each other three deep. If the two contours are
+the edges of a thin part, leave both in the drawing, and set the outer one to **Outside**
+and the inner one to **Inside** in Per-chain overrides.
 
 **Two limits stay: here a frame turns the sides round, and no text says so.**
 

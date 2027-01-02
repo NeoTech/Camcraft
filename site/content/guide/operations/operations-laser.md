@@ -93,7 +93,10 @@ A program from before this rule reads Stale, and the reason is the same text.
 
 The job is also refused when two contours lie on each other (0.5 mm or less), and when
 the whole profile has contours that stand in each other three deep. If the outermost
-contour is a part, pick the layers or the chains, and not the whole profile.
+contour is a part, pick the layers or the chains, and not the whole profile. The two edges
+of a part with a wall of 0.5 mm or less look the same as an outline that is drawn twice,
+so this operation cannot cut such a part. Do not take one of its edges out: a ring is then
+cut as a disc.
 
 **Two limits stay: here a frame turns the sides round, and no text says so.** The part
 is then too small and its holes are too large.
