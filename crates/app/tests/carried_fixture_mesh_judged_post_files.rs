@@ -329,6 +329,12 @@ fn the_mesh_judged_warning_is_only_in_the_files_it_is_about() {
         "Setup3's mount file carries the mesh-judged warning: {:?}",
         m3.posted.warnings
     );
+    let i = m3.posted.warnings.iter().position(|x| x.contains("fixture 'Soft jaws'") && x.contains("0.100 mm"));
+    assert_eq!(
+        i.and_then(|i| m3.posted.warning_kind(i)),
+        Some(PostWarningKind::FixtureMeshError),
+        "the warning keeps its kind in the mount file"
+    );
     for m in mounts.iter().filter(|m| !own(m)) {
         assert!(
             !has_mesh_warning(&m.posted.warnings),
