@@ -71,7 +71,7 @@ impl ChangeTool {
         if notes.is_empty() {
             return Ok((next, None));
         }
-        if let Some(why) = Self::chip_load_refusal(world, name, [&next, &asked], &held) {
+        if let Some(why) = Self::chip_load_refusal(world, name, prev.as_ref(), [&next, &asked], &held) {
             return Err(why);
         }
         Ok((held, Some(notes.join("; "))))
@@ -87,7 +87,7 @@ impl ChangeTool {
     /// speed the table cannot judge (no stated material, tool material or
     /// flutes, or no readable feed) is skipped: the refusal is for the
     /// pair the edit lands, not for data the tool does not state.
-    fn chip_load_refusal(world: &World, name: &str, asked: [&Tool; 2], held: &Tool) -> Option<CommandError> {
+    fn chip_load_refusal(world: &World, name: &str, prev: Option<&Tool>, asked: [&Tool; 2], held: &Tool) -> Option<CommandError> {
         let tool_material = held.tool_material?;
         let flutes = held.flutes?;
         if flutes == 0 {
@@ -123,6 +123,24 @@ impl ChangeTool {
             let Some(feed) = face_feed(world, &stored, open, held, over).or_else(|| crate::cutting::feed_of(&stored.params)) else { continue };
             if !(feed.is_finite() && feed > 0.0) {
                 continue;
+            }
+            // #9836 (r5083669243): skip an operation whose effective speed,
+            // judged feed, running open-feed pair, and chip-load tool inputs
+            // are identical before and after the edit (a true no-op hold).
+            if let Some(prev) = prev {
+                let same_chip_tool = (prev.diameter, prev.tool_material, prev.flutes, prev.kind)
+                    == (held.diameter, held.tool_material, held.flutes, held.kind);
+                if same_chip_tool {
+                    let prev_rpm = crate::cutting_rows::rpm_in(world, op.setup.as_deref(), prev);
+                    let prev_over = |f: f64| f / (prev_rpm * f64::from(flutes)) > upper + 1e-9;
+                    let prev_feed = face_feed(world, &stored, open, prev, prev_over)
+                        .or_else(|| crate::cutting::feed_of(&stored.params));
+                    let same_running = crate::open_feeds::with_tool(world, &stored, open, prev)
+                        == crate::open_feeds::with_tool(world, &stored, open, held);
+                    if prev_rpm == top && prev_feed == Some(feed) && same_running {
+                        continue;
+                    }
+                }
             }
             let fz = feed / (top * f64::from(flutes));
             if fz > upper + 1e-9 {

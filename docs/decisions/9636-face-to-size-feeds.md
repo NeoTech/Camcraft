@@ -64,3 +64,24 @@ the page shows them before the user adds the Face.
 
 **Cost to change later.** The rule is in `open_feeds.rs`. #9497 has marks for more numbers
 and can take its place; the stored numbers need no change then.
+
+**Known limits (#9836, open review points of #9677).**
+- Two material changes (`r5076015940`): for a feed *without* an `open_feeds` mark (a given
+  feed, or an operation without `open_feeds`), switching mild steel (`S2000 F150`) -> brass
+  (no row) -> stainless (`S1500 F80`) can leave the earlier `F150` because `reseeded_params`
+  only moves a feed matching the previous row or the start value `1200`. For a face to size
+  without given feeds, `open_feeds` caps the stored feed by the row in force at each reading,
+  so that sequence runs `S1500 F80 / F20` (pinned by
+  `crates/app/tests/mcp/face_to_size/feed_slips.rs::two_changes_of_a_row_that_does_not_run_and_a_lower_row_give_their_feeds`).
+- Order of steps (`r5083669238`): the chip-load refusal in `tool_hold.rs` judges only
+  operations that exist at edit time on their setup's material at that time. If a tool edit
+  happens before the operation is created or before the stock material changes, a held pair
+  that comes into force later posts with `chip_pair.rs`'s warning when between 1x and 2x the
+  upper chip-load limit.
+- No-op held edit (`r5083669243`, fixed in `#9836`): `tool_hold::chip_load_refusal` skips an
+  operation only when the effective speed (`rpm_in`), the judged feed (`face_feed` or
+  `stored.params`), the running feed pair (`open_feeds::with_tool`), and the chip-load tool
+  inputs `(diameter, tool_material, flutes, kind)` are identical before and after the edit.
+  For non-Face operations with `open_feeds`, an edit that changes the running cutting or plunge
+  feed is still judged and refused when over the limit.
+- Feeds under 0.5 mm/min posting `F0` on Fanuc (`r5076015951`): tracked separately by `#9785`.
