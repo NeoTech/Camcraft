@@ -164,6 +164,7 @@ fn a_pass_control_edit_is_gated_undoes_and_round_trips_the_file() {
         spindle_reverse: true,
         cutter_left: true,
         starts: 2,
+        wear: true,
     };
     let bad = EditOperationParams::new(&world, "Thread1", with_passes(ThreadPasses { cutter_left: true, ..ThreadPasses::default() }));
     assert!(bad.is_err_and(|e| e.to_string().contains("left-hand-cut thread mill under an M3")));
@@ -212,4 +213,30 @@ fn a_two_start_thread_verifies_clean_posts_and_is_gated_by_name() {
     assert!(msg.contains("0 starts") && msg.contains("at least 1"), "{msg}");
     let msg = refusal(&world, with_passes(ThreadPasses { starts: 9, ..ThreadPasses::default() }));
     assert!(msg.contains("9 starts") && msg.contains("at most 8"), "{msg}");
+}
+
+#[test]
+fn wear_comp_on_a_milled_thread_verifies_clean_posts_g41_and_refuses_no_room() {
+    // #9912: M8 x 1.25 with a 6.0 mm mill (minor radius 3.3235 mm -> straight 0.194 mm >= 0.1 mm).
+    let passes = ThreadPasses { wear: true, ..ThreadPasses::default() };
+    let (world, mut history) = world_with(R_M8, &[(MULTI, catalog_tool(MULTI))]);
+    let path = make(&world, &mut history, MULTI, with_passes(passes));
+    assert_clean(&world);
+    assert!(!path.comps.is_empty() && path.comps.iter().all(|c| c.wear && c.is_sane(&path.moves)));
+    let fanuc = post_with(&world, include_str!("../../../assets/posts/fanuc.cps"));
+    assert!(fanuc.warnings.is_empty(), "{:?}", fanuc.warnings);
+    assert_eq!(fanuc.program.matches("G41 ").count(), path.comps.len(), "{}", fanuc.program);
+    assert_eq!(fanuc.program.matches("G01 G40 ").count(), path.comps.len(), "{}", fanuc.program);
+    assert!(fanuc.program.contains("HOLDS THE WEAR DELTA ONLY"), "{}", fanuc.program);
+    let haas = post_with(&world, include_str!("../../../assets/posts/haas.cps"));
+    assert!(haas.warnings.is_empty(), "{:?}", haas.warnings);
+    assert_eq!(haas.program.matches("G1 G41 ").count(), path.comps.len(), "{}", haas.program);
+    // A bore leaving < 0.1 mm straight ((3.1 - 3.0) * 0.6 = 0.06 mm) is refused at the command door.
+    let (tight_world, _h) = world_with(3.1, &[(MULTI, catalog_tool(MULTI))]);
+    let mut tight = thread(3.1, None, ThreadHand::Right, true);
+    if let OpParams::Thread { passes: q, .. } = &mut tight {
+        q.wear = true;
+    }
+    let msg = refusal(&tight_world, tight);
+    assert!(msg.contains("wear compensation has no room"), "{msg}");
 }

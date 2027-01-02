@@ -55,6 +55,12 @@ pub struct ThreadPasses {
     /// `360 / starts` degrees about the axis. 1 is every thread before
     /// the field existed.
     pub starts: u8,
+    /// Wear compensation in the control (#9912): every pass rides
+    /// G41/G42, the register holding only the wear delta (0 on a new
+    /// cutter), so the thread's size can be dialled at the control. The
+    /// path keeps the same helical arcs with a tangent straight before
+    /// the lead-in arc and after the lead-out arc.
+    pub wear: bool,
 }
 
 impl Default for ThreadPasses {
@@ -67,8 +73,47 @@ impl Default for ThreadPasses {
             spindle_reverse: false,
             cutter_left: false,
             starts: 1,
+            wear: false,
         }
     }
+}
+
+/// The shortest straight, mm (about 0.004 in), a milled thread's wear
+/// register is built or withdrawn over (#9912).
+pub const WEAR_STRAIGHT_MIN: f64 = 0.1;
+
+/// The straight, mm, the control ramps the wear register over before and
+/// after a pass's lead arcs (#9912). In a hole it stands off the axis and
+/// keeps the cutter inside the drilled hole's air with 40% of that air to
+/// spare; beside a boss it runs out into the open by one cutter radius.
+#[must_use]
+pub fn wear_straight_mm(tool_diameter: f64, external: bool, hole_radius: f64) -> f64 {
+    let r = tool_diameter * 0.5;
+    if external { r } else { (hole_radius - r) * 0.6 }
+}
+
+/// Refusal when wear compensation has too little straight room for its
+/// G41/G42 engage and G40 cancel blocks at `xy` (#9912).
+#[must_use]
+pub fn wear_room_refusal(
+    tool_diameter: f64,
+    external: bool,
+    xy: crate::geo2d::Point2,
+    hole_radius: f64,
+) -> Option<String> {
+    let straight = wear_straight_mm(tool_diameter, external, hole_radius);
+    if straight >= WEAR_STRAIGHT_MIN {
+        return None;
+    }
+    let feature = if external { "boss" } else { "hole" };
+    Some(format!(
+        "wear compensation has no room at ({}, {}): the {} mm mill leaves {straight:.3} mm of straight at the {} mm {feature} for G41/G42, \
+         under {WEAR_STRAIGHT_MIN} mm - use a smaller mill, or compensate in the computer",
+        xy.x,
+        xy.y,
+        tool_diameter,
+        hole_radius * 2.0
+    ))
 }
 
 /// At most this many spring passes: more polishes nothing a fourth did not.

@@ -165,3 +165,58 @@ fn a_cutter_hand_against_the_spindle_and_other_nonsense_are_refused_by_name() {
     let under = params(false, ThreadPasses { finish: -0.05, ..ThreadPasses::default() });
     assert!(err_of(&under).contains("finishing pass depth cannot be negative"), "{}", err_of(&under));
 }
+
+/// Wear compensation (#9912): every pass is one G41/G42 span whose text
+/// is the centre walk, engaged and cancelled on tangent straights in open
+/// air; the helical arcs themselves stay arc-for-arc identical across
+/// both hands, both sides, climb/conventional, and M3/M4.
+#[test]
+fn wear_comp_wraps_every_pass_of_either_hand_inside_and_outside() {
+    use crate::cl::CompSide;
+    for external in [false, true] {
+        for hand in ThreadHand::ALL {
+            for (climb, rev) in [(true, false), (false, false), (true, true)] {
+                let base_passes = ThreadPasses {
+                    spring: 1,
+                    spindle_reverse: rev,
+                    cutter_left: rev,
+                    ..ThreadPasses::default()
+                };
+                let plain = ThreadParams { hand, climb, ..params(external, base_passes) };
+                let wear = ThreadParams { passes: ThreadPasses { wear: true, ..plain.passes }, ..plain.clone() };
+                let (a, b) = (thread_mill(&plain).unwrap(), thread_mill(&wear).unwrap());
+                let arcs = |t: &Toolpath| t.moves.iter().filter(|m| m.arc.is_some()).copied().collect::<Vec<_>>();
+                assert_eq!(arcs(&a), arcs(&b), "the cut itself does not move");
+                assert!(a.comps.is_empty());
+                assert_eq!(b.comps.len(), plain.passes.depths(depth(external), 0.3).len(), "one span per pass");
+                let c0 = plain.holes[0].xy;
+                let off = |q: crate::geometry::Point3| (q.x - c0.x).hypot(q.y - c0.y);
+                let want_side = if climb != rev { CompSide::Left } else { CompSide::Right };
+                for c in &b.comps {
+                    assert_eq!(c.side, want_side);
+                    assert!(c.wear);
+                    assert!(c.is_sane(&b.moves));
+                    assert_eq!(c.programmed.as_slice(), &b.moves[c.first..=c.last]);
+                    let (i, o) = (&b.moves[c.first], &b.moves[c.last]);
+                    assert!(i.arc.is_none() && o.arc.is_none() && b.moves[c.first + 1].arc.is_some());
+                    // Engage straight is tangent to the lead-in arc, or the offset would step there.
+                    let q = b.moves[c.first + 1].arc.unwrap().center;
+                    assert!(((i.to.x - i.from.x) * (i.to.x - q.x) + (i.to.y - i.from.y) * (i.to.y - q.y)).abs() < 1e-3);
+                    for at in [i.from, i.to, o.from, o.to] {
+                        // The whole mill stays inside the drilled hole, or clear of the boss.
+                        let clear = if external { off(at) - 3.0 - R } else { R - 3.0 - off(at) };
+                        assert!(clear > 0.1, "the straight cuts: {clear}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn wear_comp_without_room_for_its_straight_is_refused_by_name() {
+    let mut p = params(false, ThreadPasses { wear: true, ..ThreadPasses::default() });
+    p.tool_diameter = 9.8;
+    let msg = err_of(&p);
+    assert!(msg.contains("wear compensation has no room"), "{msg}");
+}

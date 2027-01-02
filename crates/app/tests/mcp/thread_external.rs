@@ -67,27 +67,31 @@ fn thread_default_params_patch_is_accepted_and_unknown_field_stays_refused() {
         "depth_allowance": 0.0,
         "spindle_reverse": false,
         "cutter_left_hand": false,
-        "thread_starts": 1
+        "thread_starts": 1,
+        "wear_comp": false
     });
     let add = c.ok("add_operation", json!({ "kind": "Thread", "tool": "TM-0600-P125", "params": defaults }));
     let name = add["operation"].as_str().expect("the operation's name").to_owned();
     assert!(add["params"]["thread"].get("thread_starts").is_none(), "default thread_starts stays omitted: {add}");
+    assert!(add["params"]["thread"].get("wear_comp").is_none(), "default wear_comp stays omitted: {add}");
 
     let edit8 = c.ok("edit_operation", json!({
         "name": name,
-        "params": { "thread_starts": 8, "pass_schedule": "constant_area", "spring_passes": 2 }
+        "params": { "thread_starts": 8, "pass_schedule": "constant_area", "spring_passes": 2, "wear_comp": true }
     }));
     assert_eq!(edit8["params"]["thread"]["thread_starts"], json!(8));
     assert_eq!(edit8["params"]["thread"]["pass_schedule"], json!("constant_area"));
     assert_eq!(edit8["params"]["thread"]["spring_passes"], json!(2));
+    assert_eq!(edit8["params"]["thread"]["wear_comp"], json!(true));
 
     let reset = c.ok("edit_operation", json!({
         "name": name,
-        "params": { "thread_starts": 1, "pass_schedule": "equal", "spring_passes": 0 }
+        "params": { "thread_starts": 1, "pass_schedule": "equal", "spring_passes": 0, "wear_comp": false }
     }));
     assert!(reset["params"]["thread"].get("thread_starts").is_none(), "reset thread_starts stays omitted: {reset}");
     assert!(reset["params"]["thread"].get("pass_schedule").is_none(), "reset pass_schedule stays omitted: {reset}");
     assert!(reset["params"]["thread"].get("spring_passes").is_none(), "reset spring_passes stays omitted: {reset}");
+    assert!(reset["params"]["thread"].get("wear_comp").is_none(), "reset wear_comp stays omitted: {reset}");
 
     let why_add = c.refused("add_operation", json!({
         "kind": "Thread",
