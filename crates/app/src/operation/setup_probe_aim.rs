@@ -5,9 +5,12 @@
 use flecs_ecs::prelude::World;
 
 use super::super::carried_stock::Incoming;
-use super::{GenError, OpParams};
+use super::{GenError, OpParams, Operation};
+use crate::commands::setup_probe::{OVER_STOCK, room};
+use super::super::{probe_plain, probe_way_down::{self, Way}};
 use crate::geo2d::Point2;
 use crate::stock_sim::{Columns, Dexel, TiltRead, auto_cell};
+use crate::tools::Tool;
 
 /// Whether the operation is the probe that a setup manages.
 pub(in crate::operation) fn is_setup_probe(world: &World, op_name: &str) -> bool {
@@ -47,14 +50,44 @@ pub(in crate::operation) fn declared_hits_above_uncut(world: &World, setup: Opti
     uncut_z.is_none_or(|uz| hit[2] > uz + 1e-6)
 }
 
-/// Give the setup probe its target, and raise the clearance over the stock.
+/// The clearance of the setup probe `op` (#8908): `asked`, where the law of the
+/// first rapid does not hold the path that starts there. Where it does, over the
+/// stock that the law names, when the machine has room for that
+/// (`room::clear_of`) and no block stands in the way down to its touch
+/// ([`super::probe_way_down`]). `low` is how far down the room is read. Only a path
+/// that is one plain touch goes higher ([`super::super::probe_plain`]).
+///
+/// # Errors
+/// [`GenError::Cancelled`].
+fn over_the_stock(world: &World, op_name: &str, (op, tool): (&Operation, &Tool), params: &OpParams, low: f64, asked: f64) -> Result<f64, GenError> {
+    let setup = op.setup.as_deref();
+    let plain = super::probe_op::cycle_at(params, tool, asked).ok().and_then(|path| probe_plain::way(&path).map(|way| (path, way)));
+    let Some((path, way)) = plain else { return Ok(asked) };
+    let held = super::first_traverse_live::stock_over(world, op_name, op, &path);
+    // The probe with the body that is mounted, as the room reads it.
+    let body = || crate::model::find_by_name(world, &op.tool).and_then(|e| crate::tool_body::judged(world, &e, tool.clone()).ok()).map(|(t, _)| t);
+    let over = match held.and_then(|top| body().map(|t| (top, t))) {
+        Some((top, t)) => {
+            let way = Way { start: top + OVER_STOCK, ..way };
+            probe_way_down::is_clear(world, op_name, setup, &t, &way)?.then_some(top)
+        }
+        None => None,
+    };
+    Ok(room::clear_of(asked, over, || room::room(world, op_name, setup, low)))
+}
+
+/// Give the setup probe its target, and a clearance over the stock: at least 25 over
+/// the stock that it touches, and over the stock beside it that the law of the first
+/// rapid holds it under ([`over_the_stock`]).
 /// Returns the highest top of the stock where cuts stand behind a clip: the
 /// probe is judged on that stock, not on the uncut block of its setup.
 /// `incoming` is the stock carried in, and whether its grid is not to be read.
-/// Each grid read here has a cell for `tool_r`, the radius of the probe: a cell of
+/// Each grid read here has a cell for the radius of the probe: a cell of
 /// a large cutter alone can read a wall beside the touch as its height (#9266).
-pub(super) fn aim(world: &World, op_name: &str, setup: Option<&str>, (incoming, distrust_prior, declared_taller): (Option<&Incoming>, bool, bool), tool_r: f64, params: &mut OpParams, clearance: &mut f64) -> Result<Option<f64>, GenError> {
-    let OpParams::Probe { target, .. } = params else { return Ok(None) };
+pub(super) fn aim(world: &World, op_name: &str, setup: Option<&str>, (incoming, distrust_prior, declared_taller): (Option<&Incoming>, bool, bool), (op, tool): (&Operation, &Tool), params: &mut OpParams, clearance: &mut f64) -> Result<Option<f64>, GenError> {
+    let OpParams::Probe { target, overtravel, depth, .. } = params else { return Ok(None) };
+    // Under the touch: the search of the probe, and a millimetre.
+    let (under, tool_r) = (overtravel.abs() + depth.abs() + 1.0, tool.diameter * 0.5);
     if !is_setup_probe(world, op_name) {
         return Ok(None);
     }
@@ -112,8 +145,9 @@ pub(super) fn aim(world: &World, op_name: &str, setup: Option<&str>, (incoming, 
             let top_z = top_at(&grid, cx, cy, bmin.z)?
                 .ok_or_else(|| refuse(format!("incoming carried stock has no solid top surface at probe center ({cx:.2}, {cy:.2})")))?;
             check_declared_at(cx, cy)?;
-            *target = [cx, cy, top_z];
-            *clearance = clearance.max(top_z + 25.0);
+            let at = [cx, cy, top_z];
+            *target = at;
+            *clearance = over_the_stock(world, op_name, (op, tool), params, at[2] - under, clearance.max(top_z + OVER_STOCK))?;
             return Ok(judged);
         }
     }
@@ -129,6 +163,6 @@ pub(super) fn aim(world: &World, op_name: &str, setup: Option<&str>, (incoming, 
     }
     check_declared_at(at[0], at[1])?;
     *target = at;
-    *clearance = clearance.max(stock_top + 25.0);
+    *clearance = over_the_stock(world, op_name, (op, tool), params, at[2] - under, clearance.max(stock_top + OVER_STOCK))?;
     Ok(judged)
 }

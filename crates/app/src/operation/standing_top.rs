@@ -149,7 +149,7 @@ pub(super) fn blocks(world: &World, op_name: &str, into: &str) -> Vec<Block> {
     // Where the law does not read, only a block that was set counts, as stock and
     // as a clip.
     let mut read = true;
-    let (mut out, mut clips, mut clipped, mut at) = (Vec::new(), Vec::<String>::new(), false, into.to_owned());
+    let (mut out, mut clips, mut clipped, mut at) = (Vec::new(), Vec::<(String, Option<Aabb>)>::new(), false, into.to_owned());
     while let Some(before) = setup_stock::previous(world, &at) {
         if setup_stock::between(world, &before, &at) == StockSource::Own {
             let stands = setup_stock::same_hold(world, &before, &at)
@@ -159,7 +159,9 @@ pub(super) fn blocks(world: &World, op_name: &str, into: &str) -> Vec<Block> {
             }
             clipped = true;
             if read || is_set(world, &at) {
-                clips.push(at);
+                // One reading of each clip: a stock from a model has many facets.
+                let upright = upright_box(world, &at);
+                clips.push((at, upright));
             }
             read = read && entered.is_some_and(|first| first <= rank(&before));
         }
@@ -199,13 +201,13 @@ pub(crate) fn corners_of(b: &Aabb) -> [Point3; 8] {
 /// What is left of the block `corners` of `from`, as it stands in `into`. A clip
 /// to a box that is as wide takes it down to the top of that box; `None` when it
 /// is then all inside that box.
-fn left_of(world: &World, from: &str, into: &str, corners: [Point3; 8], clips: &[String]) -> Option<[Point3; 8]> {
+fn left_of(world: &World, from: &str, into: &str, corners: [Point3; 8], clips: &[(String, Option<Aabb>)]) -> Option<[Point3; 8]> {
     const SAME: f64 = 1e-3;
     let mapped = |points: [Point3; 8], a: &str, b: &str| {
         crate::setup_relative::transform_between(world, a, b).ok().map(|t| points.map(|p| transform_point(p, t.pos, t.rot)))
     };
-    for clip in clips {
-        let (Some(b), Some(here)) = (upright_box(world, clip), mapped(corners, from, clip)) else { continue };
+    for (clip, upright) in clips {
+        let (Some(b), Some(here)) = (upright, mapped(corners, from, clip)) else { continue };
         let wide = here.iter().all(|p| p.x >= b.min.x - SAME && p.x <= b.max.x + SAME && p.y >= b.min.y - SAME && p.y <= b.max.y + SAME);
         if !wide {
             continue;

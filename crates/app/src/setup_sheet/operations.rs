@@ -43,10 +43,11 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
         let cols = height_fields(&op.params);
         let mut cells: [String; 4] = std::array::from_fn(|_| String::new());
         let mut notes: Vec<String> = Vec::new();
+        let raised = raised_clearance(world, &entity, &op);
         for (i, (col, field, expr)) in cols.iter().enumerate() {
             match expr {
                 Some(h) => match operation::resolve_height(world, op.setup.as_deref(), Some(&op.src), *h) {
-                    Some(z) => cells[i] = mm(z),
+                    Some(z) => cells[i] = mm(raised.filter(|_| *col == "CLR").unwrap_or(z)),
                     None => {
                         cells[i] = "-".to_string();
                         let why = operation::missing_source(
@@ -93,6 +94,16 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
         out.push_str("  (no operations in this setup)\n");
     }
     out.push('\n');
+}
+
+/// The clearance that the program goes to, where the stock raised the one of a setup
+/// probe (#8908). With no current path there is no program to read it from.
+fn raised_clearance(world: &World, entity: &flecs_ecs::prelude::Entity, op: &crate::schema::Operation) -> Option<f64> {
+    if !model::operation_meta_of(world, entity).setup_work_offset_probe || operation::status_of(world, entity) != operation::OpStatus::Ok {
+        return None;
+    }
+    let made = model::toolpath_of(world, entity)?;
+    crate::commands::setup_probe::posted_heights(world, entity, op, &made.path).ok().map(|h| h.clearance)
 }
 
 fn rpm_cell(world: &World, op: &crate::schema::Operation) -> String {

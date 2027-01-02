@@ -7,14 +7,15 @@
 //! operation (`OpParams::Probe`); G54..G59 work-offset semantics per
 //! RS-274 / ISO 6983.
 
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::{Entity, World};
 
 use crate::commands::operation::{CreateOperation, DeleteOperation};
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{Height, HeightReference, OpParams, SrcRef};
+use crate::cl::Toolpath;
+use crate::operation::{Height, HeightReference, OpParams, ResolvedHeights, SrcRef, resolve_params};
 use crate::probing::{ProbeDir, ProbeMode};
-use crate::schema::OperationMeta;
+use crate::schema::{Operation, OperationMeta};
 use crate::{setup, setup_stock};
 use crate::tools::ToolKind;
 
@@ -97,6 +98,62 @@ pub(crate) fn stock_surface_target(
     Ok(([cx, cy, hit], stock_box.max.z))
 }
 
+#[path = "setup_probe_room.rs"]
+pub(crate) mod room;
+
+/// The margin of the setup probe over the stock that it touches, mm.
+pub(crate) const OVER_STOCK: f64 = 25.0;
+
+/// The height that the setup probe `op` goes to and the stock that raised it
+/// there (#8908); `None` when no stock beside its block raised it.
+fn raised_over(world: &World, entity: &Entity, op: &Operation, path: &Toolpath) -> Option<(f64, f64)> {
+    let asked = resolve_params(world, op.setup.as_deref(), Some(&op.src), &op.params).ok()?.clearance;
+    let goes = posted_heights(world, entity, op, path).ok()?.clearance;
+    let own = setup_stock::effective_stock_aabb(world, op.setup.as_deref())?.max.z;
+    (goes > asked.max(own + OVER_STOCK) + room::TOUCHES).then_some((goes, goes - OVER_STOCK))
+}
+
+/// Why the setup probe `op` is over the Z stroke, for the operator (#8908): `None`
+/// when the stock did not raise it. A path goes over the stock only where the
+/// stroke of its machine has room, so this one was made for another stroke. A new
+/// path has no room for the margin on this one, so the advice is a clearance of
+/// the user between that stock and the end of the stroke, where there is one.
+/// `origin_z` is the zero of its work offset, and `hi` the end of the stroke, as
+/// the program states Z.
+pub(crate) fn raised_past_the_stroke(world: &World, entity: &Entity, op: &Operation, path: &Toolpath, origin_z: f64, hi: f64) -> Option<String> {
+    let (goes, top) = raised_over(world, entity, op, path).map(|(goes, top)| (goes - origin_z, top - origin_z))?;
+    if goes <= hi {
+        return None;
+    }
+    let advice = if hi > top + room::TOUCHES { "set its clearance over that stock and in the stroke, and generate it again" } else { "this machine has no stroke over that stock" };
+    Some(format!("its clearance went {OVER_STOCK:.0} over the stock beside its block, which stands to Z{top:.3}: to Z{goes:.3}, and the Z stroke of this machine ends at {hi:.3} - {advice}"))
+}
+
+/// What the setup probe `op` adds to a refusal of the Z slide for its setup
+/// (#8908), when the stock raised it: the room was read from the paths that were
+/// made then, and another path of the setup is lower now. A new path of the probe
+/// is made for the paths of today. `origin_z` is the zero of its work offset.
+pub(crate) fn raised_in_the_span(world: &World, entity: &Entity, op: &Operation, path: &Toolpath, origin_z: f64) -> Option<String> {
+    let (goes, top) = raised_over(world, entity, op, path).map(|(goes, top)| (goes - origin_z, top - origin_z))?;
+    Some(format!("its clearance went {OVER_STOCK:.0} over the stock beside its block, which stands to Z{top:.3}: to Z{goes:.3}, which is part of the Z span of its setup - generate it again"))
+}
+
+/// The heights that the post states for `op`. A setup probe that is one plain touch
+/// starts over all the stock that stands in its setup (#8908), which can be over its own
+/// clearance, and a post goes down to the stated clearance, then across at it. So the
+/// clearance is the start of its path. Each other probe states its own clearance.
+///
+/// # Errors
+/// A height that does not resolve.
+pub(crate) fn posted_heights(world: &World, entity: &Entity, op: &Operation, path: &Toolpath) -> Result<ResolvedHeights, String> {
+    let mut heights = resolve_params(world, op.setup.as_deref(), Some(&op.src), &op.params)?;
+    if model::operation_meta_of(world, entity).setup_work_offset_probe && crate::operation::probe_plain::is_plain(path) {
+        let start = path.start().map(|p| p.z).filter(|z| z.is_finite());
+        heights.clearance = start.map_or(heights.clearance, |z| z.max(heights.clearance));
+    }
+    Ok(heights)
+}
+
 fn next_probe_name(world: &World) -> String {
     (1..100_000)
         .map(|n| format!("ProbeWCS{n}"))
@@ -145,7 +202,7 @@ impl SetSetupProbeWorkOffset {
                 .map_err(CommandError::Invalid)?;
             let op_name = next_probe_name(world);
             let params = OpParams::Probe {
-                clearance_z: Height::of(HeightReference::TopOfStock, 25.0),
+                clearance_z: Height::of(HeightReference::TopOfStock, OVER_STOCK),
                 mode: ProbeMode::Face,
                 dir: ProbeDir::ZNeg,
                 dir_y: ProbeDir::YPos,

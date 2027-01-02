@@ -127,6 +127,12 @@ pub fn rect_gate(world: &flecs_ecs::prelude::World, params: &OpParams, tool: &st
     rect_refusal(*mode, *size, ball, *backoff).map_or(Ok(()), Err)
 }
 
+/// The path of the probe at the clearance `clearance_z`, as [`generate_probe`]
+/// makes it, with no judging (#8908).
+pub(super) fn cycle_at(params: &OpParams, tool: &Tool, clearance_z: f64) -> Result<Toolpath, GenError> {
+    probe_cycle(&probe_params(params, tool, clearance_z)?)
+}
+
 /// Generate a probe op's path and judge it against `facets` (the model),
 /// whose mesh is `excess` coarser than the importer promises (#1053).
 /// `stack` is the tool's modelled body (#842), `None` without one.

@@ -946,7 +946,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::PartInSpindle, crate::part_in_spindle::program_problems(world));
     // #319: a feed into carried material outside a setup's declared stock is not verified.
     gate.add(K::CarriedStock, crate::operation::carried_problems(world));
-    gate.add(K::CarriedStock, crate::operation::standing_path::problems(world)); // #9175: ... or a path into stock beside its own block.
+    gate.add(K::CarriedStock, crate::operation::standing_path::problems(world).into_iter().chain(crate::operation::probe_way_now::problems(world))); // #9175: ... or a path into stock beside its own block; #8908: a raised setup probe.
     gate.add(K::CarriedStock, crate::setup_stock_stated::program_problems(world)); // #9217: a stated block that the simulation does not have.
     gate.add(K::CarriedStock, crate::setup_stock_open::program_problems(world)); // #9328: a stock from an open mesh.
     gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); gate.add(K::ProbeOnOwnStock, crate::setup_stock_probe::program_problems(world)); // #8078: a copy its source outgrew; #9854: a probe on another part

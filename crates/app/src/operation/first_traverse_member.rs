@@ -56,6 +56,16 @@ fn live_warnings(world: &World, op_name: &str, op: &Operation, path: &Toolpath, 
     live_over(world, op_name, op, path, script, || super::super::standing_top::corners(world, op_name, op.setup.as_deref()))
 }
 
+/// #8908: the top of the stock that holds the first rapid of `path`, by the read
+/// that holds the post ([`merged`]) with the mounted post. `None`: no stock holds
+/// it, or the read is not complete, or the heights are of a tilted plane.
+pub(in super::super) fn stock_over(world: &World, op_name: &str, op: &Operation, path: &Toolpath) -> Option<f64> {
+    merged(world, op_name, op, path, &[], None).warnings.into_iter().filter_map(|w| match w {
+        Warning::FirstTraverseLow { top_mm, fixture: false, tilted: false, .. } => Some(top_mm),
+        _ => None,
+    }).reduce(f64::max)
+}
+
 /// The height of the first rapid and the top of the block with these `corners`,
 /// where the rapid does not come in above it (#9357).
 pub(in super::super) fn low_over(world: &World, op_name: &str, op: &Operation, path: &Toolpath, corners: &[Point3]) -> Option<(f64, f64)> {

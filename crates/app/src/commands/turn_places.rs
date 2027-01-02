@@ -272,7 +272,7 @@ fn vertical(delta: Location) -> Option<bool> {
 /// #8684: the probe of "Probe work offset" as the setup makes it. Each
 /// generation puts its target on the stock top again (`operation::job`), so
 /// it has no place to carry. A user can edit the mode and the direction.
-fn finds_its_target(params: &OpParams) -> bool {
+pub(crate) fn finds_its_target(params: &OpParams) -> bool {
     use crate::probing::{ProbeDir, ProbeMode};
     matches!(params, OpParams::Probe { mode: ProbeMode::Face, dir: ProbeDir::ZNeg, .. })
 }

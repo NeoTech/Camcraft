@@ -29,23 +29,25 @@ fn a_drill_on_the_standing_stock_does_not_post() {
 }
 
 /// The first move of the issue is the one of "Probe work offset", at a fixed
-/// clearance.
+/// clearance. #8908: this law holds its path on the stock of 58, so the probe
+/// goes 25 over that stock, and nothing is held. One step over it, it stays.
 #[test]
-fn a_probe_of_the_work_offset_on_the_standing_stock_is_held() {
+fn a_probe_of_the_work_offset_on_the_standing_stock_goes_over_it() {
     let (world, mut h) = ISSUE.setups();
     add_tool(&world, &mut h, "PRB-0400");
     h.execute(&world, SetSetupWorkOffset::new(&world, "Setup2", Some(2)).expect("G55"));
     h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup2"), true).expect("the probe"));
     let e = model::find_by_name(&world, "ProbeWCS1").expect("the probe");
     let params = model::operation_of(&world, &e).expect("the probe").params;
-    for (z, held) in [(58.0, true), (58.01, false)] {
+    for (z, start) in [(58.0, 83.0), (58.01, 58.01)] {
         let mut p = params.clone();
         let OpParams::Probe { clearance_z, .. } = &mut p else { panic!("a probe: {p:?}") };
         *clearance_z = Height::fixed(z);
         h.execute(&world, EditOperationParams::new(&world, "ProbeWCS1", p).expect("the clearance"));
         generate(&world, &mut h, "ProbeWCS1");
-        let expected = if held { vec![58.0] } else { Vec::new() };
-        assert_eq!(low_tops(&world, "ProbeWCS1"), expected, "clearance {z}");
+        assert_eq!(low_tops(&world, "ProbeWCS1"), Vec::<f64>::new(), "clearance {z}");
+        let path = model::toolpath_of(&world, &e).expect("a path").path;
+        assert_eq!(path.start().map(|p| p.z), Some(start), "clearance {z}");
     }
 }
 

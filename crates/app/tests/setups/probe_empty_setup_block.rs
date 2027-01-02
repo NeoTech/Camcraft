@@ -259,9 +259,11 @@ fn a_height_that_a_model_before_the_clip_can_change_is_not_posted() {
 
 /// The probe against `setup_stock::incoming` for blocks of different heights and
 /// widths in the two setups. A row is right, or the post is held: in 16 rows the
-/// drill is too short for the block, in 13 the wide block stands in the way (in
-/// 10 of them of the first rapid of the probe, #9164). In the
-/// other 3 the probe comes in at 25 over its block of 25: on the wide block (#9272).
+/// drill is too short for the block, and in 7 the wide block stands in the way of
+/// an operation after the probe, or the probe is held for a move past the finish
+/// surface. #8908: the probe goes over the wide block where the law of the first
+/// rapid holds it under that block (#9164 held 10) or on it (#9272 held 3), so no
+/// row is held for its first rapid, and 6 of the 13 post.
 #[test]
 fn the_probe_and_the_simulation_agree_on_each_pair_of_blocks() {
     let sizes = [high(15.0), B20, [80.0, 80.0, 50.0], [40.0, 40.0, 25.0]];
@@ -298,5 +300,5 @@ fn the_probe_and_the_simulation_agree_on_each_pair_of_blocks() {
         }
     }
     assert!(bad.is_empty(), "{} of {rows} rows\n{}", bad.len(), bad.join("\n"));
-    assert_eq!((rows, right, short, under, on), (80, 51, 16, 10, 3), "the rows, those that post, those with a short drill, and those with the probe under the wide block and on it");
+    assert_eq!((rows, right, short, under, on), (80, 57, 16, 0, 0), "the rows, those that post, those with a short drill, and those with the probe under the wide block and on it");
 }

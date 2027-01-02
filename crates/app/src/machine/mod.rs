@@ -183,6 +183,7 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
 
     // #5767: the positions that each set-up reaches, for the span of its slides.
     let mut spans: Vec<(Option<String>, camcraft_post::machine::Extent)> = Vec::new();
+    let mut raised: Vec<(usize, String)> = Vec::new();
     for (name, e) in &ops {
         let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
         let tool_entity = model::find_by_name(world, &op.tool)
@@ -278,6 +279,13 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
         // meridian radius (`lathe_stroke`), not on the cache's world X.
         let lathe_judged = lathe_stroke::judge(&mut out, name, &op.params, &op.tool, &tool, &cache.path, machine, origin);
 
+        // #8908: the reason before the numbers of the stroke.
+        if let Some(z) = machine.axis(2).filter(|z| z.direction.is_standard() && !flip[2])
+            && let Some((_, hi)) = z.travel
+            && let Some(why) = crate::commands::setup_probe::raised_past_the_stroke(world, e, &op, &cache.path, origin[2], hi)
+        {
+            say(&mut out, format!("{name}: {why}"));
+        }
         // #6981: only milling work on a mill's own slides is judged per axis.
         out.check_path_on(
             feeds_on_slides(world, &op), machine, Some(SourceLocation::Operation(name)), &cache.path,
@@ -293,11 +301,18 @@ pub fn check_ops(world: &World, machine: &Machine, program: &[(String, flecs_ecs
             });
             // #5903: the Z slide reaches the gauge line, tip plus this length.
             spans[at].1.add_path(&cache.path, &op.tool, length);
+            // #8908: a probe that stock raised is a reason for a long Z span.
+            if let Some(why) = crate::commands::setup_probe::raised_in_the_span(world, e, &op, &cache.path, origin[2]) {
+                raised.push((at, format!("{name}: {why}")));
+            }
         }
     }
-    for (setup, extent) in &spans {
+    for (at, (setup, extent)) in spans.iter().enumerate() {
         let label = setup.as_ref().map_or_else(|| "the program".to_owned(), |n| format!("setup {n}"));
+        let before = out.problems.len() + out.more;
         out.check_span(machine, &label, extent);
+        let too_long = out.problems.len() + out.more > before && machine.axis(2).and_then(|z| z.stroke).zip(extent.span(2)).is_some_and(|(stroke, span)| span > stroke);
+        raised.iter().filter(|(of, _)| *of == at && too_long).for_each(|(_, why)| say(&mut out, why.clone()));
     }
     Ok(out)
 }
