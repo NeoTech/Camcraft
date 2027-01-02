@@ -40,6 +40,15 @@ const ALONG_ITSELF: f64 = 1.0 - 1e-9;
 /// the caller posts through a given one. `found` is what the live read of the
 /// path has already.
 pub(super) fn judge(world: &World, op_name: &str, op: &Operation, path: &Toolpath, script: Option<&str>, found: &[Warning]) -> Vec<Warning> {
+    let mut out = by_joints(world, op_name, op, path, script, found);
+    if !out.iter().any(|w| matches!(w, Warning::TiltedRetract { what: InTheWay::Fixture, .. })) {
+        out.extend(standing::judge(world, op_name, op, path, script));
+    }
+    out
+}
+
+/// [`judge`] with the table where the joint solver has it at the end of `path`.
+fn by_joints(world: &World, op_name: &str, op: &Operation, path: &Toolpath, script: Option<&str>, found: &[Warning]) -> Vec<Warning> {
     let machine = crate::machine::of_setup(world, op.setup.as_deref()).1;
     let at = path.len().saturating_sub(1);
     let way = match way_of(world, op, machine.as_ref(), path, script) {
@@ -66,7 +75,7 @@ pub(super) fn judge(world: &World, op_name: &str, op: &Operation, path: &Toolpat
     if !met.is_empty() && machine.as_ref().is_some_and(crate::fixture_table_head::unstated) {
         return vec![unread(op_name, at, InTheWay::PoseNotRead, way.tilt_deg(), "a rotary does not state what it turns, and it is read as a head")];
     }
-    let raise_clears = !met.is_empty() && raise_clears(world, op_name, op, path, &way, said);
+    let raise_clears = !met.is_empty() && raise_clears(world, op_name, op, &way, said, &|from| in_fixture(world, op_name, op, path, from));
     let mut out: Vec<Warning> = met.into_iter().map(|what| Warning::TiltedRetract { at, what, tilt_deg: way.tilt_deg(), raise_clears }).collect();
     if let Some(why) = why_not {
         out.push(unread(op_name, at, InTheWay::NotJudged, way.tilt_deg(), &why));
@@ -104,7 +113,7 @@ pub(crate) fn reads_way_up(world: &World, op: &Operation, path: &Toolpath) -> bo
 
 /// Is a larger clearance height a way round? The same way up is read from further out along the tool, by up to the size of the
 /// work. The tool goes out from under it by the sine of its angle: near 180 degrees that is almost nothing, and it goes down.
-fn raise_clears(world: &World, op_name: &str, op: &Operation, path: &Toolpath, way: &WayOut, said: &dyn Fn() -> bool) -> bool {
+fn raise_clears(world: &World, op_name: &str, op: &Operation, way: &WayOut, said: &dyn Fn() -> bool, in_fixture: &dyn Fn(&WayOut) -> Result<bool, String>) -> bool {
     let setup = op.setup.as_deref();
     let stock = crate::setup_stock::effective_stock_facets(world, setup).unwrap_or_default();
     let part = finished_part(world, op).unwrap_or_default();
@@ -112,7 +121,7 @@ fn raise_clears(world: &World, op_name: &str, op: &Operation, path: &Toolpath, w
     let size = (b.max.x - b.min.x).hypot(b.max.y - b.min.y).hypot(b.max.z - b.min.z);
     [0.25, 0.5, 1.0].iter().map(|k| way.axis.map(|a| a * k * size)).any(|out| {
         let from = WayOut { tip: moved(way.tip, out), ..*way };
-        in_metal(world, op_name, op, &from, said) == Ok(None) && in_fixture(world, op_name, op, path, &from) == Ok(false)
+        in_metal(world, op_name, op, &from, said) == Ok(None) && in_fixture(&from) == Ok(false)
     })
 }
 
@@ -273,7 +282,11 @@ fn in_fixture(world: &World, op_name: &str, op: &Operation, path: &Toolpath, way
         for m in &mut there.moves {
             (m.from, m.to) = (moved(m.from, p), moved(m.to, p));
         }
-        let hits = crate::fixture_struck::op_hits_at(world, None, op, &there, &turning, &fixed, &meshes)?;
+        // With the table turned, `up` is that of the joints, and so is the reading. The table that stands is read
+        // by [`standing`] (#10156).
+        let b_table = || crate::machine::of_setup(world, setup).1.is_some_and(|m| crate::fixture_table_head::a_head_over_b_table(&m));
+        let joints = crate::pole_swing::mounted(world, setup) || (way.up != UP && b_table());
+        let hits = crate::fixture_struck::op_hits_by(world, None, op, &there, (&turning, &fixed), &meshes, joints)?;
         if hits.iter().any(|w| matches!(w, Warning::FixtureHit { at, .. } if *at == last)) {
             return Ok(true);
         }
@@ -298,6 +311,9 @@ fn box_round(points: &[Point3]) -> Option<Vec<Triangle>> {
     });
     Some(crate::geometry::cube(lo, hi).facets.to_vec())
 }
+
+#[path = "tilted_retract_standing.rs"]
+mod standing;
 
 #[cfg(test)]
 #[path = "tilted_retract_tests.rs"]

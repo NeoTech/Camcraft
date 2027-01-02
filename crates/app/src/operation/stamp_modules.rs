@@ -5,6 +5,8 @@
 
 use super::*;
 
+#[path = "stamp_3325.rs"]
+pub(super) mod stamp_3325;
 #[path = "stamp_6124.rs"]
 pub(super) mod stamp_6124;
 #[path = "stamp_6168.rs"]
