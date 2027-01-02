@@ -345,8 +345,8 @@ pub(super) fn judge(
     if suspects.is_empty() && leaning.is_empty() {
         return;
     }
-    // The setup's own grid starts at the top of the carried stock. A block that
-    // the setup declares higher is not in it, so it proves no air there (#9049).
+    // Falls back to `setup_sure()` when `sure()` is `None` (e.g. an unproved earlier cut),
+    // only while its top still covers `raw_top` (#9049, #9089).
     let raw_top = raw.solid.map_or(cx.stock_top_z, |s| s.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max));
     let holds_the_top = |d: &&crate::stock_sim::Dexel| d.stock_z >= raw_top - cx.z_tol;
     let mut prior = prior;
