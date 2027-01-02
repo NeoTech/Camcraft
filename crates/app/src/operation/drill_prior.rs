@@ -51,6 +51,10 @@ impl ProgramAhead for PriorPlan {
     fn upright_sure(&self) -> Result<Dexel, String> {
         self.simulate_upright_sure()
     }
+
+    fn has_upright_sure(&self) -> bool {
+        PriorPlan::has_upright_sure(self)
+    }
 }
 
 impl PriorCell {
@@ -98,8 +102,9 @@ impl PriorCell {
         self.0.setup_sure()
     }
 
-    /// #9395: the grid that the upright operations ahead SURELY cut, when a
-    /// leaning one ahead leaves no other ([`PriorPlan::simulate_upright_sure`]).
+    /// #9395, #10114: the grid that the upright operations ahead SURELY cut, when a
+    /// leaning one ahead or a carried stock leaves no other
+    /// ([`PriorPlan::simulate_upright_sure`]).
     pub(super) fn upright_sure(&mut self) -> Option<&Dexel> {
         self.0.upright_sure()
     }

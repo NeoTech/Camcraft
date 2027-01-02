@@ -26,10 +26,15 @@ pub trait ProgramAhead {
     fn setup_sure(&self) -> Result<Dexel, String> {
         self.sure()
     }
-    /// #9395: the grid that the upright operations ahead surely cut, where a
-    /// leaning one among them leaves no other grid. By default there is none.
+    /// #9395, #10114: the grid that the upright operations ahead surely cut, where
+    /// there is no [`ProgramAhead::sure`] grid: a leaning operation is among them, or
+    /// the stock comes from an earlier setup. By default there is none.
     fn upright_sure(&self) -> Result<Dexel, String> {
         Err("no sure grid of the upright operations ahead".into())
+    }
+    /// Can there be such a grid? A no is no fault: it is not cut and nothing is logged.
+    fn has_upright_sure(&self) -> bool {
+        false
     }
 }
 
@@ -165,7 +170,8 @@ impl<P: ProgramAhead> StockAtStart<P> {
     /// The grid the upright operations ahead surely cut
     /// ([`ProgramAhead::upright_sure`]), or `None` when there is none.
     pub fn upright_sure(&mut self) -> Option<&Dexel> {
-        self.upright_sure.read(self.ahead.as_ref(), self.yaw, P::upright_sure)
+        let ahead = self.ahead.as_ref().filter(|p| p.has_upright_sure());
+        self.upright_sure.read(ahead, self.yaw, P::upright_sure)
     }
 
     /// `raw` (the declared stock's top over `region`) lowered to the

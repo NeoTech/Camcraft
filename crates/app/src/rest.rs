@@ -146,7 +146,6 @@ pub fn thicker_leave_ahead(world: &World, name: &str, params: &crate::operation:
         .any(|a| a.leave > own + crate::verify::LEAVE_TOL)
 }
 
-
 /// The cheap half of the story, for the stamp: `Some(digest)` exactly
 /// when this operation has predecessors that cut (or a carry crosses).
 /// Reads names, stamps and tool diameters - no grid, no mesh, so
@@ -227,8 +226,7 @@ pub struct PriorPlan {
     box_xy: Option<(f64, f64, f64, f64)>,
     /// #7236: the top of a box that holds the uncut stock after the turns.
     entry_top: Option<f64>,
-    /// #7577: a crossing plan's grid in the world's store, keyed by
-    /// everything its sweep reads (`None`: swept fresh every read).
+    /// #7577: a crossing plan's grid in the world's store, keyed by everything its sweep reads (`None`: swept fresh every read).
     carried_grid: Option<stock_state::Keyed>,
     /// #9073: the block that the setup declares over the carried one.
     over: Option<declared_over::DeclaredOver>,
@@ -244,6 +242,8 @@ pub struct PriorPlan {
     top: Option<f64>,
     /// This plan, or the one that it is a copy of, has copies.
     in_folder: bool,
+    /// #10114: [`upright_sure::one_block`].
+    one_block: bool,
 }
 
 impl PriorPlan {

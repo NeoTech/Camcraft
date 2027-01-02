@@ -147,3 +147,36 @@ fn a_cell_with_no_verdict_makes_the_region_unknown() {
     assert_eq!(region_top(&square(2.0, 4.0), &cols), None, "NaN is unknown, never air");
     assert_eq!(region_top(&square(6.0, 8.0), &cols), Some(3.0));
 }
+
+/// A program that says if it has a sure grid of its upright operations.
+struct Upright(bool, Cell<usize>);
+
+impl ProgramAhead for Upright {
+    fn left(&self) -> Result<Dexel, String> {
+        Err("not read here".into())
+    }
+
+    fn sure(&self) -> Result<Dexel, String> {
+        self.left()
+    }
+
+    fn upright_sure(&self) -> Result<Dexel, String> {
+        self.1.set(self.1.get() + 1);
+        Counted::new(4.0, false).grid()
+    }
+
+    fn has_upright_sure(&self) -> bool {
+        self.0
+    }
+}
+
+/// #10114: where there is no such grid by design, none is asked for, so no refusal is logged as a fault.
+#[test]
+fn an_upright_grid_that_a_program_does_not_have_is_not_asked_for() {
+    for (has, cuts) in [(true, 1), (false, 0)] {
+        let mut s = StockAtStart::new(Some(Upright(has, Cell::new(0))));
+        assert_eq!((s.upright_sure().is_some(), s.upright_sure().is_some()), (has, has));
+        assert_eq!(s.ahead.as_ref().map(|p| p.1.get()), Some(cuts));
+    }
+    assert!(StockAtStart::new(Some(Counted::new(4.0, false))).upright_sure().is_none(), "by default there is none");
+}

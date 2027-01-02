@@ -75,6 +75,7 @@ fn no_cut_ahead_in_the_setup_reads_no_grid() {
         plate: None,
         top: None,
         in_folder: false,
+        one_block: true,
     };
     assert!(plan.simulate_setup_sure().is_err());
 }
