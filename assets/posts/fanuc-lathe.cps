@@ -245,6 +245,7 @@ var cssOn = false;         // this section posted G96: its end cancels it (#1173
 var spindleWait = false;
 var toolWait = false;
 var tNo = 0;
+var lastTNo = 0;           // last posted station, to retract home before a tool change (#10382)
 var inCycle = false;       // a cycle group is open; its chain is suppressed
 var cycX = 0, cycY = 0, cycR = 0; // the open group's hole XY and R level (world, #1011)
 var seatKnown = false;     // #1026: this section moved, so currentPosition is where the tool is
@@ -603,11 +604,19 @@ var UNCLAMPED = "constant surface speed (G96) with no rpm clamp - the machine st
 function startPreamble() {
   if (sectionOpen) return;
   sectionOpen = true;
+  var needHome = toolWait && lastTNo > 0 && tNo !== lastTNo && linesWritten() !== homedAt;
   opNotes();
+  if (needHome) {
+    // X clear of the part first, then Z, before indexing and starting the next tool (#10382).
+    block(["G28", "U0"]);
+    block(["G28", "W0"]);
+    homedAt = linesWritten();
+  }
   block([wcsWord]);
   if (toolWait) {
     toolNote();
     block(["T" + pad2(tNo) + pad2(tNo)]);     // T0101: station 1, offset 1
+    lastTNo = tNo;
     toolWait = false;
   }
   if (!clampDone && typeof machine !== "undefined" && machine.spindleMax > 0) {
