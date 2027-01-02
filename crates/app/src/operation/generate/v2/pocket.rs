@@ -150,6 +150,7 @@ pub(in crate::operation::generate) fn plan_job(
     let inputs = Inputs { extras, ..own };
     check(&inputs)?;
     let walls = region()?;
+    inside_with_islands(&inputs, &walls)?;
     let path = plan(&inputs, &walls)?;
     Ok((walls, path))
 }
@@ -171,10 +172,16 @@ struct Extras<'a> {
     pub stock_top: Option<f64>,
 }
 
+/// The refusal of `what` in the name of the kind.
+fn refusal(i: &Inputs<'_>, what: &str) -> GenError {
+    let lead = match i.kind { Kind::Pocket => V2_POCKET, Kind::Adaptive(_) => V2_ADAPTIVE, Kind::Offset => V2_OFFSET };
+    GenError::Invalid(format!("{lead} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
+}
+
 /// Each option of the job that V2 does not plan, refused by name.
 fn check(i: &Inputs<'_>) -> Result<(), GenError> {
-    let (e, lead) = (&i.extras, match i.kind { Kind::Pocket => V2_POCKET, Kind::Adaptive(_) => V2_ADAPTIVE, Kind::Offset => V2_OFFSET });
-    let refuse = |what: &str| Err(GenError::Invalid(format!("{lead} {what} (turn DEBUGGING V2 PATHS off for the old planner)")));
+    let e = &i.extras;
+    let refuse = |what: &str| Err(refusal(i, what));
     if e.yawed {
         return refuse("does not plan a rotated WCS yet");
     }
@@ -184,8 +191,8 @@ fn check(i: &Inputs<'_>) -> Result<(), GenError> {
     if e.rest {
         return refuse("does not plan rest machining yet");
     }
-    if e.pass_start != PassStart::Auto {
-        return refuse("does not plan a pass start side yet: set it to Auto");
+    if let Some(what) = pass_start_refusal(matches!(i.kind, Kind::Adaptive(_)), e.pass_start) {
+        return refuse(what);
     }
     if e.picks {
         return refuse("does not plan start or exit picks yet");
@@ -225,6 +232,34 @@ fn ladder_top(top: f64, stock_top: Option<f64>) -> f64 {
 pub(in crate::operation::generate) fn noted_top(params: &OpParams, v2: bool, top: Option<f64>, stock_top: Option<f64>) -> Option<f64> {
     let here = v2 && matches!(params, OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. });
     if here { top.map(|t| ladder_top(t, stock_top)) } else { top }
+}
+
+/// Refuses Inside for walls with an island (#7794): it starts at the walls
+/// of the island (`PassStart::Inside`), and the V2 circles round an island
+/// (#7791) start at the widest place of the pocket.
+fn inside_with_islands(i: &Inputs<'_>, walls: &Region) -> Result<(), GenError> {
+    if i.extras.pass_start == PassStart::Inside && walls.loops().iter().any(|l| l.area() < 0.0) {
+        return Err(refusal(i, "does not plan the pass start side Inside with an island yet: set it to Auto"));
+    }
+    Ok(())
+}
+
+/// The refusal of the pass start side, if V2 does not plan it (#7794). The
+/// rings of a 2D Pocket and of a 2D Offset grow from the helix opening out
+/// to the wall: with no island ([`inside_with_islands`]) that is the order
+/// of Inside, from the core out, so Auto and Inside plan the same path.
+/// Outside is refused: its first ring runs at the wall, and in a closed
+/// pocket it would cut a slot of the full tool width into solid stock, over
+/// the load limit of the rings. 2D Adaptive plans Auto only (#7801).
+fn pass_start_refusal(adaptive: bool, side: PassStart) -> Option<&'static str> {
+    match side {
+        PassStart::Auto => None,
+        PassStart::Inside if !adaptive => None,
+        PassStart::Outside if !adaptive => {
+            Some("does not plan the pass start side Outside: its first ring would cut a slot of the full tool width at the wall; set Auto or Inside")
+        }
+        _ => Some("does not plan a pass start side yet: set it to Auto"),
+    }
 }
 
 #[cfg(test)]

@@ -44,6 +44,15 @@ pub(in crate::machining2d) fn under_clearance(choice: &EntryChoice, heights: Hei
     })
 }
 
+/// The pair for the note [`lowered`] from the `angles` (asked, planned) of the
+/// levels of a path: of those that [`under_clearance`] made flatter, the
+/// flattest one with the angle that this level asked. The levels can ask for
+/// different angles (#7794), so a level that keeps a flat angle of its own is
+/// not a lowered one. `None` where no level was made flatter.
+pub(in crate::machining2d) fn flattest(angles: &[(f64, f64)]) -> Option<(f64, f64)> {
+    angles.iter().copied().filter(|(asked, planned)| planned < asked).min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
 /// The note of a path of `kind` with a helix that [`under_clearance`] made
 /// flatter: the `typed` angle and the `flattest` one of its levels (degrees).
 pub(in crate::machining2d) fn lowered(kind: &str, typed: f64, flattest: f64) -> String {

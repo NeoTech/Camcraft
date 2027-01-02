@@ -76,9 +76,9 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
     if *corner_relief != CornerRelief::default() {
         return Err(refuse("does not plan corner relief yet"));
     }
-    if links.helix_pitch != 0.0 {
-        return Err(refuse("does not plan a helix pitch yet: set it to 0 and use the ramp angle"));
-    }
+    // #7794: the helix pitches and the helix angle are planned; a
+    // pre-drilled entry is refused by name; each other setting below.
+    let links = &entry_settings::cleared(links).map_err(refuse)?;
     supported_approach(links).map_err(refuse)?;
     links::supported(links).map_err(refuse)
 }
@@ -204,6 +204,10 @@ pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief)
 /// the stock to leave. The move may close no passage: neither an island nor a
 /// part of the pocket is lost without a word.
 fn with_islands(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
+    // #7794: the helix of `islands` reads the ramp angle and no pitch.
+    if entry_settings::pitched(&p.links) {
+        return Err(refuse("does not plan a helix pitch or a helix angle for a pocket with islands yet: set them to 0 and use the ramp angle"));
+    }
     kind_of(p, walls)?;
     if p.stock_to_leave <= 0.0 {
         return islands::pocket(p, walls);
@@ -243,21 +247,23 @@ fn one_pocket(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
     let selection = geometry(selection_of_area(walls))?;
     let tool = geometry(ToolShape::disc(r, 0.0, false, p.top_z - p.bottom_z + r))?;
     let bounds = geometry(Bounds::new(None, Region::empty(), p.top_z, p.bottom_z))?;
-    let material = geometry(MaterialChoice::new(p.links.ramp_angle, Some(p.helix_radius)))?;
-    let choice = geometry(EntryChoice::new(EntryKind::Helix, 0.0, vec![]))?.with_material(material);
+    // #7794: the helix of each level descends at the angle of its pitch, capped as the old planner caps it.
+    let entry = |prev: Option<f64>, z: f64, air: f64| Ok::<_, GenError>(geometry(EntryChoice::new(EntryKind::Helix, 0.0, vec![]))?.with_material(geometry(MaterialChoice::new(entry_settings::helix_angle(p, prev, z, air), Some(p.helix_radius)))?));
     let lead = geometry(LeadIn::new(LeadKind::Arc, r, std::f64::consts::FRAC_PI_2))?;
     let air = HELIX_AIR.min(p.clearance_z - p.top_z);
     let mut levels: Vec<(Plan, WorkPlane)> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
-    let typed = choice.material().angle();
-    let mut flattest = typed;
-    for z in cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)? {
+    let ladder = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
+    // The angle asked and the angle planned of each level (#7794, #8896).
+    let mut angles: Vec<(f64, f64)> = Vec::new();
+    for (k, &z) in ladder.iter().enumerate() {
         crate::cancel::check_inner()?;
-        let heights = geometry(Heights::new(p.top_z - z, air, p.clearance_z - z))?;
+        let (heights, choice) = (geometry(Heights::new(p.top_z - z, air, p.clearance_z - z))?, entry(k.checked_sub(1).and_then(|j| ladder.get(j).copied()), z, air)?);
         let plane = geometry(WorkPlane::setup_xy(z))?;
         // #8896: no helix starts above the clearance plane.
+        let asked = choice.material().angle();
         let choice = geometry(helix_start::under_clearance(&choice, heights))?;
-        flattest = flattest.min(choice.material().angle());
+        angles.push((asked, choice.material().angle()));
         let recipe = PocketRecipe {
             engine: PlannerEngine::New,
             kind,
@@ -291,7 +297,7 @@ fn one_pocket(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
     let feeds = geometry(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
     let mut path = links::relink(geometry(emit_levels(&plans, emit_h, feeds))?.path, p)?;
     path.notes.extend(notes);
-    if flattest < typed {
+    if let Some((typed, flattest)) = helix_start::flattest(&angles) {
         path.notes.push(helix_start::lowered(V2_POCKET, typed, flattest));
     }
     Ok(path)
@@ -316,6 +322,8 @@ mod islands_check;
 mod islands_line;
 #[path = "pocket_v2_links.rs"]
 mod links;
+#[path = "pocket_v2_entry.rs"]
+mod entry_settings;
 #[path = "pocket_v2_pieces.rs"]
 mod pieces;
 

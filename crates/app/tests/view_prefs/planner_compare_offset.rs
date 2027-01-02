@@ -77,13 +77,12 @@ fn v2_offset_leaves_the_stock_to_leave_on_the_wall() {
 #[test]
 fn v2_offset_refuses_each_feature_it_does_not_plan_by_name() {
     type Edit = fn(&mut OpParams);
-    let cases: [(Edit, &str); 7] = [
+    let cases: [(Edit, &str); 6] = [
         (set!(entry, Entry3D::Plunge), "enters by a helix only"),
         (set!(entry, Entry3D::Ramp), "enters by a helix only"),
         (set!(climb, false), "conventional milling"),
         (set!(blend_turns, true), "turning-point blends"),
-        (set!(pass_start, PassStart::Inside), "pass start"),
-        (set!(pass_start, PassStart::Outside), "pass start"),
+        (set!(pass_start, PassStart::Outside), "pass start side Outside"),
         (
             |p| {
                 if let OpParams::Offset2D { links, .. } = p {
@@ -99,6 +98,36 @@ fn v2_offset_refuses_each_feature_it_does_not_plan_by_name() {
         assert!(e.contains("V2 2D Offset") && e.contains(want) && !e.contains("V2 pocket"), "{want}: {e}");
         assert!(!planned(&world), "{want}: the stamp does not wait for a V2 path");
     }
+}
+
+/// #7794: the rings are those of the 2D Pocket, so Inside with a Helix entry
+/// plans the path of Auto, and the helix of each level has the pitch that the
+/// 2D Pocket pin states for 0.6 mm a turn, never steeper than the old 2D
+/// Offset's. A 2D Offset moved to Inside takes the Arc entry (#3843), which
+/// V2 refuses with the way round it.
+#[test]
+fn v2_offset_plans_inside_and_the_helix_pitch_as_the_pocket() {
+    let (world, mut h) = offset_job(0.0, TOP, |_| {});
+    let auto = v2(&world, &mut h).expect("auto plans");
+    let (world, mut h) = offset_job(0.0, TOP, set!(pass_start, PassStart::Inside));
+    let e = v2(&world, &mut h).expect_err("the Arc entry");
+    assert!(e.contains("V2 2D Offset enters by a helix only: set Entry to Helix"), "{e}");
+    let op = model::find_by_name(&world, OP).expect("op");
+    let mut p = model::operation_of(&world, &op).expect("operation").params;
+    (set!(entry, Entry3D::Helix))(&mut p);
+    h.execute(&world, EditOperationParams::new(&world, OP, p).expect("Helix is a choice"));
+    assert_eq!(v2(&world, &mut h).expect("inside plans"), auto, "Inside plans the rings of Auto");
+    assert!(planned(&world), "the stamp waits for the V2 path of Inside");
+    let (world, mut h) = offset_job(0.0, TOP, |p| {
+        if let OpParams::Offset2D { links, .. } = p {
+            links.approach.helix_pitch = 0.6;
+        }
+    });
+    let path = v2(&world, &mut h).expect("a pitch plans");
+    check_cut(&path, &[5.5, FLOOR]);
+    let (new, was) = (entry::pitches(&path), entry::pitches(&entry::old(&world)));
+    assert!(new.len() == 2 && new.iter().all(|g| (g - 0.5).abs() < 1e-4), "{new:?}");
+    assert!(was.len() == 2 && new.iter().zip(&was).all(|(g, v1)| *g <= v1 * (1.0 + 1e-9)), "{new:?} / {was:?}");
 }
 
 #[test]
