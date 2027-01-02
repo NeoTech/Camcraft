@@ -107,6 +107,8 @@ mod f0_commands_undo;
 mod f0_conformance;
 #[path = "../contour_arc_fit_wall.rs"]
 mod f0_contour_arc_fit_wall;
+#[path = "../contour_arc_side.rs"]
+mod f0_contour_arc_side;
 #[path = "../contour_arc_sim.rs"]
 mod f0_contour_arc_sim;
 #[path = "../contour_auto_level.rs"]

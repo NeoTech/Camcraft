@@ -320,9 +320,9 @@ pub(super) fn start_at(pts: &[Point2], q: Point2) -> Vec<Point2> {
 
 /// A ring's start: the pick's projection for the picked ring; otherwise
 /// the automatic seam every earlier file cuts - an axis-aligned start
-/// (M11.3 C), the control-compensated mid-run seam (M13.11), then the
-/// lead room's own reseat; tabbed levels keep the start their windows are
-/// measured from.
+/// (M11.3 C), a straight side where the application asks for it (#8273),
+/// the control-compensated mid-run seam (M13.11), then the lead room's own
+/// reseat; tabbed levels keep the start their windows are measured from.
 pub(super) fn seat(
     pts: Vec<Point2>,
     picked: Option<Point2>,
@@ -337,6 +337,8 @@ pub(super) fn seat(
     }
     let ap = &p.links.approach;
     let pts = if !tabbed && ap.axis_start { axis_reseat(&pts, ap.axis_tol).unwrap_or(pts) } else { pts };
+    // #8273: where the application asks for it, an arc entry on a straight side.
+    let pts = super::contour_start_arc::on_a_straight_side(&pts, p, legal).unwrap_or(pts);
     let pts = if comp && !tabbed { contour_comp::seam_mid_run(&pts) } else { pts };
     if tabbed { pts } else { reseat(&pts, p, legal, notes).unwrap_or(pts) }
 }

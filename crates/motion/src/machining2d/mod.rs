@@ -114,6 +114,7 @@ mod contour_run_offset;
 mod contour_run_side;
 mod contour_run_stock;
 mod contour_start;
+mod contour_start_arc;
 mod contour_start_reach;
 mod contour_tab_at;
 mod contour_stay_default;

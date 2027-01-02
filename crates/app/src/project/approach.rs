@@ -307,6 +307,8 @@ pub fn approach_from_dto(d: Option<&ApproachDto>) -> Approach {
         // #4131: runtime only - generation sets this for a tilted frame.
         rapid_at_stock_cap: false,
         tab_lift_held: None,
+        // #8273: runtime only - a second path asks for it.
+        arc_side: 0,
         // #1559: runtime only - the generation lays the carried top over it.
         material_top: None,
         stay_down_closed: false,

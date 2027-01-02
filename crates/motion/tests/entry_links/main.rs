@@ -7,6 +7,7 @@ mod common;
 
 mod entry_approach;
 mod entry_arc;
+mod contour_arc_side;
 mod contour_arc_transition_depth;
 mod contour_band_order_ridge;
 mod contour_band_arc_lane;

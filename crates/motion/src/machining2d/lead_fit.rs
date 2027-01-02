@@ -176,7 +176,7 @@ fn no_leads(p: &ContourParams) -> bool {
 }
 
 /// Does the lead `p` asks for, scaled by `f`, fit both ends of `walk`?
-fn both_fit(walk: &[Seg], poly: &[Point2], p: &ContourParams, f: f64, legal: &Legal) -> bool {
+pub(super) fn both_fit(walk: &[Seg], poly: &[Point2], p: &ContourParams, f: f64, legal: &Legal) -> bool {
     let n = poly.len();
     if n < 2 {
         return true;

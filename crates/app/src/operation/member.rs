@@ -32,11 +32,21 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     Ok(GenJob { alone, ..collect_one(world, op, op_name)? })
 }
 
-/// Run a job of [`collect_job`]. It names no `World`, so it can run on a worker thread.
+/// Run a job of [`collect_job`]. It names no `World`, so it can run on a worker thread. #8273: a contour can have a second path that is better.
 ///
 /// # Errors
 /// The refusal of the operation in no folder, then the one with the copies.
 pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    let second = job.side_start.take();
+    let made = run_member(job)?;
+    match second {
+        Some(second) => second.better_of(made),
+        None => Ok(made),
+    }
+}
+
+/// The path of the operation itself, or of its copies.
+fn run_member(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let Some(alone) = job.alone.take() else { return run_one(job) };
     let (first, found) = run_one(*alone)?;
     if held(&first, &found) {
@@ -54,6 +64,6 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
 
 /// Whether the post refuses `path` for what generation found: a finding, or the note of a cut in carried stock outside the declared one,
 /// which `carried_problems` reads.
-fn held(path: &Toolpath, found: &[Warning]) -> bool {
+pub(super) fn held(path: &Toolpath, found: &[Warning]) -> bool {
     found.iter().any(Warning::blocks_post) || path.notes.iter().any(|n| n.starts_with(super::CARRIED_OUTSIDE_DECLARED))
 }

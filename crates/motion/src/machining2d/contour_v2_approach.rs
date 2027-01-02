@@ -43,6 +43,7 @@ pub(super) fn setting(a: &Approach) -> Option<&'static str> {
         overlap: _,
         level_exit_arc,
         axis_start,
+        arc_side: _, // the application asks for it on the old planner only
         axis_tol,
         compensation: _,
         center_cutting: _,

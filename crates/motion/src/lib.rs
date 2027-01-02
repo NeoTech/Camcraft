@@ -56,6 +56,8 @@ pub mod plasma;
 // #1883: the 2D sheet kernel shared by plasma, wire EDM and waterjet.
 pub mod sheet;
 pub mod waterjet;
+// #8273: the ways down of two finished paths, compared.
+pub mod ways_down;
 // #4081: the laser profile, on the waterjet generator under its own voice.
 pub mod laser;
 pub mod wire_edm;

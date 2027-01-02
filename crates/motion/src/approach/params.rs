@@ -43,6 +43,7 @@ impl Approach {
         overlap: 0.0,
         level_exit_arc: false,
         axis_start: false,
+        arc_side: 0,
         axis_tol: DEFAULT_AXIS_TOL,
         compensation: Compensation::Computer,
         center_cutting: true,
