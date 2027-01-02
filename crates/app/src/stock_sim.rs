@@ -216,7 +216,12 @@ fn judge_program(
     };
     // #7052: what stands where the model has no surface, judged against
     // the model's lowest point - the document verdict only.
-    let off = if for_post { None } else { Some(off_part(&display, &model_facets, tol).map_err(|e| e.to_string())?) };
+    // #9438: skip padding rows/cols outside the stock block's own XY bounds.
+    let stock_xy = (!walked.spanned)
+        .then(|| crate::model::stock_world_aabb_for(world, walked.origin.as_deref()))
+        .flatten()
+        .map(|b| [b.min.x, b.min.y, b.max.x, b.max.y]);
+    let off = if for_post { None } else { Some(off_part_in(&display, &model_facets, tol, stock_xy).map_err(|e| e.to_string())?) };
     // #7192: the gate's refusal states how far its worst column reaches.
     let mut reach = if for_post { overcut(&dev, display.x0, display.y0, &model_facets) } else { Overcut { depth: 0.0, at: None } };
     let cell = (trace_cell && dev.gouge_cells > 0).then(|| {

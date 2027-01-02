@@ -118,3 +118,38 @@ fn an_outer_ring_contoured_to_the_part_bottom_is_clean() {
     assert!(sim.is_clean(), "{:?}", sim.off_part);
     assert_eq!(sim.off_part.cells, 0);
 }
+
+/// #9438: a 64 x 44 x 14 plate in a 64 x 44 x 15 block with end mills 6, 8, and 32
+/// reads clean (for EM6, cell 0.375 -> 118 rows, last row centre Y = 22.0625 outside Y = 22),
+/// while a block 1 mm wider still reads not clean.
+#[test]
+fn a_plate_with_non_dividing_cell_size_reads_clean_and_wider_does_not() {
+    let run = |bx: f64, by: f64, dia: f64| {
+        let world = new_world();
+        let mut h = History::default();
+        let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: IDENTITY_Q };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: bx, dy: by, dz: 15.0 }, loc).expect("stock"));
+        let mut em = catalog_tool(TOOL);
+        em.diameter = dia;
+        em.flute_len = 20.0;
+        let name = format!("EM{dia}");
+        h.execute(&world, AddTool::new(&world, &name, em).expect("tool"));
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-32.0, -22.0, 0.0), Point3::new(32.0, 22.0, 14.0))));
+        let mut p = face_params(14.0);
+        if let OpParams::Face { stepover, stepdown, .. } = &mut p {
+            *stepover = dia * 0.6;
+            *stepdown = Some(1.0);
+        }
+        h.execute(&world, CreateOperation::new(&world, "Face1", &name, SrcRef::Stock, p).expect("face"));
+        h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate face"));
+        simulate_document(&world).expect("simulates")
+    };
+    for dia in [6.0, 8.0, 32.0] {
+        let same = run(64.0, 44.0, dia);
+        assert!(same.is_clean(), "expected clean 64x44 plate with EM{dia}: {:?}", same.off_part);
+        assert_eq!(same.off_part.cells, 0, "EM{dia}");
+    }
+    let wider = run(65.0, 44.0, 6.0);
+    assert!(!wider.is_clean(), "expected wider 65x44 block to read not clean: {:?}", wider.off_part);
+    assert!(wider.off_part.cells > 0);
+}

@@ -91,3 +91,24 @@ fn no_model_surface_is_never_clear() {
     assert_eq!(o.floor, None);
     assert!(!o.is_clear(), "nothing judged is not clean");
 }
+
+/// #9438: a 64 x 44 x 14 plate in a 64 x 44 x 15 block faced to Z 14.
+/// With cell 0.375 (EM6 / 16), 44 / 0.375 = 117.33 -> 118 rows, whose last
+/// row centre stands at Y = 22.0625 outside the block (Y = 22). It must not
+/// count as off-part material; a block 1 mm wider still does.
+#[test]
+fn a_padding_row_outside_the_stock_block_is_not_off_part_material() {
+    let plate = cube(p(-32.0, -22.0, 0.0), p(32.0, 22.0, 14.0)).facets.to_vec();
+    for cell in [0.375, 0.5, 2.0] {
+        let mut d = Dexel::block(-32.0, -22.0, 32.0, 22.0, 15.0, cell).expect("block");
+        d.cut_chord(p(-50.0, 0.0, 14.0), p(50.0, 0.0, 14.0), 50.0);
+        let o = off_part(&d, &plate, 0.01).expect("off");
+        assert!(o.is_clear(), "cell {cell}: {o:?}");
+        assert_eq!(o.cells, 0, "cell {cell}");
+    }
+    let mut wider = Dexel::block(-32.5, -22.0, 32.5, 22.0, 15.0, 0.375).expect("wider");
+    wider.cut_chord(p(-50.0, 0.0, 14.0), p(50.0, 0.0, 14.0), 50.0);
+    let o = off_part(&wider, &plate, 0.01).expect("off");
+    assert!(!o.is_clear(), "a block 1 mm wider than the part must read not clean");
+    assert!(o.cells > 0);
+}

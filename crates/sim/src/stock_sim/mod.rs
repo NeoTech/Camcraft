@@ -241,7 +241,7 @@ pub use standing_rim_shape::OwnBlock;
 pub use sure::{cap_finite_top, simulate_sure, simulate_sure_within, sure_box_top, sure_top};
 pub(crate) use sure::{cut_surely, rim_rise};
 pub use declared_gaps::DeclaredGaps;
-pub use deviate::{color_classes, deviate, off_part, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
+pub use deviate::{color_classes, deviate, off_part, off_part_in, Deviation, OffPart, DEV_TOL, ProgramSim, SimSurface};
 pub use dexel::{reach, Dexel};
 pub use laid_outline::LaidBar;
 pub use taper_tip::{TaperTip, FIELD_TIP_REFUSAL};
