@@ -38,8 +38,7 @@ USAGE:
     camcraft-sim check --help    the G-code check
 
 EXIT:
-    0  each check ran and passed (check: this needs --start and, with no --job, --fixture or
-       --no-fixture)
+    0  each check ran and passed (check: `check --help` names each input that this needs)
     1  bad input
     2  a check failed
     3  one or more checks were not judged (each is named)

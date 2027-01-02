@@ -147,7 +147,7 @@ pub fn judge(a: &Args) -> Result<Report, String> {
             &format!("line {line}: the starting position is unknown ({why}); only the end point can be judged"),
         );
     }
-    post_checks(&program, post.as_ref(), machine.as_ref(), &mut r);
+    post_checks(&program, post.as_ref(), a.no_post, machine.as_ref(), &mut r);
     let skipped = program.skipped_lines();
     if !skipped.is_empty() {
         let list: Vec<String> = skipped.iter().map(ToString::to_string).collect();
@@ -223,10 +223,19 @@ fn header(r: &mut Report, post: Option<&PostManifest>, machine: Option<&MachineF
 }
 
 /// What the post manifest states against what the program asks: the
-/// machine kind, the program units and the work offsets.
-fn post_checks(program: &Program, post: Option<&PostManifest>, machine: Option<&MachineFile>, r: &mut Report) {
+/// machine kind, the program units and the work offsets. `none` is the word
+/// of the caller that no CamCraft post wrote the program (`--post none`,
+/// #9522): there is then no post to compare with, and that is a note, not a
+/// check that did not run.
+fn post_checks(program: &Program, post: Option<&PostManifest>, none: bool, machine: Option<&MachineFile>, r: &mut Report) {
     let Some(p) = post else {
-        return r.not_judged(POST, "no post is given (--post): the units, work offsets and machine kind are not judged");
+        if none {
+            return r.note("post: none (--post none): the units and the work offsets of the program are NOT compared with a post");
+        }
+        return r.not_judged(
+            POST,
+            "no post is given (--post): the units, work offsets and machine kind are not judged (state a program that no CamCraft post wrote with --post none)",
+        );
     };
     let units = p.units.clone().unwrap_or_else(|| vec!["mm".to_owned()]);
     for (asks, word, g) in [(program.inch, "inch", "G20"), (program.mm, "mm", "G21")] {

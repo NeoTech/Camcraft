@@ -349,14 +349,29 @@ replaces a regular file.
 `camcraft-sim` is a stand-alone program. `camcraft-sim check` reads a posted
 G-code file back and judges it on the stock, the tools, the machine file and
 the fixtures, without a window. Its exit code is 0 when each check ran and
-passed (this needs `--start`, and `--fixture` or `--no-fixture` when no
-`--job` is given), 1 for bad input, 2 when a check failed (each finding names
-its NC line) and 3 when a check was not judged.
+passed (the inputs that this needs are listed below), 1 for bad input, 2 when
+a check failed (each finding names its NC line) and 3 when a check was not
+judged.
 
 ```sh
 camcraft-sim check part.nc --stock -50,-50,-20,50,50,0 --tools T1=6 \
     --dialect linuxcnc --start 0,0,25 --no-fixture
 ```
+
+**What exit code 0 needs.** Each check must run. Give `--start`, `--machine`,
+a `--wcs` for each work offset that the program uses, and `--post`. When no
+`--job` is given, give also `--fixture` or `--no-fixture`, and state `flute=`
+and `holder=` for each tool that the program uses. A check that did not run
+is named as not judged, and its line says what it needs.
+
+**A program that no CamCraft post wrote.** `--post <file.cps>` names the post
+that wrote the program: the check compares the units and the work offsets of
+the program with those that the post states. For a program of other CAM
+software, give `--post none` and name the dialect with `--dialect`. The post
+check is then a note, and the exit code can be 0. With `--dialect` and no
+`--post`, the post check is named as not judged, and the exit code is not 0:
+the check does not guess that the program has no post. `--post none` is
+refused with a post file.
 
 `--stock` and each `--fixture` take a box `x0,y0,z0,x1,y1,z1` in mm, in the
 frame of the program's first work offset. A `--fixture` box is a vise, a

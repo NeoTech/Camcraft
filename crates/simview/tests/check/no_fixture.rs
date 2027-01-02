@@ -101,13 +101,15 @@ fn check_help_names_the_word_and_what_exit_0_needs() {
     assert!(out.contains("[--fixture <box>]... [--no-fixture]"), "{out}");
     assert!(out.contains("    --no-fixture  nothing but the stock stands in the work area"), "{out}");
     assert!(out.contains("--no-fixture and --indexed-a are refused with it"), "the words that --job refuses:\n{out}");
-    assert!(out.contains("    0  each check ran and passed (this needs --start and, with no --job, --fixture or --no-fixture)"), "{out}");
-    // The help of the program has the word in the same two places.
+    // The text of exit code 0 names the two words (#9522 gave it each other input also).
+    assert!(out.contains("With no --job it needs also\n       --fixture or --no-fixture"), "{out}");
+    // The help of the program has the word in its usage, and it sends the
+    // reader to `check --help` for what exit code 0 needs.
     let o = Command::new(env!("CARGO_BIN_EXE_camcraft-sim")).arg("--help").output().expect("spawn");
     let out = text(&o);
     assert_eq!(o.status.code(), Some(0), "{out}");
     assert!(out.contains("[--fixture <box>]... [--no-fixture]"), "{out}");
-    assert!(out.contains("(check: this needs --start and, with no --job, --fixture or\n       --no-fixture)"), "{out}");
+    assert!(out.contains("(check: `check --help` names each input that this needs)"), "{out}");
 }
 
 #[test]
