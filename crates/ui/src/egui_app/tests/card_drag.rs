@@ -301,3 +301,24 @@ fn a_window_that_changes_size_during_a_drag_ends_the_drag_well() {
     h.run_steps(5);
     assert!(h.state().dock.rect_of(&Tab::Browser).is_some(), "the card is still there");
 }
+
+/// #10280: the hover on the edge of a card says words, not the kit's message id. The catalog is
+/// the one the shell installs by itself.
+#[test]
+fn the_hover_on_a_panel_edge_reads_as_words() {
+    let mut h = shell();
+    h.set_size(Vec2::new(1366.0, 768.0));
+    h.run_steps(3);
+    let card = h.state().dock.rect_of(&Tab::Properties).expect("properties");
+    let edge = (-8..=8).map(|dx| Pos2::new(card.left() + dx as f32, card.center().y)).find(|&at| {
+        event(&mut h, Event::PointerMoved(at));
+        h.output().platform_output.cursor_icon == egui::CursorIcon::ResizeHorizontal
+    });
+    assert!(edge.is_some(), "the left edge of Properties is a resize handle: {card:?}");
+    // The pointer rests: the harness's own input time passes the tooltip delay.
+    h.run_steps(12);
+    let texts: Vec<String> = super::structural::painted(&h).into_iter().map(|(t, _)| t).collect();
+    let ids: Vec<&String> = texts.iter().filter(|t| t.starts_with("ui.")).collect();
+    assert!(ids.is_empty(), "an id stands where words belong: {ids:?}");
+    assert!(texts.iter().any(|t| t == "Drag to change the size of the panel"), "the edge says what a drag does: {texts:?}");
+}
