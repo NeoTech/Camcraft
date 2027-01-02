@@ -1,9 +1,11 @@
 //! The command line of `camcraft-sim check` (#2586): each value is read
 //! and refused by name here, before any file is judged.
 //! Provenance: our own command line; G54..G59 are the RS-274/NGC work
-//! offset words.
+//! offset words. The T map of `--tools` is in `tmap`.
 
 use std::collections::BTreeMap;
+
+pub use super::tmap::{HoleTool, ToolSpec};
 
 pub const USAGE: &str = "\
 camcraft-sim check - judge a posted 3-axis G-code file (headless)
@@ -46,6 +48,11 @@ USAGE:
                A tool that states no end is cut as a flat end, which removes more
                stock than a drill point or a bull corner: a note names each such tool that the
                program uses
+               a tool that follows a hole that another tool made states its kind: `tap`,
+               `reamer`, `bore` (a boring bar), `counterbore` or `thread-mill`. It has no
+               edge at its centre: its straight plunge is a finding only where material
+               stands at its centre, and the depth is not judged against its flute. A kind
+               is not stated with `form`
     --post     the post's manifest gives the dialect, units, work offsets and kinds served
     --dialect  rs274, linuxcnc, fanuc, haas, tormach, grblhal, tinyg or carvera (overrides the post's)
     --machine  the machine file: travel limits and the machine model (its URDF model
@@ -89,45 +96,6 @@ EXIT:
     2  a check failed (each finding names its NC line)
     3  one or more checks were not judged (each is named)
 ";
-
-/// One tool of the T map, in mm.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ToolSpec {
-    pub diameter: f64,
-    pub ball: bool,
-    /// A touch probe: it measures and removes no stock, so a stopped spindle is not a finding (#7966).
-    pub probe: bool,
-    pub flute: Option<f64>,
-    /// (diameter, length)
-    pub shank: Option<(f64, f64)>,
-    /// (diameter, length)
-    pub holder: Option<(f64, f64)>,
-    /// The tool has an edge at its centre (#7967); `None`: not stated.
-    pub center_cut: Option<bool>,
-    /// The T map states a flat end (`flat`, #9519): the end that a tool with no end word is cut with.
-    pub flat: bool,
-    /// The corner radius of a bull nose (`corner=`).
-    pub corner: Option<f64>,
-    /// The point angle of a drill, in degrees (`point=`); [`Self::cone`] is what cuts.
-    pub point: Option<f64>,
-    /// The tool is no cylinder with one of the ends above (`form`, #9577): `diameter` is its
-    /// largest one, and the stock check leaves all the material that the tool cuts.
-    pub form: bool,
-}
-
-impl ToolSpec {
-    /// The cotangent of the half point angle of a drill: the cone that the stock engine cuts.
-    #[must_use]
-    pub fn cone(&self) -> Option<f64> {
-        self.point.map(super::cutter::cotangent)
-    }
-
-    /// Whether the end of the cutter is stated; a tool that states none is cut as a flat end.
-    #[must_use]
-    pub fn end_stated(&self) -> bool {
-        self.ball || self.flat || self.corner.is_some() || self.point.is_some() || self.form
-    }
-}
 
 /// The parsed command line.
 #[derive(Clone, Debug, Default, PartialEq)]

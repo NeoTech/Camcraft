@@ -196,7 +196,7 @@ fn the_t_map_refuses_an_end_that_no_cutter_has() {
         ("T2=10:ball:corner=2", "--tools: T2 states more than one end"),
         ("T2=10:corner=2:point=118", "--tools: T2 states more than one end"),
         ("T2=10:point=118:flat", "--tools: T2 states more than one end"),
-        ("T2=10:taper", "--tools: T2: unknown word \"taper\" (flat, ball, corner=, point=, form, probe, flute=, shank=, holder=, center-cut, no-center-cut)"),
+        ("T2=10:taper", "--tools: T2: unknown word \"taper\" (flat, ball, corner=, point=, form, probe, flute=, shank=, holder=, center-cut, no-center-cut, "),
     ] {
         let refused = parsed(tools).expect_err(tools);
         assert!(refused.starts_with(why), "{tools}: {refused}");

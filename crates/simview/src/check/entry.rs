@@ -11,9 +11,10 @@
 use camcraft_sim::cl::{Move, MoveKind};
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::Stock;
-use camcraft_sim::verify::{PlungeChain, PlungeFault, PlungeTool};
+use camcraft_sim::verify::{PlungeChain, PlungeFault};
 
 use super::args::ToolSpec;
+use super::entry_feed::plunge_tool;
 use super::posed::ring_least;
 use super::report::{Frame, Position, Report};
 use super::stock::disc_in_material;
@@ -148,9 +149,9 @@ impl Entry {
         }
     }
 
-    /// The section starts with this tool, work offset, origin and A index.
-    /// Keeps an open hole when all four match; the next move's start is
-    /// checked against the previous endpoint in [`Self::step`].
+    /// The section starts with this tool, work offset, origin and A index. Keeps an open hole
+    /// when all four match; the next move's start is checked against the previous endpoint in
+    /// [`Self::step`]. The tool is kept with the flute that the plunge law reads (`plunge_tool`).
     pub fn section(&mut self, t_no: u32, tool: &ToolSpec, offset: u8, origin: Option<[f64; 3]>, index_a: Option<f64>) {
         self.waiting = None;
         let key = (t_no, offset, origin, index_a);
@@ -161,7 +162,7 @@ impl Entry {
         }
         self.section = Some(key);
         self.t_no = t_no;
-        self.tool = Some(*tool);
+        self.tool = Some(ToolSpec { flute: plunge_tool(tool).flute, ..*tool });
     }
 
     /// A move at an indexed A, or after a cut at one: the law cannot read the
@@ -317,7 +318,7 @@ impl Entry {
             self.plunges += 1;
             let missing = [
                 (tool.center_cut.is_none(), "if it cuts at its centre (center-cut or no-center-cut)"),
-                (tool.flute.is_none(), "its flute length (flute=)"),
+                (tool.flute.is_none() && tool.hole.is_none(), "its flute length (flute=)"),
             ];
             for (_, what) in missing.into_iter().filter(|(m, _)| *m) {
                 if !self.unstated.contains(&(t, what)) {
@@ -331,7 +332,7 @@ impl Entry {
         }
         self.chain.seed_top(hole.from.min(surface));
         // An unstated property is named above; the law judges the other one.
-        let law = PlungeTool { center_cutting: tool.center_cut.unwrap_or(true), flute: tool.flute, center_only: false };
+        let law = plunge_tool(tool);
         let to = p.mv.to;
         for fault in self.chain.judge(p.mv, surface, &law, TOL) {
             self.found += 1;

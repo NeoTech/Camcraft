@@ -120,6 +120,8 @@ mod tmap_ends;
 
 // #9577: a tool of the T map that is no cylinder (`form`).
 mod tmap_form;
+// #9520: the tools of the T map that follow a hole.
+mod tmap_hole;
 
 // #9518: the tool length compensation (`G43 H`, `G49`, `--length-comp`).
 mod length_comp;

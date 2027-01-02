@@ -1,7 +1,7 @@
 //! #7967: a straight plunge into material that the tool cannot make is a
 //! finding of `camcraft-sim check` on its NC line, and a property that the
 //! T map does not state is not judged.
-//! Gate map: camcraft_simview::check::entry, camcraft_sim::verify::nc_plunge.
+//! Gate map: camcraft_simview::check::entry, camcraft_simview::check::entry_feed, camcraft_sim::verify::nc_plunge.
 //! Provenance: our own program, from the probe of issue #7967.
 
 use super::{check, text, tmp, STOCK};
@@ -131,6 +131,52 @@ fn check_entry_passes_a_feed_down_an_open_hole_that_is_proved_clear() {
     // T1 breaks through the bottom (Z-10): no skin is left to doubt.
     let out = two_tools("open-hole", "Z-11.", "Z-11.","T1=20:flute=30:holder=40x50:center-cut,T2=10:flute=6:holder=20x50:no-center-cut");
     assert!(out.contains("PASS        entry: each straight plunge into material (1) is"), "{out}");
+}
+
+/// The program of issue #9520, on its stock. T2 makes a hole at X0 Y0 down to `hole` (line
+/// 10). T4 feeds straight down to Z-12 there (line 18). `drill` is the diameter of T2.
+fn ream(name: &str, hole: &str, drill: &str, t4: &str) -> (Option<i32>, String) {
+    let body = format!(
+        "%\nO0300 (REAM)\nG21\nG90 G17 G94 G54 G40 G49 G80\nT2 M6\nG43 H2\nS3000 M3\nG0 X0. Y0. Z10.\nG0 Z2.\nG1 {hole} F150.\nG0 Z10.\nM5\n\
+         T4 M6\nG43 H4\nS800 M3\nG0 X0. Y0. Z10.\nG0 Z2.\nG1 Z-12. F100.\nG0 Z10.\nM5\nM30\n%\n"
+    );
+    let nc = tmp(&format!("entry-ream-{name}.nc"), &body);
+    let tools = format!("T2={drill}:flute=30:holder=40x50:center-cut,T4={t4}");
+    let o = check(&[&nc, "--dialect", "fanuc", "--stock", "-40,-20,-20,40,20,0", "--tools", &tools, "--start", "0,0,100"]);
+    (o.status.code(), text(&o))
+}
+
+const REAM_FAIL: &str = "FAIL        entry: line 18: T4 plunges straight into material at X0.000 Y0.000 Z-12.000, and it does not cut at its centre";
+
+#[test]
+fn check_entry_passes_a_tap_and_a_reamer_that_follow_a_drilled_hole() {
+    // The cases of the issue: a 6 mm tap in a 5 mm hole, and a 10 mm reamer in a 9.8 mm hole.
+    for (name, drill, t4) in [("tap", "5", "6:flute=20:holder=40x50:tap"), ("reamer", "9.8", "10:flute=20:holder=40x50:reamer")] {
+        let (_, out) = ream(name, "Z-15.", drill, t4);
+        // The one plunge into material is the plunge of the drill.
+        assert!(out.contains("PASS        entry: each straight plunge into material (1) is by a centre-cutting tool and inside its flute"), "{name}: {out}");
+        assert!(!out.contains("FAIL") && !out.contains("NOT JUDGED  entry"), "{name}: {out}");
+    }
+    // The kind makes the difference. A mill with no edge at its centre is read on its full
+    // disc, as before: its rim is in the wall of the hole.
+    let (code, out) = ream("mill", "Z-15.", "5", "6:flute=20:holder=40x50:no-center-cut");
+    assert_eq!(code, Some(2), "{out}");
+    assert!(out.contains(REAM_FAIL), "{out}");
+}
+
+#[test]
+fn check_entry_fails_a_tap_and_a_reamer_that_feed_into_solid_stock() {
+    // The tap states no flute, and the feed of the reamer is 12 mm deep with a 3 mm flute.
+    for (name, drill, t4) in [("tap", "5", "6:tap"), ("reamer", "9.8", "10:flute=3:shank=10x30:holder=40x50:reamer")] {
+        // T2 stays over the stock, so T4 has no hole to follow. Then a hole that ends at Z-6.
+        for (hole, z) in [("solid", "Z1."), ("short", "Z-6.")] {
+            let (code, out) = ream(&format!("{hole}-{name}"), z, drill, t4);
+            assert_eq!(code, Some(2), "{hole}, {name}: {out}");
+            assert!(out.contains(REAM_FAIL), "{hole}, {name}: {out}");
+            // The cutting length of such a tool does not limit the depth, and the T map need not state it.
+            assert!(!out.contains("past its") && !out.contains("does not state"), "{hole}, {name}: {out}");
+        }
+    }
 }
 
 #[test]
