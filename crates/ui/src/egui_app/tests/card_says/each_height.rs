@@ -61,6 +61,8 @@ fn the_row_of_each_height_opens_the_group() {
 /// A pull takes the number past what the tool can cut: the page says so while the button is down.
 #[test]
 fn a_pull_that_makes_the_page_refuse_says_so_at_once() {
+    // A short answer is live. On a busy computer a real one can take longer, and then it waits (`pocket_pull`).
+    crate::height_memo::pocket_fit::takes(std::time::Duration::from_millis(1));
     let mut h = super::super::structural::pocket_fit::pocket_of_12(0.0);
     h.set_size(Vec2::new(1366.0, 1400.0));
     h.state_mut().dock.set_width(&Tab::Properties, 420.0);
