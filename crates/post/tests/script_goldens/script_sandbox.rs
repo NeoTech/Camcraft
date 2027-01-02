@@ -296,3 +296,88 @@ fn output_and_message_byte_limits_refuse_giant_lines_and_messages() {
         assert!(err.contains("limit"), "{bypass}: {err}");
     }
 }
+
+/// #10524: walking a Set or Map across GC cycles in Boa 0.21.1 must never panic
+/// with `BorrowMutError`. Covers the exact repro, every walk form, and a sweep
+/// of allocation and program sizes so GC timing variation cannot hide a regression.
+#[test]
+fn walking_set_with_for_of_many_times_does_not_panic() {
+    let cps = "var s = new Set([1, 2, 3]); var n = 0;\n\
+               for (var i = 0; i < 100000; i++) for (var v of s) n += v;\n\
+               if (n !== 600000) throw new Error('expected 600000, got ' + n);";
+    Script::load(cps).expect("Set for...of loop must complete without panic");
+}
+
+#[test]
+fn walking_set_and_map_across_walk_forms_and_sizes_does_not_panic() {
+    let set_forms = [
+        ("for_of", "for (var v of s) n += v;"),
+        ("spread", "var a = [...s]; n += a[0] + a[1] + a[2];"),
+        ("destruct", "var [a, b, c] = s; n += a + b + c;"),
+        ("entries", "for (var e of s.entries()) n += e[0];"),
+        ("keys", "for (var k of s.keys()) n += k;"),
+        ("values", "for (var v of s.values()) n += v;"),
+        ("array_from", "var a = Array.from(s); n += a[0] + a[1] + a[2];"),
+        ("typed_from", "var a = Int32Array.from(s); n += a[0] + a[1] + a[2];"),
+        ("obj_group_by", "var g = Object.groupBy(s, function (x) { return x % 2; }); n += g[0][0] + g[1][0] + g[1][1];"),
+    ];
+    let map_forms = [
+        ("for_of", "for (var e of m) n += e[1];"),
+        ("spread", "var a = [...m]; n += a[0][1] + a[1][1] + a[2][1];"),
+        ("destruct", "var [a, b, c] = m; n += a[1] + b[1] + c[1];"),
+        ("entries", "for (var e of m.entries()) n += e[1];"),
+        ("keys", "for (var k of m.keys()) n += k;"),
+        ("values", "for (var v of m.values()) n += v;"),
+        ("array_from", "var a = Array.from(m); n += a[0][1] + a[1][1] + a[2][1];"),
+        ("map_group_by", "var g = Map.groupBy(m, function (e) { return e[0] % 2; }); n += g.get(0)[0][1] + g.get(1)[0][1] + g.get(1)[1][1];"),
+    ];
+
+    for (name, body) in set_forms {
+        let cps = format!(
+            "var s = new Set([1, 2, 3]); var n = 0;\n\
+             for (var i = 0; i < 4000; i++) {{ {body} }}\n\
+             if (n !== 24000) throw new Error('{name}: expected 24000, got ' + n);"
+        );
+        Script::load(&cps).unwrap_or_else(|e| panic!("Set {name}: {e}"));
+    }
+    for (name, body) in map_forms {
+        let cps = format!(
+            "var m = new Map([[1, 1], [2, 2], [3, 3]]); var n = 0;\n\
+             for (var i = 0; i < 4000; i++) {{ {body} }}\n\
+             if (n !== 24000) throw new Error('{name}: expected 24000, got ' + n);"
+        );
+        Script::load(&cps).unwrap_or_else(|e| panic!("Map {name}: {e}"));
+    }
+
+    // Sweep extra-allocation sizes x program sizes (hook called per move) to
+    // vary GC trigger timing across both Set and Map.
+    let alloc_sizes = [0usize, 1, 2, 4, 8, 16, 32, 64];
+    let prog_sizes = [50usize, 100, 150, 200, 300, 450, 600, 800];
+    let sweep_forms = [
+        ("set_for_of", "var c = new Set([1, 2, 3]);", "for (var v of c) sum += v;"),
+        ("set_spread", "var c = new Set([1, 2, 3]);", "var a = [...c]; sum += a[0] + a[1] + a[2];"),
+        ("set_typed", "var c = new Set([1, 2, 3]);", "var a = Int32Array.from(c); sum += a[0] + a[1] + a[2];"),
+        ("set_group", "var c = new Set([1, 2, 3]);", "var g = Object.groupBy(c, function (x) { return x % 2; }); sum += g[0][0] + g[1][0] + g[1][1];"),
+        ("map_for_of", "var c = new Map([[1, 1], [2, 2], [3, 3]]);", "for (var e of c) sum += e[1];"),
+        ("map_entries", "var c = new Map([[1, 1], [2, 2], [3, 3]]);", "for (var e of c.entries()) sum += e[1];"),
+        ("map_destruct", "var c = new Map([[1, 1], [2, 2], [3, 3]]);", "var [a, b, d] = c; sum += a[1] + b[1] + d[1];"),
+        ("map_array_from", "var c = new Map([[1, 1], [2, 2], [3, 3]]);", "var a = Array.from(c); sum += a[0][1] + a[1][1] + a[2][1];"),
+    ];
+    for (name, init, step) in sweep_forms {
+        for alloc in alloc_sizes {
+            for moves in prog_sizes {
+                let cps = format!(
+                    "{init} var sum = 0;\n\
+                     function onLinear() {{ var junk = new Array({alloc}); for (var k = 0; k < {alloc}; k++) junk[k] = {{k: k}}; {step} }}\n\
+                     function onClose() {{ if (sum !== {}) throw new Error('{name}/{alloc}/{moves}: ' + sum); }}",
+                    moves * 6
+                );
+                let mut script = Script::load(&cps).unwrap_or_else(|e| panic!("load {name}/{alloc}/{moves}: {e}"));
+                for _ in 0..moves {
+                    script.call("onLinear", "").unwrap_or_else(|e| panic!("move {name}/{alloc}/{moves}: {e}"));
+                }
+                script.call("onClose", "").unwrap_or_else(|e| panic!("close {name}/{alloc}/{moves}: {e}"));
+            }
+        }
+    }
+}
