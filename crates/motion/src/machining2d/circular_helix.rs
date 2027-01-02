@@ -95,22 +95,52 @@ impl Bounds {
     }
 }
 
+/// The descents of a ring that one run of the crossing law takes (#9366).
+const PIECE: usize = 16;
+
 /// The first pair in which a descent of `ring` crosses one of `flown` at a
 /// shared depth, as (earlier, later). Both hold descents only.
+///
+/// #9366: the law reads `ring` piece by piece, each with the earlier descents
+/// whose band and box meet it. One run over a helix of many turns compares each
+/// turn with each other turn, also where their depths are far apart. It stops
+/// at the first piece with a crossing, and at a cancel: the caller then reads
+/// the cancel flag itself.
 pub(super) fn first_crossing(flown: &[Move], ring: &[Move]) -> Option<[Move; 2]> {
-    // Only an earlier descent whose band and box meet one of this
-    // ring's can cross it; the law reads those and the ring.
-    let boxes: Vec<Bounds> = ring.iter().map(Bounds::of).collect();
-    let mut moves: Vec<Move> =
-        flown.iter().filter(|m| boxes.iter().any(|b| b.meets(&Bounds::of(m)))).copied().collect();
-    let old = moves.len();
-    moves.extend(ring.iter().copied());
-    let path = Toolpath::new(moves);
-    let [a, b] = READ_TOLS
+    let bounds: Vec<Bounds> = flown.iter().map(Bounds::of).collect();
+    let pieces = || (0..ring.len()).step_by(PIECE).take_while(|_| !crate::cancel::requested());
+    READ_TOLS.iter().find_map(|&tol| pieces().find_map(|at| piece_crossing((flown, &bounds), ring, at, tol)))
+}
+
+/// [`first_crossing`] of the piece of `ring` that starts at `at`. The piece is
+/// read with one more move at each end, which joins it to the rest of the ring.
+fn piece_crossing(
+    (flown, bounds): (&[Move], &[Bounds]),
+    ring: &[Move],
+    at: usize,
+    tol: f64,
+) -> Option<[Move; 2]> {
+    let lo = at.saturating_sub(1);
+    let part = ring.get(lo..(at + PIECE + 1).min(ring.len()))?;
+    let boxes: Vec<Bounds> = part.iter().map(Bounds::of).collect();
+    let mut moves: Vec<Move> = flown
         .iter()
-        .flat_map(|&tol| crossed_pairs(&path, tol))
-        .find(|&[a, b]| a < old && b >= old)?;
-    Some([*path.moves.get(a)?, *path.moves.get(b)?])
+        .zip(bounds)
+        .filter_map(|(m, o)| boxes.iter().any(|b| b.meets(o)).then_some(*m))
+        .collect();
+    let old = moves.len();
+    if old == 0 {
+        return None;
+    }
+    moves.extend_from_slice(part);
+    let path = Toolpath::new(moves);
+    crossed_pairs(&path, tol).into_iter().find_map(|[a, b]| {
+        let new = lo + b.checked_sub(old)?;
+        if a >= old || !(at..at + PIECE).contains(&new) {
+            return None;
+        }
+        Some([*path.moves.get(a)?, *path.moves.get(b)?])
+    })
 }
 
 /// The descents flown so far, ring by ring.
@@ -297,5 +327,73 @@ mod tests {
         // helix's depth: no crossing at a shared depth, so it is filed.
         assert!(flown.add(descents(&helix(c, 2.0, 1.0))).is_ok(), "other depths where the orbits cross");
         assert_eq!(flown.orbits(1.0).len(), 2);
+    }
+
+    /// `n` turns about `c` that drop from `z0`, `drop` mm each.
+    fn turns(c: Point2, z0: f64, drop: f64, n: u32) -> Vec<Move> {
+        (0..n).flat_map(|k| helix(c, z0 - drop * f64::from(k), z0 - drop * f64::from(k + 1))).collect()
+    }
+
+    /// #9366: the reading in pieces answers as one run of the law over the
+    /// whole ring. The earlier turn moves down the ring, so the crossing falls
+    /// inside each piece and on the joints between pieces.
+    #[test]
+    fn the_reading_in_pieces_finds_each_crossing_of_the_whole_reading() {
+        let ring = turns(Point2::new(0.0, 0.0), 4.0, 0.1, 40);
+        let (mut hit, mut clear) = (0, 0);
+        for step in 0..400 {
+            let flown = turns(Point2::new(0.93, 0.07), 4.1 - 0.01 * f64::from(step), 0.1, 1);
+            let path = Toolpath::new(flown.iter().chain(&ring).copied().collect());
+            let whole = READ_TOLS
+                .iter()
+                .flat_map(|&tol| crossed_pairs(&path, tol))
+                .any(|[a, b]| a < flown.len() && b >= flown.len());
+            assert_eq!(first_crossing(&flown, &ring).is_some(), whole, "step {step}");
+            if whole { hit += 1 } else { clear += 1 }
+        }
+        assert!(hit > 50 && clear > 50, "both answers are met: {hit} and {clear}");
+    }
+
+    /// #9366: a cancel ends the reading between two pieces.
+    #[test]
+    fn a_cancelled_reading_stops() {
+        let flown = turns(Point2::new(0.93, 0.07), 1.845_581_210_487_47, 1.0, 1);
+        let ring = turns(Point2::new(0.0, 0.0), 2.0, 1.0, 1);
+        assert!(first_crossing(&flown, &ring).is_some());
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let _scope = crate::cancel::Scope::install(flag);
+        assert!(first_crossing(&flown, &ring).is_none());
+    }
+
+    /// #9366: two arcs of one ring that cross each other are no crossing with
+    /// an earlier ring, also where an earlier descent is near them.
+    #[test]
+    fn a_ring_that_meets_itself_is_not_read_as_a_crossing() {
+        let flown = turns(Point2::new(1.9, 1.9), 2.0, 1.0, 1);
+        let mut ring = turns(Point2::new(0.0, 0.0), 2.0, 1.0, 1);
+        ring.extend(turns(Point2::new(0.93, 0.07), 1.845_581_210_487_47, 1.0, 1));
+        assert!(first_crossing(&flown, &ring).is_none());
+    }
+
+    /// #9366: an earlier ramp through the point where two pieces of a ring
+    /// join, from each side and at its depth and beside it, is read as the
+    /// whole ring reads it.
+    #[test]
+    fn a_crossing_on_the_joint_of_two_pieces_is_read_like_the_whole_ring() {
+        let ring = turns(Point2::new(0.0, 0.0), 4.0, 0.1, 40);
+        let joint = ring[PIECE - 1].to;
+        assert_eq!(joint, ring[PIECE].from);
+        for off in [-0.01, -1e-6, 0.0, 1e-6, 0.01] {
+            for deg in 0..72 {
+                let (dy, dx) = (f64::from(deg) * 5.0).to_radians().sin_cos();
+                for (a, b) in [(-0.5, 0.5), (-0.5, 0.0), (0.0, 0.5), (-0.5, 0.001), (-0.001, 0.5)] {
+                    let end = |s: f64| Point3::new(joint.x + s * dx, joint.y + s * dy, joint.z + off - 0.05 * s);
+                    let flown = [Move::new(MoveKind::Feed, end(a), end(b), Some(100.0))];
+                    let path = Toolpath::new(flown.iter().chain(&ring).copied().collect());
+                    let whole = READ_TOLS.iter().flat_map(|&tol| crossed_pairs(&path, tol)).any(|[a, b]| a < 1 && b >= 1);
+                    assert_eq!(first_crossing(&flown, &ring).is_some(), whole, "off {off}, {deg} x 5 deg, {a} to {b}");
+                }
+            }
+        }
     }
 }
