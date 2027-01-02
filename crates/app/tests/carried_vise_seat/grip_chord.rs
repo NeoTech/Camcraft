@@ -74,3 +74,24 @@ fn two_walls_with_air_between_them_are_not_one_wall() {
     placed_block(&mut j, at(0.0, 0.0, -20.0));
     assert!(seat_check::findings(&j.0).is_empty(), "{:?}", seat_check::findings(&j.0));
 }
+
+#[test]
+fn thin_ribs_with_air_between_them_on_a_turned_block_say_one_rib() {
+    // Review 2 of #10527: the line across one rib reached into the next within 1.2 mm.
+    let p = Point3::new;
+    let to = Location { pos: Point3::new(0.0, 0.0, -20.0), rot: quat_from_axis_angle(2, 10.0_f64.to_radians()) };
+    for (ribs, wide, air, words) in [(2_u32, 0.9, 0.3, "only 0.900 mm"), (4, 0.5, 0.5, "only 0.500 mm")] {
+        let all = f64::from(ribs) * (wide + air) - air;
+        let mut boxes: Vec<(Point3, Point3)> = (0..ribs)
+            .map(|k| {
+                let x = -0.5 * all + f64::from(k) * (wide + air);
+                (p(x, -4.0, 0.0), p(x + wide, 4.0, 6.0))
+            })
+            .collect();
+        boxes.push((p(-0.5 * all, -4.0, 5.0), p(0.5 * all, 4.0, 6.0)));
+        let mut j = own(false);
+        mesh_stock(&mut j, "billet", &boxes);
+        let name = placed_block(&mut j, to);
+        says(&j, &name, words, &format!("{ribs} ribs"));
+    }
+}
