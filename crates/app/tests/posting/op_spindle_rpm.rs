@@ -222,6 +222,7 @@ fn lathe_css_and_op_spindle_rpm_override() {
     // An explicit spindle_rpm override switches this CSS op to G97 S1500 and
     // subjects it to the setup's workholding limit.
     history.execute(&world, EditOperationParams::with_spindle_rpm(&world, "TurnFace", Some(1500.0)).expect("override"));
+    history.execute(&world, GenerateOperation::new(&world, "TurnFace").expect("regen turn"));
     posting::post_setup(&world, &path).expect("posts G97");
     let g97 = std::fs::read_to_string(&path).expect("nc g97");
     let _ = std::fs::remove_file(&path);
@@ -279,6 +280,7 @@ fn g97_turning_operation_above_the_tools_max_rpm_is_refused_by_check_and_post() 
 
     // Without the override the operation runs G96, clamped by G50: no refusal.
     history.execute(&world, EditOperationParams::with_spindle_rpm(&world, "TurnFace", None).expect("clear"));
+    history.execute(&world, GenerateOperation::new(&world, "TurnFace").expect("regen turn"));
     let css = camcraft_app::machine::check_document(&world, &lathe).expect("check");
     assert!(!said(&css.problems), "{:?}", css.problems);
 }

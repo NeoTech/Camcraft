@@ -85,7 +85,22 @@ impl EditOperationParams {
         if let Some(rpm) = spindle_rpm {
             validate_spindle_rpm(world, &prev.tool, &prev.params, rpm)?;
         }
-        let next = Operation { spindle_rpm, ..prev.clone() };
+        let mut params = prev.params.clone();
+        // #10281: turning feeds are stored in mm/min and posted per rev; keep
+        // the feed per revolution when the speed changes, and drop the stamp if
+        // any feed moved so the cached path never lies.
+        let moved = crate::turn_feed::scale_for_speed(
+            world,
+            prev.setup.as_deref(),
+            &prev.tool,
+            &mut params,
+            prev.spindle_rpm,
+            spindle_rpm,
+            false,
+            false,
+        )?;
+        let stamp = if moved { None } else { prev.stamp };
+        let next = Operation { params, stamp, spindle_rpm, ..prev.clone() };
         Ok(EditOperationParams { name: name.to_string(), review: Default::default(), open: None, prev, next })
     }
 

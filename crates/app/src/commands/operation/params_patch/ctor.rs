@@ -89,12 +89,27 @@ impl EditOperationParams {
         {
             return Self::with_spindle_rpm(world, key, next_rpm);
         }
-        let next = read_patch(&op.params, &rest, tool_diameter(world, &op.tool))?;
+        let mut next = read_patch(&op.params, &rest, tool_diameter(world, &op.tool))?;
+        let named = crate::open_feeds::named(&rest);
+        // #10281: when a patch changes spindle_rpm alongside other fields on a
+        // turning op, scale any per-rev feed the patch did not explicitly set.
+        if let Some(next_rpm) = rpm {
+            crate::turn_feed::scale_for_speed(
+                world,
+                op.setup.as_deref(),
+                &op.tool,
+                &mut next,
+                op.spindle_rpm,
+                next_rpm,
+                named.feed,
+                named.plunge_feed,
+            )?;
+        }
         let cmd = match rpm {
             Some(next_rpm) => Self::with_params_and_spindle_rpm(world, key, next, next_rpm, names_entry(&rest)),
             None => Self::with_named_entry(world, key, next, names_entry(&rest)),
         }?;
         // #9636: a feed that the patch names is given, also with the number that runs.
-        Ok(cmd.giving(crate::open_feeds::named(&rest)))
+        Ok(cmd.giving(named))
     }
 }
