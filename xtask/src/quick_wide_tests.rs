@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{LEFT, LIMIT, gate_maps, named_by, without_suites};
+use super::{AFTER, LEFT, LIMIT, gate_maps, named_by, without_suites};
 use crate::parse_gate;
 use crate::plan::Plan;
 use crate::quick::{self, Diff, Quick};
@@ -128,6 +128,60 @@ fn the_rule_of_8915_is_left_to_the_wide_plan() {
     assert!(line.contains("the whole UI lib suite"), "{line}");
     let all = planned(&t.0, &["crates/app/src/posting_x.rs"], true);
     assert!(has(&all, "app suites: framed") && has(&all, "ui suites: lib") && not_run(&all).is_empty());
+}
+
+/// The line with the count of the suites that no plan before the merge runs (#9699).
+fn after(p: &Plan) -> Option<String> {
+    let lines: Vec<_> = p.notes.iter().filter(|n| n.contains(AFTER)).collect();
+    assert!(lines.len() < 2, "{lines:?}");
+    lines.first().map(|n| n.trim().to_string())
+}
+
+/// The line for `rest` suites. The batch plan has the lib of each crate, `binaries` test binaries of the
+/// fixture (less the slow one), and the bins and the doc tests of `ui`.
+fn count_line(rest: usize, binaries: usize) -> Option<String> {
+    let all = crate::plan::ALL_CRATES.len() + 2 + binaries;
+    Some(format!("{AFTER}: {rest} of {all} suite(s) do not run as a whole in the PR plan or in the wide plan - a source file of geometry or cl selects by Gate map. They run on `main` after the merge (#9699)"))
+}
+
+/// A changed source file of `geometry` or `cl` gave the batch plan before #3557. Now the two plans say how many
+/// of those suites run on `main` only, with the same count, and a group that the wide plan runs is not in it.
+#[test]
+fn the_suites_that_no_plan_before_the_merge_runs_are_counted() {
+    let t = tree("after", LIMIT + 5);
+    t.write("crates/geometry/src/geometry/feature.rs", "pub fn a() {}\n");
+    t.write("crates/geometry/tests/contact.rs", "//! Gate map: covers geometry::geometry::feature.\n#[test]\nfn t() {}\n");
+    // The binaries: `wide_00..`, `framed`, `contact`.
+    let (crates, binaries) = (crate::plan::ALL_CRATES.len(), LIMIT + 7);
+    for wide in [false, true] {
+        // The lib of the crate and one suite run.
+        let p = planned(&t.0, &["crates/geometry/src/geometry/feature.rs"], wide);
+        assert!(has(&p, "geometry suites: lib") && has(&p, "geometry suites: contact"));
+        assert_eq!(after(&p), count_line(crates + 2 + binaries - 2, binaries), "wide {wide}");
+        assert!(not_run(&p).is_empty(), "the word of the Wide run rule: {:?}", p.notes);
+        // The lib runs, and all but `contact` runs or is named as left.
+        let p = planned(&t.0, &["crates/cl/src/cl/path.rs"], wide);
+        assert_eq!(wide_steps(&p), if wide { LIMIT + 5 } else { 0 });
+        assert_eq!(after(&p), count_line(crates - 1 + 2 + 1, binaries), "wide {wide}");
+    }
+}
+
+#[test]
+fn a_plan_with_all_suites_or_without_a_shared_file_has_no_count() {
+    let t = tree("noafter", 3);
+    let none = std::collections::BTreeSet::new();
+    let mut p = crate::plan::batch(&t.0);
+    super::count_after_merge(&t.0, &mut p, Some(&none));
+    assert_eq!(after(&p), None, "each suite runs");
+    // The control: one suite less, and then the same suite named as left.
+    p.steps.retain(|s| s.name != "app suites: framed");
+    super::count_after_merge(&t.0, &mut p, Some(&["app suites: framed".to_string()].into()));
+    assert_eq!(after(&p), None, "the wide plan runs it");
+    super::count_after_merge(&t.0, &mut p, Some(&none));
+    assert_eq!(after(&p), count_line(1, 4));
+    for wide in [false, true] {
+        assert_eq!(after(&planned(&t.0, &["crates/app/src/posting_x.rs"], wide)), None, "no file of a shared crate");
+    }
 }
 
 /// A golden program below `crates/app/tests`, one suite that reads its folder, and `LIMIT + 5` that do not.

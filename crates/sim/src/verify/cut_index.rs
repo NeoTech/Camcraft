@@ -53,7 +53,9 @@ impl CutIndex {
             return idx; // no finite chord: nothing ever clears
         }
         let span = (x1 - x0).max(y1 - y0);
-        let cell = (2.0 * r).max(span / MAX_SIDE).max(1e-3);
+        // #9327: a cell files each chord in reach of any of its points. At the
+        // tool's width that was six times the chords that reach one of them.
+        let cell = r.max(span / MAX_SIDE).max(1e-3);
         let nx = (((x1 - x0) / cell).ceil() as usize).clamp(1, MAX_SIDE as usize + 1);
         let ny = (((y1 - y0) / cell).ceil() as usize).clamp(1, MAX_SIDE as usize + 1);
         idx.cell = cell;

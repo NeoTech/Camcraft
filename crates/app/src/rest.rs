@@ -60,7 +60,7 @@ mod carried_cache;
 mod copies;
 pub(crate) use copies::{numbered_places, places};
 mod alone;
-pub(crate) use alone::{as_alone, as_posted, leave_ahead, same_as_alone};
+pub(crate) use alone::{as_alone, as_cut, as_posted, leave_ahead, same_as_alone};
 mod copy_gap;
 pub use copy_gap::{CopyGap, copy_gap};
 pub(crate) mod credit;
@@ -76,16 +76,17 @@ mod others;
 pub(crate) use others::{Proof, blocks_of_others_at, blocks_past_the_first, places_of_others};
 pub(crate) mod pilots; pub mod opened; // #4889: what a V2 hole may count on
 mod on_the_table;
-pub(crate) use on_the_table::OnTheTable;
+pub(crate) use on_the_table::{OnTheTable, cuts_behind};
 mod one_part; mod plan; mod plate; mod reach_box; mod cut_reading;
-pub(crate) use plan::{SharedCuts, cut_before};
-pub(crate) use one_part::{OnePart, write_ahead};
+pub(crate) use plan::{SharedCuts, cut_before}; mod sure_cuts; pub(crate) use sure_cuts::less_the_sure_cuts; mod copies_ahead; pub(crate) use copies_ahead::CopiesAhead;
+pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::{pitch_stretch, rounding_of};
 mod cuts_there;
 pub(crate) use cuts_there::CutsThere;
-pub use plan::prior_plan;
+pub use plan::{posted_plan, prior_plan};
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod setup_sure;
+mod upright_sure;
 mod staged;
 mod stale;
 pub use stale::prior_stale;
@@ -97,7 +98,7 @@ pub(crate) use stock_state::reset as reset_stock_chain;
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
 pub use pilots::{drills_ahead, turned_ahead, turned_ahead_named, DrillAhead, DrillsAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
-pub(crate) use across::standing_start;
+pub(crate) use across::{standing_from, standing_start};
 pub use across::{REST_CARRY_REFUSAL, bounds_in, carried_digest, carried_placed_body, carried_placed_digest, carried_stock_block, carried_stock_body, carried_turns, clipped_digest, crosses_setup, cuts_ahead, entered_body, entered_upright_body, standing_stock, suppressed_cuts_ahead, suppressed_cuts_carried_in};
 pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
 use across::{carried_grid, chain_of};
@@ -164,7 +165,7 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
             return Some(h.finish());
         }
     };
-    let copies = copies::term(world, name, &chain); // #9212
+    let copies = copies::term(world, name, setup, &chain); // #9212
     if !chain.crosses() && copies.is_none() {
         let ahead = chain.into_ops();
         return ahead.iter().any(|a| a.cut).then(|| digest_of(&ahead));
@@ -217,6 +218,8 @@ pub fn prior_state(
 /// until a generator or the verify traverse law reads it.
 pub struct PriorPlan {
     source: stock_state::Source,
+    /// #9395: the upright operations alone, when one ahead leans.
+    upright: Option<Box<stock_state::Plan>>,
     ahead: Vec<Ahead>,
     /// #318: each setup turn and the operations following that turn.
     carried: Vec<(crate::stock_sim::CarryTurn, Vec<Ahead>)>,
@@ -241,6 +244,11 @@ pub struct PriorPlan {
     top: Option<f64>,
     /// This plan, or the one that it is a copy of, has copies.
     in_folder: bool,
+    /// #9850 review 6567953595 BLOCKER 2: the plan of the program ahead in
+    /// the world frame - the per-place grid of the R plane law, read at
+    /// each enabled place's own offset. `None` for an operation in no
+    /// folder, for a carried chain, and where the work is too much.
+    world: Option<Box<PriorPlan>>,
 }
 
 impl PriorPlan {
@@ -254,6 +262,7 @@ impl PriorPlan {
             .filter(|a| a.cut)
             .map(|a| a.leave)
             .chain(self.copies.iter().map(Self::leave))
+            .chain(self.world.iter().map(|w| w.leave()))
             .fold(0.0, f64::max)
     }
 

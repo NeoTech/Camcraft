@@ -15,10 +15,12 @@ use serde_json::{Value, json};
 
 use super::doc::*;
 
+type M = Option<camcraft_app::tools::WorkMaterial>;
+
 const HELD: &str = "one piece, two materials: Setup1 says Mild steel, Setup2 says Brass, and Setup2 cuts what Setup1 leaves behind";
 
 /// A Face in each setup, generated. `second`: what Setup2 says.
-fn job_with(second: Option<camcraft_app::tools::WorkMaterial>) -> Doc {
+fn job_with(second: M) -> Doc {
     let mut d = Doc::blocks(&[STEEL, second]);
     d.takes(2);
     d.face(1);
@@ -28,6 +30,14 @@ fn job_with(second: Option<camcraft_app::tools::WorkMaterial>) -> Doc {
 
 fn files(dir: &Path) -> Vec<String> {
     std::fs::read_dir(dir).expect("a folder").map(|e| e.expect("an entry").file_name().to_string_lossy().into_owned()).collect()
+}
+
+/// The same with a copy of Setup1 in the same hold, and nobody picks a source (#9854).
+fn copy_with(second: M) -> Doc {
+    let mut d = super::same_hold_jobs::copy_in_the_same_hold();
+    d.material(2, second);
+    assert_eq!(camcraft_app::setup_stock::stored(&d.w, "Setup2"), None);
+    d.generated()
 }
 
 /// The answer of a tool of the MCP server, as text.
@@ -115,11 +125,20 @@ fn answer(text: &str) -> Result<(), String> {
 
 #[test]
 fn each_door_of_the_post_holds_the_job_and_writes_nothing() {
-    let (held, free) = (job_with(BRASS), job_with(STEEL));
+    each_door(&job_with(BRASS), &job_with(STEEL));
+}
+
+/// #9854: nobody picked a source for the copy.
+#[test]
+fn each_door_of_the_post_holds_a_copy_in_the_same_hold() {
+    each_door(&copy_with(BRASS), &copy_with(STEEL));
+}
+
+fn each_door(held: &Doc, free: &Doc) {
     let mut wrong = Vec::new();
     for (door, post) in DOORS {
         let dir = tempfile::tempdir().expect("a folder");
-        match post(&held, dir.path()) {
+        match post(held, dir.path()) {
             Err(why) if why.contains(HELD) && why.contains("state Mild steel on the stock of Setup2") => {}
             other => wrong.push(format!("{door}: {other:?}")),
         }
@@ -128,7 +147,7 @@ fn each_door_of_the_post_holds_the_job_and_writes_nothing() {
             wrong.push(format!("{door} wrote {written:?}"));
         }
         let dir = tempfile::tempdir().expect("a folder");
-        if let Err(why) = post(&free, dir.path()) {
+        if let Err(why) = post(free, dir.path()) {
             wrong.push(format!("{door}, the same material: {why}"));
         }
     }

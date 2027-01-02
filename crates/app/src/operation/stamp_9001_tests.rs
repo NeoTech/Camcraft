@@ -308,6 +308,18 @@ fn a_stock_that_leans_to_the_tool_reads_stale_once_more() {
     assert!(!moved(&with(cube, 45.0), &face(60.0, None)), "over the top: kept");
 }
 
+/// #9402: a path along a tilted tool that is cut at a second place reads Stale one time more. An upright one does not.
+#[test]
+fn only_a_tilted_path_with_a_second_place_has_the_word_of_two_blocks_that_touch() {
+    let w = world(19.0);
+    let lean = |a_deg: f64| Some(Tilt { basis_version: 1, a_deg, b_deg: 0.0, origin: [0.0; 3] });
+    for (tilt, copies, wrote) in [(lean(45.0), true, true), (lean(90.0), true, true), (lean(45.0), false, false), (lean(0.0), true, false), (None, true, false)] {
+        let mut d = std::hash::DefaultHasher::new();
+        write_shown(&w, "Op", None, (&face(0.0, tilt), &Ok(Vec::new())), copies, &mut d);
+        assert_eq!(d.finish() != std::hash::DefaultHasher::new().finish(), wrote, "{tilt:?}, copies {copies}");
+    }
+}
+
 /// A side plane reads the block's own height along the tool: 50 mm of
 /// block over the plane at Y -25, whatever the world Z of the top.
 #[test]
@@ -324,7 +336,7 @@ fn only_a_conical_tool_at_copies_on_carried_stock_reads_stale_for_9539() {
     use crate::commands::{ActivateSetup, CreateOperation, CreatePatternFolder, CreateSetup, SetSetupStockSource};
     use crate::schema::PatternKind;
     use crate::setup_stock::StockSource;
-    let moved = |tool_name: &str, p: OpParams, carried: bool, with_copies: bool| {
+    let moved_tool = |tool_name: &str, tool: crate::tools::Tool, p: OpParams, carried: bool, with_copies: bool, beside: bool| {
         let w = crate::world::new_world();
         let mut h = History::default();
         h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 80.0, dy: 50.0, dz: 30.0 }, Location::default()).expect("stock"));
@@ -337,9 +349,13 @@ fn only_a_conical_tool_at_copies_on_carried_stock_reads_stale_for_9539() {
         } else {
             None
         };
-        let t = crate::tools::catalog().into_iter().find(|(n, _)| *n == tool_name).map(|(_, t)| t).expect("catalog tool");
-        h.execute(&w, AddTool::new(&w, tool_name, t).expect("tool"));
+        h.execute(&w, AddTool::new(&w, tool_name, tool).expect("tool"));
         h.execute(&w, CreateOperation::new(&w, "Op", tool_name, SrcRef::Stock, p.clone()).expect("op"));
+        if beside {
+            h.execute(&w, CreateOperation::new(&w, "Other", tool_name, SrcRef::Stock, p.clone()).expect("other"));
+            let row = PatternKind::Linear { dir: [0.0, 1.0, 0.0], count: 2, spacing: 10.0 };
+            h.execute(&w, CreatePatternFolder::new(&w, &row, Default::default(), &["Other".to_owned()]).expect("other folder"));
+        }
         if with_copies {
             let row = PatternKind::Linear { dir: [0.0, 1.0, 0.0], count: 4, spacing: 4.0 };
             h.execute(&w, CreatePatternFolder::new(&w, &row, Default::default(), &["Op".to_owned()]).expect("folder"));
@@ -352,9 +368,28 @@ fn only_a_conical_tool_at_copies_on_carried_stock_reads_stale_for_9539() {
         };
         stamp(true) != stamp(false)
     };
+    let moved = |tool_name: &str, p: OpParams, carried: bool, with_copies: bool| {
+        let t = crate::tools::catalog().into_iter().find(|(n, _)| *n == tool_name).map(|(_, t)| t).expect("catalog tool");
+        moved_tool(tool_name, t, p, carried, with_copies, false)
+    };
     assert!(moved("DR-0600", drill(50.0, Some(29.5)), true, true), "118-deg drill, carried stock, 4 copies: stale");
     let ball_op = seed_params(OpType::Finish3D.ordinal());
     assert!(moved("BN-0600", ball_op, true, true), "ball end mill (lift_at(r) > 0), carried stock, 4 copies: stale");
+    let mut bull = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("catalog");
+    bull.kind = crate::tools::ToolKind::BullNose;
+    bull.corner_r = 1.0;
+    assert!(moved_tool("BULL-0800", bull, face(10.0, None), true, true, false), "bull nose (lift_at(r) > 0), carried stock, 4 copies: stale");
+    assert!(
+        moved_tool(
+            "DR-0600",
+            crate::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog"),
+            drill(50.0, Some(29.5)),
+            true,
+            false,
+            true,
+        ),
+        "118-deg drill, carried stock, beside another pattern folder: stale"
+    );
     assert!(!moved("EM-0800-4FL", face(10.0, None), true, true), "flat end mill, carried stock, 4 copies: kept");
     assert!(!moved("DR-0600", drill(50.0, Some(29.5)), false, true), "118-deg drill, no carried stock, 4 copies: kept");
     assert!(!moved("DR-0600", drill(50.0, Some(29.5)), true, false), "118-deg drill, carried stock, no copies: kept");

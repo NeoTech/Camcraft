@@ -91,10 +91,14 @@ fn geo_page_layer_picker_and_mill2d_per_chain_overrides_work_and_generate() {
     };
     assert!(has_reverse, "clicking Reverse checkbox should set per-chain reverse override");
 
-    // Apply draft and generate: operation should become OpStatus::Ok.
+    // Apply draft and generate: operation should become OpStatus::Ok. The drawing has an open
+    // line, so Auto asks and the row states the side of the hole (#9675).
     let target = harness.state().state.op_ui.name.clone();
-    let edited = harness.state().state.op_ui.params.clone();
     let st = &mut harness.state_mut().state;
+    if let OpParams::Contour { chain_overrides, .. } = &mut st.op_ui.params {
+        chain_overrides[0].side = Some(ChainSide::Inside);
+    }
+    let edited = st.op_ui.params.clone();
     st.pending.push_back(CommandKind::EditOperationParams { name: target.clone(), params: edited });
     st.pending.push_back(CommandKind::GenerateOperation(target.clone()));
     st.drain_actions();
@@ -104,9 +108,9 @@ fn geo_page_layer_picker_and_mill2d_per_chain_overrides_work_and_generate() {
     assert_eq!(
         op_status,
         OpStatus::Ok,
-        "expected OpStatus::Ok, got {:?}, status={}",
+        "expected OpStatus::Ok, got {:?}: {:?}",
         op_status,
-        harness.state().state.status
+        camcraft_app::commands::GenerateOperation::new(&harness.state().state.world, &target).err().map(|e| e.to_string())
     );
     let tp = model::toolpath_of(&harness.state().state.world, &op_e).expect("generated toolpath");
     assert!(!tp.path.moves.is_empty());
@@ -166,15 +170,17 @@ fn whole_sketch_entity_source_stays_selected_and_shows_per_chain_overrides_befor
     };
     assert!(has_reverse, "clicking Reverse on whole sketch sets override");
 
-    // The whole drawing has an open line: refused, until the row of the line
-    // has a side and so states that it is an open run (#9574).
+    // The whole drawing has an open line: refused, until the row of the line has a side and so
+    // states that it is an open run (#9574), and the rows of the closed chains state theirs (#9675).
     let target = harness.state().state.op_ui.name.clone();
     let edited = harness.state().state.op_ui.params.clone();
     let st = &mut harness.state_mut().state;
-    let open = camcraft_app::sketch::find(&st.world, "plate").expect("plate").1.data.chains().open[0].id;
+    let data = camcraft_app::sketch::find(&st.world, "plate").expect("plate").1.data.clone();
+    let on = |layer: &str| data.chains().by_layer(layer)[0].id();
     let mut stated = edited.clone();
     if let OpParams::Contour { chain_overrides, .. } = &mut stated {
-        chain_overrides.push(ChainOverride { entity: "plate".into(), chain: open, side: Some(ChainSide::Left), reverse: false });
+        let row = |(layer, side)| ChainOverride { entity: "plate".into(), chain: on(layer), side: Some(side), reverse: false };
+        *chain_overrides = [("open", ChainSide::Left), ("cut", ChainSide::Outside), ("holes", ChainSide::Inside)].map(row).into();
     }
     for (params, made) in [(edited, false), (stated, true)] {
         st.pending.push_back(CommandKind::EditOperationParams { name: target.clone(), params });

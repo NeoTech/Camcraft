@@ -111,6 +111,16 @@ pub(crate) fn placed_facets(
         .collect()
 }
 
+/// Why the stock is not clipped to the one of `setup`: that one is from a model, or it does not stand square to the
+/// axes. `None` where it is, and where the setup has no stock.
+pub(crate) fn clip_refusal(world: &flecs_ecs::prelude::World, setup: Option<&str>) -> Option<String> {
+    let entity = crate::setup::stock_entity(world, setup)?;
+    if matches!(crate::model::stock_def_of(world, &entity), Some(crate::stock::StockShape::FromModel { .. })) {
+        return Some("the program sim cannot clip to a later setup's from-model stock - choose what the setup before it leaves behind as its stock so the machined stock is carried instead".into());
+    }
+    resolved_stock(world, setup).err()
+}
+
 /// The document's stock, as an axis-aligned grid in world. Box and
 /// cylinder use analytic grids translated to the `Stock` entity's place.
 /// A laid cylinder uses its round vertical sections (#2758); a stock

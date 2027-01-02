@@ -50,6 +50,8 @@
 //!
 //! Refined (#9318): a rapid that this march passes is read once more by
 //! [`super::rapids_capsule`], which finds a core thinner than a ring spacing.
+//! Then [`super::peak`] asks for the metal that a round end left beside its tip (#9658):
+//! the reads here take each cut as flat. It adds findings and takes none away.
 //!
 //! A round stock (#9289): its mesh stands inside the true circle at the
 //! middle of each side, so a sample there is in stock too
@@ -68,8 +70,11 @@
 //! a sample is read against the metal of the facets ([`super::sliced_stock`]).
 use super::laws::xy;
 use super::midpose;
+use super::peak::Peaks;
 use super::probe::Cutter;
+use super::rapids_capsule::{Ground, uncut_in_capsule};
 use super::rapids_posed::{self, PartIndex};
+use super::rapids_posed_bar;
 use super::rapids_radial;
 use super::rest::Rest;
 use super::round_bar::RoundBar;
@@ -79,6 +84,7 @@ use super::types::{Mode, VerifyContext, Warning};
 
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
+use crate::stock_sim::Columns;
 
 /// (d) Rapids: lateral travel inside stock - under the clearance plane
 /// or at it (issue #2121: the plane itself may be set inside the stock,
@@ -108,11 +114,14 @@ use crate::geo2d::Point2;
 /// cannot see the air under an overhang, and a swarf link retracting
 /// down a contact normal under a tube's equator is air by the mesh.
 /// Upright rapids keep the column verdict byte-identical.
-pub(super) fn rapids_in_stock(
+///
+/// `left` is what the operations ahead left of the stock, for [`Peaks`] alone.
+pub(super) fn rapids_in_stock<'p, 'd: 'p>(
     path: &Toolpath,
     cx: &VerifyContext,
     rest: &Rest,
     cutter: &Cutter,
+    mut left: impl FnMut() -> Option<&'p Columns<'d>>,
     warns: &mut Vec<Warning>,
 ) {
     if cx.mode == Mode::Radial {
@@ -131,6 +140,8 @@ pub(super) fn rapids_in_stock(
         };
         let stock_top = bar.map_or(cx.stock_top_z, |b| b.top().max(cx.stock_top_z));
         let sliced = SlicedStock::of(cx);
+        // #9658: what a round end leaves beside its tip. It only adds a finding, where the reads here have none.
+        let peaks = Peaks::of(path, &poses, rest, cutter);
         // #9360: for a point past the outline, metal between the tip at `tip` and `below`, less the cuts before move `i`.
         let past = |q: Point2, i: usize, tip: f64, below: f64| {
             sliced.as_ref().is_some_and(|s| s.metal(q, tip, rest.surface_before(q, i).min(below)))
@@ -141,6 +152,7 @@ pub(super) fn rapids_in_stock(
             }
             let (a, b) = (xy(&m.from), xy(&m.to));
             let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let pose = poses.get(i).copied().unwrap_or((m.axis, m.axis));
             // #904: the footprint gives a coarse model's excess back.
             let d = cx.tool.radius - cx.tightened(cx.gouge_tol);
             let samples = |c: Point2| {
@@ -169,6 +181,8 @@ pub(super) fn rapids_in_stock(
                                 .is_some_and(|s| s.uncut_in_capsule(rest, cutter, a, a, (m.to.z, m.from.z, d), i))));
                 if hit {
                     warns.push(Warning::RapidInStock { at: i });
+                } else if down {
+                    warns.extend(peaks.as_ref().and_then(|p| p.finding(m, i, pose, d, &mut left)));
                 }
                 if rest.law_failed() || crate::stop::cut_short() {
                     return;
@@ -204,7 +218,9 @@ pub(super) fn rapids_in_stock(
                     })
                 });
             let bad = marched
-                || (!above && super::rapids_capsule::uncut_in_capsule(rest, cutter, a, b, low, d, i))
+                || (!above && uncut_in_capsule(rest, cutter, Ground::Outline, (a, b), low, d, i))
+                // #9421: the metal of a lying bar over its mesh and beside the outline.
+                || (!above && bar.is_some_and(|round| uncut_in_capsule(rest, cutter, Ground::Bar(round), (a, b), low + cx.z_tol, d, i)))
                 || (!above
                     && !crate::stop::cut_short()
                     && sliced.as_ref().is_some_and(|s| s.uncut_in_capsule(rest, cutter, a, b, (low, f64::INFINITY, d), i)))
@@ -213,14 +229,21 @@ pub(super) fn rapids_in_stock(
                 return; // #9318: a read that the job's stop ended is no verdict
             }
             if !bad {
+                warns.extend(peaks.as_ref().and_then(|p| p.finding(m, i, pose, d, &mut left)));
                 continue;
             }
-            let pose = poses.get(i).copied().unwrap_or((m.axis, m.axis));
-            if rapids_posed::leaning(pose) && !rapids_posed::in_rest(m, i, pose, cx, rest, cutter, &mut part) {
-                continue; // the solid reading cleared what the column misread
-            }
-            if rest.law_failed() {
+            let cleared = rapids_posed::leaning(pose)
+                && !rapids_posed::in_rest(m, i, pose, cx, rest, cutter, &mut part)
+                // #9421: that reading knows the mesh of the bar only.
+                && !bar.is_some_and(|round| {
+                    let pieces = rapids_posed::pieces(m, pose, cutter, cx.gouge_tol);
+                    rapids_posed_bar::in_bar(rest, cutter, round, (&pieces, path, &poses), (a, b), d, i)
+                });
+            if rest.law_failed() || crate::stop::cut_short() {
                 return;
+            }
+            if cleared {
+                continue; // the solid reading cleared what the column misread
             }
             warns.push(Warning::RapidInStock { at: i });
         }

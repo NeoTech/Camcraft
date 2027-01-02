@@ -4,7 +4,7 @@
 use super::common::*;
 use camcraft_geometry::drawing::LayeredEntity as LayeredPrimitive;
 use camcraft_geometry::sketch_chains::{
-    ChainError, ChainOptions, LeftOut, OutlineFault, SketchChains, chain, outline_faults,
+    ChainError, ChainOptions, LeftOut, OutlineFault, SketchChains, chain, outline_faults, smallest_gap,
 };
 
 /// The default join tolerance, in millimetres.
@@ -44,6 +44,55 @@ fn a_gap_is_an_open_chain_with_its_two_ends() {
     };
     assert_eq!((*chain, layer.as_str()), (chains.open[0].id, "cut"));
     assert_eq!(chains.gap_of(*chain), Some((p(0.0, 0.0), p(0.0, 0.05))));
+}
+
+/// #9675: `smallest_gap` reads the ends in order of X. It gives the least gap that `gap_of` gives
+/// for any open chain, which this test finds by a look at each pair.
+#[test]
+fn the_smallest_gap_is_the_least_of_all_open_chains() {
+    let mut seed = 9675_u64;
+    let mut next = || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 40) as f64 / (1_u64 << 24) as f64 * 100.0
+    };
+    for round in 0..200 {
+        let input: Vec<_> = (0..2 + round % 12)
+            .map(|i| line(["cut", "marks"][i % 2], next(), next(), next(), if round % 3 == 0 { 50.0 } else { next() }))
+            .collect();
+        let (chains, faults) = read(&input);
+        let gap = |id| chains.gap_of(id).map(|(a, b)| (a.x - b.x).hypot(a.y - b.y)).unwrap();
+        let least = chains.open.iter().map(|c| gap(c.id)).fold(f64::INFINITY, f64::min);
+        match smallest_gap(&faults, &chains) {
+            Some(OutlineFault::Open { chain, .. }) => assert_eq!(gap(*chain), least, "round {round}"),
+            other => assert!(chains.open.is_empty(), "round {round}: {other:?}"),
+        }
+    }
+    // Pieces that import left out are a gap too, and the smallest here.
+    let short = path(&[(0.0, 0.0), (99.99, 0.0), (99.9975, 0.0025), (100.0, 0.01), (100.0, 80.0), (0.0, 80.0), (0.0, 0.0)]);
+    let (chains, faults) = read(&[path(&[(0.0, 200.0), (0.0, 201.0)]), short].concat());
+    let Some(OutlineFault::Open { left_out: Some(l), .. }) = smallest_gap(&faults, &chains) else { panic!("{faults:?}") };
+    assert_eq!(l.pieces, 2);
+}
+
+/// Review comment 5103135424 of #9707: many lines that start at one X, or at one Y. A look at each pair
+/// of ends takes minutes here. The one small gap is in the middle.
+#[test]
+fn many_lines_that_start_at_one_x_or_one_y_are_read_in_a_short_time() {
+    let n = 60_000;
+    for upright in [false, true] {
+        let turn = |x: f64, y: f64, u: f64, v: f64| if upright { line("cut", y, x, v, u) } else { line("cut", x, y, u, v) };
+        let mut input: Vec<_> = (0..n).map(|i| f64::from(i) * 2.0).map(|y| turn(0.0, y, 100.0, y)).collect();
+        input.push(turn(0.0, f64::from(n) + 0.5, 50.0, f64::from(n) + 0.5));
+        let chains = chain(&input, ChainOptions::default()).unwrap();
+        let faults: Vec<_> =
+            chains.open.iter().map(|c| OutlineFault::Open { chain: c.id, layer: c.layer.clone(), left_out: None }).collect();
+        let start = std::time::Instant::now();
+        let Some(OutlineFault::Open { chain, .. }) = smallest_gap(&faults, &chains) else { panic!("no gap") };
+        let took = start.elapsed();
+        let (a, b) = chains.gap_of(*chain).unwrap();
+        assert!(((a.x - b.x).hypot(a.y - b.y) - 0.5).abs() < 1e-9, "{a:?} {b:?}");
+        assert!(took.as_secs() < 5, "the ends of {n} lines took {took:?}");
+    }
 }
 
 #[test]

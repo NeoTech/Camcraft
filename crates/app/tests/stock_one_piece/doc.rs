@@ -4,11 +4,12 @@
 //! Provenance: our own tests.
 
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, DeleteEntity, DeleteSetup, EditOperationParams, GenerateOperation, History,
-    ImportModel, SetSetupStockSource, SetStock, SetStockMaterial, SetWorkMaterial,
+    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreatePatternFolder, CreateSetup, DeleteEntity, DeleteSetup, EditOperationParams, GenerateOperation, History,
+    ImportModel, SetPatternInstanceEnabled, SetSetupStockSource, SetStock, SetStockMaterial, SetWorkMaterial,
 };
 use camcraft_app::geometry::{Point3, cube};
-use camcraft_app::operation::{KindInfo, SrcRef, seed_for_tool, seed_params};
+use camcraft_app::operation::{Height, KindInfo, OpParams, SrcRef, seed_for_tool, seed_params};
+use camcraft_app::schema::{Location, PatternKind, PatternOrder};
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tool_cutting_rows::CuttingRow;
@@ -68,8 +69,14 @@ impl Doc {
     }
 
     pub fn block(&mut self, setup: usize, dz: f64) {
+        self.block_at(setup, dz, 0.0);
+    }
+
+    /// A block whose middle is at `x`.
+    pub fn block_at(&mut self, setup: usize, dz: f64, x: f64) {
         self.on(setup);
-        self.h.execute(&self.w, SetStock::new(&self.w, StockShape::Box { dx: 60.0, dy: 60.0, dz }, Default::default()).expect("stock"));
+        let at = Location { pos: Point3::new(x, 0.0, 0.0), ..Default::default() };
+        self.h.execute(&self.w, SetStock::new(&self.w, StockShape::Box { dx: 60.0, dy: 60.0, dz }, at).expect("stock"));
     }
 
     /// The pick on the stock page. A pick that the program refuses changes nothing.
@@ -87,16 +94,16 @@ impl Doc {
     }
 
     pub fn takes(&mut self, setup: usize) {
-        self.source(setup, StockSource::FromPrevious);
+        if setup_stock::effective(&self.w, &name(setup)) != Some(StockSource::FromPrevious) {
+            self.h.execute(&self.w, SetSetupStockSource::new(&self.w, &name(setup), StockSource::FromPrevious).expect("source"));
+        }
     }
 
+    /// The own stock, picked by hand. In the same hold it is in force before the pick, and `main`
+    /// refuses the pick there (#9854). The program of `main` is the same with it and without.
     pub fn own(&mut self, setup: usize) {
-        self.source(setup, StockSource::Own);
-    }
-
-    fn source(&mut self, setup: usize, source: StockSource) {
-        if setup_stock::effective(&self.w, &name(setup)) != Some(source) {
-            self.h.execute(&self.w, SetSetupStockSource::new(&self.w, &name(setup), source).expect("source"));
+        if let Ok(own) = SetSetupStockSource::new(&self.w, &name(setup), StockSource::Own) {
+            self.h.execute(&self.w, own);
         }
     }
 
@@ -111,10 +118,18 @@ impl Doc {
 
     /// A Face with the seeds of the tool, `OpN` in setup N.
     pub fn face(&mut self, setup: usize) {
+        self.face_to(setup, None);
+    }
+
+    /// The same Face, down to `z`.
+    pub fn face_to(&mut self, setup: usize, z: Option<f64>) {
         self.on(setup);
         let t = model::find_by_name(&self.w, "T").and_then(|e| model::tool_of(&self.w, &e)).expect("tool");
         let mut p = seed_params(KindInfo::ALL.iter().position(|k| k.label == "Face").expect("kind"));
         seed_for_tool(&self.w, &mut p, &t);
+        if let (OpParams::Face { cut_z, clearance_z, .. }, Some(z)) = (&mut p, z) {
+            (*cut_z, *clearance_z) = (Height::fixed(z), Height::fixed(40.0));
+        }
         self.h.execute(&self.w, CreateOperation::new(&self.w, &format!("Op{setup}"), "T", SrcRef::Stock, p).expect("operation"));
     }
 
@@ -130,6 +145,15 @@ impl Doc {
     /// The part upside down in `setup`.
     pub fn turned(&mut self, setup: usize) {
         self.h.execute(&self.w, AlignPartToSetup::angles(&self.w, &name(setup), [180.0, 0.0, 0.0]).expect("turn"));
+    }
+
+    /// The Face of `setup` in a pattern folder whose copy 1 is off: it cuts beside this place only.
+    pub fn beside(&mut self, setup: usize) {
+        let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
+        let folder = CreatePatternFolder::new(&self.w, &row, PatternOrder::ByTool, &[format!("Op{setup}")]).expect("a folder");
+        let key = folder.name().to_owned();
+        self.h.execute(&self.w, folder);
+        self.h.execute(&self.w, SetPatternInstanceEnabled::new(&self.w, &key, 1, false).expect("copy 1"));
     }
 
     pub fn undo(&mut self, steps: usize) {
