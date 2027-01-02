@@ -202,13 +202,12 @@ fn a_band_over_the_true_top_posts() {
 /// The grid of a cut ahead that is far from the crest does not clear the metal
 /// over the mesh.
 ///
-/// Note (#10078): `camcraft-app` builds a lying bar's prior grid through
-/// `stock_grid.rs` -> `Dexel::laid_cylinder`, which already uses the exact
-/// analytic circular section rather than the 32-gon mesh, so every uncut
-/// column already stands at `bar.top_at(q)` and the raise in
-/// `true_top.rs:53` (`left.max(top)`) is covered by the unit test
-/// `true_top_tests::a_column_is_raised_only_where_nothing_cut_it` rather
-/// than reachable here.
+/// Note (#10078): at quarter turns `camcraft-app` builds a lying bar's prior
+/// grid through `stock_grid.rs:184` -> `Dexel::laid_cylinder` (exact analytic
+/// section). At off-quarter turns (`5.625°`), `stock_grid` refuses the turned
+/// stock so there is no prior grid at all. In both cases the raise in
+/// `true_top.rs:53` (`left.max(top)`) is covered directly by
+/// `true_top_tests::a_column_is_raised_only_where_nothing_cut_it`.
 #[test]
 fn a_cut_ahead_does_not_clear_the_metal_over_the_mesh() {
     for (dia, under) in BETWEEN {
@@ -244,8 +243,8 @@ fn tilted_hits(dia: f64, turn: f64, shank: f64, of_stock: bool, a_deg: f64, band
 }
 
 /// #10078 point 1: pins the lying round bar passed through `cap_solids` at
-/// `generate.rs:5551` on a tilted plane (side plane A90, 10 mm shank in the
-/// metal between the 32-gon mesh and the true circle).
+/// `generate.rs:5642` (`bar_solid` at `5562`) on a tilted plane (side plane A90,
+/// 10 mm shank in the metal between the 32-gon mesh and the true circle).
 #[test]
 fn a_tilted_plane_on_a_lying_round_bar_holds_the_band_over_the_mesh() {
     for (dia, under) in BETWEEN {
@@ -258,11 +257,14 @@ fn a_tilted_plane_on_a_lying_round_bar_holds_the_band_over_the_mesh() {
     }
 }
 
-/// #10078 point 3: compare side vs corner on top for the 400 mm bar, 5 mm neck,
-/// 11.09 mm flute, and 4.896 mm deep cut ahead along the Slot line.
-/// Observed current behavior (recorded in `docs/decisions/10078-lying-round-bar.md`):
-/// corner on top (`0.0` deg) is clear while side on top (`5.62` deg) emits one
-/// safe-side `ShankHit` at move 3.
+/// #10078 point 3: on the 400 mm bar, 5 mm neck, 11.09 mm flute, and 4.896 mm
+/// deep cut ahead along the Slot line, the hold is caused by turning the lying
+/// cylinder off the quarter turns (`stock_follow.rs` / `stock_grid.rs`), NOT
+/// by a side vs corner of the 32-gon mesh. Both `5.62°` (side on top) and
+/// `11.25°` (corner on top) refuse the stock prior and emit a safe-side
+/// `ShankHit`, while `0.0°` reads the cut ahead and posts clear.
+/// Workaround recorded in `docs/decisions/10078-lying-round-bar.md`: set the
+/// plain round bar at `0`, `90`, `180`, or `270` degrees.
 #[test]
 fn point_3_400mm_bar_side_vs_corner_after_deeper_cut_ahead() {
     let run = |turn: f64| {
@@ -291,8 +293,10 @@ fn point_3_400mm_bar_side_vs_corner_after_deeper_cut_ahead() {
         let tp = model::toolpath_of(&w, &model::find_by_name(&w, "Cut").expect("op")).expect("path");
         tp.warnings.iter().any(|x| matches!(x, Warning::ShankHit { .. }))
     };
-    let corner = run(CORNER);
-    let side = run(5.62);
-    assert!(!corner, "corner on top should stay clear");
-    assert!(side, "known safe-side over-hold recorded in docs/decisions/10078-lying-round-bar.md");
+    let quarter = run(CORNER);
+    let side_off_quarter = run(5.62);
+    let corner_off_quarter = run(11.25);
+    assert!(!quarter, "quarter turn (0 deg) reads the cut ahead and stays clear");
+    assert!(side_off_quarter, "off-quarter turn (5.62 deg, side on top) refuses the prior stock and is held on the safe side");
+    assert!(corner_off_quarter, "off-quarter turn (11.25 deg, corner on top) also refuses the prior stock and is held on the safe side");
 }
