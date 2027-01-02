@@ -1,8 +1,10 @@
 //! An outer bound of what an operation can cut, for one that the columns cannot follow (#9377): a tilted tool, a cutter with a head that is
 //! wider than its neck, or more moves than are read one by one.
 //!
-//! - It is the box round all the moves with the tool and its holder round them, and all that is over that box. A cutter takes nothing
+//! - It is the box round the moves with the tool and its holder round them, and all that is over that box. A cutter takes nothing
 //!   under its tip, so what is under the box stands.
+//! - An upright tool has one box for each traverse at rapid, and one for each run of moves between them (#10160). Each move is whole in one
+//!   box, so the boxes have all that the tool can reach. Between two holes only what is over the traverse is in a box.
 //! - It is laid out as strips of an upright flat tool: so the sweep that cuts the other operations takes it off the part too.
 //! - It can only be too large. Thus it is good for a proof that a part still goes from one place to another, and for nothing else.
 //! - There is none for a jet, a torch, a wire or an electrode, which cut past their tip, for a lathe tool, and for a cut that turns the part: `rest::cut_reading` lists what has one.
@@ -23,18 +25,38 @@ const MARGIN: f64 = 1.0;
 /// The widest strip, and the most of them. The ends of a strip are round and go past the box by half its width.
 const STRIP: f64 = 20.0;
 const MOST_STRIPS: f64 = 16.0;
+/// The most boxes of one operation at all its places. With more there is one box for each place.
+const MOST_BOXES: usize = 1024;
 
-/// `a` with the moves of an upright flat tool that take away all that it can cut. None where that is not known. The caller has read that
-/// the kind of the cut permits it ([`super::cut_reading`]).
-pub(super) fn bound(world: &World, a: &Ahead) -> Option<Ahead> {
+/// `a` with the moves of an upright flat tool that take away all that it can cut, once for each box. `places`: at how many the caller puts
+/// them. None where that is not known. The caller has read that the kind of the cut permits it ([`super::cut_reading`]).
+pub(super) fn bound(world: &World, a: &Ahead, places: usize) -> Option<Vec<Ahead>> {
     let e = crate::model::find_by_name(world, &a.name)?;
     let outline = crate::sim_tool_body::for_operation(world, &a.name).ok().flatten()?;
-    let (lo, hi) = e.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| reach(&t.path.moves, outline.max_radius(), outline.top())).flatten()?;
-    let (moves, radius) = strips(lo, hi);
-    let mut h = std::hash::DefaultHasher::new();
-    h.write(b"reach-box-9377");
-    [lo, hi].iter().flat_map(|p| [p.x, p.y, p.z]).for_each(|v| h.write_u64(v.to_bits()));
-    Some(Ahead { cut: true, path: h.finish(), moves, radius, lift: 0.0, ball: false, cone: None, drill: false, flat_bottom: true, corner: None, tip: None, ..a.clone() })
+    let most = MOST_BOXES / places.max(1);
+    let all = e.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| boxes(&t.path.moves, (outline.max_radius(), outline.top()), most)).flatten()?;
+    let in_the_box = |(lo, hi): (Point3, Point3)| {
+        let (moves, radius) = strips(lo, hi);
+        let mut h = std::hash::DefaultHasher::new();
+        h.write(b"reach-box-9377");
+        [lo, hi].iter().flat_map(|p| [p.x, p.y, p.z]).for_each(|v| h.write_u64(v.to_bits()));
+        Ahead { cut: true, path: h.finish(), moves, radius, lift: 0.0, ball: false, cone: None, drill: false, flat_bottom: true, corner: None, tip: None, ..a.clone() }
+    };
+    Some(all.into_iter().map(in_the_box).collect())
+}
+
+/// The boxes round `moves`, `most` at most: else the one box round all of them. A tool that leans has the one box too, and so has a path
+/// with a gap: how the tool goes from one move to the next is not known there.
+fn boxes(moves: &[Move], (radius, length): (f64, f64), most: usize) -> Option<Vec<(Point3, Point3)>> {
+    let all = reach(moves, radius, length)?;
+    let upright = moves.iter().all(|m| m.axis.is_none_or(|a| a == [0.0, 0.0, 1.0]));
+    let traverse = |m: &Move| m.kind == MoveKind::Rapid && (m.from.x != m.to.x || m.from.y != m.to.y);
+    let gap = moves.windows(2).any(|m| m[0].to != m[1].from);
+    let runs = || moves.chunk_by(|a, b| !traverse(a) && !traverse(b));
+    if !upright || gap || runs().count() > most {
+        return Some(vec![all]);
+    }
+    runs().map(|run| reach(run, radius, length)).collect()
 }
 
 /// The box round the tool of that radius and length on each of `moves`. The tool goes from its tip along the axis, and not past the tip.

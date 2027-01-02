@@ -10,6 +10,8 @@ use super::*;
 
 #[path = "behind_at_a_copy_9809.rs"]
 mod behind;
+#[path = "holes_at_the_corners_10160.rs"]
+mod corners;
 #[path = "one_block_or_two_9809.rs"]
 mod one_or_two;
 #[path = "stands_at_a_copy_9809.rs"]
