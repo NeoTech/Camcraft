@@ -57,6 +57,30 @@ fn the_same_pair_in_the_soft_jaw_is_held() {
     }
 }
 
+/// Review 8294660089 of #10498, BLOCKER 1: soft jaws drawn off the jaws of an empty vise. The
+/// vise opens 114 (its jaws at Y57 and Y-57); the soft jaws, 180 x 25 x 20, have their faces at
+/// Y22 and Y-22, so their backs are at Y42 and Y-42. A block 12 x 10 x 15 in the gap, Y44.5 to
+/// Y54.5, stands where the soft jaw stands when it is bolted to the vise jaw: it is held as on
+/// `main`, 54.5 - 22 deep, on both sides, and the post is refused.
+#[test]
+fn a_block_in_the_gap_behind_a_soft_jaw_drawn_off_the_vise_jaw_is_held() {
+    for side in [1.0, -1.0] {
+        let mut j = Job::new(130.0);
+        j.empty = j.vise(&sized(114.0), spot(600.0, 0.0, 0.0, 0.0));
+        for (y, deg) in [(22.0, 0.0), (-22.0, 180.0)] {
+            j.insert(&Accessory::SoftJaw { width: 180.0, height: 25.0, thickness: 20.0, spec: JawSpec::default() }, spot(600.0, y, 0.0, deg));
+        }
+        let block = j.insert(&Accessory::Block { length: 12.0, width: 10.0, height: 15.0 }, spot(600.0, side * 49.5, 0.0, 0.0));
+        let holds = j.holds();
+        assert!(
+            holds.iter().any(|f| f.what.contains(&format!("'{block}'")) && f.what.contains("32.500 mm in the soft jaw '")),
+            "side {side}: {holds:?}"
+        );
+        let why = j.hole(AWAY).expect_err("the post went through");
+        assert!(why.contains(&block), "side {side}: {why}");
+    }
+}
+
 /// Two pairs in the steel of a soft jaw of the vise that holds the stock: the two are named.
 #[test]
 fn two_pairs_in_the_steel_of_a_jaw_are_named() {

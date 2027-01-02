@@ -27,7 +27,11 @@ parallels in the same pass.
   measures from the face of the soft jaw. A bar that ends wholly behind the back of that jaw, where
   the steel of the vise does not hold it either, counted the thickness of the jaw as steel and held
   the post for nothing. It is clear of that jaw now. The rule reads the bars as blocks, so it covers
-  a block (#9896) and a pair alike. A piece behind the soft jaw but in the steel keeps its hold.
+  a block and a pair alike: rows 1 and 1a of #9896 post. Row 1b of #9896 (a block that touches the
+  end of the vise) and its row 2 are not covered, and #9896 stays open. A piece behind the soft jaw
+  but in the steel keeps its hold. The back of the jaw is the drawn back or the face of the vise
+  jaw, whichever is further out (review of #10498, BLOCKER 1): a soft jaw drawn off its vise jaw
+  stands against it in truth, so a piece in that gap stays held, as before #10109.
 - `soft::out_of_place` is split: `soft::deepest` has the numbers, and the words stay. The
   answers of a vise with soft jaws that holds the stock do not change.
 
