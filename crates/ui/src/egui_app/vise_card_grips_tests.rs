@@ -69,8 +69,10 @@ fn each_sound_vise_has_a_line_of_its_grip_with_its_name() {
 }
 
 /// A block of the user beside the stock reaches into the fixed jaw, where a vise is placed:
-/// the page has no good word on that hold, says why, and the dialog that places the vise
-/// says it before. On the vise floor and clear of the jaws the block takes no word away.
+/// the page has no good word on that hold, and the seat check says why in its own word - the
+/// refusal that names the vise and the way out (#9721, point 5) - while the dialog that
+/// places the vise says the clash before. On the vise floor and clear of the jaws the block
+/// takes no word away and gives no refusal.
 #[test]
 fn a_block_in_a_jaw_takes_the_good_words_away() {
     use camcraft_app::accessory::Accessory;
@@ -93,9 +95,59 @@ fn a_block_in_a_jaw_takes_the_good_words_away() {
         assert_eq!(super::super::seated_words(&st, &v, Some("Setup1")) == "seated on the stock", good, "{y}");
         let h = super::page_of(st, Some("Setup1"));
         assert_eq!(!super::good(&h).is_empty(), good, "{y}: {:?}", super::good(&h));
+        // #9721, point 5: a block that stands in a jaw steel refuses the seat, and the
+        // seat check's word is on the page. The card's not-judged line stands where the
+        // seat check has none of its own, so it is gone for the block in the jaw and was
+        // never there for the clear one.
+        let refusal = h.query_by_label_contains("stand the block between the jaws").is_some();
+        assert_eq!(refusal, !good, "{y}: the block in a jaw steel refuses the seat");
         let why = format!("The hold is not judged: {name} stands in a jaw or in the bed of the vise.");
-        assert_eq!(h.query_by_label(&why).is_none(), good, "{y}");
+        assert!(h.query_by_label(&why).is_none(), "{y}: the seat check has its own word now");
     }
+}
+
+/// A block sunk in the bed of the vise, clear of the jaws: the page has no good word, and the
+/// seat check says why in its own words, as for a block in a jaw (#9674, #9721). The card's
+/// not-judged line stands only where the seat check has none.
+#[test]
+fn a_block_in_the_bed_has_the_words_of_the_seat_check() {
+    use camcraft_app::accessory::Accessory;
+    use camcraft_app::commands::{AccessoryPlacement, InsertAccessory};
+    let mut st = job(true, (100.0, 60.0));
+    let block = Accessory::Block { length: 10.0, width: 10.0, height: 10.0 };
+    let cmd = InsertAccessory::new(&st.world, &block, Some("Setup1"), AccessoryPlacement::At(at(65.0, 0.0, -5.0))).expect("a block");
+    let name = cmd.name().to_owned();
+    st.history.execute(&st.world, cmd);
+    st.doc_version += 1;
+    let v = place(&mut st, &listed("125 mm"), Some("Setup1"), VisePlacement::FitStock);
+    assert_eq!(super::super::seated_words(&st, &v, Some("Setup1")), "moved to the stock");
+    let h = super::page_of(st, Some("Setup1"));
+    assert!(super::good(&h).is_empty(), "{:?}", super::good(&h));
+    let words = format!("the block '{name}' stands 5.000 mm in the bed of the vise");
+    assert!(h.query_by_label_contains(&words).is_some(), "{words}");
+    let why = format!("The hold is not judged: {name} stands in a jaw or in the bed of the vise.");
+    assert!(h.query_by_label(&why).is_none(), "the seat check has its own words");
+}
+
+/// Steel of a file in the bed of the vise: the seat check reads its shape (#10164), so the page
+/// has the same words as for a block, and not the card's own line.
+#[test]
+fn steel_of_a_file_in_the_bed_has_the_words_of_the_seat_check() {
+    use camcraft_app::commands::{ImportModel, TagFixture};
+    use camcraft_app::geometry::cube;
+    let mut st = job(true, (100.0, 60.0));
+    let stop = cube(Point3::new(60.0, -5.0, -5.0), Point3::new(70.0, 5.0, 5.0));
+    st.history.execute(&st.world, ImportModel::from_mesh("Stop", stop));
+    let tag = TagFixture::new(&st.world, "Stop", Some("Setup1")).expect("a fixture");
+    st.history.execute(&st.world, tag);
+    st.doc_version += 1;
+    place(&mut st, &listed("125 mm"), Some("Setup1"), VisePlacement::FitStock);
+    let h = super::page_of(st, Some("Setup1"));
+    assert!(super::good(&h).is_empty(), "{:?}", super::good(&h));
+    let words = "the fixture 'Stop' stands 5.000 mm in the bed of the vise";
+    assert!(h.query_by_label_contains(words).is_some(), "{words}");
+    let why = "The hold is not judged: Stop stands in a jaw or in the bed of the vise.";
+    assert!(h.query_by_label(why).is_none(), "the seat check has its own words");
 }
 
 /// A vise at 37 degrees that "Put the part in the vise" closed on two edges of the block: the

@@ -55,6 +55,16 @@ Each vise has these rows:
   the cut stock, the page says **The hold is not judged** with the reason: look
   at the vise yourself.
 
+Nothing can stand lower than the floor of a vise. When a block, parallels, a step
+block, a soft jaw or a fixture from a file is drawn in the bed of a vise, the post
+is refused, and the text names the piece and says how deep it is. Lift the piece
+until it stands on the floor. CamCraft reads the shape that you see. When you import
+another shape over a block or over parallels, CamCraft reads the old sizes too: if
+the old sizes are in the bed or in a jaw, the post stays refused until you move the
+piece, or make it by its sizes. If you imported a shape over the vise itself,
+CamCraft does not know where its real floor is. It compares the two shapes, and
+where it cannot tell, it says that nothing was checked. Compare those with the machine.
+
 The {{ <icon name="tree-stock" /> }} **Stock** group turns the part: **Part turned** in quarter turns, and
 **Turn over** about X or Y for the second side. You can turn it before you add
 a vise. A vise that holds the stock closes on it again, with its parallels, in
@@ -257,7 +267,9 @@ Fixture check does not pass, and the post is held. There are two answers:
 
 A part that lies on a plate, a block or parallels without a vise must touch
 one of them. A clamp or a stop on the plate does not change that. The nest
-floor of a soft jaw counts too. CamCraft does not check yet what the fixtures
+floor of a soft jaw counts too. When you put blocks or parallels up to a face that
+the earlier setup milled, an operation of this setup on the stock asks for a review:
+check its places and confirm it one time. CamCraft does not check yet what the fixtures
 stand on: when a vise or a block stands over a plate with a gap, the post tells
 you to check those heights.
 

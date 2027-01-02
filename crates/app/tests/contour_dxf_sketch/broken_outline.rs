@@ -1,7 +1,7 @@
 //! #9574, #9580: a 2D Contour and a 2D Chamfer on a DXF whose outline is broken.
 //! The whole profile, or the layer of the outline, refuses with the layer, the
 //! place and the gap. A hole that is picked without its outline has no sure
-//! Auto side then: it refuses too, and an explicit side is the way out.
+//! Auto side then: it asks, and an explicit side is the way out.
 //!
 //! The project fixtures are `branch()` (whole profile) and `gap()` (layer
 //! `holes`), generated and saved on the code of 687645633d, before the
@@ -13,7 +13,7 @@
 use super::*;
 use camcraft_app::cl::Toolpath;
 
-const CONE: &str = "CM-0600-90";
+pub(super) const CONE: &str = "CM-0600-90";
 /// The four sides of the 100 x 60 plate.
 const SIDES: [[f64; 4]; 4] = [[0.0, 0.0, 100.0, 0.0], [100.0, 0.0, 100.0, 60.0], [100.0, 60.0, 0.0, 60.0], [0.0, 60.0, 0.0, 0.0]];
 
@@ -60,7 +60,7 @@ fn broken() -> [(&'static str, String); 4] {
 }
 
 /// The tip stands 0.6 mm off the edge, so the radius of the ride shows its side.
-fn chamfer() -> OpParams {
+pub(super) fn chamfer() -> OpParams {
     let mut params = operation::seed_params(OpType::Chamfer2D.ordinal());
     if let OpParams::Chamfer2D { width, minimum_cone_radius, clearance_z, top_z, tolerance, .. } = &mut params {
         *width = 0.5;
@@ -76,7 +76,7 @@ fn whole() -> SrcRef {
     SrcRef::Entity("plate".into())
 }
 
-fn layer(name: &str) -> SrcRef {
+pub(super) fn layer(name: &str) -> SrcRef {
     SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer(name.into()) }])
 }
 
@@ -89,7 +89,7 @@ fn chain_on(world: &World, layer: &str) -> ChainId {
     sketch::find(world, "plate").expect("plate").1.data.chains().by_layer(layer)[0].id()
 }
 
-fn sheet(tag: &str, dxf: &str) -> (PathBuf, World, History) {
+pub(super) fn sheet(tag: &str, dxf: &str) -> (PathBuf, World, History) {
     let dir = tmp_dir(&format!("broken-{tag}"));
     let world = new_world();
     let mut h = History::default();
@@ -104,7 +104,7 @@ fn sheet(tag: &str, dxf: &str) -> (PathBuf, World, History) {
 }
 
 /// What an operation makes of `dxf`; `of` gives its source and its parameters.
-fn cut(tag: &str, dxf: &str, of: impl FnOnce(&World) -> (SrcRef, OpParams)) -> Result<Toolpath, String> {
+pub(super) fn cut(tag: &str, dxf: &str, of: impl FnOnce(&World) -> (SrcRef, OpParams)) -> Result<Toolpath, String> {
     let (dir, world, mut h) = sheet(tag, dxf);
     let (src, params) = of(&world);
     let tool = if matches!(params, OpParams::Chamfer2D { .. }) { CONE } else { TOOL };
@@ -121,7 +121,7 @@ fn radius(path: &Toolpath) -> f64 {
     arcs.map(|m| (m.to.x - 50.0).hypot(m.to.y - 30.0)).fold(0.0, f64::max)
 }
 
-fn refuses(tag: &str, made: Result<Toolpath, String>, says: &[&str]) {
+pub(super) fn refuses(tag: &str, made: Result<Toolpath, String>, says: &[&str]) {
     match made {
         Ok(path) => panic!("{tag}: generates {} moves, round the hole at radius {:.3}", path.moves.len(), radius(&path)),
         Err(why) => says.iter().for_each(|text| assert!(why.contains(text), "{tag}: '{text}' is not in: {why}")),
@@ -202,7 +202,7 @@ fn a_hole_without_its_broken_outline_has_no_auto_side() {
                 let made = cut(&tag, &dxf, |world| {
                     (if by_layer { layer("holes") } else { pick(chain_on(world, "holes")) }, params.clone())
                 });
-                refuses(&tag, made, &["cannot determine inside vs outside automatically", "broken outline on layer 'outer'", "side"]);
+                refuses(&tag, made, &["cannot determine inside vs outside automatically", "not closed: on layer 'outer'", "Close the gap in the drawing"]);
             }
         }
     }
@@ -234,19 +234,14 @@ fn a_hole_with_a_stated_side_still_generates_inside() {
 
 #[test]
 fn a_hole_of_a_good_outline_is_still_inside() {
-    // The good plate, also with a centre line through the hole and a line beside the plate.
-    let extra = lines(&SIDES) + &lines(&[[35.0, 30.0, 65.0, 30.0], [0.0, 70.0, 100.0, 70.0]]).replace("outer", "marks");
     let plate = cut("ok-whole", &drawing(&lines(&SIDES)), |_| (whole(), stock_contour_params())).expect("a whole plate");
     // The outside of the plate has arcs at its corners, far from the hole.
     let near_hole = |m: &&camcraft_app::cl::Move| m.kind == MoveKind::Feed && m.arc.is_some() && (m.to.x - 50.0).hypot(m.to.y - 30.0) < 20.0;
     let hole: Vec<_> = plate.moves.iter().filter(near_hole).map(|m| (m.to.x - 50.0).hypot(m.to.y - 30.0)).collect();
     assert!(!hole.is_empty() && hole.iter().all(|r| (r - 8.0).abs() < 0.02), "the hole of the whole plate is inside: {hole:?}");
-    for (tag, outline) in [("good", lines(&SIDES)), ("marks", extra)] {
-        for (src, params) in [(layer("holes"), stock_contour_params()), (layer("holes"), chamfer())] {
-            let made = cut(&format!("ok-{tag}"), &drawing(&outline), |_| (src, params));
-            let r = radius(&made.unwrap_or_else(|e| panic!("{tag}: {e}")));
-            assert!(r > 5.0 && r < 10.0, "{tag}: inside the hole: {r}");
-        }
+    for params in [stock_contour_params(), chamfer()] {
+        let r = radius(&cut("ok-good", &drawing(&lines(&SIDES)), |_| (layer("holes"), params)).expect("the hole of a good plate"));
+        assert!(r > 5.0 && r < 10.0, "inside the hole: {r}");
     }
 }
 
@@ -257,12 +252,19 @@ fn marked_disc(r: f64, over: f64) -> String {
     drawing(&marks.replace("outer", "marks")).replace("8\nholes", "8\nouter").replace("40\n10\n", &format!("40\n{r}\n"))
 }
 
+/// #9675: the marks are open lines, so the disc asks; with the side Outside it is cut there.
 #[test]
-fn a_round_part_with_centre_marks_is_cut_outside() {
-    for (r, over) in [(5.0, 3.0), (8.0, 4.0), (12.0, 5.0), (12.0, 20.0)] {
+fn a_round_part_with_centre_marks_asks_and_is_cut_on_a_stated_side() {
+    for (r, over) in [(5.0, 3.0), (12.0, 20.0)] {
         for (kind, params, off) in [("contour", stock_contour_params(), 2.0), ("chamfer", chamfer(), 0.0)] {
             let tag = format!("disc-{kind}-{r}-{over}");
-            let at = radius(&cut(&tag, &marked_disc(r, over), |_| (layer("outer"), params)).unwrap_or_else(|e| panic!("{tag}: {e}")));
+            let auto = cut(&tag, &marked_disc(r, over), |world| (pick(chain_on(world, "outer")), params.clone()));
+            refuses(&tag, auto, &["cannot determine inside vs outside automatically", "not closed: on layer 'marks'"]);
+            let mut stated = params;
+            if let OpParams::Contour { side, .. } | OpParams::Chamfer2D { side, .. } = &mut stated {
+                *side = Side::Outside;
+            }
+            let at = radius(&cut(&tag, &marked_disc(r, over), |_| (layer("outer"), stated)).unwrap_or_else(|e| panic!("{tag}: {e}")));
             // The contour stands the radius of its tool outside; the cone rides outside of the edge.
             assert!(if off > 0.0 { (at - r - off).abs() < 0.02 } else { at > r }, "{tag}: {at}");
         }

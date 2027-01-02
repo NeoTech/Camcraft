@@ -345,19 +345,23 @@ fn tilting_head_and_rotary_table_fixed_clamp_controls() {
 }
 
 /// #9778: the built-in Tilt-head 5-axis with its B rotary moved from the
-/// head to the table (the A rotary alone tilts the head).
-fn write_b_table_a_head(path: &Path) {
+/// head to the table (the A rotary alone tilts the head). `rollover` and the travel as the
+/// B states them.
+fn write_b_table_a_head(path: &Path, (rollover, [min, max]): (Option<bool>, [f64; 2])) {
     let text = include_str!("../../../../assets/machines/tilthead.mch");
     let mut m: Value = serde_json::from_str(text).expect("mch");
     let parts = &mut m["kinematics"]["default"]["parts"][0]["parts"];
     let head = parts[1]["parts"][0]["parts"][0]["parts"][0].take();
     parts[1]["parts"][0]["parts"] = json!([head]);
     let travel = json!({ "min": -360.0, "max": 360.0 });
-    parts[1]["parts"][0]["travel"] = travel.clone();
+    parts[1]["parts"][0]["travel"] = travel;
     parts[0]["parts"][0]["parts"] = json!([{
         "id": "tlb", "name": "B", "type": "rotary", "axis": [0.0, 1.0, 0.0],
-        "travel": travel, "resolution": 0.001, "nose_to_axis": 500.0, "axis_to_table": 200.0
+        "travel": { "min": min, "max": max }, "resolution": 0.001, "nose_to_axis": 500.0, "axis_to_table": 200.0
     }]);
+    if let Some(r) = rollover {
+        parts[0]["parts"][0]["parts"][0]["rollover"] = json!(r);
+    }
     m["general"]["model"] = json!("B TABLE A HEAD");
     std::fs::write(path, m.to_string()).expect("write mch");
 }
@@ -370,6 +374,11 @@ fn table_head_job(dir: &Path, builtin: Option<&str>, clamp: ([f64; 3], [f64; 3])
 
 /// [`table_head_job`] with the work zero at `from_pivot` from the rotary pivot.
 fn table_head_job_about(dir: &Path, builtin: Option<&str>, clamp: ([f64; 3], [f64; 3]), from_pivot: [f64; 3]) -> Client {
+    table_head_job_on(dir, builtin, clamp, from_pivot, (None, [-360.0, 360.0]))
+}
+
+/// [`table_head_job_about`] with the `rollover` and the travel that the B table states.
+pub(super) fn table_head_job_on(dir: &Path, builtin: Option<&str>, clamp: ([f64; 3], [f64; 3]), from_pivot: [f64; 3], b_states: (Option<bool>, [f64; 2])) -> Client {
     write_round_bar_x(&dir.join("bar.stl"), 0.0, 30.0, 10.0);
     write_box(&dir.join("clamp.stl"), clamp.0, clamp.1);
     let mut c = Client::new();
@@ -377,7 +386,7 @@ fn table_head_job_about(dir: &Path, builtin: Option<&str>, clamp: ([f64; 3], [f6
         Some(name) => c.ok("load_machine", json!({ "builtin": name })),
         None => {
             let mch = dir.join("b_table_a_head.mch");
-            write_b_table_a_head(&mch);
+            write_b_table_a_head(&mch, b_states);
             c.ok("load_machine", json!({ "path": mch.display().to_string() }))
         }
     };
@@ -414,6 +423,7 @@ fn a_clamp_that_stands_still_is_judged_at_the_posted_table_angle() {
     let nc = dir.join("out.nc");
     let (err, why) = c.call("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
     assert!(err && why.to_string().contains("strikes a fixture (clamp"), "{why}");
+    assert!(!why.to_string().contains("the other way round"), "the posted way strikes it (#9841): {why}");
     assert!(!nc.exists(), "a refused post writes nothing");
     // The clearance report reads no table angle, and says so.
     let report = c.ok("get_fixture_clearance", json!({}));

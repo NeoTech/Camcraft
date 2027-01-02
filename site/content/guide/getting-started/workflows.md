@@ -15,8 +15,8 @@ passing post is not a guarantee; read the program and dry-run it
 The recipes use one sample part: `testdata/models/Milling-test.step` in the
 repository, a small STEP model. Any STEP part of your own works the same.
 
-All recipes start the same way: **File > Import model…** to import the part, {{ <icon name="tree-stock" /> }} **Stock** to
-describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work offset, {{ <icon name="tools" /> }} **Tools** >
+All recipes start the same way: **File > Import model…** to import the part, {{ <icon name="tree-stock" /> }} **Stock** (a row of the setup in the Browser) to
+describe the block, {{ <icon name="tree-wcs" /> }} **Work zero** (the next row) to place the work offset, {{ <icon name="tools" /> }} **Library > Tools…** >
 **New...** > **New tool…** to make the cutters
 ([First run](@/guide/getting-started/first-run.md)).
 
@@ -150,10 +150,11 @@ library…** reads one back, so tools are reused across jobs.
 
 ## Save a panel arrangement
 
-Open **View > Panels > Panel setups...** after arranging the panels. Enter
-a name and choose **Save current setup**. Choose **Load** beside a saved
-arrangement to restore it, or **Delete** to remove it. **Reset layout** returns to the
-default arrangement.
+Open **View > Save current setup…** after arranging the panels. Enter
+a name and choose **Save current setup**. Each saved arrangement is a row of
+**View** under **Panel setups**: click it to restore it, or use
+**View > Delete setup** to remove it. **View > Reset to default** returns to the
+layout of a new window: closed, moved, floating, folded and resized cards all go back.
 
 The saved arrangement keeps open panels, split sizes, tab order, active
 tabs, collapsed panels and floating-window positions.
@@ -161,10 +162,9 @@ tabs, collapsed panels and floating-window positions.
 You do not need a saved setup to keep the panels where you put them. When
 CamCraft closes, it keeps the arrangement of that moment, and the next
 start opens with it: a Properties pane that you moved to the left, under
-the Browser, is still there. **Open with the panels as they were at the
-last close** is on by default. Turn it off to start with the default
-layout. A reset (**Reset layout**, or **Reset to default** in this
-window) before you close gives the default layout at the next start. If
+the Browser, is still there. **View > Open as at the last close** is on by default (the switch
+"Open with the panels as they were at the last close"). Turn it off to start
+with the default layout. A reset (**View > Reset to default**) before you close gives the default layout at the next start. If
 the arrangement of the last close cannot be read, the last setup you
 saved or loaded is used, else the default layout, and the status line
 says why.

@@ -125,6 +125,10 @@ pub use manual_load_version::MANUAL_LOAD_PROJECT_VERSION;
 mod ramp_limit_version;
 pub use ramp_limit_version::RAMP_LIMIT_PROJECT_VERSION;
 mod max_chip_load_version;
+mod open_feeds_version;
+pub use open_feeds_version::OPEN_FEEDS_PROJECT_VERSION;
+mod skipped_hatch_version;
+pub use skipped_hatch_version::SKIPPED_HATCH_PROJECT_VERSION;
 mod proposed_stock_version;
 pub use proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION;
 pub use max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION;
@@ -320,6 +324,7 @@ pub use setup_options_dto::SetupPostOptionsDto;
 // #316: setup links (v56), checked before any world write.
 mod setup_links;
 mod part_in_spindle_wire;
+pub(crate) use part_in_spindle_wire::PARAMS_STEPS;
 // #368: a tool's modelled body on file (v57).
 mod tool_body_wire;
 pub use tool_body_wire::{body_to_dto, stated_body, HolderRefDto, ToolBodyDto};

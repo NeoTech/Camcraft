@@ -22,7 +22,7 @@ const BRASS: WorkMaterial = WorkMaterial::Brass;
 const TWO: [(&str, WorkMaterial); 2] = [("Setup1", STEEL), ("Setup2", BRASS)];
 
 /// Setups on blocks of one size, each after the first with a Face that cuts what the one before leaves behind.
-fn piece(setups: &[(&str, WorkMaterial)]) -> State {
+pub(super) fn piece(setups: &[(&str, WorkMaterial)]) -> State {
     let mut st = State::new();
     let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("tool");
     st.history.execute(&st.world, AddTool::new(&st.world, "T", tool).expect("tool"));
@@ -40,7 +40,7 @@ fn piece(setups: &[(&str, WorkMaterial)]) -> State {
     st
 }
 
-fn window(st: State) -> H {
+pub(super) fn window(st: State) -> H {
     let mut h = seeded();
     h.state_mut().state = st;
     h.run_steps(4);
@@ -49,21 +49,21 @@ fn window(st: State) -> H {
     h
 }
 
-fn row(st: &State) -> Option<IssueRow> {
+pub(super) fn row(st: &State) -> Option<IssueRow> {
     let mut found: Vec<_> = rows::collect(st).into_iter().filter(|r| r.title().starts_with("One piece, ")).collect();
     assert!(found.len() < 2, "{found:?}");
     found.pop()
 }
 
-fn says(st: &State) -> Vec<Option<WorkMaterial>> {
+pub(super) fn says(st: &State) -> Vec<Option<WorkMaterial>> {
     setup::names(&st.world).iter().map(|n| stock_material::of_setup(&st.world, Some(n))).collect()
 }
 
-fn marked(st: &State, name: &str) -> bool {
+pub(super) fn marked(st: &State, name: &str) -> bool {
     matches!(checklist::stock(st, Some(name)).0, Check::Issue)
 }
 
-fn active(st: &mut State, name: &str) {
+pub(super) fn active(st: &mut State, name: &str) {
     st.history.execute(&st.world, ActivateSetup::new(&st.world, Some(name)).expect("active"));
     st.doc_version += 1;
 }
@@ -191,7 +191,7 @@ fn a_second_part_that_nobody_picked_a_source_for() {
     st.history.execute(&st.world, SetStockMaterial::new(&st.world, Some(BRASS)).expect("material"));
     st.history.execute(&st.world, CreateOperation::new(&st.world, "Op2", "T", SrcRef::Stock, face).expect("operation"));
     st.doc_version += 1;
-    assert!(row(&st).is_none(), "held in the same way it has its own stock");
+    assert!(row(&st).is_none(), "held in the same way, and nothing cuts in Setup1");
     st.history.execute(&st.world, AlignPartToSetup::angles(&st.world, "Setup2", [180.0, 0.0, 0.0]).expect("turn"));
     st.doc_version += 1;
     st.ui_target = UiTarget::Stock;
@@ -203,6 +203,21 @@ fn a_second_part_that_nobody_picked_a_source_for() {
     h.get_by_role_and_label(Role::Button, "Setup2 has its own stock").click();
     h.run_steps(3);
     assert!(row(&h.state().state).is_none() && !marked(&h, "What Setup1 leaves behind"));
+}
+
+/// An empty Setup3 with no stock reads the brass of the document. It is not counted: "for both".
+#[test]
+fn the_button_does_not_count_an_empty_setup_without_a_stock() {
+    let mut st = piece(&TWO);
+    st.history.execute(&st.world, camcraft_app::commands::SetWorkMaterial::new(&st.world, Some(BRASS)).expect("document"));
+    st.history.execute(&st.world, CreateSetup::new(&st.world, Some("Setup3"), None).expect("setup"));
+    st.doc_version += 1;
+    let mut h = window(st);
+    assert!(h.query_by_role_and_label(Role::Button, "Check stock").is_none());
+    h.get_by_role_and_label(Role::Button, "Mild steel for both").click();
+    h.run_steps(3);
+    let st = &h.state().state;
+    assert_eq!((says(st), row(st)), (vec![Some(STEEL), Some(STEEL), None], None));
 }
 
 /// The stock page of each of the two says what the other one has, under the material.
@@ -325,6 +340,7 @@ fn a_shared_stock_has_no_button() {
     let mut file: serde_json::Value = serde_json::from_str(&camcraft_app::project::save_text(&st.world).expect("save")).expect("json");
     let three = file["entities"].as_array_mut().expect("entities").iter_mut().find(|e| e["name"] == "Setup3").expect("Setup3");
     three["setup"]["stock"] = serde_json::json!("Stock");
+    three["setup"]["stock_source"] = serde_json::json!("own");
     let st = State::new();
     camcraft_app::project::open(&st.world, &file.to_string()).expect("open");
     let found = row(&st).expect("the row");

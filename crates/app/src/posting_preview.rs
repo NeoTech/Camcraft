@@ -62,12 +62,14 @@ pub(super) fn gate(
     // the viewer (the PostView law: a verdict about an older world
     // must not release this one's metal).
     // #1174: the workholding clause reads the dialect of THIS script.
-    let voice = post::dialect::work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))?;
+    let voice = post::dialect::script_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))?;
     let mut report = verification_report_by(world, &|_| voice);
     report.add_first(K::PostServes, unserved);
     // #760: Control mode checks against the explicit script when invoked directly.
     // PR #5824 review: and the opening traverse in THIS script's order.
     let avoid = crate::operation::avoid::script_avoid_problems(world, &|_| Some(cps.to_owned()));
+    // #9876: and a rapid on the joints that THIS script writes.
+    report.add(K::RotaryTurn, crate::operation::rotary_turn_law::script_problems(world, &|_| Some(cps.to_owned())));
     let rotated = wcs_rotation::explicit_script_problems(world, cps).into_iter().map(|m| (K::RotatedWcs, m));
     for (kind, msg) in rotated.chain(avoid.into_iter().map(|m| (K::DoNotTouch, m))) {
         report.add_once(kind, msg);
@@ -130,6 +132,7 @@ pub struct ProgramContext {
 
 /// Read the document stream and its coverage message after the post gate.
 pub fn program_context(world: &World, cps: &str, label: Option<&str>) -> Result<ProgramContext, String> {
+    let _fresh = crate::looked_up::fresh();
     Ok(context_or_refused(world, cps, label)?)
 }
 

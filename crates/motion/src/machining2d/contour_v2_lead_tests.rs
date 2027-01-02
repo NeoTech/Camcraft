@@ -129,6 +129,8 @@ fn the_leads_run_at_the_lead_feed_and_the_lap_at_the_cut_feed() {
         let half = 0.5 * cp.feed;
         assert_eq!(feeds.first().copied(), Some(half), "{lead:?} {compensation:?}: the lead in at the lead feed");
         assert_eq!(feeds.last().copied(), Some(cp.feed), "{lead:?} {compensation:?}: the lead out at the cut feed");
-        assert!(feeds.contains(&cp.feed), "{lead:?} {compensation:?}: the lap at the cut feed");
+        let lap = &feeds[1..feeds.len() - 1];
+        assert!(!lap.is_empty(), "{lead:?} {compensation:?}: expected lap feed moves between lead-in and lead-out");
+        assert!(lap.iter().all(|&f| f == cp.feed), "{lead:?} {compensation:?}: every lap move at the cut feed, got {lap:?}");
     }
 }

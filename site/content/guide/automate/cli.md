@@ -403,9 +403,17 @@ and a later move into that material is a finding. A tool that states no end
 is cut as a flat end, and a note names each such tool that the program uses.
 State the end of each tool: a stock with too little material hides a
 collision. A spot drill, and a chamfer mill with a sharp point, have the
-cone of a drill: state them with `point=`. The T map has no word for another
-tool that is not a cylinder (a chamfer mill with a flat tip, a tapered mill,
-a T-slot cutter): such a tool is cut as the cylinder of its diameter.
+cone of a drill: state them with `point=`.
+
+State another tool that is not a cylinder with `form` and its largest
+diameter, for example `T2=10:form`: a chamfer mill with a flat tip, a tapered
+mill, a T-slot, keyseat or dovetail cutter. The check does not know what such
+a tool cuts. So its feeds do not cut the stock, the `stock` check names them as
+not judged, and the exit code is not 0. All the material stays for the moves
+after them. A later rapid into that material is a finding, also where the form
+tool removed it in truth: the check can report too much there, and never too
+little. The rapid that takes a form tool out of its own cut is reported for the
+same reason. The playback refuses a program with a `form` tool.
 
 **Straight plunges.** The `entry` check reads each straight feed down into
 the stock. It fails, by NC line, when the tool has no edge at its centre or
