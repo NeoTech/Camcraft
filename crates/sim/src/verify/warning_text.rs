@@ -298,8 +298,8 @@ impl core::fmt::Display for Warning {
             Warning::StandInDive { at, dives } => f.write_str(&super::entry_advice::stand_in_dive(*at, *dives)),
             Warning::CenterCutPlunge { at } => write!(
                 f,
-                "move {at}: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - \
-                 use a ramp or helix entry, a centre-cutting tool, or a pre-drilled hole"
+                "move {at}: a tool that is not centre-cutting plunges into standing material - \
+                 use a centre-cutting tool, a pre-drilled hole, or an entry that clears the material above before feeding down"
             ),
             Warning::PlungeIntoStock { at } => write!(
                 f,
