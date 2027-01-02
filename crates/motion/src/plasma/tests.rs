@@ -186,6 +186,21 @@ fn degenerate_input_is_refused_by_name() {
     let tp = Region::new(tiny.clone()).unwrap();
     let e = err(plasma_profile(&tiny, &[], &tp, &params()));
     assert!(e.contains("smaller than the kerf") && e.contains("C0"), "{e}");
+    // #9560: a thin slot reports its width (not area-equivalent Ø) and collects all bad contours.
+    let slot_a = rect(10.0, 10.0, 60.8, 11.016);
+    let slot_b = rect(10.0, 30.0, 60.8, 31.016);
+    let two_slots = vec![rect(0.0, 0.0, 101.6, 76.2), slot_a, slot_b];
+    let sp = Region::new(two_slots.clone()).unwrap();
+    let p_inch = PlasmaParams { kerf: 1.524, ..params() };
+    let e = err(plasma_profile(&two_slots, &[], &sp, &p_inch));
+    assert!(
+        e.contains("slot or narrow opening") && e.contains("1.016 mm") && e.contains("1.524 mm") && !e.contains('Ø'),
+        "slot message should name width and kerf without area-equivalent Ø: {e}"
+    );
+    assert!(
+        e.contains("contour C0") && e.contains("contour C1") && e.contains("at X"),
+        "refusal should name both bad contours with coordinates: {e}"
+    );
     // A bow tie crosses itself.
     let bow = Loop::new(vec![Point2::new(0.0, 0.0), Point2::new(10.0, 10.0), Point2::new(10.0, 0.0), Point2::new(0.0, 10.0)]).unwrap();
     assert!(err(plasma_profile(&[bow], &[], &Region::empty(), &params())).contains("crosses itself"));

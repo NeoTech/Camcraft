@@ -17,6 +17,22 @@ pub fn dist(a: Point2, b: Point2) -> f64 {
     (b.x - a.x).hypot(b.y - a.y)
 }
 
+/// Largest inscribed width (twice the offset radius at which `ring.offset(-r)`
+/// becomes empty), bounded above by `upper`, found by binary search.
+fn max_inscribed_width(ring: &Region, upper: f64) -> f64 {
+    let (mut lo, mut hi) = (0.0, upper * 0.5);
+    for _ in 0..14 {
+        let mid = 0.5 * (lo + hi);
+        let empty = ring.offset(-mid).is_ok_and(|o| o.loops().is_empty());
+        if empty {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    2.0 * lo
+}
+
 /// The torch-centre ring of a closed contour: its outline grown by `r`
 /// (an outer edge - the waste is outside) or its hole shrunk by `r`
 /// (a hole - the waste is inside), counter-clockwise. A hole the kerf
@@ -27,21 +43,26 @@ pub fn kerf_ring(c: &Contour, r: f64, label: &str, v: Voice) -> Result<Vec<Point
     let inner = c.role == ContourRole::Inner;
     let off = ring.offset(if inner { -r } else { r })?;
     let eq_d = 2.0 * (c.area / std::f64::consts::PI).sqrt();
+    let kerf = 2.0 * r;
     match off.loops() {
         [one] => Ok(one.points().to_vec()),
+        [] if inner && eq_d >= kerf => {
+            let w = max_inscribed_width(&ring, kerf);
+            Err(v.invalid(format!(
+                "{label} is a slot or narrow opening about {w:.3} mm wide - narrower than the kerf ({kerf:.3} mm); the {} cannot cut it without cutting the part",
+                v.tool
+            )))
+        }
         [] if inner => Err(v.invalid(format!(
-            "{label} is a hole of about Ø{eq_d:.3} mm - smaller than the kerf ({:.3} mm); the {} cannot cut it without cutting the part",
-            2.0 * r,
+            "{label} is a hole of about Ø{eq_d:.3} mm - smaller than the kerf ({kerf:.3} mm); the {} cannot cut it without cutting the part",
             v.tool
         ))),
         _ if inner => Err(v.invalid(format!(
-            "{label} is a hole that narrows to a gap under the kerf ({:.3} mm) - the {} cannot pass it without cutting the part",
-            2.0 * r,
+            "{label} is a hole that narrows to a gap under the kerf ({kerf:.3} mm) - the {} cannot pass it without cutting the part",
             v.tool
         ))),
         _ => Err(v.invalid(format!(
-            "{label} has a gap or slot narrower than the kerf ({:.3} mm) - the {} cannot form it; widen it or use a narrower kerf",
-            2.0 * r,
+            "{label} has a gap or slot narrower than the kerf ({kerf:.3} mm) - the {} cannot form it; widen it or use a narrower kerf",
             v.tool
         ))),
     }

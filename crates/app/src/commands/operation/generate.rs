@@ -42,6 +42,7 @@ pub(super) struct Staged {
     prev_failure: Option<operation::GenFailure>,
     job: operation::GenJob,
     stamp: Option<operation::GenStamp>,
+    unit: crate::units::Unit,
 }
 
 /// A generator refusal as the command's error, named for its operation.
@@ -123,6 +124,7 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
         prev_failure: operation::failure_of(world, &entity),
         job,
         stamp,
+        unit: crate::units::of(world),
     })
 }
 
@@ -156,7 +158,13 @@ impl Staged {
     }
 
     pub(super) fn finish(self) -> Result<GenerateOperation, CommandError> {
-        let (path, warnings) = operation::run_job(self.job).map_err(|e| machining(&self.name, &e))?;
+        let (path, warnings) = operation::run_job(self.job).map_err(|e| {
+            let e = match (self.unit, &self.prev_operation.params) {
+                (crate::units::Unit::Inches, operation::OpParams::PlasmaProfile(_)) => operation::plasma_op::err_in_inches(e),
+                _ => e,
+            };
+            machining(&self.name, &e)
+        })?;
         let stamp = self.stamp.ok_or_else(|| {
             CommandError::Machining(format!(
                 "{}: its tool or geometry source vanished mid-generation",

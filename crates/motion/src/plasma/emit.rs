@@ -214,13 +214,35 @@ pub(super) fn cut(
             *slot = u32::try_from(pos).map_err(|_| invalid("too many contours".into()))?;
         }
     }
+    let label_of = |id: u32, c: &Contour| match c.pts.first() {
+        Some(pt) => format!("contour C{id} (at X{:.2} Y{:.2})", pt.x, pt.y),
+        None => format!("contour C{id}"),
+    };
+    const MAX_REPORTED: usize = 10;
+    let combined = |errs: Vec<String>| -> GenError {
+        let total = errs.len();
+        if total > MAX_REPORTED {
+            let shown = errs[..MAX_REPORTED].join("; ");
+            invalid(format!("{shown}; ... and {} more ({total} total)", total - MAX_REPORTED))
+        } else {
+            invalid(errs.join("; "))
+        }
+    };
     let mut notes: Vec<String> = Vec::new();
     // #4585: the tab gaps of each contour, on its kerf ring.
     let gaps = match &p.tabs {
         Some(t) => {
             let mut rings: Vec<Option<Vec<Point2>>> = vec![None; cs.len()];
+            let mut errs = Vec::new();
             for (k, c) in cs.iter().enumerate().filter(|(_, c)| c.role != ContourRole::Open) {
-                rings[k] = Some(kerf_ring(c, r, &format!("contour C{}", id_of[k]), Voice::PLASMA)?);
+                match kerf_ring(c, r, &label_of(id_of[k], c), Voice::PLASMA) {
+                    Ok(ring) => rings[k] = Some(ring),
+                    Err(GenError::Invalid(msg)) => errs.push(msg),
+                    Err(other) => return Err(other),
+                }
+            }
+            if !errs.is_empty() {
+                return Err(combined(errs));
             }
             tabs::lay(t, cs, &rings, r, &|k| format!("contour C{}", id_of.get(k).copied().unwrap_or(0)), Voice::PLASMA)?
         }
@@ -228,9 +250,10 @@ pub(super) fn cut(
     };
     let mut plans: Vec<(usize, Plan)> = Vec::new();
     let mut longest = p.lead_in.max(p.lead_out);
+    let mut errs = Vec::new();
     for &k in order {
         let c = &cs[k];
-        let label = format!("contour C{}", id_of[k]);
+        let label = label_of(id_of[k], c);
         if c.role == ContourRole::Open {
             if p.leads.edge_start {
                 open_edge_door(c.pts.first().copied(), plate, r, &format!("open run C{}", id_of[k]), Voice::PLASMA)?;
@@ -245,13 +268,22 @@ pub(super) fn cut(
         let reverse = reverses.get(k).copied().unwrap_or(false);
         let seat = (asks.get(k).copied().unwrap_or_default(), p.leads.of(k, p.lead_in, p.lead_out));
         let held = gaps.get(k).filter(|g| !g.is_empty()).map(Vec::as_slice);
-        for plan in plan_closed((c, reverse), p, seat, ground, held, &mut notes, &label)? {
-            // The bridge law must reach past the longest lead laid: an
-            // override, or the straight lead of an edge start.
-            let lead_in = plan.lit.first().filter(|_| plan.n_in > 0 && plan.small.is_none()).map_or(0.0, |q| dist(plan.pierce, q.to()));
-            longest = longest.max(seat.1.lead_in).max(seat.1.lead_out).max(lead_in);
-            plans.push((k, plan));
+        match plan_closed((c, reverse), p, seat, ground, held, &mut notes, &label) {
+            Ok(built) => {
+                for plan in built {
+                    // The bridge law must reach past the longest lead laid: an
+                    // override, or the straight lead of an edge start.
+                    let lead_in = plan.lit.first().filter(|_| plan.n_in > 0 && plan.small.is_none()).map_or(0.0, |q| dist(plan.pierce, q.to()));
+                    longest = longest.max(seat.1.lead_in).max(seat.1.lead_out).max(lead_in);
+                    plans.push((k, plan));
+                }
+            }
+            Err(GenError::Invalid(msg)) => errs.push(msg),
+            Err(other) => return Err(other),
         }
+    }
+    if !errs.is_empty() {
+        return Err(combined(errs));
     }
     let Some((_, first)) = plans.first() else {
         return Err(GenError::Empty("plasma profile: no contour to cut".into()));
