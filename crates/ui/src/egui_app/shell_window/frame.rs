@@ -65,6 +65,7 @@ impl Shell {
             scene_gate,
             exit_requested,
             frame_watch,
+            frame_skips,
             next_repaint,
             capture,
             state,
@@ -191,20 +192,30 @@ impl Shell {
         let st = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(st)
             | wgpu::CurrentSurfaceTexture::Suboptimal(st) => st,
-            wgpu::CurrentSurfaceTexture::Timeout
-            | wgpu::CurrentSurfaceTexture::Validation => {
-                *next_repaint = now().checked_add(std::time::Duration::from_millis(16));
-                return;
-            }
-            wgpu::CurrentSurfaceTexture::Occluded => {
-                // Some platforms report this through wgpu without sending
-                // WindowEvent::Occluded. Wait for the next window event.
-                *next_repaint = None;
-                return;
-            }
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                surface.configure(device, conf);
-                *next_repaint = now().checked_add(std::time::Duration::from_millis(16));
+            not_drawn => {
+                use super::frame_skips::Skip;
+                let skip = match not_drawn {
+                    wgpu::CurrentSurfaceTexture::Validation => Skip::Validation,
+                    wgpu::CurrentSurfaceTexture::Occluded => Skip::Occluded,
+                    wgpu::CurrentSurfaceTexture::Outdated => Skip::Outdated,
+                    wgpu::CurrentSurfaceTexture::Lost => Skip::Lost,
+                    _ => Skip::Timeout,
+                };
+                if matches!(skip, Skip::Outdated | Skip::Lost) {
+                    surface.configure(device, conf);
+                }
+                // A covered window waits for its next event: some platforms
+                // say it here without `WindowEvent::Occluded`.
+                *next_repaint = (skip != Skip::Occluded)
+                    .then(|| now().checked_add(std::time::Duration::from_millis(16)))
+                    .flatten();
+                let said = frame_skips.note(skip, now());
+                if let Some(line) = said.log {
+                    diag_warn!("{line}");
+                }
+                if let Some(line) = said.status {
+                    *state.status = line;
+                }
                 return;
             }
         };

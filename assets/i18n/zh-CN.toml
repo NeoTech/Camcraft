@@ -3719,3 +3719,7 @@
 "Add a setup to state its WCS origin from the rotary pivot." = "添加一个装夹以声明其工件坐标系原点相对回转枢轴的位置。"
 "WCS from pivot {axis}" = "相对枢轴的工件坐标系 {axis}"
 "Refused: X, Y and Z must each be finite and within ±{limit}. The stated figure is kept." = "已拒绝：X、Y 和 Z 必须均为有限值且在 ±{limit} 以内。保留已声明的数值。"
+"The window could not draw a frame ({reason}). Please send the log file with a problem report." = "窗口无法绘制一帧画面（{reason}）。请在提交问题报告时附上日志文件。"
+"the surface timed out" = "绘图表面超时"
+"a validation error" = "验证错误"
+"the surface was lost" = "绘图表面丢失"
