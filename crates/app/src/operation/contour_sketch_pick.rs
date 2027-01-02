@@ -15,6 +15,7 @@ use crate::machining2d::{GenError, Side};
 use crate::schema::Location;
 
 use super::contour_sketch::ResolvedSketchChain;
+use super::dxf_answer::{Answer, Asked};
 use super::{ChainOverride, ChainSide, FeatureSel, GeoSel, SrcRef};
 
 /// Read-only UI descriptor for one cuttable chain in a contour operation's DXF source.
@@ -26,7 +27,8 @@ pub struct SketchChainInfo {
     pub layer: String,
     pub closed: bool,
     /// Natural `Side::Auto` side (`Some(Outside | Inside)`) for unambiguous closed chains,
-    /// `None` for open chains, ambiguous closed chains and each chain of a drawing with an open contour.
+    /// `None` for open chains, ambiguous closed chains, each chain of a drawing with an open contour,
+    /// and a chain that a contour round it can turn round (`dxf_sides`).
     pub auto_side: Option<Side>,
 }
 
@@ -176,9 +178,9 @@ pub fn sketch_chain_infos_fresh(world: &World, src: &SrcRef) -> Vec<SketchChainI
         return Vec::new();
     }
     let mut infos = Vec::new();
-    let mut auto = super::dxf_outline::AutoSides::default();
+    let mut auto = super::dxf_sides::AutoSides::of(src);
     let _ = visit_src_chains(world, src, |entity_name, _, chain, label| {
-        let sure = chain.nesting().filter(|_| auto.unsure_chain(world, entity_name, chain.id()).is_none());
+        let sure = chain.nesting().filter(|_| auto.doubt(world, entity_name, chain).is_none());
         let auto_side = sure.and_then(|res| {
             res.as_ref().ok().map(|n| match n.role {
                 LoopRole::Outer => Side::Outside,
@@ -198,6 +200,7 @@ pub fn sketch_chain_infos_fresh(world: &World, src: &SrcRef) -> Vec<SketchChainI
     infos
 }
 
+/// `answer` is what the operation says to the question for a side.
 pub(super) fn collect_chains(
     world: &World,
     src: &SrcRef,
@@ -205,9 +208,11 @@ pub(super) fn collect_chains(
     op_side: Side,
     op_climb: bool,
     overrides: &[ChainOverride],
+    answer: Answer,
 ) -> Result<Vec<ResolvedSketchChain>, GenError> {
     let mut out: Vec<ResolvedSketchChain> = Vec::new();
-    let mut auto = super::dxf_outline::AutoSides::default();
+    let mut auto = super::dxf_sides::AutoSides::of(src);
+    let mut asked = Asked::default();
     visit_src_chains(world, src, |entity_name, pose_opt, chain, label| {
         let Some(pose) = pose_opt else {
             return Err(GenError::Invalid(format!(
@@ -241,6 +246,8 @@ pub(super) fn collect_chains(
         let mut open_side = None;
         let mut open_side_err = None;
         let mut auto_role_err = None;
+        let doubt = (closed && op_side == Side::Auto).then(|| auto.doubt(world, entity_name, chain)).flatten();
+        let doubt = doubt.map(|(reason, why)| (reason, format!("{label}: {why}")));
         if !closed {
             if let Some(s) = ov.and_then(|o| o.side) {
                 match s {
@@ -275,29 +282,16 @@ pub(super) fn collect_chains(
             eff_side = Some(op_side);
         } else {
             natural_auto = true;
-            if let Some(nest) = chain.nesting() {
-                let unsure = nest.is_ok().then(|| auto.unsure_chain(world, entity_name, chain_id)).flatten();
-                match (nest, unsure) {
-                    // #9580, #9675, #10168: the nesting does not know a contour that is not closed or not drawn.
-                    (Ok(_), Some((why, way_out))) => {
-                        auto_role_err = Some(format!("{label}: cannot determine inside vs outside automatically, because {why} {way_out}"));
-                    }
-                    (Ok(n), None) => {
-                        parent = n.parent;
-                        eff_side = Some(match n.role {
-                            LoopRole::Outer => Side::Outside,
-                            LoopRole::Hole => Side::Inside,
-                        });
-                    }
-                    (Err(e), _) => {
-                        auto_role_err = Some(format!(
-                            "{label}: cannot determine inside vs outside automatically ({e}). {}",
-                            super::dxf_way_out::CROSSING
-                        ));
-                    }
-                }
+            auto_role_err = doubt.as_ref().map(|(_, text)| text.clone());
+            if doubt.is_none() && let Some(Ok(n)) = chain.nesting() {
+                parent = n.parent;
+                eff_side = Some(match n.role {
+                    LoopRole::Outer => Side::Outside,
+                    LoopRole::Hole => Side::Inside,
+                });
             }
         }
+        asked.take(entity_name, chain, doubt, natural_auto, !closed && open_side.is_none());
         out.push(ResolvedSketchChain {
             chain_id,
             entity: entity_name.to_owned(),
@@ -317,6 +311,10 @@ pub(super) fn collect_chains(
         });
         Ok(())
     })?;
+    // Each chain that asks tells the one text that comes first for the whole operation.
+    if let Some(text) = asked.text(world, answer) {
+        out.iter_mut().filter_map(|i| i.auto_role_err.as_mut()).for_each(|why| why.clone_from(&text));
+    }
     if out.is_empty() {
         return Err(GenError::Empty(
             "the DXF profile selection contains no cuttable closed or open chains".into(),

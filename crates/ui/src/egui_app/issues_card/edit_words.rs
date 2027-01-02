@@ -24,7 +24,7 @@ pub(super) fn lead_and_fix(name: &str, words: &StaleWords) -> (String, Fix) {
             Fix::Regenerate(name.to_owned()),
         ),
         _ => (
-            format!("{name} needs regenerate: {}. Generate it again to make the path current.{kept}", words.why),
+            format!("{name} needs regenerate: {}. Generate it again to make the path current.{kept}", words.why.trim_end_matches('.')),
             Fix::Regenerate(name.to_owned()),
         ),
     }
@@ -47,4 +47,18 @@ fn kept_sentence(kept: &[Height]) -> String {
     }
     let list: Vec<String> = kept.iter().map(|h| format!("Z {} mm", (h.offset * 1000.0).round() / 1000.0)).collect();
     format!(" Typed heights stay as set: {}.", list.join(", "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #10159: a reason that is a text of its own, such as the question for the side of a DXF chain,
+    /// ends with a full stop. The lead does not put a second one after it.
+    #[test]
+    fn a_reason_with_a_full_stop_gets_no_second_one() {
+        let lead = |why: &str| lead_and_fix("Cut", &StaleWords { why: why.into(), state: EditState::Regenerate, kept: Vec::new() }).0;
+        assert_eq!(lead("set Side to Inside."), "Cut needs regenerate: set Side to Inside. Generate it again to make the path current.");
+        assert_eq!(lead("set Side to Inside."), lead("set Side to Inside"));
+    }
 }

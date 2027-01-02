@@ -45,6 +45,12 @@ mod open_contours;
 // #9675: the drawings in which each way out of a text is followed.
 #[path = "common/dxf_layouts.rs"]
 mod layouts;
+// #10159: two holes that ask for two different reasons.
+#[path = "common/dxf_reasons.rs"]
+mod reasons;
+// #10159: operations whose contours can need different sides.
+#[path = "common/dxf_mixed.rs"]
+mod mixed;
 use open_contours::stated_sides;
 
 use flecs_ecs::prelude::World;
@@ -451,6 +457,16 @@ mod hatch_outline;
 // #9675: each way out that the refusal names, in a job that needs both sides.
 #[path = "contour_dxf_sketch/way_out.rs"]
 mod way_out;
+// #10159: a contour round the picks that the job does not cut, or that is drawn twice.
+#[path = "contour_dxf_sketch/turned_side.rs"]
+mod turned_side;
+// #10159: which of two reasons is told first.
+#[path = "contour_dxf_sketch/first_reason.rs"]
+mod first_reason;
+#[path = "contour_dxf_sketch/mixed_sides.rs"]
+mod mixed_sides;
+#[path = "contour_dxf_sketch/side_judge.rs"]
+mod side_judge;
 // #10214: the entry of a closed chain stays clear of the other contours.
 #[path = "contour_dxf_sketch/clear_of_islands.rs"]
 mod clear_of_islands;

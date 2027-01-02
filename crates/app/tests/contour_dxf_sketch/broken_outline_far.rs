@@ -1,21 +1,24 @@
 //! #9675, #9642: Auto gives a side only while each contour of the drawing is closed. A 2D Contour
 //! and a 2D Chamfer of a closed ring ask for the side in each drawing of the two issues and of the
 //! reviews of #9707, however much the open contour looks like marks, and however large the drawing
-//! is. The same outlines, closed, give the side that they gave before; a stated side is cut.
+//! is. The same outlines, closed and each one picked, give the side that they gave before; a stated
+//! side is cut.
 //! Gate map: covers app::operation (dxf_outline, contour_sketch_pick, chamfer_sketch).
 //! Provenance: our own tests over our own made-up drawings.
 
 use super::broken_outline::{chamfer, cut, layer, refuses};
 use super::open_contours::{beside_a_large_sheet, broken, circle, drawing, eight_sides, good_with_lines, lines, met_corners, sides, Job, FRAME};
+use super::way_out::layers;
 use super::*;
 use camcraft_app::cl::Toolpath;
 
 const ASKS: [&str; 4] =
     ["cannot determine inside vs outside automatically", "the drawing has a contour that is not closed", "Close the gap in the drawing", FRAME];
 
-/// The largest radius at which the tool goes round the ring.
+/// The largest radius at which the tool goes round the ring, and not round a corner of its contour.
 fn radius(path: &Toolpath, [x, y, _]: [f64; 3]) -> f64 {
-    let arcs = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.arc.is_some());
+    let round = |m: &&camcraft_app::cl::Move| m.arc.is_some_and(|a| (a.center.x - x).hypot(a.center.y - y) < 0.5);
+    let arcs = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).filter(round);
     arcs.map(|m| (m.to.x - x).hypot(m.to.y - y)).fold(0.0, f64::max)
 }
 
@@ -36,6 +39,12 @@ fn asks(job: &Job) {
     }
 }
 
+/// Each layer of `dxf`: Auto needs each contour round the ring (#10159).
+fn each_layer(dxf: &str) -> SrcRef {
+    let all = ["outer", "window", "ring"];
+    layers(&all.into_iter().filter(|l| dxf.contains(&format!("\n8\n{l}\n"))).collect::<Vec<_>>())
+}
+
 /// Auto on the closed drawing, and a stated side on the open one, cut the ring on its side.
 pub(super) fn cuts_right(job: &Job) {
     for contour in [true, false] {
@@ -44,9 +53,9 @@ pub(super) fn cuts_right(job: &Job) {
         if let OpParams::Contour { side, .. } | OpParams::Chamfer2D { side, .. } = &mut stated {
             *side = if job.hole { Side::Inside } else { Side::Outside };
         }
-        for (how, dxf, params) in [("closed", &job.closed, auto), ("stated", &job.open, stated)] {
+        for (how, dxf, src, params) in [("closed", &job.closed, each_layer(&job.closed), auto), ("stated", &job.open, layer("ring"), stated)] {
             let tag = format!("{how}-{contour}-{}", job.tag);
-            let path = cut(&tag, dxf, |_| (layer("ring"), params)).unwrap_or_else(|e| panic!("{tag}: {e}"));
+            let path = cut(&tag, dxf, |_| (src, params)).unwrap_or_else(|e| panic!("{tag}: {e}"));
             on_its_side(&tag, job, contour, &path);
         }
     }

@@ -18,7 +18,7 @@ pub fn region(world: &World, setup: Option<&str>, items: &[GeoSel], params: &OpP
         let OpParams::Chamfer2D { tolerance, side, climb, .. } = params else {
             return None;
         };
-        super::contour_sketch_pick::collect_chains(world, &src, *tolerance, *side, *climb, &[])
+        super::contour_sketch_pick::collect_chains(world, &src, *tolerance, *side, *climb, &[], super::dxf_answer::by_side)
             .ok()?
             .into_iter()
             .filter(|c| c.closed)

@@ -7,7 +7,7 @@
 
 use super::broken_outline::{chamfer, cut, layer, refuses};
 use super::broken_outline_far::cuts_right;
-use super::layouts::{faults, layouts, Form, Shape, PART};
+use super::layouts::{faults, layouts, Form, Shape, HOLES_OR_PARTS, PART};
 use super::open_contours::{Job, circle, drawing, hatch, hatch_only, lines, sides, FRAME};
 use super::*;
 use serde_json::{json, Value};
@@ -16,6 +16,12 @@ const ASKS: [&str; 4] = [
     "cannot determine inside vs outside automatically", "a HATCH on layer 'fill' from X0.000 Y0.000 to X100.000 Y60.000",
     "no contour is drawn on that boundary", "Draw each outline of the part as lines and delete the HATCH",
 ];
+
+/// The hole, with the plate round it where lines draw it: the side is read from both (#10159).
+fn with_outline(dxf: &str) -> SrcRef {
+    let names = if dxf.contains("\n8\nouter\n") { &["ring", "outer"][..] } else { &["ring"] };
+    SrcRef::Selection(names.iter().map(|n| GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer((*n).into()) }).collect())
+}
 
 fn whole() -> SrcRef {
     SrcRef::Entity("plate".into())
@@ -166,7 +172,7 @@ fn a_loop_through_the_corners_of_the_boundary_does_not_draw_it() {
     }
 }
 
-/// A document with the 2D Contour `Cut` on the layer `ring` of `dxf`.
+/// A document with the 2D Contour `Cut` on the layer `ring` of `dxf`, and on `outer` where it is drawn.
 fn job(tag: &str, dxf: &str) -> (World, History) {
     let dir = tmp_dir(&format!("hatch-{tag}"));
     let world = new_world();
@@ -176,7 +182,7 @@ fn job(tag: &str, dxf: &str) -> (World, History) {
     run(&world, &mut h, AddTool::new(&world, TOOL, tool), "tool");
     let path = write_dxf(&dir, "plate.dxf", dxf);
     run(&world, &mut h, ImportDxf::new(&world, None, &path, &DxfOptions::default()), "dxf");
-    run(&world, &mut h, CreateOperation::new(&world, "Cut", TOOL, layer("ring"), stock_contour_params()), "operation");
+    run(&world, &mut h, CreateOperation::new(&world, "Cut", TOOL, with_outline(dxf), stock_contour_params()), "operation");
     let _ = std::fs::remove_dir_all(&dir);
     (world, h)
 }
@@ -256,9 +262,31 @@ fn a_cut_from_before_reads_stale_and_a_good_one_does_not() {
 #[test]
 fn the_chain_rows_show_no_auto_side_in_a_hatch() {
     let job_of = hatch_only();
-    for (dxf, side) in [(&job_of.open, None), (&job_of.closed, Some(Side::Inside))] {
+    for (dxf, sides) in [(&job_of.open, vec![None]), (&job_of.closed, vec![Some(Side::Inside), Some(Side::Outside)])] {
         let (world, _) = job("rows", dxf);
-        let infos = operation::sketch_chain_infos(&world, &layer("ring"));
-        assert_eq!(infos.iter().map(|i| i.auto_side).collect::<Vec<_>>(), [side]);
+        let infos = operation::sketch_chain_infos(&world, &with_outline(dxf));
+        assert_eq!(infos.iter().map(|i| i.auto_side).collect::<Vec<_>>(), sides);
+    }
+}
+
+/// #10159: a hole that a closed contour and a HATCH both stand round. To state a side is no safe way out
+/// of a HATCH, so that question comes first. It also counts when the HATCH stands round another hole of the
+/// operation. A HATCH round a hole that is not picked changes nothing.
+#[test]
+fn the_question_for_a_hatch_comes_before_the_one_for_holes_or_parts() {
+    let plate = [0.0, 0.0, 100.0, 60.0];
+    let in_frame = drawing(&(sides("outer", [-20.0, -20.0, 260.0, 100.0], 0.0) + &hatch("fill", plate) + &circle("ring", [50.0, 30.0, 8.0])));
+    let beside = |second: &str| {
+        drawing(&(sides("outer", plate, 0.0) + &circle("ring", [50.0, 30.0, 8.0]) + &hatch("fill", [120.0, 0.0, 220.0, 60.0]) + &circle(second, [170.0, 30.0, 8.0])))
+    };
+    for (kind, params) in both() {
+        let why = |tag: &str, dxf: &str| cut(&format!("first-{tag}-{kind}"), dxf, |_| (layer("ring"), params.clone())).expect_err("asks");
+        for (tag, dxf) in [("in", &in_frame), ("beside", &beside("ring"))] {
+            let text = why(tag, dxf);
+            assert!(text.contains("this contour stands in its boundary") && text.contains("delete the HATCH"), "{kind} {tag}: {text}");
+            assert!(!text.contains(HOLES_OR_PARTS) && !text.contains("set Side to"), "{kind} {tag}: {text}");
+        }
+        let text = why("other", &beside("not-picked"));
+        assert!(text.contains(HOLES_OR_PARTS) && !text.contains("HATCH"), "{kind}: {text}");
     }
 }

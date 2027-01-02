@@ -20,8 +20,9 @@ use crate::machining2d::{AutoSide, GenError};
 use crate::sheet::{nest, Voice};
 
 use super::contour_sketch_pick::{transform_chain_pts, visit_src_chains};
-use super::dxf_outline::{refuse_broken_outline, AutoSides, Cut};
-use super::dxf_way_out::FRAME;
+use super::dxf_outline::{refuse_broken_outline, Cut};
+use super::dxf_sides::{first, AutoSides, Reason};
+use super::dxf_way_out::{FRAME, STATE_SIDE_LASER};
 use super::selection::SelectionGeometry;
 use super::{dxf_hatch, dxf_way_out, FeatureSel, OpParams, SrcRef};
 
@@ -44,7 +45,7 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
     // The label of each picked ring, and its role in the whole drawing.
     let mut roles: Vec<(String, LoopRole)> = Vec::new();
     let mut runs: Vec<Vec<Point2>> = Vec::new();
-    let mut sides = AutoSides::default();
+    let (mut sides, mut doubts) = (AutoSides::of(src), Vec::new());
     visit_src_chains(world, src, |name, pose, chain, label| {
         let Some(pose) = pose else {
             return Err(GenError::Invalid(format!("DXF profile '{name}' has no stock to lie on - set up stock first")));
@@ -54,26 +55,33 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
             runs.push(pts);
             return Ok(());
         }
+        let asked = doubts.len();
+        let mut no_side = |reason: Reason, why: String| {
+            doubts.push((reason, format!("laser profile: {label}: cannot determine inside vs outside automatically, because {why}")));
+        };
         // #10168: a hole in an outline that is a HATCH only. The whole profile has the same fault.
         if chain.nesting().is_some_and(Result::is_ok) && let Some(why) = dxf_hatch::unsure_in(world, name, chain.id()) {
-            return Err(GenError::Invalid(format!(
-                "laser profile: {label}: cannot determine inside vs outside automatically, because {why} {}",
-                dxf_way_out::HATCH_LASER
-            )));
+            no_side(Reason::Hatch, format!("{why} {}", dxf_way_out::HATCH_LASER));
         }
         if picked && let Some(nesting) = chain.nesting() {
-            let unsure = sides.unsure(world, name).filter(|_| !holds_the_picked_runs(world, src, name, chain));
-            let role = match (nesting, unsure) {
-                (Ok(n), None) => Ok(n.role),
-                (Ok(_), Some(why)) => Err(format!(
-                    "because {why} Close the gap in the drawing. A laser profile has no side for one chain: if the open contours \
+            let unsure = sides.open(world, name).filter(|_| !holds_the_picked_runs(world, src, name, chain));
+            match (nesting, unsure) {
+                (Ok(n), None) => roles.push((label.clone(), n.role)),
+                (Ok(_), Some(why)) => no_side(Reason::Open, format!(
+                    "{why} Close the gap in the drawing. A laser profile has no side for one chain: if the open contours \
                      are lines to cut or to mark, cut this ring from a drawing without them. {FRAME}"
                 )),
-                (Err(e), _) => Err(format!("because {e}. Repair the outline in the drawing: a laser profile has no side for one chain. {FRAME}")),
-            };
-            let role = role
-                .map_err(|why| GenError::Invalid(format!("laser profile: {label}: cannot determine inside vs outside automatically, {why}")))?;
-            roles.push((label.clone(), role));
+                (Err(e), _) => no_side(Reason::Crossing, format!(
+                    "{e}. Repair the outline in the drawing: a laser profile has no side for one chain. {FRAME}"
+                )),
+            }
+        }
+        // #10159: a contour round this one can turn its side round, also in the whole drawing.
+        if let Some((reason, why)) = sides.turned(world, name, chain.id()) {
+            no_side(reason, if reason == Reason::NotCut { format!("{why} {STATE_SIDE_LASER}") } else { why });
+        }
+        if doubts.len() > asked {
+            return Ok(()); // The operation is refused below, for the reason that comes first.
         }
         if pts.len() > 1 && pts.first() == pts.last() {
             pts.pop();
@@ -83,6 +91,9 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
         loops.push(ring);
         Ok(())
     })?;
+    if let Some((_, text)) = first(doubts) {
+        return Err(GenError::Invalid(text));
+    }
     if picked {
         if loops.is_empty() && runs.is_empty() {
             return Err(GenError::Empty("the DXF profile selection contains no cuttable closed or open chains".into()));

@@ -235,15 +235,21 @@ fn a_picked_hole_in_a_broken_outline_refuses_and_names_the_way_out() {
     assert!(both.is_err(), "the run and the hole: {both:?}");
 }
 
-/// The ring of `job` in its open or its closed drawing, with a stated side or on Auto.
-fn ring_of(job: &Job, dxf: &str, side: Option<ChainSide>) -> Result<Vec<ContourRole>, String> {
+/// The ring of `job` in its open or its closed drawing, with a stated side or on Auto. `all` cuts each
+/// closed contour with it.
+fn ring_of(job: &Job, dxf: &str, side: Option<ChainSide>, all: bool) -> Result<Vec<ContourRole>, String> {
     let (dir, world, mut h) = setup_sketch_plasma_world(&format!("9675-{}", job.tag), dxf);
     let _ = std::fs::remove_dir_all(&dir);
     let ring = sketch::find(&world, "plate").expect("plate").1.data.chains().by_layer("ring")[0].id();
+    let mut src = pick(ring);
+    if let (SrcRef::Selection(picks), true) = (&mut src, all) {
+        let (_, sketch) = sketch::find(&world, "plate").expect("plate");
+        *picks = sketch.data.chains().closed.iter().map(|c| GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(c.id) }).collect();
+    }
     let mut op = stock_plasma_op();
     (op.lead_in, op.lead_out) = (1.0, 1.0);
     op.chain_overrides = side.map(|_| ChainOverride { entity: "plate".into(), chain: ring, side, reverse: false }).into_iter().collect();
-    h.execute(&world, CreateOperation::new(&world, "Cut", TORCH, pick(ring), OpParams::PlasmaProfile(op)).expect("op"));
+    h.execute(&world, CreateOperation::new(&world, "Cut", TORCH, src, OpParams::PlasmaProfile(op)).expect("op"));
     h.execute(&world, GenerateOperation::new(&world, "Cut").map_err(|e| e.to_string())?);
     let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Cut").expect("op")).expect("toolpath");
     Ok(tp.path.plasma.as_ref().expect("plasma record").torches.iter().map(|t| t.role).collect())
@@ -255,13 +261,16 @@ fn ring_of(job: &Job, dxf: &str, side: Option<ChainSide>) -> Result<Vec<ContourR
 fn a_ring_beside_an_open_contour_asks_and_a_stated_side_is_cut() {
     let jobs = broken().into_iter().chain(met_corners()).chain(good_with_lines()).chain([beside_a_large_sheet("sheet-900", 4.0, 30, 1000)]);
     for job in jobs {
-        let why = ring_of(&job, &job.open, None).expect_err(job.tag);
+        let why = ring_of(&job, &job.open, None, false).expect_err(job.tag);
         for text in ["cannot determine inside vs outside automatically", "a contour that is not closed", "is no safe way out"] {
             assert!(why.contains(text), "{}: '{text}' is not in: {why}", job.tag);
         }
         let (role, side) = if job.hole { (ContourRole::Inner, ChainSide::Inside) } else { (ContourRole::Outer, ChainSide::Outside) };
-        assert_eq!(ring_of(&job, &job.closed, None), Ok(vec![role]), "{}: closed", job.tag);
-        assert_eq!(ring_of(&job, &job.open, Some(side)), Ok(vec![role]), "{}: stated", job.tag);
+        // Plate, window and island, or plate and hole: one contour of each is cut inside.
+        let good = ring_of(&job, &job.closed, None, true).unwrap_or_else(|e| panic!("{}: closed: {e}", job.tag));
+        let inner = good.iter().filter(|r| **r == ContourRole::Inner).count();
+        assert_eq!((good.len(), inner), (if job.hole { 2 } else { 3 }, 1), "{}: closed", job.tag);
+        assert_eq!(ring_of(&job, &job.open, Some(side), false), Ok(vec![role]), "{}: stated", job.tag);
     }
 }
 
@@ -270,30 +279,36 @@ fn a_ring_beside_an_open_contour_asks_and_a_stated_side_is_cut() {
 #[test]
 fn a_hole_in_an_outline_that_is_only_a_hatch_asks_and_a_stated_side_is_cut() {
     let job = hatch_only();
-    let why = ring_of(&job, &job.open, None).expect_err("asks");
+    let why = ring_of(&job, &job.open, None, false).expect_err("asks");
     for text in ["cannot determine inside vs outside automatically", "a HATCH on layer 'fill'", "delete the HATCH. Then pick each closed contour", "no safe way out", FRAME] {
         assert!(why.contains(text), "'{text}' is not in: {why}");
     }
-    assert_eq!(ring_of(&job, &job.closed, None), Ok(vec![ContourRole::Inner]));
-    assert_eq!(ring_of(&job, &job.open, Some(ChainSide::Inside)), Ok(vec![ContourRole::Inner]));
+    // The plate is picked too: the side of the hole is read from it (#10159).
+    assert_eq!(ring_of(&job, &job.closed, None, true), Ok(vec![ContourRole::Inner, ContourRole::Outer]));
+    assert_eq!(ring_of(&job, &job.open, Some(ChainSide::Inside), false), Ok(vec![ContourRole::Inner]));
 }
 
-/// The same picks with the side Inside, and with a good outline, cut the hole inside.
+/// The same picks with the side Inside, and with the good outline picked too, cut the hole inside.
 #[test]
 fn a_picked_hole_with_a_side_or_a_good_outline_is_cut_inside() {
     let good = inches(&(lines(&SIDES) + HOLE));
     for (tag, dxf, stated) in [("gap", gap(), true), ("branch", branch(), true), ("good", good, false)] {
         let (dir, world, mut h) = setup_sketch_plasma_world(&format!("9580-side-{tag}"), &hole_layer(&dxf));
         let mut op = stock_plasma_op();
+        let mut src = holes();
+        if let (SrcRef::Selection(picks), false) = (&mut src, stated) {
+            picks.push(GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer("0".into()) });
+        }
         if stated {
             let row = ChainOverride { entity: "plate".into(), chain: hole_chain(&world), side: Some(ChainSide::Inside), reverse: false };
             op.chain_overrides = vec![row];
         }
-        h.execute(&world, CreateOperation::new(&world, "Cut", TORCH, holes(), OpParams::PlasmaProfile(op)).expect("op"));
+        h.execute(&world, CreateOperation::new(&world, "Cut", TORCH, src, OpParams::PlasmaProfile(op)).expect("op"));
         h.execute(&world, GenerateOperation::new(&world, "Cut").unwrap_or_else(|e| panic!("{tag}: {e}")));
         let tp = model::toolpath_of(&world, &model::find_by_name(&world, "Cut").expect("op")).expect("toolpath");
         let roles: Vec<_> = tp.path.plasma.as_ref().expect("plasma record").torches.iter().map(|t| t.role).collect();
-        assert_eq!(roles, [ContourRole::Inner], "{tag}");
+        let expected: &[ContourRole] = if stated { &[ContourRole::Inner] } else { &[ContourRole::Inner, ContourRole::Outer] };
+        assert_eq!(roles, expected, "{tag}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

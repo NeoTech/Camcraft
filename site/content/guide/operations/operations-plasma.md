@@ -99,10 +99,35 @@ side of a chain, look at each pierce and each lead before you post.
 A small hole is entered at its centre. When an island stands there, the operation
 refuses: this hole cannot be cut with the small-hole rule.
 
-**A closed frame round the part turns the sides round:** a sheet frame, or an
-outline that is drawn twice. Auto then cuts the outline inside and the holes
-outside, with no word. Take each line of the frame out of the drawing: a border is
-often two rectangles.
+**A job that cuts only the holes asks for the side one time.** A closed contour round
+the picks that is not cut can be the edge of a plate or a frame on the sheet. The lines
+are the same, so the operation asks, and the text names the contour, and each chain
+whose side you must state. Set it in **Per-chain overrides**, for these chains only.
+Leave the side of each other chain as it is: Auto knows it.
+
+- A **hole**: set it to **Inside**. If an island stands in a hole,
+  pick it too, with **Outside**: the torch keeps clear only of the contours that are
+  picked with the hole, and without the island in the picks it can go through it.
+- A **part** or an island: set it to **Outside**. When it stands in the window of a
+  plate that stays, look at each lead: it does not keep clear of that window.
+
+A program from before this rule reads Stale, also when it was right, and the reason is
+the same text.
+
+Auto also asks where two contours lie on each other (0.5 mm or less), and where the
+whole drawing has contours that stand in each other three deep. If the two contours are
+the edges of a thin part, leave both in the drawing, and set the outer one to **Outside**
+and the inner one to **Inside** in Per-chain overrides.
+
+**Two limits stay: here a frame turns the sides round, and no text says so.**
+
+- **A frame that you pick** is an outline for the program. Do not pick a frame.
+- **A whole drawing with a frame round parts that have no holes** is the same drawing as
+  a plate with holes: each part is cut inside its line. Take each line of the frame out
+  of the drawing.
+
+See
+[DXF profiles](@/guide/operations/operations-2d.md#dxf-profiles).
 
 | Tab | Setting | Default |
 |---|---|---|

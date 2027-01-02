@@ -19,7 +19,7 @@ use crate::plasma::ContourOverride;
 
 use super::contour_sketch::ResolvedSketchChain;
 use super::contour_sketch_pick::collect_chains;
-use super::{OpParams, PlasmaComp, SrcRef, dxf_way_out};
+use super::{OpParams, PlasmaComp, SrcRef, dxf_answer, dxf_way_out};
 
 const SKETCH_CHORD_TOL: f64 = 0.01;
 
@@ -61,7 +61,7 @@ pub(super) fn resolve_plan(
     };
     super::contour_chain_rows::generation_check(world, src, params)?;
     super::dxf_outline::refuse_broken_outline(world, src, super::dxf_outline::Cut::Plasma)?;
-    let items = collect_chains(world, src, SKETCH_CHORD_TOL, Side::Auto, true, &op.chain_overrides)?;
+    let items = collect_chains(world, src, SKETCH_CHORD_TOL, Side::Auto, true, &op.chain_overrides, dxf_answer::by_rows)?;
 
     let mut loops = Vec::new();
     let mut loop_overrides = Vec::new();

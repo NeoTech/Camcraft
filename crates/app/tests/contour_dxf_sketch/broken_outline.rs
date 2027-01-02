@@ -10,6 +10,7 @@
 //! contour_sketch_pick, chamfer_sketch, stamp).
 //! Provenance: our own tests over our own made-up drawings.
 
+use super::way_out::layers;
 use super::*;
 use camcraft_app::cl::Toolpath;
 
@@ -240,8 +241,10 @@ fn a_hole_of_a_good_outline_is_still_inside() {
     let hole: Vec<_> = plate.moves.iter().filter(near_hole).map(|m| (m.to.x - 50.0).hypot(m.to.y - 30.0)).collect();
     assert!(!hole.is_empty() && hole.iter().all(|r| (r - 8.0).abs() < 0.02), "the hole of the whole plate is inside: {hole:?}");
     for params in [stock_contour_params(), chamfer()] {
-        let r = radius(&cut("ok-good", &drawing(&lines(&SIDES)), |_| (layer("holes"), params)).expect("the hole of a good plate"));
-        assert!(r > 5.0 && r < 10.0, "inside the hole: {r}");
+        // The outline is picked too: Auto reads no side from a contour that is not cut (#10159).
+        let path = cut("ok-good", &drawing(&lines(&SIDES)), |_| (layers(&["outer", "holes"]), params)).expect("the hole of a good plate");
+        let at: Vec<_> = path.moves.iter().filter(near_hole).map(|m| (m.to.x - 50.0).hypot(m.to.y - 30.0)).collect();
+        assert!(!at.is_empty() && at.iter().all(|r| *r > 5.0 && *r < 10.0), "inside the hole: {at:?}");
     }
 }
 
@@ -276,8 +279,8 @@ fn a_round_part_with_centre_marks_asks_and_is_cut_on_a_stated_side() {
 fn the_chain_rows_show_no_auto_side_in_a_broken_outline() {
     for (tag, dxf, side) in [("good", drawing(&lines(&SIDES)), Some(Side::Inside)), ("gap", gap(), None)] {
         let (dir, world, _) = sheet(&format!("rows-{tag}"), &dxf);
-        let infos = operation::sketch_chain_infos(&world, &layer("holes"));
-        assert_eq!(infos.iter().map(|i| i.auto_side).collect::<Vec<_>>(), [side], "{tag}");
+        let infos = operation::sketch_chain_infos(&world, &layers(&["outer", "holes"]));
+        assert_eq!(infos.iter().filter(|i| i.layer == "holes").map(|i| i.auto_side).collect::<Vec<_>>(), [side], "{tag}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

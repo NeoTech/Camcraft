@@ -66,6 +66,36 @@ pub(super) const CHAMFER: &str = concat!(
     frame!()
 );
 
+macro_rules! holes_or_parts {
+    () => {
+        "CamCraft cannot know if these contours are holes or parts. "
+    };
+}
+/// For picks that a contour which is not cut stands round (#10159): the lines do not say if it is a
+/// plate or a frame, so the person says it. `dxf_answer` writes the answer for the operation: a 2D Contour
+/// keeps clear of each closed contour of the drawing (#10214), and a 2D Chamfer has no lead. It does not
+/// say to pick the contour too: then it is cut.
+pub(super) const HOLES_OR_PARTS: &str = holes_or_parts!();
+/// A Plasma Profile keeps clear of the picked contours only.
+pub(super) const KEEPS_CLEAR_PLASMA: &str = "The torch keeps clear only of the contours that are picked with them: if an island \
+     stands in a hole, pick it too, with Outside. Look at each lead beside a contour that is not picked.";
+/// A Laser Profile has no side to state: it reads the side from the rings that it cuts. It does not offer to
+/// take a contour of a part out of the drawing: with an island picked too, its window is then an outline.
+pub(super) const STATE_SIDE_LASER: &str = concat!(
+    holes_or_parts!(),
+    "A Laser Profile has no Side: it reads the side from the contours that it cuts. Pick also each contour of a part that stands round \
+     them: the outline is then cut last. Holes alone cannot be cut here. A frame is no contour of a part: take each line of it out of the \
+     drawing. Do not pick a frame: it turns the sides round."
+);
+
+/// For the other sides that a contour round the chain can turn round (#10159), after the text of
+/// `dxf_sides`, which says what to do in the drawing. For a 2D Contour and a Plasma Profile; the
+/// second one is for a 2D Chamfer.
+pub(super) const CONTOUR_TURNED: &str = "Then pick each closed contour of the part in one operation, with the side on Auto \
+     and no side or Reverse for a single chain.";
+pub(super) const CHAMFER_TURNED: &str = "Or pick the outlines and the holes in two operations \
+     (Outside for the outlines and the islands that stay, Inside for the holes).";
+
 macro_rules! crossing {
     () => {
         "Correct the drawing there, so that no closed chain crosses or touches another one. "

@@ -248,19 +248,17 @@ pub(super) const SQUARE_CCW: [[f64; 3]; 4] = [[0.0, 0.0, 0.0], [20.0, 0.0, 0.0],
 
 #[test]
 fn the_arrows_follow_the_side_auto_resolved_on_each_ring() {
-    for (layer, centre, want) in [("bore", [60.0, 40.0], true), ("outer", [60.0, 40.0], false)] {
+    // #10159: the outline round the bore is not picked, so Auto asks. Inside is pinned on the model rims.
+    let bore = chamfer_state("bore");
+    assert!(side_of(&bore).is_none() && strokes(&bore).is_empty(), "no verdict, no arrows");
+    for (layer, centre) in [("cwbox", [165.0, 115.0]), ("outer", [60.0, 40.0])] {
         let st = chamfer_state(layer);
-        let side = side_of(&st).unwrap_or_else(|| panic!("{layer}: Auto resolves a side"));
-        assert_eq!(side, want, "{layer}: a bore reads Inside, an outline Outside");
+        assert_eq!(side_of(&st), Some(false), "{layer}: an outline reads Outside");
         let strokes = strokes(&st);
         assert!(!strokes.is_empty(), "{layer}: the picked ring carries arrows");
         assert_eq!(strokes.len() % 3, 0, "{layer}: a shaft and two head strokes each");
         let (into, out) = into_and_out(&strokes, centre);
-        if side {
-            assert!(into > 0 && out == 0, "{layer}: Inside points into the ring ({into} in, {out} out)");
-        } else {
-            assert!(out > 0 && into == 0, "{layer}: Outside points out of the ring ({into} in, {out} out)");
-        }
+        assert!(out > 0 && into == 0, "{layer}: Outside points out of the ring ({into} in, {out} out)");
     }
 }
 
@@ -355,13 +353,14 @@ fn the_cache_key_is_the_outline_and_the_verdict() {
 
 #[test]
 fn a_changed_pick_or_side_moves_the_arrows_on_one_state() {
-    let mut st = chamfer_state("bore");
-    let bore = strokes(&st);
+    let mut st = chamfer_state("cwbox");
+    let first = strokes(&st);
+    assert!(!first.is_empty(), "the first ring carries arrows");
     let b0 = pick_highlight::lock(&st).side.builds;
     repick(&mut st, &["outer"]);
     let outer = strokes(&st);
     assert_eq!(pick_highlight::lock(&st).side.builds, b0 + 1, "a new pick builds once");
-    assert_ne!(*bore, *outer, "and the arrows follow the new ring");
+    assert_ne!(*first, *outer, "and the arrows follow the new ring");
     set_side(&mut st, Side::Inside);
     assert!(strokes(&st).is_empty(), "a side the user chose is the page's word, no Auto arrows");
     set_side(&mut st, Side::Auto);
@@ -370,7 +369,7 @@ fn a_changed_pick_or_side_moves_the_arrows_on_one_state() {
 
 #[test]
 fn a_still_frame_of_the_draw_path_builds_nothing_and_clones_no_operation() {
-    let st = chamfer_state("bore");
+    let st = chamfer_state("outer");
     let mut marks = 0;
     for_each_mark(&st, 1.5, |_, _, _| marks += 1); // warm: one build
     assert!(marks > 0, "the arrows project to the screen");

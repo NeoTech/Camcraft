@@ -25,7 +25,8 @@ use crate::machining2d::{GenError, Side};
 use crate::script::dxf::unit_word;
 use crate::sketch_data::SketchData;
 
-use super::dxf_way_out::{self, FRAME, NO_OUTLINE, TOGETHER, TOGETHER_PLASMA};
+use super::dxf_sides::AutoSides;
+use super::dxf_way_out::{FRAME, NO_OUTLINE, TOGETHER, TOGETHER_PLASMA};
 use super::{dxf_hatch, ChainOverride, ChainSide, FeatureSel, OpParams, SrcRef};
 
 /// An operation that cuts the outlines of a drawing, with what decides if it
@@ -158,29 +159,6 @@ pub(super) fn open_ends(world: &World, name: &str, id: ChainId) -> Option<String
     })
 }
 
-/// Asks for each drawing if its Auto sides are sure. It keeps the last answer,
-/// so a walk of a profile reads its outlines one time.
-#[derive(Default)]
-pub(super) struct AutoSides(Option<(String, Option<String>)>);
-
-impl AutoSides {
-    /// Why the nesting of the closed chains of the profile `name` gives no sure
-    /// side; `None` when it does.
-    pub(super) fn unsure(&mut self, world: &World, name: &str) -> Option<String> {
-        if self.0.as_ref().is_none_or(|(last, _)| last != name) {
-            let (_, sketch) = crate::sketch::find(world, name)?;
-            self.0 = Some((name.to_owned(), unsure_role(&sketch.data)));
-        }
-        self.0.as_ref()?.1.clone()
-    }
-
-    /// Why the closed chain `id` of the profile `name` has no sure side, and what to do about it.
-    pub(super) fn unsure_chain(&mut self, world: &World, name: &str, id: ChainId) -> Option<(String, &'static str)> {
-        let outline = self.unsure(world, name).map(|why| (why, dxf_way_out::CONTOUR));
-        outline.or_else(|| Some((dxf_hatch::unsure_in(world, name, id)?, dxf_way_out::HATCH)))
-    }
-}
-
 /// Why the nesting of the closed chains of `data` is not sure; `None` when it is
 /// (#9675). There is one rule: the nesting knows closed chains only, so it is sure
 /// only when the drawing has no other contour. [`outline_faults`] says that, as for
@@ -211,13 +189,20 @@ pub(crate) fn unsure_role(data: &SketchData) -> Option<String> {
 /// What makes an Auto side that an operation reads not sure.
 #[derive(Default)]
 struct UnsureSides {
-    /// The drawing has a contour that is not closed.
+    /// The drawing has a contour that is not closed, or a contour round the chain can turn its side
+    /// round (#10159).
     outline: bool,
     /// The chain stands in a HATCH that no contour draws (#10168).
     hatch: bool,
 }
 
 /// Whether an operation reads the Auto side of a chain that has no sure one.
+pub(super) fn has_unsure_side(world: &World, src: &SrcRef, params: &OpParams) -> bool {
+    let unsure = unsure_sides(world, src, params);
+    unsure.outline || unsure.hatch
+}
+
+/// Why it has none.
 fn unsure_sides(world: &World, src: &SrcRef, params: &OpParams) -> UnsureSides {
     let rows: &[ChainOverride] = match params {
         OpParams::PlasmaProfile(op) => &op.chain_overrides,
@@ -228,16 +213,17 @@ fn unsure_sides(world: &World, src: &SrcRef, params: &OpParams) -> UnsureSides {
     };
     let laser = matches!(params, OpParams::LaserProfile(_));
     // A laser reads the side of each picked ring (`laser_sketch`), and refuses a whole drawing
-    // with an open contour. A HATCH counts for both.
+    // with an open contour. A HATCH and a contour round the ring count for both.
     let by_outline = !laser || matches!(src, SrcRef::Selection(_));
-    let (mut sides, mut found) = (AutoSides::default(), UnsureSides::default());
+    let (mut sides, mut found) = (AutoSides::of(src), UnsureSides::default());
     let _ = super::contour_sketch_pick::visit_src_chains(world, src, |name, _, chain, _| {
         let asks = chain.is_closed() && !rows.iter().any(|o| o.entity == name && o.chain == chain.id() && o.side.is_some());
         found.outline = found.outline
             || asks
-                && by_outline
-                && sides.unsure(world, name).is_some()
-                && !(laser && super::laser_sketch::holds_the_picked_runs(world, src, name, chain));
+                && (sides.turned(world, name, chain.id()).is_some()
+                    || by_outline
+                        && sides.open(world, name).is_some()
+                        && !(laser && super::laser_sketch::holds_the_picked_runs(world, src, name, chain)));
         found.hatch = found.hatch || asks && dxf_hatch::unsure_in(world, name, chain.id()).is_some();
         Ok(())
     });
@@ -364,10 +350,6 @@ mod tests {
     use crate::operation::{seed_params, GeoSel, OpType};
     use crate::schema::Location;
     use crate::stock::StockShape;
-
-    fn has_unsure_side(world: &World, src: &SrcRef, params: &OpParams) -> bool {
-        unsure_sides(world, src, params).outline
-    }
 
     #[test]
     fn a_stated_side_has_no_entry_for_an_unsure_side() {

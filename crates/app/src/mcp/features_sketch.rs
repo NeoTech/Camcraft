@@ -20,6 +20,8 @@ fn sketch_chains_view(
     let all: Vec<_> = sketch.data.chains().all().collect();
     // #9675: a drawing with an open contour gives no sure role, as the chain rows of an operation show.
     let unsure = crate::operation::unsure_role(&sketch.data);
+    // #10159: so does a contour that is drawn twice, for itself and for each contour in it.
+    let twice = crate::operation::drawn_twice(&sketch.data);
     let rows = all
         .iter()
         .take(limit)
@@ -31,6 +33,7 @@ fn sketch_chains_view(
             let unsure = unsure.clone().or_else(|| crate::operation::unsure_chain(&sketch.data, c.id()));
             let (nesting, nesting_error) = match c.nesting() {
                 Some(Ok(_)) if unsure.is_some() => (Value::Null, json!(unsure)),
+                Some(Ok(_)) if twice.contains_key(&c.id()) => (Value::Null, json!(twice.get(&c.id()))),
                 Some(Ok(n)) => (
                     json!(match n.role {
                         crate::geometry::sketch_chains::LoopRole::Outer => "outer",

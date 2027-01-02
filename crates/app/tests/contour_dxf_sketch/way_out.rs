@@ -8,19 +8,19 @@
 //! Provenance: our own tests over our own made-up drawings.
 
 use super::broken_outline::{chamfer, cut, sheet, CONE};
-use super::layouts::{faults, layouts, the_measure_finds_a_bad_cut, Form, Layout, Shape, PART};
+use super::layouts::{faults, layouts, posted_faults, the_measure_finds_a_bad_cut, Form, Layout, Shape, PART};
 use super::open_contours::{circle, drawing, lines, mixed, sides, stands, FRAME, RINGS};
 use super::*;
 use camcraft_app::cl::Toolpath;
 
 /// The operations of one job: the layers, the Side of the operation, and if each chain has its own side.
-type Ops = Vec<(Vec<&'static str>, Side, bool)>;
+pub(super) type Ops = Vec<(Vec<&'static str>, Side, bool)>;
 
-fn layers(names: &[&str]) -> SrcRef {
+pub(super) fn layers(names: &[&str]) -> SrcRef {
     SrcRef::Selection(names.iter().map(|n| GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer((*n).into()) }).collect())
 }
 
-fn with_side(contour: bool, to: Side) -> OpParams {
+pub(super) fn with_side(contour: bool, to: Side) -> OpParams {
     let mut params = if contour { stock_contour_params() } else { chamfer() };
     match &mut params {
         // The lead of a new operation: without a lead, no pin sees where it goes.
@@ -33,27 +33,27 @@ fn with_side(contour: bool, to: Side) -> OpParams {
 
 /// Where the feeds stand beside each contour. The contour tool stands 2 mm off its line, and the
 /// centre of the cone less.
-fn off(path: &Toolpath) -> [Option<f64>; 5] {
+pub(super) fn off(path: &Toolpath) -> [Option<f64>; 5] {
     let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| [m.to.x, m.to.y]).collect();
     stands(&feeds, 2.5)
 }
 
-fn why(made: Result<Toolpath, String>, tag: &str) -> String {
+pub(super) fn why(made: Result<Toolpath, String>, tag: &str) -> String {
     made.err().unwrap_or_else(|| panic!("{tag}: it is cut"))
 }
 
 /// The side of ring `i`, or of the plate (4), as a person states it.
-fn right_side(i: usize) -> Side {
+pub(super) fn right_side(i: usize) -> Side {
     if RINGS.get(i).is_some_and(|r| r.2) { Side::Inside } else { Side::Outside }
 }
 
-fn post(world: &World) -> Result<(), String> {
+fn post(world: &World) -> Result<posting::Posted, String> {
     posting::post_set(world, &camcraft_app::schema::PostRef::Named("Haas".into()));
-    posting::post_setup_unwritten(world).map(|_| ())
+    posting::post_setup_unwritten(world)
 }
 
 /// What is wrong with the job `ops` in `dxf`: with its cuts, with their status, and with its post.
-fn wrong_with(tag: &str, dxf: &str, l: &Layout, contour: bool, ops: &Ops) -> Vec<String> {
+pub(super) fn wrong_with(tag: &str, dxf: &str, l: &Layout, contour: bool, ops: &Ops) -> Vec<String> {
     let (dir, world, mut h) = sheet(tag, dxf);
     let _ = std::fs::remove_dir_all(&dir);
     let mut wrong = Vec::new();
@@ -79,12 +79,18 @@ fn wrong_with(tag: &str, dxf: &str, l: &Layout, contour: bool, ops: &Ops) -> Vec
             wrong.push(format!("{name} is {status:?}"));
         }
     }
-    wrong.extend(post(&world).err().map(|e| format!("it does not post: {e}")));
+    match post(&world) {
+        Ok(posted) => {
+            let of: Vec<_> = ops.iter().flat_map(|(of, ..)| of.iter().copied()).collect();
+            wrong.extend(posted_faults(&posted, &l.shapes, &of, if contour { 2.0 } else { 0.6 }, [0.0; 2]));
+        }
+        Err(e) => wrong.push(format!("it does not post: {e}")),
+    }
     wrong
 }
 
 /// The holes with Inside, and each other contour with Outside.
-fn two_operations(l: &Layout) -> Ops {
+pub(super) fn two_operations(l: &Layout) -> Ops {
     vec![(l.layers(&["holes"]), Side::Inside, false), (l.layers(&["cut", "stays"]), Side::Outside, false)]
 }
 
@@ -126,13 +132,13 @@ fn each_way_out_of_a_text_cuts_each_contour_right_and_posts() {
 
 /// What the guide says of a 2D Contour. Beside a line that is no part of an outline, and in closed
 /// frames, two operations and a side on each chain are right. In a closed drawing the holes alone
-/// are right too, on Auto and with Inside.
+/// are right with Inside. On Auto they ask (#10159).
 #[test]
 fn a_stated_side_is_right_when_each_outline_is_closed() {
     let mut wrong = Vec::new();
     for l in layouts() {
         let each = vec![(l.layers(&PART), Side::Auto, true)];
-        let mut jobs = vec![("holes", false, 0, vec![(vec!["holes"], Side::Auto, false)]), ("holes in", false, 0, vec![(vec!["holes"], Side::Inside, false)])];
+        let mut jobs = vec![("holes in", false, 0, vec![(vec!["holes"], Side::Inside, false)])];
         for (mark, frames) in [(false, 0), (true, 0), (true, 1), (true, 2)] {
             jobs.push(("two operations", mark, frames, two_operations(&l)));
             jobs.push(("a side on each chain", mark, frames, each.clone()));

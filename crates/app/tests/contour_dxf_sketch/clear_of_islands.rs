@@ -137,7 +137,9 @@ fn round(path: &Toolpath, x: f64, r: f64) -> usize {
 fn the_holes_with_inside_stay_clear_of_an_island_that_is_not_picked() {
     for side in [Side::Inside, Side::Auto] {
         let (_, world, mut h) = sheet(&format!("holes-{side:?}"), &mixed(ISLAND[2]));
-        let path = made(&world, &mut h, layers(&["holes"]), contour(side)).expect("there is room for the entry");
+        // On Auto the outline round the holes is cut too: the holes alone ask for their side (#10159).
+        let picks: &[&str] = if side == Side::Auto { &["cut", "holes"] } else { &["holes"] };
+        let path = made(&world, &mut h, layers(picks), contour(side)).expect("there is room for the entry");
         stays_clear(&format!("{side:?}"), &path, ISLAND[2]);
         for (x, r) in [(40.0, 8.0), (120.0, 9.0), (80.0, 14.0)] {
             assert!(round(&path, x, r) > 0, "{side:?}: the hole at X{x} is not cut");

@@ -37,7 +37,10 @@ fn whole_region_result(world: &World) -> Result<camcraft_app::cl::Toolpath, camc
 
 fn assert_close_refused(tag: &str, circles: &[(f64, f64, f64)], side: Side) {
     let text = circles_dxf(circles);
-    let (dir, world, _history) = fixture(tag, &text, offset_params(side));
+    let (dir, world, mut history) = fixture(tag, &text, offset_params(side));
+    if circles.len() > 2 {
+        pick_each(&world, &mut history);
+    }
     let control = whole_region_result(&world).expect_err("the whole-region kernel must detect merged/lost loops").to_string();
     assert!(control.contains("tip offset") && control.contains("loop count"), "{control}");
     eprintln!("whole-region control: {control}");
@@ -66,7 +69,7 @@ fn outside_close_loops_keep_whole_region_refusal() {
 
 #[test]
 fn auto_close_island_and_hole_keep_whole_region_refusal() {
-    assert_close_refused("closed-chamfer-close-island", &[(0.0, 0.0, 15.0), (0.0, 0.0, 4.5), (0.0, 0.0, 4.0)], Side::Auto);
+    assert_close_refused("closed-chamfer-close-island", &[(0.0, 0.0, 15.0), (0.0, 0.0, 4.5), (0.0, 0.0, 3.8)], Side::Auto);
 }
 
 #[test]
@@ -79,6 +82,9 @@ fn wide_closed_regions_keep_their_whole_region_clearance() {
     ] {
         let text = circles_dxf(&circles);
         let (dir, world, mut history) = fixture(&format!("closed-chamfer-{tag}"), &text, offset_params(side));
+        if tag == "island-wide" {
+            pick_each(&world, &mut history);
+        }
         whole_region_result(&world).expect("the separated whole region must remain valid");
         let path = generate(&world, &mut history);
         if tag.starts_with("island-wide") {

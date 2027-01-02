@@ -125,7 +125,7 @@ pub(super) fn closed_region(
     hint: &str,
 ) -> Result<Resolved, GenError> {
     // A pocket has no side, so the side and the overrides are neutral here.
-    let items = match collect_chains(world, src, SKETCH_AREA_TOL, Side::Inside, climb, &[]) {
+    let items = match collect_chains(world, src, SKETCH_AREA_TOL, Side::Inside, climb, &[], super::dxf_answer::by_side) {
         Ok(items) => items,
         Err(GenError::Empty(_)) => return Err(GenError::Invalid(hint.to_string())),
         Err(e) => return Err(e),

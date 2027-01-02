@@ -87,9 +87,14 @@ fn closed_chamfer_yawed_work_offset_preserves_setup_coordinates() {
 }
 
 #[test]
-fn closed_chamfer_picked_hole_without_parent_keeps_inside_side_and_direction() {
+fn closed_chamfer_picked_hole_without_parent_asks_and_a_stated_inside_keeps_its_direction() {
+    let (dir, world, mut history) = fixture("closed-chamfer-hole-only-auto", &nested_dxf(), offset_params(Side::Auto, true));
+    select(&world, &mut history, vec![chain_pick(&world, "rim", "hole")]);
+    let why = GenerateOperation::new(&world, "Break").err().expect("the rim round the hole is not picked").to_string();
+    assert!(why.contains("a contour that this operation does not cut stands round it"), "{why}");
+    std::fs::remove_dir_all(dir).expect("remove fixture");
     for climb in [false, true] {
-        let (dir, world, mut history) = fixture(&format!("closed-chamfer-hole-only-{climb}"), &nested_dxf(), offset_params(Side::Auto, climb));
+        let (dir, world, mut history) = fixture(&format!("closed-chamfer-hole-only-{climb}"), &nested_dxf(), offset_params(Side::Inside, climb));
         select(&world, &mut history, vec![chain_pick(&world, "rim", "hole")]);
         let path = generate(&world, &mut history);
         assert_eq!(path.breaks.len(), 1, "unpicked outer rim is absent");
