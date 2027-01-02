@@ -39,6 +39,8 @@ use crate::held_stock::{Range, TOL};
 use crate::modvise::JawParams;
 use crate::schema::Location;
 
+#[path = "seat_check_mod_jaw_plain.rs"]
+mod plain;
 #[path = "seat_check_mod_jaw_shapes.rs"]
 mod shapes;
 
@@ -249,6 +251,7 @@ pub(super) fn judge(tagged: &[Steel], setup: &str, from: &str) -> Vec<Finding> {
             out.push(finding(&b.name, setup, from, Level::Hold, "fixture_in_a_jaw", what));
         }
     }
+    plain::judge_plain(tagged, setup, from, can_meet, &mut out);
     out
 }
 

@@ -30,6 +30,8 @@ use camcraft_app::{plate, posting, project};
 
 #[path = "block_in_mod_vise/clamps_jaws_and_subplates.rs"]
 mod clamps_jaws_and_subplates;
+#[path = "block_in_mod_vise/imported_fixtures.rs"]
+mod imported_fixtures;
 #[path = "block_in_mod_vise/pairs_and_steps.rs"]
 mod pairs_and_steps;
 #[path = "block_in_mod_vise/stocks_and_shapes.rs"]
