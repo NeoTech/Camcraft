@@ -15,6 +15,7 @@ mod crossing_helix_near_end;
 mod crossing_joint;
 mod crossing_open_centerline;
 mod crossing_retrace;
+mod crossing_retrace_joint;
 mod crossing_tangent_rings;
 mod crossing_touch;
 mod envelope_gouge_span;
