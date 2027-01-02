@@ -18,6 +18,7 @@ mod haas_g154_probe;
 mod inverted_equivalence;
 mod inverted_post;
 mod inverted_probe;
+mod new_wcs_start_10054;
 mod operator_side;
 mod setup_change;
 mod wcs_change_safe_z;

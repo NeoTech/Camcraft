@@ -64,7 +64,13 @@ fn a_refused_first_feed_gives_one_refusal_for_the_section() {
     let start = vec![p("StartX", json!(10.0)), p("StartY", json!(10.0)), p("StartZ", json!(26.0))];
     let out = run(start, vec![p("WorkOffset", json!(2))], feeds, &Value::Null);
     assert_eq!(out.warnings.len(), 1, "{:?}", out.warnings);
-    assert!(out.warnings[0].contains("Op2") && out.warnings[0].contains("unknown in current offset"), "{:?}", out.warnings);
+    assert!(
+        out.warnings[0].contains("Op2")
+            && (out.warnings[0].contains("unknown in current offset")
+                || out.warnings[0].contains("no stated StartX, StartY and StartZ")),
+        "{:?}",
+        out.warnings
+    );
     assert!(op2_moves(&out.program).is_empty(), "{}", out.program);
 }
 

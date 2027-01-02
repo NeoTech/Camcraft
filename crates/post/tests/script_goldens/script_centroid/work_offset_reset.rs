@@ -284,7 +284,7 @@ fn feed_and_arc_first_after_offset_or_m06_position_to_start_or_refuse() {
                     );
                 } else {
                     assert!(
-                        out.warnings.iter().any(|w| w.contains("unknown in current offset")),
+                        out.warnings.iter().any(|w| w.contains("unknown in current offset") || w.contains("no stated StartX, StartY and StartZ")),
                         "{tag}: expected unknown start refusal, got {:?}\n{}",
                         out.warnings,
                         out.program

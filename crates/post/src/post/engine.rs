@@ -183,6 +183,16 @@ pub fn run_program_with<'a>(
     let mut pos = (0.0f64, 0.0f64, 0.0f64);
     // #4680: `pos` falls back to nominal points; this tracks what is known.
     let mut known = super::arc_start::ArcStart::default();
+    // #10054: after a WorkOffset change, `pos` belongs to the old datum until
+    // all three StartX/Y/Z are stated (or a rapid/cycle moves in the new one).
+    let mut last_wo: Option<Value> = None;
+    let mut section_start = [false; 3];
+    let mut wcs_start = [true; 3];
+    let mut wcs_changed = false;
+    let mut wcs_warned = false;
+    let mut in_section = false;
+    let mut moved_in_section = false;
+    let mut wcs_in_open = false;
     let mut line_map: Vec<LineInfo> = Vec::new();
     let mut blocks: Vec<TraceBlock> = Vec::new();
     if head > 0 {
@@ -224,12 +234,36 @@ pub fn run_program_with<'a>(
                 } else {
                     value
                 };
+                if name == "WorkOffset" {
+                    if last_wo.as_ref().is_some_and(|prev| prev != value) {
+                        if in_section || moved_in_section {
+                            wcs_in_open = true;
+                        } else {
+                            wcs_changed = true;
+                            wcs_start = section_start;
+                            wcs_warned = false;
+                        }
+                    }
+                    last_wo = Some(value.clone());
+                }
                 base.insert(name.clone(), value.clone());
                 known.param(name, value.as_f64());
                 match name.as_str() {
-                    "StartX" => pos.0 = super::wcs_rotate::read_finite(value, "StartX")?,
-                    "StartY" => pos.1 = super::wcs_rotate::read_finite(value, "StartY")?,
-                    "StartZ" => pos.2 = super::wcs_rotate::read_finite(value, "StartZ")?,
+                    "StartX" => {
+                        pos.0 = super::wcs_rotate::read_finite(value, "StartX")?;
+                        section_start[0] = true;
+                        wcs_start[0] = true;
+                    }
+                    "StartY" => {
+                        pos.1 = super::wcs_rotate::read_finite(value, "StartY")?;
+                        section_start[1] = true;
+                        wcs_start[1] = true;
+                    }
+                    "StartZ" => {
+                        pos.2 = super::wcs_rotate::read_finite(value, "StartZ")?;
+                        section_start[2] = true;
+                        wcs_start[2] = true;
+                    }
                     _ => {}
                 }
                 // Publish the running param set so `onParameter` (and
@@ -358,7 +392,12 @@ pub fn run_program_with<'a>(
             Record::Section { begin } => {
                 // #1882: `onSection` reads this section's properties, not the
                 // last record's (a header the previous ENDSECTION cleared).
+                in_section = *begin;
+                moved_in_section = false;
                 if *begin {
+                    section_start = [false; 3];
+                    wcs_warned = false;
+                    wcs_in_open = false;
                     s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
                     // #4417: nothing is held at a section's start, as the
                     // machine check starts each toolpath (`JointTrack`).
@@ -411,6 +450,18 @@ pub fn run_program_with<'a>(
                     super::cnc_signal::fire_signal(&mut s, g)?;
                 }
             }
+            // #10054: after a work-offset change, a feed or arc with any unstated
+            // start axis would start from the previous work offset's position.
+            // Once a section is refused for that reason, swallow its remaining
+            // moves too so no partial section posts.
+            Record::Move(_) if wcs_warned => {
+                swallow = true;
+            }
+            Record::Move(m) if m.kind != MoveKind::Rapid && !wcs_in_open && wcs_changed && !wcs_start.iter().all(|&b| b) => {
+                warnings.push(missing_wcs_start_warning(&base, last_wo.as_ref(), if m.center.is_some() { "arc" } else { "feed" }, wcs_start));
+                wcs_warned = true;
+                swallow = true;
+            }
             // #4680: a saved stream can hold an arc that the writer
             // refuses. Its start is a nominal point at best, so a short
             // arc could post as a full circle. Refuse it, never guess.
@@ -419,7 +470,11 @@ pub fn run_program_with<'a>(
                 swallow = true;
             }
             Record::Move(m) => {
+                moved_in_section = true;
                 if m.kind == MoveKind::Rapid {
+                    wcs_changed = false;
+                    wcs_start = [true; 3];
+                    wcs_warned = false;
                     torch.rapid(&base, &mut warnings);
                     jet.rapid(&base, &mut warnings);
                 }
@@ -502,6 +557,9 @@ pub fn run_program_with<'a>(
                 // Expanded moves start at (X, Y, R) even if the cycle was swallowed (#7820).
                 pos = (c.x, c.y, c.r_z);
                 known.reach([c.x, c.y, c.r_z]);
+                wcs_changed = false;
+                wcs_start = [true; 3];
+                wcs_warned = false;
             }
             Record::Part { loading, advance } => {
                 // A lifecycle event, like SECTION: it commands no
@@ -567,6 +625,13 @@ pub fn run_program_with<'a>(
                     s.call("onRadiusCompensation", &json!(word).to_string())?;
                 }
             }
+            Record::Touch(t) if !wcs_in_open && wcs_changed && !wcs_start.iter().all(|&b| b) => {
+                if !wcs_warned {
+                    warnings.push(missing_wcs_start_warning(&base, last_wo.as_ref(), "probe touch", wcs_start));
+                    wcs_warned = true;
+                }
+                swallow = true;
+            }
             Record::Touch(t) => {
                 // A probing move (#108): no PRELUDE default - a script
                 // that cannot write a probing block is refused by name,
@@ -600,6 +665,13 @@ pub fn run_program_with<'a>(
                 }
                 pos = (r.expect[0], r.expect[1], r.expect[2]);
                 known.probe();
+            }
+            Record::Guard(g) if !wcs_in_open && wcs_changed && !wcs_start.iter().all(|&b| b) => {
+                if !wcs_warned {
+                    warnings.push(missing_wcs_start_warning(&base, last_wo.as_ref(), "probe guard", wcs_start));
+                    wcs_warned = true;
+                }
+                swallow = true;
             }
             Record::Guard(g) => {
                 // A protected positioning move (#174): no PRELUDE
@@ -717,6 +789,30 @@ fn merged(
         m.insert(k.clone(), v.clone());
     }
     m
+}
+
+/// #10054: counted refusal when a non-rapid move follows a work-offset
+/// change without all three `StartX`/`StartY`/`StartZ` stated.
+fn missing_wcs_start_warning(base: &BTreeMap<String, Value>, wo: Option<&Value>, what: &str, have: [bool; 3]) -> String {
+    let missing: Vec<&str> = ["StartX", "StartY", "StartZ"]
+        .into_iter()
+        .zip(have)
+        .filter_map(|(name, ok)| (!ok).then_some(name))
+        .collect();
+    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
+    let wo_note = match wo {
+        Some(Value::String(s)) if !s.is_empty() => format!("; {s} is not written"),
+        Some(Value::Number(n)) => match n.as_u64() {
+            Some(idx @ 1..=6) => format!("; G{} is not written", 53 + idx),
+            _ => String::new(),
+        },
+        _ => String::new(),
+    };
+    format!(
+        "{who}{what} after work-offset change has no stated StartX, StartY and StartZ (missing: {}){wo_note} - state StartX, StartY and StartZ or begin the section with a rapid",
+        missing.join(", ")
+    )
 }
 
 /// The operation a record belongs to, by the section's `OperationName`
