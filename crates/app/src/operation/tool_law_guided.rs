@@ -48,6 +48,20 @@ const READ: &[&str] = &[
 /// whole by the seat, so its keys are not listed.
 const NESTED: &[(&str, &[&str])] = &[("clearance_z", &["reference", "offset"]), ("retract_z", &["reference", "offset"])];
 
+/// The refusal of a bull nose whose flute ends inside its corner, on a
+/// `kind` whose passes turn the pose (Rotary Guided and Rotary Flow, #8210).
+pub(in crate::operation) fn whole_corner(kind: &str, tool: &Tool, tool_name: &str) -> Result<(), GenError> {
+    if tool.kind != ToolKind::BullNose || tool.flute_len >= tool.corner_r {
+        return Ok(());
+    }
+    Err(GenError::Invalid(format!(
+        "{kind} with a bull-nose tool ('{tool_name}') whose flute length {:.3} is shorter than its corner radius {:.3}: \
+         the verifier cannot read its corner on a turning pass - use a bull nose whose flute reaches its whole corner, \
+         a flat end mill or a ball-nose tool",
+        tool.flute_len, tool.corner_r
+    )))
+}
+
 /// The generator door of Rotary Guided: None for a ball (the kind as it
 /// was), the cutter for a flat end mill or a bull nose, and a refusal by
 /// name for anything else.
@@ -62,13 +76,10 @@ const NESTED: &[(&str, &[&str])] = &[("clearance_z", &["reference", "offset"]), 
 pub(in crate::operation) fn guided_cutter(tool: &Tool, tool_name: &str) -> Result<Option<ShapedCutter>, GenError> {
     match tool.kind {
         ToolKind::BallNose => Ok(None),
-        ToolKind::BullNose if tool.flute_len < tool.corner_r => Err(GenError::Invalid(format!(
-            "{KIND} with a bull-nose tool ('{tool_name}') whose flute length {:.3} is shorter than its corner radius {:.3}: \
-             the verifier cannot read its corner on a turning pass - use a bull nose whose flute reaches its whole corner, \
-             a flat end mill or a ball-nose tool",
-            tool.flute_len, tool.corner_r
-        ))),
-        ToolKind::EndMill | ToolKind::BullNose => ShapedCutter::of(KIND, tool).map(Some),
+        ToolKind::EndMill | ToolKind::BullNose => {
+            whole_corner(KIND, tool, tool_name)?;
+            ShapedCutter::of(KIND, tool).map(Some)
+        }
         _ => Err(GenError::Invalid(format!(
             "{KIND} needs a ball-nose, flat end mill or bull-nose tool, '{tool_name}' is a {}",
             tool.kind

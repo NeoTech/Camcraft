@@ -18,7 +18,7 @@ use camcraft_app::multiaxis::RotaryLinkStyle;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::{Location, Toolpath};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::catalog;
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
@@ -94,7 +94,7 @@ fn flow() -> OpParams {
 }
 
 /// The catalog tool at half its size (a 3 mm cutter).
-fn half(name: &str) -> camcraft_app::tools::Tool {
+fn half(name: &str) -> Tool {
     let mut t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
     (t.diameter, t.corner_r, t.shank_d) = (0.5 * t.diameter, 0.5 * t.corner_r, 0.5 * t.shank_d);
     t
@@ -117,9 +117,14 @@ fn end_rims(world: &World) -> Vec<GeoSel> {
 /// A bar with `op` between its end rims, cut with the catalog `tool` at
 /// half size, generated: the cached program, or the refusal's words.
 fn run(tool: &str, op: OpParams, bar: Vec<Triangle>) -> Result<Toolpath, String> {
+    run_with(tool, half(tool), op, bar)
+}
+
+/// The same with a cutter of the test's own, named `tool`.
+fn run_with(tool: &str, cutter: Tool, op: OpParams, bar: Vec<Triangle>) -> Result<Toolpath, String> {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, AddTool::new(&world, tool, half(tool)).expect("tool"));
+    h.execute(&world, AddTool::new(&world, tool, cutter).expect("tool"));
     let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
     // A coaxial round blank a hair over the part, no longer than it.
     let rho = bar.iter().flat_map(|t| [t.a, t.b, t.c]).map(|p| p.y.hypot(p.z)).fold(0.0, f64::max);
@@ -198,3 +203,6 @@ fn the_settings_the_seat_does_not_prove_are_refused_by_name_through_the_app() {
         assert!(msg.contains(want), "{want}: {msg}");
     }
 }
+
+#[path = "rotary_flow_flat_tool/oval_bull.rs"]
+mod oval_bull;
