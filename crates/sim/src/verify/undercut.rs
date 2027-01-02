@@ -195,3 +195,51 @@ fn prior_top(dex: &Columns<'_>, q: Point2, r: f64) -> f64 {
     }
     top
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cl::MoveKind;
+    use crate::geo2d::Loop;
+    use crate::geometry::Point3;
+    use crate::tools::ToolKind;
+
+    #[test]
+    fn undercut_law_names_partial_disc_overlap_and_clears_beside_block() {
+        let block = Region::new(vec![Loop::new(vec![
+            Point2::new(-50.0, -30.0),
+            Point2::new(50.0, -30.0),
+            Point2::new(50.0, 30.0),
+            Point2::new(-50.0, 30.0),
+        ]).unwrap()]).unwrap();
+        let tool = camcraft_tools::undercut::cutter(ToolKind::TSlot, 20.0, 6.0, 10.0, 30.0, 0.0);
+        let geom = tool.geom();
+        let cutter = Cutter::of(&tool);
+        let judge = |x: f64, kind: MoveKind, from_z: f64, to_z: f64| {
+            let m = Move::new(kind, Point3::new(x, 0.0, from_z), Point3::new(x, 0.0, to_z), (kind != MoveKind::Rapid).then_some(60.0));
+            let path = Toolpath::new(vec![m]);
+            let cx = VerifyContext {
+                region: &block,
+                stock: Some(&block),
+                tool: &geom,
+                cutter: Some(cutter),
+                mode: super::super::types::Mode::Undercut,
+                stock_top_z: 20.0,
+                clearance_z: 30.0,
+                gouge_tol: 0.01,
+                z_tol: 1e-3,
+                ..Default::default()
+            };
+            let rest = Rest::new(&path, &cx, 0.01, &[]);
+            let mut warns = Vec::new();
+            undercut_law(&path, &cx, &rest, &cutter, &mut warns);
+            warns
+        };
+        // Centre at X -55 is outside the block (-50..50), with 5 mm of its 10 mm head disc over it.
+        assert_eq!(judge(-55.0, MoveKind::Rapid, 30.0, 18.0), vec![Warning::UndercutLift { at: 0 }]);
+        assert_eq!(judge(-55.0, MoveKind::Plunge, 25.0, 14.0), vec![Warning::UndercutLift { at: 0 }]);
+        // Centre at X -65 keeps the 10 mm head disc 5 mm beside the block.
+        assert!(judge(-65.0, MoveKind::Rapid, 30.0, 18.0).is_empty());
+        assert!(judge(-65.0, MoveKind::Plunge, 25.0, 14.0).is_empty());
+    }
+}
