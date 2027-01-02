@@ -159,7 +159,7 @@ fn a_copy_of_its_own_on_the_first_block_shows_no_block_after_a_cut() {
 fn an_edit_of_the_standing_block_is_read_by_the_traverse() {
     let mut d = doc([100.0, 40.0, 20.0], Own::Box, true);
     drill_in_setup3(&mut d, 20.0, 35.0);
-    assert_eq!(verdict(&d, "Drill1").0, None);
+    assert_eq!(finding(&d, "Drill1"), None);
     d.activate("Setup1");
     let w = &d.world;
     d.history.execute(w, SetStock::new(w, StockShape::Box { dx: 100.0, dy: 40.0, dz: 40.0 }, Location::default()).expect("stock"));
@@ -179,11 +179,11 @@ fn a_tilted_tool_reads_the_second_block_with_each_own_stock() {
             tilted_disc(&mut d, 45.0);
             let what = format!("{size:?}, copy 3 {copy_3}");
             if copy_3 {
-                let top = verdict(&d, "Disc").0.unwrap_or_else(|| panic!("{what}: no finding"));
+                let top = finding(&d, "Disc").unwrap_or_else(|| panic!("{what}: no finding"));
                 assert!(top >= 60.002 - 1e-3 && top < 40.002 + 0.5 * size[1].max(40.0) + 1e-3, "{what}: {top}");
                 assert!(verdict(&d, "Disc").1.is_err(), "{what}");
             } else {
-                assert_eq!(verdict(&d, "Disc").0, None, "{what}");
+                assert_eq!(finding(&d, "Disc"), None, "{what}");
             }
         }
     }

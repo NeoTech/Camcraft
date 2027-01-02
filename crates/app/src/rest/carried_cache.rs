@@ -31,6 +31,10 @@
 //!   many cuts, and each operation of a setup asks for the same one. It is
 //!   kept for the body itself, not for its key: a different body, also one
 //!   with the same cuts, is read again. No body changes once it is shared.
+//! - **So does the proof that two places are on one part** ([`solid`], #9692):
+//!   each operation with a place beside the first one asks for it, and Generate,
+//!   the status and the post ask again. It is kept for the body itself and for
+//!   the uncut stock that it is read with, compared facet by facet.
 
 use std::cell::{Cell, RefCell};
 use std::hash::Hasher;
@@ -38,7 +42,8 @@ use std::sync::{Arc, Weak};
 
 use super::across::Chain;
 use crate::cl::{Move, MoveKind};
-use crate::geometry::Point3;
+use crate::geometry::{Point3, Triangle};
+use crate::stock_sim::carry_overlap::Solid;
 use crate::stock_sim::{Body, CarryTurn, TiltRead};
 use flecs_ecs::prelude::World;
 
@@ -51,12 +56,19 @@ thread_local! {
     /// The box of each body that was asked for one. A `Weak` keeps the address of
     /// its body from a second use, and nothing of the body itself.
     static SIDES: RefCell<Vec<(Weak<Body>, Side)>> = const { RefCell::new(Vec::new()) };
+    /// The same for the solid of a body, with the uncut stock that it was read with.
+    static SOLIDS: RefCell<Vec<KeptSolid>> = const { RefCell::new(Vec::new()) };
 }
+
+/// A body, the uncut stock in its frame, and [`Solid::of`] the two.
+type KeptSolid = (Weak<Body>, Vec<Vec<Triangle>>, Arc<Solid>);
 
 #[cfg(test)]
 thread_local! {
     /// How many bodies had their sides read, for the pin of #9392.
     pub(in crate::rest) static SIDE_READS: Cell<u64> = const { Cell::new(0) };
+    /// The same for the solids, for the pin of #9692.
+    pub(in crate::rest) static SOLID_READS: Cell<u64> = const { Cell::new(0) };
 }
 
 /// The answer of [`Body::side_reach`].
@@ -82,6 +94,26 @@ pub(super) fn side_reach(body: &Arc<Body>) -> Side {
     side
 }
 
+/// [`Solid::of`] a carried body and the closed bodies of its `uncut` stock, read one time for the two (#9692).
+pub(super) fn solid(body: &Arc<Body>, uncut: Vec<Vec<Triangle>>) -> Arc<Solid> {
+    let same = |(b, u, _): &&KeptSolid| std::ptr::eq(b.as_ptr(), Arc::as_ptr(body)) && *u == uncut;
+    if let Some(known) = SOLIDS.with(|s| s.borrow().iter().find(same).map(|(_, _, solid)| solid.clone())) {
+        return known;
+    }
+    #[cfg(test)]
+    SOLID_READS.with(|n| n.set(n.get().saturating_add(1)));
+    let solid = Arc::new(Solid::of(body, &uncut));
+    SOLIDS.with(|s| {
+        let mut s = s.borrow_mut();
+        s.retain(|(b, _, _)| b.strong_count() > 0);
+        if s.len() >= CAP {
+            s.remove(0);
+        }
+        s.push((Arc::downgrade(body), uncut, solid.clone()));
+    });
+    solid
+}
+
 /// How many carried bodies this thread has computed (cache misses and
 /// uncacheable reads) - the counter the cache's pins read.
 #[must_use]
@@ -93,6 +125,7 @@ pub fn computes() -> u64 {
 pub fn clear() {
     CACHE.with(|c| c.borrow_mut().clear());
     SIDES.with(|s| s.borrow_mut().clear());
+    SOLIDS.with(|s| s.borrow_mut().clear());
 }
 
 fn f(h: &mut impl Hasher, v: f64) {
@@ -229,3 +262,7 @@ pub(super) fn body(
     }
     Ok(b)
 }
+
+#[cfg(test)]
+#[path = "carried_cache_tests.rs"]
+mod tests;

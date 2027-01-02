@@ -2,7 +2,7 @@
 //! Provenance: our own project grammar and command validation rules.
 
 use super::*;
-use crate::cut_recipe::{BOUNDARY_RPM_VERSION, FLOOR_STOCK_VERSION, PARAMS_STEP_VERSION};
+use crate::cut_recipe::{AIR_ONLY_VERSION, BOUNDARY_RPM_VERSION, FLOOR_STOCK_VERSION, PARAMS_STEP_VERSION};
 
 /// A `ParamsDto` key whose presence steps the project file version and the
 /// cut recipe library version (#10006).
@@ -29,6 +29,18 @@ fn has_retract_feed(params: &ParamsDto) -> bool {
         params,
         ParamsDto::Pocket { links: Some(l), .. }
             if l.approach.as_ref().is_some_and(|a| a.retract_feed.is_some())
+    )
+}
+
+/// #6481: the strict descent policy. An older reader drops the key and would
+/// generate a descent into stock.
+fn has_air_only(params: &ParamsDto) -> bool {
+    matches!(
+        params,
+        ParamsDto::Pocket { links: Some(l), .. }
+        | ParamsDto::Adaptive2D { links: Some(l), .. }
+        | ParamsDto::Pocket3D { links: Some(l), .. }
+            if l.approach.as_ref().is_some_and(|a| a.air_only == Some(true))
     )
 }
 
@@ -63,6 +75,7 @@ pub(crate) const PARAMS_STEPS: &[ParamsStep] = &[
     ParamsStep { key: "edge", project_version: super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_edge_follow },
     ParamsStep { key: "picks.tabs", project_version: super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_tab_positions },
     ParamsStep { key: "deep_peck", project_version: super::deep_peck_version::DEEP_PECK_PROJECT_VERSION, recipe_version: PARAMS_STEP_VERSION, check: has_deep_peck },
+    ParamsStep { key: "air_only", project_version: super::file::AIR_ONLY_PROJECT_VERSION, recipe_version: AIR_ONLY_VERSION, check: has_air_only },
     // #6684: an older reader drops the pass's rpm and posts the pass at the operation's speed.
     ParamsStep { key: "boundary_rpm", project_version: super::boundary_rpm_version::BOUNDARY_RPM_PROJECT_VERSION, recipe_version: BOUNDARY_RPM_VERSION, check: has_boundary_rpm },
 ];

@@ -65,7 +65,7 @@ pub(super) fn circular_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
     );
     let e = exit(
         "the last ring ends where its lap ends",
-        "the last ring cuts a full turn, then runs on to the ray through this point; a point at the centre or outside the circle is refused by name",
+        "the last ring cuts one full turn that ends on the ray through this point; a point at the centre, outside the circle, or that the lead-out cannot leave clear of the next ring is refused by name",
         help,
     );
     typed_group(ui, u, &s, &mut picks.start);

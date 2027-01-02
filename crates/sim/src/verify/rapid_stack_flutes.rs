@@ -2,7 +2,7 @@
 
 use super::super::midpose;
 use super::super::probe::{Atom, Cutter};
-use super::super::tilt_band::{line_meets, LineMeet};
+use super::super::tilt_band::{line_span_raw, LineSpan};
 use super::super::types::VerifyContext;
 use super::super::upright::is_upright;
 use super::meets::Rapid;
@@ -91,13 +91,11 @@ impl Flutes {
 
     /// [`Self::span`] of the cylinder about the flutes.
     fn cylinder(&self, a: &[f64; 3], dx: f64, dy: f64) -> Option<(f64, f64)> {
-        let end = |a: &[f64; 3]| match line_meets(a, 0.0, self.r, self.len, dx, dy) {
-            LineMeet::Miss => None,
-            LineMeet::Hit { z_min } => Some(z_min),
-            LineMeet::Enclosure { .. } => Some(f64::NAN),
-        };
-        // Upside down for its high end.
-        Some((end(a)?, -end(&[a[0], a[1], -a[2]])?))
+        match line_span_raw(a, 0.0, self.r, self.len, dx, dy) {
+            LineSpan::Miss => None,
+            LineSpan::Hit { z_min, z_max } => Some((z_min, z_max)),
+            LineSpan::Enclosure { .. } => Some((f64::NAN, f64::NAN)),
+        }
     }
 
     /// The heights over the tip at which the vertical line `(dx, dy)` off the

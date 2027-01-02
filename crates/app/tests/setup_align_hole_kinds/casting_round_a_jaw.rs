@@ -32,10 +32,10 @@ fn raw_stock_only(world: &World, h: &mut History) {
 
 /// The step ends the mark "raw stock only", and the gouge check holds the post then. The user
 /// sets the mark again, and only the review note can hold the program. With no note the post
-/// gives the `clear` program: the one after the same step in the job with no jaw.
-fn wrong(world: &World, h: &mut History, step: Step, by: &[&str], clear: &str) -> Option<String> {
-    reviewed(world, h);
-    let first = program(world, h);
+/// gives the `clear` program: the one after the same step in the job with no jaw. `first` is the
+/// answer of the post before the step, with no note.
+fn wrong(world: &World, h: &mut History, first: &Result<String, String>, step: Step, by: &[&str], clear: &str) -> Option<String> {
+    assert!(own_notes(world, "Slot").is_empty(), "reviewed before the step");
     step(world, h);
     let said = own_notes(world, "Slot");
     raw_stock_only(world, h);
@@ -43,7 +43,7 @@ fn wrong(world: &World, h: &mut History, step: Step, by: &[&str], clear: &str) -
     let held = end.as_ref().is_err_and(|why| why.contains("Slot") && by.iter().any(|note| why.contains(note)));
     let right = said == by && if by.is_empty() { end.as_deref() == Ok(clear) } else { held };
     // The path, the mark, then the step.
-    let undone = h.undo(world) && h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == first;
+    let undone = h.undo(world) && h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == *first;
     step(world, h);
     let redone = h.undo(world) && h.redo(world) && own_notes(world, "Slot") == by;
     reviewed(world, h);
@@ -86,8 +86,9 @@ fn asks_when_the_casting_comes_round_a_jaw(kind: OpType) {
         let (world, mut h) = job(kind);
         before(&world, &mut h);
         reviewed(&world, &mut h);
-        program(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}, {what}: posts before: {why}"));
-        if let Some(why) = wrong(&world, &mut h, step, by, &clear) {
+        let first = program(&world, &mut h);
+        assert!(first.is_ok(), "{kind:?}, {what}: posts before: {first:?}");
+        if let Some(why) = wrong(&world, &mut h, &first, step, by, &clear) {
             bad.push(format!("{kind:?}, {what}: {why}"));
         }
     }

@@ -154,20 +154,33 @@ fn highest_version_wins_with_spindle_rpm_and_in_mixed_libraries() {
 }
 
 #[test]
+fn an_air_only_recipe_steps_the_library_to_version_6_and_keeps_the_policy() {
+    for (kind, key) in [(OpType::Pocket, "pocket"), (OpType::Adaptive2D, "adaptive2_d"), (OpType::Pocket3D, "pocket3d")] {
+        let strict = with_json_patch(kind, key, |v| {
+            v[key]["links"] = json!({ "approach": { "air_only": true } });
+        });
+        assert!(strict.params.links().is_some_and(|l| l.approach.air_only), "{key}");
+        let text = cut_recipe::to_text(std::slice::from_ref(&strict)).expect("write strict");
+        assert_eq!(version_of(&text), cut_recipe::AIR_ONLY_VERSION, "{key}");
+        assert_eq!(cut_recipe::parse(&text).expect("parse strict"), [strict], "{key}");
+    }
+}
+
+#[test]
 fn version_above_newest_is_refused_naming_supported_versions() {
     let text = cut_recipe::to_text(&[plain(OpType::Face, "f")]).expect("write");
     let mut doc: Value = serde_json::from_str(&text).expect("json");
-    doc["version"] = json!(7);
-    let err = cut_recipe::parse(&doc.to_string()).expect_err("v7 refused");
-    assert_eq!(err, "cut recipe library version Some(7) is not 1, 2, 3, 4, 5 or 6");
+    doc["version"] = json!(8);
+    let err = cut_recipe::parse(&doc.to_string()).expect_err("v8 refused");
+    assert_eq!(err, "cut recipe library version Some(8) is not 1, 2, 3, 4, 5, 6 or 7");
 }
 
 /// #6684: a 3D Finish recipe with its boundary pass's own rpm steps the
-/// library to version 6, above every key of version 5, so that a release
-/// that reads version 5 refuses it instead of cutting the pass at the
+/// library to version 7, above every key of versions 5 and 6, so that a
+/// release that reads version 6 refuses it instead of cutting the pass at the
 /// operation's speed. Without the rpm the recipe keeps version 1.
 #[test]
-fn a_boundary_rpm_steps_the_library_to_version_6() {
+fn a_boundary_rpm_steps_the_library_to_version_7() {
     let pass = |rpm: Option<f64>| {
         let mut r = plain(OpType::Finish3D, "finish");
         let OpParams::Finish3D { boundary_pass, boundary_feed, boundary_rpm, .. } = &mut r.params else {
@@ -188,7 +201,7 @@ fn a_boundary_rpm_steps_the_library_to_version_6() {
     let with = pass(Some(5000.0));
     let text = cut_recipe::to_text(std::slice::from_ref(&with)).expect("write with");
     assert_eq!(version_of(&text), cut_recipe::BOUNDARY_RPM_VERSION);
-    const { assert!(cut_recipe::BOUNDARY_RPM_VERSION > cut_recipe::PARAMS_STEP_VERSION) };
+    const { assert!(cut_recipe::BOUNDARY_RPM_VERSION > cut_recipe::AIR_ONLY_VERSION) };
     assert_eq!(cut_recipe::parse(&text).expect("parse"), std::slice::from_ref(&with), "the rpm survives the library");
     let deep = seven_cases().into_iter().next().expect("deep_peck").2;
     for pair in [[with.clone(), deep.clone()], [deep, with]] {

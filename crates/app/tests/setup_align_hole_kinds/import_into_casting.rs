@@ -6,7 +6,7 @@
 use super::turn_casting::{floor, reviewed};
 use super::turn_fixture_casting::{casting, program};
 use super::turn_into_casting::carried;
-use super::version_into_casting::{at, import_over, move_to, wrong_after};
+use super::version_into_casting::{at, import_over, move_to, wrong_after, wrong_from};
 use super::version_places::update;
 use super::version_places_stock::block;
 use super::*;
@@ -47,7 +47,7 @@ fn an_import_over_a_body_with_no_tag_asks_where_the_fixture_stands() {
             assert!(carries || before.is_ok(), "Setup1 at {angle}: {before:?}");
             let (x, y) = if asks { (middle.x, middle.y) } else { (-600.0, -480.0) };
             let step = |w: &World, h: &mut History| import_over(w, h, "Block", at(x, y, block(8.0, 8.0, 14.0)));
-            if let Some(why) = wrong_after(&world, &mut h, step, asks, &[VERSION]) {
+            if let Some(why) = wrong_from(&world, &mut h, &before, step, asks, &[VERSION]) {
                 bad.push(format!("turned by {angle}, carried={carries}, tag first={tagged}, asks={asks}: {why}"));
             }
         }
@@ -138,8 +138,9 @@ fn asks_when_the_solid_of_a_jaw_comes_in(kind: OpType) {
         typed_heights(&world, kind);
         before(&world, &mut h);
         reviewed(&world, &mut h);
-        program(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}, {what}: posts before: {why}"));
-        if let Some(why) = wrong_after(&world, &mut h, step, !by.is_empty(), by) {
+        let first = program(&world, &mut h);
+        assert!(first.is_ok(), "{kind:?}, {what}: posts before: {first:?}");
+        if let Some(why) = wrong_from(&world, &mut h, &first, step, !by.is_empty(), by) {
             bad.push(format!("{kind:?}, {what}: {why}"));
         }
     }
@@ -283,8 +284,9 @@ fn an_operation_on_the_part_asks_when_an_import_brings_a_jaw_of_the_next_setup()
                     plain_jaw(&world, &mut h, -80.0);
                 }
                 reviewed(&world, &mut h);
-                program(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}: posts before: {why}"));
-                if let Some(why) = wrong_after(&world, &mut h, |w, h| jaw_of_setup2(w, h, x), asks, &[note]) {
+                let first = program(&world, &mut h);
+                assert!(first.is_ok(), "{kind:?}: posts before: {first:?}");
+                if let Some(why) = wrong_from(&world, &mut h, &first, |w, h| jaw_of_setup2(w, h, x), asks, &[note]) {
                     bad.push(format!("{kind:?}, over a body={over}, X{x}: {why}"));
                 }
             }

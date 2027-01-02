@@ -155,7 +155,7 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: Ve
         // Plain jaws on an edge of the stock, as the jaws of the vise itself.
         let edge = soft.iter().filter(|j| j.nest.is_none()).find_map(|j| {
             let (z, wide) = ((j.steel.at.pos.z, j.steel.at.pos.z + j.height), around(0.0, j.width));
-            super::vise_seat::on_an_edge(s, plan, z, wide, s.held.faces(plan, z, wide).ok()??)
+            super::edge::on_an_edge(s, plan, z, wide, s.held.faces(plan, z, wide).ok()??)
         });
         return edge.and_then(|what| super::unless_seen(s.unchecked(&v.name, what), s.word.as_ref(), v));
     }

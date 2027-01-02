@@ -50,7 +50,7 @@ fn a_block_of_a_later_setup_that_carries_the_stock_on_is_read() {
         tilted_disc(&mut d, 30.0);
         slot_later(&mut d, last, StockSource::FromPrevious, turn, [0.0, dir, 0.0]);
         d.generate("Disc");
-        assert_eq!(verdict(&d, "Disc").0, None, "{what}: one block");
+        assert_eq!(finding(&d, "Disc"), None, "{what}: one block");
         switch_of(&mut d, "Later", 3, true);
         assert!(!d.fresh("Disc"), "{what}: a block more");
         assert_eq!(live(&d, "Disc").map(|z| (z * 1e3).round() / 1e3), Some(60.002), "{what}: the old path");
@@ -74,7 +74,7 @@ fn a_block_of_a_setup_with_its_own_stock_in_the_same_hold_is_read() {
         tilted_disc(&mut d, 30.0);
         slot_later(&mut d, folder, StockSource::Own, 0.0, [0.0, -1.0, 0.0]);
         d.generate("Disc");
-        assert_eq!(verdict(&d, "Disc").0, None, "{what}: one block");
+        assert_eq!(finding(&d, "Disc"), None, "{what}: one block");
         switch_of(&mut d, "Later", 3, true);
         assert!(!d.fresh("Disc"), "{what}: a block more");
         ["Disc", "Later"].into_iter().for_each(|op| d.generate(op));
@@ -91,7 +91,7 @@ fn a_new_block_of_a_later_setup_in_a_different_hold_is_not_read() {
     slot_later(&mut d, "Setup2", StockSource::Own, 180.0, [0.0, 1.0, 0.0]);
     switch_of(&mut d, "Later", 3, true);
     d.generate("Disc");
-    assert_eq!(verdict(&d, "Disc").0, None);
+    assert_eq!(finding(&d, "Disc"), None);
 }
 
 /// The reader is in Setup2, which is turned a quarter about X. The copies of Setup3 go along Y- of Setup1: that is up in Setup2.
@@ -100,7 +100,7 @@ fn an_operation_of_the_second_setup_reads_the_block_of_the_third() {
     let (mut d, top) = job(false, -90.0, 10.0, false);
     slot_later(&mut d, "Setup3", StockSource::FromPrevious, 0.0, [0.0, -1.0, 0.0]);
     d.generate("Drill1");
-    assert_eq!(verdict(&d, "Drill1").0, None, "one block");
+    assert_eq!(finding(&d, "Drill1"), None, "one block");
     switch_of(&mut d, "Later", 3, true);
     // The block is new to the slot of Setup1 too.
     ["Slot", "Drill1", "Later"].into_iter().for_each(|op| d.generate(op));
@@ -127,14 +127,14 @@ fn a_cut_before_an_own_stock_in_the_same_hold_leaves_one_plate() {
         tilted_disc(&mut d, 30.0);
         slot_later(&mut d, "Setup2", StockSource::Own, 0.0, [0.0, -1.0, 0.0]);
         d.generate("Disc");
-        assert_eq!(verdict(&d, "Disc").0, None, "{what}: one copy");
+        assert_eq!(finding(&d, "Disc"), None, "{what}: one copy");
         switch_of(&mut d, "Later", 2, true);
         let read = |z: Option<f64>| z.map(|z| (z * 1e3).round() / 1e3);
         assert_eq!(read(live(&d, "Disc")), want, "{what}: the old path");
         ["Disc", "Later"].into_iter().for_each(|op| d.generate(op));
         match want {
             Some(top) => held(&what, &d, "Disc", top),
-            None => assert_eq!(verdict(&d, "Disc").0, None, "{what}"),
+            None => assert_eq!(finding(&d, "Disc"), None, "{what}"),
         }
     }
 }

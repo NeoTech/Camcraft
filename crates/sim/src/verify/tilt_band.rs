@@ -125,13 +125,16 @@ pub(super) fn line_span(a: &[f64; 3], above: f64, r: f64, len: f64, dx: f64, dy:
     }
 }
 
-enum LineSpan {
+/// [`LineMeet`] with the two ends of the meeting: `z_max` is the `-z_min` of the
+/// band upside down, from the same one solution.
+pub(super) enum LineSpan {
     Miss,
     Hit { z_min: f64, z_max: f64 },
     Enclosure { over_mm: f64 },
 }
 
-fn line_span_raw(a: &[f64; 3], above: f64, r: f64, len: f64, dx: f64, dy: f64) -> LineSpan {
+/// [`line_meets`] with the two ends of the meeting.
+pub(super) fn line_span_raw(a: &[f64; 3], above: f64, r: f64, len: f64, dx: f64, dy: f64) -> LineSpan {
     let finite = |v: &[f64; 3]| v.iter().all(|c| c.is_finite());
     let over = enclosure_over_mm(a, r, len);
     if !finite(a) || !above.is_finite() || !r.is_finite() || !len.is_finite() || !dx.is_finite() || !dy.is_finite() {

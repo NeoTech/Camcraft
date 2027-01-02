@@ -256,8 +256,21 @@ pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: O
     {
         let l = Lvl { cen, passes, pass: lv.pass, walk: lv.walk, mat_top, lift_mat_top: lv.lift_mat_top };
         let from = (mat_top + m.links.approach.plunge_height).min(plane);
-        let d = if cc { entry_restart(b, &l, at, z, from, plane, m) } else { restart(b, &l, at, z, from, plane, m) };
-        st.level.extend(push(b, &d, &l, z, plane, m));
+        let again = |l: &Lvl, from: f64| if cc { entry_restart(b, l, at, z, from, plane, m) } else { restart(b, l, at, z, from, plane, m) };
+        let d = again(&l, from);
+        // #9352: the corner rest of Blend turns can stand over `mat_top` at the start.
+        let (d, top) = match super::blend_rest::restart_over(b, &d, &l, at, plane, m, again) {
+            Some((raised, top)) => (raised, Some(top)),
+            None => (d, None),
+        };
+        let high = top.map(|t| Lvl { mat_top: t, lift_mat_top: t, ..l });
+        let n0 = b.moves().len();
+        st.level.extend(push(b, &d, high.as_ref().unwrap_or(&l), z, plane, m));
+        if high.is_some() {
+            for f in super::blend_rest::deep_feeds(b.moves(), n0, mat_top, m) {
+                super::blend_rest::name_feed(b, &f);
+            }
+        }
         return;
     }
     // #3884: a start-side pass start in material that the feed below

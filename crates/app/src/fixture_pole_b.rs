@@ -18,6 +18,7 @@ use crate::fixture_table_head::{machine_path_of, riding_hits, same_move, standin
 use crate::machine;
 use crate::operation;
 use crate::schema::Operation;
+use crate::swing_pieces::{Pieces, each_way_about_x};
 use crate::tools::ToolGeom;
 use crate::verify::{Warning, Workholding};
 
@@ -27,6 +28,10 @@ use crate::verify::{Warning, Workholding};
 /// pose along Y on a different way than the path states, that way is read
 /// too, and a strike on either one counts. `joints` says that the post writes
 /// the joints of the solver ([`crate::pole_swing::JointsOf`]).
+///
+/// A post that writes A alone never turns a B table under an A head. The steel that
+/// stands still is where it was drawn then, on the whole path: also where the letters
+/// past A 90 say B 180 (#10156).
 ///
 /// The second list has those of the hits that only the other way round of the
 /// table has (#9841): no strike on the posted way is known for the move. The
@@ -65,29 +70,40 @@ pub(crate) fn swept_hits(
     if let Some(m) = m.as_ref().filter(|_| !wh.fixed.is_empty()) {
         crate::fixture_lean_line::standing_readable(m, path, joints)?;
     }
-    if let Some((m, swings)) = m.zip(swings) {
-        // The track of stacked rotaries has the joints of each move of the
-        // whole path, not of the pieces: its steel is read above.
-        let stacked = wh.chain.is_some_and(crate::verify::TurningChain::stacked);
-        // Where the table turns, `runs` has the steel that stands still, on the
-        // joints of each move. A post that writes A alone leaves a B table at
-        // zero: the frame of the part is that of the machine on its own way.
-        let b_stands = !joints && crate::fixture_table_head::a_head_over_b_table(&m);
+    // The track of stacked rotaries has the joints of each move of the
+    // whole path, not of the pieces: its steel is read above.
+    let stacked = wh.chain.is_some_and(crate::verify::TurningChain::stacked);
+    // Where the table turns, `runs` has the steel that stands still, on the
+    // joints of each move. A post that writes A alone leaves a B table at
+    // zero: the frame of the part is that of the machine.
+    let b_stands = !joints && !stacked && m.as_ref().is_some_and(crate::fixture_table_head::a_head_over_b_table);
+    // A piece of a turn reports the move of the path that it is from.
+    let on_pieces = |pieces: &Pieces, wh: &Workholding<'_>| -> Vec<Warning> {
+        let own = |w| match w {
+            Warning::FixtureHit { at, fixture_part } => pieces.source(at).map(|at| Warning::FixtureHit { at, fixture_part }),
+            _ => None,
+        };
+        laws(&pieces.path, wh).into_iter().filter_map(own).collect()
+    };
+    let mut posted = Vec::new();
+    if b_stands && !wh.fixed.is_empty() {
+        // The whole way of A, with no line to turn about. `swings` has only the turns that leave the way of the
+        // letters, and that way was read with the table turned.
+        posted = on_pieces(&each_way_about_x(path), &Workholding { turning: &[], axis: None, chain: None, ..*wh });
+    }
+    if let Some(swings) = &swings {
         let fixed = if b_stands { wh.fixed } else { in_part_frame.fixed };
-        let on_swing = Workholding { fixed: if stacked { &[] } else { fixed }, chain: wh.chain.filter(|_| !stacked), ..in_part_frame };
-        for w in laws(&swings.posted.path, &on_swing) {
-            // A piece of a turn reports the move of the path that it is from.
-            let Warning::FixtureHit { at, fixture_part } = w else { continue };
-            let Some(at) = swings.posted.source(at) else { continue };
-            let w = Warning::FixtureHit { at, fixture_part };
-            let mut known = false;
-            for (_, other) in hits.iter_mut().filter(|(h, _)| same_move(h, &w)) {
-                // The posted program strikes on this move too.
-                (*other, known) = (false, true);
-            }
-            if !known {
-                hits.push((w, false));
-            }
+        let fixed = if stacked { &[] } else { fixed };
+        posted.extend(on_pieces(&swings.posted, &Workholding { fixed, chain: wh.chain.filter(|_| !stacked), ..in_part_frame }));
+    }
+    for w in posted {
+        let mut known = false;
+        for (_, other) in hits.iter_mut().filter(|(h, _)| same_move(h, &w)) {
+            // The posted program strikes on this move too.
+            (*other, known) = (false, true);
+        }
+        if !known {
+            hits.push((w, false));
         }
     }
     // The other ways are those of the joints of the solver: one reading for the whole path.

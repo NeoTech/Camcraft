@@ -65,6 +65,7 @@ mod probe_size;
 mod program_bounds;
 mod program_lines;
 mod program;
+mod script_answers;
 mod tool_change;
 mod tool_number;
 mod manual_load;

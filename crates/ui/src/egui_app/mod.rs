@@ -349,6 +349,7 @@ pub(crate) mod shell_web;
 // #31: the 3D pass and repaint law both shells share.
 pub(crate) mod scene_gate;
 pub(crate) mod view_pass;
+pub(crate) mod sheet_stand;
 // #5354: the view under the cards - the visible view's lens in the ground.
 pub(crate) mod view_lens;
 // pub past egui_app from M6.1 C: the switcher's resolution seam

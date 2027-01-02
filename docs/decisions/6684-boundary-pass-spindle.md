@@ -92,7 +92,7 @@ stock and cut no chip, so the gate does not judge them. An rpm with the pass
 off changes no program and steps no version. Over the stock of an earlier
 operation, link certification keeps the hop from the pass to the first line
 a retract (`certify_links_keeping`), so the change back stands in air. A stated `boundary_rpm` steps the project
-file to v120 and the cut recipe library to version 6 (`PARAMS_STEPS`,
+file to v120 and the cut recipe library to version 7 (`PARAMS_STEPS`,
 #10006), so that an older release refuses the file instead of posting the
 pass at the operation's speed. Dropped: a per-move chip judge that reads each
 move's rpm from the path's changes; the pass is the only part of any

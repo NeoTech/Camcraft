@@ -19,6 +19,7 @@
 //! the C statement is issue #33's). No vendor material consulted.
 
 use super::js::Script;
+use super::script_answers::answer;
 use super::PostError;
 use crate::cl::Toolpath;
 
@@ -49,7 +50,7 @@ pub enum WorkVoice {
 /// # Errors
 /// A script that does not load is a clean refusal, as everywhere.
 pub fn work_voice(cps: &str) -> Result<WorkVoice, PostError> {
-    work_voice_from(&mut Script::load(cps)?)
+    answer(cps, "work_voice", work_voice_from)
 }
 
 fn work_voice_from(s: &mut Script) -> Result<WorkVoice, PostError> {
@@ -106,10 +107,11 @@ pub fn solves_joints(cps: &str) -> bool {
 /// # Errors
 /// A script that does not load is a clean refusal, as everywhere.
 pub fn script_voice(cps: &str) -> Result<ScriptVoice, PostError> {
-    let mut s = Script::load(cps)?;
-    let work = work_voice_from(&mut s)?;
-    let tip = s.eval_src("typeof toolTipControl !== \"undefined\" && toolTipControl === true")?;
-    Ok(ScriptVoice { work, tip_control: tip.as_boolean() == Some(true), joints: solves_joints(cps) })
+    answer(cps, "script_voice", |s| {
+        let work = work_voice_from(s)?;
+        let tip = s.eval_src("typeof toolTipControl !== \"undefined\" && toolTipControl === true")?;
+        Ok(ScriptVoice { work, tip_control: tip.as_boolean() == Some(true), joints: solves_joints(cps) })
+    })
 }
 
 /// The machine kinds a script's manifest states it serves (#1266):
@@ -121,7 +123,7 @@ pub fn script_voice(cps: &str) -> Result<ScriptVoice, PostError> {
 /// A script that does not load, or a `serves` that is empty or holds a
 /// word that names no machine kind (a typo must not read as "stated").
 pub fn declared_serves(cps: &str) -> Result<Option<Vec<crate::machine::Kind>>, PostError> {
-    declared_serves_from(&mut Script::load(cps)?)
+    answer(cps, "declared_serves", declared_serves_from)
 }
 
 /// Read `serves` from an already-loaded [`Script`].
@@ -208,7 +210,15 @@ pub fn traverses_at_axis_top(cps: &str) -> Result<bool, PostError> {
 /// # Errors
 /// A script that does not load is a clean refusal, as everywhere.
 pub fn translates_inverted_axes(cps: &str) -> Result<bool, PostError> {
-    Ok(Script::load(cps)?.translates_inverted_axes())
+    answer(cps, "translates_inverted_axes", |s| Ok(s.translates_inverted_axes()))
+}
+
+/// Whether the script's manifest declares `wireEdm = true` (#533).
+///
+/// # Errors
+/// A script that does not load is a clean refusal, as everywhere.
+pub fn voices_wire_edm(cps: &str) -> Result<bool, PostError> {
+    answer(cps, "voices_wire_edm", |s| Ok(s.voices_wire_edm()))
 }
 
 /// Whether a path is C-axis live-tool work: some move states the

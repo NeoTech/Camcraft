@@ -34,9 +34,10 @@
 //! Gate map (#3325, `start_exit_shared/offset2d.rs`): covers
 //! app::operation (generate: the 2D Offset arm, pick_kinds), app::mcp
 //! (edit_operation, undo), motion::machining2d (offset_picks).
-//! Gate map (#3325, `start_exit_shared/circular.rs`): covers
-//! app::operation (generate: the Circular arm, pick_kinds), app::mcp
-//! (edit_operation, undo), motion::machining2d (circular_picks).
+//! Gate map (#3325, `start_exit_shared/circular.rs`, `circular_post.rs`):
+//! covers app::operation (generate: the Circular arm, pick_kinds), app::mcp
+//! (edit_operation, post, undo), motion::machining2d (circular_picks,
+//! circular_flat).
 //! Gate map (#3325, `start_exit_shared/pocket.rs`): covers
 //! app::operation (generate: the 2D Pocket arm, pick_kinds), app::mcp
 //! (edit_operation, undo), motion::machining2d (pocket_seat, offset_picks).
@@ -325,6 +326,9 @@ mod offset2d;
 mod pocket;
 #[path = "start_exit_shared/circular.rs"]
 mod circular;
+// #3325: each exit ray of a flat Circular posts.
+#[path = "start_exit_shared/circular_post.rs"]
+mod circular_post;
 
 // #3327: the 2D Adaptive takes a start pick.
 #[path = "start_exit_shared/adaptive2d.rs"]

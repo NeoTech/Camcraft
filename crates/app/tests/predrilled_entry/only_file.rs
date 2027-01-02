@@ -103,8 +103,10 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     const { assert!(project::OPEN_FEEDS_PROJECT_VERSION > project::PROPOSED_STOCK_PROJECT_VERSION) };
     // #10168: the step of the skipped hatches (v118) stands above it.
     const { assert!(project::SKIPPED_HATCH_PROJECT_VERSION > project::OPEN_FEEDS_PROJECT_VERSION) };
+    // #6481: a reader without the strict descent policy must refuse its files (v119).
+    const { assert!(project::AIR_ONLY_PROJECT_VERSION > project::SKIPPED_HATCH_PROJECT_VERSION) };
     // #6684: the step of the boundary pass rpm (v120) stands above it and is the newest.
-    const { assert!(project::BOUNDARY_RPM_PROJECT_VERSION > project::SKIPPED_HATCH_PROJECT_VERSION) };
+    const { assert!(project::BOUNDARY_RPM_PROJECT_VERSION > project::AIR_ONLY_PROJECT_VERSION) };
     assert_eq!(project::NEWEST_PROJECT_VERSION, project::BOUNDARY_RPM_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();

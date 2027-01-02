@@ -7,7 +7,7 @@ use super::import_into_casting::{JAW, jaw, jaw_of_setup2, plain_jaw, source, tag
 use super::turn_casting::reviewed;
 use super::turn_fixture_casting::{casting, program};
 use super::turn_into_casting::carried;
-use super::version_into_casting::{at, import_over, move_to, pair_at_a_deeper_box, wrong_after};
+use super::version_into_casting::{at, import_over, move_to, pair_at_a_deeper_box, wrong_after, wrong_from};
 use super::version_places::{own_notes, update};
 use super::version_places_stock::block;
 use super::*;
@@ -16,9 +16,9 @@ use camcraft_app::commands::turn_places::{LOOSE, VERSION};
 
 type Step = fn(&World, &mut History);
 
-/// [`wrong_after`], then the step again with its undo and redo, and the post after the review.
-fn wrong_to_the_end(world: &World, h: &mut History, step: Step, by: &[&str]) -> Option<String> {
-    if let Some(why) = wrong_after(world, h, step, !by.is_empty(), by) {
+/// [`wrong_from`], then the step again with its undo and redo, and the post after the review.
+fn wrong_to_the_end(world: &World, h: &mut History, first: &Result<String, String>, step: Step, by: &[&str]) -> Option<String> {
+    if let Some(why) = wrong_from(world, h, first, step, !by.is_empty(), by) {
         return Some(why);
     }
     step(world, h);
@@ -73,8 +73,9 @@ fn asks_when_a_jaw_comes_in_round_the_part(kind: OpType) {
         }
         before(&world, &mut h);
         reviewed(&world, &mut h);
-        program(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}, {what}: posts before: {why}"));
-        if let Some(why) = wrong_to_the_end(&world, &mut h, step, by) {
+        let first = program(&world, &mut h);
+        assert!(first.is_ok(), "{kind:?}, {what}: posts before: {first:?}");
+        if let Some(why) = wrong_to_the_end(&world, &mut h, &first, step, by) {
             bad.push(format!("{kind:?}, {what}: {why}"));
         }
     }
@@ -174,8 +175,9 @@ fn a_jaw_that_is_fitted_again_asks_the_operation_on_the_part() {
         source(&world, "part");
         let jaw = pair_at_a_deeper_box(&world, &mut h, depths, deep - 30.0 - end);
         reviewed(&world, &mut h);
-        program(&world, &mut h).expect("posts before");
-        let why = wrong_after(&world, &mut h, |w, h| refit(w, h, &jaw), asks, &[VERSION, LOOSE]);
+        let first = program(&world, &mut h);
+        assert!(first.is_ok(), "{deep} mm in: posts before: {first:?}");
+        let why = wrong_from(&world, &mut h, &first, |w, h| refit(w, h, &jaw), asks, &[VERSION, LOOSE]);
         assert_eq!(why, None, "{deep} mm in");
     }
 }

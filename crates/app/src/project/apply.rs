@@ -5,6 +5,12 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // before any entity touches the world. Anything newer than this build
     // remains refused. The chain must run its steps sequentially - a v1
     // file passes through v2's effects before v3's are applied.
+    // #6481: the strict descent step (v119) adds one approach key; read it
+    // natively. It stands above every other conditional step, and such a file
+    // may also hold the records of each earlier step.
+    if file.version == AIR_ONLY_PROJECT_VERSION {
+        file.version = PROJECT_VERSION;
+    }
     // #5447: the ramp-limit step (v112) adds one warning tag to the cached
     // paths; read it natively. It stands above every earlier conditional
     // step (#6645's v110 included): such a file may also hold the records
@@ -897,11 +903,16 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                         items.iter().map(geo_sel_of).collect(),
                     ),
                 };
+                let params = odto.params.to_params();
+                // #6481: a stored stamp identifies the inputs, but does not
+                // prove the cached moves clear. Keep the preview and require
+                // a fresh descent check against the loaded program ahead.
+                let air_only = params.links().is_some_and(|l| l.approach.air_only);
                 entity.entity_view(world).set(Operation {
                     tool: odto.tool,
                     src,
-                    params: odto.params.to_params(),
-                    stamp,
+                    params,
+                    stamp: if air_only { None } else { stamp },
                     setup: odto.setup,
                     area: odto.area.to_controls(),
                     coolant: odto.coolant,

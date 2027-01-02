@@ -29,13 +29,20 @@ fn wrong(world: &World, h: &mut History, body: &str, new: Vec<Triangle>, asks: b
 pub(super) fn wrong_after(world: &World, h: &mut History, step: impl FnOnce(&World, &mut History), asks: bool, by: &[&str]) -> Option<String> {
     reviewed(world, h);
     let first = program(world, h);
+    wrong_from(world, h, &first, step, asks, by)
+}
+
+/// [`wrong_after`], for a caller that has the `first` answer of the post of this job: the same
+/// path is not calculated two times (#9692). Nothing waits for a review before the step.
+pub(super) fn wrong_from(world: &World, h: &mut History, first: &Result<String, String>, step: impl FnOnce(&World, &mut History), asks: bool, by: &[&str]) -> Option<String> {
+    assert!(own_notes(world, "Slot").is_empty(), "reviewed before the step");
     step(world, h);
     let said = own_notes(world, "Slot");
     let end = program(world, h);
     let held = end.as_ref().is_err_and(|why| why.contains("Slot") && by.iter().any(|note| why.contains(note)));
-    let right = if asks { !said.is_empty() && said.iter().all(|note| by.contains(&note.as_str())) && held } else { said.is_empty() && end == first };
+    let right = if asks { !said.is_empty() && said.iter().all(|note| by.contains(&note.as_str())) && held } else { said.is_empty() && end == *first };
     // The path, then the version.
-    let back = h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == first;
+    let back = h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == *first;
     (!right || !back).then(|| format!("{said:?}, {}, undo={back}", end.err().unwrap_or_else(|| "it posts".into())))
 }
 
@@ -288,10 +295,11 @@ fn a_jaw_that_is_fitted_again_into_the_casting_asks() {
             // A jaw that is in the casting from its insert on asked there (#10163).
             assert_eq!(!own_notes(&world, "Slot").is_empty(), end_of(&world, &jaw) > -30.0 + 1e-6, "box {depths:?}, {deep} mm in: the insert");
             reviewed(&world, &mut h);
-            program(&world, &mut h).expect("posts before");
+            let first = program(&world, &mut h);
+            assert!(first.is_ok(), "box {depths:?}, {deep} mm in: posts before: {first:?}");
             // The old shape at the new place is in the casting: one question too many.
             let asks = deep > 0.0 || depths == (52.0, 100.0);
-            if let Some(why) = wrong_after(&world, &mut h, |w, h| refit(w, h, &jaw), asks, &[VERSION, LOOSE]) {
+            if let Some(why) = wrong_from(&world, &mut h, &first, |w, h| refit(w, h, &jaw), asks, &[VERSION, LOOSE]) {
                 bad.push(format!("box {depths:?}, {deep} mm in: {why}"));
             }
         }
