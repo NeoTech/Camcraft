@@ -31,13 +31,13 @@ use crate::flat_tool_oracle::{read, Cut, Reading, STANDOFF};
 /// The deepest a proved cut may go (the seat's depth and its tenth of a
 /// micron narrower cutter), and the oracle's own slack: a sample's split
 /// and the furthest a cutter point moves between samples.
-const PROVED: f64 = 0.002 + 1.01e-4;
-const STEP: f64 = 0.01;
-const NONE: ShapedOptions = ShapedOptions { wrap: false, leave: 0.0, avoid: false, stepdown: false, pass_lead: false };
+pub(crate) const PROVED: f64 = 0.002 + 1.01e-4;
+pub(crate) const STEP: f64 = 0.01;
+pub(crate) const NONE: ShapedOptions = ShapedOptions { wrap: false, leave: 0.0, avoid: false, stepdown: false, pass_lead: false };
 
 /// A 3 mm cutter: a flat end mill (`corner` 0) or a bull nose, its shank
 /// `shank` wide from `flute` up.
-fn tool(corner: f64, shank: f64, flute: f64) -> Tool {
+pub(crate) fn tool(corner: f64, shank: f64, flute: f64) -> Tool {
     let mut t = ball(3.0);
     (t.kind, t.corner_r, t.shank_d, t.flute_len) = (if corner > 0.0 { ToolKind::BullNose } else { ToolKind::EndMill }, corner, shank, flute);
     t
@@ -45,7 +45,7 @@ fn tool(corner: f64, shank: f64, flute: f64) -> Tool {
 
 /// A bar about world Z from `z0` to `z1` whose section at `z` is
 /// `at(z, k)` for `k` in `0..n` (closed), and its section loop at `z`.
-fn bar(n: usize, zs: &[f64], at: &dyn Fn(f64, usize) -> Point3) -> Vec<Triangle> {
+pub(crate) fn bar(n: usize, zs: &[f64], at: &dyn Fn(f64, usize) -> Point3) -> Vec<Triangle> {
     let mut t = Vec::new();
     for w in zs.windows(2) {
         for k in 0..n {
@@ -57,24 +57,24 @@ fn bar(n: usize, zs: &[f64], at: &dyn Fn(f64, usize) -> Point3) -> Vec<Triangle>
     t
 }
 
-fn loop_at(n: usize, z: f64, at: &dyn Fn(f64, usize) -> Point3) -> Vec<Point3> {
+pub(crate) fn loop_at(n: usize, z: f64, at: &dyn Fn(f64, usize) -> Point3) -> Vec<Point3> {
     (0..=n).map(|k| at(z, k % n)).collect()
 }
 
 /// An ellipse of half axes 7 and 5.
-fn oval(z: f64, k: usize) -> Point3 {
+pub(crate) fn oval(z: f64, k: usize) -> Point3 {
     let t = TAU * k as f64 / 96.0;
     p3(7.0 * t.cos(), 5.0 * t.sin(), z)
 }
 
-fn round(z: f64, k: usize) -> Point3 {
+pub(crate) fn round(z: f64, k: usize) -> Point3 {
     gp(6.0, TAU * k as f64 / 96.0, z)
 }
 
 /// A stadium: two half circles of radius 6 on centres 8 mm either side
 /// of the axis, joined by two flats.
-const ARC: usize = 24;
-fn stadium(z: f64, k: usize) -> Point3 {
+pub(crate) const ARC: usize = 24;
+pub(crate) fn stadium(z: f64, k: usize) -> Point3 {
     let (half, j) = (k / (ARC + 1), k % (ARC + 1));
     let (cx, a0) = if half == 0 { (8.0, -0.25 * TAU) } else { (-8.0, 0.25 * TAU) };
     let a = a0 + 0.5 * TAU * j as f64 / ARC as f64;
@@ -110,7 +110,7 @@ fn turned_loop(z: f64) -> Vec<Point3> {
     ring(96, turned_r(z), z)
 }
 
-fn shaped(t: &Tool) -> (ShapedCutter, Cut) {
+pub(crate) fn shaped(t: &Tool) -> (ShapedCutter, Cut) {
     let cut = ShapedCutter::of("Rotary Flow", t).expect("a flat or bull-nose cutter");
     (cut, Cut { r: cut.radius, corner: cut.corner, shank_r: 0.5 * t.shank_d, flute: t.flute_len })
 }
@@ -133,7 +133,7 @@ fn ball_flow(chains: &[Vec<Point3>], facets: &[Triangle]) -> Toolpath {
 
 /// The program is within the proof, its rapids clear, and its cuts rest
 /// on the part.
-fn proved(name: &str, r: Reading) {
+pub(crate) fn proved(name: &str, r: Reading) {
     assert!(r.cut <= PROVED, "{name}: move {} goes {:.5} mm into the part", r.at, r.cut);
     assert!(r.rapid <= 0.0, "{name}: a rapid goes {:.5} mm into the part", r.rapid);
     assert!(r.touching > 50, "{name}: only {} cutting moves touch the part", r.touching);

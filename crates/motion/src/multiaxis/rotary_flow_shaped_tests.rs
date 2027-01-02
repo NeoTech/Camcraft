@@ -1,11 +1,12 @@
-//! #7523 slice 2: the settings Rotary Flow does not prove for a flat or
-//! bull-nose cutter are refused by name, and the seat's pieces of a held
+//! #7523 slice 2 and #8246: the settings Rotary Flow does not prove for
+//! a flat or bull-nose cutter are refused by name, and the seat's pieces of a held
 //! chord are joined again only where the whole chord is proved.
 //!
 //! Provenance: our own fixtures (a turned bar, a slab).
 
 use super::*;
 use crate::multiaxis::rotary_shaped_drop::tests::turned_bar;
+use crate::multiaxis::RotaryLinkStyle;
 use crate::tools::Tool;
 
 const NONE: ShapedOptions = ShapedOptions { wrap: false, leave: 0.0, avoid: false, stepdown: false, pass_lead: false };
@@ -49,21 +50,26 @@ fn each_setting_the_seat_does_not_prove_is_refused_by_name() {
     let t = flat_tool();
     let base = params(&t);
     let c = AxisControl::default();
-    let cases: [(&str, RotaryFlowParams<'_>, AxisControl, ShapedOptions); 7] = [
+    let cases: [(&str, RotaryFlowParams<'_>, AxisControl, ShapedOptions); 5] = [
         ("a stock to leave", params(&t), c, ShapedOptions { leave: 0.2, ..NONE }),
         ("\"Do not touch\" items", params(&t), c, ShapedOptions { avoid: true, ..NONE }),
-        ("a stepdown", params(&t), c, ShapedOptions { stepdown: true, ..NONE }),
         ("a pass lead", params(&t), c, ShapedOptions { pass_lead: true, ..NONE }),
         ("a pass lead", RotaryFlowParams { pass_lead: RotaryLead::Tangential { radius: 2.0 }, ..base }, c, NONE),
         ("a lateral shift", RotaryFlowParams { lateral_shift: 1.0, ..base }, c, NONE),
-        ("a spiral link style", RotaryFlowParams { link_style: RotaryLinkStyle::Spiral, ..base }, c, NONE),
     ];
     for (what, p, c, o) in cases {
         let e = refusal(&p, &c, o);
         assert!(e.contains(&format!("Rotary Flow with a flat end mill: {what}")) && e.contains("is not proved for a flat or bull-nose tool yet"), "{what}: {e}");
     }
-    let e = refusal(&RotaryFlowParams { link_style: RotaryLinkStyle::SpiralLap, ..base }, &c, NONE);
-    assert!(e.contains("a spiral link style"), "{e}");
+    // #8246: a stepdown takes the ladder entry; Max passes with no
+    // stepdown is refused in the user's words, and not as "not proved".
+    assert_eq!(
+        refusal(&base, &c, ShapedOptions { stepdown: true, ..NONE }),
+        "invalid machining parameters: Rotary Flow with a flat end mill: Max passes caps a stepdown's levels, and no stepdown is set - set a stepdown, or clear Max passes"
+    );
+    // Each refusal holds under a spiral link style too (#8246).
+    let lap = RotaryFlowParams { link_style: RotaryLinkStyle::SpiralLap, lateral_shift: 1.0, ..base };
+    assert!(refusal(&lap, &c, NONE).contains("Rotary Flow with a flat end mill: a lateral shift"));
     for (lead, lag) in [(5.0, 0.0), (0.0, 5.0)] {
         let e = refusal(&base, &AxisControl { lead_deg: lead, lag_deg: lag, ..c }, NONE);
         assert!(e.contains("Rotary Flow with a flat end mill: a lead or lag angle"), "{e}");

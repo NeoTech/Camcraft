@@ -13,7 +13,10 @@
 use serde_json::Value;
 
 use crate::machining2d::GenError;
-use crate::multiaxis::ShapedOptions;
+use crate::cl::Toolpath;
+use crate::geometry::{Point3, Triangle};
+use crate::multiaxis::axis::Axis;
+use crate::multiaxis::{AxisControl, Ladder, PriorCut, RotaryFlowParams, ShapedCutter, ShapedOptions};
 use crate::operation::OpParams;
 
 /// The settings the seat reads (from the params the kernel takes) or
@@ -96,6 +99,22 @@ pub(in crate::operation) fn flow_options(params: &OpParams) -> Result<ShapedOpti
     let leave = if let OpParams::RotaryFlow { stock_to_leave, .. } = params { *stock_to_leave } else { 0.0 };
     let none = ShapedOptions { wrap: false, leave, avoid: false, stepdown: false, pass_lead: false };
     stated_as(FLOW, &crate::project::params_to_json(params), none)
+}
+
+/// Rotary Flow cut with the flat or bull-nose `cut` (#7523): the one-level
+/// program, or with a stepdown the ball's levels, each seated and held
+/// over its floor (#8246).
+pub(in crate::operation) fn flow_shaped(
+    (chains, facets, stock): (&[Vec<Point3>], &[Triangle], Option<&[Triangle]>),
+    (ax, fp, axis): (&Axis, &RotaryFlowParams<'_>, &AxisControl),
+    (stepdown, max_passes, prior): (Option<f64>, Option<u32>, &[PriorCut]),
+    (cut, params): (&ShapedCutter, &OpParams),
+) -> Result<Toolpath, GenError> {
+    let o = (cut, flow_options(params)?);
+    match stepdown {
+        Some(stepdown) => crate::multiaxis::rotary_flow_shaped_ladder(chains, facets, stock, ax, fp, axis, (&Ladder { stepdown, max_passes }, prior), o),
+        None => crate::multiaxis::rotary_flow_shaped(chains, facets, ax, fp, axis, o),
+    }
 }
 
 fn stated(written: &Value, o: ShapedOptions) -> Result<ShapedOptions, GenError> {

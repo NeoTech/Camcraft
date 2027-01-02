@@ -22,10 +22,14 @@
 //! stand in one line under one pose they are joined again into one
 //! chord, which is proved whole before it replaces them.
 //!
-//! What this slice does not prove for a flat or bull-nose tool is
-//! refused by name before any planning: a stock to leave, a stepdown, a
-//! pass lead, a lead or lag angle, a lateral shift, and the spiral link
-//! styles.
+//! The spiral link styles (#8246) are seated the same way: the ball's
+//! ramps and its one continuous curve are points and chords like any
+//! pass, each seated and each move proved. The radial stepdown seats
+//! each of the ball's levels ([`super::rotary_flow_shaped_ladder`]).
+//!
+//! What is not proved for a flat or bull-nose tool is refused by name
+//! before any planning: a stock to leave, "Do not touch" items, a pass
+//! lead, a lead or lag angle and a lateral shift.
 //!
 //! A turn whose pose passes the pole of the controller's letters is cut
 //! there ([`super::rotary_flow_letters`]): the letters would otherwise
@@ -38,20 +42,22 @@
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
-use crate::tools::ToolKind;
+use crate::tools::{Tool, ToolKind};
 
 use super::axis::Axis;
 use super::rotary_flow::RotaryFlowParams;
 use super::rotary_flow_frame::tool_axis;
 use super::rotary_lead::RotaryLead;
-use super::rotary_parallel_shaped::{proof_depth, Seat};
+use super::rotary_parallel_shaped::{proof_depth, PoseLaw, Seat};
 use super::rotary_parallel_shaped_refuse::{no_as, ShapedOptions};
 use super::rotary_shaped_drop::{ShapedCutter, ShapedDrop};
 use super::rotary_shaped_geom::{dist, p3, part_rho};
 use super::tilt::AxisControl;
-use super::RotaryLinkStyle;
 
 pub(super) const KIND: &str = "Rotary Flow";
+/// The refusal of Max passes on the one-level program: it caps the
+/// levels of a stepdown, and there is none.
+pub(super) const CAP_ALONE: &str = "Max passes caps a stepdown's levels, and no stepdown is set - set a stepdown, or clear Max passes";
 /// Two pieces of a chord whose joint stands this far off the line of
 /// their ends, mm, or less, are one chord.
 const IN_LINE: f64 = 1e-9;
@@ -69,45 +75,108 @@ pub fn rotary_flow_shaped(
     c: &AxisControl,
     (cut, o): (&ShapedCutter, ShapedOptions),
 ) -> Result<Toolpath, GenError> {
-    if (cut.radius - p.tool.diameter * 0.5).abs() > 1e-9 {
-        return Err(GenError::Invalid(format!("{KIND}: the cutter radius {} is not the planned tool's", cut.radius)));
-    }
+    let ball = ball_of(cut, p)?;
     refuse(cut, p, c, &o)?;
-    // The ball of the cutter's diameter plans the passes (its spacing
-    // law, push-out and guard); the rest of the tool is the cutter's.
-    let mut ball = p.tool.clone();
-    (ball.kind, ball.corner_r) = (ToolKind::BallNose, cut.radius);
     let q = RotaryFlowParams { tool: &ball, ..*p };
-    let planned = super::rotary_flow(chains, facets, ax, &q, c)?;
-    // The poses the kernel stood each centre under (the flat-face law
+    // The poses the kernel stands each centre under (the flat-face law
     // where it holds, the radial elsewhere): `Seat::end` refuses a cut
     // whose stated pose is not this law's.
     let basis = super::rotary_flow_flat::planned_basis(facets, ax, &q, cut.radius, c, true)?;
+    let lift = rim_lift(cut, basis.flats.is_some());
+    let q = raised(&q, lift);
+    let planned = super::rotary_flow(chains, facets, ax, &q, c)?;
     let law = |w: Point3| tool_axis(ax, &basis, w);
-    let budget = crate::machining2d::ARC_FIT_TOL.min(p.tolerance);
-    if !(budget.is_finite() && budget > 0.0) {
-        return Err(GenError::Invalid(format!("{KIND}: the chord budget {budget} is not a positive length")));
-    }
-    let drop = ShapedDrop::new(facets, ax, cut)?;
-    let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: proof_depth(cut, p.tolerance, budget), kind: KIND, law: Some(&law) };
-    let mut out = seat.path(&planned)?;
-    out.moves = join_held(&seat, out.moves)?;
+    let mut out = seated(&planned, facets, ax, p, cut, Some(&law))?;
     // A turn past the letters' pole is cut there, so the controller walks
     // the circle the seat proved (`rotary_flow_letters`).
     out.moves = super::rotary_flow_letters::walk_letters(KIND, out.moves)?;
-    out.notes.push(format!(
+    out.notes.extend(lift_note(lift));
+    out.notes.push(cut_note(cut));
+    Ok(out)
+}
+
+/// How much higher the cylinders the cutter links on stand for `cut`
+/// where flat faces pose it (`flats`). Off the radial, the rim of its
+/// bottom comes nearer the axis than a ball on the same cylinder: by
+/// (sqrt 2 - 1)(radius - corner) at most, for any pose square to the
+/// axis. Raised by that, its bottom never stands nearer than the ball's.
+pub(super) fn rim_lift(cut: &ShapedCutter, flats: bool) -> f64 {
+    if !flats {
+        return 0.0;
+    }
+    (std::f64::consts::SQRT_2 - 1.0) * (cut.radius - cut.corner).max(0.0)
+}
+
+/// `p` with its clearance and retract cylinders `lift` higher.
+pub(super) fn raised<'a>(p: &RotaryFlowParams<'a>, lift: f64) -> RotaryFlowParams<'a> {
+    RotaryFlowParams { clearance: p.clearance + lift, retract: p.retract.map(|r| r + lift), ..*p }
+}
+
+/// Says that the cylinders stand higher, when they do.
+pub(super) fn lift_note(lift: f64) -> Option<String> {
+    (lift > 0.0).then(|| {
+        format!(
+            "{KIND}: over a flat face the rim of the cutter's bottom reaches nearer the axis than a ball, \
+             so the cylinder it links on stands {lift:.3} mm higher"
+        )
+    })
+}
+
+/// The ball of `cut`'s diameter that plans the passes (its spacing law,
+/// push-out and guard); the rest of the tool is the cutter's.
+pub(super) fn ball_of(cut: &ShapedCutter, p: &RotaryFlowParams<'_>) -> Result<Tool, GenError> {
+    if (cut.radius - p.tool.diameter * 0.5).abs() > 1e-9 {
+        return Err(GenError::Invalid(format!("{KIND}: the cutter radius {} is not the planned tool's", cut.radius)));
+    }
+    let mut ball = p.tool.clone();
+    (ball.kind, ball.corner_r) = (ToolKind::BallNose, cut.radius);
+    Ok(ball)
+}
+
+/// The note every seated program carries: the cutter, and the rest that
+/// holds the post.
+pub(super) fn cut_note(cut: &ShapedCutter) -> String {
+    format!(
         "{KIND}: cut with {} (diameter {:.3}, corner {:.3}) - each point of the ball's flow passes is moved out along its \
          pose until the real cutter rests on the part; the rest it leaves is not measured yet, so the program cannot be posted",
         cut.name(),
         2.0 * cut.radius,
         cut.corner
-    ));
-    Ok(out)
+    )
+}
+
+/// Runs `f` with the seat of `cut` over `facets` under the pose `law`
+/// (`None`: the radial), its chord budget the kind's.
+pub(super) fn with_seat<T>(
+    facets: &[Triangle],
+    ax: &Axis,
+    p: &RotaryFlowParams<'_>,
+    cut: &ShapedCutter,
+    law: Option<PoseLaw<'_>>,
+    f: impl FnOnce(&Seat<'_>) -> Result<T, GenError>,
+) -> Result<T, GenError> {
+    let budget = crate::machining2d::ARC_FIT_TOL.min(p.tolerance);
+    if !(budget.is_finite() && budget > 0.0) {
+        return Err(GenError::Invalid(format!("{KIND}: the chord budget {budget} is not a positive length")));
+    }
+    let drop = ShapedDrop::new(facets, ax, cut)?;
+    let seat = Seat { drop: &drop, ax, r: cut.radius, budget, cut, rho: part_rho(facets, ax), depth: proof_depth(cut, p.tolerance, budget), kind: KIND, law };
+    f(&seat)
+}
+
+/// The ball program `planned` seated for `cut` against `facets`, every
+/// point under `law`, the pieces of a held chord joined again.
+pub(super) fn seated(planned: &Toolpath, facets: &[Triangle], ax: &Axis, p: &RotaryFlowParams<'_>, cut: &ShapedCutter, law: Option<PoseLaw<'_>>) -> Result<Toolpath, GenError> {
+    with_seat(facets, ax, p, cut, law, |seat| {
+        let mut out = seat.path(planned)?;
+        out.moves = join_held(seat, out.moves)?;
+        Ok(out)
+    })
 }
 
 /// The options this slice refuses for a flat or bull-nose cutter, each
 /// by name.
-fn refuse(cut: &ShapedCutter, p: &RotaryFlowParams<'_>, c: &AxisControl, o: &ShapedOptions) -> Result<(), GenError> {
+pub(super) fn refuse(cut: &ShapedCutter, p: &RotaryFlowParams<'_>, c: &AxisControl, o: &ShapedOptions) -> Result<(), GenError> {
     let no = |what: &str, fix: &str| Err(no_as(KIND, cut, what, fix));
     if o.leave != 0.0 {
         return no("a stock to leave (it plans a ball grown by the allowance)", "set it to 0 or use a ball-nose tool");
@@ -116,7 +185,9 @@ fn refuse(cut: &ShapedCutter, p: &RotaryFlowParams<'_>, c: &AxisControl, o: &Sha
         return no("\"Do not touch\" items (their keep-out is built around a ball)", "clear them on this operation or use a ball-nose tool");
     }
     if o.stepdown {
-        return no("a stepdown (its radial levels are laid and proved for a ball)", "leave the stepdown empty");
+        // #8246: a stepdown takes the ladder entry, so what reaches this
+        // one is a cap with no levels to cap.
+        return Err(GenError::Invalid(format!("{KIND} with {}: {CAP_ALONE}", cut.name())));
     }
     if o.pass_lead || p.pass_lead != RotaryLead::None {
         return no("a pass lead (its moves are planned and proved for a ball)", "set the pass lead to none");
@@ -126,9 +197,6 @@ fn refuse(cut: &ShapedCutter, p: &RotaryFlowParams<'_>, c: &AxisControl, o: &Sha
     }
     if p.lateral_shift != 0.0 {
         return no("a lateral shift (it stands the cutter beside the part's axis)", "set the lateral shift to 0");
-    }
-    if p.link_style != RotaryLinkStyle::Lift {
-        return no("a spiral link style (its ramps and helix arcs are planned for a ball)", "use the Lift link style");
     }
     Ok(())
 }

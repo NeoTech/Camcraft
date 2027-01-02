@@ -325,6 +325,23 @@ impl Seat<'_> {
         Ok(())
     }
 
+    /// Refuses each rapid of `moves` (from the pose the move before it
+    /// ended under) that is not proved clear of the part, as
+    /// [`Seat::path`] proves a ball program's own (#8246: the stepdown's
+    /// joins between seated levels).
+    pub(super) fn clear_rapids(&self, moves: &[Move]) -> Result<(), GenError> {
+        let mut held = moves.first().map_or(p3(UP), ball_pose);
+        for (i, m) in moves.iter().enumerate() {
+            crate::cancel::check_every(i, 4095)?;
+            let pose = ball_pose(m);
+            if m.kind == MoveKind::Rapid {
+                self.clear_rapid(i, &Pt { c: m.from, tip: m.from, pose: held, contact: false }, (m.to, pose))?;
+            }
+            held = pose;
+        }
+        Ok(())
+    }
+
     /// Refuses the rapid `start..to` (its pose turning from the one held
     /// to `pose`) unless it is proved clear of the part: along one radial
     /// between two clear ends, or the real cutter at each sample grown by

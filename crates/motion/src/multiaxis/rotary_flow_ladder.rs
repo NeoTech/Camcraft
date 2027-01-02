@@ -159,7 +159,7 @@ pub fn rotary_flow_levels_by(
     l: &Ladder,
     read: AirRead,
 ) -> Result<Levels, GenError> {
-    levels(chains, facets, stock, ax, p, c, s, l, read, &[])
+    levels(chains, facets, stock, ax, p, c, s, l, read, &[], 0.0)
 }
 
 /// [`rotary_flow_levels`] after the setup's earlier operations (#7511,
@@ -176,7 +176,25 @@ pub fn rotary_flow_levels_after(
     l: &Ladder,
     prior: &[PriorCut],
 ) -> Result<Levels, GenError> {
-    levels(chains, facets, stock, ax, p, c, s, l, AirRead::Stations, prior)
+    levels(chains, facets, stock, ax, p, c, s, l, AirRead::Stations, prior, 0.0)
+}
+
+/// [`rotary_flow_levels_after`] with no stock to leave, its links `rim`
+/// higher over the stock than a ball's: a flat bottom posed off the
+/// radial reaches that much nearer the axis.
+#[allow(clippy::too_many_arguments)] // the kernel's own reads, plus the ladder
+pub(super) fn levels_raised(
+    chains: &[Vec<Point3>],
+    facets: &[Triangle],
+    stock: Option<&[Triangle]>,
+    ax: &Axis,
+    p: &RotaryFlowParams<'_>,
+    c: &AxisControl,
+    l: &Ladder,
+    prior: &[PriorCut],
+    rim: f64,
+) -> Result<Levels, GenError> {
+    levels(chains, facets, stock, ax, p, c, 0.0, l, AirRead::Stations, prior, rim)
 }
 
 #[allow(clippy::too_many_arguments)] // the kernel's own reads, plus the ladder
@@ -191,6 +209,7 @@ fn levels(
     l: &Ladder,
     read: AirRead,
     prior: &[PriorCut],
+    rim: f64,
 ) -> Result<Levels, GenError> {
     check_leave(KIND, s)?;
     check_ladder(KIND, l)?;
@@ -199,7 +218,7 @@ fn levels(
     let stock_r = stock_radius(KIND, ax, stock)?;
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let memo = PatternMemo::default();
-    let hop = hop_of(stock_r, r, rho_mesh, s, p.retract.unwrap_or(p.clearance));
+    let hop = hop_of(stock_r, r + rim, rho_mesh, s, p.retract.unwrap_or(p.clearance));
     let by_station = read == AirRead::Stations;
     let sr = by_station.then(|| StockField::build(ax, stock).zip(Column::of(p.tool, r))).flatten();
     let mut sr = sr.map(|(field, column)| StockRead { field, column });

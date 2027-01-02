@@ -146,7 +146,7 @@ pub(super) fn rotary_flow_cutter(tool: &crate::tools::Tool, tool_name: &str) -> 
 
 #[path = "tool_law_shaped.rs"]
 mod shaped;
-pub(super) use shaped::{flow_options, shaped_options};
+pub(super) use shaped::{flow_shaped, shaped_options};
 
 /// Rotary Guided (#7523, the rotary half's third slice): the ball, and a
 /// flat end mill or a bull nose seated on the ball's passes by slice 1's

@@ -667,16 +667,26 @@ move.
 > stock that the cutter leaves, so the post is refused. Use a ball-nose
 > tool for a part that you want to cut.
 
-With these two tools, the operation refuses by name:
+The **Spiral** and **Spiral lap** link styles work with these two tools
+too: the ball's spiral (its ramps, or its one continuous curve on a full
+band) is seated point by point in the same way, so the tool stays in the
+cut between passes. A stepdown works with them too: each level of the
+ball's ladder is seated for the real cutter, and a level is also kept
+outside its own floor cylinder, so no level cuts deeper than the next
+(a level leaves at most 0.001 mm over its floor besides the ball's own).
+A spiral link style under a stepdown works as well. Every move is checked
+against the part for the real cutter; a move that cannot be checked is
+refused by name, and the program is not made.
+
+With these two tools, the operation refuses by name, with or without a
+spiral link style or a stepdown:
 
 - a stock to leave;
-- a stepdown;
 - a pass lead: "Rotary Flow with ...: a pass lead (its moves are
   planned and proved for a ball) is not proved for a flat or bull-nose tool
   yet - set the pass lead to none";
 - a lead or lag angle;
-- a lateral shift;
-- the **Spiral** and **Spiral lap** link styles (use **Lift**).
+- a lateral shift.
 
 | Tab | Setting | Default |
 |---|---|---|

@@ -176,6 +176,7 @@ mod rotary_shaped_sweep;
 // #7523 slice 2: Rotary Flow with a flat end mill or a bull nose.
 mod rotary_flow_letters;
 mod rotary_flow_shaped;
+mod rotary_flow_shaped_ladder;
 mod rotary_contour_rest;
 mod rotary_contour_ring;
 mod rotary_contour_rings;
@@ -211,6 +212,7 @@ pub use rotary_contour_rings::rotary_contour_rings;
 pub use rotary_parallel_shaped::{rotary_parallel_shaped, ShapedOptions};
 pub use rotary_shaped_drop::ShapedCutter;
 pub use rotary_flow_shaped::rotary_flow_shaped;
+pub use rotary_flow_shaped_ladder::{floor_prism, rotary_flow_shaped_ladder, rotary_flow_shaped_levels, SAG as FLOOR_SAG};
 pub use rotary_bar::{revolved_bar, revolved_bar_stated};
 pub use rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 pub use rotary_lead_posed::{rotary_lead_posed, rotary_lead_posed_avoiding};
