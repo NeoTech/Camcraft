@@ -197,8 +197,10 @@ pub fn plan_with(root: &Path, diff: &Diff, heavy: bool, wide: bool) -> Result<Qu
     wide::map_inputs(root, &mut p, &read);
     subs::settle(&mut p);
     describe(&p, heavy, xtask, &unmapped, &mut plan.notes);
+    let named = p.shared.then(|| wide::named_as_left(&p)); // #9699
     plan.steps = steps(p, heavy, xtask);
     crate::ui_readers::add(root, &mut plan, diff.changed);
+    wide::count_after_merge(root, &mut plan, named.as_ref());
     if plan.steps.iter().any(|s| s.args.first().is_some_and(|a| a == "clippy")) {
         plan.notes.push(
             "clippy: -D warnings for the crates the diff touches, so a green quick record covers them (#7702)".into(),

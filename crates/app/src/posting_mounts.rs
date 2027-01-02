@@ -250,7 +250,7 @@ pub(super) fn post_mounts_with(
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedMount>, Refusal> {
     // A dry run of an explicit script would still write: refuse it by name.
-    if !write && explicit.is_some() { return Err("A dry post of an explicit script is not supported".into()); }
+    let _fresh = crate::looked_up::fresh(); if !write && explicit.is_some() { return Err("A dry post of an explicit script is not supported".into()); }
     refuse_per_op(world, "one file per mount")?;
     super::preview::option_conflicts(world)?; // #7054
     // #1532: "One file per setup" writes each setup as its own mount's file.
@@ -328,7 +328,7 @@ fn post_each(
         Some((_, c)) => {
             let voice = crate::post::dialect::script_voice(c).map_err(|e| format!("post engine: {}", e.shown()))?;
             let mut report = crate::posting::verification_report_by(world, &|_| voice);
-            // PR #5824 review: the opening traverse in THIS script's order.
+            report.add(GateProblemKind::RotaryTurn, crate::operation::rotary_turn_law::script_problems(world, &|_| Some(c.to_owned()))); // #9876; #5824: then its traverse order
             report.add(GateProblemKind::DoNotTouch, crate::operation::avoid::script_avoid_problems(world, &|_| Some(c.to_owned())));
             report
         }

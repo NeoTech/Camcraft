@@ -182,7 +182,7 @@ fn browser_tree_and_pane_follow_theme_tokens() {
         );
     bh.run_steps(3);
     use egui_kittest::kittest::Queryable;
-    let view_btn = bh.get_by_label("View").rect();
+    let view_btn = bh.get_by_label("Expand all").rect();
     let b_shapes = collect_shapes(&bh);
     let strip = b_shapes
         .iter()

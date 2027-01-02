@@ -67,6 +67,41 @@ fn a_turn_inside_a_move_stays_within_its_pad() {
     }
 }
 
+/// The head letter runs with the table inside one move: each piece leans at its own fraction.
+#[test]
+fn the_head_leans_with_the_table_inside_a_move() {
+    let at = [40.0, 0.0, 20.0];
+    let path = Toolpath::new(vec![posed(at, at, [0.0; 3]), posed(at, at, [60.0, 90.0, 0.0])]);
+    let poses = [TablePose { table: 0.0, head: 0.0 }, TablePose { table: 90.0, head: 60.0 }];
+    let m = machine_path(&path, &poses, HeadTilt::A, PIVOT).expect("read");
+    let turned = &m.path.moves[1..];
+    assert!(turned.len() > 4);
+    for (j, mv) in turned.iter().enumerate() {
+        let (s, c) = (60.0 * (j as f64 + 1.0) / turned.len() as f64).to_radians().sin_cos();
+        let a = mv.axis.expect("posed");
+        near(Point3::new(a[0], a[1], a[2]), [0.0, -s, c]);
+    }
+}
+
+/// A 90 is one axis for each B. With the table at zero the head goes there with no B, whatever B the path
+/// says, and the laws read that B from the letters of the axis. The move stays one move.
+#[test]
+fn a_move_with_the_table_at_zero_has_the_axis_of_the_head() {
+    let at = [40.0, 0.0, 20.0];
+    let zero = |head| TablePose { table: 0.0, head };
+    for a in [90.0, -90.0] {
+        let path = Toolpath::new(vec![posed(at, at, [0.0; 3]), posed(at, at, [a, 70.0, 0.0])]);
+        let m = machine_path(&path, &[zero(0.0), zero(a)], HeadTilt::A, PIVOT).expect("read");
+        assert_eq!((m.source.as_slice(), m.pad), (&[0, 1][..], 0.0));
+        let letters = crate::cl::axis_to_angles(m.path.moves[1].axis.expect("posed"));
+        assert!((letters[0] - a).abs() < 1e-6 && letters[1].abs() < 1e-6, "A{a}: {letters:?}");
+    }
+    // A move that states no axis still states none.
+    let plain = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Some(100.0));
+    let m = machine_path(&Toolpath::new(vec![plain]), &[zero(0.0)], HeadTilt::A, PIVOT).expect("read");
+    assert_eq!(m.path.moves[0].axis, None);
+}
+
 #[test]
 fn what_cannot_be_read_is_refused_by_name() {
     let good = posed([0.0; 3], [1.0, 0.0, 0.0], [-60.0, 180.0, 0.0]);
@@ -76,4 +111,34 @@ fn what_cannot_be_read_is_refused_by_name() {
     assert!(run(good, &[TablePose { head: 60.0, ..pose }]).contains("do not hold its tool axis"));
     assert!(run(good, &[TablePose { table: f64::NAN, ..pose }]).contains("not finite"));
     assert!(run(Move { rotary: Some(10.0), ..good }, &[pose]).contains("turns C"));
+}
+
+/// The table angles of the other ways of `angles`.
+fn ways(angles: &[f64]) -> Vec<Vec<f64>> {
+    let poses: Vec<_> = angles.iter().map(|&table| TablePose { table, head: 30.0 }).collect();
+    let angles = |way: Vec<TablePose>| way.into_iter().map(|p| {
+        assert_eq!(p.head, 30.0);
+        p.table
+    }).collect();
+    other_ways(&poses).into_iter().map(angles).collect()
+}
+
+/// #9841: worked by hand. Each way ends on the same pose, off by whole turns, and the
+/// moves after it go on from there.
+#[test]
+fn a_turn_of_a_half_turn_or_more_has_another_way() {
+    assert_eq!(ways(&[120.0, -120.0, -110.0]), [[120.0, 240.0, 250.0]], "240 deg back is 120 deg on");
+    assert_eq!(ways(&[-120.0, 120.0]), [[-120.0, -240.0]]);
+    assert_eq!(ways(&[0.0, 180.0]), [[0.0, -180.0]], "a half turn has no short way");
+    assert_eq!(ways(&[0.0, -180.0]), [[0.0, 180.0]]);
+    // A whole turn can stand still or go round either way.
+    assert_eq!(ways(&[0.0, 360.0]), [[0.0, 0.0], [0.0, -360.0]]);
+    assert_eq!(ways(&[0.0, -360.0]), [[0.0, 0.0], [0.0, 360.0]]);
+    assert_eq!(ways(&[-300.0, 300.0]), [[-300.0, -420.0], [-300.0, -60.0]], "600 deg on is 120 back or 240 on");
+}
+
+#[test]
+fn a_turn_under_a_half_turn_has_one_way() {
+    assert_eq!(ways(&[10.0, 189.9, 20.0, -120.0]), Vec::<Vec<f64>>::new());
+    assert_eq!(ways(&[]), Vec::<Vec<f64>>::new());
 }

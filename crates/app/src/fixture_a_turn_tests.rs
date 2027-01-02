@@ -24,7 +24,7 @@ const MICROARC: &str = "assets/machines/tormach-770mx-microarc4-right.mch";
 /// table along Y on the A (the `Letters` nest), "b_head" a B head along
 /// Y over the spindle and the A turned to +X (an A table under a B head,
 /// `AOuter`, no travel).
-fn machine(with: Option<&str>) -> Machine {
+pub(crate) fn machine(with: Option<&str>) -> Machine {
     let mut v: Value = serde_json::from_str(&mch(MICROARC)).expect("JSON");
     let b = json!({ "id": "b", "name": "B", "type": "rotary", "axis": [0.0, 1.0, 0.0] });
     match with {
@@ -109,11 +109,11 @@ fn seam_hits_over(world: &flecs_ecs::prelude::World, (from, to): Seam, kind: Mov
 }
 
 /// One seam move's two tool axes.
-type Seam = ([f64; 3], [f64; 3]);
+pub(crate) type Seam = ([f64; 3], [f64; 3]);
 
 /// The bar, a ball and a Rotary Parallel op `OP` about X; the seams
 /// under the line at A 12 and at the bottom pole (A -0.05 to A 0.05).
-fn seam_world() -> (flecs_ecs::prelude::World, History, [Seam; 2]) {
+pub(crate) fn seam_world() -> (flecs_ecs::prelude::World, History, [Seam; 2]) {
     let world = crate::world::new_world();
     let mut h = History::default();
     let (name, tool) = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").expect("catalog ball");
@@ -327,6 +327,22 @@ fn only_a_stated_work_turning_rotary_acquits_the_machine_table() {
     assert_eq!(fixed_hits(&world, tip, axis, None, &table), 0, "a stated A table acquits");
     crate::machine::set(&world, "microarc.mch", Some(&unstated(&machine(None))));
     assert_eq!(fixed_hits(&world, tip, axis, None, &table), 1, "the A table unstated does not");
+}
+
+/// #9833: the law of a lone table is for 3+2 only. A rotary operation keeps
+/// the reading about its own line: the tip stands at Y29.7 Z7 with the tool
+/// upright. A block on the cutter there is struck, and one at the tip in the
+/// frame of the part is not.
+#[test]
+fn a_rotary_operation_on_a_lone_table_keeps_its_own_line() {
+    let (world, _h, _) = seam_world();
+    crate::machine::set(&world, "microarc.mch", Some(&machine(None)));
+    let (s, c) = 80.0_f64.to_radians().sin_cos();
+    let (tip, axis) = ((Point3::new(-2.0, 12.0, -28.0), Point3::new(2.0, 12.0, -28.0)), [0.0, s, c]);
+    let block = |y: f64, z: f64| [FixtureBox { min: Point3::new(-2.0, y - 2.0, z - 2.0), max: Point3::new(2.0, y + 2.0, z + 2.0) }];
+    let (y, z) = (12.0 * c + 28.0 * s, 12.0 * s - 28.0 * c);
+    assert_eq!(fixed_hits(&world, tip, axis, None, &block(y, z + 5.0)), 1, "on the cutter at the turned pose");
+    assert_eq!(fixed_hits(&world, tip, axis, None, &block(12.0, -28.0)), 0, "at the tip of the part frame");
 }
 
 /// #9702: the shipped mill-turn has its head inside the spindle C, so its

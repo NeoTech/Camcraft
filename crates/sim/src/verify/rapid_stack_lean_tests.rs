@@ -88,7 +88,9 @@ fn the_rows_of_the_issue() {
     assert_eq!(one(hop(31.0, lean(45.0)), 50.0), hit(0), "8.2 mm in the block");
     assert_eq!(one(hop(31.0, lean(30.0)), 63.0), hit(0), "4.4 mm in the block");
     assert_eq!(one(hop(29.0, lean(45.0)), 50.0), vec![Warning::RapidInStock { at: 0 }], "the tip's own law, one word");
-    assert_eq!(one(hop(31.0, lean(45.0)), 20.0), vec![], "a small holder rides over");
+    // #9395: the rim of the flutes is 2.12 mm under the tip.
+    assert_eq!(one(hop(31.0, lean(45.0)), 20.0), vec![Warning::RapidInStock { at: 0 }], "a small holder rides over, the flutes do not");
+    assert_eq!(one(hop(32.2, lean(45.0)), 20.0), vec![], "the whole tool rides over");
     assert_eq!(one(hop(40.0, lean(45.0)), 50.0), vec![], "a high rapid rides over");
 }
 
@@ -374,10 +376,12 @@ fn air_under_an_overhang_of_the_part_is_not_stock() {
 #[test]
 fn what_can_not_be_read_is_named() {
     assert_eq!(one(hop(31.0, Some([0.0, f64::NAN, 1.0])), 50.0).last(), hit(0).last(), "a pose that is no direction");
-    // 12 m: the walk's 4096 poses stand 2.9 mm apart, the rim 2.4 mm over the top.
+    // 12 m: the walk's 4096 poses stand 2.93 mm apart. The rim of the holder is
+    // 1.41 mm over the tip and that of the flutes 2.12 mm under it.
     let far = |z: f64| go(MoveKind::Rapid, (-6000.0, 0.0, z), (6000.0, 0.0, z), lean(45.0));
     assert_eq!(one(far(31.0), 20.0), hit(0), "the poses are too far apart to tell");
-    assert_eq!(one(far(32.0), 20.0), vec![], "clear by more than that");
+    assert_eq!(one(far(34.9), 20.0), vec![Warning::RapidInStock { at: 0 }], "for the flutes too");
+    assert_eq!(one(far(35.1), 20.0), vec![], "clear by more than that");
 }
 
 #[test]
@@ -398,4 +402,19 @@ fn feeds_upright_rapids_and_other_laws_modes_are_not_read() {
         assert_eq!(of(hop(31.0, lean(45.0)), mode), Vec::<usize>::new(), "{mode:?}");
     }
     assert_eq!(of(hop(31.0, lean(45.0)), Mode::Envelope), vec![0]);
+}
+
+#[test]
+fn an_upright_cut_ahead_still_clears_a_leaning_rapid() {
+    let t = ToolGeom { flute_len: 30.0, ..tool(50.0) };
+    let up_passes = |y0: i32, y1: i32| -> Vec<Move> {
+        (y0..=y1).map(|k| go(MoveKind::Feed, (-50.0, f64::from(k * 2), 15.0), (50.0, f64::from(k * 2), 15.0), Some([0.0, 0.0, 1.0]))).collect()
+    };
+    let mut cleared = up_passes(-25, 25);
+    let rapid = hop(31.0, lean(60.0));
+    cleared.push(rapid);
+    assert_eq!(judged(cleared, &t, Mode::Boundary, None), vec![], "upright cuts clear whole column");
+    let mut beside = up_passes(-25, -15);
+    beside.push(rapid);
+    assert_eq!(judged(beside, &t, Mode::Boundary, None), hit(11), "uncut beside stays held");
 }

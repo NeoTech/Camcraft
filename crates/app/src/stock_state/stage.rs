@@ -14,15 +14,15 @@ use crate::schema::Toolpath;
 use crate::stock_sim::carry::{Held, first_held};
 use crate::stock_sim::{self, Backend, Dexel, Stock};
 
-pub(in crate::rest) fn stage(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead]) -> Result<Option<Plan>, String> {
+pub(in crate::rest) fn stage(world: &World, setup: Option<&str>, min_r: f64, ahead: &[&Ahead]) -> Result<Option<Plan>, String> {
     collect(world, setup, min_r, ahead, true)
 }
 
-pub(in crate::rest) fn stage_rest(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead]) -> Result<Option<Plan>, String> {
+pub(in crate::rest) fn stage_rest(world: &World, setup: Option<&str>, min_r: f64, ahead: &[&Ahead]) -> Result<Option<Plan>, String> {
     collect(world, setup, min_r, ahead, false)
 }
 
-fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[Ahead], verify: bool) -> Result<Option<Plan>, String> {
+fn collect(world: &World, setup: Option<&str>, min_r: f64, ahead: &[&Ahead], verify: bool) -> Result<Option<Plan>, String> {
     #[cfg(test)]
     super::record_stage();
     if stock_sim::carry_engine() != Backend::Column || ahead.iter().any(|op| op.nose.is_some()) {
