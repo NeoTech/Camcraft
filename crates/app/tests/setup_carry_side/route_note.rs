@@ -84,4 +84,6 @@ fn unturned_third_setup_walks_through_turned_middle_setup_and_keeps_handover() {
     assert_eq!(clause.problem, None);
     let line = clause.not_judged.expect("the handover note is kept");
     assert!(line.contains(HANDOVER), "missing handover note: {line}");
+    assert!(line.contains("from setup 'Setup1' into setup 'Setup2'"), "unexpected setups: {line}");
+    assert!(line.contains("turned X -90°, Y 0°, Z 0°"), "unexpected angles: {line}");
 }

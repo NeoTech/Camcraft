@@ -181,6 +181,15 @@ pub(crate) fn entry(world: &flecs_ecs::prelude::World, from: Option<&str>, to: O
 /// walk skips (its operations suppressed, or only a probe beside setups
 /// that cut) is no handover. A program that cannot be planned has no
 /// verdict to explain, so no note.
+/// Start setup and handover step helper shared by `walk` and `side_on_note` (#9158).
+fn start_setup(world: &flecs_ecs::prelude::World, steps: &[Option<String>]) -> Option<String> {
+    let first = steps.first().cloned().unwrap_or_else(|| crate::setup::effective(world, None));
+    route(world, None, first.as_deref()).into_iter().next().flatten()
+}
+fn handover_way(world: &flecs_ecs::prelude::World, frame: Option<&str>, eff: Option<&str>, lead: &mut std::vec::IntoIter<Option<String>>) -> Vec<Option<String>> {
+    match lead.len() { 0 if eff == frame => Vec::new(), 0 => route(world, frame, eff), _ => lead.by_ref().collect() }
+}
+
 #[must_use]
 pub fn side_on_note(world: &flecs_ecs::prelude::World) -> Option<String> {
     if crate::setup::names(world).len() < 2 {
@@ -188,14 +197,9 @@ pub fn side_on_note(world: &flecs_ecs::prelude::World) -> Option<String> {
     }
     let planned = crate::stock_sim::plan_program(world).ok()?;
     let steps = step_setups(world, &planned).ok()?;
-    let first_eff = steps.first().cloned().unwrap_or_else(|| crate::setup::effective(world, None));
-    // #9084: start on the same setup as `walk`, then follow `route` from there.
-    let mut frame = route(world, None, first_eff.as_deref()).into_iter().next().flatten();
+    let (mut frame, mut lead) = (start_setup(world, &steps), Vec::new().into_iter());
     for eff in steps {
-        if eff == frame {
-            continue;
-        }
-        for to in route(world, frame.as_deref(), eff.as_deref()) {
+        for to in handover_way(world, frame.as_deref(), eff.as_deref(), &mut lead) {
             if matches!(entry(world, frame.as_deref(), to.as_deref()), Ok(Entry::Carry(t)) if t.re_read()) {
                 let (from, to) = (frame.unwrap_or_default(), to.unwrap_or_default());
                 let [x, y, z] = crate::setup_align::angles_of(crate::setup_relative::transform_between(world, &from, &to).ok());
@@ -248,11 +252,10 @@ pub(crate) fn walk(
     // The block the program starts on is the FIRST step's setup stock -
     // the implicit-setup law makes that the legacy `Stock` entity
     // exactly, so a single-setup document walks this identical to before.
+    // #8770: start on the setup this one takes its stock from when its copy is old.
     let first_eff = steps.first().cloned().unwrap_or_else(|| crate::setup::effective(world, None));
-    // #8770: or of the setup that this one takes its stock from, when its copy
-    // of that block is old. An old copy is no stock on the machine.
     let mut lead = lead.into_iter();
-    let start = lead.next().unwrap_or_else(|| route(world, None, first_eff.as_deref()).into_iter().next().flatten());
+    let start = lead.next().unwrap_or_else(|| start_setup(world, &steps));
     let first = if start == first_eff { planned.first().map_or(first_eff.as_deref(), |p| p.setup.as_deref()) } else { start.as_deref() };
     // A program that stays in its first setup keeps the plain grid: the wall refinement (#2846) reads it.
     let stays = until.is_none() && steps.iter().all(|s| *s == start);
@@ -270,11 +273,7 @@ pub(crate) fn walk(
         }
         // The ops already cut on the current block when this step is reached.
         let end = index.min(planned.len());
-        let way = match lead.len() {
-            0 if eff == frame => Vec::new(),
-            0 => route(world, frame.as_deref(), eff.as_deref()),
-            _ => lead.by_ref().collect(),
-        };
+        let way = handover_way(world, frame.as_deref(), eff.as_deref(), &mut lead);
         for eff in way {
             let cut = &planned[block_start..end];
             spanned = true;
