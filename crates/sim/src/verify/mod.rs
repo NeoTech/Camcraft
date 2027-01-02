@@ -427,7 +427,7 @@ pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, pri
 pub use prior_center_cut::{acquit_center_cut_by_prior, MissedZone};
 pub use prior_mark::acquit_marks_by_prior;
 pub use ramp_limit::acquit_ramp_by_prior;
-pub use undercut::acquit_undercut_by_prior;
+pub use undercut::{acquit_undercut_by_prior, acquit_undercut_with_proof};
 pub use prior_traverse::{acquit_traverses_by_prior, part_band_ceiling, prior_band_ceiling, prior_capsule_top, wide_bands, Traverse, WideBand};
 pub use posted_start::{leave_to_the_leaning_law, posted_start};
 pub use rapid_stack::{closed_solids, rapid_hits, rapid_stack_hits, rapid_stack_suspects, rapid_stack_unproved, rapid_suspects, rapid_unproved, Reads, StandingStock};

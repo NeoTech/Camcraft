@@ -93,6 +93,15 @@ impl<'a> RoundStock<'a> {
     pub(super) fn reaches(&self, far: impl Fn(Point2) -> f64) -> bool {
         far(self.centre) < self.radius
     }
+
+    /// Whether the closed disc `(c, r)` meets the upright true circle. A
+    /// non-finite disc meets it (fail closed).
+    pub(super) fn disc_meets(&self, c: Point2, r: f64) -> bool {
+        if !(c.x.is_finite() && c.y.is_finite() && r.is_finite()) {
+            return true;
+        }
+        (c.x - self.centre.x).hypot(c.y - self.centre.y) <= self.radius + r.max(0.0)
+    }
 }
 
 #[cfg(test)]
