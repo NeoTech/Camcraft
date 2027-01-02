@@ -423,6 +423,7 @@ mod first_traverse_live; mod carried_top; mod on_standing_top; mod standing_top;
 mod first_traverse_script_cache;
 // #7469: the words a post refusal gives.
 mod plunge_text;
+mod rotary_gouge_text; // #8165
 mod post_hold;
 pub use plunge_text::{TWO_WAY_TURN, on_a_two_way_turn, plunge_named};
 pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};

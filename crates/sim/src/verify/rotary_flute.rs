@@ -18,12 +18,16 @@
 //! #7667), every arc that a post for the machine may turn; the pose letters
 //! where the words are not known.
 //!
-//! Limits, stated: only the rays of the field are read (its cells, #7575's
-//! decision file), so a wall is missed up to the budget plus one pitch and
-//! a thin flute can pass between rays. The carving solids are read: a bull
-//! nose by its flat core, a cone not at all. A station where the part's
-//! mesh is open is not judged. The poses of a head that arrives early or
-//! late are not read.
+//! **Two reads, either one holds.** The rays of the field can miss what lies
+//! between two of them: a wall, an edge, a thin flute. So the flute less the
+//! budget is read against the part's own facets first, over the whole move
+//! ([`super::rotary_touch`], #8165), and the rays where that read is clear.
+//!
+//! Limits, stated: a cut less than 0.005 mm past the budget can pass (half of
+//! the finest stretch of a move). A flute with an outline, a pilot or an
+//! undercut (dove) has no body to read and is not judged, never passed. A
+//! station where the part's mesh is open is not judged. The poses of a head
+//! that arrives early or late are not read.
 //!
 //! Provenance: the geometry's sources are cited in [`super::rotary_geom`]
 //! and [`super::rotary_solid`]. Our own design.
@@ -34,9 +38,12 @@ use crate::geometry::{Point3, Triangle};
 use super::probe::{Atom, Cutter};
 use super::rotary::{dist, lerp, RotaryAxis, MAX_SAMPLES};
 use super::rotary_field::Field;
-use super::rotary_geom::{add_s, dot, shapes, sub, Shape, V3};
+use super::rotary_body::{self, Read};
+use super::rotary_geom::{add_s, dot, p3, shapes, sub, Shape, V3};
 use super::rotary_pose::{RotaryTurns, Track};
+use super::rotary_skin::Skin;
 use super::rotary_solid::{self, Solids};
+use super::rotary_touch::{Cut, Target};
 use super::types::Warning;
 use super::warning::{unjudged, EnvelopeUnjudgedWhy};
 
@@ -73,7 +80,13 @@ pub fn rotary_flute_hits(
         return unjudged(first_cut, EnvelopeUnjudgedWhy::Unjudgeable);
     }
     let bands = (cutter.flute_len, cutter.pilot_band());
-    let mut out = Vec::new();
+    let read = rotary_body::read(cutter, law.allow);
+    let skin = solid.skin(part);
+    let closed = |q: V3| solid.closed(q);
+    let target = solid.target(&skin, &closed);
+    // A shape that the facets cannot be read against is not judged, never
+    // passed; what the rays find is named too.
+    let mut out = if read == Read::Unknown { unjudged(first_cut, EnvelopeUnjudgedWhy::Unjudgeable) } else { Vec::new() };
     let mut at = path.moves.first().map_or(Point3::ZERO, |m| m.from);
     let mut track = Track::new(turns, path.moves.first());
     for (i, m) in path.moves.iter().enumerate() {
@@ -86,7 +99,12 @@ pub fn rotary_flute_hits(
         if m.kind == MoveKind::Rapid {
             continue; // the field law reads the whole tool there
         }
+        let size = (cutter.flute_len, cutter.radius, law.allow);
+        let met = |way| target.strikes(&read, size, &Cut { from: p3(from), to: p3(m.to), way });
         let struck = std::iter::once(&ways.first).chain(&ways.also).any(|way| {
+            if met(way) {
+                return true;
+            }
             let n = ((dist(from, m.to) / law.step).ceil() as usize).max((way.widest() / 2.0).ceil() as usize).clamp(1, MAX_SAMPLES);
             (usize::from(i != 0)..=n).any(|k| {
                 let s = k as f64 / n as f64;
@@ -128,6 +146,25 @@ impl<'a> Part<'a> {
         f.top = p.iter().copied().fold(0.0, f64::max);
         f.p = p;
         Some(Self { f, solid })
+    }
+
+    /// The facets that reach into a station where the mesh is closed.
+    fn skin(&self, part: &[Triangle]) -> Skin {
+        let row = |v: &V3| self.f.row(dot(sub(*v, self.f.o), self.f.u));
+        Skin::build(part, |v| {
+            let rows = [row(&v[0]), row(&v[1]), row(&v[2])];
+            let (a, b) = (rows[0].min(rows[1]).min(rows[2]), rows[0].max(rows[1]).max(rows[2]));
+            self.solid.closed.get(a..=b).is_some_and(|c| c.contains(&true))
+        })
+    }
+
+    /// Whether the mesh is closed at the station of `q`.
+    fn closed(&self, q: V3) -> bool {
+        self.solid.closed.get(self.f.row(dot(sub(q, self.f.o), self.f.u))).copied().unwrap_or(false)
+    }
+
+    fn target<'t>(&self, skin: &'t Skin, closed: &'t dyn Fn(V3) -> bool) -> Target<'t> {
+        Target { skin, o: self.f.o, u: self.f.u, across: (self.f.e1, self.f.e2), top: skin.widest(self.f.o, self.f.u), closed }
     }
 
     /// Whether the flute of a tool at `tip` along `a` stands more than

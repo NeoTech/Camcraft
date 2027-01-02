@@ -331,6 +331,7 @@ mod rotary_field;
 mod rotary_first; // #9914: the turn from the upright tool to the first pose.
 mod rotary_first_steel; // #9993: that turn against a fixture.
 mod rotary_geom;
+mod rotary_body; mod rotary_skin; mod rotary_touch; // #8165: the flute against the part's facets
 mod rotary_flute; mod rotary_pose; mod rotary_solid; // #7575: the flute against the part, on the posted words (#7667)
 mod rotary_turn; // #9876: a rapid's turn on the joints that the post writes.
 pub(crate) mod seat;

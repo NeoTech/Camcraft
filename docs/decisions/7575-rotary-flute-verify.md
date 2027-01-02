@@ -120,6 +120,13 @@ shift, a lean, the side contact of #7565) had no verify behind it.
 either: the flute read only adds detections. Numbers from an internal
 pre-review of this PR.
 
+**Closed by #8165** (`8165-rotary-flute-facets.md`): the row pitch, the column
+pitch, thin flutes, the cone and the bull-nose corner, cuts between two rays,
+the free end of the bar and the thin rib. The flute is read against the part's
+own facets too, and up to 0.005 mm past the budget is what can pass. The
+numbers below are those of the rays alone. Still open: the off-diagonal sweep,
+the rapids and an open station.
+
 - **Row pitch, walls normal to the axis.** The field reads ray
   centres. The row pitch is `(vhi−vlo)/ceil((vhi−vlo)/cell)`, at most
   `cell` (0.25 mm in the app; `Field::build` grows the cell ×1.5 per

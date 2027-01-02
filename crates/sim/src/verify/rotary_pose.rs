@@ -99,6 +99,15 @@ impl Swing {
         }
     }
 
+    /// No more than this is turned about all axes together, degrees.
+    pub(super) fn turned(&self) -> f64 {
+        let of = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(p, q)| (q - p).abs()).sum();
+        match self {
+            Swing::Words(a, b) => of(a, b),
+            Swing::Letters(a, b) => of(a, b),
+        }
+    }
+
     /// The widest turn of A or B, degrees (the sample count's).
     pub(super) fn widest(&self) -> f64 {
         let of = |a: &[f64], b: &[f64]| (b[0] - a[0]).abs().max((b[1] - a[1]).abs());

@@ -130,13 +130,23 @@ fn on_y(f: &[Triangle]) -> Vec<Triangle> {
     f.iter().map(|t| Triangle::new(y(t.a), y(t.b), y(t.c))).collect()
 }
 
-/// The blocking findings of the generated job, and the ones that the field
-/// law gives on the same path, part and stock.
-fn found(job: Job) -> (Vec<Warning>, Vec<Warning>) {
+impl Job {
+    /// The facets of `f` with the bar's axis where the job has it.
+    fn laid(&self, f: &[Triangle]) -> Vec<Triangle> {
+        if self.along_y { on_y(f) } else { f.to_vec() }
+    }
+
+    fn line(&self) -> [f64; 3] {
+        if self.along_y { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] }
+    }
+}
+
+/// The world with the job generated, and its tool. `leave`: the stock to
+/// leave of a Rotary Parallel.
+fn made(job: &Job, leave: f64) -> (World, Tool) {
     let world: World = camcraft_app::world::new_world();
     let mut h = History::default();
-    let turn = |f: Vec<Triangle>| if job.along_y { on_y(&f) } else { f };
-    let (part, stock) = (turn(job.part), turn(job.stock));
+    let (part, stock) = (job.laid(&job.part), job.laid(&job.stock));
     let [diameter, flute_len, shank_d, shank_len, holder_d] = job.ball;
     let base = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     let tool = Tool { diameter, corner_r: 0.5 * diameter, flute_len, shank_d, shank_len, holder_d, holder_len: 30.0, ..base };
@@ -148,7 +158,7 @@ fn found(job: Job) -> (Vec<Warning>, Vec<Warning>) {
     h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
     h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
     h.execute(&world, AddTool::new(&world, "ball", tool.clone()).expect("tool"));
-    let line = if job.along_y { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+    let line = job.line();
     let pass_lead = job.lead.map_or_else(Default::default, |radius| RotaryLead::Tangential { radius });
     let (tolerance, clearance_z, top_z, bottom_z) = (job.tolerance, Height::fixed(job.clearance), Height::fixed(job.top), Height::fixed(1.0));
     let params = match job.parallel {
@@ -162,7 +172,7 @@ fn found(job: Job) -> (Vec<Warning>, Vec<Warning>) {
             lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: 180.0,
             stated_axis: Some(line),
             picks: Default::default(),
-            stock_to_leave: 0.0,
+            stock_to_leave: leave,
             stepdown: None,
             max_passes: None,
         },
@@ -179,11 +189,18 @@ fn found(job: Job) -> (Vec<Warning>, Vec<Warning>) {
     };
     h.execute(&world, CreateOperation::new(&world, "R", "ball", SrcRef::Entity("bar".into()), params).expect("create"));
     h.execute(&world, GenerateOperation::new(&world, "R").expect("generate"));
+    (world, tool)
+}
+
+/// The blocking findings of the generated job, and the ones that the field
+/// law gives on the same path, part and stock.
+fn found(job: Job) -> (Vec<Warning>, Vec<Warning>) {
+    let (world, tool) = made(&job, 0.0);
     let op = model::find_by_name(&world, "R").expect("op");
     let cached = model::toolpath_of(&world, &op).expect("a cached path");
     let path: Toolpath = cached.path;
-    let law = RotaryLaw { cell: 0.25, step: 0.25, allow: 0.01, rapid_allow: tolerance };
-    let field = rotary_hits(&path, &RotaryAxis { origin: Point3::ZERO, dir: line }, Some(&stock), &part, &Cutter::of(&tool), &law);
+    let law = RotaryLaw { cell: 0.25, step: 0.25, allow: 0.01, rapid_allow: job.tolerance };
+    let field = rotary_hits(&path, &RotaryAxis { origin: Point3::ZERO, dir: job.line() }, Some(&job.laid(&job.stock)), &job.laid(&job.part), &Cutter::of(&tool), &law);
     (cached.warnings.into_iter().filter(Warning::blocks_post).collect(), field)
 }
 
@@ -254,3 +271,6 @@ fn e_462_a_flute_in_the_keyways_edge_is_held_by_the_flute_pass_alone() {
     assert_eq!(field, vec![], "the field law does not judge the flute");
     assert!(!held.is_empty() && held.iter().all(|w| matches!(w, Warning::Gouge { .. })), "{held:?}");
 }
+
+#[path = "rotary_flute_facets.rs"]
+mod facets; // #8165

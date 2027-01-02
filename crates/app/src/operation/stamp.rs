@@ -278,6 +278,7 @@ fn stamp_full(
     super::stamp_8105::write_picks(src, params, &mut h); // #8105: the finish clip keeps arcs
     super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes
     super::stamp_7442::write(params, &mut h); super::stamp_7575::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane; #7575: the rotary verify's flute read
+    super::stamp_8165::write(params, &mut h); // #8165: that read against the facets of the part too
     super::stamp_7370::write(world, op_name, setup, params, &mut h); // #7370: the level read over the sweep
     super::stamp_8407::write(world, tool_name, params, &mut h); // #8407: rows wider than the tip of the tool clears
     super::stamp_7469::write(world, tool_name, params, &mut h); // #7469: a feed plunge into stock the cuts before it left standing

@@ -49,6 +49,8 @@ pub(super) struct Solids<'a> {
     /// The first and one past the last stretch of a cell in `runs`.
     more: Vec<(u32, u32)>,
     runs: Vec<(f64, f64)>,
+    /// Whether the crossings of each station pair up: the mesh is closed there.
+    pub(super) closed: Vec<bool>,
 }
 
 impl<'a> Solids<'a> {
@@ -88,6 +90,7 @@ impl<'a> Solids<'a> {
     fn push_row(&mut self, rays: &[Option<Vec<f64>>]) {
         let odd = |r: &Vec<f64>| r.len() % 2 == 1;
         let closed = rays.iter().flatten().all(odd) || !rays.iter().flatten().any(odd);
+        self.closed.push(closed);
         for ray in rays {
             let word = match ray.as_deref().filter(|_| closed) {
                 None | Some([]) => NONE,

@@ -354,3 +354,6 @@ fn a_ball_across_the_axis_is_read_where_the_part_is_thinner_than_the_budget() {
 
 #[path = "rotary_flute_edge_tests.rs"]
 mod edges;
+
+#[path = "rotary_facet_tests.rs"]
+mod facets;
