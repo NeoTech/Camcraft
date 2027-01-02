@@ -2068,6 +2068,6 @@ Feed -1914 -38952 0 F353553
 Feed 0 -38998 0 F353553
 Feed 1914 -38952 0 F353553
 Rapid 1914 -38952 20000
-; note: adaptive: the HSM plan is refused: the area is a channel 14.0 mm wide and ~235 mm long (the band round a part?) - one adaptive spiral would need at least 53 revolutions along it, each round a ring up to ~469 mm long: too narrow and long to plan - Offset rings cut the level at Z 3.000 instead
+; note: adaptive: the HSM plan is refused: the area is a long narrow channel 14.0 mm wide and ~235 mm long; at this load one adaptive spiral would need at least 53 revolutions along it, each round a ring up to ~469 mm long: too narrow and long to plan (split the area or use another strategy) - Offset rings cut the level at Z 3.000 instead
 ; note: adaptive: the op feed 500 mm/min holds chip thinning for an optimal load of 15% of D; the Offset rings cut up to the full tool width, so they run at 354 mm/min
-; note: adaptive: the HSM plan is refused: the area is a channel 14.0 mm wide and ~235 mm long (the band round a part?) - one adaptive spiral would need at least 53 revolutions along it, each round a ring up to ~469 mm long: too narrow and long to plan - Offset rings cut the level at Z 0.000 instead
+; note: adaptive: the HSM plan is refused: the area is a long narrow channel 14.0 mm wide and ~235 mm long; at this load one adaptive spiral would need at least 53 revolutions along it, each round a ring up to ~469 mm long: too narrow and long to plan (split the area or use another strategy) - Offset rings cut the level at Z 0.000 instead

@@ -4,7 +4,7 @@
 //!
 //! Provenance: the job of issue #9539, our own synthetic fixtures; no vendor material.
 //!
-//! Gate map (#9539): covers app::operation (rapid_copies), sim::stock_sim (thin_gaps),
+//! Gate map (#9539): covers app::operation (rapid_copies), sim::verify (rapid_stack),
 //! app::posting (the gate).
 //! Lane shape: all tests here run in seconds.
 
@@ -194,7 +194,7 @@ fn copy_3_lateral_rapid_through_carried_wall_is_held() {
 }
 
 #[test]
-fn uncut_carried_wall_without_prior_cuts_uses_carried_solids_and_cone() {
+fn uncut_carried_wall_without_prior_cuts_uses_cone() {
     for c in CARRIED_WALL_ROWS {
         let (warned, post_err, warns, notes) = carried_wall_case(c, false);
         assert_eq!(warned, c.want, "{} (uncut carried): warns={warns:?} notes={notes:?}", c.what);
@@ -264,4 +264,61 @@ fn single_setup_cut_clearing_copy_1_only_holds_later_copy() {
     let at = tp.path.moves.iter().position(|m| m.kind == MoveKind::Rapid && far(m)).expect("the lateral hop");
     assert!(tp.warnings.contains(&Warning::RapidInStock { at }), "expected lateral hit at copy 2+: {:?}", tp.warnings);
     assert!(posting::post_setup_unwritten(&w).is_err(), "copy 2+ must be refused");
+}
+
+/// #9872 (review BLOCKER): reverting `first` to `raw.solid` in `rapid_copies::judge`
+/// lets `feed_copies::judge` hide a standing boss inside the carried stock box so a
+/// Bore holder strikes it at copy 3 without warning. Keep `main`'s `carried_first`.
+#[test]
+fn bore_holder_hits_standing_boss_at_later_copy_on_carried_stock() {
+    use camcraft_app::operation::{OpType, seed_params};
+
+    let w = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&w, ImportModel::from_mesh("stock", blank(&[[-14.0, -10.0, -4.0, -2.0, 45.0]])));
+    h.execute(&w, CreateSetup::new(&w, Some("Setup1"), None).expect("Setup1"));
+    h.execute(&w, SetStock::new(&w, StockShape::FromModel { source: "stock".into() }, Location::default()).expect("stock"));
+    h.execute(&w, SetStockSourceOnly::new(&w, true).expect("raw stock only"));
+    h.execute(&w, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 6.0))));
+    h.execute(&w, AddTool::new(&w, "SlotMill", long_mill()).expect("slot mill"));
+
+    let mut bore_tool = Tool { diameter: 12.0, flute_len: 12.0, shank_len: 0.0, holder_d: 30.0, holder_len: 25.0, ..long_mill() };
+    bore_tool.shank_d = 12.0;
+    h.execute(&w, AddTool::new(&w, "BoreMill", bore_tool).expect("bore mill"));
+
+    h.execute(&w, CreateSetup::new(&w, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h.execute(&w, SetSetupStockSource::new(&w, "Setup2", StockSource::FromPrevious).expect("carry"));
+
+    // Setup1 cuts a slot along Y at X35, floor Z28 — away from the standing boss.
+    h.execute(&w, ActivateSetup::new(&w, Some("Setup1")).expect("act1"));
+    h.execute(&w, CreateOperation::new(&w, "Slot1", "SlotMill", SrcRef::Stock, slot(35.0, LAND)).expect("slot"));
+    h.execute(&w, GenerateOperation::new(&w, "Slot1").expect("slot path"));
+
+    h.execute(&w, ActivateSetup::new(&w, Some("Setup2")).expect("act2"));
+    let mut params = seed_params(OpType::Bore.ordinal());
+    if let OpParams::Bore { clearance_z, retract_z, top_z, bottom_z, stepdown, feed, plunge_feed, holes, .. } = &mut params {
+        *clearance_z = Height::fixed(55.0);
+        *retract_z = Some(Height::fixed(29.5));
+        *top_z = Height::fixed(29.5);
+        *bottom_z = None;
+        *stepdown = 2.0;
+        *feed = 300.0;
+        *plunge_feed = 90.0;
+        *holes = vec![
+            Hole { xy: Point2::new(-23.75, -23.0), radius: 7.0, entry_z: 28.5, floor_z: 27.5, through: false, stepped: false },
+            Hole { xy: Point2::new(26.25, -23.0), radius: 7.0, entry_z: 28.5, floor_z: 27.5, through: false, stepped: false },
+        ];
+    }
+    h.execute(&w, CreateOperation::new(&w, "Bore1", "BoreMill", SrcRef::Entity("part".into()), params).expect("bore"));
+    let row = PatternKind::Linear { dir: [0.0, 1.0, 0.0], count: 3, spacing: 10.0 };
+    h.execute(&w, CreatePatternFolder::new(&w, &row, Default::default(), &["Bore1".to_owned()]).expect("folder"));
+    h.execute(&w, GenerateOperation::new(&w, "Bore1").expect("bore path"));
+
+    let tp = model::toolpath_of(&w, &model::find_by_name(&w, "Bore1").expect("op")).expect("path");
+    assert!(
+        tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. })),
+        "expected ShankHit in standing boss at copy 3: {:?}",
+        tp.warnings
+    );
+    assert!(posting::post_setup_unwritten(&w).is_err(), "holder strike on standing boss must block post");
 }

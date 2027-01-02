@@ -131,3 +131,47 @@ fn a_cut_by_its_reach_in_a_chain_counts_its_moves() {
     assert!(taken(&world, &tap, &mut full.clone()).is_some(), "its reach is known");
     assert!(taken_in_chain(&world, &tap, &mut full.clone()).is_none(), "too many moves in all");
 }
+
+/// #10160: the reach of a tap is one box for each of the 4 holes and for each of the 3 traverses. Each hole is in the cut, at each copy of the
+/// folder, and none is lost on the way. With 1024 boxes at most, 147 places can have 7 each.
+#[test]
+fn the_reach_of_a_tap_has_each_hole_at_each_copy() {
+    use crate::cl::{Move, MoveKind};
+    use crate::commands::{AddTool, CreateOperation, CreatePatternFolder, History, SetStock};
+    use crate::geometry::Point3;
+    let world = crate::world::new_world();
+    let mut history = History::default();
+    history.execute(&world, SetStock::new(&world, crate::stock::StockShape::Box { dx: 300.0, dy: 300.0, dz: 10.0 }, Default::default()).expect("stock"));
+    let tap = crate::tools::catalog().into_iter().find(|(n, _)| *n == "TAP-M6").map(|(_, t)| t).expect("catalog");
+    history.execute(&world, AddTool::new(&world, "TAP-M6", tap).expect("tool"));
+    for name in ["Op", "After"] {
+        history.execute(&world, CreateOperation::new(&world, name, "TAP-M6", crate::operation::SrcRef::Stock, seed_params(OpType::Drill.ordinal())).expect("operation"));
+    }
+    let kind = crate::schema::PatternKind::Linear { dir: [0.0, -1.0, 0.0], count: 2, spacing: 60.0 };
+    history.execute(&world, CreatePatternFolder::new(&world, &kind, Default::default(), &["Op".to_owned()]).expect("folder"));
+    let (holes, floor, clear) = ([(-100.0, 0.0), (0.0, 0.0), (100.0, 0.0), (100.0, 100.0)], -2.0, 30.0);
+    let mut moves: Vec<Move> = Vec::new();
+    for (x, y) in holes {
+        let p = |z: f64| Point3::new(x, y, z);
+        moves.extend(moves.last().map(|m| m.to).map(|from| Move::new(MoveKind::Rapid, from, p(clear), None)));
+        moves.extend([Move::new(MoveKind::Feed, p(clear), p(floor), Some(100.0)), Move::new(MoveKind::Feed, p(floor), p(clear), Some(100.0))]);
+    }
+    let op = crate::model::find_by_name(&world, "Op").expect("op");
+    op.entity_view(&world).set(crate::schema::Toolpath::new(crate::cl::Toolpath::new(moves), Vec::new()));
+    let ahead = crate::rest::ahead::all_ahead(&world, "After", false).into_iter().find(|a| a.name == "Op").expect("ahead");
+    let boxes = [1, 146, 147, 5000].map(|places| reach_box::bound(&world, &ahead, places).map(|b| b.len()));
+    assert_eq!(boxes, [Some(7), Some(7), Some(1), Some(1)]);
+    let cut = taken(&world, &ahead, &mut 0).expect("its reach is known");
+    assert_eq!(cut.len(), 14, "7 boxes at 2 places");
+    // Is the point in a stroke of the flat tool that is at the floor or under it?
+    let is_cut = |x: f64, y: f64| {
+        cut.iter().flat_map(|a| a.moves.iter().map(move |m| (m, a.radius))).filter(|(m, _)| m.from.z <= floor && m.to.z <= floor).any(|(m, r)| {
+            let to = |v: f64, a: f64, b: f64| v.clamp(a.min(b), a.max(b)) - v;
+            to(x, m.from.x, m.to.x).hypot(to(y, m.from.y, m.to.y)) <= r
+        })
+    };
+    for (x, y) in holes {
+        assert!(is_cut(x, y) && is_cut(x, y - 60.0), "the hole at {x}, {y} and its copy");
+    }
+    assert!(!is_cut(50.0, 0.0) && !is_cut(-50.0, -60.0), "between two holes the part stands");
+}

@@ -357,12 +357,12 @@ pub fn contour_v2(cp: &ContourParams, job: ContourJob<'_>) -> Result<Toolpath, G
                 }
             };
             match &prog {
-                Some(prog) => comp::span(b, lap, run, z, cp, prog)?,
+                Some(prog) => comp::span(b, lap, run, z, (cp, lf), prog)?,
                 None if matches!(lead, comp::LapLead::Line(_) | comp::LapLead::Along(_) | comp::LapLead::Plunge) => comp::lines(b, lap, run, z, (cp.feed, lf))?,
                 None => {
                     arcs(b, &run.lead_in, z, lf);
                     parts(b, &run.lap, z, cp.feed);
-                    arcs(b, &run.lead_out, z, lf);
+                    arcs(b, &run.lead_out, z, cp.feed);
                 }
             }
             cleared.push(lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect());

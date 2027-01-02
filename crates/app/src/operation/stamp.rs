@@ -338,6 +338,7 @@ fn stamp_full(
     super::stamp_9142::write(params, &mut h); // #9142: the default run past the exit of a Thread with more than 4 starts
     super::stamp_9391::write(params, &mut h); // #9391: the feed of the arcs into and out of a Thread
     super::stamp_9418::write(params, &mut h); // #9418: a leaned contour leaves along the tool axis
+    super::stamp_8691::write(params, &mut h); // #8691: the refusal note of an Adaptive plan that is too much work
     // #3406: turning the part changes generation and verification (the axial Drill law too). A mode edit invalidates the cache.
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
