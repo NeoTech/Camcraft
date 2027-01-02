@@ -123,6 +123,27 @@ the fonts. The UI must render them: each panel's draw code must use them.
   `xtask/two-programs.txt`. A PR that changes the list, also `guard = off`,
   gets `needs-maintainer` and waits for the word of the maintainer.
 
+## Measured comparison with MitCad
+
+This is the one exception to "no binary" of the **Clean-Room Protocol**
+(`AGENTS.md`). An agent that the maintainer names may run a released MitCad
+program, in a container without network, on parts of our own. A `Maintainer:`
+line on the issue of the comparison names the agent. The agent reads the
+licence of the release first. It stops if the licence forbids this use or the
+publication of the measures. It compares the toolpath with the toolpath of
+CamCraft by our own measures (engagement, full-width cuts, lifts, length,
+time) and by a picture.
+
+- Nobody reads, decompiles or traces the source or the program of MitCad.
+- No MitCad toolpath, NC program, text or asset goes into this repository,
+  an issue, a pull request or a test. Only the measures and our own words
+  about the behaviour go there.
+- No code is tuned until it gives the same path. A better result is a goal,
+  and the algorithm for it comes from published technical literature.
+- The agent that runs MitCad writes no planner code.
+- This exception covers no other product. It never covers HSMWorks or
+  Fusion, and not their output.
+
 ## Knowledge Graph
 
 `graphify-out/` holds a graphify knowledge graph of this repository. It is
