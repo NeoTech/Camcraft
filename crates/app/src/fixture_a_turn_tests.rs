@@ -22,14 +22,16 @@ const MICROARC: &str = "assets/machines/tormach-770mx-microarc4-right.mch";
 
 /// The microARC (a lone A table along -X); `with` "b_on_a" puts a B
 /// table along Y on the A (the `Letters` nest), "b_head" a B head along
-/// Y over the spindle and the A turned to +X (an A table under a B head,
-/// `AOuter`, no travel).
+/// Y over the spindle (an A table under a B head, `AOuter`, no travel).
+/// Each pair has its A turned to +X: the joint solver refuses a pair that
+/// turns an A along -X, and so do the fixture laws (#10231).
 pub(crate) fn machine(with: Option<&str>) -> Machine {
     let mut v: Value = serde_json::from_str(&mch(MICROARC)).expect("JSON");
     let b = json!({ "id": "b", "name": "B", "type": "rotary", "axis": [0.0, 1.0, 0.0] });
     match with {
         Some("b_on_a") => {
-            v.pointer_mut("/kinematics/default/parts/0/parts/0/parts/0/parts/0").expect("the A")["parts"] = json!([b]);
+            let a = v.pointer_mut("/kinematics/default/parts/0/parts/0/parts/0/parts/0").expect("the A");
+            (a["parts"], a["axis"]) = (json!([b]), json!([1.0, 0.0, 0.0]));
         }
         Some(_) => {
             let col = v.pointer_mut("/kinematics/default/parts/0/parts/1").expect("the Z column");

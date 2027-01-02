@@ -84,8 +84,8 @@ fn a_turn_of_an_a_table_and_its_head_is_read_by_the_joints_or_refused() {
     let h = std::f64::consts::FRAC_1_SQRT_2;
     let no_pair = "do not turn about X and Y";
     for (name, line, says) in [
-        ("A", Some([0.9992, 0.04, 0.0]), "table rotary is not along"),
-        ("B", Some([0.04, 0.9992, 0.0]), "head rotary is not along"),
+        ("A", Some([0.9992, 0.04, 0.0]), "rotary is not along"),
+        ("B", Some([0.04, 0.9992, 0.0]), "rotary is not along"),
         ("A", Some([h, h, 0.0]), no_pair),
         ("B", Some([0.0, h, h]), no_pair),
         ("A", None, "its A rotary states no axis"),
@@ -98,18 +98,23 @@ fn a_turn_of_an_a_table_and_its_head_is_read_by_the_joints_or_refused() {
         let mut open = both.clone();
         open.moves[0].axis = None;
         let mut refused = vec![both.clone(), open, turn([60.0, 20.0], [40.0, 20.0])];
-        let mut posts = vec![
-            ("the table alone", turn([0.0, 0.0], [60.0, 0.0])),
-            ("the head alone", turn([0.0, 0.0], [0.0, 60.0])),
-            ("a held tilt", turn([60.0, 0.0], [60.0, 0.0])),
-        ];
+        let mut posts = Vec::new();
+        // A level line that is off: the solver takes it, and the tool stands beside the pose that is read where
+        // that rotary is off zero, also alone and held (#10231). With no pair the letters of one rotary are right.
+        let off = says != no_pair && line.is_some();
+        for (what, uses, path) in [
+            ("the table alone", "A", turn([0.0, 0.0], [60.0, 0.0])),
+            ("the head alone", "B", turn([0.0, 0.0], [0.0, 60.0])),
+            ("a held tilt", "A", turn([60.0, 0.0], [60.0, 0.0])),
+        ] {
+            if off && uses == name { refused.push(path) } else { posts.push((what, path)) }
+        }
         // The joints of this turn leave the head at zero. With no pair the post writes B 180.
         let round = turn([120.0, 0.0], [-120.0, 0.0]);
-        if name == "B" && says != no_pair && line.is_some() { posts.push(("round, the head at zero", round)) } else { refused.push(round) }
+        if name == "B" && off { posts.push(("round, the head at zero", round)) } else { refused.push(round) }
         // With no pair the post writes the letters of this tilt, and the machine then holds a different one
-        // (10 deg). #10196 has the program itself. The solver writes the joints of the tilt for a pair.
-        let tilt = turn([60.0, 20.0], [60.0, 20.0]);
-        if says.starts_with("table") || says.starts_with("head") { posts.push(("a held tilt of the two", tilt)) } else { refused.push(tilt) }
+        // (10 deg). #10196 has the program itself. The solver writes the joints of the tilt for a pair, about X and Y.
+        refused.push(turn([60.0, 20.0], [60.0, 20.0]));
         for path in &refused {
             let why = said(path).expect_err("a pair that cannot be read");
             assert!(why.starts_with("a fixture that rides the part is not judged") && why.contains(says), "{name} {line:?}: {why}");
@@ -214,7 +219,7 @@ fn a_line_that_the_turn_does_not_use_is_not_read() {
 }
 
 /// Steel that stands still does not get the refusal of the steel that rides the part. The clamp is far away
-/// along X, so no turn about X brings it to the tool.
+/// along X, so no turn about X brings it to the tool. About a line that is off, it has a text of its own (#10231).
 #[test]
 fn a_clamp_alone_does_not_get_the_refusal_of_a_jaw_on_the_part() {
     let mut steel = on_the_tool(15.0, 0.0, 0.0);
@@ -223,5 +228,7 @@ fn a_clamp_alone_does_not_get_the_refusal_of_a_jaw_on_the_part() {
     // B 180 by the letters, and A 180 for a post that writes A alone.
     let path = swing(MoveKind::Rapid, &[[0.0, 0.0], [0.0, 180.0]]);
     assert!(said(&m, &path, steel, false, false).is_err_and(|why| why.contains("rides the part")), "on the part");
-    assert_eq!(said(&m, &path, steel, true, false), Ok(vec![]), "standing still");
+    let why = said(&m, &path, steel, true, false).expect_err("the table turns about a line that is off");
+    assert!(why.starts_with("a fixture that stands still is not judged") && why.contains("A rotary is not along X"), "{why}");
+    assert_eq!(said(&with_line("A", Some([1.0, 0.0, 0.0])), &path, steel, true, false), Ok(vec![]), "standing still");
 }
