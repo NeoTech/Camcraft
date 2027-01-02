@@ -4,6 +4,7 @@
 //! Gate map: covers app::operation::bore_reach, app::operation::material
 //! (detect_holes), app::mcp::edit (detect_holes) and the Bore arm of
 //! app::operation::generate, over the motion kernel's bore door; and
+//! (#10348) app::operation::hole_filter in `counterbore_filter`; and
 //! (#1560) app::operation::hole_digest through save_project/open_project.
 //!
 //! Provenance: the issue's own MCP reproduction on a synthetic plate
@@ -14,6 +15,9 @@ use std::path::PathBuf;
 
 use camcraft_app::mcp::Server;
 use serde_json::{json, Value};
+
+#[path = "bore_core/counterbore_filter.rs"]
+mod counterbore_filter;
 
 struct Client {
     server: Server,

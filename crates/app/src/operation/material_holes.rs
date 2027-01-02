@@ -12,6 +12,9 @@ mod hole_brep;
 #[cfg(test)]
 #[path = "hole_brep_tests.rs"]
 mod hole_brep_tests;
+// #10348: the diameter filter on a counterbored hole, and its refusal.
+#[path = "hole_filter.rs"]
+mod hole_filter;
 pub use hole_brep::{HoleCentreSource, MATCH_MM as BREP_HOLE_MATCH_MM, refine_hole_centres};
 
 /// #6594 S2: the B-rep faces answer the centres of the holes found on one
@@ -183,6 +186,7 @@ fn detect_holes_inner(
         return Ok(DetectedHoles { params, skipped: Vec::new(), undersize: Vec::new(), counterbores: Vec::new() });
     }
     let is_drill = matches!(params, OpParams::Drill { .. });
+    let is_bore = matches!(params, OpParams::Bore { .. });
     let holes: &mut Vec<_> = match &mut params {
         OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes,
         _ => return Err(format!("'{name}' is not a drilling operation")),
@@ -196,9 +200,22 @@ fn detect_holes_inner(
     if let SrcRef::Entity(name) = src {
         hole_brep::brep_ring_centres(world, setup, name, &mut rings, &before, &axial, &mat.facets);
     }
+    // #10348: the refusal if the filter leaves no hole, with the diameters
+    // that it reads for this kind.
+    let mut none_passes = None;
     if !filter.is_empty() {
+        none_passes = hole_filter::none_passes(
+            super::detect_source::searched(src),
+            &axial,
+            if is_bore { &rings } else { &[] },
+            if is_drill { &found_cross } else { &[] },
+        );
         let tap_dias = super::document_tap_diameters(world);
-        axial.retain(|h| filter.matches(h, &tap_dias));
+        if is_bore {
+            axial.retain(|h| hole_filter::bore_keeps(filter, h, &rings, &tap_dias));
+        } else {
+            axial.retain(|h| filter.matches(h, &tap_dias));
+        }
         found_cross.retain(|h| filter.matches_cross(h));
     }
     // #2601: directed mouths are read on every machine. #6780: a bore
@@ -215,18 +232,26 @@ fn detect_holes_inner(
         }
         None => true,
     });
+    // A hole that passed the filter and is refused below is named there.
+    if bottom_notes.len() > misfits.len() || (is_drill && !found_cross.is_empty()) {
+        none_passes = None;
+    }
     let radial = if is_drill { found_cross } else { Vec::new() };
     let (radial, side) = super::cross_reach::keep_reachable(world, setup, radial);
     if axial.is_empty() && radial.is_empty() {
         if !bottom_notes.is_empty() || !side.is_empty() {
             let mut notes = bottom_notes.clone();
             notes.extend(side.iter().cloned());
+            notes.extend(none_passes);
             let lead = if is_drill {
                 "no hole this Drill op can make along Z"
             } else {
                 "no Z-axis hole this op can make"
             };
             return Err(format!("{lead}: {}", notes.join("; ")));
+        }
+        if let Some(why) = none_passes {
+            return Err(why);
         }
         let place = super::detect_source::searched(src);
         let hint = if for_ui {
