@@ -21,6 +21,7 @@ use super::*;
 use egui_kittest::kittest::NodeT;
 
 mod import_line;
+mod import_refusal;
 mod step_refusal;
 
 fn import_row(h: &Harness<'static, ShellUi>) -> Option<String> {

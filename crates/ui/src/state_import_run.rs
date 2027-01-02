@@ -118,7 +118,7 @@ impl State {
             None => {}
         }
         // Still running: keep the elapsed readout honest, over the import's
-        // own line only (#10067): a refusal written since then stays.
+        // own line only (#10067, #9782): a refusal written since then stays.
         if self.import.rx.is_some()
             && self.import.told == Some(self.status.serial())
             && let Some(t0) = self.import.started
