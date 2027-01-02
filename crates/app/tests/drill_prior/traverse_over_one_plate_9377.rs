@@ -303,7 +303,7 @@ fn disc_in_setup3(d: &mut Doc) -> (Option<f64>, Option<f64>) {
     two_slots(d, "Slot");
     tilted_disc(d, 30.0);
     let read = |z: Option<f64>| z.map(|z| (z * 1e3).round() / 1e3);
-    (read(verdict(d, "Disc").0), read(live(d, "Disc")))
+    (read(finding(d, "Disc")), read(live(d, "Disc")))
 }
 
 /// On the machine with the tilting head: the disc in Setup3 is held under a second block, also by the post.

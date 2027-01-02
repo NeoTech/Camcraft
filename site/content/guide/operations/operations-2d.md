@@ -1782,10 +1782,21 @@ A flat Circular takes a start point and an exit point (the Geometry tab, or
 a click in the viewport). Each point is read as a ray from the middle of the
 circle; only its X and Y count. The first ring of the **Pass starts at**
 order starts on the start ray, and each next ring starts on the opposite
-ray. On the last level, the last ring cuts a full turn and then runs on, in
-the cut direction, to the exit ray. A point at the middle, outside the
-circle, or on a vault Circular, or on a tilted Circular, is refused by name.
-With no point set, the path does not change.
+ray. On the last level, the last ring cuts one full turn that starts and
+ends on the exit ray. With an exit point and no start point, all rings turn
+together until the last ring stands on the exit ray. With both points, the
+link to the last ring turns on to the exit ray, or the tool lifts where that
+link is not possible. To get round a crossing it lifts only where it does not
+go down into uncut stock on the finished wall: else the exit point is refused
+by name. A circle with one ring only closes its turn on the
+start ray, and the tool then crosses the cleared middle to the exit ray.
+
+A point at the middle, outside the circle, or on a vault Circular, or on a
+tilted Circular, is refused by name. An exit point that the path cannot
+reach without a cut over another cut is refused by name too: with
+**Inside** first, a **Perpendicular** lead-out must be shorter than the
+stepover, because a longer one runs over the ring beside the last one. With
+no point set, the path does not change.
 
 With a **Perpendicular** lead-out, the last ring of each level leaves the
 wall at the cutting feed, straight toward the middle of the circle, before

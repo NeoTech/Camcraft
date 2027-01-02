@@ -47,7 +47,7 @@ fn a_plane_that_cannot_be_sectioned_is_refused_the_same_on_four_threads() {
         let cx = job.cx();
         let path = Toolpath { moves: job.moves.clone(), ..Toolpath::default() };
         let rest = Rest::new(&path, &cx, cx.gouge_tol, &[]);
-        let counts = crate::verify::rest::ahead::for_each_grid(&cx, &rest, &mut |_| {});
+        let counts = crate::verify::rest::ahead::for_each_grid(&cx, &rest, &mut |_| true);
         THREADS.with(|t| t.set(0));
         (counts, rest.failed_slice())
     };

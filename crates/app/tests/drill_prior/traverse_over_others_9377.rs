@@ -24,14 +24,18 @@ mod one_plate;
 #[path = "traverse_over_limits_9377.rs"]
 mod traverse_over_limits;
 
-/// The top that the first traverse of `op` is held for, and what the post says.
-fn verdict(d: &Doc, op: &str) -> (Option<f64>, Result<(), String>) {
+/// The top that Generate holds the first traverse of `op` for. A row that reads no more than this does not post (#9692).
+fn finding(d: &Doc, op: &str) -> Option<f64> {
     let path = model::toolpath_of(&d.world, &model::find_by_name(&d.world, op).expect("op")).expect("path");
-    let low = path.warnings.iter().find_map(|w| match *w {
+    path.warnings.iter().find_map(|w| match *w {
         Warning::FirstTraverseLow { top_mm, .. } => Some(top_mm),
         _ => None,
-    });
-    (low, posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")))
+    })
+}
+
+/// [`finding`], and what the post says.
+fn verdict(d: &Doc, op: &str) -> (Option<f64>, Result<(), String>) {
+    (finding(d, op), posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")))
 }
 
 /// The highest top that the live read of the path of `op` names: on a head that tilts, the first block can hold it too (#9727).
@@ -223,7 +227,7 @@ fn a_tilted_tool_under_a_block_that_only_another_folder_shows_is_held() {
             held(what, &d, "Disc", 60.002);
         } else {
             // The usual machine has no axis that tilts, so no tilted path posts there.
-            assert_eq!(verdict(&d, "Disc").0, None, "{what}");
+            assert_eq!(finding(&d, "Disc"), None, "{what}");
         }
     }
 }
@@ -239,7 +243,7 @@ fn a_block_that_only_a_later_folder_shows_is_read_too() {
         slot_copy(&mut d, 2, false);
         slot_copy(&mut d, 3, false);
         d.generate("Disc");
-        assert_eq!(verdict(&d, "Disc").0, None, "one block, clearance {clearance}");
+        assert_eq!(finding(&d, "Disc"), None, "one block, clearance {clearance}");
         slot_copy(&mut d, 3, true);
         assert!(!d.fresh("Disc"), "a block more");
         let high = (clearance < 60.0).then_some(60.002);
@@ -249,7 +253,7 @@ fn a_block_that_only_a_later_folder_shows_is_read_too() {
         if let Some(top) = high {
             held("the later block", &d, "Disc", top);
         } else {
-            assert_eq!(verdict(&d, "Disc").0, None, "over the two");
+            assert_eq!(finding(&d, "Disc"), None, "over the two");
         }
     }
 }

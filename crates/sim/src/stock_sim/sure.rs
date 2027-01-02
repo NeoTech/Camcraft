@@ -101,6 +101,14 @@ pub fn simulate_sure_within(dex: &mut Dexel, ops: &[SimOp], within: Option<[f64;
     Ok(())
 }
 
+/// The sure cut of one move of `op`, whose own moves are not read; the caller has asked [`check_ops`]. It holds for an upright tool.
+/// The tool is within `off` of the move.
+pub(crate) fn cut_surely(dex: &mut Dexel, op: &SimOp<'_>, m: &Move, off: f64) {
+    for (rho, rise) in discs(op) {
+        cut_move(dex, m, (rho - off, rise), None);
+    }
+}
+
 /// One move's sure cut by a disc of radius `rho` lifted by `rise`.
 fn cut_move(dex: &mut Dexel, m: &Move, (rho, rise): (f64, f64), within: Option<[f64; 4]>) {
     if m.kind == MoveKind::Rapid || !m.is_finite() {
@@ -264,7 +272,7 @@ pub fn sure_top(dex: &Dexel, bounds: Option<(f64, f64, f64, f64)>) -> Option<f64
 }
 
 /// Maximum profile rise at the tool rim (`d = op.radius`).
-fn rim_rise(op: &SimOp<'_>) -> Option<f64> {
+pub(crate) fn rim_rise(op: &SimOp<'_>) -> Option<f64> {
     let rise = match (op.cone, op.corner) {
         (Some(cot), _) => op.radius * cot,
         (None, Some(c)) => c,

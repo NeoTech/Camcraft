@@ -2,7 +2,7 @@
 //! jaw when the jaw changes. Here the casting moves, gets a larger version, or turns with its
 //! setup, and an operation with its places on the part cuts it all the same.
 //! Provenance: the steps of the issue, over the job of `turn_fixture_casting`.
-use super::at_the_post::{asked, right_in_the_stock, settled_post, slot_at};
+use super::at_the_post::{asked, right_in_the_stock, settled_post, slot_at, waiting};
 use super::import_into_casting::{JAW, jaw_of_setup2, plain_jaw, source, tag_for, typed_heights};
 use super::into_casting_round_part::in_the_part;
 use super::turn_casting::{floor, reviewed};
@@ -34,16 +34,17 @@ pub(super) fn raw_stock_only(world: &World, h: &mut History) {
 /// The step ends the mark "raw stock only", and the gouge check holds the post then. The user
 /// sets the mark again, and only the review note or the question of the post (#10170) can hold
 /// the program. Without the two the post gives the `clear` program: the one after the same step
-/// in the job with no jaw.
-fn wrong(world: &World, h: &mut History, step: Step, by: &[&str], clear: &str) -> Option<String> {
-    let first = settled_post(world, h);
+/// in the job with no jaw. `first` is the answer of the post before the step, with each note and
+/// each question answered.
+fn wrong(world: &World, h: &mut History, first: &Result<String, String>, step: Step, by: &[&str], clear: &str) -> Option<String> {
+    assert!(own_notes(world, "Slot").is_empty() && waiting(world).is_empty(), "answered before the step");
     step(world, h);
     let said = own_notes(world, "Slot");
     raw_stock_only(world, h);
     let end = program(world, h);
     let right = end.as_deref().map_or(true, |p| p == clear) && right_in_the_stock(world, &said, &end, by);
     // The path, the mark, then the step.
-    let undone = h.undo(world) && h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == first;
+    let undone = h.undo(world) && h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == *first;
     step(world, h);
     let redone = h.undo(world) && h.redo(world) && own_notes(world, "Slot") == said;
     raw_stock_only(world, h);
@@ -84,8 +85,9 @@ fn asks_when_the_casting_comes_round_a_jaw(kind: OpType) {
         let clear = program(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}, {what}: posts with no jaw: {why}"));
         let (world, mut h) = job(kind);
         before(&world, &mut h);
-        settled_post(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}, {what}: posts before: {why}"));
-        if let Some(why) = wrong(&world, &mut h, step, by, &clear) {
+        let first = settled_post(&world, &mut h);
+        assert!(first.is_ok(), "{kind:?}, {what}: posts before: {first:?}");
+        if let Some(why) = wrong(&world, &mut h, &first, step, by, &clear) {
             bad.push(format!("{kind:?}, {what}: {why}"));
         }
     }

@@ -121,7 +121,7 @@ pub(super) fn judge(
     // Plane counters land after the closure: it writes `sample_tests` on `stats`.
     let (slices, max_raw, raw_sum) = super::rest::ahead::for_each_grid(cx, rest, &mut |samples| {
         if rest.law_failed() {
-            return;
+            return false;
         }
         let law = PlaneCtx {
             path,
@@ -150,6 +150,8 @@ pub(super) fn judge(
             &mut sweep_hit,
             &mut reach,
         );
+        // #7121: a disc that left the index never comes back, and the sweep reads samples only for a turning move.
+        !discs.discs().is_empty() || turns.iter().any(Option::is_some)
     });
     // #7121: a scan that a stop cut short names no finding. Its caller
     // refuses the whole job (`crate::stop::cut_short`).
@@ -289,6 +291,11 @@ fn scan_plane(
     hits: &mut [MoveHits],
     stats: &mut ReachStats,
 ) {
+    // #7121: no disc is left, so no sample can change one. The empty index has no bit map, and each sample paid the
+    // stock test for nothing (a turning move still reads the samples below, for the sweep).
+    if index.discs().is_empty() {
+        return;
+    }
     let mut near = Vec::new();
     // #7121: a narrow pocket stacks thousands of discs over one sample, and
     // the stock, the part and the cut history there are the same for them

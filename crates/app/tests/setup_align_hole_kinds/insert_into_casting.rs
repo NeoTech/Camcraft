@@ -6,7 +6,7 @@ use super::at_the_post::asked;
 use super::import_into_casting::{source, typed_heights};
 use super::turn_casting::reviewed;
 use super::turn_fixture_casting::{casting, program};
-use super::version_into_casting::{at, insert_vise_in, wrong_after};
+use super::version_into_casting::{at, insert_vise_in, wrong_from};
 use super::version_places::own_notes;
 use super::version_places_stock::block;
 use super::*;
@@ -64,8 +64,9 @@ fn a_jaw_that_is_inserted_into_the_casting_asks_as_its_import_does() {
                 let (world, mut h) = casting();
                 typed_heights(&world, kind);
                 reviewed(&world, &mut h);
-                program(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}: posts before: {why}"));
-                if let Some(why) = wrong_after(&world, &mut h, |w, h| put(w, h, how, setup, x), x == IN_THE_SLOT, &[&came_in(JAW)]) {
+                let first = program(&world, &mut h);
+                assert!(first.is_ok(), "{kind:?}: posts before: {first:?}");
+                if let Some(why) = wrong_from(&world, &mut h, &first, |w, h| put(w, h, how, setup, x), x == IN_THE_SLOT, &[&came_in(JAW)]) {
                     bad.push(format!("{kind:?}, {how:?} for {setup} at X{x}: {why}"));
                 }
             }
@@ -86,8 +87,9 @@ fn an_operation_on_the_part_asks_at_an_insert_of_a_jaw_of_the_next_setup() {
                 typed_heights(&world, kind);
                 source(&world, "part");
                 reviewed(&world, &mut h);
-                program(&world, &mut h).unwrap_or_else(|why| panic!("{kind:?}: posts before: {why}"));
-                if let Some(why) = wrong_after(&world, &mut h, |w, h| put(w, h, how, "Setup2", x), x == IN_THE_SLOT, &[&came_in(JAW)]) {
+                let first = program(&world, &mut h);
+                assert!(first.is_ok(), "{kind:?}: posts before: {first:?}");
+                if let Some(why) = wrong_from(&world, &mut h, &first, |w, h| put(w, h, how, "Setup2", x), x == IN_THE_SLOT, &[&came_in(JAW)]) {
                     bad.push(format!("{kind:?}, {how:?} at X{x}: {why}"));
                 }
             }

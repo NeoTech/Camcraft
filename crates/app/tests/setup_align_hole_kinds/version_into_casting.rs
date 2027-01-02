@@ -30,12 +30,19 @@ fn wrong(world: &World, h: &mut History, body: &str, new: Vec<Triangle>, asks: b
 /// after the step: a note of `by` holds the post, or the question of the post (#10170). The notes and the question before the step are answered.
 pub(super) fn wrong_after(world: &World, h: &mut History, step: impl FnOnce(&World, &mut History), asks: bool, by: &[&str]) -> Option<String> {
     let first = settled_post(world, h);
+    wrong_from(world, h, &first, step, asks, by)
+}
+
+/// [`wrong_after`], for a caller that has the `first` answer of the post of this job: the same
+/// path is not calculated two times (#9692). Nothing waits for a review or for an answer before the step.
+pub(super) fn wrong_from(world: &World, h: &mut History, first: &Result<String, String>, step: impl FnOnce(&World, &mut History), asks: bool, by: &[&str]) -> Option<String> {
+    assert!(own_notes(world, "Slot").is_empty() && waiting(world).is_empty(), "answered before the step");
     step(world, h);
     let said = own_notes(world, "Slot");
     let end = program(world, h);
-    let right = if asks { right_in_the_stock(world, &said, &end, by) } else { said.is_empty() && asks_where_near(world, &end) && (end == first || !waiting(world).is_empty()) };
+    let right = if asks { right_in_the_stock(world, &said, &end, by) } else { said.is_empty() && asks_where_near(world, &end) && (end == *first || !waiting(world).is_empty()) };
     // The path, then the version.
-    let back = h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == first;
+    let back = h.undo(world) && h.undo(world) && own_notes(world, "Slot").is_empty() && program(world, h) == *first;
     (!right || !back).then(|| format!("{said:?}, {}, undo={back}", end.err().unwrap_or_else(|| "it posts".into())))
 }
 
@@ -293,10 +300,11 @@ fn a_jaw_that_is_fitted_again_into_the_casting_asks() {
             let jaw = pair_at_a_deeper_box(&world, &mut h, depths, deep - 30.0 - end);
             // The insert of a jaw of Setup2 gives the Slot of Setup1 no note (#10170).
             assert!(own_notes(&world, "Slot").is_empty(), "box {depths:?}, {deep} mm in: the insert");
-            settled_post(&world, &mut h).expect("posts before");
+            let first = settled_post(&world, &mut h);
+            assert!(first.is_ok(), "box {depths:?}, {deep} mm in: posts before: {first:?}");
             // The old shape at the new place is in the casting: one note too many.
             let asks = deep > 0.0 || depths == (52.0, 100.0);
-            if let Some(why) = wrong_after(&world, &mut h, |w, h| refit(w, h, &jaw), asks, &[VERSION, LOOSE]) {
+            if let Some(why) = wrong_from(&world, &mut h, &first, |w, h| refit(w, h, &jaw), asks, &[VERSION, LOOSE]) {
                 bad.push(format!("box {depths:?}, {deep} mm in: {why}"));
             }
         }

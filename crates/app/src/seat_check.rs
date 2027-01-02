@@ -66,8 +66,12 @@ mod bed;
 mod beside;
 #[path = "seat_check_carriers.rs"]
 mod carriers;
+#[path = "seat_check_edge.rs"]
+mod edge;
 #[path = "seat_check_facts.rs"]
 pub mod facts;
+#[path = "seat_check_grip.rs"]
+pub(crate) mod grip;
 #[path = "seat_check_housing.rs"]
 mod housing;
 #[path = "seat_check_in_a_jaw.rs"]

@@ -391,3 +391,5 @@ mod posted;
 mod posts;
 #[path = "fixture_pole_b_standing_tests.rs"]
 mod standing;
+#[path = "fixture_table_stands_tests.rs"]
+mod table_stands;
