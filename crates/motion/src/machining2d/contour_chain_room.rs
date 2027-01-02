@@ -201,6 +201,70 @@ fn path_with_boxes(
             }
         }
     }
+    // #9911: short wear Arc extensions also need min(0.25 mm, radius) clear of
+    // every selected wall at their uncompensated plunge, G40 cancel end, and
+    // every uncompensated move outside a compensation span (such as a
+    // Perpendicular extension or entry move).
+    let mut short_margin: Option<f64> = None;
+    for span in &path.comps {
+        let (Some(p0), Some(p1)) = (span.programmed.first(), span.programmed.last()) else { continue };
+        let l0 = (p0.to.x - p0.from.x).hypot(p0.to.y - p0.from.y);
+        let l1 = (p1.to.x - p1.from.x).hypot(p1.to.y - p1.from.y);
+        if !span.wear || (l0 + 1e-9 >= span.radius && l1 + 1e-9 >= span.radius) {
+            continue;
+        }
+        let margin = 0.25_f64.min(span.radius);
+        short_margin = Some(short_margin.map_or(margin, |prev| prev.max(margin)));
+        for (what, pt) in [("plunge before G41/G42", p0.from), ("cancel end after G40", p1.to)] {
+            if pt.z > top { continue; }
+            let q = Point2::new(pt.x, pt.y);
+            for wall in walls {
+                if let Some(w) = wall.pts.windows(2).find(|w| point_segment_distance(q, w[0], w[1]) + 1e-9 < distance + margin) {
+                    let stand = (point_segment_distance(q, w[0], w[1]) - distance).max(0.0);
+                    let ghost = path.moves.get(..=span.last).unwrap_or(&path.moves);
+                    return Err(GenError::invalid_at(format!(
+                        "wear compensation needs at least {margin:.3} mm wall clearance at the uncompensated {what} from {} - only {} mm is clear, so a positive wear value would cut the wall",
+                        wall.label, super::contour_comp_wear::fmt_short(stand, margin)
+                    ), contact(pt, pt, w[0], w[1])).with_ghost_moves(ghost));
+                }
+            }
+        }
+    }
+    if let Some(margin) = short_margin {
+        for (i, m) in path.moves.iter().enumerate() {
+            if m.kind == MoveKind::Rapid || path.comps.iter().any(|s| (s.first..=s.last).contains(&i)) {
+                continue;
+            }
+            let segments = m.segments3(CHORD);
+            let error = m.arc.map_or(0.0, |arc| arc_error(m, arc, segments.len()));
+            let clip = if m.arc.is_some_and(|arc| !arc.plane.is_xy()) { top + error } else { top };
+            let at_clip = |from: Point3, to: Point3| {
+                let t = (from.z - clip) / (from.z - to.z);
+                Point3::new(from.x + t * (to.x - from.x), from.y + t * (to.y - from.y), clip)
+            };
+            for (mut a, mut b) in segments {
+                if a.z.min(b.z) > clip { continue; }
+                if a.z > clip {
+                    a = at_clip(a, b);
+                } else if b.z > clip {
+                    b = at_clip(b, a);
+                }
+                let (a2, b2) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
+                for wall in walls {
+                    if let Some(w) = wall.pts.windows(2).find(|w| {
+                        !(boxes && apart(a2, b2, w[0], w[1], distance + margin))
+                            && segment_gap(a2, b2, w[0], w[1]) + 1e-9 < distance + margin
+                    }) {
+                        let stand = (segment_gap(a2, b2, w[0], w[1]) - distance).max(0.0);
+                        return Err(GenError::invalid_at(format!(
+                            "wear compensation needs at least {margin:.3} mm wall clearance on the uncompensated move from {} - only {} mm is clear, so a positive wear value would cut the wall",
+                            wall.label, super::contour_comp_wear::fmt_short(stand, margin)
+                        ), contact(a, b, w[0], w[1])).with_ghost_moves(&path.moves[..=i]));
+                    }
+                }
+            }
+        }
+    }
     Ok(())
 }
 

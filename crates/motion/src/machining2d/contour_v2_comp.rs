@@ -70,8 +70,8 @@ pub(super) fn line_lead(cp: &ContourParams) -> Result<Option<f64>, GenError> {
         return Ok(None);
     }
     door(cp)?;
-    match cp.lead {
-        Lead::Perpendicular { length } => Ok(Some(length)),
+    match (cp.lead, cp.lead_out_shape()) {
+        (Lead::Perpendicular { length }, Lead::Perpendicular { .. }) => Ok(Some(length)),
         _ => Err(refuse("plans compensation with the Perpendicular lead only")),
     }
 }

@@ -529,24 +529,44 @@ descent and could cut into the finished wall. Use a **Plunge** or **Arc**
 entry and transition, or switch to **In computer** compensation; do not
 remove the compensation check to obtain a path.
 
-**Control and wear compensation on an open contour.** **In control** and
-**Wear** also work on an open contour whose material side is known: a
-sketch chain set to Left or Right, an open boundary with Inside or Outside
-containment, and an open edge run picked on a part with material beside
-it. An open centreline has no wall to offset against and stays refused by
-name: an unset sketch chain, an open boundary on its centreline
-(containment On), or a run with no part material beside it. Choose **In
-computer** for those. G41/G42 engages on the way in and G40 cancels on the
-way out, so the leads need room: a Perpendicular or Linear lead at least
-the tool radius long, or, with an Arc or Tangential lead, a **Before
-lead-in** and **After lead-out** extension (**Lead in / Lead out >
-Extensions**) of
-at least the tool radius each. A Linear lead extends past the open ends in
+**Control and wear compensation on closed and open contours.** Under
+**In control** and **Wear**, G41/G42 engages on a straight move on the way
+in and G40 cancels on a straight move on the way out. On a closed contour,
+**In control** needs a Perpendicular lead of at least the tool radius on
+both ends; **Wear** also accepts an Arc lead paired with a **Before
+lead-in** or **After lead-out** extension (**Lead in / Lead out >
+Extensions**) of at least `min(0.25 mm, tool radius)`, an arc lead radius
+of at least `min(0.25 mm, tool radius)`, and at least that same wall
+clearance at every uncompensated pass move (the plunge, any Arc entry or
+pre-G41 extension, the G40 cancel end, and any post-G40 extension). One
+operation note states the tightest floored wear register limit across
+leads (including G41/G40 straight blocks and lead arcs), uncompensated
+stands, opposing-wall gaps (including other selected sketch chains),
+corner steps, and path arcs (with a `0.0026 mm` margin for 4-decimal
+inch rounding); keep `|D|` strictly below that limit and check clearance
+to fixtures or unselected geometry. Closed contours under **Wear** also allow **Overlap past the
+start** when both ends use wear Arc leads with extensions.
+
+**In control** and **Wear** also work on an open contour whose material
+side is known: a sketch chain set to Left or Right, an open boundary with
+Inside or Outside containment, and an open edge run picked on a part with
+material beside it. An open centreline has no wall to offset against and
+stays refused by name: an unset sketch chain, an open boundary on its
+centreline (containment On), or a run with no part material beside it.
+Choose **In computer** for those. Open contours need a Perpendicular or
+Linear lead at least the tool radius long, or, with a Tangential lead,
+extensions of at least the tool radius each; with an Arc lead, extensions
+must be at least the tool radius under **In control**, or under **Wear**
+either at least the tool radius (existing full-radius law) or a short
+extension of at least `min(0.25 mm, tool radius)` paired with an arc lead
+radius and uncompensated-move wall clearance of at least
+`min(0.25 mm, tool radius)`. A Linear lead extends past the open ends in
 air, so a narrow open slot can still enter and leave on parallel lanes.
-Tabs, corner blends, **Overlap past the start**, keep-down links, Ramp and
-Helix entries and tilted (3+2) setups stay refused under control or wear
-compensation, as do a trim by **Do not touch** and an inside corner or arc
-too tight for the cutter in control mode.
+Tabs, corner blends, **Overlap past the start** (except closed contours
+with wear Arc leads on both ends), keep-down links, Ramp and Helix entries
+and tilted (3+2) setups stay refused under control or wear compensation, as
+do a trim by **Do not touch** and an inside corner or arc too tight for the
+cutter in control mode.
 
 <div class="guide-pair">
 

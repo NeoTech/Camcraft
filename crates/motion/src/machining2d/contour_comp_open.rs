@@ -104,6 +104,12 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
     Ok(())
 }
 
+/// The shortest extension before or after an Arc lead: the cutter radius
+/// the control builds over it, or under wear the wear register's ramp.
+fn arc_ext_min(p: &ContourParams) -> f64 {
+    if wear(p) { super::contour_comp_wear::wear_lead_min(p) } else { p.tool_diameter * 0.5 }
+}
+
 fn check_end(p: &ContourParams, end: &str, lead: Lead, ext: f64, r: f64, tol: f64) -> Result<(), GenError> {
     match lead {
         Lead::Perpendicular { length } | Lead::Linear { length } => {
@@ -118,21 +124,34 @@ fn check_end(p: &ContourParams, end: &str, lead: Lead, ext: f64, r: f64, tol: f6
             if !radius.is_finite() || radius <= tol {
                 return Err(refused_as(p, format!("needs a positive arc lead-{end} radius")));
             }
+            let need = arc_ext_min(p);
+            let label = if wear(p) { "the wear register's ramp" } else { "the tool radius" };
             if !ext.is_finite() || ext <= 0.0 {
                 return Err(refused_as(
                     p,
                     format!(
-                        "needs a straight lead-{end} or a straight lead-{end} extension of at least the tool radius ({r:.3} mm) - \
+                        "needs a straight lead-{end} or a straight lead-{end} extension of at least {label} ({need:.3} mm) - \
                          an arc lead-{end} alone cannot carry G41/G42"
                     ),
                 ));
             }
-            if ext + 1e-9 < r {
+            if wear(p) && ext + 1e-9 < r && radius + 1e-9 < need {
                 return Err(refused_as(
                     p,
                     format!(
-                        "needs a straight lead-{end} extension of at least the tool radius ({r:.3} mm) - \
-                         the lead-{end} extension is {ext:.3} mm"
+                        "needs an arc lead-{end} radius of at least {label} ({need:.3} mm) - \
+                         the lead-{end} radius is {} mm",
+                        super::contour_comp_wear::fmt_short(radius, need)
+                    ),
+                ));
+            }
+            if ext + 1e-9 < need {
+                return Err(refused_as(
+                    p,
+                    format!(
+                        "needs a straight lead-{end} extension of at least {label} ({need:.3} mm) - \
+                         the lead-{end} extension is {} mm",
+                        super::contour_comp_wear::fmt_short(ext, need)
                     ),
                 ));
             }
@@ -171,7 +190,8 @@ fn check_end(p: &ContourParams, end: &str, lead: Lead, ext: f64, r: f64, tol: f6
 
 /// Record one open-contour [`CompSpan`] over the moves emitted at one
 /// Z level (`lead_at..walk_at` lead-in, `walk_at..out_at` open cut,
-/// `out_at..out_end` lead-out).
+/// `out_at..out_end` lead-out). Updates `wear_limit` when a short wear
+/// Arc extension is used.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_span(
     b: &mut PathBuilder,
@@ -181,6 +201,7 @@ pub(super) fn push_span(
     walk_at: usize,
     out_at: usize,
     out_end: usize,
+    wear_limit: &mut Option<f64>,
 ) -> Result<(), GenError> {
     let r = p.tool_diameter * 0.5;
     let (first, last) = span_bounds(p, lead_at, walk_at, out_at, out_end)?;
@@ -195,13 +216,15 @@ pub(super) fn push_span(
     let s_c = xy(moves[walk_at].from);
     let e_c = xy(moves[out_at - 1].to);
     let z = m_in.to.z;
-    for (end, m) in [("in", m_in), ("out", m_out)] {
+    let need_for = |lead: Lead| if matches!(lead, Lead::Arc { .. }) { arc_ext_min(p) } else { r };
+    let (need_in, need_out) = (need_for(p.lead), need_for(p.lead_out_shape()));
+    for (end, m, need) in [("in", m_in, need_in), ("out", m_out, need_out)] {
         let len = dist(xy(m.from), xy(m.to));
-        if len + 1e-9 < r {
+        if len + 1e-9 < need {
             return Err(refused_as(
                 p,
                 format!(
-                    "needs a straight lead-{end} of at least the tool radius ({r:.3} mm) at ({:.3}, {:.3}) - got {len:.3} mm",
+                    "needs a straight lead-{end} of at least {need:.3} mm at ({:.3}, {:.3}) - got {len:.3} mm",
                     s_c.x, s_c.y
                 ),
             ));
@@ -214,7 +237,29 @@ pub(super) fn push_span(
         return Err(refused_as(p, "needs one planar feed walk between its leads"));
     }
     if wear(p) {
-        let programmed = moves[first..=last].to_vec();
+        // Keep existing open-contour wear paths (Perpendicular, Linear,
+        // Tangential, and full-radius Arc extensions >= r) byte-identical (#9911).
+        let short_arc = |lead: Lead, ext: f64| matches!(lead, Lead::Arc { .. }) && ext + 1e-9 < r;
+        let a = &p.links.approach;
+        let (short_in, short_out) = (short_arc(p.lead, a.ext_in), short_arc(p.lead_out_shape(), a.ext_out));
+        let programmed = if short_in || short_out {
+            super::contour_comp_wear_clear::check_open_wear_short_span(
+                moves,
+                p,
+                wall,
+                lead_at,
+                first,
+                walk_at,
+                out_at,
+                last,
+                out_end,
+                (short_in, short_out),
+                (need_in, need_out),
+                wear_limit,
+            )?
+        } else {
+            moves[first..=last].to_vec()
+        };
         let span = CompSpan { side: side_of(p), radius: r, wear: true, first, last, programmed };
         if !span.is_sane(moves) {
             return Err(refused_as(p, format!("could not chain its centre walk at ({:.3}, {:.3})", s_c.x, s_c.y)));

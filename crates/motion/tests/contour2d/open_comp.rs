@@ -160,6 +160,19 @@ fn tangential_lead_with_extension_and_mixed_leads_work_under_wear_and_control() 
     assert_eq!(ctrl.comps.len(), 2);
     assert!(ctrl.comps.iter().all(|c| c.is_sane(&ctrl.moves) && !c.wear));
 
+    // Wear with Tangential lead keeps straight engage/cancel >= r and preserves tangential lead arcs (#9911).
+    let pw_tan = base_params(6.0, Lead::Tangential { radius: 3.0 }, 4.0, true, Compensation::Wear);
+    let wear_tan = contour_along_sided_chain(&ride, None, &pw_tan).expect("wear tangential + ext");
+    assert_eq!(wear_tan.comps.len(), 2);
+    for c in &wear_tan.comps {
+        assert!(c.is_sane(&wear_tan.moves) && c.wear);
+        let n = c.programmed.len();
+        assert!(c.programmed[0].arc.is_none() && c.programmed[1].arc.is_some(), "engage + tangential arc in");
+        assert!(c.programmed[n - 2].arc.is_some() && c.programmed[n - 1].arc.is_none(), "tangential arc out + cancel");
+        let len = |m: &camcraft_motion::cl::Move| (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+        assert!(len(&c.programmed[0]) + 1e-9 >= r && len(&c.programmed[n - 1]) + 1e-9 >= r);
+    }
+
     // Mixed: Arc + ext_in on entry, Perpendicular on exit.
     p.lead = Lead::Arc { radius: 4.0 };
     p.links.approach.lead_out = Some(Lead::Perpendicular { length: 5.0 });
@@ -213,7 +226,8 @@ fn centerline_and_invalid_leads_or_tight_open_corners_are_refused_by_name() {
         (Lead::Linear { length: 2.0 }, 0.0, "at least the tool radius"),
         (Lead::Perpendicular { length: 2.0 }, 0.0, "at least the tool radius"),
         (Lead::Arc { radius: 4.0 }, 0.0, "an arc lead-in alone cannot carry G41/G42"),
-        (Lead::Arc { radius: 4.0 }, 2.0, "straight lead-in extension of at least the tool radius"),
+        (Lead::Arc { radius: 0.1 }, 1.0, "arc lead-in radius of at least the wear register's ramp"),
+        (Lead::Arc { radius: 4.0 }, 0.1, "straight lead-in extension of at least the wear register's ramp"),
         (Lead::Tangential { radius: 1.0 }, 4.0, "tangential lead-in diameter"),
     ];
     for (lead, ext, expect) in bad_cases {
@@ -221,6 +235,12 @@ fn centerline_and_invalid_leads_or_tight_open_corners_are_refused_by_name() {
         let err = contour_along_sided_chain(&ride, None, &p).expect_err("bad lead").to_string();
         assert!(err.contains(expect), "{lead:?} ext={ext}: {err}");
     }
+    // Control builds the full tool radius on that extension; wear only its delta (#9911).
+    let p_ctl_short = base_params(6.0, Lead::Arc { radius: 4.0 }, 2.0, true, Compensation::Control);
+    let err = contour_along_sided_chain(&ride, Some(&wall), &p_ctl_short).expect_err("short for control").to_string();
+    assert!(err.contains("straight lead-in extension of at least the tool radius"), "{err}");
+    let p_wear_short = base_params(6.0, Lead::Arc { radius: 4.0 }, 2.0, true, Compensation::Wear);
+    assert_eq!(contour_along_sided_chain(&ride, None, &p_wear_short).expect("wear rides it").comps.len(), 2);
     // Linear lead >= r works on an open contour (extends past the open ends in air).
     let p_lin = base_params(6.0, Lead::Linear { length: 5.0 }, 0.0, true, Compensation::Control);
     let t_lin = contour_along_sided_chain(&ride, Some(&wall), &p_lin).expect("linear open lead");
@@ -278,4 +298,101 @@ fn a_negative_leave_programs_the_open_wall_past_the_chain() {
     p.stock_to_leave = -3.0;
     let err = contour_along_sided_chain(&ride, Some(&wall), &p).expect_err("minus the radius").to_string();
     assert!(err.contains("stock_to_leave -3 mm is as deep as the tool radius 3 mm"), "{err}");
+}
+
+#[test]
+fn open_wear_perpendicular_and_linear_program_centre_moves_verbatim() {
+    // SHOULD-FIX 3: existing open-contour wear paths (Perpendicular, Linear,
+    // and full-radius Arc) keep their centre moves verbatim without true-up
+    // edits, even on a filleted L-chain with fitted corner chords.
+    let mut source = vec![pt(0.0, 0.0), pt(18.0, 0.0)];
+    for k in 1..=16 {
+        let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::FRAC_PI_2 * (k as f64) / 16.0;
+        source.push(pt(18.0 + 2.0 * a.cos(), 2.0 + 2.0 * a.sin()));
+    }
+    source.push(pt(20.0, 20.0));
+    let ride = offset_climb(&source, 3.0, true);
+    for (lead, ext) in [
+        (Lead::Perpendicular { length: 5.0 }, 0.0),
+        (Lead::Linear { length: 5.0 }, 0.0),
+        (Lead::Arc { radius: 4.0 }, 4.0),
+        // Full-radius Arc lead with small radius (0.2 mm, ext >= r) keeps main's law verbatim.
+        (Lead::Arc { radius: 0.2 }, 3.0),
+    ] {
+        let p = base_params(6.0, lead, ext, true, Compensation::Wear);
+        let t = contour_along_sided_chain(&ride, None, &p).expect("existing open wear");
+        assert_eq!(t.comps.len(), 2);
+        for c in &t.comps {
+            assert_eq!(c.programmed.as_slice(), &t.moves[c.first..=c.last], "{lead:?} must keep centre moves verbatim");
+        }
+    }
+}
+
+#[test]
+fn open_wear_short_arc_enforces_g40_wall_stand_on_narrow_u_slot() {
+    // 6.8 mm U-slot with 6.0 mm end mill (r = 3.0 mm), Wear, Arc 0.4, ext 0.3:
+    // plunge (-0.4, 3.7) and cancel (-0.4, 3.1) stand only 0.126 mm clear of the
+    // opposite wall (< 0.25 mm) -> both ends must refuse by name.
+    let tight_src = [pt(0.0, 0.0), pt(40.0, 0.0), pt(40.0, 6.8), pt(0.0, 6.8)];
+    let tight_ride = offset_climb(&tight_src, 3.0, true);
+    let p_tight = base_params(6.0, Lead::Arc { radius: 0.4 }, 0.3, true, Compensation::Wear);
+    let err_in = contour_along_sided_chain(&tight_ride, None, &p_tight).expect_err("tight plunge refused").to_string();
+    assert!(err_in.contains("wall clearance at the uncompensated plunge before G41/G42"), "{err_in}");
+
+    // Clear the plunge end with a full-radius Linear lead-in (extends past X=0 in air)
+    // so only the cancel end is tight against the opposite wall.
+    let mut p_out_tight = base_params(6.0, Lead::Linear { length: 5.0 }, 0.0, true, Compensation::Wear);
+    p_out_tight.links.approach.lead_out = Some(Lead::Arc { radius: 0.4 });
+    p_out_tight.links.approach.ext_out = 0.3;
+    let err_out = contour_along_sided_chain(&tight_ride, None, &p_out_tight).expect_err("tight cancel refused").to_string();
+    assert!(err_out.contains("wall clearance at the uncompensated cancel end after G40"), "{err_out}");
+
+    // 12.0 mm U-slot with the same 6.0 mm mill, Arc 0.4, ext 0.3 has 0.722 mm G40 stand -> accepted + single note.
+    let wide_src = [pt(0.0, 0.0), pt(40.0, 0.0), pt(40.0, 12.0), pt(0.0, 12.0)];
+    let wide_ride = offset_climb(&wide_src, 3.0, true);
+    let wide = contour_along_sided_chain(&wide_ride, None, &p_tight).expect("12 mm U-slot accepted");
+    assert_eq!(wide.comps.len(), 2);
+    let notes: Vec<&String> = wide.notes.iter().filter(|n| n.contains("wear compensation: leads, stands, wall gaps, and arcs hold up to")).collect();
+    assert_eq!(notes.len(), 1, "one wear-limit note across levels: {:?}", wide.notes);
+
+    // BLOCKER Job A (open): 10 mm U-slot with mixed Arc + Perpendicular and ext = 1.0 on the Perpendicular end
+    // sends an uncompensated extension to the opposite wall -> refused in both directions; ext = 0 accepted.
+    let u10 = offset_climb(&[pt(0.0, 0.0), pt(40.0, 0.0), pt(40.0, 10.0), pt(0.0, 10.0)], 3.0, true);
+    let mut p_mix_out = base_params(6.0, Lead::Arc { radius: 0.4 }, 0.3, true, Compensation::Wear);
+    p_mix_out.links.approach.lead_out = Some(Lead::Perpendicular { length: 3.0 });
+    p_mix_out.links.approach.ext_out = 1.0;
+    let e_out = contour_along_sided_chain(&u10, None, &p_mix_out).expect_err("open post-G40 ext hits wall").to_string();
+    assert!(e_out.contains("wall clearance on the uncompensated move after G40"), "{e_out}");
+    p_mix_out.links.approach.ext_out = 0.0;
+    assert!(contour_along_sided_chain(&u10, None, &p_mix_out).is_ok(), "open mixed with ext_out=0 is safe");
+
+    let mut p_mix_in = base_params(6.0, Lead::Perpendicular { length: 3.0 }, 1.0, true, Compensation::Wear);
+    p_mix_in.links.approach.lead_out = Some(Lead::Arc { radius: 0.4 });
+    p_mix_in.links.approach.ext_out = 0.3;
+    let e_in = contour_along_sided_chain(&u10, None, &p_mix_in).expect_err("open pre-G41 ext hits wall").to_string();
+    assert!(e_in.contains("wall clearance on the uncompensated move before G41/G42"), "{e_in}");
+
+    // SHOULD-FIX 1 (open): stepped U-slot (16 mm mouth -> 6.5 mm throat) bounds wear limit to <= 0.250 mm.
+    let funnel = [pt(0.0, 0.0), pt(15.0, 0.0), pt(20.0, 4.75), pt(40.0, 4.75), pt(40.0, 11.25), pt(20.0, 11.25), pt(15.0, 16.0), pt(0.0, 16.0)];
+    let funnel_ride = offset_climb(&funnel, 3.0, true);
+    let p_fun = base_params(6.0, Lead::Arc { radius: 1.0 }, 1.0, true, Compensation::Wear);
+    let tf = contour_along_sided_chain(&funnel_ride, None, &p_fun).expect("funnel U-slot");
+    let lim_f: f64 = tf.notes.iter()
+        .find(|n| n.contains("wear compensation: leads, stands, wall gaps, and arcs hold up to"))
+        .and_then(|n| n.split("hold up to ").nth(1))
+        .and_then(|s| s.split(" mm").next())
+        .and_then(|s| s.parse().ok())
+        .expect("funnel wear limit note");
+    assert!((0.240..=0.250).contains(&lim_f), "6.5 mm throat must bound open wear limit <= 0.250 mm, got {lim_f}");
+
+    // N6 (open): 7.1 mm U-slot with Arc 0.4, ext 0.4 -> plunge/cancel stand (~0.324 mm) strictly tightens limit.
+    let u71 = offset_climb(&[pt(0.0, 0.0), pt(40.0, 0.0), pt(40.0, 7.1), pt(0.0, 7.1)], 3.0, true);
+    let t71 = contour_along_sided_chain(&u71, None, &base_params(6.0, Lead::Arc { radius: 0.4 }, 0.4, true, Compensation::Wear)).expect("7.1 mm U-slot");
+    let lim_71: f64 = t71.notes.iter()
+        .find(|n| n.contains("wear compensation: leads, stands, wall gaps, and arcs hold up to"))
+        .and_then(|n| n.split("hold up to ").nth(1))
+        .and_then(|s| s.split(" mm").next())
+        .and_then(|s| s.parse().ok())
+        .expect("7.1 mm U-slot wear limit note");
+    assert!((0.300..=0.335).contains(&lim_71), "open stand (~0.324 mm) must bound limit, got {lim_71}");
 }

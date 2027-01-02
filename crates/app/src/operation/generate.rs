@@ -1018,6 +1018,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                                 }
                             }
                         }
+                        machining2d::unify_wear_limit_notes(&mut path.notes);
                         if !path.moves.iter().any(|m| m.kind == crate::cl::MoveKind::Feed)
                             && let Some(e) = blocked_err
                         {

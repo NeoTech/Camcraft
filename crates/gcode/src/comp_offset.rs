@@ -32,6 +32,11 @@ const PARALLEL_EPS: f64 = 1e-9;
 /// turns by no less than pi minus this is a cusp. NC words with three decimals put the ends of
 /// a tangent join on small arcs up to a few 1e-4 rad apart.
 const TANGENT_EPS: f64 = 1e-3;
+/// How far (mm) NC words with four inch decimals put a join and an arc's centre off true
+/// tangent between them (#9911). On an arc of radius `r` that turns the join by up to this over `r`.
+const WORD_EPS: f64 = 4e-3;
+/// The most a join on a very small arc may turn (rad, about 1.15 degree) and still be smooth.
+const TANGENT_MAX: f64 = 0.02;
 /// Below this sum of curvatures (1/mm) the two elements of a cusp run back on the same curve.
 const CURVE_EPS: f64 = 1e-9;
 
@@ -251,7 +256,9 @@ fn turn_left(a: &Offset, b: &Offset) -> Option<bool> {
 
 /// The corner between two consecutive XY elements that meet at `at`.
 fn corner(side: CompSide, a: &Offset, b: &Offset, at: V, lines: (usize, usize)) -> Result<Corner, GcodeError> {
-    if cross(a.te, b.ts).atan2(dot(a.te, b.ts)).abs() <= TANGENT_EPS {
+    let turn = cross(a.te, b.ts).atan2(dot(a.te, b.ts)).abs();
+    let smooth = (WORD_EPS * a.k.abs().max(b.k.abs())).clamp(TANGENT_EPS, TANGENT_MAX);
+    if turn <= TANGENT_EPS || (turn <= smooth && len(sub(a.end, b.start)) <= WORD_EPS) {
         return Ok((a.end, None, b.start));
     }
     let inside = turn_left(a, b).is_some_and(|l| l == (side == CompSide::Left));

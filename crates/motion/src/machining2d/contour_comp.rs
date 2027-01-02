@@ -62,7 +62,12 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
         return Ok(());
     }
     let r = p.tool_diameter * 0.5;
-    for (end, lead) in [("in", p.lead), ("out", p.lead_out_shape())] {
+    let a = &p.links.approach;
+    for (end, lead, ext) in [("in", p.lead, a.ext_in), ("out", p.lead_out_shape(), a.ext_out)] {
+        if wear(p) && matches!(lead, Lead::Arc { .. }) {
+            super::contour_comp_wear::check_wear_arc(p, end, lead, ext)?;
+            continue;
+        }
         match straight(lead) {
             None => {
                 return Err(refused_as(p, format!(
@@ -105,7 +110,10 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
     if p.blend_turns {
         return Err(refused_as(p, "does not ride corner blends - the control rounds the offset corners itself"));
     }
-    if p.links.approach.overlap > 0.0 {
+    // Under wear with an arc off the wall the cancel rides the extension
+    // past that arc, wherever on the ring the arc leaves: it may lap the
+    // start, so the wall carries no mark there (#9911).
+    if p.links.approach.overlap > 0.0 && super::contour_comp_wear::wear_arcs(p) != (true, true) {
         return Err(refused_as(p, "does not ride an overlap past the start - the cancel block must leave from the ring's seam"));
     }
     if p.links.level == Link::KeepDown || p.links.pass == Link::KeepDown {
@@ -378,10 +386,5 @@ pub(super) fn side_of(p: &ContourParams) -> CompSide {
 /// proved path shifted by that delta and nothing more.
 fn push_wear(b: &mut PathBuilder, p: &ContourParams, first: usize, last: usize, s_c: Point2) -> Result<(), GenError> {
     let programmed: Vec<Move> = b.moves().get(first..=last).map(<[Move]>::to_vec).unwrap_or_default();
-    let span = CompSpan { side: side_of(p), radius: p.tool_diameter * 0.5, wear: true, first, last, programmed };
-    if !span.is_sane(b.moves()) {
-        return Err(refused_as(p, format!("could not chain its centre walk at ({:.3}, {:.3})", s_c.x, s_c.y)));
-    }
-    b.push_comp(span);
-    Ok(())
+    super::contour_comp_wear::push_wear_text(b, p, first, last, s_c, programmed)
 }

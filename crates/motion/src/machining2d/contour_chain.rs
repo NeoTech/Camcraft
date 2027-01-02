@@ -147,6 +147,7 @@ fn walk_open_chain(
             hop
         }
     };
+    let mut wear_limit = None;
     for (k, &z) in zs.iter().enumerate() {
         if k > 0 {
             let cur = b.at();
@@ -163,9 +164,12 @@ fn walk_open_chain(
         push_segs(&mut b, &out, z, p.feed);
         let out_end = b.moves_len();
         if contour_comp::wanted(p) {
-            contour_comp_open::push_span(&mut b, p, wall, lead_at, walk_at, out_at, out_end)
+            contour_comp_open::push_span(&mut b, p, wall, lead_at, walk_at, out_at, out_end, &mut wear_limit)
                 .map_err(|e| e.with_ghost_moves(b.moves()))?;
         }
+    }
+    if let Some(msg) = super::contour_comp_wear::wear_limit_note(wear_limit) {
+        b.note(msg);
     }
     let cur = b.at();
     b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);

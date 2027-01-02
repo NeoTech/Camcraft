@@ -197,6 +197,7 @@ fn append_notes(dst: &mut Vec<String>, src: Vec<String>) {
             dst.push(n);
         }
     }
+    machining2d::unify_wear_limit_notes(dst);
 }
 
 // A skip that comes before the first generated path must outlive its adoption:
@@ -256,7 +257,7 @@ pub(super) fn generate_plan(
         )));
     }
 
-    let walls = super::contour_sketch_open::sided_walls(&plan.items, cp.tool_diameter * 0.5 + cp.stock_to_leave)?;
+    let walls = super::contour_sketch_open::sided_walls(&plan.items, cp.tool_diameter * 0.5 + cp.stock_to_leave, cp.links.approach.compensation == crate::links::Compensation::Wear)?;
     let closed_items: Vec<&ResolvedSketchChain> = plan.items.iter().filter(|i| i.closed).collect();
     let verify_region = if plan.region_loops.is_empty() {
         Region::empty()
@@ -295,8 +296,7 @@ pub(super) fn generate_plan(
                     super::contour_sketch_open::check_closed_path(&walls, only, &sub, &g_cp)
                         .map_err(|error| error.after_moves(&path.moves))?;
                     let notes = std::mem::take(&mut sub.notes);
-                    path = if path.moves.is_empty() { sub } else { stitch(path, sub) };
-                    append_notes(&mut path.notes, notes);
+                    path = super::contour_sketch_open::adopt_closed(&walls, only, path, sub, &g_cp, notes);
                 }
                 Err(e) if !plan.open_chains().is_empty() && is_avoid_empty_room(&e, spec_opt) => {
                     blocked_err.get_or_insert(e);
@@ -335,8 +335,7 @@ pub(super) fn generate_plan(
                         super::contour_sketch_open::check_closed_path(&walls, Some(item), &sub, &c_cp)
                             .map_err(|error| error.after_moves(&path.moves))?;
                         let notes = std::mem::take(&mut sub.notes);
-                        path = if path.moves.is_empty() { sub } else { stitch(path, sub) };
-                        append_notes(&mut path.notes, notes);
+                        path = super::contour_sketch_open::adopt_closed(&walls, Some(item), path, sub, &c_cp, notes);
                     }
                     Err(e) if multi_items && is_avoid_empty_room(&e, spec_opt) => {
                         blocked_err.get_or_insert(e);
