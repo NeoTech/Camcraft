@@ -26,8 +26,9 @@ fn fields(h: &H) -> Vec<egui::Rect> {
     h.query_all_by_role(Role::SpinButton).map(|n| n.rect()).filter(|r| area.contains(r.center())).collect()
 }
 
-fn window(sh: ShellUi) -> H {
-    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 1400.0)).build_ui_state(frame, sh);
+#[inline(never)]
+fn window(sh: Box<ShellUi>) -> Box<H> {
+    let mut h = Box::new(Harness::builder().with_size(Vec2::new(1366.0, 1400.0)).build_ui_state(frame, *sh));
     h.run_steps(3);
     h
 }
@@ -73,9 +74,10 @@ fn look(h: &mut H, what: &str) -> Vec<String> {
 }
 
 /// The document of `h`, saved and opened in a new window.
-fn reopened(h: &H) -> H {
+#[inline(never)]
+fn reopened(h: &H) -> Box<H> {
     let loaded = load_document_text(&save_text(&h.state().state.world).expect("saved")).expect("it loads");
-    let mut sh = ShellUi::blank();
+    let mut sh = Box::new(ShellUi::blank());
     sh.state.adopt_loaded_document(loaded);
     window(sh)
 }
@@ -86,16 +88,24 @@ fn part(h: &mut H) {
     h.run_steps(4);
 }
 
-#[test]
-fn a_look_at_the_setup_page_changes_nothing() {
-    let mut changed = Vec::new();
-    let mut jobs: Vec<(String, H)> = vec![
-        ("a document that names no setup".into(), window(ShellUi::blank())),
-        ("a new document".into(), window(ShellUi::fresh())),
-        ("the seed job".into(), window(ShellUi::seeded())),
-    ];
-    // A proposed stock, a second setup that takes over the stock, and a vise.
-    let mut h = window(ShellUi::fresh());
+#[inline(never)]
+fn blank_job() -> Box<H> {
+    window(Box::new(ShellUi::blank()))
+}
+
+#[inline(never)]
+fn fresh_job() -> Box<H> {
+    window(Box::new(ShellUi::fresh()))
+}
+
+#[inline(never)]
+fn seeded_job() -> Box<H> {
+    window(Box::new(ShellUi::seeded()))
+}
+
+#[inline(never)]
+fn two_setups_job() -> Box<H> {
+    let mut h = fresh_job();
     part(&mut h);
     let st = &mut h.state_mut().state;
     assert!(camcraft_app::stock_proposal::of_setup(&st.world, Some("Setup1")), "the look keeps a proposal a proposal");
@@ -105,19 +115,37 @@ fn a_look_at_the_setup_page_changes_nothing() {
     st.run(CommandKind::InsertBuiltinVise { setup: Some("Setup1".into()), params: vise, fit_stock: true, pos: [0.0; 3], yaw_deg: 0.0 });
     h.run_steps(3);
     assert!(camcraft_app::fixture::tagged(&h.state().state.world, Some("Setup1")).len() == 1, "{}", h.state().state.status);
-    jobs.push(("two setups on a proposed stock".into(), h));
-    // A bar whose size is on no round number, in inch.
-    let mut h = window(ShellUi::fresh());
+    h
+}
+
+#[inline(never)]
+fn bar_in_inch_job() -> Box<H> {
+    let mut h = fresh_job();
     part(&mut h);
     let st = &mut h.state_mut().state;
     let bar = camcraft_app::stock::StockShape::Cylinder { diameter: 53.719_53, height: 21.234_56 };
     st.run(CommandKind::SetStockPose { shape: bar, pos: [0.0; 3], rot: [0.0, 0.0, 0.0, 1.0] });
     st.run(CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
     h.run_steps(3);
-    jobs.push(("a bar in inch".into(), h));
-    for (what, h) in &mut jobs {
-        changed.extend(look(h, what));
-        changed.extend(look(&mut reopened(h), &format!("{what}, opened again")));
+    h
+}
+
+#[test]
+fn a_look_at_the_setup_page_changes_nothing() {
+    let mut changed = Vec::new();
+    let jobs: [(&str, fn() -> Box<H>); 5] = [
+        ("a document that names no setup", blank_job),
+        ("a new document", fresh_job),
+        ("the seed job", seeded_job),
+        ("two setups on a proposed stock", two_setups_job),
+        ("a bar in inch", bar_in_inch_job),
+    ];
+    for (what, build) in jobs {
+        let mut h = build();
+        changed.extend(look(&mut h, what));
+        let mut again = reopened(&h);
+        drop(h);
+        changed.extend(look(&mut again, &format!("{what}, opened again")));
     }
     assert!(changed.is_empty(), "{changed:#?}");
 }
@@ -132,7 +160,7 @@ fn a_look_at_the_setups_of_the_example_projects_changes_nothing() {
     let mut changed = Vec::new();
     for file in &files {
         let loaded = load_document_text(&std::fs::read_to_string(file).expect("a project")).expect("it loads");
-        let mut sh = ShellUi::blank();
+        let mut sh = Box::new(ShellUi::blank());
         sh.state.adopt_loaded_document(loaded);
         let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
         println!("LOOK {name}");
