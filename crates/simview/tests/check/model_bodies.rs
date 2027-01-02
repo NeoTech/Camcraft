@@ -19,7 +19,7 @@ const NO_SPINDLE: &str = "NOT JUDGED  machine model: <mch>: part head has no spi
 const SPINDLE_SIZE: &str = r#", "body_diameter": 100.0, "body_length": 150.0"#;
 
 /// `vmc-tree.mch` without `fact`, as a machine file named `name`.
-fn without(name: &str, fact: &str) -> String {
+fn without(name: &str, fact: &str) -> super::TempFile {
     let mch = std::fs::read_to_string(tree_mch()).expect("the fixture reads");
     assert_eq!(mch.matches(fact).count(), 1, "the fact of the fixture: {fact}");
     tmp(name, &mch.replace(fact, ""))

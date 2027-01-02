@@ -96,7 +96,7 @@ fn check_names_the_line_of_a_rapid_through_material() {
     assert!(!out.contains("stock: line 9"), "the rapid to Z2 is in air:\n{out}");
 }
 
-fn rib_program(name: &str, crossing: &str) -> String {
+fn rib_program(name: &str, crossing: &str) -> super::TempFile {
     // The two slots leave a 2 mm rib at Y19..21. The last move crosses
     // it between the centre and the old diagonal probes of the tool disc.
     tmp(
@@ -178,7 +178,7 @@ fn check_rejects_a_tab_separated_inch_word_with_an_mm_only_post() {
 }
 
 /// A program that rapids to `z` beside the stock and then runs `crossing`.
-fn bottom_program(name: &str, z: &str, crossing: &str) -> String {
+fn bottom_program(name: &str, z: &str, crossing: &str) -> super::TempFile {
     tmp(name, &format!("%\nO0100\nG21 G90 G54\nT1 M6\nG0 X-10. Y0. Z{z}\n{crossing}\nM30\n%\n"))
 }
 

@@ -140,7 +140,8 @@ fn form_is_one_end_of_a_tool_and_takes_no_value() {
 fn the_play_seed_refuses_a_form_tool_by_its_lines() {
     let body = chamfer("S3000 M3", "X0. Y-20.5");
     let of = |tools: &str| {
-        let a = Args { program: tmp("form-seed.nc", &body), start: Some([0.0, 0.0, 100.0]), ..parsed(tools).expect("the arguments parse") };
+        let file = tmp("form-seed.nc", &body);
+        let a = Args { program: file.to_owned(), start: Some([0.0, 0.0, 100.0]), ..parsed(tools).expect("the arguments parse") };
         seed(&a).map(|_| ())
     };
     let why = of("T2=10:form,T3=4:flat").expect_err("no shape to play");

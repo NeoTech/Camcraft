@@ -20,11 +20,13 @@ use super::{program, tmp, TOOLS};
 
 /// The slot program: moves on lines 8 to 12, then line 13 and 14 from `extra`.
 pub fn loaded(name: &str, extra: &str) -> Model {
-    load(&args(&tmp(name, &program(extra)), TOOLS)).expect("the inputs are good")
+    let file = tmp(name, &program(extra));
+    load(&args(&file, TOOLS)).expect("the inputs are good")
 }
 
 fn slot(name: &str) -> Playback {
-    Playback::new(seed(&args(&tmp(name, &program("")), TOOLS)).expect("the slot program seeds"))
+    let file = tmp(name, &program(""));
+    Playback::new(seed(&args(&file, TOOLS)).expect("the slot program seeds"))
 }
 
 #[test]
@@ -114,7 +116,8 @@ fn a_picture_that_lags_a_paused_playhead_says_so() {
 
 #[test]
 fn a_large_stock_is_drawn_in_coarser_cells() {
-    let mut a = args(&tmp("play-large.nc", &program("")), TOOLS);
+    let file = tmp("play-large.nc", &program(""));
+    let mut a = args(&file, TOOLS);
     a.stock = [-100.0, -80.0, -20.0, 100.0, 80.0, 0.0];
     a.cell = Some(0.2);
     let p = Playback::new(seed(&a).expect("seeds"));
@@ -124,7 +127,8 @@ fn a_large_stock_is_drawn_in_coarser_cells() {
 
 /// The slot program on a stock of `x` by `y` by `z` mm, top at Z0.
 pub fn stocked(name: &str, x: f64, y: f64, z: f64) -> Playback {
-    let mut a = args(&tmp(name, &program("")), TOOLS);
+    let file = tmp(name, &program(""));
+    let mut a = args(&file, TOOLS);
     a.stock = [-x / 2.0, -y / 2.0, -z, x / 2.0, y / 2.0, 0.0];
     Playback::new(seed(&a).expect("seeds"))
 }
@@ -157,7 +161,8 @@ fn a_stock_at_most_a_cell_thick_is_known_in_each_direction() {
 /// A stock of `x` by `y` by `z` mm, evenly about Z0, so that both cell centres
 /// can lie on its faces (#8543): its playback with the check's cell `check`.
 fn about_zero(name: &str, [x, y, z]: [f64; 3], check: Option<f64>) -> Playback {
-    let mut a = args(&tmp(name, &program("")), TOOLS);
+    let file = tmp(name, &program(""));
+    let mut a = args(&file, TOOLS);
     a.stock = [-x / 2.0, -y / 2.0, -z / 2.0, x / 2.0, y / 2.0, z / 2.0];
     a.cell = check;
     Playback::new(seed(&a).expect("seeds"))
@@ -176,7 +181,8 @@ fn rounding_in_stock_thickness_still_reports_at_most_a_cell_thick() {
         ("play-round-09.nc", 0.45_f64, 1.35_f64, 0.9_f64),
         ("play-round-18.nc", 0.9_f64, 2.7_f64, 1.8_f64),
     ] {
-        let mut a = args(&tmp(name, &program("")), TOOLS);
+        let file = tmp(name, &program(""));
+        let mut a = args(&file, TOOLS);
         a.stock = [-40.0, -20.0, zlo, 40.0, 20.0, zhi];
         a.cell = Some(cell);
         let p = Playback::new(seed(&a).expect("seeds"));
@@ -199,7 +205,8 @@ fn the_face_limit_makes_no_cell_larger_than_the_smallest_side() {
         assert!((p.cell() - 1.998).abs() < 1e-9, "{x} x {y} x {z}: {}", p.cell());
     }
     // A sheet thinner than the check's cell keeps that cell, or the volume's.
-    let mut a = args(&tmp("play-half.nc", &program("")), TOOLS);
+    let file = tmp("play-half.nc", &program(""));
+    let mut a = args(&file, TOOLS);
     a.stock = [-500.0, -300.0, -0.5, 500.0, 300.0, 0.0];
     let seeded = seed(&a).expect("seeds");
     let finest = seeded.inputs.cell.max(0.3_f64.cbrt());
@@ -211,7 +218,8 @@ fn a_sheet_at_the_cell_of_its_thickness_is_drawn() {
     // The sheet lies evenly about Z0, where the grid starts. The face alone
     // gives cells of 2.93 mm, with centres outside it, and cells of its full
     // 2.5 mm have their centres on its faces: both draw nothing.
-    let mut a = args(&tmp("play-capped.nc", &program("")), TOOLS);
+    let file = tmp("play-capped.nc", &program(""));
+    let mut a = args(&file, TOOLS);
     a.stock = [-500.0, -300.0, -1.25, 500.0, 300.0, 1.25];
     let p = Playback::new(seed(&a).expect("seeds"));
     assert!((p.cell() - 2.4975).abs() < 1e-9 && !p.at_most_a_cell_thick(), "{}", p.cell());
@@ -250,7 +258,8 @@ fn a_finding_takes_the_playhead_to_its_line_and_pauses() {
 
 #[test]
 fn a_finding_on_a_line_with_no_move_leaves_the_playhead() {
-    let a = args(&tmp("play-nomove.nc", &program("")), TOOLS);
+    let file = tmp("play-nomove.nc", &program(""));
+    let a = args(&file, TOOLS);
     let mut r = Report::default();
     r.not_judged("stock", "line 5: the tool change");
     r.not_judged("machine limits", "no machine file");
@@ -274,7 +283,8 @@ fn a_finding_on_a_line_with_no_move_leaves_the_playhead() {
 #[test]
 fn a_refused_seed_keeps_the_findings_and_the_result() {
     // G55 has no --wcs: the check judges the program, the seed cannot place it.
-    let a = args(&tmp("play-refused.nc", &program("G55\nG0 X0. Y0. Z10.\n")), TOOLS);
+    let file = tmp("play-refused.nc", &program("G55\nG0 X0. Y0. Z10.\n"));
+    let a = args(&file, TOOLS);
     let model = load(&a).expect("the check runs");
     let why = seed(&a).expect_err("the seed refuses");
     assert_eq!(model.playback().expect("a seed was given").expect_err("refused"), why);
@@ -285,7 +295,8 @@ fn a_refused_seed_keeps_the_findings_and_the_result() {
 
 #[test]
 fn the_playback_does_not_change_the_exit_code_or_the_verdict() {
-    let a = args(&tmp("play-same.nc", &program("G0 Z10.\nG0 X350.\n")), TOOLS);
+    let file = tmp("play-same.nc", &program("G0 Z10.\nG0 X350.\n"));
+    let a = args(&file, TOOLS);
     let report = judge(&a).expect("judged");
     let mut model = load(&a).expect("loaded");
     model.playback_mut().expect("a playback").transport.seek(99);

@@ -40,7 +40,7 @@ fn probe(x: f64, z: f64) -> String {
 }
 
 fn judged(job: Job, program: &str) -> (Option<i32>, String) {
-    run(&job.write(), program, &[])
+    run(job.write().as_str(), program, &[])
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn the_entry_check_cuts_pending_moves_before_a_steep_feed_with_the_bull_nose_cor
 fn the_play_seed_cuts_a_drill_with_its_cone() {
     let dir = drilled(DRILL).write();
     let file = nc(&hole("S3000 M3", G81, &probe(0.0, -5.0)));
-    let raw: Vec<String> = [file.as_str(), "--job", &dir, "--dialect", "fanuc"].iter().map(|s| (*s).to_owned()).collect();
+    let raw: Vec<String> = [file.as_str(), "--job", dir.as_str(), "--dialect", "fanuc"].iter().map(|s| (*s).to_owned()).collect();
     let Ok(Parsed::Run(a)) = parse(&raw) else { panic!("the arguments parse") };
     let played = seed(&a).expect("a box stock plays");
     let shapes: Vec<(bool, Option<f64>)> = played.inputs.ops.iter().map(|o| (o.drill, o.cone)).collect();

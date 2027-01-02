@@ -57,7 +57,9 @@ fn lines_of<'a>(out: &'a str, name: &str) -> Vec<&'a str> {
 }
 
 /// The same stock and the same two tools as a sim job; `t2` and `t3` are the kind of each.
-fn as_job(dia: [f64; 2], corner: f64, t2: &str, t3: &str) -> String {
+use super::TempDir;
+
+fn as_job(dia: [f64; 2], corner: f64, t2: &str, t3: &str) -> TempDir {
     let t2 = tool("2", dia[0], corner, &format!(",{t2}{HOLDER}"));
     let t3 = tool("3", dia[1], 0.0, &format!(",{t3}{HOLDER}"));
     Job { stock: analytic("rectangular", BOX), tools: vec![t2, t3], solids: vec![], ..job() }.write()
@@ -84,7 +86,7 @@ fn the_t_map_and_a_sim_job_cut_the_same_drill_and_the_same_bull_nose() {
     let bull = as_job([6.0, 1.0], 2.0, r#""kind":"bull_nose","#, r#""kind":"end_mill","#);
     let bull_map = format!("T2=6:{BODY}:corner=2,T3=1:{BODY}:flat");
     for (name, body, dir, tools) in [("drill", DRILL, &drill, map("point=118", "flat")), ("bull", SLOT, &bull, bull_map)] {
-        let (code, by_job) = run_job(dir, body, &["--start", "0,0,100"]);
+        let (code, by_job) = run_job(dir.as_str(), body, &["--start", "0,0,100"]);
         assert_eq!(code, Some(2), "{name}: {by_job}");
         let (code, by_map) = run(&format!("as-job-{name}"), body, &tools);
         assert_eq!(code, Some(2), "{name}: {by_map}");
@@ -213,7 +215,7 @@ fn the_t_map_refuses_an_end_that_no_cutter_has() {
     assert_eq!(code, Some(1), "{out}");
     assert_eq!(out.trim_end(), "camcraft-sim: --tools: T2 states a point angle of 5e-324 degrees, which draws no cone");
     let dir = as_job([10.0, 8.0], 0.0, r#""kind":"drill","tip_angle_deg":1e-306,"#, r#""kind":"end_mill","#);
-    let (code, out) = run_job(&dir, DRILL, &["--start", "0,0,100"]);
+    let (code, out) = run_job(dir.as_str(), DRILL, &["--start", "0,0,100"]);
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("tools.json: T2 states a point angle of ") && out.contains(" degrees, which draws no cone") && !out.contains("stock"), "{out}");
 }
@@ -240,7 +242,8 @@ fn the_t_map_keeps_each_end_that_a_cutter_has() {
 #[test]
 fn the_play_seed_cuts_the_ends_of_the_t_map() {
     let seeded = |tools: &str| {
-        let a = Args { program: tmp("tmap-seed.nc", DRILL), start: Some([0.0, 0.0, 100.0]), ..parsed(tools).expect("the arguments parse") };
+        let file = tmp("tmap-seed.nc", DRILL);
+        let a = Args { program: file.to_owned(), start: Some([0.0, 0.0, 100.0]), ..parsed(tools).expect("the arguments parse") };
         let played = seed(&a).expect("a box stock plays");
         played.inputs.ops.iter().map(|o| (o.drill, o.cone, o.corner, o.ball)).collect::<Vec<_>>()
     };
@@ -258,7 +261,7 @@ fn a_ball_end_of_a_sim_job_states_no_corner_and_a_bull_nose_keeps_its_corner() {
     let seeded = |corner: f64, kind: &str| {
         let dir = as_job([6.0, 1.0], corner, kind, r#""kind":"end_mill","#);
         let file = tmp("tmap-seed-job.nc", SLOT);
-        let raw: Vec<String> = [file.as_str(), "--job", &dir, "--dialect", "fanuc"].iter().map(|s| (*s).to_owned()).collect();
+        let raw: Vec<String> = [file.as_str(), "--job", dir.as_str(), "--dialect", "fanuc"].iter().map(|s| (*s).to_owned()).collect();
         let Ok(Parsed::Run(a)) = parse(&raw) else { panic!("the arguments parse") };
         let played = seed(&a).expect("a box stock plays");
         played.inputs.ops.iter().map(|o| (o.ball, o.corner)).collect::<Vec<_>>()

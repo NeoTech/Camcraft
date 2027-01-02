@@ -191,7 +191,8 @@ fn a_reference_move_with_no_known_origin_is_not_moved() {
 #[test]
 fn the_picture_has_the_nose_one_length_over_the_tip() {
     let playback = |name: &str, tools: &str| {
-        let raw: Vec<String> = [&tmp(name, &program("")), "--dialect", "fanuc", "--machine", &tree_mch(), "--stock", STOCK, "--tools", tools, "--wcs", "G54=0,0,50"]
+        let file = tmp(name, &program(""));
+        let raw: Vec<String> = [file.as_str(), "--dialect", "fanuc", "--machine", &tree_mch(), "--stock", STOCK, "--tools", tools, "--wcs", "G54=0,0,50"]
             .iter().map(|s| (*s).to_owned()).collect();
         let Ok(Parsed::Run(a)) = parse(&raw) else { panic!("the arguments parse") };
         Playback::new(seed(&a).expect("seeds"))

@@ -112,7 +112,8 @@ fn check_help_names_the_word_and_what_exit_0_needs() {
 
 #[test]
 fn the_model_of_the_window_has_the_same_result() {
-    let stated = Args { start: Some([-30.0, 0.0, 100.0]), ..super::viewer::args(&tmp("fixture-model.nc", &program("")), TOOLS) };
+    let file = tmp("fixture-model.nc", &program(""));
+    let stated = Args { start: Some([-30.0, 0.0, 100.0]), ..super::viewer::args(&file, TOOLS) };
     assert!(stated.no_fixture, "the arguments of the window tests state the word");
     let model = load(&stated).expect("the inputs are good");
     assert_eq!((model.exit_code(), model.verdict()), (0, "result: ok (each check ran and passed)"));

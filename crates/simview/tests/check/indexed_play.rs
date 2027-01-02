@@ -19,7 +19,8 @@ use super::{program, tmp, TOOLS};
 pub const TWO_SLOTS: &str = "G0 Z50.\nG0 A90.\nG0 X-30. Y-5. Z30.\nG0 Z22.\nG1 Z18. F300.\nG1 X30. F600.\nG0 Z50.\nG0 A0.\n";
 
 fn play(name: &str, nc: &str, stock: [f64; 6], indexed: Option<IndexedA>) -> Playback {
-    let mut a = args(&tmp(name, nc), TOOLS);
+    let file = tmp(name, nc);
+    let mut a = args(&file, TOOLS);
     (a.stock, a.indexed_a, a.cell) = (stock, indexed, Some(0.625));
     Playback::new(seed(&a).expect("the program seeds"))
 }
@@ -101,7 +102,8 @@ fn the_tool_stays_upright_at_the_words_of_the_program() {
 fn each_move_has_the_length_of_its_tool_and_a_reference_move_at_an_index_plays() {
     // #9060: T1 is 70 mm long and T2 is 110 mm. The slots are cut with T1; T2 goes over the part at A90.
     let body = format!("{TWO_SLOTS}T2 M6\nG43 H2\nS8000 M3\nG0 X0. Y0. Z50.\nG0 A90.\nG53 G0 Z60.\nG0 X5.\n");
-    let mut a = args(&tmp("turned-lengths.nc", &program(&body)), &format!("{TOOLS},T2=10:flute=60:holder=40x50:center-cut"));
+    let file = tmp("turned-lengths.nc", &program(&body));
+    let mut a = args(&file, &format!("{TOOLS},T2=10:flute=60:holder=40x50:center-cut"));
     (a.stock, a.indexed_a, a.cell) = (STOCK, PLUS, Some(0.625));
     let p = Playback::new(seed(&a).expect("the program seeds"));
     let over = |at: usize| p.tool_at(at, 1.0).and_then(|t| Some(t.nose()?.z - t.tip.z)).expect("a tool with a length");

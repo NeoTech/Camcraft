@@ -9,13 +9,15 @@
 //! Provenance: our own fixtures, from the dexel removal law.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
-fn tmp(name: &str, body: &str) -> PathBuf {
+use super::TempFile;
+
+fn tmp(name: &str, body: &str) -> TempFile {
     let p = std::env::temp_dir().join(format!("cc-sim-{}-{name}", std::process::id()));
     std::fs::write(&p, body).expect("write fixture");
-    p
+    TempFile::new(p)
 }
 
 fn run(args: &[OsString]) -> Output {
@@ -36,7 +38,7 @@ Feed 30000 10000 -1000 F1000000\nRapid 30000 10000 5000\n";
 #[test]
 fn sim_bin_removes_a_slot() {
     let p = tmp("slot.cl", SLOT);
-    let o = run(&with_box(&p));
+    let o = run(&with_box(p.as_ref()));
     let out = String::from_utf8_lossy(&o.stdout);
     assert!(o.status.success(), "{out}{}", String::from_utf8_lossy(&o.stderr));
     // A 20 x 10 band plus two 5 mm half discs, 1 mm deep.
@@ -57,7 +59,7 @@ fn sim_bin_flags_a_rapid_through_stock() {
         "rapid.cl",
         "START 10000 10000 5000\nRapid 10000 10000 -2000\nRapid 30000 10000 -2000\n",
     );
-    let o = run(&with_box(&p));
+    let o = run(&with_box(p.as_ref()));
     let out = String::from_utf8_lossy(&o.stdout);
     assert_eq!(o.status.code(), Some(2), "{out}");
     assert!(out.contains("rapids into the stock: 2") && out.contains("verdict: FLAGGED"), "{out}");
@@ -68,16 +70,16 @@ fn sim_bin_flags_a_rapid_through_stock() {
 fn sim_bin_refuses_bad_input() {
     let corrupt = tmp("corrupt.cl", "START 0 0 0\nFeed x y z\n");
     let good = tmp("good.cl", SLOT);
-    let mut flipped = with_box(&good);
+    let mut flipped = with_box(good.as_ref());
     flipped.swap(1, 4); // x0 = 40 > x1 = 0
-    let mut nan = with_box(&good);
+    let mut nan = with_box(good.as_ref());
     nan[7] = "NaN".into();
     let cases = vec![
         with_box(Path::new("no-such-file.cl")),
-        with_box(&corrupt),
+        with_box(corrupt.as_ref()),
         flipped,
         nan,
-        vec![good.clone().into_os_string(), "1".into()],
+        vec![good.to_owned().into(), "1".into()],
         vec![],
     ];
     for args in cases {
