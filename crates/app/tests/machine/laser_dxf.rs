@@ -346,3 +346,91 @@ fn a_hole_too_tight_for_the_kerf_is_refused_by_name() {
         "{err:?}"
     );
 }
+
+fn rect_layer(layer: &str, x0: f64, y0: f64, x1: f64, y1: f64) -> String {
+    format!(
+        "0\nLWPOLYLINE\n8\n{layer}\n90\n4\n70\n1\n\
+         10\n{x0}\n20\n{y0}\n10\n{x1}\n20\n{y0}\n10\n{x1}\n20\n{y1}\n10\n{x0}\n20\n{y1}\n"
+    )
+}
+
+fn circle_layer(layer: &str, cx: f64, cy: f64, r: f64) -> String {
+    format!("0\nCIRCLE\n8\n{layer}\n10\n{cx}\n20\n{cy}\n40\n{r}\n")
+}
+
+fn wrap_dxf(body: &str) -> String {
+    format!("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{body}0\nENDSEC\n0\nEOF\n")
+}
+
+fn doc_300(dxf: &str) -> (World, History) {
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, LoadMachine::builtin(&world, MACHINE).expect("laser cutter"));
+    h.execute(&world, AddTool::new(&world, HEAD, laser_tool(0.2)).expect("laser head"));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 300.0, dy: 240.0, dz: 3.0 }, Location::default()).expect("stock"));
+    h.execute(&world, ImportDxf::from_bytes(&world, None, "plate.dxf", dxf.as_bytes(), &DxfOptions::default()).expect("import dxf"));
+    let mut op = laser_op();
+    op.lead_in = 0.0;
+    op.lead_out = 0.0;
+    h.execute(
+        &world,
+        CreateOperation::new(&world, "Laser1", HEAD, SrcRef::Entity("plate".into()), OpParams::LaserProfile(op))
+            .expect("laser profile"),
+    );
+    h.execute(&world, SelectPost::new(&world, PostRef::Named(POST.into())).expect("post"));
+    (world, h)
+}
+
+/// #10448: whole-drawing Laser Profile must refuse ambiguous nesting (touching
+/// outlines A.1 and double outline B.1) instead of posting the wrong kerf side,
+/// while a valid plate + hole keeps the kerf on the waste side.
+#[test]
+fn whole_drawing_touching_outlines_refuse_ambiguous_nesting_and_valid_plate_keeps_kerf() {
+    let a1 = wrap_dxf(&format!(
+        "{}{}{}{}",
+        rect_layer("frame", 0.0, 0.0, 200.0, 160.0),
+        rect_layer("title", 0.0, 0.0, 40.0, 30.0),
+        rect_layer("cut", 60.0, 40.0, 180.0, 120.0),
+        circle_layer("hole", 120.0, 80.0, 10.0),
+    ));
+    let b1 = wrap_dxf(&format!(
+        "{}{}{}",
+        rect_layer("cut", 60.0, 40.0, 180.0, 120.0),
+        rect_layer("again", 60.0, 40.0, 179.8, 119.8),
+        circle_layer("hole", 120.0, 80.0, 10.0),
+    ));
+    for (tag, dxf) in [("A.1", a1), ("B.1", b1)] {
+        let (world, _h) = doc_300(&dxf);
+        let err = GenerateOperation::new(&world, "Laser1").err().unwrap_or_else(|| panic!("{tag}: must refuse ambiguous nesting"));
+        let msg = format!("{err}");
+        assert!(msg.contains("laser profile:") && msg.contains("cannot determine inside vs outside"), "{tag}: {msg}");
+        let nc = std::env::temp_dir().join(format!("cc-10448-{tag}.nc"));
+        let post_err = posting::post_setup(&world, &nc);
+        let _ = std::fs::remove_file(&nc);
+        assert!(post_err.is_err(), "{tag}: posting must not produce a program");
+    }
+
+    // Valid control: cut (60,40)-(180,120) and hole (120,80) r=10.
+    let valid = wrap_dxf(&format!(
+        "{}{}",
+        rect_layer("cut", 60.0, 40.0, 180.0, 120.0),
+        circle_layer("hole", 120.0, 80.0, 10.0),
+    ));
+    let (world, mut h) = doc_300(&valid);
+    h.execute(&world, GenerateOperation::new(&world, "Laser1").expect("valid plate generates"));
+    let p = path(&world);
+    let runs = cuts(&p);
+    assert_eq!(runs.len(), 2, "hole then outer cut: {runs:?}");
+    let hole_r = runs[0].iter().map(|q| (q.0 - 120.0).hypot(q.1 - 80.0)).fold(0.0_f64, f64::max);
+    assert!((hole_r - 9.9).abs() < 0.02, "hole beam radius should be 9.9 mm, got {hole_r}");
+    let (min_x, max_x) = runs[1].iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
+    let (min_y, max_y) = runs[1].iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
+    assert!(
+        (min_x - 59.9).abs() < 0.01 && (max_x - 180.1).abs() < 0.01 && (min_y - 39.9).abs() < 0.01 && (max_y - 120.1).abs() < 0.01,
+        "outside cut bounds should be (59.9,39.9)-(180.1,120.1), got ({min_x},{min_y})-({max_x},{max_y})"
+    );
+    let nc = std::env::temp_dir().join("cc-10448-valid.nc");
+    let posted = posting::post_setup(&world, &nc);
+    let _ = std::fs::remove_file(&nc);
+    assert!(posted.is_ok(), "valid plate must post: {:?}", posted.err());
+}
