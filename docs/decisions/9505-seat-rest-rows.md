@@ -118,8 +118,9 @@ hid a true small grip.
 - A holder that stands at the stock with no hold of its own is taken to hold it;
   whether it is tightened is not known.
 
-- A corner of two walls of about 0.86 to 1.0 mm has a round of 1.0 mm in it and is
-  silent. The plan named 0.9 mm as a case that says its width; the rule does not.
+- A corner of two walls of about 0.82 to 1.0 mm is silent: a round of 1.0 mm is taken
+  to fit in it, though below about 0.86 mm it does not by plane geometry (why is not
+  confirmed). The plan named 0.9 mm as a case that says its width; the rule does not.
 - A sliver of a cut stock that `Held::spans_at` leaves out with the loose pieces is
   silent on a top too. A block under a sliver of a stock with no surface says it
   where the lattice finds the contact; under 0.03125 mm it can be silent.

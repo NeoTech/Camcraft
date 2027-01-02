@@ -17,6 +17,10 @@ use crate::geometry::{Point3, Triangle};
 use crate::stock_sim::Body;
 use crate::{model, setup_align};
 
+#[path = "held_stock_alone.rs"]
+mod alone;
+pub(super) use alone::Small;
+
 type Spans = Vec<(f64, f64)>;
 
 impl Held {
@@ -49,8 +53,12 @@ impl Held {
     /// cut free from it is in the body too, and it is not held. Nothing is cut free from an
     /// uncut stock that is one body.
     pub(crate) fn spans_at(&self, x: f64, y: f64) -> Result<Spans, String> {
+        if let Some(Small::Alone(own)) = &self.kept.small {
+            let mut budget = MESH_VISIT_BUDGET;
+            return own.1.steel_on_line(x, y, &mut budget).ok_or_else(|| "the body of the stock with the part cannot be read".to_owned());
+        }
         let mut spans = self.kept.body.continuous_spans_at(x, y)?;
-        if self.kept.pieces > 1 && self.kept.one_body.is_none() {
+        if self.kept.pieces > 1 && !matches!(self.kept.small, Some(Small::OneBody(_))) {
             let held = self.columns_round(x, y);
             spans.retain(|s| of_one(&held, s));
         }
@@ -90,8 +98,14 @@ pub(super) fn keep(world: &World, name: &str, from: &str, body: Body, uncut: Opt
         // Of more pieces, only one is held: where it stands, its columns say. A rib that is
         // thinner than a column is joined to its body in none, so the small grip asks the surface.
         let (whole, more) = if pieces == 1 { (uncut.flatten(), None) } else { (None, uncut.flatten()) };
-        let one_body = more.filter(|u| matches!(u, Uncut::Mesh(all) if body.has_continuous_history() && is_one_body(all)));
-        Arc::new(Kept { body, columns, pieces, cut, whole, one_body })
+        let small = match (&whole, more) {
+            (Some(Uncut::Mesh(all)), _) => alone::turned_out(all),
+            (None, Some(Uncut::Mesh(all))) if body.has_continuous_history() => {
+                if is_one_body(&all) { Some(Small::OneBody(Uncut::Mesh(all))) } else { alone::body_with(&all, &columns, &body) }
+            }
+            _ => None,
+        };
+        Arc::new(Kept { body, columns, pieces, cut, whole, small })
     }))
 }
 

@@ -8,7 +8,31 @@ use crate::modvise::JawParams;
 
 /// Judge the steel in `s`. The names of what has the piece: the vises, chucks and
 /// plates with a mod vise. A chuck that is held because it lost an own stock is named too.
+///
+/// Where the stock is bodies that stand apart, a word on a small grip goes when the body
+/// with the part, read by itself, has none on that fixture (#9505). No word is added and
+/// no length changes, and no other finding is asked again.
 pub(super) fn steel(s: &Scene, out: &mut Vec<Finding>) -> Vec<String> {
+    let start = out.len();
+    let holders = of_steel(s, out);
+    let said = |f: &Finding| f.kind == grip::GRIP_SMALL;
+    if out.iter().skip(start).any(said)
+        && let Some(held) = s.held.with_the_body_alone()
+    {
+        let alone = Scene { world: s.world, held, all: s.all, tagged: s.tagged.clone(), setup: s.setup.clone(), word: s.word.clone() };
+        let mut there = Vec::new();
+        of_steel(&alone, &mut there);
+        let mut at = 0;
+        out.retain(|f| {
+            at += 1;
+            at <= start || !said(f) || there.iter().any(|t| said(t) && t.fixture == f.fixture)
+        });
+    }
+    holders
+}
+
+/// [`steel`] as the stock of `s` reads.
+fn of_steel(s: &Scene, out: &mut Vec<Finding>) -> Vec<String> {
     // What can hold the piece besides a vise: a chuck, or a mod vise under it.
     let chuck_of = |t: &Steel| t.def.accessory.clone().filter(crate::accessory::chuck::is_chuck);
     let mod_vise = |t: &Steel| {

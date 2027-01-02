@@ -30,7 +30,7 @@ impl Held {
     /// The surface in the box `within` of the frame `plan`; `None` for a stock whose
     /// surface is not known: an operation cut it, or it is one of more bodies.
     pub(crate) fn near(&self, plan: &Plan, within: [Range; 3]) -> Option<Near> {
-        let w = self.kept.whole.as_ref().or(self.kept.one_body.as_ref())?;
+        let w = self.surface_read()?;
         let mut parts = Vec::new();
         facets(w, plan, |t| {
             let beside = |k: usize| t.iter().all(|p| p[k] < within[k].0) || t.iter().all(|p| p[k] > within[k].1);
@@ -64,7 +64,7 @@ impl Held {
 
     /// Is the surface of the stock known, as [`Held::near`] reads it?
     pub(crate) fn has_surface(&self) -> bool {
-        self.kept.whole.is_some() || self.kept.one_body.is_some()
+        self.surface_read().is_some()
     }
 }
 

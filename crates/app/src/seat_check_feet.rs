@@ -1,7 +1,7 @@
 //! What a top has of the stock (#8587), over each of its feet.
 //! Provenance: our own design over the contact of `seat_check_grip`.
 
-use super::{Contact, ENOUGH, Grip, region, scan};
+use super::{Contact, ENOUGH, Grip, region, round, scan};
 use crate::held_stock::{Foot, Plan, TOL};
 use crate::seat_check::Scene;
 
@@ -37,6 +37,10 @@ fn contact<'a>(s: &'a Scene<'a>, plan: &'a Plan, z: f64, foot: Foot) -> Contact<
 
 /// What one foot `f` that touches has of the stock.
 fn at_foot(s: &Scene, plan: &Plan, z: f64, f: Foot) -> Grip {
+    // A round that lies along this foot touches it in the line of its side (#9505).
+    if round::lies_along(&s.held, plan, z, f) {
+        return Grip::Held;
+    }
     let c = contact(s, plan, z, f);
     // The contact of the stock itself, along and across. The section at `u` is read where
     // the stock touches over the other way, never at fixed places of the foot: a short

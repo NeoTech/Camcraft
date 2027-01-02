@@ -58,6 +58,28 @@ fn soft_jaws_say_a_small_grip() {
     silent(&in_soft_jaws(3.0).0.0);
 }
 
+#[test]
+fn a_nest_hushes_no_plain_jaw_across_from_it() {
+    // The back jaw has a narrow recess, and the bar lies against the face beside it.
+    for (wide, says_it) in [(0.5, true), (3.0, false)] {
+        let mut j = own(false);
+        mesh_from(&mut j, "billet", legged(wide, 0.0));
+        let face = 26.86;
+        let p = low_vise(20.0).with_opening(2.0 * (face + 25.0));
+        let cmd = InsertVise::new(&j.0, &p, None, VisePlacement::At(at(0.0, face + 25.0, 0.0))).expect("vise");
+        let vise = cmd.name().to_owned();
+        j.1.execute(&j.0, cmd);
+        let recess = Nest { shape: NestShape::Outline { loops: vec![vec![[-5.0, -1.0], [5.0, -1.0], [5.0, 3.0], [-5.0, 3.0]]] }, depth: 20.0, clearance: 0.0 };
+        put_own(&mut j, &soft(20.0, Some(recess)), at(0.0, face, 0.0));
+        put_own(&mut j, &soft(20.0, None), Location { pos: Point3::new(0.0, -face, 0.0), rot: quat_from_axis_angle(2, std::f64::consts::PI) });
+        if says_it {
+            says(&j.0, &vise, "only 0.500 mm of the stock is still between its jaws");
+        } else {
+            silent(&j.0);
+        }
+    }
+}
+
 /// A mod vise pair on a plate, closed on the raw block; then the leg is the stock.
 fn in_mod_blocks(wide: f64) -> (Job, String) {
     let row = modvise::preset("1 in grid 3/8-16").expect("preset");
@@ -103,6 +125,28 @@ fn a_vise_with_a_sliver_beside_a_longer_pair_says_it() {
     let (world, vise) = on_a_long_pair(0.05);
     says(&world, &vise, "only 0.050 mm");
     silent(&on_a_long_pair(3.0).0);
+}
+
+#[test]
+fn a_vise_with_a_hold_hushes_no_small_top() {
+    // A corner of the block is under the stock. The moving jaw of the vise stands 10 mm off
+    // it, and the vise is 50 mm wide and ends before the block.
+    let mut p = vise::size("125 mm").expect("125 mm").half_open().with_opening(63.72);
+    (p.jaw_width, p.width) = (50.0, 50.0);
+    for (x, says_it) in [(45.642, true), (43.142, false)] {
+        let mut j = own(false);
+        let to = Location { pos: Point3::new(x, 0.0, -20.0), rot: quat_from_axis_angle(2, std::f64::consts::FRAC_PI_4) };
+        let cmd = InsertAccessory::new(&j.0, &Accessory::Block { length: 20.0, width: 20.0, height: 20.0 }, None, AccessoryPlacement::At(to)).expect("block");
+        let block = cmd.name().to_owned();
+        j.1.execute(&j.0, cmd);
+        let floor = 10.0 - vise_grip::jaw_reach(&p);
+        let cmd = InsertVise::new(&j.0, &p, None, VisePlacement::At(at(0.0, 26.86, floor))).expect("vise");
+        let vise = cmd.name().to_owned();
+        j.1.execute(&j.0, cmd);
+        assert!(of(&j.0, Level::Hold).iter().any(|f| f.fixture == vise), "the vise has a hold: {:?}", seat_check::findings(&j.0));
+        let said: Vec<_> = small(&j.0).into_iter().filter(|f| f.0 == block).collect();
+        assert!(if says_it { said.len() == 1 && said[0].1.contains("only 0.707 mm") } else { said.is_empty() }, "{x}: {:?}", seat_check::findings(&j.0));
+    }
 }
 
 /// The faced job that is taken over, and the highest X of its stock. A block of 20 mm under
@@ -170,12 +214,17 @@ fn a_thin_wall_on_a_wide_plate_says_its_width() {
 /// [`in_mod_blocks`] with one more block as a stop at the end of the back bar, faced
 /// at a right angle to the pair; `first`: it is placed before the pair.
 fn with_a_stop(wide: f64, first: bool) -> (Job, String) {
+    stopped(legged(wide, 0.0), first)
+}
+
+/// The job of [`with_a_stop`] on `stock`.
+fn stopped(stock: Mesh, first: bool) -> (Job, String) {
     let row = modvise::preset("1 in grid 3/8-16").expect("preset");
     let (fixed, adj) = (row.fixed(), row.adjustable());
     let params = plate::preset("12 x 12 in").expect("preset").params();
     let mut j = own(false);
     // The leg is the stock from the start: the stop must close on it.
-    mesh_from(&mut j, "billet", legged(wide, 0.0));
+    mesh_from(&mut j, "billet", stock);
     // Three holes further along -X than in [`in_mod_blocks`]: the side pair needs room.
     let corner = at(-6.5 * 25.4, -26.86 - fixed.face_offset - 2.5 * 25.4, 0.0);
     let cmd = InsertPlate::new(&j.0, &params, None, PlatePlacement::At(corner)).expect("plate");
@@ -204,6 +253,68 @@ fn a_stop_beside_mod_vise_blocks_hushes_nothing() {
         says(&j.0, &plate, "only 0.500 mm of the stock is still between its blocks");
         silent(&with_a_stop(3.0, first).0.0);
     }
+}
+
+#[test]
+fn a_stop_with_a_small_contact_says_no_grip() {
+    // A stop has no block against it: it grips nothing, so its contact of 0.5 mm at a
+    // tongue on the end of the back bar is no small grip.
+    for first in [false, true] {
+        let mut all = legged(3.0, 0.0).facets.to_vec();
+        all.extend(cube(Point3::new(35.0, 23.0, 0.0), Point3::new(37.0, 23.5, 29.0)).facets.iter().copied());
+        silent(&stopped(Mesh::from_facets(all), first).0.0);
+    }
+}
+
+#[test]
+fn of_two_mod_vise_blocks_on_one_side_one_that_holds_is_enough() {
+    // Two pairs side by side, each with its fixed block at a leg of one stock.
+    let row = modvise::preset("1 in grid 3/8-16").expect("preset");
+    let (fixed, adj) = (row.fixed(), row.adjustable());
+    let params = plate::preset("12 x 12 in").expect("preset").params();
+    // The legs in front of holes C3 and C9.
+    let (left, right) = (-101.6, 50.8);
+    for (a, b, says_it) in [(0.5, 0.5, true), (3.0, 0.5, false), (0.5, 3.0, false)] {
+        let p = Point3::new;
+        let mut all = cube(p(left - 20.0, 20.0, 0.0), p(right + 20.0, 26.86, 29.0)).facets.to_vec();
+        for (x, wide) in [(left, a), (right, b)] {
+            all.extend(cube(p(x - 0.5 * wide, -26.86, 0.0), p(x + 0.5 * wide, 20.0, 29.0)).facets.iter().copied());
+        }
+        let mut j = own(false);
+        mesh_from(&mut j, "billet", Mesh::from_facets(all));
+        let corner = at(-6.5 * 25.4, -26.86 - fixed.face_offset - 2.5 * 25.4, 0.0);
+        let cmd = InsertPlate::new(&j.0, &params, None, PlatePlacement::At(corner)).expect("plate");
+        let plate = cmd.name().to_owned();
+        j.1.execute(&j.0, cmd);
+        for hole in ["C3", "C9"] {
+            let cmd = PlaceModVisePair::new(&j.0, &plate, &fixed, &adj, hole, 0.0).expect("fits");
+            j.1.execute(&j.0, cmd);
+        }
+        if says_it {
+            says(&j.0, &plate, "only 0.500 mm of the stock is still between its blocks");
+        } else {
+            silent(&j.0);
+        }
+    }
+}
+
+#[test]
+fn a_tilted_vise_at_the_stock_hushes_no_small_top() {
+    // It is not judged, so it has no hold; it is at the far end of the stock.
+    let p = Point3::new;
+    let mut j = own(false);
+    mesh_stock(&mut j, "billet", &[(p(9.5, -15.0, 0.0), p(200.0, 15.0, 10.0))]);
+    let block = super::grip_material::placed_block(&mut j, at(0.0, 0.0, -20.0));
+    let vise = vise::size("125 mm").expect("125 mm").half_open();
+    let x = 200.0 + 0.5 * vise.width.max(vise.jaw_width);
+    let to = Location { pos: p(x, 0.0, 0.0), rot: quat_from_axis_angle(0, 0.5) };
+    let cmd = InsertVise::new(&j.0, &vise, None, VisePlacement::At(to)).expect("vise");
+    let name = cmd.name().to_owned();
+    j.1.execute(&j.0, cmd);
+    let all = seat_check::findings(&j.0);
+    assert!(all.iter().any(|f| f.fixture == name && f.what.contains("it is tilted")), "{all:?}");
+    assert!(all.iter().all(|f| f.fixture != name || f.level != Level::Hold), "{all:?}");
+    says(&j.0, &block, "only 0.500 mm of the stock is still on it");
 }
 
 #[test]
