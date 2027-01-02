@@ -103,12 +103,13 @@ fn stop_word(line: &str) -> Option<&'static str> {
 /// The lines from the spindle stop of the first setup to the second
 /// setup's first operation.
 fn gap(post: &str, program: &str) -> Vec<String> {
-    let upper = program.to_uppercase();
-    let end = upper.find("FACE2").unwrap_or_else(|| panic!("{post}: no second operation\n{program}"));
-    // The Centroid writes M05.
-    let start = ["M5", "M05"].iter().filter_map(|stop| upper[..end].rfind(stop)).max();
-    let start = start.unwrap_or_else(|| panic!("{post}: no spindle stop\n{program}"));
-    upper[start..end].lines().map(str::to_owned).collect()
+    let lines: Vec<String> = program.to_uppercase().lines().map(str::to_owned).collect();
+    let end = lines.iter().position(|l| l.contains("FACE2")).unwrap_or_else(|| panic!("{post}: no second operation\n{program}"));
+    // Centroid and Okuma OSP write M05; word matching avoids matching M53/M54.
+    let start = (0..end)
+        .rfind(|&i| words(&lines[i]).iter().any(|w| matches!(*w, "M5" | "M05")))
+        .unwrap_or_else(|| panic!("{post}: no spindle stop\n{program}"));
+    lines[start..end].to_vec()
 }
 
 /// The stock top of the job in its work offsets.
@@ -125,6 +126,28 @@ fn lifts(post: &str, line: &str) -> bool {
     reference || (LIFT_TO_CLEARANCE.contains(&post) && w.iter().any(|w| ["G0", "G00"].contains(w)) && z > STOCK_TOP)
 }
 
+/// Index of the Z lift in `gap`: a single-line reference move, or Okuma OSP's
+/// `G15 H0` machine-coordinate selection followed by a `G00 Z..` rapid.
+fn lift_index(post: &str, gap: &[String]) -> Option<usize> {
+    let mut machine_cs = false;
+    for (i, line) in gap.iter().enumerate() {
+        let w = words(line);
+        if w.contains(&"G15") {
+            machine_cs = w.contains(&"H0") || w.contains(&"H00");
+        }
+        if lifts(post, line) {
+            return Some(i);
+        }
+        if machine_cs
+            && w.iter().any(|t| matches!(*t, "G0" | "G00"))
+            && w.iter().any(|t| t.strip_prefix('Z').is_some_and(|z| z.parse::<f64>().is_ok()))
+        {
+            return Some(i);
+        }
+    }
+    None
+}
+
 /// Z up, then the next setup's name, then one stop of the asked kind.
 fn assert_setup_change(post: &str, program: &str, stop: &str) {
     assert_change_to(post, program, stop, "SETUP2");
@@ -133,7 +156,7 @@ fn assert_setup_change(post: &str, program: &str, stop: &str) {
 fn assert_change_to(post: &str, program: &str, stop: &str, next: &str) {
     let gap = gap(post, program);
     let text = gap.join("\n");
-    let lift = gap.iter().position(|l| lifts(post, l)).unwrap_or_else(|| panic!("{post}: no Z lift\n{text}"));
+    let lift = lift_index(post, &gap).unwrap_or_else(|| panic!("{post}: no Z lift\n{text}"));
     let note = gap
         .iter()
         .position(|l| l.contains("SETUP CHANGE - NEXT:") && l.contains(next))

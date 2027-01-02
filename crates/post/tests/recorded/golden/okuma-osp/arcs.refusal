@@ -1,0 +1,2 @@
+; okuma-osp.cps refused arcs: 1 warning(s), the program is never released
+warning: no safe Z retract is stated - Okuma OSP G53 cancels tool length only and machine Z0 is builder-defined; state the Z axis's safe_retract (machine coordinates) in your machine file or select G30 with a verified Z-first homePosition

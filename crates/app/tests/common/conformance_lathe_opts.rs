@@ -9,6 +9,7 @@ pub(super) const NOT_NC: &[(&str, &str)] = &[
     ("heidenhain", "I"),
     ("heidenhain-klartext", "H"),
     ("linuxcnc", "ngc"),
+    ("okuma-osp", "min"),
     // #1907: the program a Laguna Swift's A11 runs is a .mmg file.
     ("richauto", "mmg"),
     ("sinumerik-810m", "mpf"),

@@ -27,6 +27,7 @@ pub(in crate::egui_app) enum ControlFamily {
     Agie,
     Centroid,
     Brother,
+    Okuma,
 }
 
 /// Capabilities declared by a post for machine matching.
@@ -77,6 +78,18 @@ impl MachineFilter {
     }
 }
 
+/// True when `low` contains an Okuma OSP control token (`osp`, `osp-p200m`,
+/// `ospp300m`, `osp5020m`, etc.) rather than an unrelated word like `hospital`.
+fn has_osp_token(low: &str) -> bool {
+    low.split(|c: char| !c.is_ascii_alphanumeric()).any(|tok| {
+        tok == "osp"
+            || tok.strip_prefix("osp").is_some_and(|rest| {
+                rest.starts_with(|c: char| c.is_ascii_digit())
+                    || matches!(rest.as_bytes().get(0..2), Some([b'p' | b'e' | b'u', b'0'..=b'9']))
+            })
+    })
+}
+
 /// Infer a control family from a controller model or post name string.
 pub(super) fn control_family_from_text(text: &str) -> Option<ControlFamily> {
     let low = text.to_ascii_lowercase();
@@ -114,6 +127,8 @@ pub(super) fn control_family_from_text(text: &str) -> Option<ControlFamily> {
         Some(ControlFamily::Centroid)
     } else if low.contains("brother") {
         Some(ControlFamily::Brother)
+    } else if low.contains("okuma") || has_osp_token(&low) {
+        Some(ControlFamily::Okuma)
     } else {
         None
     }
@@ -144,6 +159,7 @@ pub(super) fn spec(name: &str) -> Option<PostSpec> {
         "RichAuto DSP A11" => s(Some(RichAuto), 3, 3),
         "Mach3" => s(Some(Mach3), 3, 3),
         "Centroid CNC12 Mill" => s(Some(Centroid), 3, 3),
+        "Okuma OSP" => s(Some(Okuma), 3, 3),
         "Fanuc Lathe" => s(Some(Fanuc), 2, 4),
         "Doosan Puma Lathe" => s(Some(Fanuc), 2, 2),
         "Haas Lathe" => s(Some(Haas), 2, 2),
@@ -221,4 +237,19 @@ pub(super) fn fits_spec(filter: &MachineFilter, kind_ok: bool, post: Option<Post
 #[cfg(test)]
 pub(super) fn fits_builtin(name: &str, filter: &MachineFilter) -> bool {
     why_not_builtin(name, filter).is_none()
+}
+
+#[cfg(test)]
+mod okuma_token_tests {
+    use super::{control_family_from_text, ControlFamily};
+
+    #[test]
+    fn okuma_osp_token_matches_osp_controls_without_false_positives() {
+        for ok in ["Okuma OSP", "OSP-P200M", "OSP-P300M", "OSP-E100M", "OSP-U100M", "OSPP300M", "OSP5020M"] {
+            assert_eq!(control_family_from_text(ok), Some(ControlFamily::Okuma), "{ok}");
+        }
+        for other in ["Hospital Mill", "Phosphor Bronze", "Prospector VMC", "Osprey Router"] {
+            assert_eq!(control_family_from_text(other), None, "{other}");
+        }
+    }
 }

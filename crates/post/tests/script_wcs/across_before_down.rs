@@ -24,7 +24,7 @@ const LIFT_ALWAYS: &[&str] = &["fanuc", "doosan-dnm", "mazak", "mach4", "haas", 
 /// Posts that lift to a machine height only where the machine states one.
 /// Without it they are #10000.
 const LIFT_STATED: &[&str] =
-    &["linuxcnc", "tormach", "mach3", "grbl", "grblhal", "fluidnc", "tinyg", "sinumerik-810m"];
+    &["linuxcnc", "tormach", "mach3", "grbl", "grblhal", "fluidnc", "tinyg", "sinumerik-810m", "okuma-osp"];
 
 /// Posts that write no lift after the tool change itself: on the Centroid
 /// `M06` moves Z home first (the manual page that the post cites); the 810M
@@ -145,11 +145,40 @@ fn lowest_at_change(program: &str, datum2: f64, nth: usize, to: (f64, f64)) -> R
     let (mut z, mut datum, mut lowest) = (f64::NAN, 0.0, f64::INFINITY);
     let (mut x, mut y) = (f64::NAN, f64::NAN);
     let (mut offset, mut changes, mut changed) = (54.0, 0, false);
+    let mut machine_cs = false; // Okuma OSP `G15 H0` selects machine coordinates until `G15 H<n>`.
     for line in program.lines() {
         let t = line_tokens(line);
-        for (word, its_datum) in [(54.0, 0.0), (55.0, datum2)] {
-            if has_val(&t, 'G', word) && offset != word {
-                (offset, datum) = (word, its_datum);
+        let word = |a: char| t.iter().find(|(c, _)| *c == a).map(|(_, v)| *v);
+        if has_val(&t, 'G', 15.0) {
+            match word('H') {
+                Some(0.0) => {
+                    machine_cs = true;
+                    continue;
+                }
+                Some(1.0) => {
+                    machine_cs = false;
+                    if offset != 54.0 {
+                        (offset, datum) = (54.0, 0.0);
+                        changes += 1;
+                        changed = changes == nth;
+                    }
+                    continue;
+                }
+                Some(2.0) => {
+                    machine_cs = false;
+                    if offset != 55.0 {
+                        (offset, datum) = (55.0, datum2);
+                        changes += 1;
+                        changed = changes == nth;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        for (w, its_datum) in [(54.0, 0.0), (55.0, datum2)] {
+            if has_val(&t, 'G', w) && offset != w {
+                (offset, datum) = (w, its_datum);
                 changes += 1;
                 changed = changes == nth;
             }
@@ -157,12 +186,15 @@ fn lowest_at_change(program: &str, datum2: f64, nth: usize, to: (f64, f64)) -> R
         if [0.0, 1.0, 6.0].iter().any(|m| has_val(&t, 'M', *m)) {
             z = f64::NAN;
         }
-        let word = |a: char| t.iter().find(|(c, _)| *c == a).map(|(_, v)| *v);
         let (wx, wy, wz) = (word('X'), word('Y'), word('Z'));
-        if has_val(&t, 'G', 53.0) || has_val(&t, 'G', 28.0) {
-            if wz.is_some() {
+        if has_val(&t, 'G', 53.0) || has_val(&t, 'G', 28.0) || has_val(&t, 'G', 30.0) {
+            if wz.is_some() || has_val(&t, 'G', 30.0) {
                 z = LIFT;
             }
+            continue;
+        }
+        if machine_cs && wz.is_some() && wx.is_none() && wy.is_none() {
+            z = LIFT;
             continue;
         }
         if has_val(&t, 'G', 10.0) || has_val(&t, 'G', 92.0) || (wx.is_none() && wy.is_none() && wz.is_none()) {
@@ -228,13 +260,17 @@ fn the_walk_sees_a_clearance_that_goes_down_over_the_first_part() {
     assert!(lowest_over_the_first_part(one, -20.0).is_err());
     let stop = "G54\nG53 G0 Z0\nM1\nT2 M6\nG55\nG0 X40 Y10\nG0 Z26\n";
     assert!(lowest_over_the_first_part(stop, -20.0).is_err(), "no lift after the stop");
+    let osp_bad = "G15 H1\nG15 H0\nG00 Z0.\nM00\nG15 H2\nG00 X40. Y10.\nG00 G56 Z26. H1\n";
+    assert!(lowest_over_the_first_part(osp_bad, -20.0).is_err(), "Okuma missing lift after M00");
+    let osp_ok = "G15 H1\nG15 H0\nG00 Z0.\nM00\nG15 H0\nG00 Z0.\nG15 H2\nG00 X40. Y10.\nG00 G56 Z26. H1\n";
+    assert_eq!(lowest_over_the_first_part(osp_ok, -20.0), Ok(LIFT));
 }
 
 /// In one offset the order of #1614 stays: Z to the clearance, then X/Y.
 #[test]
 fn inside_one_offset_the_clearance_still_comes_before_the_traverse() {
-    // The Centroid goes across at its G28 height after each tool change.
-    for (stem, stated) in lifting_posts().into_iter().filter(|(s, _)| *s != "centroid-mill") {
+    // Centroid (G28) and Okuma OSP (G15 H0 / G00 Z.. before G56 H) go across at safe Z after a tool change.
+    for (stem, stated) in lifting_posts().into_iter().filter(|(s, _)| !matches!(*s, "centroid-mill" | "okuma-osp")) {
         let cps = read(&format!("assets/posts/{stem}.cps"));
         let out = engine::run_with(&cps, &machine_with(stem, stated), &stream(1, Tool::New, First::RapidLow), &opts_for(stem))
             .unwrap_or_else(|e| panic!("{stem}: {e}"));

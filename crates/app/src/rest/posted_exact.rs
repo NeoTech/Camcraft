@@ -28,7 +28,7 @@
 //!   exact path; not proved from the script, so not trusted);
 //! - Haas, Siemens 840D and 810M, Heidenhain (ISO and Klartext), Mazak,
 //!   grblHAL, Grbl 1.1, FluidNC, Makera Carvera, RichAuto, Centroid CNC12
-//!   Mill: no smoothing or blending word unless the #616 flag is on.
+//!   Mill, Okuma OSP: no smoothing or blending word unless the #616 flag is on.
 //!
 //! Every other post (a script file, an edited copy of a shipped one, the
 //! lathe, plasma and EDM posts, a renamed post) is not judged here, so
@@ -66,6 +66,7 @@ const EXACT: &[&str] = &[
     "Makera Carvera",
     "RichAuto DSP A11",
     "Centroid CNC12 Mill",
+    "Okuma OSP",
 ];
 
 /// The setups whose post and options shape the posted path: the active

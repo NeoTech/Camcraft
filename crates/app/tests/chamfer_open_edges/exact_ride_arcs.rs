@@ -57,6 +57,7 @@ const FORMS: &[(&str, Form)] = &[
     ("RichAuto DSP A11", TwoBlocks),
     ("Mach3", Increments),
     ("Centroid CNC12 Mill", Increments),
+    ("Okuma OSP", Increments),
     ("Heidenhain Klartext", Position),
     ("Fanuc Lathe", Refused),
     ("Haas Lathe", Refused),

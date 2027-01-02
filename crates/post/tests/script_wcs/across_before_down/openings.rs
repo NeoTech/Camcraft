@@ -34,9 +34,15 @@ fn goes_across_first(tag: &str, program: &str) {
     }
 }
 
-/// The lines from the `G55` word on.
+/// The lines from the second work offset (`G55`, or Okuma OSP `G15 H2`) on.
 pub(super) fn in_g55(program: &str) -> Vec<&str> {
-    program.lines().skip_while(|l| !has_val(&line_tokens(l), 'G', 55.0)).collect()
+    program
+        .lines()
+        .skip_while(|l| {
+            let t = line_tokens(l);
+            !(has_val(&t, 'G', 55.0) || (has_val(&t, 'G', 15.0) && has_val(&t, 'H', 2.0)))
+        })
+        .collect()
 }
 
 pub(super) fn at(lines: &[&str], what: &str, want: impl Fn(&str) -> bool) -> usize {
@@ -113,10 +119,10 @@ fn after_the_optional_stop_of_a_setup_change_the_lift_is_written_again() {
     lifts_again_after_the_stop(&lifting_posts(), "optional-stop", true);
 }
 
-/// Only these two posts go home and stop in one setup change.
+/// Only these posts go home and stop in one setup change.
 #[test]
 fn after_a_trip_home_and_a_stop_the_lift_is_written_again() {
-    lifts_again_after_the_stop(&[("sinumerik-810m", true), ("centroid-mill", true), ("centroid-mill", false)], "home", true);
+    lifts_again_after_the_stop(&[("sinumerik-810m", true), ("centroid-mill", true), ("centroid-mill", false), ("okuma-osp", true)], "home", true);
 }
 
 #[test]

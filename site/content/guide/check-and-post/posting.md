@@ -40,6 +40,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | RichAuto DSP A11 | `richauto.cps` | RichAuto DSP A11 router | None dedicated |
 | Mach3 | `mach3.cps` | Mach3 Mill | Mach3-era templates: `tormach-pcnc770.mch`, `tormach-pcnc770-s3.mch`, `tormach-pcnc1100-s1.mch`, `tormach-pcnc1100-s2.mch`, `tormach-pcnc1100-s3.mch`; select the post manually and check the installed control |
 | Centroid CNC12 Mill | `centroid-mill.cps` | Centroid CNC12 / Acorn 3-axis mill (state: drafted; not verified on a machine) | None dedicated; generic `vmc.mch` template |
+| Okuma OSP | `okuma-osp.cps` | Okuma OSP-P200M, P300M, E100M, and U100M 3-axis mill (state: drafted; not verified on a machine) | None dedicated; generic `vmc.mch` template |
 | Heidenhain Klartext | `heidenhain-klartext.cps` | iTNC 530, each NC software release that the dialect table knows, from 340422 (the Picomax has 340490-03), and TNC 640 (NC 34059x) on a manual tool change machine; an unknown release is refused | `fehlmann-picomax55.mch` |
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
 | Haas Lathe | `haas-lathe.cps` | Haas turning (`classic` and `ngc` variants; drafted, air cut required) | No control-specific file; generic `lathe.mch` template |
@@ -98,6 +99,43 @@ path in the label. Check this path when two scripts have similar names.
   `centroid-lathe.cps` are in state **drafted**. A user with a Centroid CNC12
   or Acorn machine runs an air cut above the stock and files a machine support
   report. The state changes to **supported** only after that report.
+- **Okuma OSP (3-axis mill):** one post (`okuma-osp.cps`, `.min` extension)
+  serves the OSP-P200M, OSP-P300M, OSP-E100M, and OSP-U100M machining-center
+  controls via the **OSP control variant** option (`control`, default
+  `machine` to read `controller.identity.model`). It writes `G15 H<n>` work
+  offsets (never `G54`-`G59` as work offsets and never `H0`), `G56 Z.. H<n>`
+  for Z tool length offset, `G53` cancel followed by `G15 H0` and
+  `G00 Z<safe_retract>` (or optional `G30 Pn`), `G71 Z<clearance>` with
+  `M53`/`M54` fixed-cycle returns, `G284`/`G274` synchronized tapping (`G94`
+  writes pitch times speed; `G95` writes pitch per revolution), and uppercase
+  comments. Machine Z0 is set per machine on Okuma OSP: set your real
+  machine's `safe_retract` Z in machine coordinates (the post writes an
+  in-program warning comment when the generic `vmc.mch` template is posted
+  with `G15 H0`; do not rely on its `0.0` value on a physical mill). If using
+  `G30`, check both hazards on the control: home-position order `0` skips
+  moving that axis (which can leave Z low before X/Y travel), and `G30` can
+  move past axis travel limits; verify the stored home moves Z up first within
+  limits. When through-spindle coolant (`M51`) is used, the post writes an
+  in-program warning comment because the three checked OSP-P300M machine
+  manuals (GENOS M460-VE, M460V-5AX, and MB-4000H) ask for machine-specific
+  cleaning air (such as `M339` for at least 15 s) before `M06` so coolant does
+  not reach the spindle taper. Default air blast is `M59`, while those three
+  checked OSP-P300M machine manuals use `M12`: state your machine's coolant
+  M-codes in the machine file (`coolants`) to match the control. Before the first air cut, confirm that the
+  control's decimal-point input mode, dwell `INPUT UNIT SYSTEM` (seconds), and
+  installed synchronized-tapping option match the posted program. Probing and
+  multi-axis work are refused.
+
+  | Control variant | Option value | Status | Notes |
+  |---|---|---|---|
+  | Okuma OSP-P200M | `control: "p200m"` | drafted | 20 WCS standard (up to 200 with option), `H00`-`H100` standard |
+  | Okuma OSP-P300M | `control: "p300m"` | drafted | 20 WCS standard (up to 200 with option), `H00`-`H100` standard |
+  | Okuma OSP-E100M | `control: "e100m"` | drafted | 20 WCS standard (up to 200 with option), `H00`-`H50` standard |
+  | Okuma OSP-U100M | `control: "u100m"` | drafted | 20 WCS standard (up to 100 with option), `H00`-`H50` standard |
+
+  A user with the machine must run an air cut and report the result through
+  the **Machine support report** form before a row changes from `drafted` to
+  `supported`.
 - **Tormach milling:** consecutive sections that use the same loaded tool
   skip the repeated G30/M6. Tool compensation and safe clearance still
   apply. A separate program starts without a known loaded tool.

@@ -55,6 +55,7 @@ pub(super) const JUDGED_POSTS: &[&str] = &[
     "RichAuto DSP A11",
     "Mach3",
     "Centroid CNC12 Mill",
+    "Okuma OSP",
 ];
 
 /// How the program of one operation is written.
