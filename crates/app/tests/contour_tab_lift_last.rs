@@ -236,7 +236,7 @@ fn the_added_plunge_takes_the_feed_of_the_entry() {
     }
     h.execute(&world, CreateOperation::new(&world, OP, TOOL, SrcRef::Entity("part".into()), params).expect("contour"));
     let t = made(&world, &mut h);
-    let added: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge && (m.from.z, m.to.z) == (20.0, 15.02)).collect();
+    let added: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge && (m.from.z, m.to.z) == (25.0, 15.02)).collect();
     assert!(!added.is_empty() && added.iter().all(|m| m.feed == Some(60.0)), "{added:?}");
 }
 

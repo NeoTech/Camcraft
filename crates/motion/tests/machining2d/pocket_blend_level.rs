@@ -6,7 +6,7 @@
 //! ramp from over the stock, or the refusal by name.
 //!
 //! Gate map (#9219): covers camcraft_motion::machining2d (pocket,
-//! pocket_emit, start_plane, descent, ladder_links, fillet).
+//! pocket_emit, pocket_avoid, start_plane, descent, descent_dive, ladder_links, fillet).
 
 use camcraft_motion::approach::CENTER_CUT_REFUSAL;
 use camcraft_motion::cl::{MoveKind, Toolpath};
@@ -299,5 +299,38 @@ fn a_do_not_touch_pocket_reads_the_blend_rest() {
             }
             Err(e) => assert!(!center_cutting && e.to_string().contains(CENTER_CUT_REFUSAL), "{job}: {e}"),
         });
+    }
+}
+
+/// #8946 with #9219: stock to Z30 over the retract plane Z27. Under the top of the item the level has new rings, and one
+/// starts at a corner that the fillets of the level above left standing. The rapid down there ends the plunge height over
+/// that rest and not on it. The clearance plane caps it.
+#[test]
+fn a_later_dive_keeps_the_plunge_height_over_rest_above_the_retract_plane() {
+    let region = Region::new(vec![rect(-15.0, -11.0, 15.0, 11.0)]).unwrap();
+    let clamp = cube(Point3::new(4.0, -2.0, 0.0), Point3::new(8.0, 6.0, 21.0));
+    let item = AvoidItem { label: "clamp".into(), tris: clamp.facets.to_vec(), edges: vec![] };
+    let spec = AvoidSpec { items: vec![item], cutter: Cutter::flat(&tool()), clearance: 0.2 };
+    // The dive, and a point under its disc that is in the corner.
+    let (dive, corner) = (Point2::new(12.0, 8.0), Point2::new(14.1, 10.1));
+    for (clearance, stop) in [(CLEAR, 32.0), (31.0, 31.0)] {
+        let mut p = params(true);
+        p.clearance_z = clearance;
+        (p.links.level, p.links.pass) = (Link::Clearance, Link::Clearance);
+        p.links.approach.material_top = Some(30.0);
+        let path = pocket_avoid(&region, &p, &spec).unwrap();
+        let i = path
+            .moves
+            .iter()
+            .position(|m| m.kind == MoveKind::Plunge && (m.to.x - dive.x).hypot(m.to.y - dive.y) < 1e-6 && (m.to.z - (TOP - 2.0 * STEP)).abs() < 1e-6)
+            .unwrap_or_else(|| panic!("no dive of the second level: {:?}", vertical_downs(&path)));
+        // The stock stands at Z30 there: no earlier cut reached that point.
+        for (a, b) in path.moves[..i].iter().filter(|m| m.kind != MoveKind::Rapid).flat_map(|m| m.chords(0.01)) {
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let t = (((corner.x - a.x) * dx + (corner.y - a.y) * dy) / (dx * dx + dy * dy).max(1e-12)).clamp(0.0, 1.0);
+            assert!((corner.x - a.x - t * dx).hypot(corner.y - a.y - t * dy) > TOOL_D * 0.5, "the corner was cut: {a:?} {b:?}");
+        }
+        let from = path.moves[i].from.z;
+        assert!((from - stop).abs() < 1e-6, "clearance {clearance}: the rapid ends at Z {from}, not Z {stop}: {:?}", vertical_downs(&path));
     }
 }

@@ -241,7 +241,8 @@ fn a_ring_link_deep_under_the_top_of_the_core_is_held() {
     let e = model::find_by_name(&world, "C1").expect("operation");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     let held: Vec<usize> = tp.warnings.iter().filter_map(|w| if let Warning::RapidInStock { at } = w { Some(*at) } else { None }).collect();
-    assert_eq!(held, [7], "{:?}", tp.warnings);
+    // #8946: the first rapid down is gone (its stop is the clearance plane), so the held hop is move 6.
+    assert_eq!(held, [6], "{:?}", tp.warnings);
     assert!(posting::post_setup_unwritten(&world).is_err(), "it must not post");
 }
 

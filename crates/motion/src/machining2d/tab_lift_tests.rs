@@ -47,14 +47,25 @@ fn the_rapid_rises_beside_a_tabbed_level_and_only_there() {
     }
 }
 
-/// Stock stated to Z 4 over a rapid at Z 2: the last two millimetres are fed.
+/// Stock stated to Z 4 over a rapid at Z 2: the tool feeds from the plunge height over it (#8946).
 #[test]
-fn the_rapid_down_stops_on_the_stock() {
+fn the_rapid_down_keeps_the_plunge_height_over_the_stock() {
     let mut t = link(-9.0, 2.0, -9.0);
     lift(Some(4.0)).raise(&mut t, NONE);
-    let legs: Vec<_> = t.moves[2..6].iter().map(|m| (m.kind, m.to.z)).collect();
-    assert_eq!(legs, [(MoveKind::Rapid, 9.0), (MoveKind::Rapid, 9.0), (MoveKind::Rapid, 4.0), (MoveKind::Plunge, 2.0)]);
-    assert_eq!(t.moves[5].feed, Some(100.0));
+    let legs: Vec<_> = t.moves[2..5].iter().map(|m| (m.kind, m.to.z)).collect();
+    assert_eq!(legs, [(MoveKind::Rapid, 9.0), (MoveKind::Rapid, 9.0), (MoveKind::Plunge, 2.0)]);
+    assert_eq!(t.moves[4].feed, Some(100.0));
+}
+
+/// Stock that reaches the rapid exactly: no rapid down ends on it (#8946).
+#[test]
+fn stock_at_the_height_of_the_rapid_keeps_the_plunge_height_too() {
+    let ap = Approach { material_top: Some(2.0), plunge_height: 5.0, ..Approach::DEFAULT };
+    let lift = TabLift::new((25.0, 2.0), (0.0, -9.0), (2, 2.0), 100.0, &ap).unwrap();
+    let mut t = link(-9.0, 2.0, -9.0);
+    lift.raise(&mut t, NONE);
+    let legs: Vec<(MoveKind, f64)> = t.moves[2..5].iter().map(|m| (m.kind, m.to.z)).collect();
+    assert_eq!(legs, [(MoveKind::Rapid, 7.0), (MoveKind::Rapid, 7.0), (MoveKind::Plunge, 2.0)]);
 }
 
 #[test]
@@ -133,7 +144,7 @@ fn the_added_plunge_takes_the_slower_feed() {
         let lift = TabLift::new((25.0, 2.0), (0.0, -9.0), (2, 2.0), 100.0, &ap).unwrap();
         let mut t = link(-9.0, 2.0, -9.0);
         lift.raise(&mut t, NONE);
-        assert_eq!(t.moves[5].feed, Some(feed), "entry {entry}");
+        assert_eq!(t.moves[4].feed, Some(feed), "entry {entry}");
     }
 }
 

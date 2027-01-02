@@ -174,3 +174,26 @@ pub(super) fn stamp(world: &World, src: &SrcRef, params: &OpParams, hash: &mut s
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Does the #10214 salt go into the stamp of the saved operation? The documents are from before #10214.
+    fn salted(name: &str) -> bool {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/clear_of_islands_8e7b87d_{name}.camproj"));
+        let world = crate::world::new_world();
+        crate::project::open(&world, &std::fs::read_to_string(file).expect("the recorded project")).expect("opens");
+        let e = crate::model::find_by_name(&world, "Cut").expect("op");
+        let op = crate::model::operation_of(&world, &e).expect("operation");
+        let mut h = std::hash::DefaultHasher::new();
+        stamp(&world, &op.src, &op.params, &mut h);
+        h.finish() != std::hash::DefaultHasher::new().finish()
+    }
+
+    #[test]
+    fn only_a_contour_with_a_neighbour_in_its_way_takes_the_salt() {
+        assert!(salted("window"), "the island stands in this window");
+        assert!(!salted("hole"), "no contour is in the way of this hole");
+    }
+}

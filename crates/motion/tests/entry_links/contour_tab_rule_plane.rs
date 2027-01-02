@@ -272,15 +272,17 @@ fn a_high_feed_start_does_not_hold_the_tool_up() {
     }
 }
 
-/// Under stock that is stated over the retract plane, the rapid down stops on
-/// that stock: not in it, and not at the plunge height over it.
+/// Under stock that is stated over the retract plane, the rapid down stops over
+/// that stock: not in it, and not lower than the plunge height over it (#8946).
 #[test]
-fn the_rapid_down_stops_on_the_stated_stock() {
+fn the_rapid_down_keeps_the_plunge_height_over_the_stated_stock() {
     for level in [Link::Retract, Link::KeepDown] {
         let p = params(level, None, 3.5, 7.0, FeedStart::Auto);
         for (word, t) in paths(&p).into_iter().take(2) {
             let all = starts(&t);
-            assert!(all.len() >= 5 && all.iter().all(|&(_, _, from)| (from - 7.0).abs() < 1e-6), "{word} {level:?}: {all:?}");
+            assert!(all.len() >= 5 && all.iter().all(|&(_, _, from)| from.is_finite()), "{word} {level:?}: {all:?}");
+            assert!(all.iter().all(|&(_, _, from)| from >= 7.0 - 1e-6), "{word} {level:?}: in the stock: {all:?}");
+            assert!(all.iter().all(|&(_, _, from)| from >= 7.0 + PLUNGE - 1e-6), "{word} {level:?}: under the plunge height: {all:?}");
         }
     }
 }

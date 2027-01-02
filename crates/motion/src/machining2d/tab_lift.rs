@@ -31,8 +31,10 @@ pub struct TabLift {
     hop: f64,
     /// The plane of the raised rapids.
     plane: f64,
-    /// The top of the stock that can stand here: a rapid down stops on it.
+    /// The top of the stock that can stand here: a rapid down keeps the plunge height over it.
     stock: f64,
+    /// The plunge height.
+    height: f64,
     /// The slower one of the plunge feed and the feed of the entry.
     plunge_feed: f64,
     /// So many cuts, from the first one, are of closed loops. A run after them
@@ -57,6 +59,7 @@ impl TabLift {
             hop: retract.min(clearance),
             plane: stated.map_or(stock + height, |z| z.max(stock + height)).min(clearance),
             stock,
+            height,
             plunge_feed: ap.plunge(plunge_feed).min(plunge_feed),
             ring_cuts: usize::MAX,
         };
@@ -136,8 +139,10 @@ impl TabLift {
         }
         let (up, over) = (Point3::new(m.from.x, m.from.y, self.plane), Point3::new(m.to.x, m.to.y, self.plane));
         let mut legs = vec![Move { to: up, ..*m }, Move { from: up, to: over, ..*m }];
-        // Never a rapid down into the stock: the rest is a feed.
-        let stop = Point3::new(m.to.x, m.to.y, self.stock.clamp(z, self.plane));
+        // Never a rapid down into the stock: the rest is a feed. Where the stock reaches the rapid that is replaced, at the same
+        // height too, the feed starts the plunge height over it (#8946), never over the plane of the raised rapids.
+        let feed_from = if self.stock >= z - 1e-9 { self.stock + self.height } else { z };
+        let stop = Point3::new(m.to.x, m.to.y, feed_from.clamp(z, self.plane));
         if stop.z < self.plane {
             legs.push(Move { from: over, to: stop, ..*m });
         }

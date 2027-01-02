@@ -32,7 +32,8 @@ pub(super) fn ring_dive(
     mat_top: Option<f64>,
 ) {
     let cur = b.at();
-    let traverse_z = p.carried_hop(hop_z);
+    // #8946: the rapid across clears the same top as the dive after it. In a tilted frame that is the top of the stock.
+    let traverse_z = super::start_plane::carried_hop(super::contour_arc_lane::rapid_top(p), p.links.approach.plunge_height, p.clearance_z, hop_z);
     if cur.z < hop_z {
         b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hop_z), Some(p.feed));
     }
@@ -62,11 +63,15 @@ pub(super) fn ring_dive(
     // #4131: a clipped wall dive names its own material top (the stock cap).
     // The scalar entry top sits under a tilted stock, so a rapid to it meets
     // the part. `None` is the closed-ring stop.
+    // #8946: the rapid down stops under the hop plane. Where the material stands over that plane, the plane of the stop is raised
+    // as the traverse is, so that the plunge height stays over the material. Else it is `hop_z`, and the path does not change.
+    let a = &p.links.approach;
+    let top = mat_top.unwrap_or_else(|| super::contour_arc_lane::rapid_top(p));
+    let under = super::start_plane::carried_hop(top, a.plunge_height, p.clearance_z, hop_z);
     if let Some(mat) = mat_top {
-        let a = &p.links.approach;
-        super::axial_entry::rapid_to_feed_start(b, e2, z, a.feed_start.rapid_stop(a.plunge_height, mat, hop_z));
+        super::axial_entry::rapid_to_feed_start(b, e2, z, a.feed_start.rapid_stop(a.plunge_height, mat, under));
         b.push(MoveKind::Plunge, Point3::new(e2.x, e2.y, z), Some(p.plunge_feed));
     } else {
-        plunge_contour_auto(b, p, e2, z, hop_z, p.plunge_feed);
+        plunge_contour_auto(b, p, e2, z, under, p.plunge_feed);
     }
 }

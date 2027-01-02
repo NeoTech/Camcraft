@@ -239,7 +239,7 @@ fn saved(name: &str) -> World {
 }
 
 #[test]
-fn a_saved_path_through_the_island_reads_stale_and_a_saved_hole_beside_it_stays() {
+fn a_saved_path_through_the_island_reads_stale_and_a_saved_hole_beside_it_keeps_its_cut() {
     let world = saved("window");
     let op = model::find_by_name(&world, "Cut").expect("op");
     assert!(nearest(&model::toolpath_of(&world, &op).expect("the old cache").path, ISLAND) < 1.0, "the old path goes through the island");
@@ -247,8 +247,20 @@ fn a_saved_path_through_the_island_reads_stale_and_a_saved_hole_beside_it_stays(
     let why = posting::post_setup_unwritten(&world).expect_err("an old path never posts");
     assert!(why.contains("regenerate before posting"), "{why}");
 
+    // No contour is in the way of this hole. Since #8946 each saved 2D Contour reads Stale once (that #10214 alone does not
+    // make this one Stale is pinned in `operation::contour_sketch_clear`), and the path that is made again is the saved one.
     let world = saved("hole");
     let op = model::find_by_name(&world, "Cut").expect("op");
-    assert_eq!(operation::status_of(&world, &op), OpStatus::Ok, "no contour is in the way of this hole");
+    assert_eq!(operation::status_of(&world, &op), OpStatus::Stale);
+    let old = model::toolpath_of(&world, &op).expect("the saved path").path;
+    let mut h = History::default();
+    h.execute(&world, GenerateOperation::new(&world, "Cut").expect("generate"));
+    assert_eq!(operation::status_of(&world, &op), OpStatus::Ok);
+    let new = model::toolpath_of(&world, &op).expect("the new path").path;
+    assert!(!old.moves.is_empty() && old.moves.len() == new.moves.len(), "{} moves, then {}", old.moves.len(), new.moves.len());
+    for (i, (a, b)) in old.moves.iter().zip(&new.moves).enumerate() {
+        let near = |p: Point3, q: Point3| (p.x - q.x).abs().max((p.y - q.y).abs()).max((p.z - q.z).abs()) < 1e-6;
+        assert!(a.kind == b.kind && a.feed == b.feed && near(a.from, b.from) && near(a.to, b.to), "move {i}: {a:?}, then {b:?}");
+    }
 }
 

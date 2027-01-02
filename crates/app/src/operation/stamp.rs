@@ -346,6 +346,7 @@ fn stamp_full(
     super::stamp_9114::write(params, &mut h); // #9114: the entry rapids of a tilted frame stop over the stock's own top
     super::stamp_8444::write(params, &mut h);
     super::stamp_8810::write(params, &mut h);
+    super::stamp_8946::write(params, &mut h); // #8946: a 2D rapid down keeps its plunge height over carried stock
     super::stamp_9019::write(params, &mut h); // #9019: a rings bore starts above the stock over its mouth
     super::stamp_8825::write(world, tool_name, setup, src, params, &mut h); // #8825, #8826: a Face under the stock bottom, or typed under its widest sweep
     ring_feed::write(params, &mut h); // the feed law of 3D ring levels

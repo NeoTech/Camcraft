@@ -227,7 +227,8 @@ pub(super) fn engage_level(
         (false, Link::Retract, _) => eng.m.hop_z,
         (false, _, _) => p.clearance_z,
     };
-    let tz = p.carried_hop(raw_tz);
+    // #8946: over the top that the dive below reads (`rapid_top`): the entry's top, and in a tilted frame the stock's.
+    let tz = super::start_plane::carried_hop(super::contour_arc_lane::rapid_top(p), p.links.approach.plunge_height, p.clearance_z, raw_tz);
     let cur = b.at();
     if !s.first {
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, tz), None);

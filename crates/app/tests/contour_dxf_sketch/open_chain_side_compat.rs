@@ -56,10 +56,11 @@ fn legacy_cache_stamps_and_programs_reopen_current() {
         // #9581 one (the two that have a cut ahead), and at the #10214 one (LegacyInside:
         // the holes that it does not pick stand in the air of its cut; LegacyOutside has no
         // salt of its own, and moves because LegacyInside is the cut ahead of it).
+        // And at the #8946 one (all three are 2D Contours).
         let baseline = match name {
-            "LegacyOpen" => 8_966_498_125_949_510_349,
-            "LegacyInside" => 126_280_322_619_066_416,
-            "LegacyOutside" => 3_782_281_559_068_965_024,
+            "LegacyOpen" => 16_303_340_816_566_158_975,
+            "LegacyInside" => 5_786_699_099_297_102_444,
+            "LegacyOutside" => 7_259_954_347_842_347_846,
             _ => unreachable!("the fixture lists only the three legacy cases"),
         };
         assert_eq!(
