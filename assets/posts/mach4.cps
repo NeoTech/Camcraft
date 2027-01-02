@@ -606,12 +606,16 @@ function startPreamble() {
     if (!isFirstTool && !toolManual) wcsLifted = safeRetractBlock();
     if (toolManual) {
       if (manualIn !== tNo) {
-        safeRetractBlock();
-        block(["M5"]);
-        block(["(LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
-        block(["M0"]);
-        manualIn = tNo;
-        manualName = toolName;
+        if (safeRetractBlock()) {
+          block(["M5"]);
+          block(["(LOAD T" + ni(tNo) + (toolName ? " " + toolName : "") + " BY HAND - NO TOOL CHANGE)"]);
+          block(["M0"]);
+          // During M0 the operator may jog Z down (e.g. touch-off), so preparePose()
+          // must lift again before indexing a tilted trunnion.
+          justRetracted = false;
+          manualIn = tNo;
+          manualName = toolName;
+        }
       }
       isFirstTool = false;
       toolKind = ""; toolDia = 0; toolCr = 0; toolTip = ""; toolTipDia = 0; toolForm = "";
