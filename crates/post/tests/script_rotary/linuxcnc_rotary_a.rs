@@ -20,6 +20,8 @@
 //! camcraft_post::post::machine.
 
 mod refusals; // one pin per named 4th-axis refusal
+mod unwind; // whole turns taken off A between rings
+mod unwind_choice; // which turn the unwind takes, and what it says when it cannot
 
 use camcraft_post::cl::MoveKind;
 use camcraft_post::machine::parse_mch;

@@ -35,6 +35,7 @@ floatingTapping = true; // a floating-holder tap posts as G84 (LinuxCNC: not spi
 uprightReturn = true;   // #6743: on an A machine each section lifts Z and writes its A (A0 upright) before its first X/Y traverse (indexFor); pinned by upright_after_tilt.rs
 manualToolChange = ["manual"]; // #4548: on a manual machine it writes its own stop after each T<n> M6 (manualStop)
 manualLoadTools = true;   // #7144: a tool loaded by hand gets a load and an unload stop (MSG + M0), never T M6
+rotaryRunAhead = true;    // #10121: reads RunAhead (the A of the moves up to the next rapid) and takes whole turns off A at the safe Z before a run that does not fit the travel (unwindA); pinned by linuxcnc_rotary_a/unwind.rs
 programUnits = "mm inch"; // #902: writes the document's unit (postOptions.Units), G21 / G20
 endUnits = "G20 G21";     // #2189: switches end units before the program end when asked
 explains = "paren";       // LinuxCNC parenthesized comments; the shared helper keeps them inert
@@ -1010,7 +1011,7 @@ function indexFor(p, what) {
     }
     var to = aSection + d, tw = ax.sign * to;
     if (ax.travel && (tw < ax.travel[0] - A_EPS || tw > ax.travel[1] + A_EPS)) {
-      return aRefuse("A" + fa(tw) + inOp() + " is beyond the A axis travel " + fa(ax.travel[0]) + ".." + fa(ax.travel[1]) + " degrees - A counts on through 360 (no WRAPPED_ROTARY), so the operation turns too far in one direction; state the [AXIS_A] MIN_LIMIT / MAX_LIMIT the machine really has");
+      return aRefuse("A" + fa(tw) + inOp() + " is beyond the A axis travel " + fa(ax.travel[0]) + ".." + fa(ax.travel[1]) + " degrees - A counts on through 360 (no WRAPPED_ROTARY), and the post found no rapid before this move where whole turns taken off A at the safe Z keep the cut inside the travel; state the [AXIS_A] MIN_LIMIT / MAX_LIMIT the machine really has");
     }
     aNext = { a: to, word: tw };
     return true;
@@ -1054,7 +1055,8 @@ function uprightFor(p, what) {
 //    G90 A10 from A350 turns back 340 degrees. So A is written
 //    cumulative - each target is the equivalent of the stream's angle
 //    nearest the held one (359 -> 361, never back through 0) - and the
-//    stated travel bounds the count (refused by name past it).
+//    stated travel bounds the count (unwindA takes whole turns off at a
+//    rapid where it can; past the travel the move is refused by name).
 // 2. G94 on a move with X Y Z and A: F is the X Y Z distance per minute
 //    and A follows in the same time; on an A-only move F is degrees per
 //    minute.
@@ -1081,9 +1083,85 @@ var g93 = false;         // the control is in G93 (inverse time)
 function g94() { if (g93) { block(["G94"]); g93 = false; } }
 // The motion gate every motion hook calls.
 function motionFor(p, what) {
+  airAt = null;
   if (!aRotary()) return upright(p);
   if (!indexFor(p, what)) return false;
   if (!aNext) g94();
+  return true;
+}
+// The unwind inside an operation: rings that each turn A one whole turn the
+// same way (Rotary Contour) would count past the travel. The engine states
+// the run to come on the first move after a rapid (`RunAhead`: the tilt
+// letters up to the next rapid). When that run does not fit in the travel
+// from where A stands, and fits a whole number of turns away, the post goes
+// up to the safe Z at the rapid's end (`airAt`: the tool is out of the cut),
+// takes the whole turns off A there, and comes back down the same line to
+// the same point. Whole turns leave the part as it stood. Of the turns that
+// fit, A takes the one that puts the run nearest the middle of the travel,
+// and of two as near, the one more turns away: rings that turn on the same
+// way then get the most room before the next unwind. One unwind is at most
+// A_UNWIND_TURNS turns past the fewest that fit, whatever the travel.
+// A run that fits where A stands is never unwound, so a program that posts
+// with no unwind is not changed.
+// Limits: the run is read only on a straight move after a rapid, so a run
+// that starts with an arc, or with no rapid before it (the first angle of a
+// section is the index, written inside -180..180), is not unwound. With
+// Retract None the index of the section is refused before any run. Where
+// nothing is written here, the travel refuses the turn by name.
+var A_UNWIND_TURNS = 10;
+var airAt = null;        // the end of the last rapid; null after any other motion
+// The lowest and highest tool angle of the run `run` from the held angle,
+// by the law of indexFor; null when a move of it would be refused.
+function runSpan(run) {
+  var s = { a: aSection, lo: aSection, hi: aSection };
+  // In pieces, each in its own call: the script host ends the loops of one
+  // call at 1,000,000 passes, and a run with no rapid in it can be longer.
+  for (var c = 0; c < run.length; c += 100000) {
+    if (!runSpanPiece(run, c, Math.min(run.length, c + 100000), s)) return null;
+  }
+  return [s.lo, s.hi];
+}
+function runSpanPiece(run, from, to, s) {
+  for (var i = from; i < to; i++) {
+    var t = run[i] ? toolAngle(Number(run[i][0]), Number(run[i][1]), Number(run[i][2])) : 0;
+    if (t === null) return false;
+    var d = t - s.a;
+    d = d - 360 * Math.round(d / 360);
+    if (Math.abs(d) <= A_EPS) continue;
+    if (!run[i]) return false;
+    s.a += d;
+    s.lo = Math.min(s.lo, s.a);
+    s.hi = Math.max(s.hi, s.a);
+  }
+  return true;
+}
+function unwindA(p) {    // false: refused by name
+  var ax = aRotary();
+  if (!ax || !ax.travel || ax.wrapped || aSection === null || xyUnknown || !airAt || retractMode() === "none") return true;
+  if (!p.RunAhead || !(has(p.StartX) && has(p.StartY) && has(p.StartZ))) return true;
+  if (dist3(airAt, [Number(p.StartX), Number(p.StartY), Number(p.StartZ)]) > 1e-6) return true;
+  var span = runSpan(p.RunAhead);
+  if (!span) return true;
+  var lo = ax.travel[0], hi = ax.travel[1], now = ax.sign * aSection;
+  var from = Math.min(ax.sign * span[0], ax.sign * span[1]), to = Math.max(ax.sign * span[0], ax.sign * span[1]);
+  if (from >= lo - A_EPS && to <= hi + A_EPS) return true;
+  var kLo = Math.ceil((lo - A_EPS - from) / 360), kHi = Math.floor((hi + A_EPS - to) / 360);
+  if (kLo > kHi) return true;
+  // 0 is not among the turns that fit, so they are all up (the fewest is
+  // kLo) or all down (the fewest is kHi). `want` is the middle, in turns.
+  var want = ((lo + hi) - (from + to)) / 720, e = A_EPS / 360;
+  want = kLo > 0 ? Math.min(want, kLo + A_UNWIND_TURNS) : Math.max(want, kHi - A_UNWIND_TURNS);
+  var down = Math.floor(want + e), up = Math.ceil(want - e);
+  var turns = up - want < want - down - e ? up : want - down < up - want - e ? down : Math.abs(up) > Math.abs(down) ? up : down;
+  var word = now + 360 * turns, a = ax.sign * word;
+  var m = tipAt(airAt[0], airAt[1], airAt[2], a);
+  g94();
+  if (!liftZ()) return false;
+  block(["G0", "A" + fa(word)]);
+  block(["G0", "X" + fu(m[0]), "Y" + fu(m[1])]);
+  block(["G0", "Z" + fu(m[2])]);
+  aSection = a;
+  aNow = word;
   return true;
 }
 function tipAt(x, y, z, ang) {
@@ -1314,14 +1392,20 @@ function probeSeat() {
 }
 function onRapid() {
   startPreamble();
-  if (chainRapid() || !motionFor(properties, "")) return;
-  if (aNext) { turnMove(properties, true); return; }
-  if (!xyFirst(properties.X, properties.Y, properties.Z)) return;
-  block(["G0"].concat(xyz(properties)));
+  if (chainRapid() || !unwindA(properties) || !motionFor(properties, "")) return;
+  if (aNext) {
+    if (!turnMove(properties, true)) return;
+  } else {
+    if (!xyFirst(properties.X, properties.Y, properties.Z)) return;
+    block(["G0"].concat(xyz(properties)));
+  }
+  if (has(properties.X) && has(properties.Y) && has(properties.Z)) {
+    airAt = [Number(properties.X), Number(properties.Y), Number(properties.Z)];
+  }
 }
 function onLinear() {
   startPreamble();
-  if (chainCut() || !motionFor(properties, "")) return;
+  if (chainCut() || !unwindA(properties) || !motionFor(properties, "")) return;
   if (spindleStopped("feed move G1")) return;
   if (aNext) { turnMove(properties, false); return; }
   if (!startXY(properties)) return;
