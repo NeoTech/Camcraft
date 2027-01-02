@@ -129,6 +129,7 @@ pub(super) fn generate_plasma(
     let (loops, chains, loop_overrides, notes) = match input.sketch {
         Some(plan) => {
             super::plasma_sketch::validate_plan(&plan, p.control_comp)?;
+            super::plasma_sketch::check_small_hole_islands(&plan, &p)?;
             (plan.loops, plan.chains, plan.loop_overrides, plan.notes)
         }
         None => {
