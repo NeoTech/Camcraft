@@ -415,8 +415,8 @@ role of each session and the overall work.
   sheet-cutting products (behaviour only; never copy their text, no asset, no
   binary or source), public G-code standards (RS-274, ISO 6983),
   machine-tool handbooks, and our own design notes.
-- Write new geometry or toolpath algorithms from published technical
-  literature, not from an inspection of HSMWorks output.
+- Write new geometry or toolpath algorithms from published technical literature, not
+  from an inspection of the output of HSMWorks, MitCad or a different CAM program.
 - One exception to "no binary": `docs/process/code.md`, **Measured comparison with MitCad**.
 - Each module has a one-line provenance comment: what it implements, and
   from which public source.

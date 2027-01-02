@@ -126,18 +126,24 @@ the fonts. The UI must render them: each panel's draw code must use them.
 ## Measured comparison with MitCad
 
 This is the one exception to "no binary" of the **Clean-Room Protocol**
-(`AGENTS.md`). An agent that the maintainer names may run a released MitCad
-program, in a container without network, on parts of our own. A `Maintainer:`
-line on the issue of the comparison names the agent. The agent reads the
-licence of the release first. It stops if the licence forbids this use or the
-publication of the measures. It compares the toolpath with the toolpath of
-CamCraft by our own measures (engagement, full-width cuts, lifts, length,
-time) and by a picture.
+(`AGENTS.md`). It covers only the comparison of 2D Adaptive in #10508. A
+further comparison needs a new word of the maintainer.
+
+One agent may run a released MitCad program, in a container without network,
+on parts of our own. Only a `Maintainer:` line on #10508 names the agent. A
+`Council:` line does not replace it. The agent reads the licence of the
+release first. It stops if the licence forbids this use or the publication of
+the measures. It compares the toolpath with the toolpath of CamCraft by our
+own measures (engagement, full-width cuts, lifts, length, time) and by a
+picture.
 
 - Nobody reads, decompiles or traces the source or the program of MitCad.
-- No MitCad toolpath, NC program, text or asset goes into this repository,
-  an issue, a pull request or a test. Only the measures and our own words
-  about the behaviour go there.
+- No MitCad toolpath, NC program, picture, text or asset goes into this
+  repository, an issue, a pull request or a test. Only the measures go there,
+  and where the path of CamCraft falls short on them. Nobody describes the
+  form, the order or the strategy of the MitCad path there.
+- A picture of a MitCad path goes to the maintainer only. The agent gives no
+  MitCad path, program, picture or text to a different agent.
 - No code is tuned until it gives the same path. A better result is a goal,
   and the algorithm for it comes from published technical literature.
 - The agent that runs MitCad writes no planner code.
