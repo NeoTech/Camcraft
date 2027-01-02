@@ -15,7 +15,7 @@ use flecs_ecs::prelude::World;
 use crate::cl::ContourRole;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::{GenError, Side};
-use crate::plasma::ContourOverride;
+use crate::plasma::{ContourOverride, KeepClearContour};
 
 use super::contour_sketch::ResolvedSketchChain;
 use super::contour_sketch_pick::collect_chains;
@@ -28,6 +28,7 @@ pub(super) struct SketchPlasmaPlan {
     pub(super) loops: Vec<Loop>,
     pub(super) loop_overrides: Vec<ContourOverride>,
     pub(super) chains: Vec<Vec<Point2>>,
+    pub(super) keep_clear: Vec<KeepClearContour>,
     pub(super) notes: Vec<String>,
 }
 
@@ -111,11 +112,13 @@ pub(super) fn resolve_plan(
             "plasma: {open_reversed} open sketch chain(s) reverse direction by per-chain override"
         ));
     }
+    let keep_clear = super::dxf_open_outline::unpicked_keep_clear(world, &items, SKETCH_CHORD_TOL)?;
     Ok(SketchPlasmaPlan {
         items,
         loops,
         loop_overrides,
         chains,
+        keep_clear,
         notes,
     })
 }

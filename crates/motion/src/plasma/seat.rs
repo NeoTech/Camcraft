@@ -31,6 +31,8 @@ use super::PlasmaParams;
 #[derive(Clone, Copy)]
 pub(super) struct Ground<'a> {
     pub forbidden: Option<&'a Region>,
+    pub base_forbidden: Option<&'a Region>,
+    pub keep_clear: &'a [super::keep_clear::ContourKeepOut],
     pub plate: Option<&'a Region>,
 }
 
@@ -173,9 +175,14 @@ impl Seat<'_> {
         let edge = if self.p.leads.edge_start {
             let plate = self.plate()?;
             Some(edge_lead(s, plate, forbidden, self.p.kerf * 0.5).ok_or_else(|| {
-                invalid(format!(
-                    "{here}: the edge start finds no clear straight path from the plate edge to the start of this stretch - each stretch between two tabs starts off the plate on its own; move the tab, take the tabs off this contour, or clear the edge start"
-                ))
+                let blocker = super::keep_clear::blocker_for_edge(self.ground.keep_clear, self.ground.base_forbidden, s, plate, self.p.kerf * 0.5);
+                if let Some(who) = blocker {
+                    invalid(format!("{here}: the edge start finds no clear straight path clear of {who} - move the tab, move the contour clear of {who}, or clear the edge start"))
+                } else {
+                    invalid(format!(
+                        "{here}: the edge start finds no clear straight path from the plate edge to the start of this stretch - each stretch between two tabs starts off the plate on its own; move the tab, take the tabs off this contour, or clear the edge start"
+                    ))
+                }
             })?)
         } else {
             None
@@ -183,9 +190,14 @@ impl Seat<'_> {
         let (t_in, t_out) = (unit(s, after), unit(before, e));
         let ask_in = LeadAsk { s, t: t_in, n: self.waste(t_in), len: leads.lead_in, style: leads.style_in, entry: true };
         let ask_out = LeadAsk { s: e, t: t_out, n: self.waste(t_out), len: leads.lead_out, style: leads.style_out, entry: false };
-        let refuse = |end: &str| invalid(format!("{here}: the lead-{end} beside a tab finds no room - move the tab, or shorten the lead"));
-        let (pierce, lead_in) = self.enter(ask_in, edge, LEAD_TRIES, notes, here).ok_or_else(|| refuse("in"))?;
-        let (_, lead_out) = lead(ask_out, forbidden, LEAD_TRIES, notes, ("plasma", here)).ok_or_else(|| refuse("out"))?;
+        let refuse = |end: &str, ask: LeadAsk| {
+            if let Some(who) = super::keep_clear::blocker_for_lead(self.ground.keep_clear, self.ground.base_forbidden, ask, LEAD_TRIES) {
+                return invalid(format!("{here}: the lead-{end} beside a tab finds no room clear of {who} - move the tab, move the contour clear of {who}, or shorten the lead"));
+            }
+            invalid(format!("{here}: the lead-{end} beside a tab finds no room - move the tab, or shorten the lead"))
+        };
+        let (pierce, lead_in) = self.enter(ask_in, edge, LEAD_TRIES, notes, here).ok_or_else(|| refuse("in", ask_in))?;
+        let (_, lead_out) = lead(ask_out, forbidden, LEAD_TRIES, notes, ("plasma", here)).ok_or_else(|| refuse("out", ask_out))?;
         let (n_in, n_out) = (lead_in.len(), lead_out.len());
         let mut lit = lead_in;
         lit.extend(ride(run));
@@ -201,17 +213,27 @@ impl Seat<'_> {
         let (seg, s, pierce) = if let Some(q) = self.ask.start {
             let (seg, s) = nearest(self.ring, q.foot);
             let pierce = edge_lead(s, plate, self.ground.forbidden, r).ok_or_else(|| {
-                invalid(format!(
-                    "{}: the edge start of {label} finds no clear straight path from the plate edge to this point - pick a point that faces the plate edge, or clear the start point",
-                    q.at(PickRole::Start)
-                ))
+                if let Some(who) = super::keep_clear::blocker_for_edge(self.ground.keep_clear, self.ground.base_forbidden, s, plate, r) {
+                    invalid(format!("{}: the edge start of {label} finds no clear straight path clear of {who} - pick another point, move the contour clear of {who}, or clear the start point", q.at(PickRole::Start)))
+                } else {
+                    invalid(format!(
+                        "{}: the edge start of {label} finds no clear straight path from the plate edge to this point - pick a point that faces the plate edge, or clear the start point",
+                        q.at(PickRole::Start)
+                    ))
+                }
             })?;
             (seg, s, pierce)
         } else {
             edge_seat(self.ring, plate, self.ground.forbidden, r).ok_or_else(|| {
-                invalid(format!(
-                    "{label}: the edge start finds no clear straight path from the plate edge onto this contour - a part or the plate itself stands in the way; move the contour to the plate edge, or clear the edge start"
-                ))
+                let blocker = (!self.ground.keep_clear.is_empty() && edge_seat(self.ring, plate, self.ground.base_forbidden, r).is_some())
+                    .then(|| self.ground.keep_clear.iter().map(|o| o.label.as_str()).collect::<Vec<_>>().join(", "));
+                if let Some(who) = blocker {
+                    invalid(format!("{label}: the edge start finds no clear straight path clear of {who} - move the contour clear of {who}, or clear the edge start"))
+                } else {
+                    invalid(format!(
+                        "{label}: the edge start finds no clear straight path from the plate edge onto this contour - a part or the plate itself stands in the way; move the contour to the plate edge, or clear the edge start"
+                    ))
+                }
             })?
         };
         let done = self.at(seg, s, Some(pierce), notes)?;
@@ -269,9 +291,27 @@ impl Seat<'_> {
         let (n_in, n_out) = (self.waste(t_in), self.waste(t_out));
         // A pick is never moved: a lead with no room at a picked point is
         // refused in the pick's name. The automatic seam keeps its words.
-        let refuse = |end: &str| {
-            let start = ask.start.map(|q| (q.at(PickRole::Start), "start"));
-            let exit = ask.exit.map(|q| (q.at(PickRole::Exit), "exit"));
+        let (style_in, style_out, tries) = if p.control_comp {
+            (leads.style_in.straightened(), leads.style_out.straightened(), 1)
+        } else {
+            (leads.style_in, leads.style_out, LEAD_TRIES)
+        };
+        let ask_in = LeadAsk { s, t: t_in, n: n_in, len: leads.lead_in, style: style_in, entry: true };
+        let ask_out = LeadAsk { s: e, t: t_out, n: n_out, len: leads.lead_out, style: style_out, entry: false };
+        let refuse = |end: &str, ask: LeadAsk| {
+            let blocker = super::keep_clear::blocker_for_lead(self.ground.keep_clear, self.ground.base_forbidden, ask, tries);
+            let start = self.ask.start.map(|q| (q.at(PickRole::Start), "start"));
+            let exit = self.ask.exit.map(|q| (q.at(PickRole::Exit), "exit"));
+            if let Some(who) = blocker {
+                return match if end == "in" { start } else { exit.or(start) } {
+                    Some((at, what)) => invalid(format!(
+                        "{at}: the lead-{end} of {label} finds no room clear of {who} - pick another point, shorten the lead-{end}, or clear the {what} point"
+                    )),
+                    None => invalid(format!(
+                        "{label}: the lead-{end} finds no room clear of {who} - move the contour clear of {who}, shorten the lead-{end}, or cut this contour with the leads off"
+                    )),
+                };
+            }
             match if end == "in" { start } else { exit.or(start) } {
                 Some((at, what)) if end == "in" => invalid(format!(
                     "{at}: the lead-in of {label} finds no room beside the part there - the pierce would fall on the part; pick another point on the profile, shorten the lead-in, or clear the {what} point"
@@ -284,17 +324,8 @@ impl Seat<'_> {
                 )),
             }
         };
-        // Under G41/G42 each lead is a straight line, tried one time: its
-        // length is the entry rule's.
-        let (style_in, style_out, tries) = if p.control_comp {
-            (leads.style_in.straightened(), leads.style_out.straightened(), 1)
-        } else {
-            (leads.style_in, leads.style_out, LEAD_TRIES)
-        };
-        let ask_in = LeadAsk { s, t: t_in, n: n_in, len: leads.lead_in, style: style_in, entry: true };
-        let ask_out = LeadAsk { s: e, t: t_out, n: n_out, len: leads.lead_out, style: style_out, entry: false };
-        let (pierce, lead_in) = self.enter(ask_in, edge, tries, notes, label).ok_or_else(|| Miss::Room(refuse("in")))?;
-        let (_, lead_out) = lead(ask_out, forbidden, tries, notes, ("plasma", label)).ok_or_else(|| Miss::Room(refuse("out")))?;
+        let (pierce, lead_in) = self.enter(ask_in, edge, tries, notes, label).ok_or_else(|| Miss::Room(refuse("in", ask_in)))?;
+        let (_, lead_out) = lead(ask_out, forbidden, tries, notes, ("plasma", label)).ok_or_else(|| Miss::Room(refuse("out", ask_out)))?;
         let mut lit = lead_in.clone();
         // #4584: the ride with a loop at each sharp outside corner, then
         // the overcut (or the run-on to the exit pick).

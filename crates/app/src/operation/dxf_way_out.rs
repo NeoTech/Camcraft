@@ -37,12 +37,13 @@ macro_rules! together {
         )
     };
 }
-/// The one job of a Plasma Profile that knows each contour.
+/// The one job of a Plasma Profile that knows each contour (#9675, #10293).
 macro_rules! together_plasma {
     () => {
         "Then pick each closed contour of the part in one operation, with the side on Auto and no side or Reverse for a single \
-         chain: the cut keeps clear of the contours that are picked with it. A side that you choose is no safe way out: the cut \
-         then does not keep clear of the other contours, for example of an island in a hole."
+         chain, or set the side of each closed chain (per-chain side: Outside for the outlines and the islands that stay, \
+         Inside for the holes): the torch keeps clear of every closed contour and every open outline of the drawing, \
+         picked or not."
     };
 }
 
@@ -94,7 +95,14 @@ pub(super) const HATCH: &str = concat!(
      the drawing, but it can go through that outline. ",
     frame!()
 );
-pub(super) const HATCH_PLASMA: &str = concat!(hatch!(), ". ", together_plasma!(), " ", frame!());
+pub(super) const HATCH_PLASMA: &str = concat!(
+    hatch!(),
+    ". ",
+    on_auto!(),
+    " A side that you choose is no safe way out while an outline is only a HATCH: the torch keeps clear of every closed contour \
+     and open outline of the drawing, but it can go through that outline. ",
+    frame!()
+);
 pub(super) const HATCH_CHAMFER: &str = concat!(
     hatch!(),
     ", or pick the outlines and the holes in two operations \

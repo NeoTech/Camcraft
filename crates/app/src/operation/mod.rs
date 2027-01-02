@@ -309,10 +309,12 @@ mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
 mod dxf_hatch;
 pub(crate) use dxf_hatch::unsure_chain;
+mod dxf_open_outline;
 mod dxf_outline;
 mod dxf_way_out;
 pub(crate) use dxf_outline::unsure_role;
 mod plasma_sketch;
+mod stamp_10293;
 pub(crate) mod area_sketch;
 mod finish_clip;
 pub(crate) mod copy_parts; pub(crate) mod part_pole_b; // #9846: the part laws on a swing at the posted joints

@@ -13,7 +13,7 @@ use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Triangle;
 use crate::geometry::slice;
 use crate::machining2d::GenError;
-use crate::plasma::{plasma_profile_with_overrides, PlasmaParams, SMALL_HOLE_DIA, SMALL_HOLE_FEED};
+use crate::plasma::{PlasmaParams, SMALL_HOLE_DIA, SMALL_HOLE_FEED};
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 
@@ -126,23 +126,32 @@ pub(super) fn generate_plasma(
         slice::project(facets, FOOTPRINT_SAMPLES)
             .map_err(|e| GenError::Invalid(format!("plasma profile: the part's silhouette is unreadable: {e}")))?
     };
-    let (loops, chains, loop_overrides, notes) = match input.sketch {
+    let (loops, chains, loop_overrides, keep_clear, notes) = match input.sketch {
         Some(plan) => {
             super::plasma_sketch::validate_plan(&plan, p.control_comp)?;
-            (plan.loops, plan.chains, plan.loop_overrides, plan.notes)
+            (plan.loops, plan.chains, plan.loop_overrides, plan.keep_clear, plan.notes)
         }
         None => {
             let (loops, chains) = match input.picks {
                 Some(geom) => geom,
                 None => (base()?.loops().to_vec(), Vec::new()),
             };
-            (loops, chains, Vec::new(), Vec::new())
+            (loops, chains, Vec::new(), Vec::new(), Vec::new())
         }
     };
     // #3334: the operation's start and exit picks, in model XY.
     // #4586: an edge start leads in from off the plate (the stock outline).
     let plate = if op.leads.edge_start { plate() } else { None };
-    let mut path = plasma_profile_with_overrides(&loops, &chains, &loop_overrides, &part, &p, &op.picks, plate.as_ref())?;
+    let mut path = crate::plasma::plasma_profile_with_keepout(
+        &loops,
+        &chains,
+        &loop_overrides,
+        &keep_clear,
+        &part,
+        &p,
+        &op.picks,
+        plate.as_ref(),
+    )?;
     if !notes.is_empty() {
         let mut combined = notes;
         combined.extend(path.notes);

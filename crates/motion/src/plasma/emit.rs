@@ -28,6 +28,7 @@ use crate::sheet::{Lit, Voice};
 
 use super::path_rules::{self, Planned};
 use crate::sheet::picks::{assign, length, run_on, Ask};
+use super::keep_clear::{self, KeepClearContour};
 use super::roles::build_forbidden;
 use super::seat::{Ground, Seat};
 use super::tabbed;
@@ -109,9 +110,7 @@ fn plan_closed(
         let cpt = centroid(&c.pts);
         let cut = Region::new(vec![Loop::new(ring.clone())?])?;
         if !cut.contains(cpt) || !clear(forbidden, &[cpt]) {
-            return Err(invalid(format!(
-                "{label} is a small hole whose centre stands outside its own cut - the perpendicular lead-in from the centre has no room"
-            )));
+            return Err(keep_clear::small_center_err(label, cut.contains(cpt), ground.base_forbidden, ground.keep_clear, cpt));
         }
         let (seg, s) = nearest(&ring, ask.start.map_or(cpt, |q| q.foot));
         if let Some(q) = ask.start {
@@ -121,9 +120,7 @@ fn plan_closed(
             let line: Vec<Point2> =
                 (0..=8).map(|i| f64::from(i) / 8.0).map(|f| Point2::new(cpt.x + (s.x - cpt.x) * f, cpt.y + (s.y - cpt.y) * f)).collect();
             if !clear(forbidden, &line) || line[..8].iter().any(|m| !cut.contains(*m)) {
-                return Err(invalid(format!(
-                    "{at}: the straight lead-in from the centre of {label} (a small hole) would cross the part - pick another point on the hole, or clear the start point"
-                )));
+                return Err(keep_clear::small_lead_err(&at, label, line[..8].iter().all(|m| cut.contains(*m)), ground.base_forbidden, ground.keep_clear, &line));
             }
             notes.push(format!("plasma: {label} (small hole) is led in from its centre to the {at}"));
         }
@@ -183,10 +180,12 @@ fn plan_closed(
 /// Lay the contours down in `order` and certify the result. `picks` are
 /// the user's start and exit picks (#3334); empty lists are the automatic
 /// seam.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn cut(
     cs: &[Contour],
     order: &[usize],
     reverses: &[bool],
+    keep_clear: &[KeepClearContour],
     part: &Region,
     p: &PlasmaParams,
     picks: &PathPicks,
@@ -207,7 +206,9 @@ pub(super) fn cut(
         .fold(p.lead_in.max(p.lead_out), f64::max);
     // #4767 / #1870: with no silhouette the part is the picked rings by
     // nesting parity (or per-contour role-aware regions when overridden).
-    let forbidden_map = build_forbidden(cs, part, (r - tol).max(0.0), max_lead.max(500.0) + p.kerf + 100.0)?;
+    let clear_r = (r - tol).max(0.0);
+    let forbidden_map = build_forbidden(cs, part, clear_r, max_lead.max(500.0) + p.kerf + 100.0)?;
+    let keep_out = keep_clear::build(cs, keep_clear, &forbidden_map, clear_r)?;
     let mut id_of = vec![0u32; cs.len()];
     for (pos, &k) in order.iter().enumerate() {
         if let Some(slot) = id_of.get_mut(k) {
@@ -241,7 +242,7 @@ pub(super) fn cut(
             continue;
         }
         // One door for each closed contour, tabbed or not (#4585, #4586).
-        let ground = Ground { forbidden: forbidden_map.of(k), plate };
+        let ground = Ground { forbidden: keep_out.merged[k].as_ref(), base_forbidden: forbidden_map.of(k), keep_clear: &keep_out.per_contour[k], plate };
         let reverse = reverses.get(k).copied().unwrap_or(false);
         let seat = (asks.get(k).copied().unwrap_or_default(), p.leads.of(k, p.lead_in, p.lead_out));
         let held = gaps.get(k).filter(|g| !g.is_empty()).map(Vec::as_slice);
@@ -343,6 +344,7 @@ pub(super) fn cut(
     let reach = tabs::bridge_reach(p.kerf, longest, longest);
     tabs::bridges_hold(&gaps, cs, order, &path, (r, tol, reach), Voice::PLASMA).map_err(|e| e.with_ghost(&path))?;
     forbidden_map.judge(&path, &lit, order, &mut notes)?;
+    keep_clear::judge(&path, &lit, order, &keep_out.per_contour)?;
     // Counted by contour: a tabbed contour is lit once per stretch.
     let holes = order.iter().filter(|k| cs.get(**k).is_some_and(|c| c.role == ContourRole::Inner)).count();
     let small = rec.torches.iter().filter(|t| t.small.is_some()).count();
