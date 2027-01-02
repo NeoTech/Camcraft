@@ -261,7 +261,7 @@ fn a_stop_with_a_small_contact_says_no_grip() {
     // tongue on the end of the back bar is no small grip.
     for first in [false, true] {
         let mut all = legged(3.0, 0.0).facets.to_vec();
-        all.extend(cube(Point3::new(35.0, 23.0, 0.0), Point3::new(40.0, 23.5, 29.0)).facets.iter().copied());
+        all.extend(cube(Point3::new(35.0, 23.0, 0.0), Point3::new(37.0, 23.5, 29.0)).facets.iter().copied());
         silent(&stopped(Mesh::from_facets(all), first).0.0);
     }
 }
@@ -306,7 +306,8 @@ fn a_tilted_vise_at_the_stock_hushes_no_small_top() {
     mesh_stock(&mut j, "billet", &[(p(9.5, -15.0, 0.0), p(200.0, 15.0, 10.0))]);
     let block = super::grip_material::placed_block(&mut j, at(0.0, 0.0, -20.0));
     let vise = vise::size("125 mm").expect("125 mm").half_open();
-    let to = Location { pos: p(170.0, 0.0, 0.0), rot: quat_from_axis_angle(0, 0.5) };
+    let x = 200.0 + 0.5 * vise.width.max(vise.jaw_width);
+    let to = Location { pos: p(x, 0.0, 0.0), rot: quat_from_axis_angle(0, 0.5) };
     let cmd = InsertVise::new(&j.0, &vise, None, VisePlacement::At(to)).expect("vise");
     let name = cmd.name().to_owned();
     j.1.execute(&j.0, cmd);
