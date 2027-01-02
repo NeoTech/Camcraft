@@ -138,6 +138,12 @@ fn a_saved_boundary_rpm_steps_the_file_version_so_an_older_release_refuses_it() 
     // Each release before the step reads at most v118 (the skipped hatches).
     const { assert!(project::BOUNDARY_RPM_PROJECT_VERSION > project::SKIPPED_HATCH_PROJECT_VERSION) };
     assert_eq!(rpm_of(&reopened(&text)), Some(PASS_RPM), "this build reads its own step");
+    // An rpm with the pass off changes no program: no step.
+    let mut inert: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(pass_off(&mut inert), 1, "one 3D Finish");
+    let inert_world = reopened(&inert.to_string());
+    assert_eq!(rpm_of(&inert_world), Some(PASS_RPM), "the inert rpm is kept");
+    assert!(project::save_text(&inert_world).is_ok_and(|t| version(&t) < u64::from(project::BOUNDARY_RPM_PROJECT_VERSION)), "pass off: no step");
     let mut file: Value = serde_json::from_str(&text).unwrap();
     strip(&mut file);
     file["version"] = u64::from(project::PROJECT_VERSION).into();
@@ -173,4 +179,17 @@ fn a_change_off_its_move_in_the_file_refuses_the_post_by_name() {
     assert_eq!(spindle_of(&back).len(), 2, "both changes are kept: {:?}", spindle_of(&back));
     let why = posting::post_setup_unwritten(&back).expect_err("refused");
     assert!(why.contains("operation Finish: its spindle speed changes do not sit on their moves - refused; generate it again"), "{why}");
+}
+
+/// Turn the boundary pass off in each 3D Finish of the file (its rpm kept).
+fn pass_off(v: &mut Value) -> usize {
+    match v {
+        Value::Object(map) if map.contains_key("boundary_rpm") => {
+            map.remove("boundary_pass");
+            1
+        }
+        Value::Object(map) => map.values_mut().map(pass_off).sum(),
+        Value::Array(items) => items.iter_mut().map(pass_off).sum(),
+        _ => 0,
+    }
 }

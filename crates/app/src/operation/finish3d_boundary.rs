@@ -98,7 +98,10 @@ pub(super) fn certify(
     info: Option<LinkInfo>,
     rpm: Option<f64>,
 ) -> Result<Toolpath, GenError> {
-    let mut path = ceil.certify(path, drive, fp, clip);
+    // #6684: with the pass's own rpm, the hop from the pass to the first
+    // line stays a retract over prior stock too: the change back stands on it.
+    let keep = rpm.and(info).and_then(|info| last_pass_move(&path, info));
+    let mut path = ceil.certify_keeping(path, drive, fp, clip, keep);
     let last = info.and_then(|info| last_pass_move(&path, info));
     if let (Some(info), Some(last)) = (info, last) {
         reconcile_link_note(&mut path, info, last);

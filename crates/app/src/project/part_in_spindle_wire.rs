@@ -45,7 +45,8 @@ fn has_deep_peck(params: &ParamsDto) -> bool {
 }
 
 fn has_boundary_rpm(params: &ParamsDto) -> bool {
-    matches!(params, ParamsDto::Finish3D { boundary_rpm: Some(_), .. })
+    // An rpm with the pass off changes no program: no step (review 8297501943, NIT 4).
+    matches!(params, ParamsDto::Finish3D { boundary_pass: true, boundary_rpm: Some(_), .. })
 }
 
 /// Every `ParamsDto` key that steps the project file version, with the

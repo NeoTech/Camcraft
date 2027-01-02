@@ -100,10 +100,17 @@ impl<'a> LinkCeiling<'a> {
     }
 
     /// `path` with its links certified against this ceiling.
+    #[cfg(test)]
     pub(super) fn certify(&self, path: Toolpath, drive: &[Triangle], fp: &Finish3DParams, clip: Option<&Region>) -> Toolpath {
+        self.certify_keeping(path, drive, fp, clip, None)
+    }
+
+    /// `path` with its links certified, the first hop after move `keep_after` kept a retract
+    /// (`finishing3d::certify_links_keeping`, #6684).
+    pub(super) fn certify_keeping(&self, path: Toolpath, drive: &[Triangle], fp: &Finish3DParams, clip: Option<&Region>, keep_after: Option<usize>) -> Toolpath {
         let (cyl, ball, swept) = (|q| self.cylinder(q), |q| self.ball(q), |a, b| self.swept_over_drive(a, b, drive));
         let stock = finishing3d::StockCeiling { cylinder_at: &cyl, swept_at: &swept, ball_at: &ball, raw_top_z: self.raw_top_z };
-        finishing3d::certify_links(path, drive, fp, &stock, clip, camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT)
+        finishing3d::certify_links_keeping(path, drive, fp, &stock, clip, camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT, keep_after)
     }
 }
 

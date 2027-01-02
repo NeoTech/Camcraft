@@ -171,7 +171,7 @@ pub(crate) use params::scallop_ceiling;
 pub use boundary_cover::BoundaryPlan;
 pub use boundary_pass::{parallel_with_boundary, parallel_with_boundary_plan};
 pub use center_cut::guard as center_cut_guard;
-pub use certified_links::{certify_links, StockCeiling};
+pub use certified_links::{certify_links, certify_links_keeping, StockCeiling};
 pub use center_cut::guard_as as center_cut_guard_as;
 pub use center_cut::guard_shaped as center_cut_guard_shaped;
 pub use deburr::{deburr, deburr_edges, deburr_seamed, DeburrParams, UnreachableEdges};

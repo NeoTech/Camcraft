@@ -259,3 +259,53 @@ fn a_fast_boundary_pass_beside_a_slow_operation_posts() {
     let s: Vec<&str> = posted.program.lines().filter(|l| l.starts_with('S')).collect();
     assert_eq!(s, ["S600 M3", "S9000 M3", "S600 M3"], "{}", posted.program);
 }
+
+/// The 20 x 20 x 10 mm block with its four upright corners chamfered by `c`
+/// mm: an octagonal prism, CCW seen from outside.
+fn chamfered_block(c: f64) -> camcraft_app::geometry::Mesh {
+    use camcraft_app::geometry::{Mesh, Triangle};
+    let (s, z) = (20.0, TOP);
+    let ring = [(c, 0.0), (s - c, 0.0), (s, c), (s, s - c), (s - c, s), (c, s), (0.0, s - c), (0.0, c)];
+    let at = |i: usize, h: f64| Point3::new(ring[i % 8].0, ring[i % 8].1, h);
+    let mut facets = Vec::new();
+    for i in 0..8 {
+        facets.push(Triangle::new(at(i, 0.0), at(i + 1, 0.0), at(i + 1, z)));
+        facets.push(Triangle::new(at(i, 0.0), at(i + 1, z), at(i, z)));
+        if (1..7).contains(&i) {
+            facets.push(Triangle::new(at(0, z), at(i, z), at(i + 1, z)));
+            facets.push(Triangle::new(at(0, 0.0), at(i + 1, 0.0), at(i, 0.0)));
+        }
+    }
+    Mesh::from_facets(facets)
+}
+
+/// Review 8297501943, SHOULD-FIX 1: over the stock that an earlier 3D Finish
+/// left, link certification may turn the hop from the pass to the first line
+/// into a feed along the surface. With the pass's own rpm that hop stays a
+/// retract, so the change back stands in air and the job posts.
+#[test]
+fn after_an_earlier_finish_the_pass_keeps_its_retract_and_posts() {
+    for c in [2.0, 3.0] {
+        let world = world::new_world();
+        let mut h = History::default();
+        h.execute(&world, ImportModel::from_mesh("part", chamfered_block(c)));
+        let stock = StockShape::Box { dx: 28.0, dy: 28.0, dz: 12.0 };
+        let loc = Location { pos: Point3::new(10.0, 10.0, 0.0), ..Default::default() };
+        h.execute(&world, SetStock::new(&world, stock, loc).unwrap());
+        let tool = tools::catalog().into_iter().find(|(name, _)| *name == TOOL).unwrap().1;
+        h.execute(&world, AddTool::new(&world, TOOL, tool).unwrap());
+        for (name, rpm) in [("Earlier", None), ("Finish", Some(600.0))] {
+            let mut p = params(rpm.is_some(), rpm);
+            let OpParams::Finish3D { top_z, .. } = &mut p else { panic!("expected the 3D Finish seed") };
+            *top_z = Height::fixed(11.0);
+            h.execute(&world, CreateOperation::new(&world, name, TOOL, SrcRef::Entity("part".into()), p).unwrap());
+            h.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("chamfer {c}, {name}: {e}")));
+        }
+        let path = model::toolpath_of(&world, &model::find_by_name(&world, "Finish").unwrap()).expect("a cached path").path;
+        assert_eq!(path.spindle.len(), 2, "chamfer {c}: the pass's speed and the change back: {:?}", path.spindle);
+        let back = path.spindle[1].at;
+        assert_eq!(path.moves[back - 1].kind, MoveKind::Rapid, "chamfer {c}: the change back follows a rapid");
+        let posted = posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("chamfer {c}: {e}"));
+        assert!(posted.program.lines().any(|l| l == "S600 M3"), "chamfer {c}: {}", posted.program);
+    }
+}

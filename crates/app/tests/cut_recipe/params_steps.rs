@@ -178,6 +178,13 @@ fn a_boundary_rpm_steps_the_library_to_version_6() {
     };
     let without = cut_recipe::to_text(&[pass(None)]).expect("write without");
     assert_eq!(version_of(&without), cut_recipe::VERSION, "no rpm: no step");
+    let mut off = pass(Some(5000.0));
+    if let OpParams::Finish3D { boundary_pass, .. } = &mut off.params {
+        *boundary_pass = false;
+    }
+    let inert = cut_recipe::to_text(std::slice::from_ref(&off)).expect("write inert");
+    assert_eq!(version_of(&inert), cut_recipe::VERSION, "an rpm with the pass off is inert: no step");
+    assert_eq!(cut_recipe::parse(&inert).expect("parse inert"), [off], "the inert rpm still rides the library");
     let with = pass(Some(5000.0));
     let text = cut_recipe::to_text(std::slice::from_ref(&with)).expect("write with");
     assert_eq!(version_of(&text), cut_recipe::BOUNDARY_RPM_VERSION);

@@ -166,9 +166,12 @@ pub const BOUNDARY_FEED: &str = "boundary feed";
 /// and the feeds that run at it - the pass's feed (`boundary_feed`, or the
 /// operation's `feed` when it states none) and the plunge into the pass
 /// (the speed changes before the pass's first cutting move). The other
-/// feeds of [`posted`] run at the operation's speed, the
-/// [`BOUNDARY_FEED`] row excepted. `None` without the pass or without its
-/// own rpm: the pass then runs at the operation's speed.
+/// feeds of [`posted`] are judged at the operation's speed, the
+/// [`BOUNDARY_FEED`] row excepted. The links that link certification lays
+/// between pieces of the pass run under the pass's speed at the
+/// operation's feed; they ride over the stock and cut no chip, so they are
+/// not judged (review 8297501943, NIT 3). `None` without the pass or
+/// without its own rpm: the pass then runs at the operation's speed.
 #[must_use]
 pub fn own_speed(p: &OpParams, path: Option<&crate::cl::Toolpath>) -> Option<(f64, Vec<PostedFeed>)> {
     let OpParams::Finish3D { feed, plunge_feed, boundary_pass: true, boundary_feed, boundary_rpm: Some(rpm), .. } = p else {

@@ -63,23 +63,19 @@ struct LinkEnv<'a> {
 /// Rewrites internal hops and hop plunges in `path` using `facets`,
 /// `stock`, and optional allowed region `clip`. Notes, cycles, and
 /// non-hop moves pass through untouched.
-pub fn certify_links(
-    path: Toolpath,
-    facets: &[Triangle],
-    p: &Finish3DParams,
-    stock: &StockCeiling<'_>,
-    clip: Option<&Region>,
-    plunge_height: f64,
-) -> Toolpath {
+pub fn certify_links(path: Toolpath, facets: &[Triangle], p: &Finish3DParams, stock: &StockCeiling<'_>, clip: Option<&Region>, plunge_height: f64) -> Toolpath {
+    certify_links_keeping(path, facets, p, stock, clip, plunge_height, None)
+}
+
+/// [`certify_links`], where the first hop after move `keep_after` stays a
+/// retract (its rapids kept, only its plunge lowered): #6684's boundary
+/// pass changes the spindle speed on it, which must stand in air.
+pub fn certify_links_keeping(path: Toolpath, facets: &[Triangle], p: &Finish3DParams, stock: &StockCeiling<'_>, clip: Option<&Region>, plunge_height: f64, keep_after: Option<usize>) -> Toolpath {
     let moves = &path.moves;
-    if moves.is_empty()
-        || facets.is_empty()
-        || !p.tool_diameter.is_finite()
-        || p.tool_diameter <= 0.0
-        || !plunge_height.is_finite()
-    {
+    if moves.is_empty() || facets.is_empty() || !p.tool_diameter.is_finite() || p.tool_diameter <= 0.0 || !plunge_height.is_finite() {
         return path;
     }
+    let mut keep = keep_after;
     let r = p.tool_diameter * 0.5;
     let sups = build_sups(facets, r);
     let env = LinkEnv { r, chord: chord_budget(p), p, sups: &sups, stock, clip, plunge_height };
@@ -102,11 +98,12 @@ pub fn certify_links(
                 i = j;
                 continue;
             }
-            let a = moves[i].from;
-            let b = moves[j - 1].to;
-            if let Some(surf_moves) = try_surface_link(a, b, &env) {
+            let (a, b) = (moves[i].from, moves[j - 1].to);
+            let kept = keep.is_some_and(|k| i > k);
+            keep = keep.filter(|_| !kept);
+            if let Some(surf_moves) = (!kept).then(|| try_surface_link(a, b, &env)).flatten() {
                 out.extend(surf_moves);
-            } else if env.p.retract_z.is_some() {
+            } else if env.p.retract_z.is_some() || kept {
                 // Explicit retract_z already incorporates finishing3d's
                 // model-wall margin; keep its horizontal traverse Z intact
                 // so safe walls stay clear and standing stock is still caught.
