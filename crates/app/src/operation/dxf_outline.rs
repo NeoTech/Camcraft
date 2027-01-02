@@ -111,6 +111,9 @@ pub(super) fn stamp_salt(world: &World, src: &SrcRef, params: &OpParams, h: &mut
     if unsure.hatch {
         h.write(b"dxf-hatch-auto-side-10168");
     }
+    if super::dxf_multi_nest::has_multi_auto(world, src, params) {
+        h.write(b"dxf-auto-multi-drawing-10512");
+    }
 }
 
 /// Refuse the first fault of the outlines that `src` takes.

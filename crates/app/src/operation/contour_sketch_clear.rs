@@ -57,33 +57,46 @@ pub(super) fn rotate(all: &mut [Unpicked], rot: &Rot2) {
     }
 }
 
-/// The walls of one drawing: `outside` for a chain that is cut Outside, and
-/// `inside` for one that is cut Inside.
+/// The walls of one drawing (or all drawings combined when multi-drawing):
+/// `outside` for a chain that is cut Outside, and `inside` for one that is cut Inside.
 #[derive(Default)]
 struct Drawing {
     outside: Vec<KeepWall>,
     inside: Vec<KeepWall>,
     /// The place of each picked chain in `outside`.
-    own: HashMap<ChainId, usize>,
+    own: HashMap<(String, ChainId), usize>,
 }
 
 /// The walls that each closed chain of one operation keeps clear of.
 #[derive(Default)]
 pub(super) struct Walls {
     drawings: HashMap<String, Drawing>,
+    /// Set when closed chains span 2+ drawings so cross-drawing islands stay protected (#10512).
+    shared: bool,
 }
 
 impl Walls {
     /// The walls of the chains that are cut one by one.
     pub(super) fn each(items: &[ResolvedSketchChain], others: &[Unpicked]) -> Self {
         let mut walls = Self::group(others);
+        let shared = items.iter().filter(|i| i.closed).map(|i| i.entity.as_str()).collect::<BTreeSet<_>>().len() > 1;
+        if shared {
+            let mut merged = Drawing::default();
+            for (_, d) in walls.drawings.drain() {
+                merged.inside.extend(d.inside);
+                merged.outside.extend(d.outside);
+            }
+            walls.drawings.insert(String::new(), merged);
+            walls.shared = true;
+        }
         for item in items.iter().filter(|i| i.closed) {
-            let drawing = walls.drawings.entry(item.entity.clone()).or_default();
+            let key = if walls.shared { String::new() } else { item.entity.clone() };
+            let drawing = walls.drawings.entry(key).or_default();
             let wall = KeepWall::closed(item.label.clone(), item.pts.clone(), item.sample_error);
             if item.eff_side != Some(Side::Inside) {
                 drawing.inside.push(wall.clone());
             }
-            drawing.own.insert(item.chain_id, drawing.outside.len());
+            drawing.own.insert((item.entity.clone(), item.chain_id), drawing.outside.len());
             drawing.outside.push(wall);
         }
         walls
@@ -104,9 +117,10 @@ impl Walls {
 
     /// What the cut of `item` on `side` keeps clear of.
     pub(super) fn of(&self, item: &ResolvedSketchChain, side: Side) -> KeepClear<'_> {
-        match self.drawings.get(&item.entity) {
+        let key = if self.shared { "" } else { item.entity.as_str() };
+        match self.drawings.get(key) {
             Some(d) if side == Side::Inside => KeepClear { walls: &d.inside, own: None },
-            Some(d) => KeepClear { walls: &d.outside, own: d.own.get(&item.chain_id).copied() },
+            Some(d) => KeepClear { walls: &d.outside, own: d.own.get(&(item.entity.clone(), item.chain_id)).copied() },
             None => KeepClear::default(),
         }
     }

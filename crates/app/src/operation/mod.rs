@@ -309,6 +309,7 @@ mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
 mod dxf_hatch;
 pub(crate) use dxf_hatch::unsure_chain;
+mod dxf_multi_nest;
 mod dxf_outline;
 mod dxf_way_out;
 pub(crate) use dxf_outline::unsure_role;

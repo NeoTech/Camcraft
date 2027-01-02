@@ -454,3 +454,6 @@ mod way_out;
 // #10214: the entry of a closed chain stays clear of the other contours.
 #[path = "contour_dxf_sketch/clear_of_islands.rs"]
 mod clear_of_islands;
+// #10512: DXF side Auto across two drawings of one operation.
+#[path = "contour_dxf_sketch/two_drawings.rs"]
+mod two_drawings;

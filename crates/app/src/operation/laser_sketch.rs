@@ -45,6 +45,7 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
     let mut roles: Vec<(String, LoopRole)> = Vec::new();
     let mut runs: Vec<Vec<Point2>> = Vec::new();
     let mut sides = AutoSides::default();
+    let combined = if picked { super::dxf_multi_nest::for_src(world, src)? } else { None };
     visit_src_chains(world, src, |name, pose, chain, label| {
         let Some(pose) = pose else {
             return Err(GenError::Invalid(format!("DXF profile '{name}' has no stock to lie on - set up stock first")));
@@ -62,14 +63,22 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
             )));
         }
         if picked && let Some(nesting) = chain.nesting() {
-            let unsure = sides.unsure(world, name).filter(|_| !holds_the_picked_runs(world, src, name, chain));
-            let role = match (nesting, unsure) {
-                (Ok(n), None) => Ok(n.role),
-                (Ok(_), Some(why)) => Err(format!(
-                    "because {why} Close the gap in the drawing. A laser profile has no side for one chain: if the open contours \
-                     are lines to cut or to mark, cut this ring from a drawing without them. {FRAME}"
-                )),
-                (Err(e), _) => Err(format!("because {e}. Repair the outline in the drawing: a laser profile has no side for one chain. {FRAME}")),
+            let role = if let Some(map) = &combined {
+                match map.resolve(world, name, chain.id()) {
+                    Ok(r) => Ok(r.role),
+                    Err((why, way_out)) if way_out == dxf_way_out::HATCH => Err(format!("because {why} {}", dxf_way_out::HATCH_LASER)),
+                    Err((why, _)) => Err(format!("because {why} A laser profile has no side for one chain. {FRAME}")),
+                }
+            } else {
+                let unsure = sides.unsure(world, name).filter(|_| !holds_the_picked_runs(world, src, name, chain));
+                match (nesting, unsure) {
+                    (Ok(n), None) => Ok(n.role),
+                    (Ok(_), Some(why)) => Err(format!(
+                        "because {why} Close the gap in the drawing. A laser profile has no side for one chain: if the open contours \
+                         are lines to cut or to mark, cut this ring from a drawing without them. {FRAME}"
+                    )),
+                    (Err(e), _) => Err(format!("because {e}. Repair the outline in the drawing: a laser profile has no side for one chain. {FRAME}")),
+                }
             };
             let role = role
                 .map_err(|why| GenError::Invalid(format!("laser profile: {label}: cannot determine inside vs outside automatically, {why}")))?;

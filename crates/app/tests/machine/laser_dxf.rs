@@ -346,3 +346,47 @@ fn a_hole_too_tight_for_the_kerf_is_refused_by_name() {
         "{err:?}"
     );
 }
+
+#[test]
+fn two_drawings_plate_and_hole_laser_cuts_hole_inside_first() {
+    // #10512: plate X10..90 and circle X50 Y50 R10 in two drawings picked in one Laser Profile.
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, LoadMachine::builtin(&world, MACHINE).expect("mounts"));
+    h.execute(&world, AddTool::new(&world, HEAD, laser_tool(0.2)).expect("laser head"));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 120.0, dy: 120.0, dz: 3.0 }, Location::default()).expect("stock"));
+    let plate = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+                 0\nLWPOLYLINE\n8\ncut\n90\n4\n70\n1\n10\n10\n20\n10\n10\n90\n20\n10\n10\n90\n20\n90\n10\n10\n20\n90\n\
+                 0\nENDSEC\n0\nEOF\n";
+    let bores = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+                 0\nCIRCLE\n8\nholes\n10\n50\n20\n50\n40\n10\n\
+                 0\nENDSEC\n0\nEOF\n";
+    h.execute(&world, ImportDxf::from_bytes(&world, None, "plate.dxf", plate.as_bytes(), &DxfOptions::default()).expect("plate"));
+    h.execute(&world, ImportDxf::from_bytes(&world, None, "bores.dxf", bores.as_bytes(), &DxfOptions::default()).expect("bores"));
+    let src = SrcRef::Selection(vec![
+        GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer("cut".into()) },
+        GeoSel { entity: "bores".into(), feature: FeatureSel::SketchLayer("holes".into()) },
+    ]);
+    h.execute(&world, CreateOperation::new(&world, "Laser1", HEAD, src, OpParams::LaserProfile(laser_op())).expect("op"));
+    h.execute(&world, GenerateOperation::new(&world, "Laser1").expect("generates"));
+    let p = path(&world);
+    let mut hole_lo = f64::INFINITY;
+    let mut hole_hi = f64::NEG_INFINITY;
+    let mut plate_min = f64::INFINITY;
+    for m in p.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
+        for (_, q) in m.segments3(0.005) {
+            let r = (q.x - 50.0).hypot(q.y - 50.0);
+            if r < 20.0 {
+                hole_lo = hole_lo.min(r);
+                hole_hi = hole_hi.max(r);
+            } else {
+                let d = (q.x - 50.0).abs().max((q.y - 50.0).abs());
+                plate_min = plate_min.min(d);
+            }
+        }
+    }
+    // The lead-in starts inside the hole (smaller than 9.9); the contour cut itself sits at R9.9 (kerf/2 inside).
+    assert!(hole_lo < 9.9 && (hole_hi - 9.9).abs() < 0.05, "hole R10 cut kerf/2 inside at R9.9, got [{hole_lo:.3}, {hole_hi:.3}]");
+    assert!((plate_min - 40.1).abs() < 0.05, "plate X10..90 cut kerf/2 outside at 40.1, got {plate_min:.3}");
+    assert!(p.notes.iter().any(|n| n.starts_with("laser: 2 contour(s) cut inner first (1 hole(s)")), "{:?}", p.notes);
+}
