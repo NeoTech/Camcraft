@@ -45,6 +45,13 @@ pub fn is_square(rot: [f64; 4]) -> bool {
         })
 }
 
+/// Does `rot` stand the local Z axis on the machine Z? `Some(true)` up,
+/// `Some(false)` down, `None` off it (within [`SQUARE_TOL`]).
+fn upright(rot: [f64; 4]) -> Option<bool> {
+    let z = transform_point(Point3::new(0.0, 0.0, 1.0), Point3::ZERO, rot);
+    (z.x.abs() <= SQUARE_TOL && z.y.abs() <= SQUARE_TOL).then_some(z.z > 0.0)
+}
+
 /// (min, max) of points in the stock-local frame of `loc`.
 fn local_bounds(loc: Location, pts: &[Point3]) -> Option<([f64; 3], [f64; 3])> {
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -120,16 +127,17 @@ pub fn keep_square(
 }
 
 /// The refusal for a stock turned off the machine axes (#2177).
-pub const OBLIQUE_STOCK: &str =
-    "the stock stands turned off the machine axes - the simulation cuts only a stock square to them; set the stock again";
+pub const OBLIQUE_STOCK: &str = "the stock stands turned off the machine axes - the simulation cuts only a stock square to them; \
+     turn the stock square to the axes, or give this setup its own stock";
 /// #2177: the stock as the simulation models it - one law for the
 /// program sim, the carried body and the viewport's traced stock. An
 /// unturned stock is returned as it is (bytes for bytes). A box turned
 /// by a quarter-turn multiple (within [`SQUARE_TOL`]: a locate's float
 /// noise included) is the same solid as an unturned box with its sides
-/// swapped; an upright cylinder (axis up or down) is an unturned one
-/// with its floor at its lower end. A cylinder along X or Y keeps its
-/// placement for the analytic laid-cylinder builder (#2758).
+/// swapped; an upright cylinder (axis up or down), turned by any angle
+/// about its own axis, is an unturned one with its floor at its lower
+/// end: the turn leaves the same solid (#9650). A cylinder along X or Y
+/// keeps its placement for the analytic laid-cylinder builder (#2758).
 /// A stock made from the model is read
 /// from its placed mesh, so any turn stands. Anything else is refused
 /// by name.
@@ -139,6 +147,12 @@ pub const OBLIQUE_STOCK: &str =
 pub fn sim_frame(shape: &StockShape, loc: Location) -> Result<(StockShape, Location), String> {
     if loc.rot == crate::geometry::IDENTITY_Q || matches!(shape, StockShape::FromModel { .. }) {
         return Ok((shape.clone(), loc));
+    }
+    if let StockShape::Cylinder { height, .. } = shape
+        && let Some(up) = upright(loc.rot)
+    {
+        let z = if up { loc.pos.z } else { loc.pos.z - height };
+        return Ok((shape.clone(), Location { pos: Point3::new(loc.pos.x, loc.pos.y, z), rot: crate::geometry::IDENTITY_Q }));
     }
     if !is_square(loc.rot) {
         return Err(OBLIQUE_STOCK.into());
@@ -150,7 +164,6 @@ pub fn sim_frame(shape: &StockShape, loc: Location) -> Result<(StockShape, Locat
         let i = (0..3).fold(0, |b, k| if c[k].abs() > c[b].abs() { k } else { b });
         (i, c[i] > 0.0)
     };
-    let up = lands(axis(Point3::new(0.0, 0.0, 1.0)));
     match shape {
         StockShape::Box { dx, dy, dz } => {
             let mut d = [0.0; 3];
@@ -160,11 +173,6 @@ pub fn sim_frame(shape: &StockShape, loc: Location) -> Result<(StockShape, Locat
             let c = transform_point(Point3::new(0.0, 0.0, 0.5 * dz), loc.pos, loc.rot);
             let pos = Point3::new(c.x, c.y, c.z - 0.5 * d[2]);
             Ok((StockShape::Box { dx: d[0], dy: d[1], dz: d[2] }, Location { pos, rot: crate::geometry::IDENTITY_Q }))
-        }
-        StockShape::Cylinder { height, .. } if up.0 == 2 => {
-            let z = if up.1 { loc.pos.z } else { loc.pos.z - height };
-            let pos = Point3::new(loc.pos.x, loc.pos.y, z);
-            Ok((shape.clone(), Location { pos, rot: crate::geometry::IDENTITY_Q }))
         }
         StockShape::Cylinder { .. } => Ok((shape.clone(), loc)),
         StockShape::FromModel { .. } => Ok((shape.clone(), loc)),
@@ -205,6 +213,21 @@ mod tests {
         assert_eq!(sim_frame(&c, side), Ok((c.clone(), side)));
         let m = StockShape::FromModel { source: "part".into() };
         assert_eq!(sim_frame(&m, oblique), Ok((m.clone(), oblique)), "the placed mesh stands");
+    }
+
+    /// #9650: an upright bar turned by any angle about its own axis is its
+    /// unturned twin (floor kept, also upside down); a tilted bar is refused.
+    #[test]
+    fn an_upright_bar_turned_about_its_axis_is_unturned() {
+        let c = StockShape::Cylinder { diameter: 90.0, height: 20.0 };
+        let at = Location { pos: Point3::new(5.0, 6.0, -2.0), ..Location::default() };
+        let spun = Location { rot: quat_from_euler(0.0, 0.0, 30f64.to_radians()), ..at };
+        assert_eq!(sim_frame(&c, spun), Ok((c.clone(), at)));
+        let down = Location { rot: quat_from_euler(std::f64::consts::PI, 0.0, 0.7), ..at };
+        let (s, l) = sim_frame(&c, down).expect("upside down and spun is upright");
+        assert!(s == c && l.rot == crate::geometry::IDENTITY_Q && (l.pos.z + 22.0).abs() < 1e-9, "{l:?}");
+        let tilted = Location { rot: quat_from_euler(30f64.to_radians(), 0.0, 0.0), ..at };
+        assert_eq!(sim_frame(&c, tilted), Err(OBLIQUE_STOCK.into()));
     }
 
     fn corners(lo: [f64; 3], hi: [f64; 3]) -> Vec<Point3> {

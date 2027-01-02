@@ -1,6 +1,10 @@
 //! #8681 review: the bounds, the footprint and a refused carry follow the
 //! block the setup takes over, not the old copy and not the box around it.
+//! #9650: a round bar turned about its own axis is the same bar.
 //! Provenance: our own fixtures over plain re-clamp practice.
+//!
+//! Gate map (#8681, #9650): covers app::stock_sim (grid: resolved_stock),
+//! app::stock_grid, app::stock_follow (sim_frame, OBLIQUE_STOCK), app::nc_sim.
 
 use camcraft_app::commands::{ActivateSetup, AddTool, SetSetupMachine};
 use camcraft_app::geometry::{quat_mul, transform_point, Mesh, Point3, Triangle};
@@ -54,13 +58,7 @@ fn replace(world: &World, h: &mut History, shape: StockShape, at: Location) {
 /// The box of the mesh `stock_grid` places: the source facets, turned into
 /// Setup2. Not the box of that mesh's box.
 fn mesh_hull(world: &World) -> (Point3, Point3) {
-    let e = camcraft_app::setup::stock_entity(world, Some("Setup1")).expect("source stock");
-    let at = camcraft_app::model::transform_of(world, &e).unwrap_or_default();
-    let turn = camcraft_app::setup_relative::transform_between(world, "Setup1", "Setup2").expect("turn");
-    let placed = Location {
-        pos: transform_point(at.pos, turn.pos, turn.rot),
-        rot: quat_mul(turn.rot, at.rot),
-    };
+    let (e, placed) = placed_source(world);
     let facets = camcraft_app::model::facets_of(world, &e).expect("facets");
     let mut lo = Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
     let mut hi = Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -72,6 +70,14 @@ fn mesh_hull(world: &World) -> (Point3, Point3) {
         }
     }
     (lo, hi)
+}
+
+/// Setup1's stock entity and its place turned into Setup2.
+fn placed_source(world: &World) -> (flecs_ecs::prelude::Entity, Location) {
+    let e = camcraft_app::setup::stock_entity(world, Some("Setup1")).expect("source stock");
+    let at = camcraft_app::model::transform_of(world, &e).unwrap_or_default();
+    let turn = camcraft_app::setup_relative::transform_between(world, "Setup1", "Setup2").expect("turn");
+    (e, Location { pos: transform_point(at.pos, turn.pos, turn.rot), rot: quat_mul(turn.rot, at.rot) })
 }
 
 /// A right-triangle prism. Its box has a corner the prism does not.
@@ -170,18 +176,46 @@ fn nc_between(world: &World, x: f64, y: f64, z0: f64, z1: f64) -> NcSimReport {
     };
     match simulate_nc_text(world, &text, &parse, &opts) {
         Ok(report) => report,
-        Err(err) => panic!("an oblique taken-over box is not a refusal: {err}"),
+        Err(err) => panic!("a taken-over box or upright bar is not a refusal: {err}"),
     }
 }
 
-/// A bar turned 45° about Z is not square to the axes.
+/// #9650: Setup2 takes over a 90 x 20 bar and turns it 30° about Z, its own
+/// axis; then the bar is edited in Setup1. The turn leaves the same bar:
+/// the grid and the bound are the round bar, a rapid into its centre is in
+/// stock and a rapid at a corner of its square box is in air. Not refused.
 #[test]
-fn old_copy_8681_bar_off_axis_has_no_bound() {
-    let (world, mut h) = two([0.0, 0.0, 45.0]);
+fn old_copy_9650_bar_turned_about_its_axis_is_the_same_bar() {
+    let (world, mut h) = two([0.0, 0.0, 30.0]);
+    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    replace(&world, &mut h, StockShape::Cylinder { diameter: 90.0, height: 20.0 }, at);
+    stock_grid(&world, Some("Setup2"), 2.0).expect("a bar turned about its axis is cut");
+    let c = placed_source(&world).1.pos;
+    let (lo, hi) = stock_bounds(&world, Some("Setup2")).expect("the bar has a bound");
+    assert!(
+        same3([lo.x, lo.y, lo.z], [c.x - 45.0, c.y - 45.0, c.z]) && same3([hi.x, hi.y, hi.z], [c.x + 45.0, c.y + 45.0, c.z + 20.0]),
+        "bound {lo:?}..{hi:?}, bar at {c:?}"
+    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
+    let (clear, mid) = (c.z + 22.0, c.z + 10.0);
+    let into = nc_between(&world, c.x, c.y, clear, mid);
+    assert!(into.findings.iter().any(|f| f.kind == NcFindingKind::RapidInStock), "centre {:?}", into.findings);
+    // 40 mm off the axis in X and Y is 56.6 mm from it: outside the 45 mm
+    // radius, so a box round the bar would name it and the bar does not.
+    let corner = nc_between(&world, c.x + 40.0, c.y + 40.0, clear, mid);
+    assert!(corner.findings.iter().all(|f| f.kind != NcFindingKind::RapidInStock), "corner {:?}", corner.findings);
+}
+
+/// A bar tilted 30° about X stands off the machine axes: a real fault, still
+/// refused by name, with no bound. The refusal names a way out.
+#[test]
+fn old_copy_8681_bar_tilted_off_axis_has_no_bound() {
+    let (world, mut h) = two([30.0, 0.0, 0.0]);
     let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
     replace(&world, &mut h, StockShape::Cylinder { diameter: 90.0, height: 20.0 }, at);
     let err = stock_grid(&world, Some("Setup2"), 2.0).expect_err("oblique");
-    assert!(err.contains(OBLIQUE_STOCK), "{err}");
+    assert!(err.contains(OBLIQUE_STOCK) && err.contains("its own stock"), "{err}");
     assert!(stock_bounds(&world, Some("Setup2")).is_none(), "a refused bar has no bound");
 }
 

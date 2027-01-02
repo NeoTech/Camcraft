@@ -1,15 +1,14 @@
-//! #320: a setup's stock source - its own stock, or what the setup
-//! before it leaves behind. Unpicked, it reads #317's implicit rule, so
-//! an untouched document simulates bit for bit as before. A pick changes
-//! where the sim starts, marks the setup's operations Stale, undoes, and
-//! round-trips; a carry the sim refuses cannot be picked; a new block
-//! after a flip still reports a gouge cut before it; the setup sheet
-//! states the source.
-//! Provenance: our own fixtures (a faced block) over plain re-clamp
-//! practice; no vendor material consulted.
+//! #320: a setup's stock source - its own stock, or what the setup before it
+//! leaves behind. Unpicked, it reads #317's implicit rule (bit for bit as
+//! before). A pick moves where the sim starts, marks the operations Stale,
+//! undoes and round-trips; a refused carry cannot be picked; a new block after
+//! a flip still reports a gouge cut before it; the setup sheet states the source.
+//! Provenance: our own fixtures (a faced block) over plain re-clamp practice.
 //!
-//! Gate map (#320): app::setup_stock, SetSetupStockSource, app::stock_sim,
-//! simulate_document, carry, incoming_body, stamp, stock_source, setup sheet.
+//! Gate map (#320, #9650): covers app::setup_stock, app::commands
+//! (SetSetupStockSource), app::stock_sim, sim::stock_sim (simulate_document, carry,
+//! incoming_body), app::operation (stamp), app::project (stock_source),
+//! app::setup_sheet (STOCK source).
 //! Lane shape (M4.4): all tests here run in seconds.
 #[path = "setup_stock_source/carried_heights.rs"]
 mod carried_heights;
