@@ -19,7 +19,8 @@
 use super::{Finding, Scene, Steel, Step};
 use crate::accessory::Accessory;
 use crate::accessory::nest::{Nest, NestShape};
-use crate::held_stock::{self, Foot, Plan, Range, TOL};
+use crate::geometry::Aabb;
+use crate::held_stock::{self, Foot, Held, Plan, Range, TOL};
 use crate::schema::FixtureDef;
 use crate::vise_grip::around;
 
@@ -27,6 +28,11 @@ use crate::vise_grip::around;
 pub(super) const LOWER: &str = "fixture_carrier_lower";
 /// The most that a carrier is lifted when less was cut off under the part, mm.
 const LIFT: f64 = 10.0;
+
+/// The most that a carrier of the stock `held`, with the box `all`, is lifted, mm.
+pub(crate) fn most_lift(all: &Aabb, held: &Held) -> f64 {
+    (all.min.z - held.raw_low).max(LIFT) + TOL
+}
 
 /// The top of a carrier, and where it is seen from above.
 struct Top {
@@ -307,7 +313,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel], said: &[String], clamped: boo
     };
     // More than the earlier setups cut off under the part: a fixture is missing
     // there, and no plate is lifted off its base into its place.
-    if up > (s.all.min.z - s.held.raw_low).max(LIFT) + TOL {
+    if up > most_lift(&s.all, &s.held) {
         f.refusal = Some(if s.held.is_own() {
             format!("it stands {up:.3} mm lower, so a fixture can be missing between them: place it by position")
         } else {

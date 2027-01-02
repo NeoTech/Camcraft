@@ -22,6 +22,8 @@ use crate::state::{CommandKind, FixtureLibDialog, HoldingCmd, State};
 
 #[path = "vise_dialog_tests.rs"]
 mod dialog_says;
+#[path = "vise_card_stack_tests.rs"]
+mod stack;
 
 fn job(setup: bool, (dx, dy): (f64, f64)) -> State {
     let mut st = State::new();

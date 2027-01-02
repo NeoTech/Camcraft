@@ -43,6 +43,7 @@
 
 use flecs_ecs::prelude::World;
 
+pub(crate) use self::carriers::most_lift;
 pub(crate) use self::kept::keeps;
 pub use self::kept::{forget, judgements};
 pub use self::seen::Hang;

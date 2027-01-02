@@ -51,6 +51,7 @@ use crate::{fixture, model, setup, setup_align, setup_stock};
 mod chain;
 mod pair;
 mod plan;
+pub(crate) mod rests;
 use chain::Held;
 use plan::{MIN_AREA, P2, area, ccw, clip, plan2, rect, volume6};
 

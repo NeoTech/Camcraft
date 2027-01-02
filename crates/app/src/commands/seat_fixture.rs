@@ -1,7 +1,7 @@
 //! Seat a fixture at the machined stock again (#8305): the vise and the
 //! parallels in it, a chuck, or a plate with its mod vise, in ONE undo unit.
 //! The user runs it on a finding of `seat_check`; nothing else moves a
-//! placed fixture. The other answer to a finding is [`ConfirmHang`]: the part
+//! placed fixture. What the vise stands on goes along (`seat_supports`). The other answer to a finding is [`ConfirmHang`]: the part
 //! hangs in the jaws at the height that the document shows.
 //!
 //! Provenance: our own composition of the vise, accessory and move commands
@@ -10,6 +10,7 @@
 use flecs_ecs::prelude::World;
 
 use super::rehearsal::Rehearsal;
+use super::seat_supports::{self, Along};
 use crate::commands::{BatchCommand, Command, CommandError, MoveFixture, RefitModVise, SetAccessory, SetVise};
 use crate::schema::FixtureDef;
 use crate::seat_check::{self, Finding, Level, Step};
@@ -20,6 +21,7 @@ pub struct SeatFixture {
     batch: BatchCommand,
     finding: Finding,
     moved: Vec<String>,
+    left: Option<String>,
 }
 
 /// The finding that holds fixture `name`, or why there is none.
@@ -57,21 +59,23 @@ impl SeatFixture {
         let setup = Some(finding.setup.as_str()).filter(|s| !s.is_empty());
         // Tried out on a twin: a refit reads the plate where it then stands, and a vise
         // does not come into another fixture.
-        let mut r = Rehearsal::of(world, setup);
-        for step in &finding.steps {
-            run(&mut r, step)?;
-        }
+        let (mut r, mut left) = tried(world, setup, &finding)?;
         // Other steel keeps the rule of the check: a plate can go up beside a block.
         if r.is_vise(name)
             && let Some((_, why)) = r.clash()
         {
-            return Err(CommandError::Invalid(format!("'{name}' cannot be seated again as it is: {why}")));
+            let and = left.filter(|l| !l.contains(&why)).map(|l| format!("; {l}")).unwrap_or_default();
+            return Err(CommandError::Invalid(format!("'{name}' cannot be seated again as it is: {why}{and}")));
+        }
+        if r.is_vise(name) {
+            let said: Vec<String> = left.into_iter().chain(seat_supports::new_gaps(world, &r, setup)).collect();
+            left = Some(said.join("; ")).filter(|s| !s.is_empty());
         }
         // CamCraft puts it there: what stands then is on its record.
         r.record(name, true);
         r.settle(&r.with_steel());
         let moved = r.moved();
-        Ok(Self { batch: BatchCommand::new(format!("seat {name} on the stock"), r.into_steps()), finding, moved })
+        Ok(Self { batch: BatchCommand::new(format!("seat {name} on the stock"), r.into_steps()), finding, moved, left })
     }
 
     /// Each fixture that the step moves or changes.
@@ -80,11 +84,37 @@ impl SeatFixture {
         &self.moved
     }
 
+    /// Why the fixtures under the vise did not go along, and each gap that the step leaves.
+    #[must_use]
+    pub fn left(&self) -> Option<&str> {
+        self.left.as_deref()
+    }
+
     /// What was found, and what the command changes.
     #[must_use]
     pub fn finding(&self) -> &Finding {
         &self.finding
     }
+}
+
+/// The steps on a twin, with the stack under the vise when that can go along; else
+/// without it, and why it stays.
+fn tried(world: &World, setup: Option<&str>, finding: &Finding) -> Result<(Rehearsal, Option<String>), CommandError> {
+    let all = |r: &mut Rehearsal| finding.steps.iter().try_for_each(|step| run(r, step));
+    let left = match seat_supports::of(world, setup, finding) {
+        Along::Nothing => None,
+        Along::Stays(why) => Some(why),
+        Along::Moves(stack) => {
+            let mut r = Rehearsal::of(world, setup);
+            match stack.run(&mut r).and_then(|()| all(&mut r)).map_or_else(|e| Some(e.to_string()), |()| stack.wrong(&r, setup)) {
+                None => return Ok((r, None)),
+                why => why,
+            }
+        }
+    };
+    let mut r = Rehearsal::of(world, setup);
+    all(&mut r)?;
+    Ok((r, left))
 }
 
 fn run(r: &mut Rehearsal, step: &Step) -> Result<(), CommandError> {

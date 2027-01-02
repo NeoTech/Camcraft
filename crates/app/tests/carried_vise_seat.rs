@@ -52,6 +52,8 @@ mod own_stock;
 mod pins;
 #[path = "carried_vise_seat/placed.rs"]
 mod placed;
+#[path = "carried_vise_seat/stack.rs"]
+mod stack;
 #[path = "carried_vise_seat/tips.rs"]
 mod tips;
 #[path = "carried_vise_seat/who_carries.rs"]
