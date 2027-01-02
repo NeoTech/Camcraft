@@ -3,10 +3,11 @@
 //! the part (#8412), so the folder asks for a review of the direction. A turn
 //! cannot be read safely from a new mesh, so each new shape asks.
 //! Provenance: the steps of the issue, over the plate of the parent suite.
-use super::turn_pattern::{DIRECTION, assert_held, notes, patterned};
+use super::turn_pattern::{DIRECTION, notes, patterned};
 use super::turn_pattern_older_part::older_quiet;
+use super::version_places::post;
 use super::*;
-use camcraft_app::commands::turn_places::SHAPE;
+use camcraft_app::commands::turn_places::{SHAPE, VERSION};
 use camcraft_app::commands::{MarkOperationReviewed, TurnFixture, UpdateModel};
 use camcraft_app::project::{open, save_text};
 
@@ -18,6 +19,13 @@ fn turned(deg: f64) -> Vec<Triangle> {
 
 fn update(world: &World, h: &mut History, name: &str, tris: Vec<Triangle>) {
     h.execute(world, UpdateModel::new(world, name, Mesh::from_facets(tris)).expect("the new version"));
+}
+
+/// The member asks for its own places too (#8811), and one review clears both.
+fn assert_held(world: &World, h: &mut History, what: &str) {
+    assert_eq!(notes(world, "Cut"), [VERSION, DIRECTION], "{what}");
+    let why = post(world, h).expect_err("the copies are not on the part");
+    assert!(why.contains("direction of the copies"), "{what}: {why}");
 }
 
 /// The steps of the issue: on `main` both turns posted with no note, and the
@@ -45,7 +53,7 @@ fn the_note_of_a_new_version_stays_in_the_file() {
     update(&world, &mut h, "part", turned(90.0));
     let read = new_world();
     open(&read, &save_text(&world).expect("save")).expect("open");
-    assert_eq!(notes(&read, "Cut"), [DIRECTION], "the file keeps the hold");
+    assert_eq!(notes(&read, "Cut"), [VERSION, DIRECTION], "the file keeps the hold");
     let mut h = History::default();
     h.execute(&read, MarkOperationReviewed::new(&read, "Cut").expect("reviewed"));
     let again = new_world();
@@ -53,8 +61,8 @@ fn the_note_of_a_new_version_stays_in_the_file() {
     assert!(notes(&again, "Cut").is_empty(), "the file keeps the review");
 }
 
-/// The same shape again and a folder with one copy ask nothing, as after a
-/// turn.
+/// The same shape again asks nothing. A folder with one copy has no direction
+/// to check: only its member asks (#8811).
 #[test]
 fn a_new_version_that_moves_no_member_asks_nothing() {
     let (world, mut h, _) = patterned(2);
@@ -62,7 +70,7 @@ fn a_new_version_that_moves_no_member_asks_nothing() {
     assert!(notes(&world, "Cut").is_empty(), "the same shape");
     let (world, mut h, _) = patterned(1);
     update(&world, &mut h, "part", turned(90.0));
-    assert!(notes(&world, "Cut").is_empty(), "one copy is the member itself");
+    assert_eq!(notes(&world, "Cut"), [VERSION], "one copy is the member itself");
 }
 
 /// A new version of a fixture asks as its turn does (#8605, `Changes::model`):
@@ -97,7 +105,7 @@ fn a_new_version_of_a_fixture_asks_as_its_turn_does() {
             e.entity_view(&world).set(camcraft_app::schema::Operation { src: SrcRef::Entity(plate.clone()), ..op });
         }
         update(&world, &mut h, &plate, turned(90.0));
-        let want: &[&str] = if cut { &[DIRECTION] } else { &[] };
+        let want: &[&str] = if cut { &[VERSION, DIRECTION] } else { &[] };
         assert_eq!(notes(&world, "Cut"), want, "a plate that an operation cuts={cut}");
     }
 }
@@ -115,9 +123,8 @@ fn a_folder_with_a_member_of_another_part_remembers_the_new_version() {
     update(&world, &mut h, "part", turned(180.0));
     assert_eq!(notes(&world, "Other"), [DIRECTION], "a new version of a part asks for each folder: once too many here");
     regroup(&world, &mut h, &folder, &["Other", "Cut"]);
-    for op in ["Cut", "Other"] {
-        assert_eq!(notes(&world, op), [DIRECTION], "{op}: the new version asks for each member");
-    }
+    assert_eq!(notes(&world, "Cut"), [VERSION, DIRECTION], "its places are on the part (#8811)");
+    assert_eq!(notes(&world, "Other"), [DIRECTION], "its places are on the other part");
 }
 
 /// A copy of the operation from before the new version goes into the folder.

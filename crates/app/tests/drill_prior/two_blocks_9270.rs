@@ -13,6 +13,10 @@ use super::*;
 mod block_of_others;
 #[path = "block_of_later_9299.rs"]
 mod block_of_later;
+#[path = "pitch_step_9402.rs"]
+mod pitch_step;
+#[path = "later_after_a_cut_8698.rs"]
+mod later_after_a_cut;
 #[path = "block_of_later_setup_9356.rs"]
 mod block_of_later_setup;
 
@@ -48,6 +52,8 @@ struct Between {
     undercut: bool,
     /// "Slot" comes after "Drill1", and has no path when that is generated (#9299).
     later: bool,
+    /// Setup1 cuts Y-12 to Y12 of the block away before this setup, through the whole height (#8698).
+    trim: bool,
 }
 
 fn switch_of(d: &mut Doc, member: &str, copy: u32, on: bool) {
@@ -59,12 +65,15 @@ fn switch_of(d: &mut Doc, member: &str, copy: u32, on: bool) {
 impl Between {
     fn on(setup: &'static str, slot: &'static [u32], drill: &'static [u32]) -> Self {
         let (y, wide, hop, apart, holder) = (-10.0, 20.0, 12.0, 20.0, 14.0);
-        Self { setup, y, wide, beside: 0.0, ends: None, hop, r: None, apart, count: 3, dir: -1.0, slot, drill, alone: false, holder, faced: false, undercut: false, later: false }
+        Self { setup, y, wide, beside: 0.0, ends: None, hop, r: None, apart, count: 3, dir: -1.0, slot, drill, alone: false, holder, faced: false, undercut: false, later: false, trim: false }
     }
 
     /// The document, and what the post says or the refusal of "Drill1".
     fn run(self) -> (Doc, Result<(), String>) {
         let mut d = Doc::new(30.0, None);
+        if self.trim {
+            later_after_a_cut::trim(&mut d);
+        }
         d.activate(self.setup);
         if self.faced {
             let mut face = seed_params(OpType::Face.ordinal());

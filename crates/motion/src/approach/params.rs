@@ -28,6 +28,7 @@ impl Approach {
         approach_distance: DEFAULT_APPROACH_DISTANCE,
         stock_top: None,
         rapid_at_stock_cap: false,
+        tab_lift_held: None,
         equal_steps: false,
         typed_hole: None,
         ramp_feed: 0.0,
@@ -223,6 +224,13 @@ impl Approach {
     #[must_use]
     pub fn ramp_zigs(&self) -> bool {
         self.ramp_angle > 0.0
+    }
+
+    /// The angle (degrees) of a ramp along the first cut: the entry's own,
+    /// or the default ramp angle when it sets none (#5612, #10184).
+    #[must_use]
+    pub fn ramp_angle_or_default(&self) -> f64 {
+        if self.ramp_zigs() { self.ramp_angle } else { crate::links::DEFAULT_RAMP_ANGLE }
     }
 
     /// The point a ramp chord `leg -> e` starts at under the leg limit:

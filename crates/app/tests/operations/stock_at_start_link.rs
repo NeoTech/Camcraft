@@ -10,6 +10,8 @@ use super::*;
 
 #[path = "stock_at_start_arc.rs"]
 mod arc;
+#[path = "stock_at_start_picks.rs"]
+mod picks;
 
 /// A square stock to Z47, `n` cells of 0.5 mm wide, centred on the origin:
 /// one height for each cell.
@@ -100,6 +102,16 @@ fn a_lower_level_read_does_not_make_auto_stay_down() {
     }
     let deepest = depths.iter().copied().fold(0.0, f64::max);
     assert!(deepest > 3.9, "the first level cuts the whole stepdown: {deepest}");
+    // The stock of the box is 21 mm over the bottom: more than the flute.
+    // After the last cut of each level the tool lifts, and does not stay down.
+    for z in levels(&path) {
+        let at = |p: Point3| (p.z - z).abs() < 1e-6;
+        let last = path.moves.iter().rposition(|m| m.kind == MoveKind::Feed && at(m.from) && at(m.to)).expect("a cut at the level");
+        let next = path.moves.get(last + 1).expect("a move after the level");
+        assert!(next.kind == MoveKind::Rapid && next.to.z > z + 1.0, "no lift after the level Z{z}: {next:?}");
+    }
+    let rapids = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
+    assert_eq!(rapids, 9, "three rapids for each level");
 }
 
 /// A 2D Adaptive plan has thousands of short moves. A round top D60 is

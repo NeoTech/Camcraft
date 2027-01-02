@@ -7,13 +7,13 @@ use std::hash::Hasher;
 
 use flecs_ecs::prelude::World;
 
-use super::across::{Chain, carried_body};
+use super::across::{Bounds, Chain, carried_body, round_rim::cut_side};
 use super::copies::{Seen, V, reach};
 use super::plate::{Plate, Rect};
 use super::stock_state::{self, Keyed, Source};
 use super::{PriorPlan, atoms, nose_tips, setup_sure, sweep};
 use crate::cl::Move;
-use crate::stock_sim::{self, Columns, Dexel, SimOp, carry::Held};
+use crate::stock_sim::{self, Columns, Dexel, SimOp, TiltRead, carry::Held};
 
 /// The most cells of drilled holes that are read from the exact record.
 const MOST_CELLS: usize = 200_000;
@@ -82,6 +82,31 @@ impl PriorPlan {
         Ok(all)
     }
 
+    /// The world grid of a pattern folder (#9850 review 6567953595
+    /// BLOCKER 2): the stock with every cutting operation at the places
+    /// it cuts, in the world frame - never a copy's frame, never a
+    /// disabled Copy 1's cut, which posts no rapid and clears no enabled
+    /// place. The R plane law's per-place read asks each enabled place
+    /// its own question at the operation's own place against this one
+    /// grid: the world frame answers every place's read at its own
+    /// offset, where the merge above answers the folder's. `None` for an
+    /// operation in no folder, for a carried chain, and where the work is
+    /// too much - the law then reads no per-place grid, and a copy that
+    /// stands off refuses. The grid is read whole - no plate keeps its
+    /// columns: the per-place read judges holes anywhere in the stock.
+    ///
+    /// # Errors
+    /// The first refusal of the grid.
+    pub(crate) fn place_grids(&self) -> Result<Option<Dexel>, String> {
+        match &self.world {
+            Some(plan) => {
+                camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
+                plan.read(Reading::Left).map(Some)
+            }
+            None => Ok(None),
+        }
+    }
+
     fn read(&self, reading: Reading) -> Result<Dexel, String> {
         match reading {
             Reading::Left if self.in_folder && !self.carried.is_empty() => self.opened(),
@@ -119,7 +144,7 @@ impl PriorPlan {
         sweep(&mut held, &self.ahead)?;
         for (turn, ops) in &self.carried {
             held = match held {
-                Held::Carried(c) => Held::Carried(c.carry_through(turn)?),
+                Held::Carried(c) => Held::Carried(c.carry_read(turn, TiltRead::Covering)?),
                 Held::Plain(_) => return Err("a plain prior stock cannot be carried between setups".into()),
             };
             sweep(&mut held, ops)?;
@@ -195,20 +220,29 @@ fn inside(plate: &Plate, cell: f64) -> Vec<Rect> {
 }
 
 /// The body that enters the setup as each copy has it, on one lattice, and the least radius that sets the lattice; none when no setup is crossed.
-pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_r: f64) -> Result<Option<(Dexel, f64)>, String> {
+/// Between them: the box that holds its metal, where a side can be a cut face (#9365). The grid has no exact record, but each body has one.
+pub(super) fn body_of_copies(world: &World, common: &Chain, seen: &[Seen], tool_r: f64, read: TiltRead) -> Result<Option<(Dexel, Option<Bounds>, f64)>, String> {
     if !common.crosses() {
         return Ok(None);
     }
     let min_r = seen.iter().map(|(chain, _)| chain).chain([common]).flat_map(Chain::ops).filter(|a| a.cut).map(|a| a.radius).filter(|r| *r > 0.0).fold(tool_r, f64::min);
-    let mut all: Option<Dexel> = None;
+    let cut = seen.iter().map(|(chain, _)| chain).chain([common]).any(cut_side::applies);
+    let (mut all, mut copies): (Option<Dexel>, Option<Bounds>) = (None, None);
     for (chain, plate) in seen {
-        let dex = on_plate(carried_body(world, chain, min_r, false)?.dex.clone(), plate.as_ref())?;
+        let there = carried_body(world, chain, min_r, false, read)?;
+        if cut {
+            let held = cut_side::held(&there);
+            copies = Some(copies.map_or(held, |c| cut_side::both(c, held)));
+        }
+        let dex = on_plate(there.dex.clone(), plate.as_ref())?;
         match &mut all {
             Some(all) => all.raise_to(&dex)?,
             None => all = Some(dex),
         }
     }
-    let mut body = carried_body(world, common, min_r, false)?.dex.clone();
+    let first = carried_body(world, common, min_r, false, read)?;
+    let held = cut.then(|| cut_side::held(&first)).map(|h| copies.map_or(h, |c| cut_side::shared(h, c)));
+    let mut body = first.dex.clone();
     all.iter().try_for_each(|all| body.lower_to(all))?;
-    Ok(Some((body, min_r)))
+    Ok(Some((body, held, min_r)))
 }

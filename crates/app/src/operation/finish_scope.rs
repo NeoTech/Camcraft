@@ -177,6 +177,8 @@ pub(crate) fn copy_finish_problems(
         cap_solids: &[],
         analytic_stock: false,
         round_bar: None,
+        stock_facets: None,
+        cut_ahead: false, // the rapid law does not run here
         // #5447: no ramp limit stated, so the ramp law stays silent.
         max_ramp_deg: None,
         open_centerline: false,

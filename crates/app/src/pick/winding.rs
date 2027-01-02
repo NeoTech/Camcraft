@@ -32,6 +32,7 @@ pub use heal::{Healed, healed};
 use weld::{WELD_TOL_MM, Welder, root, union};
 mod open_edge;
 pub use open_edge::open_at;
+mod sheet;
 
 /// A closed body whose |volume| is at most this fraction of its bounding
 /// box's volume (diagonal cubed) has no outside worth trusting.

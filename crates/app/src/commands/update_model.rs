@@ -85,13 +85,15 @@ pub struct UpdateModel {
     /// #1094: a raw-stock-only mark was said of the geometry it replaces,
     /// so a re-import in place drops it, in this same undo step.
     marks: super::stock_source_only::MarkDrops,
+    /// An import over a fixture of CamCraft makes it the user's (`vise_print`).
+    ended: crate::vise_print::Marks,
     /// #3915: picks that follow their faces by SolidCraft name, decided in
     /// `with_source_faces` and traded in this same undo step.
     follow: super::update_model_follow::Follow,
     /// #6374: the modeled threads of each mesh, traded with the facets (`with_threads`).
     threads: crate::modeled_threads::Swap,
-    /// #8636: the pattern folders that a new shape asks to review, as after a turn.
-    folders: super::turn_places::Folders,
+    /// #8636, #8811: the pattern folders and the operations that a new shape asks to review.
+    asked: folders::Asked,
     wcs: super::wcs_follow_stock::WcsFollow, // #8281: origins anchored on a rewritten copy, moved with it
 }
 
@@ -145,7 +147,7 @@ impl UpdateModel {
         // Each copy gets its own snapshot (#7475): two setups can hold
         // copies of two different models that had this same name.
         let copies = stock_copies(world, name);
-        let folders = folders::asked(world, name, &entity, &copies, &mesh);
+        let asked = folders::Asked::of(world, name, &entity, &copies, &mesh);
         Ok(UpdateModel {
             wcs: super::wcs_follow_stock::WcsFollow::of_copies(world, &copies, &mesh.facets)?,
             name: name.to_string(),
@@ -176,9 +178,10 @@ impl UpdateModel {
                 .filter(|d| d.plate.plate.is_some())
                 .map(|d| Box::new((d, crate::plate::mount::Unmounts::of(world, name)))),
             marks: super::stock_source_only::MarkDrops::of(world, name),
+            ended: crate::vise_print::Marks::ended_by(world, name),
             follow: super::update_model_follow::Follow::snapshot(world, name),
             threads: crate::modeled_threads::Swap::of(world, &entity),
-            folders,
+            asked,
         })
     }
 
@@ -277,9 +280,13 @@ impl UpdateModel {
     /// its riders' mount markers alone. For `SetPlate`, which edits the
     /// grid and re-seats the riders itself (#826 review).
     #[must_use]
-    pub(crate) fn keeping_plate(mut self) -> Self {
-        self.plate = None;
-        self
+    pub(crate) fn keeping_plate(self) -> Self {
+        Self { plate: None, asked: self.asked.own_edit(), ..self }
+    }
+
+    /// For the commands that write what CamCraft placed themselves.
+    pub(crate) fn keeping_marks(self) -> Self {
+        Self { ended: crate::vise_print::Marks::default(), asked: self.asked.own_edit(), ..self }
     }
 
     /// What moved between the two revisions this command trades. Computed
@@ -351,8 +358,9 @@ impl Command for UpdateModel {
             p.1.write(world, true);
         }
         self.marks.write(world, true);
+        self.ended.write(world, true);
         self.follow.write(world, true);
-        super::turn_places::write_folders(world, &self.folders, true);
+        self.asked.write(world, true);
         self.wcs.apply(world);
     }
 
@@ -384,7 +392,8 @@ impl Command for UpdateModel {
         }
         self.restore_stock_copies(world);
         self.marks.write(world, false);
+        self.ended.write(world, false);
         self.follow.write(world, false);
-        super::turn_places::write_folders(world, &self.folders, false);
+        self.asked.write(world, false);
     }
 }

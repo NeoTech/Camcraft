@@ -69,6 +69,13 @@ impl LevelStock<'_> {
         self.declared.and_then(|stock| super::remaining(region, stock, prior))
     }
 
+    /// #8648: the highest stock that can stand in the box round `path`, with what
+    /// stands between its cuts. The raw top where the program ahead does not prove it lower.
+    pub fn over_box(&self, path: &Toolpath, prior: &mut PriorCell) -> Option<f64> {
+        let region = rect(swept_bounds(path, self.tool_r).ok()?).filter(|_| self.upright)?;
+        self.remaining(&region, prior).or_else(|| super::regional_top(&region, self.stock()))
+    }
+
     /// [`Self::remaining`] for a Face (#8152): a Face of the stock itself
     /// (`of_stock`, no stock declared beside it) reads the part facets,
     /// which are the stock, so it stages from what the program ahead left.

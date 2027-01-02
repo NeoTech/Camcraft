@@ -20,7 +20,8 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, beside, carriers, finding, has_seat, inside, is_plain, judged, steel_of};
+use super::grip::GRIP_SMALL;
+use super::{Finding, NOT_CHECKED, NOT_KNOWN, Scene, Steel, beside, carriers, finding, has_seat, inside, is_plain, judged, mod_jaw, steel_of};
 use crate::held_stock::{self, TOL};
 use crate::seat_check::Level;
 
@@ -31,6 +32,15 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
         return;
     }
     let setup = declared.unwrap_or_default().to_owned();
+    // It needs no stock, so no answer about the stock leaves it out. It comes after the seats:
+    // `SeatFixture` takes the first hold of a fixture, and this one has no seat.
+    let in_jaws = mod_jaw::judge(&tagged, &setup, &setup);
+    of_the_stock(world, declared, tagged, setup, out);
+    out.extend(in_jaws);
+}
+
+/// What the stock of setup `declared` says of its workholding `tagged`.
+fn of_the_stock(world: &World, declared: Option<&str>, tagged: Vec<Steel>, setup: String, out: &mut Vec<Finding>) {
     let read = held_stock::own(world, declared).and_then(|h| match h {
         Some(h) => h.whole().map(|all| Some((h, all))),
         None => Ok(None),
@@ -56,10 +66,11 @@ pub(super) fn of_setup(world: &World, declared: Option<&str>, out: &mut Vec<Find
         scene.held.tol = TOL;
         let mut within = Vec::new();
         judged::steel(&scene, &mut within);
-        within.retain(|f| f.level == Level::Hold && !found.iter().any(|o| o.fixture == f.fixture));
+        // A small grip is one more word on the same steel, and no answer to its gap (#9489).
+        within.retain(|f| f.level == Level::Hold && !found.iter().any(|o| o.fixture == f.fixture && o.kind != GRIP_SMALL));
         found.extend(within.iter().map(|f| scene.unchecked(&f.fixture, format!("{read}. Measured: {}", f.what))));
     }
     // Not the words on fixtures under each other (#8329), or on a bar that can roll.
-    found.retain(|f| f.level != Level::Unchecked || ([NOT_CHECKED, carriers::LOWER].contains(&f.kind) && !f.by_eye()));
+    found.retain(|f| f.level != Level::Unchecked || ([NOT_CHECKED, GRIP_SMALL, carriers::LOWER].contains(&f.kind) && !f.by_eye()));
     out.extend(found);
 }

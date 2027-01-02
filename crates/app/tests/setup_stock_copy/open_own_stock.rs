@@ -18,6 +18,8 @@ use super::*;
 
 #[path = "open_own_stock_ways.rs"]
 mod ways;
+#[path = "open_own_stock_sheet.rs"]
+mod sheet;
 
 const DRILL: &str = "DR-0600";
 /// The words of the finding of this clause.

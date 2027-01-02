@@ -239,3 +239,6 @@ fn a_skin_beside_the_first_place_stands_for_a_floor_pass_in_a_folder() {
         assert!(hits.is_empty() || tp.warnings.iter().any(Warning::blocks_post), "leave {leave}, rest rough {rest_rough}: {}", hits.join("\n"));
     }
 }
+
+#[path = "skin_lift_folder.rs"]
+mod folder;

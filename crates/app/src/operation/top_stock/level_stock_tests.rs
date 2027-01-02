@@ -222,6 +222,25 @@ fn the_level_read_follows_the_sweep_not_its_box() {
     }
 }
 
+/// #8648: a cell beside the sweep counts for the rapids across the box, and one
+/// outside the box does not. No read: the raw top. A tilted plane: none.
+#[test]
+fn the_stock_in_the_box_counts_for_a_rapid_across_it() {
+    let path = {
+        let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 36.0));
+        b.push(MoveKind::Feed, Point3::new(16.0, 16.0, 36.0), Some(100.0));
+        b.finish()
+    };
+    for (spot, upright, analytic, top) in [((-2.0, 18.0), true, true, Some(47.0)), ((40.0, 40.0), true, true, Some(36.5)), ((40.0, 40.0), true, false, Some(47.0)), ((40.0, 40.0), false, true, None)] {
+        let (stock, mut prior) = standing_at(Point2::new(spot.0, spot.1));
+        let ls = LevelStock {
+            upright, boxed: true, declared: Some(&stock), part: &stock, analytic,
+            top: Some(36.5), tool_r: 3.0, doubt: None, along: true,
+        };
+        assert_eq!(ls.over_box(&path, &mut prior), top, "{spot:?} {upright} {analytic}");
+    }
+}
+
 /// The air-pass note: a pass at Top over cut stock, then a descent with no
 /// retract, names the lost lead-in. No lead, a retract between them, or
 /// a pass that meets standing stock gives no note.
