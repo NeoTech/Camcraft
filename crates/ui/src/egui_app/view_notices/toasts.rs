@@ -23,6 +23,7 @@
 use egui::{Id, Rect, Ui};
 use solidcraft_ui_kit::toast::{self, Action, Extras, Lead, NoticeLifetime, Place};
 
+use crate::egui_app::shell_window::frame_skips;
 use crate::egui_app::{status_alert, update_notice};
 use crate::post_job::{CHECKING, WAITING};
 use crate::state::State;
@@ -104,8 +105,11 @@ fn status(ui: &Ui, free: Rect, state: &State) -> Option<toast::Shown> {
     let id = Id::unique("view-notices-status");
     let mut st: StatusToast = ui.ctx().data(|d| d.get_temp(id)).unwrap_or_default();
     let key = state.status.serial();
-    // New words, or the same words written again after the toast went.
-    if st.text != *state.status || (st.key != key && (st.closed || st.expired)) {
+    // New words, or the same words written again after the toast went - or,
+    // for the line of a frame fault, written again at all: it lasts as long
+    // as the fault does.
+    let again = st.key != key && (st.closed || st.expired || frame_skips::is_notice(&state.status));
+    if st.text != *state.status || again {
         let alert = status_alert::is_alert(state);
         let life = (!sticky(state)).then(|| NoticeLifetime::new(STATUS_SECONDS));
         st = StatusToast { text: state.status.to_string(), alert, life, ..StatusToast::default() };

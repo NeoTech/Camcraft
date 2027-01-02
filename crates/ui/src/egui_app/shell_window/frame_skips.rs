@@ -15,6 +15,21 @@ const QUIET: Duration = Duration::from_secs(10);
 /// message goes away from the screen after 6 s (early read 8298690070).
 const REPEAT: Duration = Duration::from_secs(3);
 
+/// The status line of a fault, with `{reason}` still to fill.
+const NOTICE: &str = "The window could not draw a frame ({reason}). Please send the log file with a problem report.";
+
+/// The status line of a fault with this reason.
+pub(in crate::egui_app) fn notice(reason: &str) -> String {
+    camcraft_i18n::tr(NOTICE).replace("{reason}", &camcraft_i18n::tr(reason))
+}
+
+/// Whether `status` is the line of a fault. Its toast starts its life again
+/// at each new write (review 6588967207).
+pub(in crate::egui_app) fn is_notice(status: &str) -> bool {
+    let words = camcraft_i18n::tr(NOTICE);
+    words.split_once("{reason}").is_some_and(|(head, tail)| status.starts_with(head) && status.ends_with(tail))
+}
+
 /// Why a frame was not drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Skip {
@@ -76,8 +91,7 @@ impl FrameSkips {
         let due = self.told_user.is_none_or(|at| now.saturating_duration_since(at) >= REPEAT);
         let status = (skip.is_fault() && due).then(|| {
             self.told_user = Some(now);
-            camcraft_i18n::tr("The window could not draw a frame ({reason}). Please send the log file with a problem report.")
-                .replace("{reason}", &camcraft_i18n::tr(skip.words()))
+            notice(skip.words())
         });
         Said { log, status }
     }

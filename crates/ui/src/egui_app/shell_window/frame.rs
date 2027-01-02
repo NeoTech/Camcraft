@@ -199,11 +199,10 @@ impl Shell {
                     wgpu::CurrentSurfaceTexture::Occluded => Skip::Occluded,
                     wgpu::CurrentSurfaceTexture::Outdated => Skip::Outdated,
                     wgpu::CurrentSurfaceTexture::Lost => Skip::Lost,
-                    _ => Skip::Timeout,
+                    wgpu::CurrentSurfaceTexture::Timeout => Skip::Timeout,
+                    // Taken by the arm above.
+                    wgpu::CurrentSurfaceTexture::Success(_) | wgpu::CurrentSurfaceTexture::Suboptimal(_) => return,
                 };
-                if matches!(skip, Skip::Outdated | Skip::Lost) {
-                    surface.configure(device, conf);
-                }
                 // A covered window waits for its next event: some platforms
                 // say it here without `WindowEvent::Occluded`.
                 *next_repaint = (skip != Skip::Occluded)
@@ -215,6 +214,11 @@ impl Shell {
                 }
                 if let Some(line) = said.status {
                     *state.status = line;
+                }
+                // After the log line: a reconfigure that hangs or aborts
+                // still leaves the reason in the log.
+                if matches!(skip, Skip::Outdated | Skip::Lost) {
+                    surface.configure(device, conf);
                 }
                 return;
             }

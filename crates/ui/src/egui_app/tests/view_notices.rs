@@ -20,6 +20,7 @@ use super::structural::painted;
 use super::*;
 use egui_kittest::kittest::NodeT;
 
+mod frame_notice;
 mod import_line;
 mod step_refusal;
 
