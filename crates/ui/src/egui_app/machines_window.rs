@@ -99,6 +99,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             }
         },
     );
+    actions::confirms(ctx, state);
     if closed || action == Action::Cancel {
         state.machines_pane.window = None;
     } else if action == Action::Ok && on_library {

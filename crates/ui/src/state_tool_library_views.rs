@@ -115,7 +115,7 @@ pub struct ShelfView {
     /// The document's unused tools that "Remove unused…" asks about.
     pub unused: Option<Vec<String>>,
     /// Flow v2 slice 35: the user's tool that the Remove question asks about.
-    pub remove: Option<String>,
+    pub remove: Option<(std::path::PathBuf, std::rc::Rc<camcraft_app::tool_library::LibraryTool>)>,
 }
 
 impl ShelfView {

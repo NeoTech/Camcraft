@@ -19,6 +19,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{History, ImportTools};
 use crate::data_dir::{MAX_LIBRARY_BYTES, check_written_size, read_bounded_text};
+use crate::file_change::alone;
 use crate::machine::store::write_atomic;
 use crate::tool_library::{EXTENSION, LibraryTool, export_tool, export_tool_library, parse_tool_library};
 use crate::tools::Tool;
@@ -65,9 +66,19 @@ pub fn load(path: &Path) -> Result<Vec<LibraryTool>, String> {
 }
 
 fn load_within(path: &Path, max_bytes: u64) -> Result<Vec<LibraryTool>, String> {
+    read(path, false, max_bytes).map(|(tools, _)| tools)
+}
+
+/// Show each readable tool even if another row is broken. Never use this
+/// partial list for edits. Those reload the entire library strictly.
+pub fn browse(path: &Path) -> Result<(Vec<LibraryTool>, Option<String>), String> {
+    read(path, true, MAX_LIBRARY_BYTES)
+}
+
+fn read(path: &Path, recover: bool, max_bytes: u64) -> Result<(Vec<LibraryTool>, Option<String>), String> {
     match read_bounded_text(path, max_bytes) {
-        Ok(text) => parse_tool_library(&text).map_err(|e| format!("{}: {e}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Ok(text) => crate::tool_library::read::read(&text, recover).map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Vec::new(), None)),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -150,23 +161,27 @@ pub fn add_tool(name: &str, tool: Tool, path: &Path) -> Result<String, String> {
 
 /// Put `tool` into the file under a free name, as [`add_from`] does.
 pub fn add(mut tool: LibraryTool, path: &Path) -> Result<String, String> {
-    let mut tools = load(path)?;
-    tool.name = free_name(&tools, &tool.name)?;
-    let name = tool.name.clone();
-    tools.push(tool);
-    save(path, &tools)?;
-    Ok(name)
+    alone(path, |why| why, || {
+        let mut tools = load(path)?;
+        tool.name = free_name(&tools, &tool.name)?;
+        let name = tool.name.clone();
+        tools.push(tool);
+        save(path, &tools)?;
+        Ok(name)
+    })
 }
 
-/// Take the tool `name` out of the file.
-pub fn remove(path: &Path, name: &str) -> Result<(), String> {
-    let mut tools = load(path)?;
-    let before = tools.len();
-    tools.retain(|t| t.name != name);
-    if tools.len() == before {
-        return Err(format!("My tools holds no tool '{name}'"));
-    }
-    save(path, &tools)
+/// Remove only the complete entry that was shown. A concurrent addition to
+/// the library is kept. A replacement under the old name is never removed.
+pub fn remove(path: &Path, seen: &LibraryTool) -> Result<(), String> {
+    alone(path, |why| why, || {
+        let mut tools = load(path)?;
+        let Some(index) = tools.iter().position(|t| t == seen) else {
+            return Err(format!("'{}' has changed or gone. Press Refresh to read My tools again.", seen.name));
+        };
+        tools.remove(index);
+        save(path, &tools)
+    })
 }
 
 #[cfg(test)]
@@ -210,6 +225,52 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir("whole"));
     }
 
+    /// Several windows at once: each tool is kept, whoever writes last.
+    #[test]
+    fn windows_that_add_at_the_same_moment_keep_each_tool() {
+        let folder = dir("at-once");
+        let path = library_path(&folder);
+        std::thread::scope(|s| {
+            for window in 0..3 {
+                let path = &path;
+                s.spawn(move || {
+                    for k in 0..3 {
+                        let name = format!("W{window} {k}");
+                        // A slow machine may refuse one: nothing is lost, so ask again.
+                        while let Err(why) = add_tool(&name, shipped("EM-0600-4FL"), path) {
+                            assert!(why.contains("another CamCraft window"), "{why}");
+                        }
+                    }
+                });
+            }
+        });
+        assert_eq!(load(&path).expect("reads").len(), 9);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// The last tool is removed while another window adds one: the file that
+    /// the other wrote stays.
+    #[test]
+    fn a_remove_of_the_last_tool_keeps_what_another_window_adds() {
+        let folder = dir("last");
+        let path = library_path(&folder);
+        add_tool("Mine", shipped("EM-0600-4FL"), &path).expect("added");
+        let seen = load(&path).expect("reads").remove(0);
+        std::thread::scope(|s| {
+            let removes = alone(&path, |why| why, || {
+                let mut tools = load(&path)?;
+                let removes = s.spawn(|| remove(&path, &seen));
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                tools.push(LibraryTool::bare("Theirs", shipped("BN-0600")));
+                save(&path, &tools)?;
+                Ok(removes)
+            });
+            removes.expect("written").join().expect("ends").expect("removed");
+        });
+        assert_eq!(load(&path).expect("reads").iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["Theirs"]);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
     /// Remove takes one tool out; the last one takes the file away; a file
     /// that does not read is refused and stays as it is.
     #[test]
@@ -219,10 +280,12 @@ mod tests {
         for n in ["EM-0600-4FL", "BN-0600"] {
             add_tool(n, shipped(n), &path).expect("added");
         }
-        assert!(remove(&path, "gone").is_err());
-        remove(&path, "BN-0600").expect("removed");
+        let seen = load(&path).expect("reads");
+        let entry = |name: &str| seen.iter().find(|t| t.name == name).expect("a saved tool");
+        assert!(remove(&path, &LibraryTool::bare("gone", shipped("BN-0600"))).is_err());
+        remove(&path, entry("BN-0600")).expect("removed");
         assert_eq!(load(&path).expect("reads").iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["EM-0600-4FL"]);
-        remove(&path, "EM-0600-4FL").expect("removed");
+        remove(&path, entry("EM-0600-4FL")).expect("removed");
         assert!(!path.exists() && load(&path).expect("none").is_empty());
         std::fs::write(&path, "{ not a library").expect("write");
         assert!(add_tool("BN-0600", shipped("BN-0600"), &path).is_err_and(|why| why.contains("my-tools")));
@@ -261,6 +324,7 @@ mod tests {
         assert!(kept(&tools, &tools[..1]).is_err_and(|why| why.contains("BN-0600")), "a lost one");
         assert!(kept(&tools[..1], &tools).is_err(), "one too many");
     }
+
 
     #[test]
     fn a_name_without_a_free_number_is_refused_not_given_twice() {

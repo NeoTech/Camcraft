@@ -122,6 +122,8 @@ pub(crate) fn page(ui: &mut Ui, state: &mut State, host: &str, foot: f32) {
         library_view::header(ui, host, SEARCH, &SOURCES, &mut browse, |ui| refresh = setup_and_refresh(ui, state, host));
         if state.machines_pane.open_error.is_some() {
             status_line(ui, OPEN_FAILED, StatusTone::Error);
+        } else if let Some(note) = &state.machines_pane.note {
+            status_line(ui, note, StatusTone::Dim);
         }
         // "Use for" and a double click write the ACTIVE setup's machine, and
         // the window can name another setup: say so, as "This setup" does.
@@ -227,6 +229,7 @@ fn list(ui: &mut Ui, state: &mut State, host: &str, view: &View, parts: &library
     if let Some(i) = hit.chose {
         p.selected = Some(i);
         p.open_error = None;
+        p.note = None;
         if let Some((slot, _)) = view.row(i) {
             p.browse.set_open(slot, true);
         }
