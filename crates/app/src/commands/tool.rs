@@ -353,6 +353,13 @@ impl ChangeTool {
             crate::tool_body::fits(&next, &body)
                 .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
         }
+        // #9796: only an edit that changes the shank checks the assembly's
+        // holder coupling, so legacy projects still open and other edits pass.
+        if (next.shank_d - prev.shank_d).abs() > 1e-9
+            && let Some(msg) = crate::tool_assembly::shank_fit_refusal(world, &entity, name, next.shank_d)
+        {
+            return Err(CommandError::Invalid(msg));
+        }
         // #93 slice 2: a drawn cutter states the numbers it was drawn
         // to; an edit that leaves it disagreeing is refused by name
         // (clear it back to the numbers' outline first).
