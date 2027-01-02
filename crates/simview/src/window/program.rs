@@ -1,26 +1,52 @@
-//! The NC listing of the window (#2587): line number, the kind of the
-//! worst finding in words, and the line. Only the visible rows are laid out.
+//! The NC listing of the window (#2587): a head with the line of the
+//! playhead, then line number, the kind of the worst finding in words, and
+//! the line. Only the visible rows are laid out.
 //! Provenance: our own listing over egui's virtual scroll area.
 
-use egui::{Align2, Id, Role, ScrollArea, Sense, TextStyle, Ui, WidgetInfo, pos2, vec2};
+use egui::{Align, Align2, Id, Label, Layout, RichText, Role, ScrollArea, Sense, TextStyle, Ui, WidgetInfo, pos2, vec2};
 
-use super::{View, cut, ink, on_row, scrolled, weak};
+use super::{View, cut, file_of, ink, on_row, scrolled, weak};
 use crate::playback::Playback;
 use crate::viewer::Model;
 
 /// The most characters shown of one line.
 const SHOWN: usize = 500;
-/// The width of the mark column in characters: `NOT JUDGED`.
-const MARK: usize = 10;
 
-pub(super) fn show(ui: &mut Ui, model: &mut Model, view: &mut View) {
+/// What the listing is, the line of the playhead, and the file.
+fn head(ui: &mut Ui, path: &str, model: &Model, played: Option<usize>) {
+    let total = model.lines().len();
+    let lines = match played {
+        Some(line) => format!("line {line} of {total}"),
+        None => format!("{total} lines"),
+    };
+    let dim = weak(ui.visuals());
+    ui.horizontal(|ui| {
+        ui.strong("G-code");
+        ui.colored_label(dim, lines);
+        // The file takes the room that is left, at the right. egui has a
+        // text of its own for a name that it cut, the name in full. It comes
+        // before each other text, and a screen reader then gets it in the
+        // place of the path. The path has the name, so that text is off.
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add(Label::new(RichText::new(file_of(path)).color(dim)).truncate().show_tooltip_when_elided(false)).on_hover_text(path);
+        });
+    });
+    ui.separator();
+}
+
+pub(super) fn show(ui: &mut Ui, path: &str, model: &mut Model, view: &mut View) {
+    let played = model.playback().and_then(Result::ok).and_then(Playback::line);
+    head(ui, path, model, played);
     let font = TextStyle::Monospace.resolve(ui.style());
     let (row_h, char_w) = ui.fonts_mut(|f| (f.row_height(&font), f.glyph_width(&font, '0')));
     let rows = model.lines().len();
     let digits = rows.max(1).to_string().len();
     let mark_x = (digits + 2) as f32 * char_w;
-    let code_x = mark_x + (MARK + 2) as f32 * char_w;
-    let played = model.playback().and_then(Result::ok).and_then(Playback::line);
+    // The mark column is as wide as the longest mark of this program.
+    let code_x = match model.mark_chars() {
+        0 => mark_x,
+        chars => mark_x + (chars + 2) as f32 * char_w,
+    };
     let width = code_x + (model.width().min(SHOWN) + 8) as f32 * char_w;
     ui.spacing_mut().item_spacing.y = 0.0;
     let mut area = ScrollArea::both().id_salt("sim-program").auto_shrink([false, false]);

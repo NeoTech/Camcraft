@@ -1,15 +1,15 @@
-//! The 3D pane of the window (#2587): the picture of the cut stock with
-//! the tool drawn over it, and the controls of the playhead. It shows
+//! The 3D view of the window (#2587, #9456): the picture of the cut stock
+//! with the tool drawn over it, under the cards of `cards`. It shows
 //! material, so it has no colour that means good or bad.
 //! Provenance: our own layout over egui's painter and widgets.
 
 use egui::{Color32, ColorImage, Key, PointerButton, Rect, Role, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2};
 
-use super::{Kind, ink, look, weak};
-use camcraft_sim::machine_model::BodySource;
-
-use crate::playback::{Camera, Engine, FACTORS, Picture, Playback, SPEED};
+use super::{Kind, View, ink, look, weak};
+use crate::playback::{Camera, Engine, Picture, Playback};
 use crate::viewer::Model;
+
+mod cards;
 
 /// The most pixels of a picture, and the part of each side that is traced
 /// while the eye or the playhead moves.
@@ -44,6 +44,10 @@ impl Scene {
     }
 }
 
+/// What the view says of its picture, each with its colour. A card shows
+/// them: a text on the picture itself does not always read.
+type Notes = Vec<(Color32, String)>;
+
 /// Why there is no playback, in full. It scrolls if it takes over half
 /// of the height.
 pub(super) fn refused(ui: &mut Ui, why: &str) {
@@ -51,100 +55,21 @@ pub(super) fn refused(ui: &mut Ui, why: &str) {
     egui::ScrollArea::vertical().id_salt("sim-refusal").max_height(most).auto_shrink([false, true]).show(ui, |ui| {
         ui.strong("No 3D playback of this program");
         ui.label(why);
-        ui.colored_label(weak(ui.visuals()), "The findings and the result above do not change.");
+        ui.colored_label(weak(ui.visuals()), "The findings and the result below do not change.");
     });
     ui.separator();
 }
 
-pub(super) fn show(ui: &mut Ui, model: &mut Model, scene: &mut Scene) {
+/// The picture in all of `ui`, and the cards over it.
+pub(super) fn show(ui: &mut Ui, path: &str, model: &mut Model, view: &mut View) {
     let Some(playback) = model.playback_mut() else { return };
-    if playback.transport.playing() {
-        let dt = ui.input(|i| i.stable_dt).min(0.1);
-        playback.transport.advance(f64::from(dt));
-        ui.ctx().request_repaint();
-    }
-    egui::Panel::bottom("sim-controls").show(ui, |ui| controls(ui, playback, scene));
-    let pane = picture(ui, playback, scene);
+    let (pane, notes) = picture(ui, playback, &mut view.scene);
     // Over the picture, so that the keyboard user sees where the keys go.
     if pane.has_focus() {
         let stroke = Stroke::new(2.0, ui.visuals().text_color());
         ui.painter().rect_stroke(pane.rect, 0.0, stroke, StrokeKind::Inside);
     }
-}
-
-fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
-    let total = playback.transport.total();
-    let mut by_hand = false;
-    ui.horizontal_wrapped(|ui| {
-        let playing = playback.transport.playing();
-        if ui.button(if playing { "Pause" } else { "Play" }).clicked() {
-            if playing { playback.transport.pause() } else { playback.transport.play() }
-            by_hand = true;
-        }
-        if ui.button("Step back").clicked() {
-            playback.transport.step_back();
-            by_hand = true;
-        }
-        if ui.button("Step forward").clicked() {
-            playback.transport.step_forward();
-            by_hand = true;
-        }
-        let mut position = playback.transport.position();
-        let slider = egui::Slider::new(&mut position, 0.0..=total as f64).show_value(false);
-        if ui.add(slider).on_hover_text("Scrub through the moves").changed() {
-            playback.transport.scrub(position);
-            by_hand = true;
-        }
-        if ui.button("Fit view").clicked() {
-            scene.camera = None;
-        }
-        if playback.machine().is_ok() {
-            let mut shown = !scene.no_machine;
-            ui.checkbox(&mut shown, "Machine");
-            scene.no_machine = !shown;
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Speed");
-        for factor in FACTORS {
-            if ui.selectable_label(playback.transport.factor() == factor, format!("x{factor}")).clicked() {
-                playback.transport.set_factor(factor);
-            }
-        }
-        let rate = SPEED * f64::from(playback.transport.factor());
-        ui.colored_label(weak(ui.visuals()), format!("{rate} mm of path a second, not machine time"));
-    });
-    if by_hand {
-        playback.clear_note();
-    }
-    let at = playback.transport.at();
-    let here = match playback.line() {
-        Some(line) => format!("Move {} of {total}, line {line}", at + 1),
-        None => format!("End of {total} moves"),
-    };
-    let here = match playback.index_a(at) {
-        0.0 => here,
-        a => format!("{here}, the part turned to A{a}"),
-    };
-    ui.label(here);
-    if let Some(note) = playback.note() {
-        ui.colored_label(ink(ui.visuals(), Kind::NotJudged), note);
-    }
-    let cell = playback.cell();
-    let coarse = playback.tool_at(at, 0.0).is_some_and(|t| t.radius < cell);
-    let coarse = if coarse { ", coarser than the tool" } else { "" };
-    ui.colored_label(weak(ui.visuals()), format!("Material only, not a check. Cells of {cell:.2} mm{coarse}. The tool shows through the stock."));
-    let machine = match playback.machine() {
-        Ok(rig) => {
-            let source = if rig.source() == BodySource::Urdf { "URDF" } else { "generated" };
-            format!("Machine {}: its {source} model at the playhead, as edges. The machine model check judges it, not the picture.", rig.name())
-        }
-        Err(why) => format!("The machine is not drawn: {why}"),
-    };
-    ui.colored_label(weak(ui.visuals()), machine);
-    if playback.at_most_a_cell_thick() {
-        ui.colored_label(ink(ui.visuals(), Kind::NotJudged), "The stock is not thicker than a cell: the picture can be empty.");
-    }
+    cards::show(ui, pane.rect, path, model, view, &notes);
 }
 
 /// The size to trace for a pane of `size` points.
@@ -193,12 +118,13 @@ fn steer(ui: &Ui, response: &egui::Response, camera: &mut Camera) {
     }
 }
 
-fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Response {
+fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> (egui::Response, Notes) {
     let (rect, _) = ui.allocate_exact_size(ui.available_size().max(vec2(1.0, 1.0)), Sense::hover());
     let response = ui.interact(rect, egui::Id::unique("sim-picture"), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "3D picture of the stock"));
     let visuals = ui.visuals().clone();
     ui.painter().rect_filled(rect, 0.0, look::view_ground(&visuals));
+    let mut notes = Notes::new();
     let engine = scene.engine.get_or_insert_with(|| Engine::spawn(playback));
     let (lo, hi) = playback.view_bounds();
     let camera = scene.camera.get_or_insert_with(|| Camera::fit(lo, hi, f64::from(rect.width() / rect.height())));
@@ -219,49 +145,48 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Respons
     let (engine, new) = match driven {
         Ok(ready) => ready,
         Err(why) => {
-            let why_text = why.clone();
+            notes.push((ink(&visuals, Kind::Fail), "The 3D playback stopped".to_owned()));
+            notes.push((visuals.text_color(), why.clone()));
             scene.engine = Some(Err(why));
-            let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(8.0)));
-            ui.colored_label(ink(&visuals, Kind::Fail), "The 3D playback stopped");
-            ui.label(why_text);
-            return response;
+            return (response, notes);
         }
     };
     if moving || engine.busy() {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(30));
     }
-    if let Some(picture) = engine.picture() {
-        if new {
-            match &mut scene.texture {
-                Some(texture) => texture.set(image(picture), TextureOptions::LINEAR),
-                None => scene.texture = Some(ui.ctx().load_texture("sim-picture", image(picture), TextureOptions::LINEAR)),
-            }
+    let Some(picture) = engine.picture() else {
+        notes.push((visuals.text_color(), "Drawing the stock...".to_owned()));
+        return (response, notes);
+    };
+    if new {
+        match &mut scene.texture {
+            Some(texture) => texture.set(image(picture), TextureOptions::LINEAR),
+            None => scene.texture = Some(ui.ctx().load_texture("sim-picture", image(picture), TextureOptions::LINEAR)),
         }
-        draw(ui, rect, playback, picture, scene.texture.as_ref());
-        if !scene.no_machine {
-            machine(ui, rect, playback, picture);
-        }
-    } else {
-        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Drawing the stock...", egui::TextStyle::Body.resolve(ui.style()), visuals.text_color());
     }
-    response
+    draw(ui, rect, playback, picture, scene.texture.as_ref());
+    let holes = (picture.unresolved > 0).then(|| format!("{} pixels could not be drawn", picture.unresolved));
+    notes.extend(playback.behind(picture.at).into_iter().chain(holes).map(|text| (visuals.text_color(), text)));
+    // A machine that is not drawn at all is named in the status bar.
+    if !scene.no_machine
+        && playback.machine().is_ok()
+        && let Err(why) = machine(ui, rect, playback, picture)
+    {
+        notes.push((visuals.text_color(), format!("The machine does not pose here: {why}")));
+    }
+    (response, notes)
 }
 
 /// The edges of the machine over the picture, from the picture's own eye
 /// and at its playhead: the spindle side and the work side in two colours,
 /// dark under light so that they read on any ground.
-fn machine(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture) {
+///
+/// # Errors
+/// Why the machine does not pose at the playhead of the picture.
+fn machine(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture) -> Result<(), String> {
     let shown = fitted(rect, picture);
     let painter = ui.painter_at(rect);
-    let edges = match playback.machine_at(picture.at, picture.frac) {
-        Ok(edges) => edges,
-        Err(why) => {
-            let font = egui::TextStyle::Small.resolve(ui.style());
-            let at = rect.left_bottom() + vec2(4.0, -4.0);
-            painter.text(at, egui::Align2::LEFT_BOTTOM, format!("The machine does not pose here: {why}"), font, ui.visuals().text_color());
-            return;
-        }
-    };
+    let edges = playback.machine_at(picture.at, picture.frac)?;
     let (w, h) = (f64::from(shown.width()), f64::from(shown.height()));
     let place = |(x, y): (f64, f64)| shown.min + vec2(x as f32, y as f32);
     let lines: Vec<_> = edges
@@ -275,6 +200,7 @@ fn machine(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture) {
         let colour = if *head { HEAD } else { WORK };
         painter.line_segment([*a, *b], Stroke::new(1.0, colour));
     }
+    Ok(())
 }
 
 /// Where a picture is shown in `rect`: fitted, its aspect kept.
@@ -289,12 +215,6 @@ fn draw(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture, texture: Op
     let painter = ui.painter_at(rect);
     if let Some(texture) = texture {
         painter.image(texture.id(), shown, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-    }
-    let holes = (picture.unresolved > 0).then(|| format!("{} pixels could not be drawn", picture.unresolved));
-    let font = egui::TextStyle::Small.resolve(ui.style());
-    for (row, text) in playback.behind(picture.at).into_iter().chain(holes).enumerate() {
-        let at = rect.left_top() + vec2(4.0, 4.0 + 16.0 * row as f32);
-        painter.text(at, egui::Align2::LEFT_TOP, text, font.clone(), ui.visuals().text_color());
     }
     let Some(tool) = playback.tool_at(picture.at, picture.frac) else { return };
     let (w, h) = (f64::from(shown.width()), f64::from(shown.height()));

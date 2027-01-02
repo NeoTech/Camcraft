@@ -13,12 +13,14 @@ use crate::play_seed::PlaySeed;
 mod camera;
 mod engine;
 mod machine;
+mod readout;
 mod render;
 mod transport;
 mod turn;
 pub use camera::Camera;
 pub use engine::Engine;
 pub use machine::{Edge, MAX_EDGES, MeshEdge, Rig, feature_edges};
+pub use readout::{Motion, Readout, Said};
 pub use render::{Picture, Shot, Tracer, trace};
 pub use transport::{FACTORS, SPEED, Transport};
 pub use turn::Turn;
@@ -94,6 +96,8 @@ pub struct Playback {
     /// How the part stands at each move, and the A index that says so.
     turns: Vec<Turn>,
     index_a: Vec<f64>,
+    /// What the program says of each move besides its path (`readout`).
+    said: Vec<std::sync::Arc<Said>>,
     /// The box that the eye must hold: the stock at each of its turns.
     view: (Point3, Point3),
     pub transport: Transport,
@@ -142,7 +146,7 @@ fn bounds(facets: &[Triangle]) -> (Point3, Point3) {
 impl Playback {
     #[must_use]
     pub fn new(seed: PlaySeed) -> Self {
-        let PlaySeed { mut inputs, lines, lengths, index_a, machine } = seed;
+        let PlaySeed { mut inputs, lines, lengths, index_a, said, machine } = seed;
         let moves: Vec<(Move, f64, bool)> =
             inputs.ops.iter().flat_map(|op| op.moves.iter().map(|mv| (unturned(mv), op.radius, op.ball))).collect();
         let turns: Vec<Turn> = inputs.ops.iter().flat_map(|op| op.moves.iter().map(Turn::of)).collect();
@@ -160,6 +164,7 @@ impl Playback {
             lengths,
             turns,
             index_a,
+            said,
             view,
             transport,
             note: None,

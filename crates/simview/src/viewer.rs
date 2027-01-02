@@ -25,12 +25,37 @@ pub struct Mark {
     pub finding: usize,
 }
 
+/// The names that the caller stated (#9456). The window shows them; no
+/// check reads them from here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stated {
+    /// The dialect of `--dialect`, else the file name of the post.
+    pub control: Option<String>,
+    /// The file name of the machine file.
+    pub machine: Option<String>,
+}
+
+/// The last part of `path`, or all of it when it has none.
+fn file_name(path: &str) -> String {
+    std::path::Path::new(path).file_name().map_or_else(|| path.to_owned(), |name| name.to_string_lossy().into_owned())
+}
+
+impl Stated {
+    #[must_use]
+    pub fn of(a: &Args) -> Self {
+        Self { control: a.dialect.clone().or_else(|| a.post.as_deref().map(file_name)), machine: a.machine.as_deref().map(file_name) }
+    }
+}
+
 /// A checked program.
 #[derive(Debug)]
 pub struct Model {
     lines: Vec<String>,
     /// The characters of the longest line, a tab as 4.
     width: usize,
+    /// The characters of the longest mark word; 0 when no line is marked.
+    mark_chars: usize,
+    stated: Stated,
     findings: Vec<Finding>,
     withheld: Vec<(String, usize)>,
     exit_code: u8,
@@ -88,6 +113,8 @@ impl Model {
             not_judged_count: count_of(Kind::NotJudged),
             lines,
             width,
+            mark_chars: marks.values().map(|m| m.kind.label().trim_end().len()).max().unwrap_or(0),
+            stated: Stated::default(),
             findings: report.findings().to_vec(),
             withheld: report.withheld().to_vec(),
             exit_code: report.exit_code(),
@@ -127,6 +154,20 @@ impl Model {
     #[must_use]
     pub fn width(&self) -> usize {
         self.width
+    }
+
+    /// The characters of the longest word that marks a line (`NOT JUDGED`);
+    /// 0 when no line is marked.
+    #[must_use]
+    pub fn mark_chars(&self) -> usize {
+        self.mark_chars
+    }
+
+    /// The names that the caller stated; none for a model made with no
+    /// command line.
+    #[must_use]
+    pub fn stated(&self) -> &Stated {
+        &self.stated
     }
 
     #[must_use]
@@ -231,6 +272,7 @@ pub fn load_with(a: &Args, check: impl FnOnce(&Args) -> Result<Report, String>) 
         (Ok(text), Ok(after)) if text == after => {
             let mut model = Model::new(&text, &report);
             model.set_seed(played);
+            model.stated = Stated::of(a);
             Ok(model)
         }
         _ => Err(format!("{} changed while it was checked: start the check again", a.program)),
