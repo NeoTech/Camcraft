@@ -18,6 +18,7 @@ mod probe_atom;
 #[path = "probe_outline.rs"]
 mod probe_outline;
 pub use probe_outline::Outline;
+pub(super) use probe_outline::rise_to;
 use crate::tools::{Tool, ToolGeom, ToolKind};
 
 /// The tool assembly: the cutting atom (radius, corner, point cone)

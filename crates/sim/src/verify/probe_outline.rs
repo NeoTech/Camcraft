@@ -56,14 +56,14 @@ impl Outline {
 
     /// The top of the non-cutting band at the tip (a pilot bearing), 0
     /// for none: the top of the leading segments that do not cut.
-    pub(super) fn pilot_top(&self) -> f64 {
+    pub(in crate::verify) fn pilot_top(&self) -> f64 {
         let flags = self.cutting.get(..self.n.saturating_sub(1)).unwrap_or(&[]);
         flags.iter().zip(self.points().windows(2)).take_while(|(c, _)| !**c).map(|(_, w)| w[1].z).fold(0.0, f64::max)
     }
 
     /// True when the outline's widest radius and top are `radius` and
     /// `flute_len`: the outline is the cutter those numbers describe.
-    pub(super) fn fits(&self, radius: f64, flute_len: f64) -> bool {
+    pub(in crate::verify) fn fits(&self, radius: f64, flute_len: f64) -> bool {
         let (r, z) = self.points().iter().fold((0.0_f64, 0.0_f64), |(r, z), p| (r.max(p.r), z.max(p.z)));
         (r - radius).abs() <= FITS && (z - flute_len).abs() <= FITS
     }
@@ -76,9 +76,17 @@ impl Outline {
     /// it: a thin band of its outer radius under the top stands in, which
     /// can only over-report. `None` when the split fails.
     pub(super) fn atoms(&self) -> Option<Vec<Atom>> {
+        self.bound_atoms(Bound::Outer)
+    }
+
+    /// The outline's convex atoms bottom-up for `bound` (`Outer` holds the
+    /// solid inside it; `Inner` stays inside the solid). The top shoulder
+    /// band for a flat step at the very top is added only for `Outer`, where
+    /// it can only over-report.
+    pub(in crate::verify) fn bound_atoms(&self, bound: Bound) -> Option<Vec<Atom>> {
         let pts = self.points();
         let cutting = self.cutting.get(..pts.len().saturating_sub(1))?.to_vec();
-        let split = Meridian::new(pts.to_vec(), cutting).ok()?.atoms(Bound::Outer, SAG).ok()?;
+        let split = Meridian::new(pts.to_vec(), cutting).ok()?.atoms(bound, SAG).ok()?;
         let mut v: Vec<Atom> = Vec::with_capacity(split.len() + 1);
         let mut prev_cuts = false;
         for a in split {
@@ -98,7 +106,8 @@ impl Outline {
             v.push(atom);
         }
         let top = v.last().copied()?;
-        if let [.., a, b] = pts
+        if bound == Bound::Outer
+            && let [.., a, b] = pts
             && b.z - a.z <= MIN_LEN
             && b.r > top.rho(top.z1) + MIN_LEN
         {
@@ -114,7 +123,7 @@ impl Outline {
 /// axis. A meridian's outline does not narrow upward, so each atom's
 /// radius rises over its span and a bisection finds the height. `None`
 /// when no atom reaches `rho`.
-pub(super) fn rise_to(atoms: &[Atom], rho: f64) -> Option<f64> {
+pub(in crate::verify) fn rise_to(atoms: &[Atom], rho: f64) -> Option<f64> {
     const EPS: f64 = 1e-9;
     let a = atoms.iter().find(|a| a.rho_peak(a.z0, a.z1) + EPS >= rho)?;
     if a.rho(a.z0) + EPS >= rho {
