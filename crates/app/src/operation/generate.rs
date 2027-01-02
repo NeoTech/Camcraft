@@ -5456,8 +5456,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // The rotary kinds' bands and rapids (M13): `Mode::Rotary`
             // stood the vertical-column laws down; the radial field
             // reads rest material in the frame the work turns in.
+            let mut rotary_used_priors = false;
             if let Some(tol) = super::rotary_law::rotary_tolerance(&params) {
-                super::rotary_law::rotary_into(
+                rotary_used_priors = super::rotary_law::rotary_into_after(
                     &mut warns,
                     &path,
                     &material.facets,
@@ -5465,6 +5466,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     &cutter,
                     (tol, material.excess),
                     rotary_axis.as_ref(),
+                    &planner.rotary_prior_cuts, // #9989
                 );
                 // #7575: the flute in the finished part, on the posted words.
                 super::rotary_law::flute_into(&mut warns, &path, (&material.facets, stock_facets.as_deref()), &cutter, (tol, material.excess), (rotary_axis.as_ref(), &rotary_turns));
@@ -5490,6 +5492,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             }
             path.notes.extend(super::mark_law::notes(params.kind().info().label, marked, mark_budget, unit));
             path.notes.extend(super::rotary_law::grown_part_note(&ctx)); // #7409
+            if rotary_used_priors {
+                path.notes.push(String::from(crate::rest::ahead::ROTARY_PRIOR_NOTE)); // #9989
+            }
             // #104: explain the height mismatch, without replacing any move-level
             // verdict. Tilted, rotary and turning heights are not world-Z tops.
             // #1559: a ladder that carried the stock says so instead.

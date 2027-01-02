@@ -59,9 +59,10 @@
 //!   cell centres and can read up to `c / 2` too small; the cell width `c`
 //!   also grows on a large stock (e.g. at R 150, 0.150 mm deep can read clear)
 //!   (#9989).
-//! - Each operation is judged from the whole setup stock; material removed by
-//!   an earlier operation (such as a rough ahead of a short-flute ball finish)
-//!   is not carried into the rotary field (#9989).
+//! - Earlier cutting operations from the same setup that `rest::prior_cuts`
+//!   credits are carved conservatively (shrunk by `margin`) before the
+//!   current operation runs (#9989). Excluded, compensated, patterned,
+//!   blended-post, or pre-probe operations leave the whole stock standing.
 //! - Enclosing-cylinder and cell-sampling bounds can hold rare clear slots on
 //!   the safe side (2 of 540 measured in #9989: e.g. R 10 shank r 2 flute 3.18,
 //!   R 30 shank r 2 flute 4).
@@ -82,6 +83,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::probe::Cutter;
 use super::rotary_field::{Field, Hit};
+use super::rotary_prior::{carve_all, PriorRotaryCut};
 use super::types::Warning;
 use super::RoundBar;
 use super::warning::{unjudged, EnvelopeUnjudgedWhy};
@@ -141,6 +143,20 @@ pub fn rotary_hits_in(
     cutter: &Cutter,
     law: &RotaryLaw,
 ) -> Vec<Warning> {
+    rotary_hits_after(path, ax, (stock, round), part, cutter, law, &[])
+}
+
+/// [`rotary_hits_in`] after conservatively carving `priors` (credited cuts of
+/// earlier operations in the same setup, #9989) out of the standing stock.
+pub fn rotary_hits_after(
+    path: &Toolpath,
+    ax: &RotaryAxis,
+    (stock, round): (Option<&[Triangle]>, Option<RoundBar>),
+    part: &[Triangle],
+    cutter: &Cutter,
+    law: &RotaryLaw,
+    priors: &[PriorRotaryCut<'_>],
+) -> Vec<Warning> {
     let first_cut = path.moves.iter().position(|m| m.kind != MoveKind::Rapid);
     let atoms = cutter.atoms();
     let Some(mut f) = Field::build(ax, stock, round, part, law.cell) else {
@@ -148,6 +164,9 @@ pub fn rotary_hits_in(
     };
     if atoms.is_empty() || !(law.step.is_finite() && law.step > 0.0) {
         return unjudged(first_cut, EnvelopeUnjudgedWhy::Unjudgeable);
+    }
+    if !priors.is_empty() {
+        carve_all(&mut f, priors, law.step);
     }
     let fl = cutter.flute_len;
     let pilot = cutter.pilot_band();

@@ -195,6 +195,36 @@ pub(super) fn shapes(atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) ->
     v
 }
 
+/// The cutting pieces of [`shapes`] shrunk inward by `margin` on every free
+/// face (#9989), so carving an earlier operation never removes standing stock
+/// across chord sagitta, post arc fit, or rounding.
+pub(super) fn prior_shapes(atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64, margin: f64) -> Vec<Shape> {
+    if !(margin.is_finite() && margin >= 0.0 && fl.is_finite() && fl > margin) {
+        return Vec::new();
+    }
+    let t = p3(tip);
+    let fl_eff = fl - margin;
+    shapes(atoms, tip, a, fl_eff, pilot)
+        .into_iter()
+        .filter_map(|(s, flute, carve)| {
+            if !(flute && carve) {
+                return None;
+            }
+            match s {
+                Shape::Sph { c, r } => (r > margin).then_some(Shape::Sph { c, r: r - margin }),
+                Shape::Nose { c, r, ax, top } => (r > margin && top > margin - r).then_some(Shape::Nose { c, r: r - margin, ax, top }),
+                Shape::Cyl { p0, ax, len, r } => {
+                    let z0 = dot(sub(p0, t), a);
+                    let lift = if z0 <= 1e-9 { margin } else { 0.0 };
+                    let z_lo = z0 + lift;
+                    let z_hi = (z0 + len).min(fl_eff);
+                    (r > margin && z_hi > z_lo).then_some(Shape::Cyl { p0: add_s(t, a, z_lo), ax, len: z_hi - z_lo, r: r - margin })
+                }
+            }
+        })
+        .collect()
+}
+
 /// The ray parameter of a front-or-back hit, t > 0.
 pub(super) fn ray_tri(o: V3, d: V3, t: &Triangle) -> Option<f64> {
     ray_hit(o, d, t).map(|(tt, _)| tt).filter(|tt| *tt > 1e-12)

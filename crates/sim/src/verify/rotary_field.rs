@@ -280,11 +280,15 @@ impl Field {
     /// their intervals are merged before the carve rule reads them, so
     /// the ball's reach below the cylinder is never lost.
     pub(super) fn carve(&mut self, atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) {
+        let cut = shapes(atoms, tip, a, fl, pilot).into_iter().filter_map(|(s, flute, carve)| (flute && carve).then_some(s));
+        self.carve_shapes(cut);
+    }
+
+    /// Merge `cut` solids along each ray and lower `M` where a merged run
+    /// enters below `M` and leaves at or beyond `M` (never below `P`).
+    pub(super) fn carve_shapes(&mut self, cut: impl IntoIterator<Item = Shape>) {
         let mut per: std::collections::HashMap<usize, Vec<(f64, f64)>> = std::collections::HashMap::new();
-        for (s, flute, carve) in shapes(atoms, tip, a, fl, pilot) {
-            if !(flute && carve) {
-                continue;
-            }
+        for s in cut {
             self.cells(&s, |iv, j| {
                 let (o, d) = self.ray(iv, j);
                 if let Some(iv_) = s.interval(o, d) {

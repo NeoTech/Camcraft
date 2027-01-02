@@ -150,6 +150,8 @@ pub(crate) fn posted(world: &World, cps: &str, options: Value, setup: Option<&st
     let ops = crate::posting::program_ops(world).unwrap_or_default();
     // #8152: a Face that was staged from the floor the cuts ahead cleared.
     let floored = |e: &flecs_ecs::prelude::Entity| crate::model::toolpath_of(world, e).is_some_and(|t| t.path.notes.iter().any(|n| n == super::FACE_FLOOR_NOTE));
+    // #9989: a rotary op whose shank/holder or rapid verdict relied on earlier cuts.
+    let rotary_relied = |e: &flecs_ecs::prelude::Entity| crate::model::toolpath_of(world, e).is_some_and(|t| t.path.notes.iter().any(|n| n == super::ROTARY_PRIOR_NOTE));
     let reader = ops.into_iter().find_map(|(name, e)| {
         let op = crate::model::operation_of(world, &e)?;
         let own = op.setup.as_deref();
@@ -158,6 +160,9 @@ pub(crate) fn posted(world: &World, cps: &str, options: Value, setup: Option<&st
         }
         if super::reads(&op.params) && !super::credited(world, &name, own, false, true).is_empty() {
             return Some((name, "its stepdown skips the air that earlier operations cut"));
+        }
+        if super::rotary_verify_reads(&op.params) && rotary_relied(&e) {
+            return Some((name, "its shank check reads the cuts of earlier operations"));
         }
         (super::face_reads(&op.params) && floored(&e)).then_some((name, "it is staged from the floor that earlier operations cut"))
     });
