@@ -39,8 +39,11 @@ fn solve(m: &mut [Vec<f64>]) -> Option<Vec<f64>> {
         }
         for i in (0..n).filter(|i| *i != k) {
             let f = m[i][k] / m[k][k];
-            for j in k..=n {
-                m[i][j] -= f * m[k][j];
+            // `i` is never `k`. The pivot row is its own value, so the two
+            // rows are walked together. The factors are the same as `m[k][j]`.
+            let row = m[k][k..=n].to_vec();
+            for (cell, coeff) in m[i][k..=n].iter_mut().zip(row) {
+                *cell -= f * coeff;
             }
         }
     }

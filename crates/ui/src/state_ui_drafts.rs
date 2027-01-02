@@ -137,7 +137,6 @@ pub struct WcsUi {
 pub struct SetupsUi {
     pub pick: usize,
     pub datum: bool,
-    pub(crate) guide: Option<guided_setup::GuidedSetup>,
     /// The timeline of the document that the window started with its first
     /// setup (`start_with_setup`): while nothing was done in it, the page is blank.
     pub(crate) started: Option<u64>,

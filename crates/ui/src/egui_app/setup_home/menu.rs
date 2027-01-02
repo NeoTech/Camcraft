@@ -23,7 +23,6 @@ pub(in crate::egui_app) const MENU_NAME: &str = "Setup actions";
 const ACTIVATE: &str = "setup-activate";
 const NEW: &str = "setup-new";
 const NEW_HERE: &str = "setup-new-here";
-const GUIDE: &str = "setup-guide";
 const SHEETS: &str = "setup-sheets";
 const DELETE: &str = "setup-delete";
 const MACHINE: &str = "setup-machine";
@@ -112,7 +111,6 @@ pub(in crate::egui_app) fn items(state: &State, ctx: Option<&str>) -> Vec<Item> 
     }
     out.push(Item::action(NEW, "New setup", ""));
     out.push(Item::action(NEW_HERE, "New setup with this stock and work zero", ""));
-    out.push(Item::action(GUIDE, super::super::guided_setup::ENTRY, ""));
     out.push(Item::sep());
     let stale = !crate::regenerate_actions::stale_of_setup(state, ctx).is_empty();
     out.push(Item::action(STALE, "Regenerate stale", "").off_because((!stale).then(|| "No stale operation in this setup".to_owned())));
@@ -168,11 +166,13 @@ pub(in crate::egui_app) fn pick(egui: &egui::Context, state: &mut State, ctx: Op
         ACTIVATE => state.pending.push_back(CommandKind::ActivateSetup(ctx.map(str::to_owned))),
         NEW => state.pending.push_back(CommandKind::AddSetup { carry: false }),
         NEW_HERE => {
-            // The copy is of the active setup, so this one becomes active first.
-            super::super::browser_pane::focus(state, ctx.unwrap_or_default());
-            state.pending.push_back(CommandKind::AddSetup { carry: true });
+            // The copy is of the active setup, so this one becomes active first: one command,
+            // one undo step, and a refused copy changes nothing.
+            state.pending.push_back(match ctx {
+                Some(name) => CommandKind::AddSetupFrom(name.to_owned()),
+                None => CommandKind::AddSetup { carry: true },
+            });
         }
-        GUIDE => super::super::guided_setup::open(state),
         STALE => crate::regenerate_actions::regenerate_stale_of_setup(state, ctx),
         SHEETS => state.pending.push_back(CommandKind::SetupSheetDialog),
         DELETE => state.pending.extend(ctx.map(|n| CommandKind::DeleteSetup(n.to_owned()))),

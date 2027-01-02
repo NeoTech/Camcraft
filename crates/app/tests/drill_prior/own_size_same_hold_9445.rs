@@ -65,13 +65,18 @@ fn folder_of(d: &mut Doc, name: &str, dir: [f64; 3], spacing: f64, count: u32) {
 impl Row {
     /// "Slot2" is in Setup1 with the copies `on`, 20.001 apart, and "Drill1" is in Setup3.
     fn doc(self, on: &'static [u32]) -> Doc {
+        self.doc_with(on, JOB.apart)
+    }
+
+    /// [`Self::doc`] with another pitch.
+    fn doc_with(self, on: &'static [u32], apart: f64) -> Doc {
         let mut d = with_setup3(Source::NotPicked);
         if self.model {
             model_of(&mut d, "Setup3", self.size);
         } else {
             stock_of(&mut d, "Setup3", block(self.size));
         }
-        Later { on, ..JOB }.slot_in(&mut d, "Setup1");
+        Later { on, apart, ..JOB }.slot_in(&mut d, "Setup1");
         holes(&mut d, "Setup3", "Drill1", self.y, self.hop);
         ["Slot2", "Drill1"].into_iter().for_each(|name| d.generate(name));
         d
@@ -127,6 +132,25 @@ fn a_copy_of_the_drill_itself_shows_the_block() {
         folder_of(&mut d, "Drill1", [0.0, -1.0, 0.0], 40.002, 2);
         ["Ahead", "Drill1"].into_iter().for_each(|name| d.generate(name));
         assert!(held(&d), "{dy} x {dz}");
+    }
+}
+
+/// #9402: a pitch in inches is the width of the block that stands (40 mm), rounded, and the own stock is wider. Copy 3 of another folder
+/// has a block of its own, and so has copy 2 of the drill itself. The second pitch of a row is short by more than the rounding: one plate.
+#[test]
+fn a_rounded_pitch_is_two_of_the_blocks_that_stand() {
+    for (inches, two) in [(0.787, true), (0.7865, false)] {
+        let d = Row { size: [100.0, 60.0, 30.0], ..SAME }.doc_with(&[1, 3], inches * 25.4);
+        assert_eq!(held(&d), two, "copy 3 of another folder, {inches} in");
+    }
+    for (inches, two) in [(1.5748, true), (1.57, false)] {
+        let mut d = with_setup3(Source::NotPicked);
+        stock_of(&mut d, "Setup3", block([100.0, 60.0, 30.0]));
+        holes(&mut d, "Setup1", "Ahead", 0.0, 31.0);
+        holes(&mut d, "Setup3", "Drill1", -50.0, 12.0);
+        folder_of(&mut d, "Drill1", [0.0, -1.0, 0.0], inches * 25.4, 2);
+        ["Ahead", "Drill1"].into_iter().for_each(|name| d.generate(name));
+        assert_eq!(held(&d), two, "copy 2 of the drill, {inches} in");
     }
 }
 

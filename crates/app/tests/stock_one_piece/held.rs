@@ -27,7 +27,10 @@ pub fn pair() -> Doc {
 
 pub fn held(d: &Doc) -> bool {
     let held = !problems(&d.w).is_empty();
-    assert_eq!(held, !oracle::pairs(d).is_empty(), "{:?}, {:?}", problems(&d.w), oracle::pairs(d));
+    assert!(held || oracle::of_the_pages(d).is_empty(), "a hold of #9632 is gone");
+    if let Some(pairs) = oracle::pairs(d) {
+        assert_eq!(held, !pairs.is_empty(), "{:?}, {pairs:?}", problems(&d.w));
+    }
     held
 }
 
@@ -157,21 +160,26 @@ fn a_chain_reads_the_block_that_it_really_is() {
         d.material(3, STEEL);
         assert_eq!(one(&d).facts(), "Setup3 cuts what Setup2 leaves behind");
     }
-    // Setup1 cuts, and Setup2 has its own stock and no cut. Setup3 takes what Setup2 leaves behind:
-    // that is the brass of Setup2, as the pages say.
+    // Setup1 cuts, and Setup2 has its own stock and no cut. Setup3 takes what Setup2 leaves behind. The
+    // page names the brass of Setup2, and the simulation brings the steel of Setup1 in: held (#9854).
     let mut d = Doc::blocks(&[STEEL, BRASS, BRASS]);
+    d.own(2);
     d.takes(3);
     d.face(1);
     d.face(3);
-    assert!(!held(&d));
+    assert!(held(&d));
+    assert_eq!(one(&d).facts(), "Setup3 cuts what Setup1 leaves behind");
     d.material(3, STEEL);
     assert!(held(&d));
     assert_eq!(one(&d).facts(), "Setup3 cuts what Setup2 leaves behind");
+    d.material(2, STEEL);
+    assert!(!held(&d));
 }
 
 #[test]
 fn the_order_of_the_program_counts() {
     let mut d = Doc::blocks(&[STEEL, BRASS, BRASS]);
+    d.own(2);
     d.takes(3);
     d.face(3);
     assert!(!held(&d), "Setup3 takes the brass of Setup2");
@@ -209,9 +217,10 @@ fn normal_jobs_are_not_held() {
     d.document(STEEL);
     assert!(!held(&d) && d.posts().is_ok(), "one setup");
     let mut d = Doc::blocks(&[STEEL, BRASS]);
+    d.own(2);
     d.face(1);
     d.face(2);
-    assert!(!held(&d) && d.posts().is_ok(), "two setups with their own stocks");
+    assert!(!held(&d) && d.posts().is_ok(), "two setups, and the own stock of the second one is picked");
     let mut d = Doc::blocks(&[STEEL, None]);
     d.takes(2);
     d.face(2);
@@ -272,5 +281,6 @@ fn nothing_is_kept_beside_the_document() {
     d.undo(1);
     assert_eq!(problems(&d.w), line);
     d.h.execute(&d.w, CreateSetup::new(&d.w, Some("Copy"), Some("Setup2")).expect("a copy"));
-    assert_eq!(problems(&d.w), line, "a copy without a cut");
+    let with_copy = line[0].replace("Setup2 says Brass", "Setup2 and Copy say Brass").replace("on the stock of Setup2", "on the stock of Setup2 and Copy");
+    assert_eq!(problems(&d.w), [with_copy], "a copy is on the piece too, also without a cut");
 }

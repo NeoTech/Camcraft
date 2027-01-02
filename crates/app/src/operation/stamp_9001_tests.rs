@@ -308,6 +308,18 @@ fn a_stock_that_leans_to_the_tool_reads_stale_once_more() {
     assert!(!moved(&with(cube, 45.0), &face(60.0, None)), "over the top: kept");
 }
 
+/// #9402: a path along a tilted tool that is cut at a second place reads Stale one time more. An upright one does not.
+#[test]
+fn only_a_tilted_path_with_a_second_place_has_the_word_of_two_blocks_that_touch() {
+    let w = world(19.0);
+    let lean = |a_deg: f64| Some(Tilt { basis_version: 1, a_deg, b_deg: 0.0, origin: [0.0; 3] });
+    for (tilt, copies, wrote) in [(lean(45.0), true, true), (lean(90.0), true, true), (lean(45.0), false, false), (lean(0.0), true, false), (None, true, false)] {
+        let mut d = std::hash::DefaultHasher::new();
+        write_shown(&w, "Op", None, (&face(0.0, tilt), &Ok(Vec::new())), copies, &mut d);
+        assert_eq!(d.finish() != std::hash::DefaultHasher::new().finish(), wrote, "{tilt:?}, copies {copies}");
+    }
+}
+
 /// A side plane reads the block's own height along the tool: 50 mm of
 /// block over the plane at Y -25, whatever the world Z of the top.
 #[test]

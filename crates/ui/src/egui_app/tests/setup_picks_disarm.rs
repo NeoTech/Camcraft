@@ -297,7 +297,7 @@ fn a_plane_pick_disarms_when_another_tab_hides_the_properties_pane() {
 }
 
 /// The pre-dock half of the sweep: the pane is hidden in the SAME frame
-/// a click reaches the viewport. The View door's ask settles before the
+/// a click reaches the viewport. The View menu's ask settles before the
 /// dock draws, and the viewport routes its click inside the dock, before
 /// the after-dock sweep runs - so only the before-dock disarm keeps the
 /// click off the hidden draft. The press lands a frame earlier (the pick
@@ -321,7 +321,7 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_draft() {
     assert!(properties_shown(&harness), "the pane still shows at the press");
     assert!(crate::axis_pick::collecting(&harness.state().state), "armed at the press");
 
-    // One frame: the View door's ask (the AI Chat tab to the front of
+    // One frame: the View menu's ask (the AI Chat tab to the front of
     // the properties leaf) and the release that completes the click.
     harness.state_mut().state.layout_request =
         Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));

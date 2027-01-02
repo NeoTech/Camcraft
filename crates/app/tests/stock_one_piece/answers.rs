@@ -8,7 +8,6 @@ use camcraft_app::{setup, stock_material};
 
 use super::doc::*;
 use super::held::{held, one, pair, problems};
-use super::oracle;
 
 /// Setup2 has no stock of its own, so it reads the document, and a pick there is refused. The steel
 /// goes on the block. Brass has no place in Setup2, and no answer writes the document: that would
@@ -24,7 +23,7 @@ fn a_setup_without_a_stock_gets_the_answer_that_works() {
     let (brass, steel) = (BRASS.expect("brass"), STEEL.expect("steel"));
     let line = problems(&d.w).remove(0);
     assert!(line.contains(" - give Setup2 a stock and state Brass there, or state Mild steel on the stock of Setup1"), "{line}");
-    assert!(!line.contains("its own stock if it is") && !line.contains("document,"), "{line}");
+    assert!(!line.contains("another piece") && !line.contains("document,"), "{line}");
     assert!(SetStockMaterial::of(&d.w, Some("Setup2"), BRASS).is_err());
     let (piece, before) = (one(&d), d.text());
     assert_eq!((piece.why_not(steel), piece.without_stock(), piece.with_own_stock()), (None, Some("Setup2"), None));
@@ -41,6 +40,45 @@ fn a_setup_without_a_stock_gets_the_answer_that_works() {
     assert!(!held(&d) && d.posts().is_ok());
 }
 
+/// Setup3 has no stock and no cut, and the document says brass. Nothing cuts there, so the row does not
+/// ask for a stock in it, and one answer ends the hold.
+#[test]
+fn an_empty_setup_without_a_stock_asks_for_nothing() {
+    let mut d = Doc::blocks(&[STEEL, BRASS]);
+    d.document(BRASS);
+    d.takes(2);
+    d.face(1);
+    d.face(2);
+    d.setup(None);
+    d.takes(3);
+    assert!(held(&d));
+    let piece = one(&d);
+    assert_eq!((piece.0.len(), piece.stating().len(), piece.without_stock()), (3, 2, None));
+    assert_eq!(piece.title(), "One piece, two materials: Setup1 says Mild steel, Setup2 says Brass");
+    assert!(piece.problem().contains(" - state Mild steel on the stock of Setup2, or state Brass on the stock of Setup1, or let Setup2 start"), "{}", piece.problem());
+    give_material(&d.w, &mut d.h, &piece, STEEL.expect("steel")).expect("one answer");
+    assert!(!held(&d));
+    assert_eq!((says(&d, 1), says(&d, 2), camcraft_app::cutting::material_of(&d.w)), (STEEL, STEEL, BRASS));
+    assert_eq!(d.posts().expect("the post"), "S1500 F300. F120. S1500 F300. F120.");
+    d.undo(1);
+    // Another word of the document is no third material.
+    d.document(Some(camcraft_app::tools::WorkMaterial::Copper));
+    assert_eq!((one(&d).materials().len(), one(&d).title()), (2, piece.title()));
+    d.undo(1);
+    // Its first cut: now it counts, and the line names each setup that must change.
+    d.face(3);
+    let piece = one(&d);
+    assert_eq!((piece.stating().len(), piece.without_stock()), (3, Some("Setup3")));
+    let way = "state Mild steel on the stock of Setup2 and give Setup3 a stock and state Mild steel there";
+    assert_eq!(piece.way(STEEL.expect("steel")), way);
+    assert!(piece.problem().contains(way));
+    d.material(2, STEEL);
+    assert!(held(&d), "Setup3 is not done");
+    d.stock(3);
+    d.material(3, STEEL);
+    assert!(!held(&d) && d.posts().is_ok());
+}
+
 /// A file in which a setup beside the piece has the same stock: no answer changes that one.
 #[test]
 fn a_shared_stock_gets_no_answer() {
@@ -51,6 +89,7 @@ fn a_shared_stock_gets_no_answer() {
     let mut file: serde_json::Value = serde_json::from_str(&d.text()).expect("json");
     let three = file["entities"].as_array_mut().expect("entities").iter_mut().find(|e| e["name"] == "Setup3").expect("Setup3");
     three["setup"]["stock"] = serde_json::json!("Stock");
+    three["setup"]["stock_source"] = serde_json::json!("own");
     let mut d = Doc::open(&file.to_string());
     d.face(3);
     let (piece, before) = (one(&d), d.text());
@@ -117,7 +156,7 @@ fn after_any_answer_the_piece_has_no_pair() {
             if let Some(what) = press(&mut d, at) {
                 pressed += 1;
                 println!("{name}: {what}");
-                assert!(oracle::pairs(&d).is_empty() || !problems(&d.w).is_empty());
+                held(&d);
                 d.undo(1);
                 assert_eq!(d.text(), text, "{name}: one undo step");
             }

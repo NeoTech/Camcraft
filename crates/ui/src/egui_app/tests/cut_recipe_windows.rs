@@ -171,3 +171,38 @@ fn rename_asks_for_the_new_name_and_never_replaces() {
     assert!(h.query_by_role_and_label(Role::Button, "Apply to Stock").is_some(), "the list is back");
     assert_eq!(names(&library), ["Gamma", "Beta"]);
 }
+
+#[test]
+fn delete_in_the_cut_recipe_window_keeps_the_selection_behind_it() {
+    // Opened via Operations > Apply Cut Recipe… (Cmd::ApplyCutRecipe, #10065).
+    let (mut h, _library) = recipe_harness("delete-key-cmd");
+    h.state_mut().state.select(Some("Contour1"));
+    h.run_steps(2);
+    crate::egui_app::panes::run_cmd(crate::egui_app::panes::Cmd::ApplyCutRecipe, &mut h.state_mut().state);
+    h.run_steps(3);
+    assert!(kit_window(&h, APPLY_TITLE).is_some(), "Cmd::ApplyCutRecipe opens the window");
+    press(&mut h, egui::Key::Delete);
+    assert_eq!(h.state().state.selected_names(), ["Contour1"], "Delete must keep Contour1 selected");
+    assert!(
+        camcraft_app::setup::operation_order(&h.state().state.world).iter().any(|(n, _)| n == "Contour1"),
+        "Delete must not remove Contour1 behind the Cut recipes window"
+    );
+    let status = h.state().state.status.to_string();
+    assert!(status.contains("Cut recipes"), "status should name Cut recipes: {status}");
+
+    // Opened via the Browser setup context menu (#10065).
+    let (mut h, _library) = recipe_harness("delete-key-menu");
+    h.state_mut().state.select(Some("Contour1"));
+    h.run_steps(2);
+    from_setup_menu(&mut h, "Add to the program", "Apply Cut Recipe…");
+    let before = h.state().state.selected_names();
+    assert!(kit_window(&h, APPLY_TITLE).is_some(), "setup menu opens the window");
+    press(&mut h, egui::Key::Delete);
+    assert_eq!(h.state().state.selected_names(), before, "Delete must keep the selection behind the menu-opened window");
+    assert!(
+        camcraft_app::setup::operation_order(&h.state().state.world).iter().any(|(n, _)| n == "Contour1"),
+        "Delete must not remove Contour1 behind the menu-opened Cut recipes window"
+    );
+    let status = h.state().state.status.to_string();
+    assert!(status.contains("Cut recipes"), "status should name Cut recipes: {status}");
+}
