@@ -107,7 +107,7 @@ fn a_bar_that_was_turned_thin_is_no_proof() {
         (Bar::Turned, 90.0, None),
     ] {
         let d = bar(cut, 45.0, clearance);
-        assert_eq!((verdict(&d, "Disc").0, live(&d, "Disc")), (want, want), "{cut:?}, clearance {clearance}");
+        assert_eq!((finding(&d, "Disc"), live(&d, "Disc")), (want, want), "{cut:?}, clearance {clearance}");
     }
     // The text says "one part" only where the uncut bar goes over the two places.
     for (apart, named) in [(45.0, true), (80.0, false)] {

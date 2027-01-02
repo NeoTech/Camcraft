@@ -373,3 +373,7 @@ mod tests_9769;
 #[cfg(test)]
 #[path = "rapid_stack_lean_10002_tests.rs"]
 mod tests_10002;
+
+#[cfg(test)]
+#[path = "rapid_stack_lean_10038_tests.rs"]
+mod tests_10038;

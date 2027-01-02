@@ -123,6 +123,35 @@ the fonts. The UI must render them: each panel's draw code must use them.
   `xtask/two-programs.txt`. A PR that changes the list, also `guard = off`,
   gets `needs-maintainer` and waits for the word of the maintainer.
 
+## Measured comparison
+
+This is the one exception to "no binary" of the **Clean-Room Protocol**
+(`AGENTS.md`). It covers only the comparison of 2D Adaptive in #10508, with
+one program of a different maker. The maintainer gives the name of the program
+to the agent directly. The name does not go into this repository, an issue or a
+pull request. A further comparison or a different program needs a new word of
+the maintainer.
+
+One agent may run a released version of that program, in a container without
+network, on parts of our own. Only a `Maintainer:` line on #10508 names the
+agent. A `Council:` line does not replace it. The agent reads the licence of
+the release first. It stops if the licence forbids this use or the publication
+of the measures. It compares the toolpath with the toolpath of CamCraft by our
+own measures (engagement, full-width cuts, lifts, length, time) and by a
+picture.
+
+- Nobody reads, decompiles or traces the source or the program.
+- No toolpath, NC program, picture, text or asset of that program goes into
+  this repository, an issue, a pull request or a test. Only the measures go
+  there, and where the path of CamCraft falls short on them. Nobody describes
+  the form, the order or the strategy of the other path there.
+- A picture of the other path goes to the maintainer only. The agent gives no
+  path, program, picture or text of it to a different agent.
+- No code is tuned until it gives the same path. A better result is a goal,
+  and the algorithm for it comes from published technical literature.
+- The agent that runs that program writes no planner code.
+- This exception covers no other product and not its output.
+
 ## Knowledge Graph
 
 `graphify-out/` holds a graphify knowledge graph of this repository. It is

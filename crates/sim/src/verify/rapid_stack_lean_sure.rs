@@ -23,7 +23,7 @@ use super::super::laws::dist2_seg;
 use super::super::midpose::{self, Pose};
 use super::super::rapid_stack::StandingStock;
 use super::super::rapid_stack_lean_cuts::LeaningCuts;
-use super::super::rapid_stack_lean_sweep::{Reading, swept_cyl_span};
+use super::super::rapid_stack_lean_sweep::{Reading, swept_cyl_span_clipped};
 use super::super::rapid_stack_lean_turn::unit;
 use super::super::rest::{Cut, Rest};
 use super::super::tilt_band;
@@ -73,7 +73,7 @@ impl Swept {
             return None;
         }
         let (above, r, len) = from.band;
-        swept_cyl_span(from.tip, to.tip, from.a, above, above + len, r, q, Reading::Exact)
+        swept_cyl_span_clipped(from.tip, to.tip, from.a, above, above + len, r, q, Reading::Exact)
     }
 }
 
@@ -156,3 +156,7 @@ impl<'c, 'a> Upright<'c, 'a> {
         at.iter().flat_map(|&(tip, a)| self.bands.iter().map(move |&b| Swept::new((tip, tip), a, b, grow))).collect()
     }
 }
+
+#[cfg(test)]
+#[path = "rapid_stack_lean_sure_10017_tests.rs"]
+mod tests_10017;

@@ -9,6 +9,7 @@
 //! Provenance: our own document model of the pattern folders (#3012).
 
 use std::hash::Hasher;
+use std::sync::Arc;
 
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
@@ -28,7 +29,7 @@ pub(crate) enum OnePart {
     Uncut,
     /// The part as the earlier setups left it, once for each block that the way back starts on: a copy must be on each one. None where one
     /// cannot be read.
-    Cut(Option<Vec<Solid>>),
+    Cut(Option<Vec<Arc<Solid>>>),
 }
 
 impl OnePart {
@@ -53,7 +54,7 @@ impl OnePart {
         let uncut = turned_facets(world, chain, crate::setup::effective(world, chain.origin()).as_deref());
         // Nothing tells where the material of a mesh that is not surely closed is, so it proves nothing.
         let uncut = uncut.ok().and_then(|uncut| closed_bodies(&uncut, CLOSE_TOL));
-        Self::Cut(body.zip(uncut).map(|(b, uncut)| vec![Solid::of(&b, &uncut)]))
+        Self::Cut(body.zip(uncut).map(|(b, uncut)| vec![super::carried_cache::solid(&b, uncut)]))
     }
 
     /// For the operation `name`; a chain that is refused proves nothing. A setup with its own stock in the same hold starts a chain without

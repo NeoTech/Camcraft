@@ -81,3 +81,25 @@ fn metal_past_the_end_of_the_flutes_is_named() {
     assert_eq!(named(&t, 0.625, path(0.2)), 40, "0.2 mm past the end");
     assert_eq!(named(&t, 0.625, path(-1.0)), 0, "1 mm short of it");
 }
+
+/// #10017: a wall of `wall` mm between two **upright** slots, 1 mm beside the middle of the
+/// holder. Leaning rows beside them take the low end of the holder's place. No line is in the
+/// wall at some of the places, and only the half cell round a line shows it.
+#[test]
+fn a_thin_wall_between_two_upright_slots_beside_leaning_rows_is_named() {
+    let t = straight(60.0, 5.0, 4.0, 12.0);
+    let up = [0.0, 0.0, 1.0];
+    let path = |wall: f64| {
+        move |y: f64| {
+            let row = |dy: f64| go(MoveKind::Feed, (-62.0, y + dy, -20.7), (-50.0, y + dy, -20.7), lean_x(45.0));
+            let slot = |y: f64| go(MoveKind::Feed, (-20.0, y, 4.0), (25.0, y, 4.0), up);
+            let far = |a: [f64; 3]| go(MoveKind::Rapid, (-64.3, y, 500.0), (-64.3, y, 500.0), a);
+            let (left, right) = (slot(y + 1.0 - 5.0 - 0.5 * wall), slot(y + 1.0 + 5.0 + 0.5 * wall));
+            let rapid = go(MoveKind::Rapid, (-64.3, y, -27.8), (-61.3, y, -27.8), lean_x(45.0));
+            vec![far(lean_x(45.0)), row(-6.0), row(0.0), row(6.0), far(up), left, right, far(lean_x(45.0)), rapid]
+        }
+    };
+    for wall in [0.02, 0.1, 0.3, 0.6] {
+        assert_eq!(named(&t, 0.625, path(wall)), 40, "a wall of {wall} mm");
+    }
+}

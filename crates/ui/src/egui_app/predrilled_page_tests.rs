@@ -287,3 +287,30 @@ fn the_pre_drilled_switch_carries_a_descriptive_tooltip() {
         "the switch must not fall back to the generic 'use {GROUP}' tooltip, got: {painted:?}"
     );
 }
+
+#[test]
+fn air_only_switch_commits_an_undoable_change() {
+    let mut h = opened_pocket(None);
+    let lab = h.get_by_label("Air only").rect();
+    let check = h.query_all_by(|n| n.role() == Role::CheckBox)
+        .find(|n| (n.rect().center().y - lab.center().y).abs() <= lab.height() / 2.0)
+        .expect("Air only switch");
+    assert_eq!(check.accesskit_node().toggled(), Some(Toggled::False));
+    check.click();
+    h.run();
+    assert!(approach(h.state(), false).air_only);
+    assert!(!approach(h.state(), true).air_only);
+    if let Some(out) = std::env::var_os("CAMCRAFT_6481_SHOT") {
+        let _gpu = crate::headless_gpu::gpu_guard();
+        h.render().expect("render").save(out).expect("save");
+    }
+    h.get_by_label("Apply").click();
+    h.run();
+    h.state_mut().drain_actions();
+    let st = h.state_mut();
+    assert!(approach(st, true).air_only);
+    assert!(st.history.undo(&st.world));
+    assert!(!approach(st, true).air_only);
+    assert!(st.history.redo(&st.world));
+    assert!(approach(st, true).air_only);
+}

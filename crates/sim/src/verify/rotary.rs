@@ -66,6 +66,9 @@
 //!   the safe side (2 of 540 measured in #9989: e.g. R 10 shank r 2 flute 3.18,
 //!   R 30 shank r 2 flute 4).
 //!
+//! The flute against the part is the pass beside this one:
+//! [`super::rotary_flute`] (#7575).
+//!
 //! The field itself (cells, carve, conviction and the spot each
 //! conviction names) is [`super::rotary_field`].
 //!

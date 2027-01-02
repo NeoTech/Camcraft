@@ -178,6 +178,19 @@ fn hits_by_way(
     Ok((hits, other_way))
 }
 
+/// #10156: the hits of `path` on `steel` beside a table that the post never turns. The path is in the frame of the
+/// machine, and no joint is asked: for a move that no operation has (the way out after the last one).
+///
+/// # Errors
+/// As [`op_hits`].
+pub(crate) fn hits_beside_a_standing_table(world: &World, op: &Operation, path: &ClPath, steel: &[FixtureBox], meshes: &[MeshedFixture]) -> Result<Vec<Warning>, String> {
+    let Some(JudgedTool { tool, body, neck, .. }) = judged_tool(world, op)? else { return Ok(Vec::new()) };
+    let spindle = housing_of(crate::machine::of_setup(world, op.setup.as_deref()).1.as_ref());
+    let holder = crate::tool_body::stack(&tool.geom(), body.as_ref()).with_neck(neck);
+    let wh = crate::verify::Workholding { a_turn_short: false, turning: &[], fixed: steel, axis: None, chain: None };
+    Ok(swollen_hits(path, (&crate::undercut::fixture_geom(&tool), &holder), &wh, spindle, meshes, crate::smoothing::deviation_of(world, op)))
+}
+
 /// The box with each face moved out by `d` (#5773).
 pub(crate) fn grown(b: &FixtureBox, d: f64) -> FixtureBox {
     let out = |p: Point3, k: f64| Point3::new(p.x + k, p.y + k, p.z + k);

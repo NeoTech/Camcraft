@@ -37,7 +37,7 @@ use std::f64::consts::PI;
 
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::entry::{Entry3D, helix_radius_refusal};
-use crate::geo2d::{Loop, Point2, Region};
+use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::links::{Link, Links};
 
@@ -60,9 +60,12 @@ mod circular_exit;
 #[path = "circular_picks.rs"]
 mod circular_picks;
 
+#[path = "circular_turn.rs"]
+mod circular_turn;
+
 #[path = "circular_rings.rs"]
 mod circular_rings;
-pub(super) use circular_rings::{ring_loop, ring_walk};
+pub(super) use circular_rings::{disk, ring_loop, ring_walk};
 pub use circular_picks::{CIRCULAR_PICK_Z_UNREAD, CircularPicks};
 #[path = "circular_v2.rs"]
 pub(super) mod circular_v2; // #4888: Circular on the V2 path planner
@@ -217,6 +220,11 @@ pub fn circular(region: &Region, p: &CircularParams) -> Result<Toolpath, GenErro
 pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPicks) -> Result<Toolpath, GenError> {
     p.validate()?;
     let seat = circular_picks::plan(p, picks)?;
+    circular_picks::reach(p, picks, &seat, |seat| seated(p, picks, seat))
+}
+
+/// The path of [`circular_picked`] with its picks seated.
+fn seated(p: &CircularParams, picks: &CircularPicks, seat: &circular_picks::Seat) -> Result<Toolpath, GenError> {
     let r = p.tool_diameter * 0.5;
     let rc = p.radius - (r + p.stock_to_leave);
     if rc <= 0.0 {
@@ -294,7 +302,7 @@ pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPic
         if picks.z_unread {
             b.note_once(CIRCULAR_PICK_Z_UNREAD);
         }
-        circular_flat::walk(&mut b, p, rc, last, center_region.as_ref(), motion, &seat)?;
+        circular_flat::walk(&mut b, p, rc, last, center_region.as_ref(), motion, seat)?;
         return finish(b, p.clearance_z);
     }
     for index in 0..=last {
@@ -376,18 +384,6 @@ fn finish(mut b: PathBuilder, clearance_z: f64) -> Result<Toolpath, GenError> {
         return Err(GenError::Invalid("path left the finite horizon".into()));
     }
     Ok(path)
-}
-
-/// Inscribed polygon for entry room. Every possible ring phase is a
-/// vertex of its own band's polygon.
-pub(super) fn disk(center: Point2, radius: f64) -> Option<Region> {
-    let mut pts = Vec::with_capacity(RING_MAX_CHORDS + 1);
-    for k in 0..RING_MAX_CHORDS {
-        let t = 2.0 * PI * k as f64 / RING_MAX_CHORDS as f64;
-        pts.push(Point2::new(center.x + radius * t.cos(), center.y + radius * t.sin()));
-    }
-    pts.push(*pts.first()?);
-    Region::new(vec![Loop::new(pts).ok()?]).ok()
 }
 
 #[cfg(test)]

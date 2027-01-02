@@ -108,15 +108,17 @@ impl Rest<'_, '_> {
 }
 
 /// Region and stock first, then each distinct cut plane on its own.
-/// An empty plane still counts, as the old loop did.
-pub(in crate::verify) fn for_each_grid(cx: &VerifyContext, rest: &Rest, each: &mut dyn FnMut(&[Point2])) -> (usize, usize, usize) {
+/// An empty plane still counts, as the old loop did. `each` answers whether a later sample can still change something;
+/// after its first "no", the planes are still cut (a plane that cannot be cut refuses the job), but not sampled for it.
+pub(in crate::verify) fn for_each_grid(cx: &VerifyContext, rest: &Rest, each: &mut dyn FnMut(&[Point2]) -> bool) -> (usize, usize, usize) {
     let mut max_raw = 0usize;
     let mut raw_sum = 0usize;
     let mut base = boundary_samples(cx.region);
     if let Some(s) = cx.stock {
         base.extend(boundary_samples(s));
     }
-    emit(&base, &mut max_raw, &mut raw_sum, each);
+    let mut wanted = true;
+    emit(&base, &mut max_raw, &mut raw_sum, &mut wanted, each);
     let Some(facets) = cx.model else {
         return (0, max_raw, raw_sum);
     };
@@ -143,20 +145,24 @@ pub(in crate::verify) fn for_each_grid(cx: &VerifyContext, rest: &Rest, each: &m
                 break 'planes;
             };
             let raw = boundary_samples(s.region());
-            emit(&raw, &mut max_raw, &mut raw_sum, each);
+            emit(&raw, &mut max_raw, &mut raw_sum, &mut wanted, each);
         }
     }
     (slices, max_raw, raw_sum)
 }
 
-fn emit(raw: &[Point2], max_raw: &mut usize, raw_sum: &mut usize, each: &mut dyn FnMut(&[Point2])) {
+fn emit(raw: &[Point2], max_raw: &mut usize, raw_sum: &mut usize, wanted: &mut bool, each: &mut dyn FnMut(&[Point2]) -> bool) {
     if raw.is_empty() {
         return;
     }
     *max_raw = (*max_raw).max(raw.len());
     *raw_sum = raw_sum.saturating_add(raw.len());
+    // #7121: the dedup of a fine mesh's plane costs as much as its section.
+    if !*wanted {
+        return;
+    }
     // The same first-seen bit dedup as one `SampleGrid`: a repeat cannot move a max.
     let mut seen = std::collections::HashSet::with_capacity(raw.len());
     let samples: Vec<Point2> = raw.iter().copied().filter(|q| seen.insert((q.x.to_bits(), q.y.to_bits()))).collect();
-    each(&samples);
+    *wanted = each(&samples);
 }

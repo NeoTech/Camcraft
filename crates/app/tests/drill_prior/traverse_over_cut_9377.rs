@@ -30,7 +30,7 @@ fn narrow_part(d: &mut Doc) {
 fn both_read(what: &str, d: &Doc, op: &str, top: Option<f64>) {
     let round = |z: Option<f64>| z.map(|z| (z * 1e3).round() / 1e3);
     assert_eq!(round(live(d, op)), round(top), "{what}: the live read");
-    assert_eq!(round(verdict(d, op).0), round(top), "{what}: Generate");
+    assert_eq!(round(finding(d, op)), round(top), "{what}: Generate");
 }
 
 /// The job of the issue. With `cut`, the side at Y- is taken off the first block.
