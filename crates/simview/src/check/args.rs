@@ -113,6 +113,8 @@ pub struct ToolSpec {
     /// The tool is no cylinder with one of the ends above (`form`, #9577): `diameter` is its
     /// largest one, and the stock check leaves all the material that the tool cuts.
     pub form: bool,
+    /// The H register that holds the length of the tool (`h=`, #9603); `None` means its T number.
+    pub length_offset: Option<u32>,
 }
 
 impl ToolSpec {

@@ -64,6 +64,7 @@ pub(super) fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(),
             corner: None,
             point: None,
             form: false,
+            length_offset: None,
         };
         for w in words {
             match w.split_once('=') {
@@ -81,9 +82,20 @@ pub(super) fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(),
                 Some(("holder", v)) => spec.holder = Some(band("holder", v)?),
                 Some(("corner", v)) => spec.corner = Some(corner(n, d, v)?),
                 Some(("point", v)) => spec.point = Some(point(n, d, v)?),
+                Some(("h", v)) => {
+                    let h = v
+                        .trim()
+                        .parse::<u32>()
+                        .ok()
+                        .filter(|&h| h >= 1)
+                        .ok_or_else(|| format!("--tools: T{n} states an H register of {v:?}, which is not a positive integer"))?;
+                    if spec.length_offset.replace(h).is_some() {
+                        return Err(format!("--tools: T{n} states h= two times"));
+                    }
+                }
                 _ => {
                     return Err(format!(
-                        "--tools: T{n}: unknown word {w:?} (flat, ball, corner=, point=, form, probe, flute=, shank=, holder=, center-cut, no-center-cut)"
+                        "--tools: T{n}: unknown word {w:?} (flat, ball, corner=, point=, form, probe, flute=, shank=, holder=, h=, center-cut, no-center-cut)"
                     ));
                 }
             }

@@ -100,7 +100,7 @@ fn a_tool_with_no_stated_length_is_named_and_only_z_is_left_out() {
 }
 
 fn spec(flute: f64, holder: f64) -> ToolSpec {
-    ToolSpec { diameter: 10.0, ball: false, probe: false, flute: Some(flute), shank: None, holder: Some((40.0, holder)), center_cut: None, flat: false, corner: None, point: None, form: false }
+    ToolSpec { diameter: 10.0, ball: false, probe: false, flute: Some(flute), shank: None, holder: Some((40.0, holder)), center_cut: None, flat: false, corner: None, point: None, form: false, length_offset: None }
 }
 
 /// The Z of the end of each move of `body` (tip, work frame, `G54` at
@@ -383,4 +383,25 @@ fn a_reference_height_is_new_at_the_first_move_and_after_a_height_the_program_st
     // The tip is at Z325 on both lines: the program states it on line 8, the slide on line 9.
     let out = run("slide-same.nc", &format!("{head}G0 X0. Y0. Z325.\nG53 G0 X5. Z395.\nM5\nM30\n%\n"));
     assert!(out.contains("NOT JUDGED  machine limits: line 9: G28, G30 or G53"), "{out}");
+}
+
+/// #9603: `h=<n>` in the T map binds `G43 H<n>` to that tool; any other H number is NOT JUDGED.
+#[test]
+fn the_t_map_can_state_the_h_register_of_a_tool() {
+    let run = |name: &str, body: &str| {
+        let (nc, post, mch) = (tmp(name, body), at("assets/posts/fanuc.cps"), tree_mch());
+        let tools = "T1=10:flute=20:holder=40x50:center-cut:h=3";
+        let o = check(&[&nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", tools, "--wcs", "G54=0,0,50", "--start", "-30,0,100", "--no-fixture"]);
+        (o.status.code(), text(&o))
+    };
+    let (code_ok, out_ok) = run("h-match.nc", &program("").replace("G43 H1", "G43 H3"));
+    assert_eq!(code_ok, Some(0), "{out_ok}");
+    assert!(!out_ok.contains("tool length"), "{out_ok}");
+    let (code_bad, out_bad) = run("h-mismatch.nc", &program(""));
+    assert_eq!(code_bad, Some(3), "{out_bad}");
+    assert!(out_bad.contains("NOT JUDGED  tool length:"), "{out_bad}");
+    // Reject h=0 and repeated h=.
+    for bad in ["T1=10:h=0", "T1=10:h=3:h=4", "T1=10:h=abc"] {
+        assert!(parse(&["x.nc".into(), "--dialect".into(), "fanuc".into(), "--stock".into(), STOCK.into(), "--tools".into(), bad.into()]).is_err(), "{bad}");
+    }
 }

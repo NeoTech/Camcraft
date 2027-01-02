@@ -46,7 +46,7 @@ fn named_with(body: &str, stated: Option<LengthComp>, dialect: &str) -> Vec<Stri
     let wcs = BTreeMap::from([(1, [0.0, 0.0, -500.0]), (2, [0.0, 0.0, -500.0])]);
     let read = nc::read_with(&text, Dialect::fanuc(), &wcs, None, &[], Some(IndexedA { reversed: false }), None).expect("the program parses");
     let mut report = Report::default();
-    length::check(&read, stated, dialect, &mut report);
+    length::check(&read, &std::collections::BTreeMap::new(), stated, dialect, &mut report);
     report.findings().iter().map(Finding::text).collect()
 }
 
