@@ -18,12 +18,28 @@ fn has_arc(entry: Entry3D, links: &Links, feed: f64, plunge_feed: f64) -> bool {
     uses_arc && pf.is_finite() && pf > 0.0 && df > pf
 }
 
+/// Whether a Contour stay-down arc can change its sweep-capped vertical drop
+/// feed because `links.approach.plunge_feed` is below the op's `plunge_feed`
+/// (even when cut/ramp feed is at or below `entry_pf`; #9437 review SHOULD-FIX 1).
+fn stay_down_slower_plunge(entry: Entry3D, links: &Links, plunge_feed: f64) -> bool {
+    let uses_stay_down = matches!(links.level, crate::links::Link::KeepDown | crate::links::Link::Auto);
+    let uses_arc = links.transition.unwrap_or(entry) == Entry3D::Arc;
+    let entry_pf = links.approach.plunge(plunge_feed);
+    uses_stay_down
+        && uses_arc
+        && plunge_feed.is_finite()
+        && entry_pf.is_finite()
+        && entry_pf > 0.0
+        && entry_pf < plunge_feed
+}
+
 /// Whether this op can emit an Entry Arc capped by #9437.
 pub(super) fn applies(params: &OpParams) -> bool {
     match params {
         OpParams::Contour { entry, links, feed, plunge_feed, finish, finish_feed, .. } => {
             has_arc(*entry, links, *feed, *plunge_feed)
                 || (finish.is_some() && has_arc(*entry, links, finish_feed.unwrap_or(*feed), *plunge_feed))
+                || stay_down_slower_plunge(*entry, links, *plunge_feed)
         }
         OpParams::Pocket { entry, links, feed, plunge_feed, .. }
         | OpParams::Adaptive2D { entry, links, feed, plunge_feed, .. }
@@ -131,24 +147,26 @@ mod tests {
 
         assert_ne!(current, pre_salt, "fast finish_feed must move the full current_stamp (stamp.rs:277)");
 
-        let _ = h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
+        h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
         let e = crate::model::find_by_name(&world, "Contour1").expect("op entity");
-        let saved_stamp = crate::model::operation_of(&world, &e).expect("op").stamp.map(|s| s.0);
-        if let Some(cur) = saved_stamp {
-            assert_eq!(cur, current.0);
-            let path = std::env::temp_dir().join(format!("camcraft-9437-pre-salt-{}.camproj", std::process::id()));
-            let _ = std::fs::remove_file(&path);
-            crate::project::save(&world, &path).expect("save");
-            let text = std::fs::read_to_string(&path).expect("read");
-            let from = format!("\"stamp\": {cur}");
-            assert_eq!(text.matches(&from).count(), 1);
-            std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {}", pre_salt.0))).expect("rewrite");
-            let back = crate::world::new_world();
-            crate::project::load(&back, &path).expect("load");
-            let _ = std::fs::remove_file(&path);
-            let e_back = crate::model::find_by_name(&back, "Contour1").expect("loaded op");
-            assert_eq!(status_of(&back, &e_back), OpStatus::Stale);
-        }
+        let cur = crate::model::operation_of(&world, &e)
+            .expect("op")
+            .stamp
+            .expect("generated contour must have a stamp")
+            .0;
+        assert_eq!(cur, current.0);
+        let path = std::env::temp_dir().join(format!("camcraft-9437-pre-salt-{}.camproj", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        crate::project::save(&world, &path).expect("save");
+        let text = std::fs::read_to_string(&path).expect("read");
+        let from = format!("\"stamp\": {cur}");
+        assert_eq!(text.matches(&from).count(), 1);
+        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {}", pre_salt.0))).expect("rewrite");
+        let back = crate::world::new_world();
+        crate::project::load(&back, &path).expect("load");
+        let _ = std::fs::remove_file(&path);
+        let e_back = crate::model::find_by_name(&back, "Contour1").expect("loaded op");
+        assert_eq!(status_of(&back, &e_back), OpStatus::Stale);
 
         // With ramp_feed <= plunge_feed and no fast finish_feed, the arc is not capped so the stamp must stay unchanged.
         if let OpParams::Contour { links, feed, plunge_feed, finish, finish_feed, .. } = &mut p {
@@ -159,5 +177,31 @@ mod tests {
             *finish_feed = None;
         }
         assert_eq!(hash_with(&p, false), hash_with(&p, true), "ramp_feed <= plunge_feed must not be salted");
+    }
+
+    #[test]
+    fn salts_stay_down_arc_when_entry_plunge_feed_is_below_op_plunge_feed() {
+        let mut p = seed_params(OpType::Contour.ordinal());
+        if let OpParams::Contour { entry, links, feed, plunge_feed, .. } = &mut p {
+            *entry = Entry3D::Arc;
+            *feed = 800.0;
+            *plunge_feed = 2000.0;
+            links.level = crate::links::Link::KeepDown;
+            links.transition = Some(Entry3D::Arc);
+            links.approach.plunge_feed = 900.0;
+        }
+        assert_ne!(
+            hash_with(&p, false),
+            hash_with(&p, true),
+            "stay-down arc with entry plunge_feed 900 < op plunge_feed 2000 must be salted even when cut feed 800 <= 900"
+        );
+        if let OpParams::Contour { links, .. } = &mut p {
+            links.approach.plunge_feed = 2000.0;
+        }
+        assert_eq!(
+            hash_with(&p, false),
+            hash_with(&p, true),
+            "equal entry and op plunge_feed with feed <= plunge_feed must not be salted"
+        );
     }
 }
