@@ -182,7 +182,7 @@ fn a_boundary_rpm_steps_the_library_to_version_6() {
     let text = cut_recipe::to_text(std::slice::from_ref(&with)).expect("write with");
     assert_eq!(version_of(&text), cut_recipe::BOUNDARY_RPM_VERSION);
     const { assert!(cut_recipe::BOUNDARY_RPM_VERSION > cut_recipe::PARAMS_STEP_VERSION) };
-    assert_eq!(cut_recipe::parse(&text).expect("parse"), [with.clone()], "the rpm survives the library");
+    assert_eq!(cut_recipe::parse(&text).expect("parse"), std::slice::from_ref(&with), "the rpm survives the library");
     let deep = seven_cases().into_iter().next().expect("deep_peck").2;
     for pair in [[with.clone(), deep.clone()], [deep, with]] {
         assert_eq!(version_of(&cut_recipe::to_text(&pair).expect("mixed")), cut_recipe::BOUNDARY_RPM_VERSION, "the higher step wins");
