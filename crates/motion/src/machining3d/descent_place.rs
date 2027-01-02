@@ -166,3 +166,82 @@ pub(super) fn plunge_at(lvl: &LevelCtx, a: &Ask) -> Option<Point2> {
     }
     along_pass(lvl, a).into_iter().find(|&q| disc_clears(lvl.cen, q, m)).or_else(|| dive_room(lvl.cen, 0.0))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::machining3d::rest_standing::StockNow;
+    use crate::machining3d::{Pocket3DParams, Entry3D};
+    use crate::stock_sim::Dexel;
+
+    /// #8975: `probe_helix` starts at the height standing under its orbit
+    /// when that exceeds `z0` (`descent_place.rs:119`).
+    #[test]
+    fn probe_helix_lifts_start_to_standing_stock() {
+        let mut p = Pocket3DParams {
+            pass_start: Default::default(),
+            tool_diameter: 6.0,
+            stepover: 2.4,
+            stock_to_leave: 0.0,
+            clearance_z: 8.0,
+            top_z: 3.0,
+            bottom_z: -1.0,
+            stepdown: 1.0,
+            feed: 1000.0,
+            plunge_feed: 300.0,
+            climb: true,
+            strategy: crate::machining2d::PocketStrategy::Zigzag,
+            retract_z: None,
+            entry: Entry3D::Helix,
+            helix_radius: 1.5,
+            optimal_load: crate::load::DEFAULT_OPTIMAL_LOAD,
+            links: crate::links::Links::ROUGH3D,
+        };
+        p.links.approach.lead_height = 0.0;
+        let sq = crate::geo2d::Loop::new(vec![
+            Point2::new(-10.0, -10.0),
+            Point2::new(10.0, -10.0),
+            Point2::new(10.0, 10.0),
+            Point2::new(-10.0, 10.0),
+        ])
+        .expect("loop");
+        let cen = crate::geo2d::Region::new(vec![sq]).expect("region");
+        let dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 3.0, 0.5).expect("block");
+        let cols = crate::stock_sim::Columns::of_grid(&dex);
+        let now = StockNow::new();
+        let lvl = LevelCtx {
+            cen: &cen,
+            passes: &[],
+            z: -1.0,
+            hop_z: 4.0,
+            p: &p,
+            field: None,
+            rest: Some(&cols),
+            rest_whole: true,
+            now: Some(&now),
+            tz: 4.0,
+            kept: false,
+            settle: std::cell::Cell::new(0.0),
+            arcs: None,
+            feed_scales: &[],
+            active_feed_scale: std::cell::Cell::new(1.0),
+        };
+        let pass = [Point2::new(0.0, 0.0), Point2::new(8.0, 0.0)];
+        let a = Ask {
+            arm: Entry3D::Helix,
+            transition: false,
+            rest: true,
+            entry: Point2::new(0.0, 0.0),
+            first_pass: &pass,
+            prev_z: 1.0,
+            prev_cut: Some(1.0),
+            air: false,
+            restart: false,
+        };
+        let h = Hel { start: Point2::new(0.0, 0.0), center: Point2::new(1.5, 0.0), turns: 2.0, r: 1.5 };
+        let b = PathBuilder::new(Point3::new(0.0, 0.0, 4.0));
+        let z0 = 1.0;
+        let (_z_hel, _turns, from_z) = probe_helix(&b, &lvl, &a, &h, z0).expect("helix fits");
+        assert!(from_z >= 3.0 - 1e-6, "expected helix start lifted to standing stock Z=3.0, got {from_z}");
+    }
+}

@@ -330,4 +330,54 @@ mod tests {
         let why = crate::approach::refusal(&path).expect("refused by the centre-cutting law");
         assert!(why.contains("a pass start inside the level"), "{why}");
     }
+
+    /// #8975: `reenter`'s `clean` drops a candidate carrying `DEEP_PLUNGE_REFUSAL`
+    /// (`reentry.rs:107`) and one that crosses `coarse` (`reentry.rs:109`).
+    fn open_side_fixture(top: f64, with_rest: bool, coarse: &[Move]) -> (Option<Option<Point2>>, crate::cl::Toolpath) {
+        use crate::machining3d::rest_standing::StockNow;
+        let mut p = crate::machining3d::Pocket3DParams {
+            pass_start: Default::default(), tool_diameter: 6.0, stepover: 2.4, stock_to_leave: 0.0,
+            clearance_z: top + 5.0, top_z: top, bottom_z: -1.0, stepdown: 1.0, feed: 1000.0,
+            plunge_feed: 300.0, climb: true, strategy: crate::machining2d::PocketStrategy::Zigzag,
+            retract_z: None, entry: Entry3D::Helix, helix_radius: 1.5,
+            optimal_load: crate::load::DEFAULT_OPTIMAL_LOAD, links: crate::links::Links::ROUGH3D,
+        };
+        p.links.approach.center_cutting = false;
+        let sq = crate::geo2d::Loop::new(vec![
+            Point2::new(-20.0, -20.0), Point2::new(20.0, -20.0), Point2::new(20.0, 20.0), Point2::new(-20.0, 20.0),
+        ]).expect("loop");
+        let cen = crate::geo2d::Region::new(vec![sq]).expect("region");
+        let dex = crate::stock_sim::Dexel::block(-20.0, -20.0, 20.0, 20.0, top, 1.0).expect("block");
+        let cols = crate::stock_sim::Columns::of_grid(&dex);
+        let now = StockNow::new();
+        let pass = [Point2::new(0.0, 0.0), Point2::new(15.0, 0.0)];
+        let lvl = LevelCtx {
+            cen: &cen, passes: &[], z: -1.0, hop_z: top + 2.0, p: &p, field: None,
+            rest: with_rest.then_some(&cols), rest_whole: with_rest, now: with_rest.then_some(&now),
+            tz: top + 2.0, kept: false, settle: std::cell::Cell::new(0.0), arcs: None,
+            feed_scales: &[], active_feed_scale: std::cell::Cell::new(1.0),
+        };
+        let a = Ask {
+            arm: Entry3D::Plunge, transition: false, rest: with_rest, entry: Point2::new(0.0, 0.0),
+            first_pass: &pass, prev_z: 0.0, prev_cut: Some(0.0), air: false, restart: true,
+        };
+        let mut b = PathBuilder::new(Point3::new(-10.0, 4.0, -1.0));
+        b.push(MoveKind::Feed, Point3::new(2.0, 4.0, -1.0), Some(p.feed));
+        b.push(MoveKind::Rapid, Point3::new(2.0, 4.0, top + 2.0), None);
+        (reenter(&mut b, &lvl, &a, p.entry, coarse), b.finish())
+    }
+
+    #[test]
+    fn clean_drops_a_restart_refused_for_deep_plunge() {
+        let (re, path) = open_side_fixture(3.0, true, &[]);
+        assert_ne!(re, Some(Some(Point2::new(2.0, 4.0))), "open-side deep plunge must be dropped by clean");
+        assert!(!path.notes.iter().any(|n| n.starts_with(crate::approach::DEEP_PLUNGE_REFUSAL)), "refused trial leaked: {:?}", path.notes);
+    }
+
+    #[test]
+    fn clean_drops_a_restart_crossing_the_coarse_cut() {
+        let coarse = [Move::new(MoveKind::Feed, Point3::new(-5.0, 2.0, -1.0), Point3::new(5.0, 2.0, -1.0), Some(500.0))];
+        let (re, _) = open_side_fixture(0.0, false, &coarse);
+        assert_ne!(re, Some(Some(Point2::new(2.0, 4.0))), "open-side candidate crossing coarse cut must be dropped by clean");
+    }
 }
