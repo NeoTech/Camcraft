@@ -233,7 +233,7 @@ pub(super) fn on_a_circle(line: &[Range], flat: f64) -> bool {
 
 /// The circle through `points` with the least squares of its equation: the middle and the
 /// radius. `None` for points on a straight line, or too few.
-fn circle(points: &[Range]) -> Option<(f64, f64, f64)> {
+pub(super) fn circle(points: &[Range]) -> Option<(f64, f64, f64)> {
     let n = points.len() as f64;
     if points.len() < 8 {
         return None;

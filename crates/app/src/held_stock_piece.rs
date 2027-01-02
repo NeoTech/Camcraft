@@ -17,6 +17,9 @@ use crate::geometry::{Point3, Triangle};
 use crate::stock_sim::Body;
 use crate::{model, setup_align};
 
+#[path = "held_stock_alone.rs"]
+mod alone;
+
 type Spans = Vec<(f64, f64)>;
 
 impl Held {

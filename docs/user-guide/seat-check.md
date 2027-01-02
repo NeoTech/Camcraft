@@ -14,6 +14,8 @@ In these cases the check says nothing, also when the grip is small:
 - **A small flat with long, flat bevels or large fillets**, where the outline stays
   close to the jaw over more than 2 mm.
 - **A rounded leg** can read up to 0.105 mm shorter than its flat, or not at all.
+- **A lying bar of a model with 12 sides or more** on a top, 2 mm or more across,
+  is a round side, also where it has exactly 12 sides.
 - **A short grip in a chuck that a slight chamfer or a fillet follows.**
 - **A thin part on a top whose contact is very large**: the box round the
   contact is over 10,000 mm2.

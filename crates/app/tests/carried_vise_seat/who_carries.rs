@@ -27,6 +27,8 @@ mod grip_holders;
 mod grip_material;
 #[path = "grip_needless.rs"]
 mod grip_needless;
+#[path = "grip_round.rs"]
+mod grip_round;
 #[path = "grip_probes.rs"]
 mod grip_probes;
 #[path = "grip_time.rs"]

@@ -36,6 +36,8 @@ mod feet;
 pub(super) mod holders;
 #[path = "seat_check_region.rs"]
 mod region;
+#[path = "seat_check_round.rs"]
+mod round;
 #[path = "seat_check_scan.rs"]
 mod scan;
 
