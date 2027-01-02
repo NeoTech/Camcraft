@@ -430,7 +430,7 @@ pub use first_traverse_live::{cache_revision as display_revision, effective_warn
 pub use first_traverse_script_cache::script_digest_computes;
 mod first_traverse_posed;
 pub(crate) use first_traverse_posed::turns_work;
-mod first_traverse_table; mod tilted_retract; pub(crate) use tilted_retract::reads_way_up; // #9847
+mod first_traverse_table; mod tilted_retract; pub(crate) use tilted_retract::{exit_distance as tilted_exit_distance, reads_way_up}; // #9847, #9883
 mod first_traverse_turning; mod first_traverse_turning_stock; // #9950, #10155
 mod first_traverse_head;
 mod nose_in_stock; mod nose_in_stock_field; mod nose_in_stock_job; pub mod nose_in_stock_memo; pub use nose_in_stock::not_judged as nose_not_judged; // #10179

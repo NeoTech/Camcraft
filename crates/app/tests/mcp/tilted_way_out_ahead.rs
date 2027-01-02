@@ -26,6 +26,8 @@ impl Job {
         job.c.ok("set_stock", json!({ "box": { "dx": 120.0, "dy": 60.0, "dz": 70.0 }, "origin": [0.0, 0.0, 0.0] }));
         job.tool_with("T1", 72.0);
         job.tool_with("T9", 90.0);
+        // Pin #9847's straight-up hold against an untrusted copy (no digest match).
+        job.straight_up_post();
         job
     }
 
@@ -71,12 +73,13 @@ impl Job {
     fn assert_way_up_clear(&mut self) -> String {
         assert_eq!(self.found(), Vec::new());
         assert_eq!(holds(&mut self.c), ["head_turn_hit"]);
-        let why = self.post("Fanuc").expect_err("the turn is held");
+        let straight = self.dir.join("straight_up.cps").display().to_string();
+        let why = self.post(&straight).expect_err("the turn is held");
         assert!(why.contains(SLOT) && why.contains("93"), "names a clear height: {why}");
         let raise = |z: f64| json!({ "name": SLOT, "params": { "clearance_z": at(z) } });
         self.c.ok("edit_operation", raise(93.0));
         self.make(SLOT);
-        let nc = self.assert_posts("Fanuc");
+        let nc = self.assert_posts(&straight);
         self.c.ok("edit_operation", raise(76.0));
         self.make(SLOT);
         nc
@@ -84,9 +87,10 @@ impl Job {
 
     /// The law holds the slot for the stock, and nothing is posted.
     fn assert_in_the_stock(&mut self, what: &str) {
+        let straight = self.dir.join("straight_up.cps").display().to_string();
         let found = self.found();
         assert!(found.len() == 1 && found[0].0.contains(SLOT) && found[0].1.contains("through the stock that stands"), "{what}: {found:?}");
-        let why = self.post("Fanuc").expect_err(what);
+        let why = self.post(&straight).expect_err(what);
         assert!(why.contains(SLOT), "{what}: {why}");
     }
 }

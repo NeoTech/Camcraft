@@ -203,6 +203,19 @@ pub fn traverses_at_axis_top(cps: &str) -> Result<bool, PostError> {
     Ok(v.as_boolean() == Some(true))
 }
 
+/// Whether the script's manifest declares `tiltedExitAlongTool = true`
+/// (#9883): after a tilted-head operation past 90 degrees with
+/// `PARAM TiltedExitDistance`, it backs out along the tool axis under
+/// G43.4 (checked against `machine.travel`) before G49, Z home and the
+/// head return to zero.
+///
+/// # Errors
+/// A script that does not load is a clean refusal, as everywhere.
+pub fn exits_along_tool(cps: &str) -> Result<bool, PostError> {
+    let v = Script::load(cps)?.eval_src("typeof tiltedExitAlongTool !== \"undefined\" && tiltedExitAlongTool === true")?;
+    Ok(v.as_boolean() == Some(true))
+}
+
 /// Whether the script's manifest declares `axisInversion = true` - it is
 /// verified on the mirrored stream, which a flipped WCS axis also needs
 /// (#374, #1649).

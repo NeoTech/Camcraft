@@ -296,6 +296,10 @@ impl PreparedStreams {
             ),
         };
         let mut records = post::dump(&posted, &d);
+        if let Some(dist) = operation::tilted_exit_distance(world, name, &op, &cache.path, script(setup).as_deref()) {
+            let at = records.iter().position(|r| matches!(r, cnc::Record::Section { begin: true, .. })).unwrap_or(0);
+            records.insert(at, cnc::Record::Param { name: "TiltedExitDistance".into(), value: serde_json::json!(dist) });
+        }
         edm_params::insert(&op.params, &tool, &mut records);
         laser_params::insert(&op.params, &mut records);
         stock_shape::insert(world, setup, &mut records);

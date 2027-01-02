@@ -31,7 +31,7 @@ use crate::stock_sim::Columns;
 use crate::verify::{Cutter, InTheWay, Warning, WayOut};
 
 /// Up on a machine whose table does not turn the part.
-const UP: [f64; 3] = [0.0, 0.0, 1.0];
+pub(super) const UP: [f64; 3] = [0.0, 0.0, 1.0];
 /// A tool closer to the way up than this leaves along itself (the cosine).
 const ALONG_ITSELF: f64 = 1.0 - 1e-9;
 
@@ -49,12 +49,24 @@ pub(super) fn judge(world: &World, op_name: &str, op: &Operation, path: &Toolpat
 
 /// [`judge`] with the table where the joint solver has it at the end of `path`.
 fn by_joints(world: &World, op_name: &str, op: &Operation, path: &Toolpath, script: Option<&str>, found: &[Warning]) -> Vec<Warning> {
+    let (warns, _) = assess(world, op_name, op, path, script, found);
+    warns
+}
+
+/// The tool-axis exit distance (mm) that the post writes for `op` before
+/// G49 / Z home / head unwind (#9883), or `None` when none is needed or
+/// when the post does not write the safe exit order.
+pub(crate) fn exit_distance(world: &World, op_name: &str, op: &Operation, path: &Toolpath, script: Option<&str>) -> Option<f64> {
+    assess(world, op_name, op, path, script, &[]).1
+}
+
+fn assess(world: &World, op_name: &str, op: &Operation, path: &Toolpath, script: Option<&str>, found: &[Warning]) -> (Vec<Warning>, Option<f64>) {
     let machine = crate::machine::of_setup(world, op.setup.as_deref()).1;
     let at = path.len().saturating_sub(1);
     let way = match way_of(world, op, machine.as_ref(), path, script) {
-        None => return Vec::new(),
+        None => return (Vec::new(), None),
         Some(Ok(way)) => way,
-        Some(Err((what, from_z, why))) => return vec![unread(op_name, at, what, from_z, &why)],
+        Some(Err((what, from_z, why))) => return (vec![unread(op_name, at, what, from_z, &why)], None),
     };
     // The first traverse holds the post already for a copy that a cut ahead takes the proof of one part from, and its text has the way
     // out. A higher clearance is none there, so this law does not add it. It speaks when that finding is gone.
@@ -73,14 +85,21 @@ fn by_joints(world: &World, op_name: &str, op: &Operation, path: &Toolpath, scri
     }
     // A rotary that states nothing is read as a head: the first repair is the machine file.
     if !met.is_empty() && machine.as_ref().is_some_and(crate::fixture_table_head::unstated) {
-        return vec![unread(op_name, at, InTheWay::PoseNotRead, way.tilt_deg(), "a rotary does not state what it turns, and it is read as a head")];
+        return (vec![unread(op_name, at, InTheWay::PoseNotRead, way.tilt_deg(), "a rotary does not state what it turns, and it is read as a head")], None);
+    }
+    // #9883: for a shipped post that writes the tool-axis exit order, a head past
+    // 90 degrees clears the straight-up hold when a verified exit distance exists.
+    if !met.is_empty() && why_not.is_none() && exit::exits_along_tool(world, op.setup.as_deref(), script)
+        && let Some(d) = exit::safe_distance(world, op_name, op, path, &way, said, &|from| in_fixture(world, op_name, op, path, from))
+    {
+        return (Vec::new(), Some(d));
     }
     let raise_clears = !met.is_empty() && raise_clears(world, op_name, op, &way, said, &|from| in_fixture(world, op_name, op, path, from));
     let mut out: Vec<Warning> = met.into_iter().map(|what| Warning::TiltedRetract { at, what, tilt_deg: way.tilt_deg(), raise_clears }).collect();
     if let Some(why) = why_not {
         out.push(unread(op_name, at, InTheWay::NotJudged, way.tilt_deg(), &why));
     }
-    out
+    (out, None)
 }
 
 /// The way up of `op` with the head tilted. `None`: the post makes no such way, or the tool leaves along itself. `Err`: the pose of the
@@ -156,7 +175,7 @@ pub(super) fn cutter_of(world: &World, op: &Operation) -> Result<Cutter, String>
 }
 
 /// The part or the stock that the way up meets. `said`: the post is held already for a block that only a copy shows.
-fn in_metal(world: &World, op_name: &str, op: &Operation, way: &WayOut, said: &dyn Fn() -> bool) -> Result<Option<InTheWay>, String> {
+pub(super) fn in_metal(world: &World, op_name: &str, op: &Operation, way: &WayOut, said: &dyn Fn() -> bool) -> Result<Option<InTheWay>, String> {
     const NO_READ: &str = "the shape of the part or of the stock cannot be read";
     let setup = op.setup.as_deref();
     let cutter = cutter_of(world, op)?;
@@ -312,6 +331,8 @@ fn box_round(points: &[Point3]) -> Option<Vec<Triangle>> {
     Some(crate::geometry::cube(lo, hi).facets.to_vec())
 }
 
+#[path = "tilted_retract_exit.rs"]
+mod exit;
 #[path = "tilted_retract_standing.rs"]
 mod standing;
 
