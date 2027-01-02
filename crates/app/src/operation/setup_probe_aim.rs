@@ -61,7 +61,7 @@ pub(super) fn aim(world: &World, op_name: &str, setup: Option<&str>, (incoming, 
     let refuse = |e: String| GenError::Invalid(format!("{op_name}: {e}"));
     let beyond_err = |inc: &Incoming| {
         refuse(format!(
-            "setup-managed 'Probe work offset' cannot use declared stock beyond carried stock from '{}'",
+            "setup-managed 'Probe work offset' cannot use declared stock beyond carried stock from '{}' - shrink or remove this setup's declared stock to fit the carried stock, or turn off 'Probe work offset' in this setup",
             inc.origin.as_deref().unwrap_or("prior setup")
         ))
     };

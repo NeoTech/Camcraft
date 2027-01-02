@@ -129,3 +129,28 @@ fn ccb035_has_five_measured_passes_and_keeps_the_0_4_mm_margin() {
     // 0.234 + 0.125 and 0.245 + 0.125 both round up to 0.4 mm.
     assert_eq!(contour::stock_margin(234), contour::stock_margin(245));
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn open_cutoff_at_ccb030_matches_export_with_review() {
+    let open = AgieJob {
+        side: AgieSide::Left,
+        contour: vec![[-40., -6.], [40., -6.]],
+        start: None,
+        stock_min: [-40., -30., -20.],
+        stock_max: [40., 30., 0.],
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let (a0, b0) = (temp.path().join("A0"), temp.path().join("B0"));
+    let r_works_0 = export_with_review(&open, &a0, "OPEN20", 0.0).unwrap();
+    let r_punch_0 = export_punch_with_review(&open, Quality::Ccb030, &b0, "OPEN20", 0.0).unwrap();
+    assert_eq!(r_works_0.controller_review, r_punch_0.controller_review);
+    for name in ["OPEN20.ISO", "OPEN20.SBR", "OPEN20.SBL"] {
+        assert_eq!(read(&a0, name), read(&b0, name), "{name}");
+    }
+    let (a1, b1) = (temp.path().join("A1"), temp.path().join("B1"));
+    let e_works_1 = export_with_review(&open, &a1, "OPEN20", 1.0).unwrap_err();
+    let e_punch_1 = export_punch_with_review(&open, Quality::Ccb030, &b1, "OPEN20", 1.0).unwrap_err();
+    assert_eq!(e_works_1, e_punch_1);
+    assert!(!a1.exists() && !b1.exists());
+}
