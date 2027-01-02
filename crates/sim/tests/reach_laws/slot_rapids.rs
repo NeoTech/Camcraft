@@ -236,3 +236,43 @@ fn a_ball_that_dives_into_an_edge_between_the_samples_is_held() {
     let deep = at(MoveKind::Feed, (4.5, -30.0, 0.2), (4.5, 30.0, 0.2));
     assert!(!run(0.0, 3.05, &[deep]), "an edge that a pass took");
 }
+
+/// #10506: a 90 degree point (D10, R5) returning along its own cut is clean, including within
+/// one gouge tolerance beside the centerline; offset into the cone wall it is held.
+#[test]
+fn a_pointed_end_back_along_its_own_cut_is_clean() {
+    let stock = rect(30.0);
+    let tool = ToolGeom { radius: 5.0, nose_radius: 0.0, flute_len: 20.0, shank_radius: 5.0, shank_len: 20.0, holder_radius: 5.0, holder_len: 1.0 };
+    let cutter = Some(Cutter { tip_angle: 90.0, ..Cutter::flat(&tool) });
+    let run = |side: f64, up: f64, cut_end: (f64, f64, f64), rapid_from: (f64, f64, f64), rapid_to_z: f64| {
+        let mut moves = vec![
+            at(MoveKind::Rapid, (-20.0, 0.0, 20.0), (-20.0, 0.0, 11.0)),
+            at(MoveKind::Plunge, (-20.0, 0.0, 11.0), (-20.0, 0.0, 7.0)),
+            at(MoveKind::Feed, (-20.0, 0.0, 7.0), cut_end),
+        ];
+        let link = moves.len();
+        moves.push(at(MoveKind::Rapid, (rapid_from.0, side, rapid_from.2 + up), (-15.0, side, rapid_to_z + up)));
+        let cx = VerifyContext {
+            region: &stock,
+            stock: Some(&stock),
+            tool: &tool,
+            cutter,
+            mode: Mode::Area,
+            stock_top_z: 10.0,
+            clearance_z: 20.0,
+            gouge_tol: 0.01,
+            z_tol: 1e-3,
+            ..Default::default()
+        };
+        verify(&Toolpath { moves, ..Toolpath::default() }, &cx).contains(&Warning::RapidInStock { at: link })
+    };
+    // Level retrace at tip height and 0.2 mm above, on centerline and 0.005 mm beside.
+    for side in [0.0, 0.005] {
+        for up in [0.0, 0.2] {
+            assert!(!run(side, up, (20.0, 0.0, 7.0), (15.0, 0.0, 7.0), 7.0), "level retrace side={side} up={up}");
+        }
+    }
+    // Offset 0.06 mm into the cone flank, or 0.1 mm under the cut tip.
+    assert!(run(0.06, 0.0, (20.0, 0.0, 7.0), (15.0, 0.0, 7.0), 7.0), "0.06 mm into cone wall");
+    assert!(run(0.0, -0.1, (20.0, 0.0, 7.0), (15.0, 0.0, 7.0), 7.0), "0.1 mm under cut tip");
+}

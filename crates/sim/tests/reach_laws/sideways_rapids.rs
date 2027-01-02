@@ -524,3 +524,84 @@ fn a_ball_and_bull_rapid_beside_an_off_center_core_are_rapid_in_stock() {
         assert!(w.contains(&Warning::RapidInStock { at: link }), "#9420 {name} off-center strip: {w:?}");
     }
 }
+
+#[test]
+fn a_rapid_through_the_ridge_left_by_a_pointed_end_is_a_rapid_in_stock() {
+    // #10506: two level passes of a 90 degree point (D10, R5) at y = +-3.0, Z 7.0
+    // leave a ridge at y = 0 up to Z 7.0 + 3.0 / tan(45 deg) = Z 10.0.
+    // A rapid 0.2 mm over the passes (Z 7.2) goes 2.8 mm deep through the ridge.
+    let stock = rect(30.0);
+    let make = |z_rapid: f64, cut_z: f64| {
+        let mut moves = Vec::new();
+        for y in [-3.0, 3.0] {
+            moves.push(at(MoveKind::Rapid, (-20.0, y, 20.0), (-20.0, y, 11.0)));
+            moves.push(at(MoveKind::Plunge, (-20.0, y, 11.0), (-20.0, y, cut_z)));
+            moves.push(at(MoveKind::Feed, (-20.0, y, cut_z), (20.0, y, cut_z)));
+            moves.push(at(MoveKind::Rapid, (20.0, y, cut_z), (20.0, y, 20.0)));
+        }
+        moves.push(at(MoveKind::Rapid, (-15.0, 0.0, 20.0), (-15.0, 0.0, z_rapid)));
+        let link = moves.len();
+        moves.push(at(MoveKind::Rapid, (-15.0, 0.0, z_rapid), (15.0, 0.0, z_rapid)));
+        moves.push(at(MoveKind::Rapid, (15.0, 0.0, z_rapid), (15.0, 0.0, 20.0)));
+        (moves, link)
+    };
+    let pointed = |angle: f64, flute_len: f64| {
+        let tool = ToolGeom { flute_len, ..tool_geom(5.0, 0.0) };
+        let cutter = Cutter { tip_angle: angle, ..Cutter::flat(&tool) };
+        (tool, Some(cutter))
+    };
+
+    // 90 degree point, D10, flutes 20: ridge reaches Z 10.0.
+    let (tool, cutter) = pointed(90.0, 20.0);
+    let (low, link) = make(7.2, 7.0);
+    let w_low = judge_with_cutter(&stock, tool, cutter, 10.0, 20.0, low);
+    assert!(w_low.contains(&Warning::RapidInStock { at: link }), "90 deg point at Z7.2: {w_low:?}");
+    let (over, _) = make(10.2, 7.0);
+    let w_over = judge_with_cutter(&stock, tool, cutter, 10.0, 20.0, over);
+    assert!(w_over.is_empty(), "90 deg point over ridge at Z10.2: {w_over:?}");
+
+    // 118 degree drill point, D10, flutes 20: ridge reaches Z 7.0 + 3.0 / tan(59 deg) = Z 8.803.
+    let (drill, drill_c) = pointed(118.0, 20.0);
+    let (d_low, d_link) = make(7.2, 7.0);
+    let w_d_low = judge_with_cutter(&stock, drill, drill_c, 10.0, 20.0, d_low);
+    assert!(w_d_low.contains(&Warning::RapidInStock { at: d_link }), "118 deg drill at Z7.2: {w_d_low:?}");
+    let (d_over, _) = make(8.85, 7.0);
+    let w_d_over = judge_with_cutter(&stock, drill, drill_c, 10.0, 20.0, d_over);
+    assert!(w_d_over.is_empty(), "118 deg drill over ridge at Z8.85: {w_d_over:?}");
+
+    // Flat-bottom drill (180 deg) and point taller than its flutes stay silent (same as main).
+    let (flat_drill, flat_c) = pointed(180.0, 20.0);
+    let (tall_tip, tall_c) = pointed(90.0, 4.0);
+    let (plain, _) = make(7.2, 7.0);
+    assert!(judge_with_cutter(&stock, flat_drill, flat_c, 10.0, 20.0, plain.clone()).is_empty(), "180 deg flat drill");
+    assert!(judge_with_cutter(&stock, tall_tip, tall_c, 10.0, 20.0, plain).is_empty(), "tip taller than flutes");
+
+    // #10506 circular ring geometry: R3 ring at Z 7 leaves a Z 10 peak at X0 Y0.
+    // The retract link (-3, 0, 7.2) -> (6.226, 0.463, 7.2) passes 0.15 mm beside X0 Y0.
+    let arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
+    let ring = |z_rapid: f64| {
+        let mut moves = vec![
+            at(MoveKind::Rapid, (7.0, 0.0, 20.0), (7.0, 0.0, 11.0)),
+            at(MoveKind::Plunge, (7.0, 0.0, 11.0), (7.0, 0.0, 7.0)),
+            Move { arc, ..at(MoveKind::Feed, (7.0, 0.0, 7.0), (-7.0, 0.0, 7.0)) },
+            Move { arc, ..at(MoveKind::Feed, (-7.0, 0.0, 7.0), (7.0, 0.0, 7.0)) },
+            at(MoveKind::Rapid, (7.0, 0.0, 7.0), (7.0, 0.0, 20.0)),
+            at(MoveKind::Rapid, (3.0, 0.0, 20.0), (3.0, 0.0, 11.0)),
+            at(MoveKind::Plunge, (3.0, 0.0, 11.0), (3.0, 0.0, 7.0)),
+            Move { arc, ..at(MoveKind::Feed, (3.0, 0.0, 7.0), (-3.0, 0.0, 7.0)) },
+            Move { arc, ..at(MoveKind::Feed, (-3.0, 0.0, 7.0), (3.0, 0.0, 7.0)) },
+            Move { arc, ..at(MoveKind::Feed, (3.0, 0.0, 7.0), (-3.0, 0.0, 7.0)) },
+            at(MoveKind::Rapid, (-3.0, 0.0, 7.0), (-3.0, 0.0, z_rapid)),
+        ];
+        let link = moves.len();
+        moves.push(at(MoveKind::Rapid, (-3.0, 0.0, z_rapid), (6.226, 0.463, z_rapid)));
+        moves.push(at(MoveKind::Rapid, (6.226, 0.463, z_rapid), (6.226, 0.463, 20.0)));
+        (moves, link)
+    };
+    let (ring_low, r_link) = ring(7.2);
+    let w_ring_low = judge_with_cutter(&stock, tool, cutter, 10.0, 20.0, ring_low);
+    assert!(w_ring_low.contains(&Warning::RapidInStock { at: r_link }), "90 deg ring at Z7.2: {w_ring_low:?}");
+    let (ring_over, _) = ring(10.2);
+    let w_ring_over = judge_with_cutter(&stock, tool, cutter, 10.0, 20.0, ring_over);
+    assert!(w_ring_over.is_empty(), "90 deg ring over peak at Z10.2: {w_ring_over:?}");
+}
