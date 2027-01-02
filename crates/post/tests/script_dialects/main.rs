@@ -66,7 +66,9 @@ mod mazak_spindle_words;
 mod plasma_resume;
 mod program_start_end_lines; // #7217: PathPilot recordVideo and start/end lines
 mod sinumerik_810m_coolant; // #7648: coolant Off needs no machine code
+mod sinumerik_810m_first_move; // #9793: D, X, Y and Z before the first move after a change
 mod sinumerik_810m_post;
+mod sinumerik_810m_work_offset; // #9793: WorkOffset / Origin change resets modal position
 mod sinumerik_language; // #7076: siemens native cycle mode and CYCLE832 control
 mod sinumerik_lathe;
 mod sinumerik_tool_change; // #7077: a stated builder call replaces M6

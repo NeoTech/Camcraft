@@ -204,7 +204,7 @@ fn on_moved_part(world: &World, op: &Operation) -> Vec<String> {
     if !stated(&op.params) || !super::source_profiles(world, &op.src).is_empty() {
         return Vec::new();
     }
-    let names = bodies::can_cut(world, op);
+    let names = bodies::can_cut(world, op, bodies::Stocks::Own);
     let moved = |n: &String| {
         let e = model::find_by_name(world, n).filter(|e| model::is_model(world, e));
         e.and_then(|e| model::transform_of(world, &e)).is_some_and(|at| at != Location::default())
@@ -238,7 +238,7 @@ const FIT: f64 = 0.02;
 /// step of it has the radius of the list. A thread states its own radius beside
 /// the bore. A list on a DXF profile, or on a stock without a body, is not judged.
 pub(super) fn on_its_source(world: &World, op: &Operation) -> bool {
-    let parts = bodies::can_cut(world, op);
+    let parts = bodies::can_cut(world, op, bodies::Stocks::Own);
     if !stated(&op.params) || parts.is_empty() || !super::source_profiles(world, &op.src).is_empty() {
         return true;
     }

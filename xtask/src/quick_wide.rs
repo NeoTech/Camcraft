@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use super::{Picks, gate_maps, src_modules, suites_naming};
-use crate::plan::{SHARED, SLOW_BINARIES, ps_sorted};
+use crate::plan::{Plan, SHARED, SLOW_BINARIES, batch, ps_sorted};
 use crate::scan;
 
 /// A match by module name alone that selects more suites than this is a wide match.
@@ -149,6 +149,35 @@ pub(super) fn describe(p: &Picks, notes: &mut Vec<String>) {
     if !all.is_empty() {
         notes.push(format!("  NOT RUN, together {} suite(s): {}", all.len(), ps_sorted(all.into_iter().cloned()).join(" ")));
         notes.push("  `gate quick --wide` runs them before the merge: on the head of the train, or of a PR outside a train (#3557)".into());
+    }
+}
+
+/// The step names of the suites that the plan names as left: the wide plan runs them.
+pub(super) fn named_as_left(p: &Picks) -> BTreeSet<String> {
+    let step = |k: &String| k.replacen(':', " suites: ", 1);
+    let ui = p.left.iter().any(|l| l.ui_lib).then(|| "ui suites: lib".to_string());
+    p.left.iter().flat_map(|l| l.suites.iter().map(step)).chain(ui).collect()
+}
+
+/// What the plan says of the suites that no plan before the merge runs (#9699). It is not `NOT RUN`: that is
+/// the word for a group that the wide plan runs, and the rule of the Wide run in `merge.md` reads it.
+pub(crate) const AFTER: &str = "ONLY AFTER THE MERGE";
+
+/// A changed source file of a crate of [`SHARED`] selects by Gate map, where it gave the batch plan before. One
+/// line has the count of the suites of the batch plan that this plan does not run and does not name as left. The
+/// PR plan and the wide plan give the same count. A suite with a step for some of its tests only is in the count.
+/// `named` is `None` where no such file changed.
+pub(super) fn count_after_merge(root: &Path, plan: &mut Plan, named: Option<&BTreeSet<String>>) {
+    let Some(named) = named else { return };
+    let all: BTreeSet<String> = batch(root).steps.into_iter().map(|s| s.name).filter(|n| n.contains(" suites: ")).collect();
+    let run: BTreeSet<&String> = plan.steps.iter().map(|s| &s.name).collect();
+    let rest = all.iter().filter(|n| !run.contains(n) && !named.contains(*n)).count();
+    if rest > 0 {
+        plan.notes.push(format!(
+            "  {AFTER}: {rest} of {} suite(s) do not run as a whole in the PR plan or in the wide plan - a source file of {} selects by Gate map. They run on `main` after the merge (#9699)",
+            all.len(),
+            SHARED.join(" or ")
+        ));
     }
 }
 

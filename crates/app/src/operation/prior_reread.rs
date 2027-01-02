@@ -92,6 +92,13 @@ pub(super) fn rise_is_open(centre: Point3, r: f64, prior: &mut PriorCell, cx: &v
     warns.is_empty()
 }
 
+/// #9395: `read` with the proof of [`acquit_dives`] for a tool that leans: whether the program `ahead` took all the metal over a
+/// height in a disc. A cell of its grid `prior` that two cuts share stands whole on that grid.
+pub(super) fn with_cut_ahead<T>((prior, ahead): (&Columns<'_>, &PriorPlan), cx: &verify::VerifyContext<'_>, round: Option<&[Triangle]>, read: impl FnOnce(&verify::CutAhead<'_>) -> T) -> T {
+    let raw = verify::RawMetal::of(cx, round);
+    ahead.at_each_place(|places| read(&verify::DiveProof { raw: &raw, prior, places, own: None, radii: (0.0, 0.0), z_tol: Z_TOL }.cut_ahead()))
+}
+
 /// The surface of a stock with its gaps up to [`STOCK_GAP`] closed. `None` where the
 /// law of the post (`setup_stock_open`) calls the mesh open: nothing says then where
 /// its metal ends. So the two laws call the same mesh closed (#9581 review).

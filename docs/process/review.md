@@ -11,7 +11,8 @@ skill and this layer disagree, this layer is correct.
   the change. The reviewer tries a case that the author did not try. The
   evidence table shows what the reviewer tried: a full table is not the goal,
   and a green run of the author's tests alone finds no new defect. This rule
-  adds no condition to **Only collaborators' reviews count**.
+  adds no condition to **Only collaborators' reviews count**, and it does not
+  apply to a **Train check**.
 - **Only collaborators' reviews count.** A collaborator is an account with
   write access to `NeoTech/Camcraft`: `gh api
   repos/NeoTech/Camcraft/collaborators --jq '.[] | select(.permissions.push)

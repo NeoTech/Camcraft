@@ -217,7 +217,7 @@ pub(crate) fn turned_exempt(world: &World, name: &str, e: &Entity) -> bool {
         return false;
     }
     // Each stock is a solid against the body: only an operation asks for them.
-    let stocks = std::cell::LazyCell::new(|| super::castings::stocks_of(world, name, None));
+    let stocks = std::cell::LazyCell::new(|| super::castings::stocks_of(world, name, super::in_block::Moved::Nothing));
     !setup::operation_order(world)
         .iter()
         .filter_map(|(_, op)| model::operation_of(world, op))

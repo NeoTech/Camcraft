@@ -49,8 +49,8 @@ steel it does not touch.
   `at.z` to `at.z + height`. A tilted block that meets jaw steel gets its
   real depth ("stands 16.000 mm in the soft jaw"); one that meets no jaw
   gives no finding. It keeps no feet in the vise plan, so `highest` and
-  `lowest` never let it say the seat, and the plain-vise path keeps it out
-  as before (#9674 gives that path its reading).
+  `lowest` never let it say the seat; the plain-vise path reads a tilted
+  block by the same corners (#9674, extended by #9721).
 - The along-jaw selection reads the footprint span (`spans[0]` against
   (-0.5 * width, 0.5 * width)), not the centre and the nominal length, in
   `shims::between` and in the `retain` of `soft::shims_between` - the same
@@ -79,11 +79,19 @@ steel it does not touch.
   6.435 mm in the soft jaw" while its only corner under the jaw width stands
   at y = 7.2 and the jaw starts at y = 22). The reading errs to a refusal,
   the safe side, so the box stands here named as this limit; the cut is
-  other work if a false hold is ever reported.
+  other work if a false hold is ever reported. **Landed in #9721**: the
+  review of that issue measured the same false hold on a plain vise (a
+  30 x 8 block turned 45 degrees, 10 mm past the end of the vise, read
+  6.435 mm in a jaw where its clipped footprint lies clear of the band), and
+  `block_across_within` now cuts the across span to the X range of the vise
+  and of each soft jaw before it is read, in `between` and in
+  `out_of_place`.
 - The Block arm's `jaw` field in seat_check_shims.rs (always 0.0): left
   alone. It reads the bars against the jaws of a plain vise (#9447), and the
   plain-vise path (`seat_check_vise.rs`) is the named limit of this fix: the
-  block against the jaws of a plain vise is other work (#9674).
+  block against the jaws of a plain vise is other work (#9674). Landed: the
+  field reads for blocks too, and #9721 extended the reading to the whole
+  contact class of the vise.
 - Test wiring: the new test file rides the alphabetical root
   (`crates/app/tests/roots/files_a_to_b.rs`, one `#[path]` include) instead of
   its own `[[test]]` entry in Cargo.toml. The roots are the convention of
@@ -105,4 +113,6 @@ steel it does not touch.
 and the face loop is shared; switching to edge sampling or a convex hull is
 local to `out_of_place`. The text form is one `format!`; changing the words
 changes the pinning tests in crates/app/tests/block_in_soft_jaw.rs. The
-plain-vise limit stands until #9674 lands, whatever this fix does.
+plain-vise limit stood until #9674 landed, and #9721 extended the reading;
+whatever this fix does, the two paths now share `block_spans` and
+`block_across_within`.
