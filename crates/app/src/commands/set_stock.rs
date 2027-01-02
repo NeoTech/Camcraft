@@ -43,6 +43,8 @@ pub struct SetStock {
     /// #8281: each WCS anchored on a point of this stock goes to the same
     /// point of the new box, in this one undo step.
     follow: super::wcs_follow_stock::WcsFollow,
+    /// #10320: holes on the stock top go to the new top, in the same step.
+    holes: crate::hole_stock_top::HoleFollow,
 }
 
 /// The stock's prior state, including its saved geometry revision.
@@ -71,6 +73,7 @@ impl SetStock {
     /// and drops its anchor (`face_to_size`: program Z keeps its meaning).
     pub(super) fn holding_program_z(mut self, world: &World) -> Result<Self, CommandError> {
         self.follow = self.follow.holding_program_z(world)?;
+        self.holes = Default::default(); // #10320: program Z keeps its meaning
         Ok(self)
     }
 
@@ -227,7 +230,9 @@ impl SetStock {
         } else {
             super::wcs_follow_stock::WcsFollow::of(world, changed)?
         };
+        let new_box = model::placed_facets_aabb(&facets, location);
         Ok(SetStock {
+            holes: crate::hole_stock_top::HoleFollow::of(world, &stock_name, new_box),
             follow,
             marks: super::stock_source_only::MarkDrops::of_stock(world, &stock_name),
             stock_name,
@@ -265,9 +270,11 @@ impl Command for SetStock {
             .remove(world.component::<crate::schema::CopiedStock>());
         self.marks.write(world, true);
         self.follow.apply(world);
+        self.holes.apply(world);
     }
 
     fn invert(&self, world: &World) {
+        self.holes.invert(world);
         self.follow.invert(world);
         let Some(entity) = model::find_by_name(world, &self.stock_name) else {
             return; // already undone (idempotent undo path)

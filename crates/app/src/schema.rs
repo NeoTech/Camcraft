@@ -708,15 +708,15 @@ pub struct GenFailure {
 /// User-facing operation label, explicit position within its setup, and
 /// un-carriable migration notes requiring review (#1517).
 /// The entity's `Name` remains a stable key for commands and undo history.
-#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Default, PartialEq)]
 pub struct OperationMeta {
     pub label: Option<String>,
     pub order: Option<u32>,
     pub needs_review: Vec<String>,
-    /// True only for the leading operation created by
-    /// `SetSetupProbeWorkOffset` (#6645), so user-created `Probe` ops
-    /// are never claimed, blocked, or deleted by the setup toggle.
+    /// True only for the leading op of `SetSetupProbeWorkOffset` (#6645):
+    /// the toggle never claims, blocks or deletes a user's `Probe` op.
     pub setup_work_offset_probe: bool,
+    pub stock_top: Option<crate::hole_stock_top::StockTopLink>, // #10320
 }
 
 /// A standalone Pause or Home entry in the operation list (#155): an

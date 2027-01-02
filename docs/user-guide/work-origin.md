@@ -45,3 +45,7 @@ turns and **Level** apply at once.
 
 The work-offset dropdown (G54-G59) under the page only chooses the word
 the post writes. It does not move the origin.
+
+## Holes made from numbers
+
+The holes of a **Hole pattern** (with no typed top) start at the top of the stock, and follow it when you change the stock. A through hole that reached the bottom of the stock still reaches it.

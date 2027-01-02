@@ -162,6 +162,13 @@ fn stock_hole_pattern_bolt_circle_with_spot_is_one_undo_step() {
         assert_eq!(ui.params, tw.params, "{name}");
     }
 
+    // #10320: the form's holes are on the stock top, and follow it.
+    mcp(st, "set_stock", json!({ "box": { "dx": 100.0, "dy": 50.0, "dz": 77.0 } }));
+    let top = camcraft_app::hole_pattern_op::default_top(&st.world).expect("stock");
+    assert_eq!(params(st, "Drill1")["drill"]["holes"][0]["entry_z"], json!(top));
+    assert_eq!(params(st, "Drill1 spot")["drill"]["holes"][0]["entry_z"], json!(top));
+    assert!(st.history.undo(&st.world));
+
     assert!(st.history.undo(&st.world));
     assert!(model::find_by_name(&st.world, "Drill1").is_none());
     assert!(model::find_by_name(&st.world, "Drill1 spot").is_none());

@@ -251,6 +251,8 @@ mod f0_holder_library;
 mod f0_holder_reference;
 #[path = "../hole_feed_rating.rs"]
 mod f0_hole_feed_rating;
+#[path = "../hole_stock_top.rs"]
+mod f0_hole_stock_top;
 #[path = "../hole_kind_pick_door.rs"]
 mod f0_hole_kind_pick_door;
 #[path = "../hole_wall_flats.rs"]

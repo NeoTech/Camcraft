@@ -22,7 +22,7 @@ use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "add_hole_pattern",
-    description: "Add a Drill, Bore or Thread operation on the stock whose holes come from numbers, with no 3D model. pattern is exactly one of: points [[x, y], ...]; line {start [x, y], pitch, count, angle}; grid {start [x, y], pitch_x, pitch_y, count_x, count_y, angle} (holes along X first, the grid turned about start); circle {center [x, y], diameter, count, start_angle, and for a partial circle angular_pitch or span} (a bolt-hole circle; angles in degrees from +X, counter-clockwise). Each hole has diameter and depth (mm) and starts at top (default: the active setup's stock top); through marks through holes. params patches the operation's other fields (cycle, pitch, ...) but not holes. spot {tool, depth, name} adds a spot-drill Drill operation on the same holes ahead of it. One undo step for all; bad numbers are refused by name and change nothing. A hole off the stock is made, with a warning.",
+    description: "Add a Drill, Bore or Thread operation on the stock whose holes come from numbers, with no 3D model. pattern is exactly one of: points [[x, y], ...]; line {start [x, y], pitch, count, angle}; grid {start [x, y], pitch_x, pitch_y, count_x, count_y, angle} (holes along X first, the grid turned about start); circle {center [x, y], diameter, count, start_angle, and for a partial circle angular_pitch or span} (a bolt-hole circle; angles in degrees from +X, counter-clockwise). Each hole has diameter and depth (mm) and starts at top (default: the active setup's stock top, and then the holes follow it when the stock changes); through marks through holes. params patches the operation's other fields (cycle, pitch, ...) but not holes. spot {tool, depth, name} adds a spot-drill Drill operation on the same holes ahead of it. One undo step for all; bad numbers are refused by name and change nothing. A hole off the stock is made, with a warning.",
     schema: s_add,
     run: add_hole_pattern,
 }];
@@ -127,7 +127,8 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         None | Some(Value::Null) => false,
         Some(v) => v.as_bool().ok_or_else(|| format!("\"through\" must be true or false, got {v}"))?,
     };
-    let top = match num(a, "top", "the hole")? {
+    let typed_top = num(a, "top", "the hole")?;
+    let top = match typed_top {
         Some(t) => t,
         None => match hole_pattern_op::default_top(env.session.world()) {
             Ok(z) => z,
@@ -167,7 +168,7 @@ fn add_hole_pattern(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
             Some(SpotSpec { tool: spot_tool.to_owned(), name: spot_name, depth: spot_depth })
         }
     };
-    let spec = HolePatternSpec { kind, tool: tool.to_owned(), name: name.clone(), points: pts, diameter, depth, top, through, patch, spot };
+    let spec = HolePatternSpec { kind, tool: tool.to_owned(), name: name.clone(), points: pts, diameter, depth, top, follows_stock: typed_top.is_none(), through, patch, spot };
     let (world, history) = env.session.parts();
     let made = hole_pattern_op::add(world, history, spec, &|base, full| patched(base, &Value::Object(full)))?;
 

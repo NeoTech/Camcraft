@@ -134,6 +134,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 places_follow: crate::commands::turn_places::follows(world, &op, &op_meta.needs_review),
                 needs_review: op_meta.needs_review,
                 setup_work_offset_probe: op_meta.setup_work_offset_probe,
+                stock_top: op_meta.stock_top,
                 tool: op.tool,
                 src: match &op.src {
                     SrcRef::Stock => SrcDto::Stock,
