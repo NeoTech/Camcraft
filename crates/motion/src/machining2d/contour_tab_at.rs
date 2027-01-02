@@ -32,7 +32,7 @@ use super::face::GenError;
 use super::fillet::Legal;
 use super::ring::{Ring, dist, tab_window};
 use super::tab_band::{band_fits, legal_of, seated};
-use super::tab_bridge::{TABS_HELD_NOTE, TabFit, Window, at_seat, fit_tabs, grow, held};
+use super::tab_bridge::{TABS_HELD_NOTE, TabFit, Window, at_seat, fit_tabs, grow_named, held};
 
 /// The door (`ContourParams::validate`, and the application's command
 /// door): with stated positions the tab count is the number of positions,
@@ -154,7 +154,8 @@ fn fit_ring(ring: &Ring, at: &[(usize, f64)], p: &ContourParams, picked: bool, l
         }
     }
     let tabs: Vec<Window> = s.iter().map(|&(_, a)| (a, need * 0.5, need * 0.5, 0.5)).collect();
-    let fit = grow(ring, tabs, p, picked, legal);
+    let names: Vec<usize> = s.iter().map(|&(k, _)| k + 1).collect();
+    let fit = grow_named(ring, tabs, p, picked, legal, Some(&names));
     if fit.keeps.is_empty() {
         return fit;
     }

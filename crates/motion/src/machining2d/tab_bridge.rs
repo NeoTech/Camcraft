@@ -148,7 +148,7 @@ pub(super) fn fit_tabs(ring: &Ring, p: &ContourParams, picked: bool, legal: &Leg
             }
         })
         .collect();
-    grow(ring, tabs, p, picked, legal)
+    grow_named(ring, tabs, p, picked, legal, None)
 }
 
 /// One tab window: (anchor, extent before it, extent after it, share of
@@ -157,7 +157,7 @@ pub(super) type Window = (f64, f64, f64, f64);
 
 /// The growth rounds of [`fit_tabs`] from the windows `tabs` (#7882: the
 /// stated positions start here too, `contour_tab_at`).
-pub(super) fn grow(ring: &Ring, mut tabs: Vec<Window>, p: &ContourParams, picked: bool, legal: &Legal) -> TabFit {
+pub(super) fn grow_named(ring: &Ring, mut tabs: Vec<Window>, p: &ContourParams, picked: bool, legal: &Legal, names: Option<&[usize]>) -> TabFit {
     let l = ring.len;
     let need = tab_window(p.tab_width, p.tool_diameter);
     let mut worst = None;
@@ -169,7 +169,8 @@ pub(super) fn grow(ring: &Ring, mut tabs: Vec<Window>, p: &ContourParams, picked
             return fill(p);
         };
         if gaps.is_empty() {
-            let notes = moved_start(ring, &keeps, p, picked).into_iter().collect();
+            let mut notes: Vec<String> = moved_start(ring, &keeps, p, picked).into_iter().collect();
+            notes.extend(widened_tabs(&tabs, need, p, names));
             return TabFit { keeps, notes };
         }
         for (from, to, deficit) in gaps {
@@ -344,6 +345,24 @@ fn moved_start(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, picked: boo
          the tabbed levels start at ({:.3}, {:.3}) instead",
         p.tab_width, pick.x, pick.y, at.x, at.y
     ))
+}
+
+/// #9468: note each tab whose grown window leaves more material than asked
+/// when leads are enabled so the lead-in and lead-out keep the tab width.
+fn widened_tabs(tabs: &[Window], need: f64, p: &ContourParams, names: Option<&[usize]>) -> Vec<String> {
+    if matches!(p.lead, super::contour_params::Lead::None) {
+        return Vec::new();
+    }
+    let mut notes = Vec::new();
+    for (i, t) in tabs.iter().enumerate() {
+        let width = t.1 + t.2;
+        if width > need + 1e-3 {
+            let label = names.and_then(|ns| ns.get(i).copied()).unwrap_or(i + 1);
+            let real = width - p.tool_diameter;
+            notes.push(format!("tabs: tab {label} is {real:.3} mm long, {:.3} mm was asked: the lead-in and the lead-out need the room", p.tab_width));
+        }
+    }
+    notes
 }
 
 /// The windows (tab width, tool diameter, and the room the leads take)
