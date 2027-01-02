@@ -103,3 +103,23 @@ fn a_round_model_whose_flat_is_over_the_edge_of_a_block_in_part_says_it() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[test]
+fn a_big_bar_that_is_rolled_a_little_and_hangs_off_a_block_says_it() {
+    // 80 mm with 12 sides, rolled by 0.03 degrees: the upper edge of the flat is 0.011 mm
+    // up, over the block no more, and the axis is 20 mm off it.
+    let mut wrong = Vec::new();
+    for (side, turn) in [(1.0, 0.501_015), (-1.0, 0.498_985)] {
+        let facets = bar(&round_ring(80.0, 12, turn), 30.0, 0.0, (-15.0, 0.0));
+        let shift = |q: Point3| Point3::new(q.x, q.y + side * 20.2322, q.z);
+        let mut j = own(false);
+        let moved = facets.iter().map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c))).collect::<Vec<_>>();
+        mesh_from(&mut j, "billet", Mesh::from_facets(moved));
+        let name = placed_block(&mut j, at(0.0, 0.0, -20.0));
+        let all = seat_check::findings(&j.0);
+        if !all.iter().any(|f| f.fixture == name && f.what.contains("only 0.135 mm")) {
+            wrong.push(format!("at {side}: {all:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

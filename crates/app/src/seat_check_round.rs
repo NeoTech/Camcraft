@@ -17,7 +17,8 @@ const LOWEST: f64 = 0.01;
 const LEAST: (usize, f64) = (12, 2.0);
 
 /// Is the stock a regular prism that lies level, with its lowest side at the height `z`
-/// of a top and the whole width of that side on the foot `foot`, over more than 1.0 mm?
+/// of a top, and that side and the line under the axis on the foot `foot`, over more than
+/// 1.0 mm?
 pub(super) fn lies_along(held: &Held, plan: &Plan, z: f64, foot: Foot) -> bool {
     if held.cut() {
         return false;
@@ -50,8 +51,9 @@ fn on_the_foot(a: Range, b: Range, foot: Foot) -> f64 {
     (part.1 - part.0).max(0.0) * (b.0 - a.0).hypot(b.1 - a.1)
 }
 
-/// The lowest edges along the axis of the regular prism that `facets` are: one where a
-/// corner is down, two where a side is; `None` when they are none that lies level.
+/// The lowest edges along the axis of the regular prism that `facets` are (one where a
+/// corner is down, two where a side is), and the line under the axis at their height;
+/// `None` when they are none that lies level.
 fn lowest_edges(facets: &[Triangle]) -> Option<Vec<[Point3; 2]>> {
     // A prism that lies level has facets that stand upright in two directions at most:
     // its ends, and the sides at a right angle to them.
@@ -144,5 +146,7 @@ fn prism(facets: &[Triangle], (x, y): Range) -> Option<Vec<[Point3; 2]>> {
     }
     let low = ring.iter().fold(f64::INFINITY, |low, p| low.min(p.1));
     let edge = |&(across, up): &Range| [from, to].map(|s| Point3::new(s * x - across * y, s * y + across * x, up));
-    Some(ring.iter().filter(|p| p.1 <= low + LOWEST).map(edge).collect())
+    // A flat that is rolled a little has its upper edge over `LOWEST`, and the axis says
+    // on which side of its lower edge the bar lies.
+    Some(ring.iter().filter(|p| p.1 <= low + LOWEST).chain([&(u, low)]).map(edge).collect())
 }
