@@ -12,6 +12,7 @@ mod macro_b;
 #[path = "../mirror_trace/mod.rs"]
 mod mirror_trace;
 
+mod across_before_down;
 mod axis_direction_cli;
 mod haas_g154_probe;
 mod inverted_equivalence;
@@ -19,6 +20,7 @@ mod inverted_post;
 mod inverted_probe;
 mod operator_side;
 mod setup_change;
+mod wcs_change_safe_z;
 mod wcs_flip;
 mod wcs_flip_dialects;
 mod wcs_flip_rotated;

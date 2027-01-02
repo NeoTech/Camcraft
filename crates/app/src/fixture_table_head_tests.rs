@@ -193,6 +193,32 @@ fn a_turn_under_a_half_turn_is_judged_one_way() {
     }
 }
 
+/// #9841 with #9847: a table that can wrap comes to the last pose on two ways, and the pose is
+/// the same. So one [`up_at_end`] is straight up on the machine at the end of each way.
+#[test]
+fn up_at_the_end_is_straight_up_on_each_way_round() {
+    let b_under_a = b_table(None, None);
+    let mut a_under_b = b_under_a.clone();
+    for a in a_under_b.axes.iter_mut().filter(|a| a.turns_part.is_some()) {
+        (a.turns_part, a.travel) = (a.turns_part.map(|t| !t), None);
+    }
+    for (m, poses) in [(&b_under_a, [[30.0, 120.0], [30.0, -120.0]]), (&a_under_b, [[90.0, 30.0], [-90.0, 30.0]])] {
+        let mut path = at_x10(&poses);
+        let up = up_at_end(m, &path).expect("read");
+        let last = *path.moves.last().expect("a move");
+        let to = Point3::new(last.to.x + 50.0 * up[0], last.to.y + 50.0 * up[1], last.to.z + 50.0 * up[2]);
+        path.moves.push(Move { axis: last.axis, ..Move::new(MoveKind::Rapid, last.to, to, None) });
+        assert_eq!(up_at_end(m, &path), Ok(up), "the way up keeps the pose");
+        let runs = on_machine(m, &path, || [0.0; 3]).expect("read").expect("the table turns");
+        assert_eq!(runs.len(), 2, "the posted way and the other one");
+        for run in &runs {
+            let rise = run.path.moves.last().expect("the way up");
+            let went = [rise.to.x - rise.from.x, rise.to.y - rise.from.y, rise.to.z - rise.from.z];
+            assert!(went.iter().zip([0.0, 0.0, 50.0]).all(|(a, b)| (a - b).abs() < 1e-6), "{went:?}");
+        }
+    }
+}
+
 /// One upright feed along Y at X0.
 fn at_x0() -> Toolpath {
     let p = |y: f64| Point3::new(0.0, y, 0.0);
@@ -245,4 +271,62 @@ fn a_table_line_that_cannot_be_read_is_refused_by_name() {
         let why = got.expect_err(want);
         assert!(why.starts_with("a fixture that stands still is not judged") && why.contains(want), "{want}: {why}");
     }
+}
+
+/// #9847: up on the machine, as a direction on the part. Where the table does the whole
+/// tilt it is the tool itself, and past that the tool leans by the angle of the head alone.
+#[test]
+fn up_goes_round_with_the_table_and_not_with_the_head() {
+    // The cosine of the lean of the tool on the machine, at the angles that its rotaries have.
+    // The table is the outer turn: Rx(A) Ry(B) Z on an A table, Ry(B) Rx(A) Z on a B table.
+    let lean = |m: &Machine, a: f64, b: f64| {
+        let ((sa, ca), (sb, cb)) = (a.to_radians().sin_cos(), b.to_radians().sin_cos());
+        let (tilt, _) = table_and_head(m).expect("a table under a head");
+        let axis = match tilt {
+            HeadTilt::A => [ca * sb, -sa, ca * cb],
+            HeadTilt::B => [sb, -sa * cb, ca * cb],
+        };
+        let p = Point3::new(10.0, 0.0, 0.0);
+        let path = Toolpath::new(vec![Move { axis: Some(axis), ..Move::new(MoveKind::Rapid, p, p, None) }]);
+        up_at_end(m, &path).expect("read").iter().zip(axis).map(|(u, v)| u * v).sum::<f64>()
+    };
+    let b_table = endless_b_table();
+    let mut a_table = b_table.clone();
+    for a in &mut a_table.axes {
+        a.turns_part = a.turns_part.map(|t| !t);
+    }
+    // (machine, A, B, angle that the head has in the posted pose)
+    for (m, a, b, head) in [
+        (&b_table, 0.0, 120.0, 0.0),
+        // The letters keep A in -90..90: this tool posts as A70 with the table at B180.
+        (&b_table, 110.0, 0.0, 70.0),
+        (&b_table, 110.0, 40.0, 70.0),
+        (&b_table, 30.0, 170.0, 30.0),
+        (&a_table, 50.0, 0.0, 0.0),
+        (&a_table, 0.0, 110.0, 110.0),
+        // A-140 B70 is the same tool, and past the travel of A.
+        (&a_table, 40.0, 110.0, 110.0),
+        (&a_table, 112.0, 46.0, 46.0),
+    ] {
+        let read = lean(m, a, b).clamp(-1.0, 1.0).acos().to_degrees();
+        assert!((read - head).abs() < 0.01, "A{a} B{b}: the head leans {head} degrees, read {read}");
+    }
+    let mut half = b_table.clone();
+    half.axes.iter_mut().filter(|a| a.name == "A").for_each(|a| a.turns_part = None);
+    let why = |m: &Machine, pose: [f64; 2]| up_at_end(m, &at_x10(&[pose])).map_err(|(what, _)| what);
+    assert_eq!(why(&half, [0.0, 120.0]), Err(InTheWay::PoseNotRead), "a pair that is half stated is not read");
+    // A line along -Y is stated in full: the machine file is not what is wrong.
+    let mut minus = b_table.clone();
+    minus.axes.iter_mut().filter(|a| a.name == "B").for_each(|a| a.axis = Some([0.0, -1.0, 0.0]));
+    assert_eq!(why(&minus, [0.0, 120.0]), Err(InTheWay::LineNotRead));
+    assert_eq!(why(&minus, [30.0, 0.0]), Ok([0.0, 0.0, 1.0]), "the head reaches it with the table at 0");
+}
+
+/// #9847: only a tilting rotary that states nothing asks for the machine file.
+#[test]
+fn a_rotary_that_states_nothing_is_known() {
+    let mut m = endless_b_table();
+    assert!(!unstated(&m));
+    m.axes.iter_mut().filter(|a| a.name == "A").for_each(|a| a.turns_part = None);
+    assert!(unstated(&m));
 }

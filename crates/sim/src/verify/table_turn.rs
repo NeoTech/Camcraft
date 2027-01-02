@@ -153,8 +153,10 @@ pub fn machine_path(path: &Toolpath, poses: &[TablePose], tilt: HeadTilt, pivot:
             return Err(format!("the posted angles of move {i} do not hold its tool axis"));
         }
         if from.table == 0.0 && to.table == 0.0 {
-            // The part stands as written: the move stays as it is.
-            out.path.moves.push(*m);
+            // The part stands as written, and the head alone leans the tool. The
+            // move takes the axis of the head: along Y each B gives one axis,
+            // and the letters of the path can say a B that the table is not at.
+            out.path.moves.push(Move { axis: m.axis.map(|_| tool), ..*m });
             out.source.push(i);
         } else {
             let chords = m.segments3(TURN_CHORD);
@@ -190,6 +192,14 @@ pub fn machine_path(path: &Toolpath, poses: &[TablePose], tilt: HeadTilt, pivot:
         from = to;
     }
     Ok(out)
+}
+
+/// The axis of the tool in the frame of the part, at the angles `at`.
+pub(super) fn axis_in_part(tilt: HeadTilt, at: TablePose) -> [f64; 3] {
+    let [x, y, z] = tilt.tool(at.head);
+    let line = RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: tilt.table_dir() };
+    let a = turn_about(&line, Point3::new(x, y, z), at.table.to_radians());
+    [a.x, a.y, a.z]
 }
 
 #[cfg(test)]

@@ -5,7 +5,8 @@
 //! band can go under the top of its stock is salted: its lowest level plus
 //! the height of that band over the tip is under the top. A tool with an
 //! imported body is read from its flutes up. An op with no known bottom or
-//! top is salted, and so is each tilted or multi-axis op with a wide band. A Drill (its cycle law reads the depth), and each kind
+//! top is salted, and so is each tilted or multi-axis op with a wide band, and
+//! each op with one on a round bar that its setup takes (#9920). A Drill (its cycle law reads the depth), and each kind
 //! that the law does not judge, keep their stamp.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #8959
 //! pattern); no vendor material.
@@ -50,14 +51,19 @@ fn run_past_bottom(params: &OpParams) -> Option<f64> {
     }
 }
 
+/// Whether the laws judge the shank and the holder of this kind on a feed. A
+/// Trace and an Engrave have their own condition ([`super::stamp_9814`]).
+pub(in crate::operation) fn judged(params: &OpParams) -> bool {
+    !matches!(
+        params.kind().info().mode,
+        Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary | Mode::Revolve
+    ) && !matches!(params, OpParams::Drill { .. })
+}
+
 /// Whether a feed of this op can take a band that `which` picks ([`lowest_band`])
 /// under the top of its stock.
 pub(in crate::operation) fn enters(world: &World, tool_name: &str, setup: Option<&str>, src: &SrcRef, params: &OpParams, which: fn(f64, f64) -> bool) -> bool {
-    let judged = !matches!(
-        params.kind().info().mode,
-        Mode::Undercut | Mode::Engrave | Mode::Carve | Mode::Radial | Mode::Rotary | Mode::Revolve
-    );
-    judged && !matches!(params, OpParams::Drill { .. }) && under_the_top(world, tool_name, setup, src, params, which)
+    judged(params) && under_the_top(world, tool_name, setup, src, params, which)
 }
 
 /// [`enters`] for a kind that the caller knows the laws judge (#9814).
@@ -66,6 +72,10 @@ pub(in crate::operation) fn under_the_top(world: &World, tool_name: &str, setup:
     // A tilted op's heights are in a different frame, and a multi-axis op
     // leans: the rim of its band dips under the height it has upright.
     if params.tilt().is_some() || params.kind().info().section == super::Section::MultiAxis {
+        return true;
+    }
+    // `judged_top` reads the mesh of a round, and the laws its true top (#9920).
+    if super::stamp_9814::on_a_carried_round(world, setup) {
         return true;
     }
     let bottom = super::resolve_params(world, setup, Some(src), params).ok().and_then(|h| h.bottom);
@@ -211,3 +221,7 @@ mod tests {
         assert!(src.contains("stamp_9000::write(world, tool_name, setup, src, params, &mut h)"));
     }
 }
+
+#[cfg(test)]
+#[path = "stamp_9920_tests.rs"]
+mod carried_round_tests;

@@ -19,7 +19,7 @@ use crate::plasma::ContourOverride;
 
 use super::contour_sketch::ResolvedSketchChain;
 use super::contour_sketch_pick::collect_chains;
-use super::{OpParams, PlasmaComp, SrcRef};
+use super::{OpParams, PlasmaComp, SrcRef, dxf_way_out};
 
 const SKETCH_CHORD_TOL: f64 = 0.01;
 
@@ -142,7 +142,11 @@ pub(super) fn validate_plan(plan: &SketchPlasmaPlan, control_comp: bool) -> Resu
             && item.eff_side.is_none()
             && let Some(why) = &item.auto_role_err
         {
-            return Err(GenError::Invalid(why.clone()));
+            return Err(GenError::Invalid(
+                why.replace(dxf_way_out::CONTOUR, dxf_way_out::PLASMA)
+                    .replace(dxf_way_out::HATCH, dxf_way_out::HATCH_PLASMA)
+                    .replace(dxf_way_out::CROSSING, dxf_way_out::CROSSING_PLASMA),
+            ));
         }
     }
     Ok(())

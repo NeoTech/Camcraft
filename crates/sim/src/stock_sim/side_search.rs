@@ -215,6 +215,12 @@ impl Side<'_> {
                     best = best.max(last);
                 }
             }
+            // Metal at the rim of the blank is the answer (#10188): nothing stands further out, and
+            // `best` never gets smaller. The places beside the walls would need the search for
+            // thin metal, which reads all cuts.
+            if best >= self.rim {
+                return (self.rim, self.rim);
+            }
             let before = reads.len().checked_sub(2).map_or(last, |k| reads[k].1);
             open.push(Gap { at, out: (before, last), level: false, steep: self.steep_in(at, cap), cap, blind: false });
         }
@@ -226,10 +232,13 @@ impl Side<'_> {
         }
         // A read is the side for sure where nothing can stand past it.
         let mut level_at = open.iter().filter(|g| g.level || g.cap <= g.out.0.max(g.out.1)).map(|g| g.out.0.max(g.out.1)).fold(f64::NEG_INFINITY, f64::max);
-        let (walls, blind) = self.at_walls((from, to));
-        open = self.split(open, &walls, &mut best, &mut left, &mut reads);
-        for gap in open.iter_mut().filter(|g| blind.iter().any(|b| b.0 <= g.at.1 && b.1 >= g.at.0)) {
-            gap.blind = true;
+        // The places beside the walls are for the open gaps only.
+        if !open.is_empty() {
+            let (walls, blind) = self.at_walls((from, to));
+            open = self.split(open, &walls, &mut best, &mut left, &mut reads);
+            for gap in open.iter_mut().filter(|g| blind.iter().any(|b| b.0 <= g.at.1 && b.1 >= g.at.0)) {
+                gap.blind = true;
+            }
         }
         while best < self.rim {
             open.retain(|g| {

@@ -20,12 +20,18 @@ needs no new start value (#9696), and nothing runs faster than before.
 - **The operation graph** hands over all parameters as they run. It says which port the user edited, so
   that feed is given, also with the number that stood there, and no other one. For a Face it stays as
   #9636 has it.
-- **A tool with no feed that can be used** (none, zero, no number, or under 10 mm/min) holds nothing: the
-  start values run, and the operation says it. It uses the chip load warning (`chip_pair`), as #9631 does
-  for an insert, so the gate, each post, the operation row and MCP show it. It is a note and never
-  refuses. The limit of 10 is there because the helix entry of a pocket can take a tenth of the cutting
-  feed, and a post in inches writes less than F0.005 as F0. A Face has no such entry and keeps the rule
-  of #9636, which holds it to at least 1.
+- **A tool that states under 10 mm/min** (or the row of it in force) gives no feed to a new operation (#9497).
+  The start values would run it at many times its feed. The low feed itself goes wrong in the post: an entry can
+  take a tenth of it, and a post rounds it to zero or over a limit of the machine. So the post waits, by name,
+  until the user types the feed and the plunge feed; the line names the one that is still open. A tool or a row
+  of F10 or more frees it too. Until then the operation shows and simulates what it did before. With both feeds
+  typed, each check is as it was. A project keeps this. No released version wrote the mark, so an operation of
+  an older project has given feeds.
+  Dropped: to run the low feed and to check how each post rounds it. No check foresees what an own post does.
+  A Face has no such entry and keeps the rule of #9636, which holds it to at least 1.
+- **A tool that states no feed** (none, zero, no number) leaves the start values, and the operation says it. It
+  uses the chip load warning (`chip_pair`), as #9631 does for an insert, so the gate, each post, the operation
+  row and MCP show it. That note never refuses. The line of a slow tool goes the same way, and it does.
 - **A speed that the machine holds** (#7569): the edit of a tool is judged at the stored feed of each new
   operation, 1200, as before. A tool can have more than one operation, and an edit that goes in changes
   all of them, so a lower feed of one frees no edit here. A Face is judged as it runs (#9636); a plunge

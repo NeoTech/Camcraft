@@ -60,6 +60,7 @@ var sectionOpen = false, kindProbe = false, probeSection = false;
 var wcsFlip = "";  // #1649: the flipped WCS axes ("X", "Y", "XY") - the engine mirrored the section
 var clearZ = null, hopZ = null, xyUnknown = true, traverseRefused = false, retractRefused = false;
 var justRetracted = false, homedAt = -1;
+var wcsLast = "", wcsNew = false, wcsLifted = false;  // #9963: the last section's offset word, a change since the last traverse, and this section's own lift
 // #3565: the state that a same-tool section runs on from (skipSameToolChange).
 var skipSame = false;
 var loadedTool = null;              // the changer tool of the last T M6; null at the start, after a stop, a trip home or a hand load
@@ -94,7 +95,7 @@ function has(v) { return typeof v !== "undefined" && v !== null; }
 function num(v, d) { return has(v) && isFinite(Number(v)) ? Number(v) : d; }
 function who() { return opName ? "operation " + opName + ": " : (coolantOp ? "operation " + coolantOp + ": " : ""); }
 function msg(s) { if (typeof message === "function") message(s); else writeln("(MSG: " + s + ")"); }
-function clean(s) { return String(s || "").replace(/[()]/g, " ").replace(/\s+/g, " ").trim(); }
+function clean(s) { return String(s === null || s === undefined ? "" : s).replace(/[()]/g, " ").replace(/\s+/g, " ").trim(); }
 function note(s) { if (s) block(["(" + clean(s) + ")"]); }
 // Program notes use this dialect without truncating the stated bound.
 function onComment(s) { note(commentText(s)); }
@@ -573,6 +574,14 @@ function startPreamble() {
   var sameTool = keepsTool(place);
   runPlace = place;
   ranOn = sameTool && sRpm === runRpm && spinRev === runRev;
+  // #9963: another work offset than the last traverse was made in. The
+  // clearance height is a height of the new datum, and the tool still stands
+  // over the part of the old one: xyFirst goes across at the retract height
+  // and only then comes down, also with no TOOL record.
+  wcsLifted = false;
+  if (wcsLast !== "" && wcsLast !== wcsWord) wcsNew = true;
+  wcsLast = wcsWord;
+  if (wcsNew) xyUnknown = true;
   if (setupName && setupName !== setupSaid) { note("SETUP: " + setupName); setupSaid = setupName; }
   if (opName) note("OPERATION: " + opName + (opKind ? " - " + opKind : "") + " - " + wcsWord);
   opName = ""; opKind = "";
@@ -594,7 +603,7 @@ function startPreamble() {
     if (spindleOn) { block(["M5"]); spindleOn = false; }
     if (coolant) { block(["M9"]); coolant = ""; }
     if (manualIn !== null && (!toolManual || manualIn !== tNo)) unloadManual(true);
-    if (!isFirstTool && !toolManual) safeRetractBlock();
+    if (!isFirstTool && !toolManual) wcsLifted = safeRetractBlock();
     if (toolManual) {
       if (manualIn !== tNo) {
         safeRetractBlock();
@@ -624,6 +633,7 @@ function startPreamble() {
       if (!sameTool) block(["T" + ni(tNo), "M6"]);
       loadedTool = tNo;
       block(["G43", "H" + ni(tNo)]);
+      if (wcsNew) wcsLifted = safeRetractBlock();  // #9963: again, Z can have moved in the change
       xyUnknown = true;
       toolWait = false;
       if (sRpm > 0) spindleWait = true;
@@ -720,7 +730,8 @@ function onSectionEnd() {
     if (coolant) { block(["M9"]); coolant = ""; }
     if (spindleOn) { block(["M5"]); spindleOn = false; if (sRpm > 0) spindleWait = true; }
     if (setupNext !== null && (afterAsk === "optional-stop" || afterAsk === "stop")) {
-      safeRetractBlock();
+      // #9867: no lift (refused by name) - no name and no stop.
+      if (!safeRetractBlock()) { afterAsk = ""; setupNext = null; return; }
       note("SETUP CHANGE - NEXT: " + (setupNext || "UNNAMED SETUP"));
     }
     if (afterAsk === "optional-stop") block(["M1"]);
@@ -749,6 +760,14 @@ function preparePose(p, isCutting) {
   var u = hasABC ? axisFromStreamABC(num(p.A, 0), num(p.B, 0), num(p.C, 0)) : [0, 0, 1];
   var tilted = hasABC && (!isVerticalAxis(u) || Math.abs(num(p.C, 0)) > 1e-6);
 
+  // #9864: judged also after an upright section has resolved the trunnion,
+  // and for every rotary Mach4 commands on a tilt (both A and C).
+  var head = headTilt(p, "Mach4", "") || (tilted ? (turnUnstated("A") || turnUnstated("C")) : "");
+  if (head) {
+    if (!trunnionFailed) msg(who() + head);
+    trunnionFailed = true;
+    return null;
+  }
   if (tilted || hasTilted) {
     if (!sectionMount()) return null;
   }
@@ -824,10 +843,20 @@ function xyFirst(x, y, z, descend, pose, cfg) {
   }
   if (pose && pose.tilted) {
     // #3565: this traverse is X Y first, so a section that runs on lifts here.
-    if (ranOn && !safeRetractBlock()) return false;
+    // #9963: so does the first one in a new work offset.
+    if ((ranOn || (wcsNew && !wcsLifted)) && !safeRetractBlock()) return false;
     var pt = transformPt(pose, cfg, Number(x), Number(y), has(z) ? Number(z) : c);
     block(["G00", "X" + fu(pt[0]), "Y" + fu(pt[1])]);
     if (descend && has(z)) block(["G00", "Z" + fu(pt[2])]);
+  } else if (wcsNew) {
+    // #9963: up (refused by name where the retract has no height), across
+    // at that height, then down to the clearance height.
+    if (!wcsLifted && !safeRetractBlock()) return false;
+    var nz = has(z) ? Math.max(c, Number(z)) : c;
+    block(["G00", "X" + fu(Number(x) - orgX), "Y" + fu(Number(y) - orgY)]);
+    // A rapid (or a cycle's R) at the clearance is the Z move itself.
+    if (descend || !has(z) || Math.abs(Number(z) - nz) > 1e-9) block(["G00", "Z" + fu(nz - orgZ)]);
+    if (descend && has(z) && Number(z) < nz - 1e-9) block(["G00", "Z" + fu(Number(z) - orgZ)]);
   } else {
     var tz = has(z) ? Math.max(c, Number(z)) : c;
     // #3565: a section that runs on goes across at its clearance height, or
@@ -841,6 +870,7 @@ function xyFirst(x, y, z, descend, pose, cfg) {
       block(["G00", "Z" + fu(Number(z) - orgZ)]);
     }
   }
+  wcsNew = false;
   xyUnknown = false;
   justRetracted = false;
   ranOn = false;

@@ -32,6 +32,7 @@ mod arcs;
 mod axial_entry;
 mod blend;
 mod blend_cross;
+mod blend_rest;
 mod bore;
 mod bore_core;
 mod bore_helix;
@@ -82,6 +83,7 @@ mod contour_bore_helix;
 mod contour_band_column;
 mod contour_chain;
 mod contour_chain_room;
+mod contour_keep;
 mod contour_comp;
 mod contour_comp_open;
 mod contour_comp_open_geom;
@@ -273,7 +275,7 @@ mod thread_exit_tests;
 mod thread_feed_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
-pub(crate) use arc_side::area_left;
+pub(crate) use {arc_side::area_left, arcs::fit_arcs_ends};
 pub use blend::MIN_BLEND_RADIUS;
 pub use bore::{bore, bore_carried, bore_started, bore_started_ranges, BoreHole, BoreParams};
 pub use bore_helix::{
@@ -305,6 +307,7 @@ pub use contour_avoid_open::{
 pub use contour_avoid_whole::contour_whole_bodies_with_avoid;
 pub use contour_tab_ride::TAB_RIDE_LIFT;
 pub use contour_tab_at::{door as tab_positions_refusal, not_here as tab_positions_not_here};
+pub use contour_keep::{KeepClear, KeepWall, clear_of_cuts, closed_contour_clear};
 pub use contour_parts::{ClosedChain, FirstPass, closed_contour, closed_first_passes};
 pub use contour_whole::{contour_whole_bodies, contour_whole_bodies_with};
 pub use contour_whole_finish::contour_finish_whole;
@@ -355,8 +358,9 @@ pub use pass_start::{
     PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, StartSide, advised, entry_advice, pass_start_fallbacks,
     uncounted as uncounted_fallback,
 };
+pub use blend_rest::{BLEND_REST_FEED, tilted_blend_hold};
 pub use pocket::{
-    pocket, pocket_entered, pocket_entered_with_relief, pocket_started, pocket_started_on, pocket_started_picked_on, PocketParams, PocketStrategy,
+    pocket, pocket_entered, pocket_entered_with_relief, pocket_picked_on, pocket_started, pocket_started_on, pocket_started_picked_on, POCKET_PICK_Z_UNREAD, PocketParams, PocketStrategy,
 };
 pub use pocket_avoid::{
     pocket_avoid, pocket_avoid_entered_started, pocket_avoid_entered_started_on, pocket_avoid_entered_with_relief,

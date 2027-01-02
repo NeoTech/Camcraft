@@ -23,7 +23,7 @@ const STRUCK: ([f64; 3], [f64; 3]) = ([-15.0, 25.0, -10.0], [15.0, 40.0, 25.0]);
 const CLEAR: ([f64; 3], [f64; 3]) = ([90.0, 90.0, -30.0], [110.0, 110.0, 20.0]);
 
 /// Takes `turns_part` from each axis of the saved file; how many had it.
-fn strip(v: &mut Value) -> usize {
+pub(super) fn strip(v: &mut Value) -> usize {
     match v {
         Value::Object(m) => usize::from(m.remove("turns_part").is_some()) + m.values_mut().map(strip).sum::<usize>(),
         Value::Array(a) => a.iter_mut().map(strip).sum(),
