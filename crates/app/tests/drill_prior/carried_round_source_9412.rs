@@ -169,3 +169,154 @@ fn a_face_on_a_carried_bar_cuts_out_to_the_true_round() {
         assert!((out - 53.0).abs() < 1e-6, "turned {turn}: the rows end at X{out}");
     }
 }
+
+/// #9787 (1): a Slot in Setup2 with Retract 0.4 mm under the true top of a carried
+/// round bar is held on both turns of the mesh.
+#[test]
+fn a_slot_with_retract_under_the_true_top_is_held() {
+    for dia in [100.0, 300.0] {
+        for turn in TURNS {
+            let (shape, at) = lying(dia, turn);
+            let (w, mut h) = bench(shape, at, None);
+            let mut params = slot(0.0, 8.0);
+            if let OpParams::Slot { a, b, clearance_z, retract_z, top_z, bottom_z, stepdown, .. } = &mut params {
+                (*a, *b) = (Point2::new(-8.0, 0.0), Point2::new(8.0, 0.0));
+                *stepdown = 1.5;
+                (*clearance_z, *retract_z, *top_z, *bottom_z) = (
+                    Height::fixed(dia + 20.0),
+                    Some(Height::fixed(dia - 0.4)),
+                    Height::fixed(dia - 2.4),
+                    Height::fixed(dia - 6.0),
+                );
+            }
+            let refusal = add(&w, &mut h, "Slot2", "Mill", params)
+                .or_else(|| posting::post_setup_unwritten(&w).err().map(|e| format!("{e:?}")));
+            assert!(refusal.is_some(), "{dia} mm turned {turn}: Slot with Retract 0.4 mm under top posted without refusal");
+        }
+    }
+}
+
+/// #9787 (1): a Circular in Setup2 with Retract 0.15 mm under the crest of a carried
+/// round bar lifts its first rapid to the true top.
+#[test]
+fn a_circular_with_retract_under_the_crest_lifts_first_rapid_to_true_top() {
+    for turn in TURNS {
+        let (shape, at) = lying(100.0, turn);
+        let (w, mut h) = bench(shape, at, None);
+        let params = OpParams::Circular {
+            pass_start: Default::default(),
+            links: camcraft_app::links::Links::PLANAR,
+            center: Point2::new(0.0, 0.0),
+            radius: 10.0,
+            vault: false,
+            stepover: 2.0,
+            stock_to_leave: 0.0,
+            clearance_z: Height::fixed(120.0),
+            retract_z: Some(Height::fixed(99.85)),
+            top_z: Height::fixed(99.85),
+            bottom_z: Height::fixed(95.0),
+            stepdown: 2.0,
+            feed: 800.0,
+            plunge_feed: 200.0,
+            climb: true,
+            entry: camcraft_app::machining3d::Entry3D::Plunge,
+            helix_radius: 1.0,
+            tilt: None,
+            picks: Default::default(),
+        };
+        let refusal = add(&w, &mut h, "Circ1", "Mill", params);
+        assert_eq!(refusal, None, "turned {turn}: Circular refused: {refusal:?}");
+        let tp = model::toolpath_of(&w, &model::find_by_name(&w, "Circ1").expect("op")).expect("path");
+        let first_rapid_z = tp
+            .path
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Rapid)
+            .map(|m| m.to.z)
+            .next()
+            .expect("first rapid");
+        assert!(first_rapid_z >= 100.0 - 1e-6, "turned {turn}: first rapid ended at Z{first_rapid_z}, expected >= 100.0");
+    }
+}
+
+/// #9787 (1): a Drill in Setup3 that takes Setup2 with no cut in the chain is held
+/// against the true top of the carried round bar.
+#[test]
+fn a_drill_in_setup3_taking_setup2_with_no_cut_is_held() {
+    for turn in TURNS {
+        let (shape, at) = lying(100.0, turn);
+        let (w, mut h) = bench(shape, at, None);
+        h.execute(&w, CreateSetup::new(&w, Some("Setup3"), Some("Setup2")).expect("Setup3"));
+        h.execute(&w, SetSetupStockSource::new(&w, "Setup3", StockSource::FromPrevious).expect("carry3"));
+        h.execute(&w, ActivateSetup::new(&w, Some("Setup3")).expect("activate3"));
+        let refusal = holes(&w, &mut h, &ON_TOP, 99.6, 120.0);
+        assert!(
+            refusal.as_ref().is_some_and(|r| r.contains("stock top Z 100.000")),
+            "turned {turn}: Setup3 Drill should be held at stock top Z 100.000, got {refusal:?}"
+        );
+    }
+}
+
+/// #9787 (2): pins `*stock_aabb = Some((lo, hi))` in `round_top::hold_carried`.
+/// On a 100 mm bar turned 5.625 deg, the mesh bottom is Z 0.241 while the true
+/// round bottom is Z 0.0. A through hole ending at Z 0.1 must not report
+/// "Break-through below stock:".
+#[test]
+fn carried_round_true_bottom_suppresses_false_break_through_note() {
+    let (shape, at) = lying(100.0, TURNS[1]);
+    let (w, mut h) = bench(shape, at, None);
+    let long = Tool { diameter: 6.0, flute_len: 120.0, shank_d: 6.0, shank_len: 30.0, holder_d: 6.0, holder_len: 25.0, ..catalog_tool("DR-0600") };
+    h.execute(&w, AddTool::new(&w, "LongDrill", long).expect("tool"));
+    let mut params = drill(0.0, 100.5, 3.0);
+    if let OpParams::Drill { holes, clearance_z, retract_z, top_z, break_through, break_through_from, .. } = &mut params {
+        let one = holes[0];
+        *holes = vec![camcraft_app::drilling::Hole { xy: Point2::new(0.0, 0.0), entry_z: 100.0, floor_z: 0.1, through: true, ..one }];
+        (*clearance_z, *retract_z, *top_z) = (Height::fixed(120.0), Some(Height::fixed(100.5)), Height::fixed(100.0));
+        *break_through = Some(0.0);
+        *break_through_from = camcraft_app::drilling::BreakThroughFrom::Tip;
+    }
+    assert_eq!(add(&w, &mut h, "Thru1", "LongDrill", params), None);
+    let tp = model::toolpath_of(&w, &model::find_by_name(&w, "Thru1").expect("op")).expect("path");
+    let bad = tp.path.notes.iter().find(|n| n.starts_with(camcraft_motion::break_through::BELOW_STOCK_NOTE));
+    assert_eq!(bad, None, "unexpected below-stock note for tip at Z 0.1 above true bottom Z 0.0: {bad:?}");
+}
+
+/// #9787 (3): a second slot in a channel that Setup2 cut across the crest, with
+/// Retract under the true top. Currently the corner-on-top mesh posts while the
+/// side-on-top mesh (whose `material.facets` becomes `cube(lo, hi)` via
+/// `round_top::hold_carried`) is refused at rapid move 1; documented in
+/// `docs/decisions/9412-carried-round-source.md`.
+#[test]
+fn second_slot_in_channel_across_crest_side_vs_corner() {
+    let mut results = Vec::new();
+    for turn in TURNS {
+        let (shape, at) = lying(100.0, turn);
+        let (w, mut h) = bench(shape, at, None);
+        let mut channel = slot(0.0, 12.0);
+        if let OpParams::Slot { a, b, clearance_z, top_z, bottom_z, .. } = &mut channel {
+            (*a, *b) = (Point2::new(-8.0, 0.0), Point2::new(8.0, 0.0));
+            (*clearance_z, *top_z, *bottom_z) = (Height::fixed(120.0), Height::fixed(100.0), Height::fixed(96.0));
+        }
+        assert_eq!(add(&w, &mut h, "Channel", "Mill", channel), None, "turned {turn}");
+        let mut second = slot(0.0, 8.0);
+        if let OpParams::Slot { a, b, clearance_z, retract_z, top_z, bottom_z, stepdown, .. } = &mut second {
+            (*a, *b) = (Point2::new(-6.0, 0.0), Point2::new(6.0, 0.0));
+            *stepdown = 1.0;
+            (*clearance_z, *retract_z, *top_z, *bottom_z) = (
+                Height::fixed(120.0),
+                Some(Height::fixed(99.5)),
+                Height::fixed(96.0),
+                Height::fixed(94.0),
+            );
+        }
+        let refusal = add(&w, &mut h, "SecondSlot", "Mill", second)
+            .or_else(|| posting::post_setup_unwritten(&w).err().map(|e| format!("{e:?}")));
+        results.push(refusal);
+    }
+    let [corner, side]: [Refusal; 2] = results.try_into().expect("two turns");
+    assert_eq!(corner, None, "corner-on-top unexpectedly refused: {corner:?}");
+    assert!(
+        side.as_ref().is_some_and(|r| r.contains("rapid move 1 travels through stock")),
+        "side-on-top refusal changed: {side:?}"
+    );
+}

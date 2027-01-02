@@ -89,3 +89,36 @@ pub(super) fn block_box(world: &World, setup: &str) -> Option<Aabb> {
     let (lo, hi) = (|a: Point3, b: Point3| Point3::new(a.x.min(b.x), a.y.min(b.y), a.z.min(b.z)), |a: Point3, b: Point3| Point3::new(a.x.max(b.x), a.y.max(b.y), a.z.max(b.z)));
     Some(Aabb { min: lo(mesh.min, round.min), max: hi(mesh.max, round.max) })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::{ActivateSetup, CreateSetup, History, SetSetupStockSource, SetStock};
+    use crate::geometry::{quat_from_axis_angle, quat_mul};
+    use crate::schema::Location;
+    use crate::setup_stock::StockSource;
+
+    /// #9787 (2): pins `material.top = hi.z` and `*stock_aabb = Some((lo, hi))`
+    /// independently so dropping either line alone fails this test.
+    #[test]
+    fn hold_carried_sets_material_top_and_stock_aabb_independently() {
+        let w = crate::world::new_world();
+        let mut h = History::default();
+        let lay = quat_from_axis_angle(0, -std::f64::consts::FRAC_PI_2);
+        let rot = quat_mul(lay, quat_from_axis_angle(2, 5.625_f64.to_radians()));
+        let at = Location { pos: Point3::new(0.0, -60.0, 50.0), rot };
+        h.execute(&w, CreateSetup::new(&w, Some("Setup1"), None).expect("Setup1"));
+        h.execute(&w, SetStock::new(&w, StockShape::Cylinder { diameter: 100.0, height: 120.0 }, at).expect("stock"));
+        h.execute(&w, CreateSetup::new(&w, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+        h.execute(&w, SetSetupStockSource::new(&w, "Setup2", StockSource::FromPrevious).expect("carry"));
+        h.execute(&w, ActivateSetup::new(&w, Some("Setup2")).expect("activate"));
+
+        let mut material = Material { facets: Vec::new(), top: 99.0, bodies: Vec::new(), excess: 0.0, file_tolerance: false };
+        let mut stock_aabb = None;
+        hold_carried(&w, Some("Setup2"), &SrcRef::Stock, &mut material, &mut stock_aabb);
+
+        assert!((material.top - 100.0).abs() < 1e-6, "material.top was {}, expected 100.0", material.top);
+        let (lo, hi) = stock_aabb.expect("stock_aabb must be set to the true round box");
+        assert!(lo.z.abs() < 1e-6 && (hi.z - 100.0).abs() < 1e-6, "stock_aabb Z was ({}, {}), expected (0, 100)", lo.z, hi.z);
+    }
+}
