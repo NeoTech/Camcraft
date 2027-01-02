@@ -384,3 +384,48 @@ fn a_reference_height_is_new_at_the_first_move_and_after_a_height_the_program_st
     let out = run("slide-same.nc", &format!("{head}G0 X0. Y0. Z325.\nG53 G0 X5. Z395.\nM5\nM30\n%\n"));
     assert!(out.contains("NOT JUDGED  machine limits: line 9: G28, G30 or G53"), "{out}");
 }
+
+#[test]
+fn a_g18_or_g19_arc_from_the_gauge_line_to_a_stated_z_is_reported() {
+    // #9313: starting at G53 Z0 (nose) and ending at an absolute Z (tip) gives G18/G19 arcs two radii.
+    let run_case = |name: &str, arc: &str| {
+        let nc = tmp(&format!("gauge-mixed-{name}.nc"), &program(&format!("G0 X0. Y0.\nG53 G0 Z0.\n{arc}\n")));
+        let out = check(&[
+            &nc,
+            "--dialect",
+            "fanuc",
+            "--stock",
+            DEEP,
+            "--tools",
+            "T1=10:flute=20:holder=40x50:center-cut",
+            "--wcs",
+            "G54=0,0,-500",
+            "--start",
+            "0,0,10",
+            "--no-fixture",
+        ]);
+        (out.status.code(), text(&out))
+    };
+    for (name, g, arc) in [
+        ("g18-full", "G18", "G18 G2 X0. Z500. I5. K0. F500."),
+        ("g19-full", "G19", "G19 G2 Y0. Z500. J5. K0. F500."),
+        ("g18-half", "G18", "G18 G2 X10. Z500. I5. K0. F500."),
+    ] {
+        let (code, out) = run_case(name, arc);
+        assert_eq!(code, Some(2), "{name} should fail:\n{out}");
+        assert!(
+            out.contains(&format!("FAIL        gauge line: line 14: {g} arc moves from a gauge-line Z to a tip Z")),
+            "{name}:\n{out}"
+        );
+        assert!(out.contains("start radius") && out.contains("end radius") && out.contains("two radii"), "{name}:\n{out}");
+    }
+    // Controls with no Z word keep both ends on the gauge line: one radius, no gauge-line failure.
+    for (name, arc) in [
+        ("g18-no-z", "G18 G2 X0. I5. K0. F500."),
+        ("g19-no-z", "G19 G2 Y0. J5. K0. F500."),
+    ] {
+        let (code, out) = run_case(name, arc);
+        assert_ne!(code, Some(2), "{name} must not fail:\n{out}");
+        assert!(!out.contains("gauge line:"), "{name}:\n{out}");
+    }
+}
