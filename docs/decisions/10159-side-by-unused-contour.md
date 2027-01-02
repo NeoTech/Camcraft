@@ -98,7 +98,7 @@ picked is an outline that the job cuts. An outline that is only a `HATCH` has it
 rule (#10168). An outline and its holes in two drawings of one operation: each drawing has its own
 nesting, so the holes are cut on their outside with no question, here and on `main` (#10512). A side that the
 person states is cut as it is stated, also when the picks stand in each other and need two sides: `main` does
-the same, and this change does not touch it.
+the same, and this change does not touch it (#10518).
 
 Limits with numbers, from https://github.com/NeoTech/Camcraft/pull/10377#issuecomment-8279305965 (by
 reading and arithmetic there; recorded here by
