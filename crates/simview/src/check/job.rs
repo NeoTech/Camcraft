@@ -223,4 +223,10 @@ impl Job {
             Err(why) => Err(format!("{why}: the play seed plays a box stock only")),
         }
     }
+
+    /// The holder segments of T`n`, bottom-up, where the job states its stack in full:
+    /// what the holder law reads.
+    pub(crate) fn holder_segments(&self, n: u32) -> Option<&[HolderBand]> {
+        self.shapes.holder.get(&n).map(Vec::as_slice)
+    }
 }

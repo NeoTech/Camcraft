@@ -18,7 +18,7 @@
 //! `camcraft_sim::play` seed types; the box facets are the outward
 //! quad split of our own app's `accessory::mesh::cuboid`.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use camcraft_sim::geometry::{Point3, Triangle};
@@ -28,7 +28,7 @@ use camcraft_sim::stock_sim::auto_cell;
 use crate::check::args::Args;
 use crate::check::frames::{shift, shifted, span};
 use crate::check::{read_inputs, Inputs};
-use crate::playback::Rig;
+use crate::playback::{Rig, Said};
 
 /// A program ready to play: the inputs of `FieldPlay::from_seed` and the
 /// NC line of each move it plays.
@@ -43,6 +43,9 @@ pub struct PlaySeed {
     /// The A index (degrees, as the program states it) that each played
     /// move is cut at; 0 for a move that is not turned.
     pub index_a: Vec<f64>,
+    /// What the program says of each played move besides its path (#9456):
+    /// its tool, its work offset and where that offset is in the stock's frame.
+    pub said: Vec<Arc<Said>>,
     /// The machine to pose at the playhead, or why there is none.
     pub machine: Result<Rig, String>,
 }
@@ -92,7 +95,15 @@ fn cuboid(lo: Point3, hi: Point3) -> Vec<Triangle> {
 /// The bad input of [`read_inputs`], and each move the seed cannot place,
 /// named by its NC lines.
 pub fn seed(a: &Args) -> Result<PlaySeed, String> {
-    let Inputs { program, job, machine, .. } = read_inputs(a)?;
+    seed_of(a, read_inputs(a)?)
+}
+
+/// The play seed of `inputs`, which the caller read for `a` ([`read_inputs`]).
+///
+/// # Errors
+/// Each move the seed cannot place, named by its NC lines.
+pub fn seed_of(a: &Args, inputs: Inputs) -> Result<PlaySeed, String> {
+    let Inputs { program, job, machine, .. } = inputs;
     let name = &a.program;
     // A sim job (#2588) gives the stock and the tools; a seed never plays the empty box.
     let (tools, stock_box) = match &job {
@@ -108,7 +119,7 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         ));
     }
     let base = program.sections.first().map(|s| (s.offset, s.origin));
-    let (mut ops, mut lines, mut lengths, mut index_a) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut ops, mut lines, mut lengths, mut index_a, mut said) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for s in &program.sections {
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(d) = base.and_then(|b| shift(b, (s.offset, s.origin))) else {
@@ -151,6 +162,8 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         lines.extend_from_slice(&s.lines);
         lengths.extend(s.moves.iter().map(|_| s.length));
         index_a.extend(std::iter::repeat_n(s.index_a.unwrap_or(0.0), s.lines.len()));
+        let section = Arc::new(Said { tool: n, offset: format!("G{}", 53 + s.offset), shift: d });
+        said.extend(std::iter::repeat_n(section, s.lines.len()));
     }
     if ops.is_empty() {
         return Err(format!("{name}: the program has no move to play"));
@@ -168,5 +181,5 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         clock: monotonic,
     };
     let machine = Rig::new(machine.as_ref(), program.sections.first().and_then(|s| s.origin));
-    Ok(PlaySeed { inputs, lines, lengths, index_a, machine })
+    Ok(PlaySeed { inputs, lines, lengths, index_a, said, machine })
 }

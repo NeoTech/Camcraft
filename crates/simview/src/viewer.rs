@@ -8,13 +8,15 @@ use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use crate::check::args::Args;
-use crate::check::judge;
 use crate::check::report::{Finding, Kind, NcLines, Report};
-use crate::play_seed::{PlaySeed, seed};
+use crate::check::{judge, read_inputs};
+use crate::play_seed::{PlaySeed, seed_of};
 use crate::playback::Playback;
 
 mod job;
+mod tools;
 pub use job::{Job, State};
+pub use tools::{Band, End, Part, ToolRow};
 
 /// The mark of one NC line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,12 +27,37 @@ pub struct Mark {
     pub finding: usize,
 }
 
+/// The names that the caller stated (#9456). The window shows them; no
+/// check reads them from here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stated {
+    /// The dialect of `--dialect`, else the file name of the post.
+    pub control: Option<String>,
+    /// The file name of the machine file.
+    pub machine: Option<String>,
+}
+
+/// The last part of `path`, or all of it when it has none.
+fn file_name(path: &str) -> String {
+    std::path::Path::new(path).file_name().map_or_else(|| path.to_owned(), |name| name.to_string_lossy().into_owned())
+}
+
+impl Stated {
+    #[must_use]
+    pub fn of(a: &Args) -> Self {
+        Self { control: a.dialect.clone().or_else(|| a.post.as_deref().map(file_name)), machine: a.machine.as_deref().map(file_name) }
+    }
+}
+
 /// A checked program.
 #[derive(Debug)]
 pub struct Model {
     lines: Vec<String>,
     /// The characters of the longest line, a tab as 4.
     width: usize,
+    /// The characters of the longest mark word; 0 when no line is marked.
+    mark_chars: usize,
+    stated: Stated,
     findings: Vec<Finding>,
     withheld: Vec<(String, usize)>,
     exit_code: u8,
@@ -43,6 +70,9 @@ pub struct Model {
     /// The 3D playback, or why there is none; `None` for a model that was
     /// given no play seed.
     playback: Option<Result<Box<Playback>, String>>,
+    /// The tools that the caller or the job stated, by T number; none for a
+    /// model made with no command line.
+    tools: Vec<ToolRow>,
 }
 
 fn rank(kind: Kind) -> u8 {
@@ -88,6 +118,8 @@ impl Model {
             not_judged_count: count_of(Kind::NotJudged),
             lines,
             width,
+            mark_chars: marks.values().map(|m| m.kind.label().trim_end().len()).max().unwrap_or(0),
+            stated: Stated::default(),
             findings: report.findings().to_vec(),
             withheld: report.withheld().to_vec(),
             exit_code: report.exit_code(),
@@ -96,7 +128,14 @@ impl Model {
             selected: None,
             selected_line: None,
             playback: None,
+            tools: Vec::new(),
         }
+    }
+
+    /// The tools of the run, by T number, as the checks read them (#9456).
+    #[must_use]
+    pub fn tools(&self) -> &[ToolRow] {
+        &self.tools
     }
 
     /// Play `seed`, or show why it was refused.
@@ -127,6 +166,20 @@ impl Model {
     #[must_use]
     pub fn width(&self) -> usize {
         self.width
+    }
+
+    /// The characters of the longest word that marks a line (`NOT JUDGED`);
+    /// 0 when no line is marked.
+    #[must_use]
+    pub fn mark_chars(&self) -> usize {
+        self.mark_chars
+    }
+
+    /// The names that the caller stated; none for a model made with no
+    /// command line.
+    #[must_use]
+    pub fn stated(&self) -> &Stated {
+        &self.stated
     }
 
     #[must_use]
@@ -226,11 +279,19 @@ pub fn load(a: &Args) -> Result<Model, String> {
 pub fn load_with(a: &Args, check: impl FnOnce(&Args) -> Result<Report, String>) -> Result<Model, String> {
     let before = std::fs::read_to_string(&a.program);
     let report = check(a)?;
-    let played = catch_unwind(AssertUnwindSafe(|| seed(a))).unwrap_or_else(|_| Err("the play seed stopped with an internal error".to_owned()));
+    // One read of the inputs gives the tool list and the play seed.
+    let read = || match read_inputs(a) {
+        Ok(inputs) => (tools::rows(a, &inputs), seed_of(a, inputs)),
+        Err(why) => (Vec::new(), Err(why)),
+    };
+    let stopped = || (Vec::new(), Err("the play seed stopped with an internal error".to_owned()));
+    let (tools, played) = catch_unwind(AssertUnwindSafe(read)).unwrap_or_else(|_| stopped());
     match (before, std::fs::read_to_string(&a.program)) {
         (Ok(text), Ok(after)) if text == after => {
             let mut model = Model::new(&text, &report);
             model.set_seed(played);
+            model.tools = tools;
+            model.stated = Stated::of(a);
             Ok(model)
         }
         _ => Err(format!("{} changed while it was checked: start the check again", a.program)),

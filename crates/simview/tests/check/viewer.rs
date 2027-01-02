@@ -9,7 +9,7 @@
 use camcraft_simview::check::args::{parse, Args, Parsed};
 use camcraft_simview::check::judge;
 use camcraft_simview::check::report::{Kind, Report};
-use camcraft_simview::viewer::{load, load_with, Job, Mark, Model, State};
+use camcraft_simview::viewer::{load, load_with, Job, Mark, Model, State, Stated};
 
 use super::{at, program, tmp, tree_mch, STOCK, TOOLS};
 
@@ -96,6 +96,34 @@ fn a_line_is_marked_with_its_worst_kind_and_selects_that_finding() {
     assert_eq!(model.select_line(1), None);
     assert_eq!(model.selected(), Some(2), "an unmarked line changes nothing");
     assert_eq!((model.fail_count(), model.not_judged_count()), (2, 2));
+}
+
+/// #9456: the mark column of the listing takes the room of the longest mark.
+#[test]
+fn the_longest_mark_of_a_program_is_counted() {
+    let mut r = Report::default();
+    r.not_judged("machine limits", "no machine file");
+    assert_eq!(Model::new(&ten(), &r).mark_chars(), 0, "no line is marked");
+    r.fail("stock", "line 5: the rapid");
+    assert_eq!(Model::new(&ten(), &r).mark_chars(), "FAIL".len());
+    r.not_judged("indexed A", "lines 2-8: cut at A90");
+    assert_eq!(Model::new(&ten(), &r).mark_chars(), "NOT JUDGED".len());
+}
+
+/// #9456: the status bar names the control and the machine that the caller stated.
+#[test]
+fn the_model_has_the_names_that_the_caller_stated() {
+    let a = args(&tmp("view-stated.nc", &program("")), TOOLS);
+    let model = load(&a).expect("the inputs are good");
+    assert_eq!(model.stated(), &Stated { control: Some("fanuc.cps".to_owned()), machine: Some("vmc-tree.mch".to_owned()) });
+    // A dialect is the control, before the post; with neither, no control is named.
+    let mut b = a.clone();
+    b.dialect = Some("linuxcnc".to_owned());
+    assert_eq!(Stated::of(&b).control.as_deref(), Some("linuxcnc"));
+    (b.dialect, b.post, b.machine) = (None, None, None);
+    assert_eq!(Stated::of(&b), Stated::default());
+    // A model with no command line states nothing.
+    assert_eq!(Model::new("G0\n", &Report::default()).stated(), &Stated::default());
 }
 
 #[test]

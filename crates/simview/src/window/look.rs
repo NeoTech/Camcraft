@@ -64,3 +64,41 @@ pub(super) fn on_selection(visuals: &Visuals) -> Color32 {
 pub fn view_ground(visuals: &Visuals) -> Color32 {
     palette(visuals).viewport_top
 }
+
+/// The top bar: its ground, its text, and the rule between two of its parts.
+pub(super) fn bar(visuals: &Visuals) -> (Color32, Color32, Color32) {
+    let t = palette(visuals);
+    (t.app_bar, t.app_bar_text, t.app_bar_separator)
+}
+
+/// The colours of the ribbon besides those of a text and of a selection.
+pub(super) struct Ribbon {
+    /// The lines of an icon.
+    pub icon: Color32,
+    /// The ground of a button under the pointer.
+    pub hover: Color32,
+    /// The rule between two groups.
+    pub rule: Color32,
+}
+
+pub(super) fn ribbon(visuals: &Visuals) -> Ribbon {
+    let t = palette(visuals);
+    Ribbon { icon: t.icon, hover: t.hover, rule: t.border }
+}
+
+/// The colours of the view cube.
+pub(super) struct Cube {
+    /// The disc under the cube, and its rim.
+    pub ground: Color32,
+    pub rim: Color32,
+    /// A face, a face under the pointer, an edge, and the name of a face.
+    pub face: Color32,
+    pub hover: Color32,
+    pub edge: Color32,
+    pub name: Color32,
+}
+
+pub(super) fn cube(visuals: &Visuals) -> Cube {
+    let t = palette(visuals);
+    Cube { ground: t.overlay, rim: t.border, face: t.navigator_face, hover: t.navigator_hover, edge: t.navigator_border, name: t.navigator_text }
+}
