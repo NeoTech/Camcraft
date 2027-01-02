@@ -249,3 +249,30 @@ fn the_stay_down_top_judges_the_flutes_in_place_of_the_stock_top() {
     p.links.approach.stay_down_top = Some(p.top_z + 0.5);
     assert_keeps_clearance(&region, p);
 }
+
+/// #9437: the stay-down arc uses `approach.plunge(plunge_feed)` as its steep-arc feed cap.
+#[test]
+fn stay_down_arc_uses_approach_plunge_feed_cap() {
+    let region = rect();
+    let mut p = params(true);
+    p.entry = Entry3D::Arc;
+    p.links.pass = Link::KeepDown;
+    p.links.transition = Some(Entry3D::Arc);
+    p.links.approach.arc_radius = 2.0;
+    p.links.approach.plunge_feed = 50.0;
+    p.plunge_feed = 100.0;
+    p.feed = 800.0;
+    let t = contour(&region, &p).expect("stay-down arc contour");
+    assert_eq!(lifts_between_levels(&t), 0, "must stay down between levels");
+    let steep: Vec<f64> = t
+        .moves
+        .iter()
+        .filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z - EPS)
+        .filter_map(|m| m.feed)
+        .filter(|&f| f < p.feed - EPS)
+        .collect();
+    assert!(!steep.is_empty(), "expected steep capped vertical stay-down arc moves; notes={:?}", t.notes);
+    for f in steep {
+        assert!((f - 50.0).abs() <= EPS, "expected approach plunge cap 50.0, got {f}");
+    }
+}

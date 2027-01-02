@@ -101,14 +101,21 @@ fn the_arc_entry_rapid_stops_at_the_plunge_height_over_the_stock() {
     for top in [0.0, -2.0] {
         let t = path(&params(Entry3D::Arc, top));
         assert_eq!(lowest_rapid_over_blank(&t), top + PLUNGE_HEIGHT, "Top Z {top}");
-        // The arcs are the arcs of before, at the cutting feed.
-        assert_eq!(
-            arcs(&t),
-            [(top, top - 5.0, Some(1200.0)), (top - 5.0, top - 10.0, Some(1200.0))],
-            "Top Z {top}"
-        );
-        // Each arc is reached by a vertical move at the plunge feed.
-        for (i, m) in t.moves.iter().enumerate().filter(|(_, m)| m.arc.is_some_and(|a| !a.plane.is_xy())) {
+        // #9437: each steep level arc splits into a plunge-feed upper arc and a
+        // cut-feed lower arc sharing one center.
+        let got = arcs(&t);
+        assert_eq!(got.len(), 4, "Top Z {top}: {got:?}");
+        assert_eq!(got[0].0, top, "Top Z {top}");
+        assert_eq!(got[0].1, got[1].0, "Top Z {top}");
+        assert_eq!(got[1].1, top - 5.0, "Top Z {top}");
+        assert_eq!((got[0].2, got[1].2), (Some(PLUNGE_FEED), Some(1200.0)), "Top Z {top}");
+        assert_eq!(got[2].0, top - 5.0, "Top Z {top}");
+        assert_eq!(got[2].1, got[3].0, "Top Z {top}");
+        assert_eq!(got[3].1, top - 10.0, "Top Z {top}");
+        assert_eq!((got[2].2, got[3].2), (Some(PLUNGE_FEED), Some(1200.0)), "Top Z {top}");
+        // Each level's first (steep) arc is reached by a vertical move at the plunge feed.
+        let level_starts: Vec<_> = t.moves.iter().enumerate().filter(|(_, m)| m.arc.is_some_and(|a| !a.plane.is_xy())).step_by(2).collect();
+        for (i, m) in level_starts {
             let d = &t.moves[i - 1];
             assert_eq!((d.kind, d.feed), (MoveKind::Plunge, Some(PLUNGE_FEED)), "before {m:?}");
             assert_eq!((d.from.x, d.from.y, d.from.z), (m.from.x, m.from.y, top + PLUNGE_HEIGHT));
