@@ -47,10 +47,10 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::accessory::{Accessory, chuck};
 use crate::fixture_clash::{PENETRATION_MM, Solid, place};
 use crate::geometry::Triangle;
-use crate::operation::SrcRef;
+use crate::operation::{OpParams, SrcRef};
 use crate::schema::Operation;
 use crate::stock::StockShape;
-use crate::stock_sim::{carry, route::{picked_on_the_way, route}};
+use crate::stock_sim::{carry, route::{can_take_over, picked_on_the_way, route}};
 use crate::tools::ToolKind;
 use crate::{active_program, fixture, model, model_fidelity, setup, setup_align, setup_stock, stock_source};
 
@@ -104,7 +104,7 @@ fn steel_of(world: &World, e: &Entity, bar: Option<f64>) -> Option<Vec<Triangle>
 }
 
 /// The diameter of the bar that setup `here` stands on, when it is one.
-fn bar_of(world: &World, here: Option<&str>) -> Option<f64> {
+pub(crate) fn bar_of(world: &World, here: Option<&str>) -> Option<f64> {
     match model::stock_def_of(world, &setup_stock::effective_stock_entity(world, here)?)? {
         StockShape::Cylinder { diameter, .. } => Some(diameter),
         _ => None,
@@ -167,11 +167,21 @@ fn cut_on_entry(world: &World, from: Option<&str>, to: Option<&str>, mut cut: bo
     cut
 }
 
+/// A probe in `setup` that needs its own block: the user typed its target, or set that block by hand. On the part of
+/// before the first one finds nothing, and the post refuses the second one.
+fn needs_its_block(world: &World, setup: &str) -> bool {
+    let by_hand = setup_stock::has_declared_stock(world, Some(setup));
+    let its = |op: Operation| matches!(op.params, OpParams::Probe { .. }) && setup::effective(world, op.setup.as_deref()).as_deref() == Some(setup);
+    active_program::active(world).iter().any(|(_, e)| model::operation_of(world, e).is_some_and(its) && (by_hand || !model::operation_meta_of(world, e).setup_work_offset_probe))
+}
+
 /// How to say that the block of `here` is the part that an earlier setup cut, where a pick in the same hold
-/// says that it is another one.
-fn same_part(world: &World, here: Option<&str>) -> Option<String> {
-    let (before, other) = picked_on_the_way(world, None, here?)?;
-    Some(format!("; if it is the part of '{before}', let '{other}' take what '{before}' leaves behind"))
+/// says that it is another one, and where that can be done. `pick`: the one that made the block whole. A later pick
+/// brings in a whole block too, so to take that one over ends nothing.
+fn same_part(world: &World, here: Option<&str>, pick: Option<(String, String)>) -> Option<String> {
+    let (before, other) = picked_on_the_way(world, None, here?).filter(|p| Some(p) == pick.as_ref())?;
+    let can = can_take_over(world, &before, &other, here?) && !needs_its_block(world, &other);
+    can.then(|| format!("; if it is the part of '{before}', let '{other}' take what '{before}' leaves behind"))
 }
 
 /// The parts that setup `here` holds and its own block, which the program
@@ -219,7 +229,8 @@ pub struct InWork {
 pub fn judge(world: &World) -> InWork {
     let mut out = Vec::new();
     let (mut open, mut in_cut, mut coarse) = (Vec::new(), Vec::new(), Vec::new());
-    let mut cut = false;
+    // `whole_again`: the pick that made a cut block whole, up to the next cut.
+    let (mut cut, mut whole_again) = (false, None);
     let mut before: Option<Option<String>> = None;
     for held in setups_of(world) {
         let here = held.setup.clone();
@@ -227,7 +238,8 @@ pub fn judge(world: &World) -> InWork {
         if let Some(from) = &before {
             cut = cut_on_entry(world, from.as_deref(), here.as_deref(), cut);
         }
-        let (cut_before, whole_again) = (cut, was_cut && !cut);
+        whole_again = if was_cut && !cut { here.as_deref().and_then(|here| picked_on_the_way(world, None, here)) } else { whole_again.filter(|_| !cut) };
+        let cut_before = cut;
         cut |= held.cuts;
         before = Some(here.clone());
         let steel = fixture::tagged(world, here.as_deref());
@@ -267,7 +279,7 @@ pub fn judge(world: &World) -> InWork {
                 at[0],
                 at[1],
                 at[2],
-                same_part(world, here.as_deref()).filter(|_| whole_again && only_stock).unwrap_or_default()
+                same_part(world, here.as_deref(), whole_again.clone()).filter(|_| only_stock).unwrap_or_default()
             ));
         }
     }

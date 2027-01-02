@@ -69,9 +69,4 @@ impl ClippedBlocks {
     pub(super) fn standing(&self) -> Result<Option<&[Triangle]>, ()> {
         if self.unread { Err(()) } else { Ok(self.start.as_deref()) }
     }
-
-    /// The highest point of that block.
-    pub(super) fn top(&self) -> f64 {
-        self.start.iter().flatten().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max)
-    }
 }

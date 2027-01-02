@@ -327,7 +327,7 @@ fn no_program_row(w: &flecs_ecs::prelude::World) -> Option<IssueRow> {
 /// Every open issue of the document: what stops the post first, then the
 /// failed actions, the reviews and the notes; program order inside each.
 pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
-    let w = &state.world;
+    let (w, _frame) = (&state.world, camcraft_app::looked_up::frame());
     let mut out = Vec::new();
     out.extend(refusal_row(state));
     out.extend(import_row(state));
@@ -336,7 +336,7 @@ pub(crate) fn collect(state: &State) -> Vec<IssueRow> {
             out.extend(operation_row(state, &name, &e));
         }
     }
-    out.extend(no_program_row(w));
+    out.extend(no_program_row(w).into_iter().chain(super::op_rows::no_values_rows(state)));
     out.extend(super::suppressed_rows::rows(state));
     // #6185: the cached lines of an operation that is no longer Stale go.
     let live: Vec<String> = out.iter().filter(|r| r.level == Level::Stale).filter_map(|r| r.subject().map(str::to_owned)).collect();

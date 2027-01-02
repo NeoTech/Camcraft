@@ -8,6 +8,12 @@
 //! The salt of #9670 has the same scope: that read now holds metal that is thinner than a
 //! cell too, for example a post between four pockets. A path from before it can go
 //! through such a post with a clean verdict.
+//!
+//! The salt of #9887, in the same scope: that read holds a skin at the side of the blank,
+//! and a rib between two slots at each column, too.
+//!
+//! The salt of #10215, in the same scope: that skin and that rib are held too where their
+//! two walls are not parallel.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #9237
 //! pattern); no vendor material.
 
@@ -32,12 +38,18 @@ fn applies(world: &World, setup: Option<&str>) -> bool {
         .any(|e| matches!(e, Ok(Entry::Carry(CarryTurn::Tilted(_)))))
 }
 
-/// Write the salts of #9351 and #9670 into `h` where [`applies`] holds.
+/// Write the salts of #9351, #9670, #9887 and #10215 into `h` where [`applies`] holds.
 pub(in crate::operation) fn write(world: &World, setup: Option<&str>, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, setup) {
         h.write(b"tilted-carry-covering-read-9351");
         if !skip_thin_salt() {
             h.write(b"tilted-carry-thin-metal-9670");
+        }
+        if !skip_skin_salt() {
+            h.write(b"tilted-carry-blank-skin-9887");
+        }
+        if !skip_slanted_salt() {
+            h.write(b"tilted-carry-slanted-skin-10215");
         }
     }
 }
@@ -48,6 +60,30 @@ thread_local! {
     static SKIP_9351: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The same for the salt of #9670 alone.
     static SKIP_9670: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #9887 alone.
+    static SKIP_9887: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #10215 alone.
+    static SKIP_10215: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn skip_slanted_salt() -> bool {
+    SKIP_10215.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_slanted_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_skin_salt() -> bool {
+    SKIP_9887.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_skin_salt() -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -123,6 +159,22 @@ mod tests {
     /// until it is generated again.
     #[test]
     fn a_path_stored_before_the_thin_metal_repair_does_not_post() {
+        stored_before(&SKIP_9670);
+    }
+
+    /// The salt of #9887 alone: the same.
+    #[test]
+    fn a_path_stored_before_the_blank_skin_repair_does_not_post() {
+        stored_before(&SKIP_9887);
+    }
+
+    /// The salt of #10215 alone: the same.
+    #[test]
+    fn a_path_stored_before_the_slanted_skin_repair_does_not_post() {
+        stored_before(&SKIP_10215);
+    }
+
+    fn stored_before(seam: &'static std::thread::LocalKey<std::cell::Cell<bool>>) {
         use crate::commands::{ActivateSetup, CreateOperation, GenerateOperation};
         use crate::operation::{Height, OpParams, OpStatus, status_of};
         let world = two_setups(30.0, StockSource::FromPrevious);
@@ -136,10 +188,10 @@ mod tests {
         (*clearance_z, *cut_z, *top_z) = (Height::fixed(75.0), Height::fixed(59.0), Some(Height::fixed(60.0)));
         h.execute(&world, CreateOperation::new(&world, "F", TOOL, SrcRef::Stock, p).expect("face"));
         let status = || status_of(&world, &crate::model::find_by_name(&world, "F").expect("op"));
-        SKIP_9670.set(true);
+        seam.set(true);
         h.execute(&world, GenerateOperation::new(&world, "F").expect("old path"));
         let (before, posts) = (status(), crate::posting::post_setup_unwritten(&world).err());
-        SKIP_9670.set(false);
+        seam.set(false);
         assert!(before == OpStatus::Ok && posts.is_none(), "the old path posted in the old version: {posts:?}");
         assert!(status() == OpStatus::Stale);
         let why = format!("{:?}", crate::posting::post_setup_unwritten(&world).expect_err("refused"));

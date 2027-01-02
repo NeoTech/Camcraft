@@ -60,7 +60,7 @@ mod carried_cache;
 mod copies;
 pub(crate) use copies::{numbered_places, places};
 mod alone;
-pub(crate) use alone::{as_alone, as_posted, leave_ahead, same_as_alone};
+pub(crate) use alone::{as_alone, as_cut, as_posted, leave_ahead, same_as_alone};
 mod copy_gap;
 pub use copy_gap::{CopyGap, copy_gap};
 pub(crate) mod credit;
@@ -76,13 +76,13 @@ mod others;
 pub(crate) use others::{Proof, blocks_of_others_at, blocks_past_the_first, places_of_others};
 pub(crate) mod pilots; pub mod opened; // #4889: what a V2 hole may count on
 mod on_the_table;
-pub(crate) use on_the_table::OnTheTable;
+pub(crate) use on_the_table::{OnTheTable, cuts_behind};
 mod one_part; mod plan; mod plate; mod reach_box; mod cut_reading;
-pub(crate) use plan::{SharedCuts, cut_before};
-pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::pitch_stretch;
+pub(crate) use plan::{SharedCuts, cut_before}; mod sure_cuts; pub(crate) use sure_cuts::less_the_sure_cuts; mod copies_ahead; pub(crate) use copies_ahead::CopiesAhead;
+pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::{pitch_stretch, rounding_of};
 mod cuts_there;
 pub(crate) use cuts_there::CutsThere;
-pub use plan::prior_plan;
+pub use plan::{posted_plan, prior_plan};
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};
 mod setup_sure;
@@ -244,6 +244,11 @@ pub struct PriorPlan {
     top: Option<f64>,
     /// This plan, or the one that it is a copy of, has copies.
     in_folder: bool,
+    /// #9850 review 6567953595 BLOCKER 2: the plan of the program ahead in
+    /// the world frame - the per-place grid of the R plane law, read at
+    /// each enabled place's own offset. `None` for an operation in no
+    /// folder, for a carried chain, and where the work is too much.
+    world: Option<Box<PriorPlan>>,
 }
 
 impl PriorPlan {
@@ -257,6 +262,7 @@ impl PriorPlan {
             .filter(|a| a.cut)
             .map(|a| a.leave)
             .chain(self.copies.iter().map(Self::leave))
+            .chain(self.world.iter().map(|w| w.leave()))
             .fold(0.0, f64::max)
     }
 
