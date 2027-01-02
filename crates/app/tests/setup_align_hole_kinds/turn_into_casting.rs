@@ -284,7 +284,7 @@ fn a_jaw_in_the_carried_casting_asks_no_operation_of_the_first_setup() {
 /// Setup2 takes the casting from Setup1, has no stock of its own, and is turned by
 /// `angle`. The slot is in Setup2 and `z` deep. The body "part" is a jaw of Setup3, away
 /// from the casting. The point is the middle of the casting as Setup2 holds it.
-fn carried(angle: f64, z: f64) -> (World, History, Point3) {
+pub(super) fn carried(angle: f64, z: f64) -> (World, History, Point3) {
     let (world, mut h) = casting();
     h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup3"));
     h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("the stock of Setup1"));

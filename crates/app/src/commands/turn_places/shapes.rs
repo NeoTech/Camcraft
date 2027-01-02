@@ -45,7 +45,7 @@ impl Shapes {
     }
 }
 
-fn shape_of(world: &World, body: &str) -> Option<u64> {
+pub(super) fn shape_of(world: &World, body: &str) -> Option<u64> {
     shape(world, &model::find_by_name(world, body)?)
 }
 

@@ -10,6 +10,9 @@ use camcraft_app::tools::ToolKind;
 
 use super::*;
 
+#[path = "older_readers_9809.rs"]
+mod older_readers;
+
 /// How Setup1 cuts the bar of 60 mm.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Bar {
@@ -20,16 +23,28 @@ enum Bar {
     Milled,
 }
 
-/// A bar of 60 x 30 in a mill-turn whose head tilts. Setup2 has its own stock in the same hold, and a slot with a copy `apart` beside it. Then
-/// a disc with the tool along Y-.
-fn bar(cut: Bar, apart: f64, clearance: f64) -> Doc {
-    let round = StockShape::Cylinder { diameter: 60.0, height: 30.0 };
+const ROUND: StockShape = StockShape::Cylinder { diameter: 60.0, height: 30.0 };
+
+/// The cuts of Setup1.
+fn first_cuts(cut: Bar) -> &'static [&'static str] {
+    match cut {
+        Bar::Whole => &[],
+        Bar::Turned => &["Turn"],
+        Bar::Milled => &["Flat", "Flat2"],
+    }
+}
+
+/// A bar of 60 x 30 in a mill-turn whose head tilts, with the cut of Setup1.
+fn bar_in_setup1(cut: Bar, kind: Option<&str>) -> Doc {
+    let round = ROUND;
     let mut d = Doc::carrying(None, round.clone(), Default::default());
     let w = &d.world;
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/machines/tilthead.mch")).expect("machine");
     let mut machine = camcraft_app::machine::parse_mch(&text).expect("machine");
-    machine.kind = Some("mill-turn".into());
-    d.history.execute(w, LoadMachine::new(w, "millturn.mch".into(), Some(machine)).expect("machine"));
+    if let Some(kind) = kind {
+        machine.kind = Some(kind.into());
+        d.history.execute(w, LoadMachine::new(w, "millturn.mch".into(), Some(machine)).expect("machine"));
+    }
     d.activate("Setup1");
     match cut {
         Bar::Whole => {}
@@ -61,9 +76,15 @@ fn bar(cut: Bar, apart: f64, clearance: f64) -> Doc {
             }
         }
     }
+    d
+}
+
+/// [`bar_in_setup1`]. Setup2 has its own stock in the same hold, and a slot with a copy `apart` beside it. Then a disc with the tool along Y-.
+fn bar(cut: Bar, apart: f64, clearance: f64) -> Doc {
+    let mut d = bar_in_setup1(cut, Some("mill-turn"));
     stock_from(&mut d, "Setup2", StockSource::Own);
     d.activate("Setup2");
-    d.declare(round);
+    d.declare(ROUND);
     d.add("Slot", "Mill", SrcRef::Stock, slot_across(0.0, 15.0));
     let w = &d.world;
     let kind = PatternKind::Linear { dir: [0.0, -1.0, 0.0], count: 2, spacing: apart };
@@ -71,12 +92,7 @@ fn bar(cut: Bar, apart: f64, clearance: f64) -> Doc {
     d.generate("Slot");
     tilted_disc(&mut d, clearance);
     // The first cuts are beside a block more than before.
-    let first: &[&str] = match cut {
-        Bar::Whole => &[],
-        Bar::Turned => &["Turn"],
-        Bar::Milled => &["Flat", "Flat2"],
-    };
-    first.iter().chain(&["Slot", "Disc"]).for_each(|op| d.generate(op));
+    first_cuts(cut).iter().chain(&["Slot", "Disc"]).for_each(|op| d.generate(op));
     d
 }
 
@@ -118,7 +134,7 @@ fn a_cut_that_no_column_follows_counts_at_each_copy() {
         // Nothing is cut out of a model here, so no copy asks for one.
         d.history.execute(w, DeleteEntity::new(w, "part").expect("the model"));
         d.activate("Setup1");
-        undercut(&mut d, 19.0, (15.0, 0.0), 18.0, 14.0);
+        undercut(&mut d, 19.0, (15.0, 0.0), 14.0, 14.0);
         if both {
             for op in ["Neck", "Under"] {
                 let w = &d.world;
@@ -161,6 +177,7 @@ fn a_cut_that_the_columns_take_too_small_is_no_proof() {
     for (cut, becomes, want) in [
         (Cut::OneSide, Becomes::Same, None),
         (Cut::OneSide, Becomes::Tool(ToolKind::Torch), second),
+        (Cut::Narrow, Becomes::Tool(ToolKind::Torch), second),
         (Cut::OneSide, Becomes::Tool(ToolKind::Turning), second),
         (Cut::OneSide, Becomes::Turned, second),
         (Cut::Narrow, Becomes::Same, second),
@@ -171,6 +188,8 @@ fn a_cut_that_the_columns_take_too_small_is_no_proof() {
             let w = &d.world;
             d.history.execute(w, AddTool::new(w, "Cutter", catalog_tool("EM-0600-4FL")).expect("tool"));
             d.activate("Setup1");
+            // A cut that the simulation counts keeps Setup1 in a chain of carries.
+            d.add("First", "Mill", SrcRef::Stock, slot_across(0.0, 10.0));
             trims(&mut d, cut, "Cutter");
             for setup in ["Setup2", "Setup3"] {
                 stock_from(&mut d, setup, from);

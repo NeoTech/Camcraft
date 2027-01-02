@@ -10,7 +10,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock, TagFixture};
+use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, MarkOperationReviewed, SetStock, TagFixture};
 use camcraft_app::fixture_in_work::{FIXTURE_IN_WORK, InWork, NOT_JUDGED, judge};
 use camcraft_app::geometry::import::{Format, parse_model_graded};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -70,6 +70,10 @@ fn job(steel: Vec<Triangle>) -> World {
     h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(steel)));
     h.execute(&world, TagFixture::new(&world, "bar", Some("Setup1")).expect("tag"));
+    // #10060: a bar in the block asks at its tag. The user confirms, and the gate is read.
+    if let Ok(review) = MarkOperationReviewed::new(&world, "Face1") {
+        h.execute(&world, review);
+    }
     world
 }
 

@@ -202,7 +202,7 @@ fn a_suggestion_is_inside_the_limit_at_the_held_speed() {
 #[test]
 fn a_new_operation_is_judged_at_its_stored_feed() {
     let depth = |v: f64| json!({ "reference": "top_of_stock", "offset": v });
-    for (given, says) in [(json!({}), Some("K has the start value 1200 at the held 10000 rpm")), (json!({ "feed": 600.0 }), Some("K runs 600 at the held 10000 rpm")), (json!({ "feed": 400.0 }), None)] {
+    for (given, says) in [(json!({}), Some("K has the stored feed 1200 at the held 10000 rpm")), (json!({ "feed": 600.0 }), Some("K runs 600 at the held 10000 rpm")), (json!({ "feed": 400.0 }), None)] {
         let mut c = job(8000.0, json!([]));
         c.ok("delete_operation", json!({ "name": "F" }));
         let mut params = json!({ "top_z": depth(0.0), "bottom_z": depth(-1.0) });
@@ -230,6 +230,18 @@ fn a_given_plunge_feed_of_a_face_keeps_the_refusal() {
         c.ok("delete_operation", json!({ "name": "F" }));
         c.ok("add_operation", json!({ "kind": "Face", "tool": "T", "source": "stock", "name": "K", "params": { "cut_z": depth(-1.0), "plunge_feed": plunge } }));
         let said = edit(&mut c, patch);
-        assert_eq!(said.contains("K runs 900 at the held 10000 rpm"), refused, "F{plunge}: {said}");
+        assert_eq!(said.contains("K plunges at 900 at the held 10000 rpm"), refused, "F{plunge}: {said}");
     }
+}
+
+/// An edit that lowers the feed of the tool too is judged on the tool that lands: the plunge feed is the one
+/// over the limit then, and the line says so.
+#[test]
+fn the_refusal_names_the_plunge_feed_of_the_tool_that_lands() {
+    let mut c = job(8000.0, json!([]));
+    c.ok("delete_operation", json!({ "name": "F" }));
+    c.ok("edit_tool", json!({ "name": "T", "patch": { "feed": 1000.0 } }));
+    c.ok("add_operation", json!({ "kind": "Face", "tool": "T", "source": "stock", "name": "K", "params": { "cut_z": { "reference": "top_of_stock", "offset": -1.0 }, "plunge_feed": 900.0 } }));
+    let said = edit(&mut c, json!({ "rpm": 12_000.0, "feed": 400.0 }));
+    assert!(said.contains("K plunges at 900 at the held 10000 rpm"), "{said}");
 }

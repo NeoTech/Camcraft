@@ -47,6 +47,10 @@
 //!   others are, but in law (c)'s own domain only. Elsewhere it stays: it
 //!   may be another law's.
 //!
+//! - #9921: the mesh of a round bar that lies stands inside the true round,
+//!   so the round stands beside the solids, and an uncut column starts at its
+//!   top ([`super::true_top`]).
+//!
 //! A coarse model (#864/#904) may stand up to its excess `e` outside its
 //! facets, sideways and up: a column reads the facets within `e` of it
 //! and every top rises by `e`. Fails closed, as those re-reads do: with
@@ -79,8 +83,15 @@ pub fn acquit_kerf_by_stock_top(
     z_tol: f64,
     warns: &mut Vec<Warning>,
 ) {
+    if solids.is_empty() {
+        return;
+    }
+    let raised = super::true_top::raised(cx);
+    let cx = raised.as_ref().unwrap_or(cx);
+    let round = super::true_top::lying(cx).map(|bar| bar.solid());
+    let solids: Vec<&[Triangle]> = solids.iter().copied().chain(round.as_deref()).collect();
     let e = cx.model_excess;
-    if solids.is_empty() || !z_tol.is_finite() || !e.is_finite() || !solids.iter().all(|s| closed_shells(s)) {
+    if !z_tol.is_finite() || !e.is_finite() || !solids.iter().all(|s| closed_shells(s)) {
         return;
     }
     if !warns.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. })) {
@@ -98,7 +109,7 @@ pub fn acquit_kerf_by_stock_top(
     let rest = Rest::new(path, cx, chord_tol, bodies);
     // #7492: the solids' facets near each column, built at the first ask.
     let grid = std::cell::OnceCell::new();
-    let top_under = |q: Point2, r: f64| grid.get_or_init(|| FacetGrid::new(solids)).top_under(q, r);
+    let top_under = |q: Point2, r: f64| grid.get_or_init(|| FacetGrid::new(&solids)).top_under(q, r);
     // The highest material the solids allow over q: no facet over it, none.
     let solid_top = |q: Point2| top_under(q, e + z_tol).map_or(f64::NEG_INFINITY, |t| t + e);
     // #5695: where a stock word not law (c4)'s is law (c)'s own (module doc).
@@ -107,7 +118,8 @@ pub fn acquit_kerf_by_stock_top(
         !stands_down(cx)
             && m.rotary.is_none()
             && turning.get(at).is_some_and(|&t| !t)
-            && !path.cycles.iter().any(|c| c.first_move == at)
+            // #9651: the exemption names the cycle's cut, past an opening rapid of no length.
+            && !path.cycles.iter().any(|c| c.cut(&path.moves).is_some_and(|cut| cut == at))
     };
     warns.retain(|w| {
         let Warning::ShankHit { at, part: false, .. } = *w else { return true };

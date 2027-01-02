@@ -7,7 +7,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, SetStock, SetWorkMaterial};
+use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, SetStock, SetWorkMaterial};
 use camcraft_app::machine::{Machine, check_document};
 use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
@@ -111,6 +111,19 @@ fn a_floor_skin_pass_is_not_held_but_full_depth_cuts_are() {
     assert!(held("Rough"), "{:?}", c.problems);
     assert!(held("Deeper"), "{:?}", c.problems);
     assert!(!held("Floor"), "{:?}", c.problems);
+}
+
+/// #9847: a suppressed operation ahead is not in the program, so its cut lowers no
+/// estimate: the pass meets the full depth, and the nominal one stands.
+#[test]
+fn a_suppressed_cut_ahead_gives_no_smaller_bite() {
+    let world = doc();
+    let mut h = History::default();
+    assert!(bite(&world, "Floor").is_some(), "Rough is in the program");
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "Rough", true).expect("suppress"));
+    assert_eq!(bite(&world, "Floor"), None);
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "Rough", false).expect("unsuppress"));
+    assert!(bite(&world, "Floor").is_some(), "back in the program");
 }
 
 /// An adaptive pass (ae = 0.2 D) that takes only a wall skin is charged

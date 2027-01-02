@@ -2,7 +2,7 @@
 //! copies ask for no clearance over a second one. Parts that can stand apart still count.
 //! Provenance: our own synthetic fixtures, specced from the job of the review of the PR of the issue.
 //!
-//! Gate map (#9377): covers app::operation (blocks_beside), app::rest (on_the_table, one_part, others).
+//! Gate map (#9377): covers app::operation (blocks_beside, tilted_retract), app::rest (on_the_table, one_part, others).
 
 use camcraft_app::commands::{CreateSetup, SetSetupStockSource};
 use camcraft_app::operation::SlotUndercutOp;
@@ -153,6 +153,29 @@ fn a_hole_of_an_earlier_setup_makes_no_second_plate() {
     }
 }
 
+/// What the way up of the disc meets (#10026).
+fn way_up(d: &Doc) -> Vec<camcraft_app::verify::InTheWay> {
+    let disc = model::find_by_name(&d.world, "Disc").expect("op");
+    let read = camcraft_app::operation::first_traverse_entity_warnings(&d.world, &disc);
+    read.iter().filter_map(|w| if let Warning::TiltedRetract { what, .. } = w { Some(*what) } else { None }).collect()
+}
+
+/// #10026: after the disc Z goes home with the head at A90. The nose is then 67 to 177 mm in front of the plate, and nothing stands there.
+/// With the last copy past the end of the plate a second plate stands there, and the nose goes through it.
+#[test]
+fn the_nose_goes_up_in_front_of_one_plate_and_through_a_second_one() {
+    for first in [First::Nothing, First::Hole, First::Tilted, First::Undercut] {
+        assert_eq!(way_up(&plate(first, 130.0, 330.0)), Vec::new(), "one plate, {first:?}");
+        assert_eq!(way_up(&plate(first, 151.0, 330.0)), [camcraft_app::verify::InTheWay::Stock], "two plates, {first:?}");
+    }
+    // No proof of one plate is no credit. The first traverse holds the post for that copy, and this law adds nothing to its text. With one
+    // copy more a second plate stands past it, and then this law speaks.
+    let d = plate(First::End, 140.0, 330.0);
+    assert_eq!(way_up(&d), Vec::new(), "a cut that cannot be followed");
+    held("a cut that cannot be followed", &d, "Disc", 860.0);
+    assert_eq!(way_up(&row_on_plate(First::End, (6, 140.0), 330.0)), [camcraft_app::verify::InTheWay::Stock], "a plate past it");
+}
+
 /// The columns follow neither a tilted tool nor the head of a T-slot cutter. Such a cut takes off the plate what it can reach, and no more.
 #[test]
 fn a_cut_that_no_column_follows_makes_no_second_plate() {
@@ -173,10 +196,19 @@ fn the_refusal_names_the_cut_that_cannot_be_followed() {
     assert!(!why.contains("raise the clearance height"), "{why}");
     // Without that cut the plate goes there.
     posts("the whole plate", &plate(First::Hole, 140.0, 330.0), "Disc");
+    // A second plate beside this one, 100 further along the tool: lower than the place with no proof, and over the start.
+    let mut beside = plate(First::End, 140.0, 330.0);
+    beside.activate("Setup2");
+    beside.add("Side", "Mill", SrcRef::Stock, slot_across(280.0, 45.0));
+    let w = &beside.world;
+    let kind = PatternKind::Linear { dir: [3.0, -1.0, 0.0], count: 2, spacing: 100.0 * 10.0_f64.sqrt() };
+    beside.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &["Side".to_owned()]).expect("folder"));
+    ["Neck", "Under", "Slot", "Disc", "Side"].into_iter().for_each(|op| beside.generate(op));
     // Where that cut is not the only cause, the usual text.
     for (what, d) in [
         ("a second plate", plate(First::Undercut, 151.0, 330.0)),
         ("a second plate past the one with no proof", row_on_plate(First::End, (6, 140.0), 330.0)),
+        ("a lower second plate beside", beside),
         ("a start under the first plate too", plate(First::End, 140.0, 290.0)),
     ] {
         let why = verdict(&d, "Disc").1.expect_err(what);

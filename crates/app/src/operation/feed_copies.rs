@@ -17,7 +17,7 @@ use crate::geometry::Triangle;
 use crate::stock_sim::{Columns, Dexel};
 use crate::verify::{self, FeedsThere, VerifyContext, Warning};
 
-use super::rapid_copies::{AtCopies, SHOWN, V, past_the_first, side, whose};
+use super::rapid_copies::{AtCopies, CutAt, SHOWN, V, past_the_first, side, whose};
 
 /// The most scans whose grid is kept: a place inside a plate of parts, its four sides and its four corners are nine.
 const MOST_READ: usize = 9;
@@ -38,7 +38,7 @@ pub(super) fn judge(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
-    (places, cuts, first): (&[(u32, V)], Option<&crate::rest::CutsThere>, &[Triangle]),
+    (places, cuts, first): (&[(u32, V)], Option<CutAt<'_>>, &[Triangle]),
     near: Option<&AtCopies>,
     all_in_it: &dyn Fn(&[usize]) -> bool,
     warns: &mut Vec<Warning>,
@@ -71,7 +71,7 @@ pub(super) fn judge(
     let mut said = None;
     // The feeds and the grid of the last scans. In a row of parts each inner copy has the same neighbours.
     let mut read: Vec<(Vec<usize>, Dexel)> = Vec::new();
-    for ((n, at), mine) in places.iter().zip(&near.of) {
+    for (k, ((n, at), mine)) in places.iter().zip(&near.of).enumerate() {
         let here = || mine.iter().filter(|k| !met[**k].is_empty());
         let mut struck: Vec<usize> = here().flat_map(|k| met[*k].iter().copied()).filter(|i| open.binary_search(i).is_ok()).collect();
         struck.sort_unstable();
@@ -81,7 +81,7 @@ pub(super) fn judge(
         }
         let solids: Vec<&[Triangle]> = here().map(|k| near.solids[*k].as_slice()).collect();
         let grid = match past_the_first(path, cx, (&struck, cell), (&solids, first), |dex| match cuts {
-            Some(cuts) => cuts.cut(*at, dex),
+            Some(cuts) => cuts(k, dex),
             None => dex,
         }) {
             Ok(None) => continue,

@@ -171,7 +171,8 @@ pub(super) fn acquit_reach_by_prior(
         if turning.get(at).is_none_or(|&t| t) {
             return true;
         }
-        if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) || path.cycles.iter().any(|c| c.first_move == at) {
+        // #9651: the exemption names the cycle's cut, past an opening rapid of no length.
+        if m.kind == MoveKind::Rapid || m.axis.is_some_and(|a| !is_upright(&a)) || path.cycles.iter().any(|c| c.cut(&path.moves).is_some_and(|cut| cut == at)) {
             return true;
         }
         let over = (m.arc.is_none()
@@ -394,3 +395,7 @@ mod plunge_tests;
 #[cfg(test)]
 #[path = "prior_record_free_tests.rs"]
 mod record_free_tests;
+
+#[cfg(test)]
+#[path = "prior_cycle_tests.rs"]
+mod cycle_tests;

@@ -33,14 +33,14 @@ impl Plan {
         let up = quat_rotate_point(pose.rot, Point3::new(0.0, 0.0, 1.0));
         let x = quat_rotate_point(pose.rot, Point3::new(1.0, 0.0, 0.0));
         let long = x.x.hypot(x.y);
-        (up.z > 1.0 - 1e-9 && long > 0.5).then(|| Plan { at: (pose.pos.x, pose.pos.y), along: (x.x / long, x.y / long) })
+        (up.z > 1.0 - 1e-9 && long > 0.5).then_some(Plan { at: (pose.pos.x, pose.pos.y), along: (x.x / long, x.y / long) })
     }
 
     /// The frame at `a` that runs along the line to `b`.
     pub(crate) fn through(a: (f64, f64), b: (f64, f64)) -> Option<Self> {
         let (x, y) = (b.0 - a.0, b.1 - a.1);
         let long = x.hypot(y);
-        (long > 1e-9).then(|| Plan { at: a, along: (x / long, y / long) })
+        (long > 1e-9).then_some(Plan { at: a, along: (x / long, y / long) })
     }
 
     /// (along, across) of a world point.
@@ -142,6 +142,18 @@ impl Held {
             }
         });
         out.map(|[low, high]| (self.end(plan, foot, low, -1.0), self.end(plan, foot, high, 1.0)))
+    }
+
+    /// Does material stand over a footprint, by more than a touch? A stock that is read
+    /// in columns is known to one of them: there, one within a cell beside it counts.
+    pub(crate) fn stands_over(&self, plan: &Plan, foot: Foot) -> bool {
+        if self.kept.whole.is_some() {
+            return self.heights(plan, foot).is_some();
+        }
+        let (cell, mut any) = (self.kept.body.dex.cell, false);
+        let grown = ((foot.0.0 - cell, foot.0.1 + cell), (foot.1.0 - cell, foot.1.1 + cell));
+        self.over(plan, grown, |_, _, _| any = true);
+        any
     }
 
     /// The lowest Z of each material column over a footprint in X and Y.

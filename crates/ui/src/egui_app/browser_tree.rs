@@ -149,7 +149,7 @@ pub(crate) fn kind_name(k: ToolKind) -> &'static str {
 /// The whole tree: one node for each setup (or for the implicit one) with its
 /// operations, then Models. An empty list shows a faint placeholder row.
 pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
-    let _one_look = camcraft_app::open_feeds::OneLook::new(); // it reads each operation some times
+    let _frame = (camcraft_app::looked_up::frame(), camcraft_app::open_feeds::OneLook::new()); // it reads each operation some times
     let mut rows = Vec::new();
     let mut leaves = Vec::new();
     let t = state.pane_target();
@@ -175,7 +175,7 @@ pub(crate) fn browser_rows(state: &State) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
     // #7697: no section per tool here. The document's tools are the tool
     // library window's (`tool_library_dialog`): it opens, edits and deletes
     // every one of them, so a 15-tool project cannot eat the Browser, and
-    // the Tools cell and the View menu's "Tool library…" stay its doors.
+    // the Tools cell and the Library menu's "Tools…" stay its doors.
     super::browser_live::mark_live(state, &mut rows, &leaves);
     mark_held(state, &mut rows, &leaves);
     (rows, leaves)

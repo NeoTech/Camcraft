@@ -17,7 +17,7 @@
 //! - concept groups, collapsible, an optional feature's group enabled by
 //!   a checkbox in its header ([`group`]);
 //! - a one-line coloured status banner that expands on click
-//!   (`status_banner`) and a bottom action bar (`action_bar`), in
+//!   (`status_banner`), in
 //!   the sibling module `status`.
 //!
 //! Every helper is immediate-mode layout only: it edits the `&mut` it is
@@ -77,19 +77,39 @@ pub fn prop_row_hint<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&
     searched_row(ui, label, Some(help), add)
 }
 
+/// [`prop_row_hint`] with a short `label` for the narrow label column of a card. The command search and
+/// "Show field" know the row by its full `name`; its control says that name too (the caller sets it).
+pub fn prop_row_short<R>(ui: &mut Ui, label: &str, name: &str, help: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    row_named(ui, label, name, Some(help), add)
+}
+
 /// One seam row on the kit row, with the command search's hooks (#6443):
 /// a row that the search asked for scrolls into view, and its first
 /// control takes the focus.
 fn searched_row<R>(ui: &mut Ui, label: &str, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> R {
+    row_named(ui, label, label, tip, add)
+}
+
+/// The help of a label that stands on nearly each operation page, where the row gives none.
+fn common_help(label: &str) -> Option<&'static str> {
+    match label {
+        "Feed" | "Cutting feed" => Some("How fast the tool moves along its cut."),
+        "Plunge feed" => Some("How fast the tool moves down into the material."),
+        _ => None,
+    }
+}
+
+fn row_named<R>(ui: &mut Ui, label: &str, name: &str, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let tip = tip.or_else(|| common_help(label));
     let w = super::card::label_width(ui, label, column(ui, CTRL_W));
-    let found = super::field_find::take(ui.ctx(), label);
+    let found = super::field_find::take(ui.ctx(), name);
     super::field_ring::want_focus(ui, found);
     let (out, control) = kit_row::row(ui, label, w, tip, add);
     super::field_ring::want_focus(ui, false);
     if found {
         ui.scroll_to_rect(control, Some(egui::Align::Center));
     }
-    super::field_mark::paint(ui, label, control);
+    super::field_mark::paint(ui, name, control);
     out
 }
 
@@ -141,6 +161,14 @@ pub fn hint(ui: &mut Ui, help: &str) {
     if !kit_row::hint_last_row(ui, help) {
         ui.label(RichText::new(help).small().weak());
     }
+}
+
+/// The result line "= text" under the row above, in the column of the fields: a fact that follows from it. It wraps.
+pub fn result(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(super::card::label_width(ui, "", column(ui, CTRL_W)) + label_gap());
+        ui.add(Label::new(RichText::new(format!("= {text}")).small().weak()).wrap());
+    });
 }
 
 /// A dimmed caption under a row - the ONE consequence line a safety rule

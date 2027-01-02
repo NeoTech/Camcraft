@@ -107,7 +107,12 @@ fn usable(feed: f64) -> Option<f64> {
 /// can write less as F0. `None`: the tool states no feed.
 #[must_use]
 pub fn cap(tool: &Tool, material: Option<WorkMaterial>) -> Option<f64> {
-    row_in(tool, material).and_then(|r| usable(r.feed)).or_else(|| usable(tool.feed)).map(|f| f.max(1.0))
+    stated(tool, material).map(|f| f.max(1.0))
+}
+
+/// The feed that `tool` states for `material`: that of the row in force, else its own.
+pub(crate) fn stated(tool: &Tool, material: Option<WorkMaterial>) -> Option<f64> {
+    row_in(tool, material).and_then(|r| usable(r.feed)).or_else(|| usable(tool.feed))
 }
 
 /// The cutting and the plunge feed of a kind that can have the marks.
@@ -169,14 +174,14 @@ pub fn capped((feed, plunge): (f64, f64), open: OpenFeeds, cap: Option<f64>) -> 
 }
 
 /// The least feed of a tool that holds a new operation. A tool that states less leaves it at the start
-/// value and says so ([`finding`]): the entry of a pocket can take a tenth of the feed, and a post in inches writes less than
-/// F0.005 as F0. A Face has no such entry, and stays as #9636 has it.
+/// value, and the post waits for the feed of the user ([`held`]): the entry of a pocket can take a tenth of the
+/// feed, and a post can write that as F0. A Face has no such entry, and stays as #9636 has it.
 const LEAST: f64 = 10.0;
 
 /// What a tool gives in a material: [`cap`], and does it come from a row that names the material?
 #[derive(Clone, Copy)]
-struct Gives {
-    cap: Option<f64>,
+pub(crate) struct Gives {
+    pub(crate) cap: Option<f64>,
     named: bool,
 }
 
@@ -228,12 +233,36 @@ pub fn lower(world: &World, p: &mut OpParams, open: OpenFeeds, tool: &str, setup
     put(p, runs(p, stored, open, gives));
 }
 
-/// The note on the operation `op` as it runs, named `name`, with the marks `open`: its `tool` states no
-/// feed that can hold it, so a start value (or the stored one) runs. A note only: its factor never blocks a post.
+/// Why the operation `op` with the marks `open` does not post: nobody gave its cutting feed or its plunge feed,
+/// and its `tool` (or the row of it in force) states one under [`LEAST`]. A start value is far over that, and a
+/// post can round so low a feed to zero or over a limit, so no feed is chosen here: the user types it (#9497).
+#[must_use]
+pub fn held(world: &World, op: &Operation, open: OpenFeeds, tool: &Tool) -> Option<String> {
+    let material = crate::stock_material::in_force(world, op.setup.as_deref());
+    let feed = stated(tool, material).filter(|feed| open.any() && takes(&op.params) && !matches!(op.params, OpParams::Face { .. }) && *feed < LEAST)?;
+    let row = row_in(tool, material).filter(|r| usable(r.feed).is_some()).and_then(|r| r.material);
+    let row = row.map_or_else(String::new, |m| format!("the {} row of ", m.label()));
+    let f = |feed: f64| units::feed(feed, units::of(world));
+    // F9.99 is written as the limit in the two decimals of an inch feed.
+    let states = if f(feed) == f(LEAST) { "less than".to_owned() } else { format!("F{}, under", f(feed)) };
+    let missing = match (open.feed, open.plunge_feed) {
+        (true, true) => "the feed and the plunge feed",
+        (true, false) => "the feed",
+        _ => "the plunge feed",
+    };
+    Some(format!("{row}the tool {} states {states} F{}, so CamCraft does not choose the feed by itself - type {missing} of the operation", op.tool, f(LEAST)))
+}
+
+/// The word on the operation `op` as it runs, named `name`, with the marks `open`: [`held`], which refuses the
+/// post, or its `tool` states no feed that can hold it, so a start value (or the stored one) runs. That one is a
+/// note only: its factor never blocks a post.
 pub(crate) fn finding(world: &World, name: &str, op: &Operation, open: OpenFeeds, tool: &Tool) -> Option<Finding> {
     let runs = pair(&op.params).filter(|_| open.any())?;
     let states = cap(tool, crate::stock_material::in_force(world, op.setup.as_deref()));
-    if holds(&op.params, states).is_some() {
+    if let Some(why) = held(world, op, open, tool) {
+        return Some(Finding { factor: f64::INFINITY, message: format!("{name}: {why}"), phrase: why });
+    }
+    if states.is_some() {
         return None;
     }
     let f = |feed: f64| format!("F{}", units::feed(feed, units::of(world)));
@@ -244,15 +273,14 @@ pub(crate) fn finding(world: &World, name: &str, op: &Operation, open: OpenFeeds
         (true, false) => format!("the {which} value runs: {}", f(runs.0)),
         _ => format!("the start value runs to plunge: {}", f(runs.1)),
     };
-    let least = states.map_or_else(String::new, |_| format!(" (it is under {})", f(LEAST)));
     Some(Finding {
         factor: 1.0,
-        message: format!("{name}: tool {} states no feed that can be used{least}, so {what} - state the feed of the tool", op.tool),
+        message: format!("{name}: tool {} states no feed that can be used, so {what} - state the feed of the tool", op.tool),
         phrase: format!("the feed is a {which} value: {} states no feed that can be used", op.tool),
     })
 }
 
-type Caps = HashMap<(usize, String, Option<String>), Gives>;
+pub(crate) type Caps = HashMap<(usize, String, Option<String>), Gives>;
 
 thread_local! {
     static CAPS: RefCell<Option<Caps>> = const { RefCell::new(None) };
@@ -293,7 +321,7 @@ fn gives_in(world: &World, tool: &str, setup: Option<&str>) -> Gives {
     if let Some(known) = CAPS.with_borrow(|caps| caps.as_ref().and_then(|c| c.get(&key).copied())) {
         return known;
     }
-    let gives = look();
+    let gives = crate::looked_up::gives(world, &key, look);
     CAPS.with_borrow_mut(|caps| {
         if let Some(caps) = caps {
             caps.insert(key, gives);

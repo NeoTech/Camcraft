@@ -315,6 +315,27 @@ fn an_offset_that_changes_after_the_preamble_is_refused_also_at_the_safe_height(
 }
 
 #[test]
+fn an_origin_that_changes_inside_an_open_section_at_the_cut_is_refused() {
+    // Z is in the cut and no preamble follows, so no retract comes.
+    for axis in ["OriginX", "OriginY", "OriginZ"] {
+        for first in [First::RapidHigh, First::RapidLow, First::Feed, First::Arc, First::Cycle] {
+            let tag = format!("{axis} {first:?}");
+            let mut recs = op1(Change::Offset, true);
+            recs.pop(); // the section of Op1 stays open
+            recs.push(p("OperationName", json!("Op2")));
+            recs.push(p(axis, json!(5.0)));
+            recs.extend(first_moves(first));
+            recs.push(Record::Section { begin: false });
+            let out = post(&vmc200(), &recs);
+            assert_eq!(out.warnings.len(), 1, "{tag}: {:?}", out.warnings);
+            assert!(out.warnings[0].contains("no Z retract before the first move"), "{tag}: {:?}", out.warnings);
+            let (_, after) = out.program.split_once("Z-2 ").expect("the cut of Op1");
+            assert!(!after.lines().skip(1).any(is_move), "{tag}:\n{}", out.program);
+        }
+    }
+}
+
+#[test]
 fn a_setup_change_with_no_readable_name_still_stops() {
     let mut recs = op1(Change::Setup, true);
     for r in &mut recs {

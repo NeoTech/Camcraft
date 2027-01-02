@@ -257,7 +257,7 @@ mod posed_steel;
 mod posed_dip;
 mod posed_erode;
 mod posed_gouge;
-mod prior; mod dive_proof; pub use dive_proof::{DiveProof, Place, RawMetal, acquit_dives_by_proof, own_cut}; // #9581: a rapid down under cuts that are proved
+mod prior; mod dive_proof; pub use dive_proof::{CutAhead, DiveProof, Place, RawMetal, acquit_dives_by_proof, own_cut}; // #9581: a rapid down under cuts that are proved
 // #7469: law (d4)'s acquittal of a non-centre-cutting feed plunge.
 mod prior_center_cut;
 mod prior_bound;
@@ -272,6 +272,7 @@ mod probe;
 mod probe_meridian_tests;
 mod rapids;
 mod rapids_capsule;
+mod peak;
 // #9001: the shank and the holder on a lateral rapid.
 mod rapid_shadow; mod rapid_stack; mod sliced_stock; pub use sliced_stock::{SlicedStock, outline_is_exact}; // #9360: metal that the outline misses
 // #9056, #9769: the shank and the holder on a leaning rapid.
@@ -280,6 +281,7 @@ mod rapid_stack_lean_cuts;
 mod rapid_stack_lean_sweep;
 mod rapid_stack_lean_turn;
 mod rapids_posed;
+mod rapids_posed_bar; mod posed_cuts;
 mod rapids_radial;
 // #9289: the true circle of a round stock.
 mod round_stock;
@@ -287,6 +289,8 @@ pub use round_stock::RoundStock;
 // #9335: the true round of a bar that lies on its side.
 mod round_bar;
 pub use round_bar::RoundBar;
+// #9921: the same round for the shank and the holder on a feed.
+mod true_top;
 mod reach;
 // #4696: the points law (c) reads along a straight move.
 mod reach_points;
@@ -311,6 +315,8 @@ mod sample_close;
 // #4816: the one guard of the stock-solid acquittal.
 mod solid_cap;
 mod rest;
+mod column_top;
+mod island_threshold;
 // #3831: the prismatic Z slabs a ramped path sections once.
 mod slab;
 #[cfg(test)]
@@ -322,10 +328,15 @@ mod slice_refusal_tests;
 mod rotary;
 // #6716: the radial field the rotary law reads, and the spots it names.
 mod rotary_field;
+mod rotary_first; // #9914: the turn from the upright tool to the first pose.
+mod rotary_first_steel; // #9993: that turn against a fixture.
 mod rotary_geom;
+mod rotary_flute; mod rotary_pose; mod rotary_solid; // #7575: the flute against the part, on the posted words (#7667)
 mod rotary_turn; // #9876: a rapid's turn on the joints that the post writes.
 pub(crate) mod seat;
 mod shaped_rest;
+#[cfg(test)]
+mod shaped_rest_tests;
 mod section;
 mod same_metal;
 mod solid;
@@ -333,6 +344,7 @@ mod solid_index;
 mod stack_span;
 mod stock_top;
 mod plunge_stock_top;
+mod posted_start;
 mod stock_top_shell;
 mod sweep;
 // #5625: law (c3) over one plane's samples, merged after every plane.
@@ -341,6 +353,8 @@ mod tilt_band;
 mod tilt_span;
 mod traverse_solids;
 mod swept;
+mod tap_ring;
+mod tap_wall;
 mod thread_bore;
 mod thread_opening;
 // #7461: the thread-wall grant is the cutting edge's on a cutting arc.
@@ -351,6 +365,8 @@ mod turn_hidden;
 mod turning_chain;
 // #9778: the path in the machine frame, a table turning under a tilting head.
 mod table_turn;
+// #9929: the other way round of that table, in the frame of the part.
+mod part_turn;
 mod types;
 mod warning;
 pub(crate) mod wall_sliver;
@@ -358,6 +374,9 @@ mod wall_sliver_run;
 #[cfg(test)]
 mod wall_sliver_tests;
 mod warning_text;
+mod way_out;
+pub use way_out::WayOut;
+mod in_the_way; pub use in_the_way::InTheWay; mod nose_cut; mod nose_far; mod nose_lean; pub use nose_cut::{Nose, NoseHit, NoseRead, OwnCut}; // #10179
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
 pub use warning_fold::{first_move, fold_warnings_located, moves_named};
@@ -401,6 +420,7 @@ pub use laws::CROSSING_TOUCH;
 pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
 pub use finish::verify_finish_envelope;
 pub use flute_reach::{flute_note, flute_reach};
+pub use tap_wall::{TappedHole, inside_the_tapped_wall, narrowest_width};
 pub use thread_bore::{CHORD_CREDIT, ThreadBore};
 pub use air::cuts_no_material;
 pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface};
@@ -409,8 +429,9 @@ pub use prior_mark::acquit_marks_by_prior;
 pub use ramp_limit::acquit_ramp_by_prior;
 pub use undercut::acquit_undercut_by_prior;
 pub use prior_traverse::{acquit_traverses_by_prior, part_band_ceiling, prior_band_ceiling, prior_capsule_top, wide_bands, Traverse, WideBand};
+pub use posted_start::{leave_to_the_leaning_law, posted_start};
 pub use rapid_stack::{closed_solids, rapid_hits, rapid_stack_hits, rapid_stack_suspects, rapid_stack_unproved, rapid_suspects, rapid_unproved, Reads, StandingStock};
-pub use rapid_stack_lean::{leaning_stack_hits, leaning_stack_suspects};
+pub use rapid_stack_lean::{leaning_stack_hits, leaning_stack_hits_under, leaning_stack_suspects};
 pub use rapid_stack_lean_turn::turns_two_ways;
 pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
 pub use traverse_solids::acquit_traverses_by_solids;
@@ -428,8 +449,12 @@ pub use workholding::{
 pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
 pub use probe::Cutter;
 pub use rotary::{rotary_hits, rotary_hits_in, RotaryAxis, RotaryLaw};
+pub use rotary_flute::{add_flute_hits, rotary_flute_hits, FluteLaw}; pub use rotary_pose::{rotary_turns_matter, RotaryTurns};
+pub use rotary_first::{turn_ways, FirstTurn, FirstTurnLaw, FirstTurnProof, TurnWay, Unread};
+pub use rotary_first_steel::{FirstTurnSteel, TurnTable};
 pub use rotary_turn::{rapid_turn_hit, turns_off_the_letters, RapidTurn};
 pub use table_turn::{HeadTilt, MachinePath, TablePose, machine_path, other_ways};
+pub use part_turn::{PartTurn, part_turns};
 pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
 pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
 pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};

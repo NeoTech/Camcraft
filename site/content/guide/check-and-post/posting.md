@@ -407,7 +407,7 @@ path in the label. Check this path when two scripts have similar names.
   A program near a pole, or one with a limited stroke, can therefore post
   different rotary words than before.
 - **AC trunnion datum:** a setup can state where its AC trunnion A pivot
-  stands and the point its work offset is set on (Setup > Machine; MCP
+  stands and the point its work offset is set on (Library > Machines…; MCP
   `set_setup_trunnion`). The Mach4 post writes the program from that datum,
   and a post that cannot read it is refused by name. One file refuses setups
   that share one work offset with different resolved datum shifts. The
@@ -491,7 +491,8 @@ Heidenhain, Tormach, LinuxCNC, Mach3, Mach4, Grbl 1.1, grblHAL, FluidNC and
 TinyG lift Z and name the next setup before the M0 or M1. A post that knows
 no safe Z height writes no program and says why. For example, LinuxCNC with
 **Retract** set to None refuses a stop between two setups, because the
-control moves Z only at a tool change: choose G53, G28 or G30.
+control moves Z only at a tool change: choose G53, G28 or G30. For the same
+reason it refuses a tool that you load by hand: that tool gets no `M6`.
 Ordinary operation stops keep their existing behavior. Heidenhain uses the
 section's work clearance and refuses missing or unsafe clearance; it
 preserves a tip already above that height. Carvera refuses setup-change
