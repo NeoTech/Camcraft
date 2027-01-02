@@ -202,3 +202,55 @@ fn close_radial_bands_of_the_whole_model_cross_nowhere() {
         }
     }
 }
+
+/// #9728: a stepped part whose lower flange sits 0.12..0.16 mm wider than the
+/// upper contour band at a shared Z must not rely on `other.leave - me.leave`
+/// to compute the fence gap; every generated path must stay free of crossings
+/// and gouges under both `crossed_pairs(..., 0.001)` and `verify`.
+#[test]
+fn stepped_flange_bands_012_to_016_at_shared_z_stay_free_of_crossings_and_gouges() {
+    use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
+    let tool = ToolGeom {
+        radius: R,
+        nose_radius: 0.0,
+        flute_len: 30.0,
+        shank_radius: R,
+        shank_len: 20.0,
+        holder_radius: 10.0,
+        holder_len: 20.0,
+    };
+    let top = top_region();
+    let cx = VerifyContext {
+        region: &top,
+        tool: &tool,
+        mode: Mode::Area,
+        stock_top_z: 0.0,
+        clearance_z: CLEAR,
+        gouge_tol: 0.01,
+        z_tol: 1e-6,
+        ..VerifyContext::default()
+    };
+    for sh in [0.12, 0.14, 0.16] {
+        let base = cube(Point3::new(-10.0 - sh, -10.0 - sh, -9.0), Point3::new(10.0 + sh, 10.0 + sh, SHOULDER));
+        let upper = cube(Point3::new(-10.0, -10.0, SHOULDER), Point3::new(10.0, 10.0, 0.0));
+        let mut f = base.facets.to_vec();
+        let n = f.len();
+        f.extend(upper.facets.iter().cloned());
+        let bodies = vec![0..n, n..f.len()];
+        for lead in [Lead::Linear { length: 8.0 }, Lead::Arc { radius: 1.0 }] {
+            let mut p = params(0.0);
+            p.lead = lead;
+            p.stepdown = 3.0;
+            let finish = ContourFinish { allowance: 0.1, passes: 1, spring_passes: 0 };
+            let (path, _) = contour_finish_whole(&top, &f, &bodies, &p, &finish, None, &mut Ok)
+                .unwrap_or_else(|e| panic!("sh={sh} lead={lead:?}: {e}"));
+            let pairs = crossed_pairs(&path, 0.001);
+            assert!(pairs.is_empty(), "sh={sh} lead={lead:?}: crossed_pairs {pairs:?}");
+            let bad: Vec<_> = verify(&path, &cx)
+                .into_iter()
+                .filter(|w| matches!(w, Warning::Crossing { .. } | Warning::Gouge { .. }))
+                .collect();
+            assert!(bad.is_empty(), "sh={sh} lead={lead:?}: verify {bad:?}");
+        }
+    }
+}
