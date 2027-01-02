@@ -8,7 +8,6 @@ use rayon::prelude::*;
 
 use super::{Contact, ENOUGH, Grip, joined, scan, stands_in};
 use crate::held_stock::{Foot, Plan, Range, TOL};
-use crate::vise_grip::around;
 
 use super::Scene;
 
@@ -111,9 +110,10 @@ pub(super) fn of_region(c: &Contact, ranges: [Range; 2]) -> Grip {
         }
         solid.extend(chunk.iter().zip(&round).filter(|(_, r)| r.is_some()).map(|(p, _)| *p));
     }
-    // The chord through a place in a direction: how far the stock goes to each side. `None`
-    // when it is longer than `best`, which is seen before its ends are found exactly.
-    let chord = |(u, v): Range, (du, dv): Range, best: f64| -> Option<f64> {
+    // The chord through a place in a direction: how far the stock goes against it and with
+    // it, as one piece on the foot. `None` when it is longer than `best`, which is seen
+    // before its ends are found exactly.
+    let chord = |(u, v): Range, (du, dv): Range, best: f64| -> Option<Range> {
         let ways = [(du, dv), (-du, -dv)];
         let on = |k: usize, t: f64| inside(u + t * ways[k].0, v + t * ways[k].1);
         let (mut yes, mut no) = ([0.0_f64; 2], [None; 2]);
@@ -144,7 +144,7 @@ pub(super) fn of_region(c: &Contact, ranges: [Range; 2]) -> Grip {
                 }
             }
         }
-        Some(yes[0] + yes[1])
+        Some((-yes[1], yes[0]))
     };
     // The shortest of 16 chords, and of equal ones the first. `first`: the direction that
     // is tried first, that of the place before: the others are then soon seen to be longer.
@@ -153,7 +153,7 @@ pub(super) fn of_region(c: &Contact, ranges: [Range; 2]) -> Grip {
         for step in 0..16 {
             let k = (first + step) % 16;
             let (sin, cos) = (std::f64::consts::PI * f64::from(k) / 16.0).sin_cos();
-            if let Some(t) = chord(p, (cos, sin), best.0)
+            if let Some(t) = chord(p, (cos, sin), best.0).map(|r| r.1 - r.0)
                 && (t < best.0 || k < best.1)
             {
                 best = (t, k, (cos, sin));
@@ -191,31 +191,16 @@ pub(super) fn of_region(c: &Contact, ranges: [Range; 2]) -> Grip {
         return Grip::Held;
     }
     let Some(&(at, (thick, dir))) = all.get(all.len() / 2).filter(|t| t.1.0 <= ENOUGH) else { return Grip::Held };
-    // Read that way as a length of its own: the line of a round side is none.
+    // Read that way as a length of its own: the line of a round side is none. Only the one
+    // piece through the place: a wall beyond air is not in it, and the foot ends it.
     let (from, to) = (c.plan.world(at.0, at.1), c.plan.world(at.0 + dir.0, at.1 + dir.1));
-    let Some(plan) = Plan::through(from, to) else { return Grip::Held };
-    // Only on the foot: stock past the edge of what carries is no grip.
-    let along_it = on_the_foot(at, dir, c.foot, 1.2);
-    let turned = Contact { plan: &plan, foot: (along_it, around(0.0, 0.02)), ..*c };
-    let level = c.top.unwrap_or(turned.z.0 + TOL);
-    match turned.grip(&turned.pieces(0, ENOUGH), |u, d| {
+    let (Some(plan), Some(piece)) = (Plan::through(from, to), chord(at, dir, f64::INFINITY)) else { return Grip::Small(thick) };
+    let level = c.top.unwrap_or(c.z.0 + TOL);
+    match c.grip(&[piece], |u, d| {
         let (x, y) = plan.world(u, 0.0);
         c.s.held.spans_at(x, y).is_ok_and(|spans| spans.iter().any(|p| p.0 <= level + d && level + d <= p.1))
     }) {
         Grip::Held => Grip::Held,
         _ => Grip::Small(thick),
     }
-}
-
-/// The part of the line from `at` in the unit direction `dir`, at most `most` to each side,
-/// that is on `foot`; `at` is on it.
-fn on_the_foot((u, v): Range, (du, dv): Range, foot: Foot, most: f64) -> Range {
-    let cut = |line: Range, p: f64, d: f64, r: Range| {
-        if d.abs() < 1e-12 {
-            return line;
-        }
-        let (a, b) = ((r.0 - p) / d, (r.1 - p) / d);
-        (line.0.max(a.min(b)), line.1.min(a.max(b)))
-    };
-    cut(cut((-most, most), u, du, foot.0), v, dv, foot.1)
 }

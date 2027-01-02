@@ -11,6 +11,8 @@ mod alone;
 mod dovetail;
 #[path = "grip_and_spare.rs"]
 mod grip_and_spare;
+#[path = "grip_chord.rs"]
+mod grip_chord;
 #[path = "grip_counts.rs"]
 mod grip_counts;
 #[path = "grip_behind.rs"]

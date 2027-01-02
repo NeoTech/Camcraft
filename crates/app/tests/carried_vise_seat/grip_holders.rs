@@ -58,6 +58,28 @@ fn soft_jaws_say_a_small_grip() {
     silent(&in_soft_jaws(3.0).0.0);
 }
 
+#[test]
+fn a_nest_hushes_no_plain_jaw_across_from_it() {
+    // The back jaw has a narrow recess, and the bar lies against the face beside it.
+    for (wide, says_it) in [(0.5, true), (3.0, false)] {
+        let mut j = own(false);
+        mesh_from(&mut j, "billet", legged(wide, 0.0));
+        let face = 26.86;
+        let p = low_vise(20.0).with_opening(2.0 * (face + 25.0));
+        let cmd = InsertVise::new(&j.0, &p, None, VisePlacement::At(at(0.0, face + 25.0, 0.0))).expect("vise");
+        let vise = cmd.name().to_owned();
+        j.1.execute(&j.0, cmd);
+        let recess = Nest { shape: NestShape::Outline { loops: vec![vec![[-5.0, -1.0], [5.0, -1.0], [5.0, 3.0], [-5.0, 3.0]]] }, depth: 20.0, clearance: 0.0 };
+        put_own(&mut j, &soft(20.0, Some(recess)), at(0.0, face, 0.0));
+        put_own(&mut j, &soft(20.0, None), Location { pos: Point3::new(0.0, -face, 0.0), rot: quat_from_axis_angle(2, std::f64::consts::PI) });
+        if says_it {
+            says(&j.0, &vise, "only 0.500 mm of the stock is still between its jaws");
+        } else {
+            silent(&j.0);
+        }
+    }
+}
+
 /// A mod vise pair on a plate, closed on the raw block; then the leg is the stock.
 fn in_mod_blocks(wide: f64) -> (Job, String) {
     let row = modvise::preset("1 in grid 3/8-16").expect("preset");
@@ -103,6 +125,28 @@ fn a_vise_with_a_sliver_beside_a_longer_pair_says_it() {
     let (world, vise) = on_a_long_pair(0.05);
     says(&world, &vise, "only 0.050 mm");
     silent(&on_a_long_pair(3.0).0);
+}
+
+#[test]
+fn a_vise_with_a_hold_hushes_no_small_top() {
+    // The block has a corner of the stock; the vise stands far from it and holds nothing.
+    let p = vise::size("125 mm").expect("125 mm").half_open();
+    for (x, says_it) in [(45.642, true), (0.0, false)] {
+        let mut j = own(false);
+        let to = Location { pos: Point3::new(x, 0.0, -20.0), rot: quat_from_axis_angle(2, std::f64::consts::FRAC_PI_4) };
+        let cmd = InsertAccessory::new(&j.0, &Accessory::Block { length: 20.0, width: 20.0, height: 20.0 }, None, AccessoryPlacement::At(to)).expect("block");
+        let block = cmd.name().to_owned();
+        j.1.execute(&j.0, cmd);
+        let cmd = InsertVise::new(&j.0, &p, None, VisePlacement::At(at(200.0, 200.0, 0.0))).expect("vise");
+        let vise = cmd.name().to_owned();
+        j.1.execute(&j.0, cmd);
+        assert!(of(&j.0, Level::Hold).iter().any(|f| f.fixture == vise), "the vise has a hold: {:?}", seat_check::findings(&j.0));
+        if says_it {
+            says(&j.0, &block, "only 0.707 mm of the stock is still on it");
+        } else {
+            silent(&j.0);
+        }
+    }
 }
 
 /// The faced job that is taken over, and the highest X of its stock. A block of 20 mm under
