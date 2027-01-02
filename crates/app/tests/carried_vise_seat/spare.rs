@@ -65,6 +65,48 @@ fn steel_in_an_empty_corner_of_the_box_of_a_round_stock_is_no_holder() {
     });
 }
 
+/// #8579: a large imported table under the stock must not spend the point budget
+/// far from the part and turn a spare vise into a held one depending on placement.
+#[test]
+fn a_large_imported_table_leaves_the_vise_spare_regardless_of_place() {
+    let p = Point3::new;
+    for (cx, cy) in [(600.0, 300.0), (600.0, -300.0)] {
+        let (world, mut h, low) = law::turned_over(RAW);
+        solid(&world, &mut h, p(cx - 1000.0, cy - 500.0, low - 20.0), p(cx + 1000.0, cy + 500.0, low));
+        let vise = vise_at(&world, &mut h, 300.0, 26.86, low);
+        assert!(spare(&world, &vise), "table at ({cx}, {cy}): {:?}", seat_check::findings(&world));
+        assert!(!held(&world, &vise), "table at ({cx}, {cy}): {:?}", seat_check::findings(&world));
+    }
+}
+
+/// A slab under one edge of the stock holds it only from a real overlap on, and the
+/// length of the slab plays no part.
+#[test]
+fn a_slab_that_only_grazes_the_edge_of_the_stock_does_not_excuse_the_vise() {
+    let p = Point3::new;
+    for (over, holds) in [(0.02, true), (0.05, true), (0.1, true), (0.3, false), (1.0, false), (5.0, false)] {
+        for half in [60.0, 500.0] {
+            let (world, mut h, low) = law::turned_over(RAW);
+            solid(&world, &mut h, p(32.0 - over, -half, low - 20.0), p(92.0, half, low));
+            let vise = vise_at(&world, &mut h, 300.0, 26.86, low);
+            assert_eq!(held(&world, &vise), holds, "{over} over the edge, half length {half}: {:?}", seat_check::findings(&world));
+        }
+    }
+}
+
+/// Narrow facets of a surface that is wide as a whole are no graze.
+#[test]
+fn narrow_bars_under_the_stock_leave_the_vise_spare() {
+    let (world, mut h, low) = law::turned_over(RAW);
+    let bars: Vec<_> = (-50..50)
+        .map(|k| f64::from(k) * 0.2)
+        .map(|x| (Point3::new(x, -60.0, low - 20.0), Point3::new(x + 0.1, 60.0, low)))
+        .collect();
+    import(&world, &mut h, "Steel", &bars);
+    let vise = vise_at(&world, &mut h, 300.0, 26.86, low);
+    assert!(spare(&world, &vise), "{:?}", seat_check::findings(&world));
+}
+
 /// The rows that stay: what touches the stock and can hold it leaves the vise spare.
 #[test]
 fn a_clamp_on_the_stock_or_on_its_round_face_leaves_the_vise_spare() {
