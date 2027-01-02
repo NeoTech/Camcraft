@@ -95,7 +95,7 @@ impl Planner {
 
     /// The V2 planner plans `params` on this planner (#8181): the engine is
     /// V2, the kind is in [`V2_PLANNED`], and V2 does not refuse a setting
-    /// of a 2D Pocket by itself (#7786, for example conventional milling,
+    /// of a 2D Pocket by itself (#7786, for example rest machining,
     /// #7795, which only v1 plans). The stamp digests it, so a path of the
     /// other planner reads Stale after a change of the choice.
     #[must_use]

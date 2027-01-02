@@ -35,6 +35,12 @@ fn circle(r: f64) -> Loop {
     Loop::new((0..128).map(at).map(|a| Point2::new(r * a.cos(), r * a.sin())).collect()).expect("loop")
 }
 
+/// The round area with a round island that the tool goes round.
+fn ring_area() -> Region {
+    let isle = circle(4.0).points().iter().rev().copied().collect();
+    Region::new(vec![circle(15.0), Loop::new(isle).expect("island")]).expect("region")
+}
+
 fn round() -> Region {
     Region::new(vec![circle(15.0)]).expect("region")
 }
@@ -58,7 +64,7 @@ fn each_refusal_names_2d_offset_and_never_the_pocket() {
     let relief = CornerRelief::default();
     let cases = [
         (offset_v2(&params(), &island, &relief), "does not plan a"),
-        (offset_v2(&PocketParams { climb: false, ..params() }, &round(), &relief), "conventional"),
+        (offset_v2(&PocketParams { climb: false, ..params() }, &ring_area(), &relief), "conventional milling of an area with islands"),
         (offset_v2(&PocketParams { entry: Entry3D::Plunge, ..params() }, &round(), &relief), "by a helix only"),
         (offset_v2(&PocketParams { blend_turns: true, ..params() }, &round(), &relief), "blends"),
     ];
@@ -67,7 +73,23 @@ fn each_refusal_names_2d_offset_and_never_the_pocket() {
         assert!(text.contains(V2_OFFSET) && text.contains(want) && !text.contains(V2_POCKET), "{text}");
     }
     assert!(offset_v2_settings(&params(), &relief));
-    assert!(!offset_v2_settings(&PocketParams { climb: false, ..params() }, &relief));
+    assert!(offset_v2_settings(&PocketParams { climb: false, ..params() }, &relief), "#7795: planned, as for the 2D Pocket");
+}
+
+/// #7795: conventional milling runs the rings of the conventional 2D Pocket:
+/// the same cuts as climb, the other way round.
+#[test]
+fn a_conventional_offset_cuts_the_rings_of_the_conventional_pocket() {
+    let relief = CornerRelief::default();
+    let conventional = PocketParams { climb: false, ..params() };
+    let path = offset_v2(&conventional, &round(), &relief).expect("plans");
+    let rings = pocket_v2(&on_rings(&conventional), &round(), &relief).expect("plans");
+    assert_eq!(path.moves, rings.moves);
+    let climb = offset_v2(&params(), &round(), &relief).expect("plans");
+    // Twice the area that the feeds on the floor go round: the sign is the way.
+    let round_by = |p: &Toolpath| p.moves.iter().filter(|m| m.feed.is_some() && m.to.z < 0.0).map(|m| m.from.x * m.to.y - m.from.y * m.to.x).sum::<f64>();
+    let (a, b) = (round_by(&climb), round_by(&path));
+    assert!(a > 100.0 && b < -100.0, "climb {a}, conventional {b}");
 }
 
 /// Review of #8793: a 2D Offset has no strategy to choose and is no pocket, so

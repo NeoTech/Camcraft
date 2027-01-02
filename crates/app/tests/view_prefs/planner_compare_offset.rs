@@ -49,6 +49,23 @@ fn v2_offset_of_a_round_area_neither_gouges_nor_leaves_stock_and_is_held() {
     assert!(a.abs() > 3.0 && b.abs() > 3.0 && a.signum() == b.signum(), "climb: old {a}, v2 {b}");
 }
 
+/// #7795: conventional milling, as for the 2D Pocket: the same laws, and the
+/// wall is cut clockwise, as the old planner cuts it.
+#[test]
+fn v2_conventional_offset_neither_gouges_nor_leaves_stock_and_cuts_as_the_old_planner() {
+    let (world, mut h) = offset_job(0.0, TOP, set!(climb, false));
+    assert!(planned(&world), "#7795: the stamp waits for a V2 path");
+    let path = v2(&world, &mut h).expect("v2 generates");
+    check_cut(&path, &[5.5, FLOOR]);
+    let held = verification_gate(&world);
+    let blocking: Vec<_> = held.iter().filter(|p| !p.contains("experimental")).collect();
+    assert!(held.len() > blocking.len() && blocking.is_empty(), "held as experimental only: {held:?}");
+    v1(&world, &mut h);
+    let old = cached(&world).expect("the old path");
+    let (a, b) = (wall_turn(&old), wall_turn(&path));
+    assert!(a < -3.0 && b < -3.0, "conventional: old {a}, v2 {b}");
+}
+
 /// The rings start at the true stock top, as those of the 2D Pocket (#7793).
 #[test]
 fn v2_offset_plans_its_levels_from_the_true_stock_top() {
@@ -77,10 +94,9 @@ fn v2_offset_leaves_the_stock_to_leave_on_the_wall() {
 #[test]
 fn v2_offset_refuses_each_feature_it_does_not_plan_by_name() {
     type Edit = fn(&mut OpParams);
-    let cases: [(Edit, &str); 7] = [
+    let cases: [(Edit, &str); 6] = [
         (set!(entry, Entry3D::Plunge), "enters by a helix only"),
         (set!(entry, Entry3D::Ramp), "enters by a helix only"),
-        (set!(climb, false), "conventional milling"),
         (set!(blend_turns, true), "turning-point blends"),
         (set!(pass_start, PassStart::Inside), "pass start"),
         (set!(pass_start, PassStart::Outside), "pass start"),

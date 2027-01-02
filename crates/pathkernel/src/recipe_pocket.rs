@@ -13,6 +13,9 @@
 //!   ([`RECIPE_OFFSET2D_NO_STAGE`]).
 //! - The finish of the zigzag rows has no stage yet (the closing ring that
 //!   c2 dropped): the plan is incomplete, with the lap band as its gap.
+//! - Conventional milling (#7795) runs each ring and each finish lap the
+//!   other way round; the entry is the same. The rows have no such side and
+//!   are refused by name ([`RECIPE_ROWS_DIRECTION`]).
 
 mod carry;
 mod chain;
@@ -31,6 +34,7 @@ use crate::guide::rings_limit::{LimitedRings, Opening, RingsInput, rings_limit};
 use crate::guide::rows_limit::{LimitedRows, RowsInput, rows_limit};
 use crate::link::{Hop, LinkPolicy};
 use crate::load::{LimitInput, LimitReading, StockRead};
+use crate::order::Direction;
 use crate::recipe_spiral::{LapArcs, SpiralLeads};
 use crate::verdict::{Gap, Note, Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Selection, ToolShape, WorkPlane, region};
@@ -47,6 +51,9 @@ pub const RECIPE_GEOMETRY: &str = "the geometry of the pocket recipe failed (the
 pub const RECIPE_TOO_MANY_CUTS: &str = "the pocket recipe reads at most 20000 cuts one by one";
 /// Refusal reason: the zigzag rows have no finish stage (no closing ring) and no lap band.
 pub const RECIPE_ROWS_NO_FINISH: &str = "the finish of the zigzag rows has no stage: the closing ring is not made (c2), and the leave is 0 so there is no lap band to name as the part that is not made";
+
+/// Refusal reason: conventional milling asked of the zigzag rows (#7795).
+pub const RECIPE_ROWS_DIRECTION: &str = "the zigzag rows run both ways in turn, so they have no conventional direction: conventional milling is planned on the rings only";
 
 /// The most cuts that the recipe reads one by one (a new number, `docs/decisions/4895-c3-pocket-recipes.md`).
 pub const MAX_CUTS: usize = 20_000;
@@ -100,6 +107,12 @@ pub struct PocketRecipe<'a> {
     pub leads: SpiralLeads,
     /// The link policy of the hops between the cuts.
     pub link: LinkPolicy,
+    /// Climb, or conventional (#7795): each ring and each finish lap runs
+    /// the other way round. The rings of [`Fill`] stay as the guide made
+    /// them; the load and finish stages read the reversed cuts
+    /// ([`PocketPlan::cuts`]). A hop joins two closed rings at their start
+    /// points, which the reversal keeps, so the hops do not change.
+    pub direction: Direction,
 }
 
 /// The cuts of the plan.
@@ -116,6 +129,10 @@ pub struct PocketPlan {
     pub fill: Fill,
     pub entry: Entry,
     pub load: LimitReading,
+    /// The cuts that the load and finish stages read, in the order of
+    /// the cut: each ring closed (its first point repeated) in the direction
+    /// of the cut (#7795), or each row.
+    pub cuts: Vec<Vec<Point2>>,
     /// The hop from the flat circle to the first cut, then from each cut to the next.
     pub hops: Vec<Hop>,
     /// The finish laps of the rings; none for the rows (their plan is incomplete).
@@ -142,12 +159,17 @@ pub fn pocket_recipe(rc: &PocketRecipe<'_>) -> Result<Verdict<PocketPlan>, Pocke
             return Err(Refusal::new(Stage::Recipe, RECIPE_OFFSET2D_NO_STAGE).fix("use the offset rings of 2D Pocket, or wait for the offset stage").into());
         }
     };
+    let conventional = rc.direction == Direction::Conventional;
+    if conventional && !rings {
+        return Err(Refusal::new(Stage::Recipe, RECIPE_ROWS_DIRECTION).fix("use the offset rings, or climb milling").into());
+    }
     if rc.step > 2.0 * rc.tool.radius() {
         return Err(Refusal::new(Stage::Recipe, STEP_ABOVE_DIAMETER).fix("use a stepover of the tool diameter or less").into());
     }
     let limit_in = LimitInput::new(rc.step, rc.tol)?;
     let l = rc.leads;
     let finish_in = FinishInput::new(rc.leave, rc.tol, l.lead_in, LeadOut::new(l.out_radius, LEAD_OUT_SWEEP, l.lift)?, l.overlap)?;
+    let finish_in = if conventional { finish_in.conventional() } else { finish_in };
     let clearing = region(rc.selection, MaterialSide::Inside, rc.bounds, rc.plane, rc.tool, rc.leave)?;
     let laps = region(rc.selection, MaterialSide::Inside, rc.bounds, rc.plane, rc.tool, 0.0)?;
     let s = seed(&clearing, rc.entry)?;
@@ -159,7 +181,8 @@ pub fn pocket_recipe(rc: &PocketRecipe<'_>) -> Result<Verdict<PocketPlan>, Pocke
     let opening = Opening::new(s.at(), s.helix_radius())?;
     let (fill, cuts) = if rings {
         let g = c.take(Stage::Guide, rings_limit(&clearing, &opening, &RingsInput::new(rc.step, rc.tol)?)?)?;
-        let cuts = g.cuts();
+        // A closed cut repeats its first point: reversed, it starts there too.
+        let cuts: Vec<Vec<Point2>> = g.cuts().into_iter().map(|cut| if conventional { cut.into_iter().rev().collect() } else { cut }).collect();
         (Fill::Rings(g), cuts)
     } else {
         let angle = pick.unwrap_or(0.0);
@@ -189,7 +212,7 @@ pub fn pocket_recipe(rc: &PocketRecipe<'_>) -> Result<Verdict<PocketPlan>, Pocke
             (None, Vec::new())
         }
     };
-    c.close(PocketPlan { seed: s, fill, entry, load, hops, finish: finish_out, arcs })
+    c.close(PocketPlan { seed: s, fill, entry, load, cuts, hops, finish: finish_out, arcs })
 }
 
 /// The lap band of the zigzag rows as a gap: the area of the tool-centre
