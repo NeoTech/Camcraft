@@ -66,7 +66,7 @@ pub(crate) fn button_items(response: &Response, items: &[Item]) -> Option<Item> 
     picked
 }
 
-fn dismiss(ctx: &Context) {
+pub(in crate::egui_app) fn dismiss(ctx: &Context) {
     if let Some(popup) = ctx.data_mut(|d| d.remove_temp::<Option<Id>>(Id::unique(POPUP))).flatten() {
         Popup::close_id(ctx, popup);
     }
