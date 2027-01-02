@@ -252,6 +252,58 @@ fn a_neck_of_a_lower_ear_is_refused_at_each_lean() {
     }
 }
 
+/// #10333: a 1 mm leaning slot between two ears lets the upper and lower holes
+/// overlap in Z and radius while staying on opposite sides of the axis.
+fn leaning_ears(slope: f64, lower_foot: f64, lower_mouth: f64, with_lower: bool) -> Vec<Triangle> {
+    let slant = |z: f64, x: f64| z + slope * x;
+    let ring_slanted = |r0: f64, r1: f64, lo: f64, hi: f64, lo_slant: bool, hi_slant: bool| {
+        let p = |r: f64, z: f64, k: usize, sl: bool| {
+            let a = std::f64::consts::TAU * (k % 96) as f64 / 96.0;
+            let x = r * a.cos();
+            Point3::new(x, r * a.sin(), if sl { slant(z, x) } else { z })
+        };
+        let mut tris = Vec::new();
+        for k in 0..96 {
+            let (i0, i1, i2, i3) = (p(r0, lo, k, lo_slant), p(r0, lo, k + 1, lo_slant), p(r1, hi, k + 1, hi_slant), p(r1, hi, k, hi_slant));
+            let (o0, o1, o2, o3) = (p(7.0, lo, k, lo_slant), p(7.0, lo, k + 1, lo_slant), p(7.0, hi, k + 1, hi_slant), p(7.0, hi, k, hi_slant));
+            tris.extend([Triangle::new(i0, i3, i2), Triangle::new(i0, i2, i1)]);
+            tris.extend([Triangle::new(o0, o1, o2), Triangle::new(o0, o2, o3)]);
+            tris.extend([Triangle::new(i0, i1, o1), Triangle::new(i0, o1, o0)]);
+            tris.extend([Triangle::new(i3, o3, o2), Triangle::new(i3, o2, i2)]);
+        }
+        tris
+    };
+    let mut out = ring_slanted(R_M8, R_M8, 12.0, TOP, true, false);
+    if with_lower {
+        out.extend(ring_slanted(lower_foot, lower_mouth, BOTTOM, 11.0, false, true));
+    }
+    out
+}
+
+#[test]
+fn leaning_slot_between_ears_keeps_lower_ear_separate() {
+    for slope in [0.3, 1.0] {
+        // Straight D1 in lower ear, M8 tap in upper ear only -> refused.
+        let (world, _) = eared(leaning_ears(slope, R_M8, R_M8, true), By::Tap(8.0, 1.25), 6.8, 12.0 - slope * R_M8);
+        assert!(blocking(&world, "Drill1") > 0, "slope {slope}: drill verdict must refuse");
+        assert_refused(&world, &format!("slope {slope}, straight D1"));
+
+        // Lower cone with neck at mouth + 3+2 op -> drill verdict refuses.
+        let (world, mut h2) = eared(leaning_ears(slope, R_M8 + slope * 4.0, R_M8, true), By::Mill(R_M8), 6.8, 12.0 - slope * R_M8);
+        assert!(blocking(&world, "Drill1") > 0, "slope {slope} cone: drill verdict must refuse");
+        face_the_side(&world, &mut h2);
+        let why = posted(&world, &mut h2).map(|_| ()).expect_err(&format!("slope {slope} 3+2 cone"));
+        assert!(why.contains("Drill1"), "slope {slope} 3+2 cone: {why}");
+
+        // Lower hole at drill size (6.8 mm -> r = 3.4) -> posts.
+        let (world, _) = eared(leaning_ears(slope, 3.4, 3.4, true), By::Tap(8.0, 1.25), 6.8, 12.0 - slope * R_M8);
+        assert_posts(&world, &format!("slope {slope}, lower hole at 6.8"));
+    }
+    // One threaded ear with a leaning lower face and no second ear -> posts.
+    let (world, _) = eared(leaning_ears(1.0, R_M8, R_M8, false), By::Tap(8.0, 1.25), 6.8, 12.0 - R_M8);
+    assert_posts(&world, "single ear with leaning lower face");
+}
+
 #[test]
 fn a_neck_in_a_second_model_is_refused_also_when_it_comes_later() {
     // The upper ear is the part. The cone is a second model that is there
