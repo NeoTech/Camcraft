@@ -419,7 +419,10 @@ role of each session and the overall work.
   literature, not from an inspection of HSMWorks output.
 - **Measured comparison with MitCad.** This is the one exception to "no
   binary". An agent that the maintainer names may run a released MitCad
-  program, in a container without network, on parts of our own. It compares
+  program, in a container without network, on parts of our own. A
+  `Maintainer:` line on the issue of the comparison names the agent. The
+  agent reads the licence of the release first. It stops if the licence
+  forbids this use or the publication of the measures. It compares
   the toolpath with the toolpath of CamCraft by our own measures (engagement,
   full-width cuts, lifts, length, time) and by a picture.
   - Nobody reads, decompiles or traces the source or the program of MitCad.
