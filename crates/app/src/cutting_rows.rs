@@ -97,16 +97,30 @@ pub fn seeded_for(tool: &Tool, material: Option<WorkMaterial>) -> Option<Tool> {
 /// a row that only the hold moved is not an edited row. An edit that puts
 /// another row of the table in force without a new number for it (the row of
 /// the material is deleted) never raises a number the user had set by hand.
+///
+/// #10178: a row that changed only its material states no new number either,
+/// so it never raises a running number. It is a row of the old table that
+/// equals the row in force but for the material, where that exact row is gone
+/// from the typed table. Another row can stand under its old material: two
+/// rows that swap their materials are two moved rows. Whether the user had
+/// lowered the number is not asked: a derived `Unknown` row that was in force
+/// is the running numbers, so it cannot tell.
 #[must_use]
 pub fn loaded_by_edit(prev: &Tool, typed: &Tool, next: &Tool, material: Option<WorkMaterial>) -> Option<Tool> {
     let was = row_in(prev, material);
     let (asked, row) = (row_in(typed, material)?, row_in(next, material)?);
     // The row now in force, as the table had it before the edit.
     let stood = prev.cutting.iter().find(|r| r.material == asked.material && !r.is_recipe());
+    let moved = prev.cutting.iter().any(|r| {
+        r.material != asked.material
+            && CuttingRow { material: asked.material, ..*r } == asked
+            && !typed.cutting.contains(r)
+    });
     let load = |of: fn(&CuttingRow) -> f64, running: f64| {
         let (before, now) = (was.as_ref().map(of), of(&row));
         let changed = before != Some(of(&asked)) && before != Some(now);
-        let raises = stood.map(of) == Some(of(&asked)) && before != Some(running) && now > running;
+        let by_hand = stood.map(of) == Some(of(&asked)) && before != Some(running);
+        let raises = (moved || by_hand) && now > running;
         (changed && !raises).then_some(now)
     };
     let rpm = load(|r| r.rpm, prev.rpm).unwrap_or(next.rpm);

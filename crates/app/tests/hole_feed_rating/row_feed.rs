@@ -312,3 +312,44 @@ fn deleting_the_row_in_force_does_not_raise_a_lowered_feed() {
     let (rpm, feed, _) = table_edit(&world, &mut h, "deleted-plain", vec![unknown]);
     assert_eq!((rpm, feed), (3000.0, 200.0), "numbers that nobody lowered follow the row in force");
 }
+
+/// A row that goes to another material and back states no new feed: at the
+/// second edit the lowered S2000 F80 stay and the regenerated Drill stays
+/// refused. A lower number of such a row still loads.
+#[test]
+fn a_row_that_goes_to_another_material_and_back_keeps_the_lowered_feed() {
+    let away = CuttingRow { material: Some(WorkMaterial::Stainless304), ..steel() };
+    let (world, mut h) = command_job();
+    for (tag, row) in [("away", away), ("back", steel())] {
+        let (rpm, feed, post) = table_edit(&world, &mut h, tag, vec![row]);
+        assert!(
+            rpm == 2000.0 && feed == 80.0 && post.as_ref().is_ok_and(|e| e.contains("above the 80 mm/min")),
+            "{tag}: the moved row put the general feed back: S{rpm} F{feed}; post: {post:?}"
+        );
+    }
+    // The way out: the user types the general feed.
+    change(&world, &mut h, Tool { feed: 115.0, ..tool_of(&world) });
+    assert_eq!(tool_of(&world).feed, 115.0);
+    assert!(refusal(&world, "typed").is_err_and(|nc| nc.contains("F115.")), "a typed feed posts");
+
+    let (world, mut h) = command_job();
+    change(&world, &mut h, Tool { cutting: vec![stainless()], ..tool_of(&world) });
+    let slow = CuttingRow { material: Some(WorkMaterial::MildSteel), ..stainless() };
+    let (rpm, feed, _) = table_edit(&world, &mut h, "slow-back", vec![slow]);
+    assert_eq!((rpm, feed), (584.0, 29.0), "the lower numbers of a moved row load");
+}
+
+/// Two rows that swap their materials in one edit state no new feed either.
+#[test]
+fn two_rows_that_swap_their_materials_keep_the_lowered_feed() {
+    let (world, mut h) = command_job();
+    let slow = CuttingRow { material: Some(WorkMaterial::MildSteel), ..stainless() };
+    let fast = CuttingRow { material: Some(WorkMaterial::Stainless304), ..steel() };
+    change(&world, &mut h, Tool { cutting: vec![slow, fast], ..tool_of(&world) });
+    change(&world, &mut h, Tool { rpm: 500.0, feed: 20.0, ..tool_of(&world) });
+    let (rpm, feed, post) = table_edit(&world, &mut h, "swap", vec![steel(), stainless()]);
+    assert!(
+        rpm == 500.0 && feed == 20.0 && post.as_ref().is_ok_and(|e| e.contains("above the 20 mm/min")),
+        "the swap put the general numbers up: S{rpm} F{feed}; post: {post:?}"
+    );
+}
