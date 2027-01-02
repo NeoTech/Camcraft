@@ -23,7 +23,7 @@ use crate::fixture_struck::{op_hits_by, steel_stack_of};
 use crate::geometry::{Point3, Triangle};
 use crate::machine::{self, Kind, Machine};
 use crate::operation::{Family, OpParams, SinkerBurnOp, rotary_first_law::FirstTurns, sinker_op};
-use crate::posting::{self, sections::{Section, Start}};
+use crate::posting::{self, sections::Section};
 use crate::schema::Operation;
 use crate::verify::SteelBand;
 use crate::{fixture_housing, model, part_in_spindle, setup_wcs_flip, smoothing};
@@ -181,7 +181,8 @@ impl Reach {
             }
             // A probe that finds nothing goes on to the end of its overtravel.
             s.path.as_ref().ok()?.probes.iter().for_each(|p| out.hold(p.target));
-            if let Start::At(p) = s.start {
+            // The way from the last cut of the setup before, also after a stop or a trip home.
+            if let Some(p) = s.came_from {
                 out.hold(p);
             }
             // A marking head hangs beside the torch. To mark with it, the torch goes the same way to the other side.

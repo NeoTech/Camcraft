@@ -16,7 +16,7 @@
 
 use camcraft_app::commands::{
     ActivateSetup, AddTool, CreateOperation, CreatePatternFolder, CreateSetup, EditPatternFolder, GenerateOperation, History,
-    ImportModel, MarkOperationReviewed, PatternEdit,SetPatternInstanceEnabled, SetSetupStockSource, SetStock, TagFixture,
+    ImportModel, MarkOperationReviewed, PatternEdit, SetPatternInstanceEnabled, SetSetupStockSource, SetStock, TagFixture,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::fixture_carried::carried_fixture_problems;

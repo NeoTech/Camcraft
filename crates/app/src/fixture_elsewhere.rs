@@ -20,6 +20,8 @@
 //! - **Further out** a fixture asks when a path or the first turn of a rotary meets it, and when nobody can
 //!   say how far the tools reach: no stock, a number that cannot be read, a setup with a mirrored work
 //!   offset in the program. Else it asks nothing.
+//! - **The way from the last cut of the setup before** is in that reach, also after a stop or a trip home:
+//!   many posts lift only Z there, and go across from that place by themselves.
 //! - **A place that no document has**: the first rapid of a program, one after a trip home, one in a new
 //!   work offset and one after a tool change come from there. A fixture further out that stands over the
 //!   height of that rapid is named in the report.

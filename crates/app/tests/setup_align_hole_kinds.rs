@@ -336,6 +336,8 @@ mod every_post;
 mod no_proof;
 #[path = "setup_align_hole_kinds/past_the_proof.rs"]
 mod past_the_proof;
+#[path = "setup_align_hole_kinds/way_between_setups.rs"]
+mod way_between_setups;
 #[path = "setup_align_hole_kinds/reach.rs"]
 mod reach;
 #[path = "setup_align_hole_kinds/turned_jobs.rs"]

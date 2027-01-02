@@ -43,6 +43,10 @@ pub(crate) struct Section {
     /// The clearance height, which the post goes across at. NaN when it cannot be read.
     pub clearance: f64,
     pub start: Start,
+    /// Where the section before in the same file ended, in the same work offset. It says nothing about the
+    /// height, and it is there after a stop and after a trip home too: many posts lift only Z there, and go
+    /// across from this place. None: there is no such section, or its place is another one here.
+    pub came_from: Option<Point3>,
     /// The section before has another tool. The change can leave X and Y at another place.
     pub new_tool: bool,
     /// The work or the head turns on the way in or out, so no straight line gives that way.
@@ -109,8 +113,9 @@ pub(crate) fn sections(world: &World, ops: &[(String, Entity)], mounted: bool) -
         // The last section in the same file: a file of another mount can come between the two.
         let before = (!options.per_op).then(|| out.iter().rposition(|last| file(&last.here) == file(&here))).flatten();
         let last = before.and_then(|i| out.get(i));
+        let came_from = last.filter(|l| same_place(world, l, &op)).and_then(end_of);
         let start = match (last, before.and_then(|i| done.get(i).copied())) {
-            (Some(last), Some(after)) => start_after(world, last, after, &op, over),
+            (Some(last), Some(after)) => start_after(after, came_from.filter(|_| over && last.over)),
             _ => Start::Unknown,
         };
         let new_tool = matches!(start, Start::At(_)) && last.is_some_and(|l| l.op.tool != op.tool);
@@ -121,17 +126,18 @@ pub(crate) fn sections(world: &World, ops: &[(String, Entity)], mounted: bool) -
             Some(_) => Some(AfterOperation::None),
             None => None,
         });
-        out.push(Section { name: unit.name, entity: unit.entity, op, here, path, clearance, start, new_tool, turned, over });
+        out.push(Section { name: unit.name, entity: unit.entity, op, here, path, clearance, start, came_from, new_tool, turned, over });
     }
     out
 }
 
-/// Where a section starts that follows `last` in one file, after what the program did there.
-fn start_after(world: &World, last: &Section, after: Option<AfterOperation>, op: &Operation, over: bool) -> Start {
+/// Where a section starts after what the program did behind the one before. `ended`: that one ended there, and
+/// the machine goes across from it over the work.
+fn start_after(after: Option<AfterOperation>, ended: Option<Point3>) -> Start {
     match after {
         None | Some(AfterOperation::OptionalStop | AfterOperation::ProgramStop) => Start::AfterStop,
-        Some(AfterOperation::None) if over && last.over && same_place(world, last, op) => end_of(last).map_or(Start::Unknown, Start::At),
-        Some(AfterOperation::None | AfterOperation::GoHome) => Start::Unknown,
+        Some(AfterOperation::None) => ended.map_or(Start::Unknown, Start::At),
+        Some(AfterOperation::GoHome) => Start::Unknown,
     }
 }
 

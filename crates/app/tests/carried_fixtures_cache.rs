@@ -21,7 +21,7 @@ use flecs_ecs::prelude::World;
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, ImportModel,
-    LoadMachine, MarkOperationReviewed, RenameOperation,SetSetupRelative, SetStock, TagFixture,
+    LoadMachine, MarkOperationReviewed, RenameOperation, SetSetupRelative, SetStock, TagFixture,
 };
 use camcraft_app::fixture_carried::{FIXTURE_IN_CARRIED, carried_fixture_problems};
 use camcraft_app::geometry::{Point3, cube};

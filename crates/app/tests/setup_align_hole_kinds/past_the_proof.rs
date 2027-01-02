@@ -277,7 +277,7 @@ fn one_file_for_each_operation() {
 }
 
 /// A slot of Setup1 at `first` and one of Setup3 at X25, in one file with no pause, and a jaw of Setup2 at `jaw`.
-fn after_setup1(post: &str, mirror: bool, first: f64, jaw: f64) -> (World, History) {
+pub(super) fn after_setup1(post: &str, mirror: bool, first: f64, jaw: f64) -> (World, History) {
     let (world, mut h) = block_job("VMC 3-axis");
     slot(&world, &mut h, "A", SMALL, [first, 0.0], (10.0, 30.0));
     h.execute(&world, CreateSetup::new(&world, Some("Setup3"), Some("Setup1")).expect("a third setup"));
@@ -294,7 +294,7 @@ fn after_setup1(post: &str, mirror: bool, first: f64, jaw: f64) -> (World, Histo
     (world, h)
 }
 
-fn asking(world: &World) -> Vec<String> {
+pub(super) fn asking(world: &World) -> Vec<String> {
     camcraft_app::fixture_elsewhere::questions(world).into_iter().filter(|q| !q.answered).filter_map(|q| q.setup).collect()
 }
 
@@ -323,17 +323,7 @@ fn a_far_jaw_asks_only_in_a_program_with_a_mirrored_setup() {
     }
 }
 
-/// Setup3 cuts at X25, and the tool comes from the slot of Setup1 at X300. The jaw at X170 is in that way and
-/// far from each cut of Setup3.
-#[test]
-fn a_jaw_in_the_way_from_the_last_cut_of_another_setup_asks() {
-    let (world, mut h) = after_setup1("LinuxCNC", false, 300.0, 170.0);
-    assert_eq!(asking(&world), ["Setup1", "Setup3"]);
-    super::one_question::yes(&world, &mut h, "Setup1");
-    assert_eq!(did(unwritten(&world)), Did::Asks);
-}
-
-/// The same way, but each setup has its own post, so it is in no mounted program: Setup3 starts a file of its
+/// Setup3 cuts at X25, and the tool comes from the slot of Setup1 at X300 (`way_between_setups`). Here each setup has its own post, so it is in no mounted program: Setup3 starts a file of its
 /// own. One script for both setups writes it, and is held for itself.
 #[test]
 fn a_script_that_reaches_a_jaw_which_the_mounted_posts_do_not_is_held_for_itself() {

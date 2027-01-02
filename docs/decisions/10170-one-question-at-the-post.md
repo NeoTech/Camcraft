@@ -97,6 +97,13 @@ These points were open, and the writer took them:
   after a trip home, one in a new work offset and one after a tool change. A fixture that stands further out
   than the tools reach, and over the height of that rapid, is named in the report and does not hold the post.
   A safe height that the machine states is no reason to leave it out of the report.
+- **The way from the last cut of the setup before is in the space of the tools**, in one file and one work
+  offset, whatever the program does between the two: nothing, a pause (the default), an optional stop or a trip
+  home. The document states where that cut ended. After a stop many posts lift only Z and then go across from
+  there by themselves, and the trip home of some posts lifts only Z too. An earlier head left that place out
+  after a stop, and a job with a jaw between two blocks posted with no question (found in
+  https://github.com/NeoTech/Camcraft/pull/10402#pullrequestreview-6588897070, pinned in `way_between_setups`).
+  It holds for a wire machine too. After a trip home that moves X and Y as well, the question can be needless.
 - **Between a tilted cut and the next one** no straight line gives the way: a fixture that stands over the
   clearance height counts there, at each distance.
 - **A script that is given at the post has the same yes.** It can put two setups in one file, and then the tool
@@ -141,8 +148,8 @@ is for a call with no person in front of a list. In the window, the approval of 
 the yes runs only while the question has the same fixtures and marks (comment 8288897613). A job
 saved by an earlier version has its machine in it with no word on a part that the reader did not know, so that machine
 counts as read until its file is loaded again. A
-fixture further out than the tools reach is no question, also in a program that stops: an operator who moves
-the axes that far has to look. The report names such a fixture by the height of the rapids that the document
+fixture further out than the tools reach, and beside the way from the cut before, is no question, also in a
+program that stops: an operator who moves the axes that far has to look. The report names such a fixture by the height of the rapids that the document
 states, and not after a stop that only the post writes.
 
 **Cost to change later.** Small. The check is one module and one gate kind. Another field in the
