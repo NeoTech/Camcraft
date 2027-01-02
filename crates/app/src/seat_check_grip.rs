@@ -141,7 +141,7 @@ impl Contact<'_> {
         let mut out = Vec::new();
         for (from, to) in near.lengths(of, None) {
             let mid = 0.5 * (from + to);
-            let on = if self.s.held.exact() {
+            let on = if self.s.held.reads_exact() {
                 near.lengths(1 - of, Some((of, mid))).iter().any(|v| at(mid, 0.5 * (v.0 + v.1)))
             } else {
                 // A surface with a gap has no inside: the surface itself is the contact.
@@ -169,7 +169,7 @@ impl Contact<'_> {
         let line = |p: &Range| if edges && self.top.is_some() { scan::is_round(*p, self.s.held.tol, &deep) } else { scan::draws_back(*p, self.s.held.tol, &deep) };
         if pieces.iter().any(line) {
             Grip::Held
-        } else if left > 0.0 && (self.s.held.exact() || !edges) {
+        } else if left > 0.0 && (self.s.held.reads_exact() || !edges) {
             Grip::Small(left)
         } else {
             Grip::Unread
@@ -181,7 +181,7 @@ impl Contact<'_> {
     fn more(&self, near: Option<&Near>, deep: impl Fn(f64, f64) -> bool) -> Grip {
         let pieces = self.pieces_in(near, 0, SEEN);
         let edges = self.s.held.has_surface();
-        if scan::sum(&pieces) > SEEN || (edges && !self.s.held.exact()) {
+        if scan::sum(&pieces) > SEEN || (edges && !self.s.held.reads_exact()) {
             return Grip::Held;
         }
         let mut left = 0.0;
@@ -305,7 +305,7 @@ pub(super) fn of_chuck(s: &Scene, a: &Accessory, at: &Location, low: f64) -> Gri
         let mids = |all: Vec<Range>| all.iter().map(|r| 0.5 * (r.0 + r.1)).collect::<Vec<f64>>();
         let (us, vs) = match s.held.near(&plan, [foot.0, foot.1, window]) {
             // A surface with a gap: its ends are known, and what is between them is not.
-            Some(_) if !s.held.exact() => {
+            Some(_) if !s.held.reads_exact() => {
                 let ends = s.held.heights(&plan, foot)?;
                 let left = ends.1.min(window.1) - ends.0.max(window.0);
                 return Some(if left > ENOUGH { Grip::Held } else { Grip::Unread });

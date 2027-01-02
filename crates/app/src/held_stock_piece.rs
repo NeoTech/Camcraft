@@ -98,8 +98,9 @@ pub(super) fn keep(world: &World, name: &str, from: &str, body: Body, uncut: Opt
         // Of more pieces, only one is held: where it stands, its columns say. A rib that is
         // thinner than a column is joined to its body in none, so the small grip asks the surface.
         let (whole, more) = if pieces == 1 { (uncut.flatten(), None) } else { (None, uncut.flatten()) };
-        let small = match more {
-            Some(Uncut::Mesh(all)) if body.has_continuous_history() => {
+        let small = match (&whole, more) {
+            (Some(Uncut::Mesh(all)), _) => alone::turned_out(all),
+            (None, Some(Uncut::Mesh(all))) if body.has_continuous_history() => {
                 if is_one_body(&all) { Some(Small::OneBody(Uncut::Mesh(all))) } else { alone::body_with(&all, &columns, &body) }
             }
             _ => None,

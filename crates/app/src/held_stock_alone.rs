@@ -17,7 +17,8 @@ use crate::stock_sim::Body;
 pub(in crate::held_stock) enum Small {
     /// Its closed surface is one body: a rib that no column joins is no scrap.
     OneBody(Uncut),
-    /// It is bodies that stand apart: the surface and the solid of the one with the part.
+    /// A surface and its solid that the small grip reads by themselves: of bodies that
+    /// stand apart the one with the part, and a model inside out turned right.
     Alone(Uncut, FixtureMesh),
 }
 
@@ -82,6 +83,18 @@ fn volume6(facets: &[Triangle]) -> f64 {
         .sum()
 }
 
+/// `facets` turned right, where they are one closed body with each facet turned inward.
+/// `None` for each other surface: it is read as it is.
+pub(super) fn turned_out(facets: &[Triangle]) -> Option<Small> {
+    // The cheap question first: a model the right way round is asked no more.
+    if volume6(facets) >= 0.0 || !closed_bodies(facets).is_some_and(|b| b.len() == 1) {
+        return None;
+    }
+    let out: Vec<Triangle> = facets.iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect();
+    let solid = FixtureMesh::build(&out).ok()?;
+    Some(Small::Alone(Uncut::Mesh(out), solid))
+}
+
 /// The one body of `facets` that holds all the material of `columns`, read by itself.
 /// `None`, and the columns decide as before, unless the surface is closed bodies whose
 /// boxes all stand apart: bodies that touch, overlap or lie in one another may carry
@@ -113,6 +126,11 @@ pub(super) fn body_with(facets: &[Triangle], columns: &[Spans], body: &Body) -> 
 }
 
 impl Held {
+    /// Are the side faces exact that the small grip reads?
+    pub(crate) fn reads_exact(&self) -> bool {
+        self.exact() || matches!(self.kept.small, Some(Small::Alone(..)))
+    }
+
     /// The surface that the small grip reads; `None` where none is known.
     pub(in crate::held_stock) fn surface_read(&self) -> Option<&Uncut> {
         match &self.kept.small {

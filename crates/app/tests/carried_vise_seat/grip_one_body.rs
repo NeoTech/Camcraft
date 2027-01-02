@@ -172,3 +172,34 @@ fn a_thin_rib_with_a_loose_block_beside_or_in_its_contact_keeps_its_word() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// `facets` with each of them turned the other way.
+fn reversed(facets: &[Triangle]) -> Vec<Triangle> {
+    facets.iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect()
+}
+
+#[test]
+fn a_model_inside_out_says_the_grip_that_it_has() {
+    // Row F. A full block is silent, and a rib of 0.5 says its width.
+    let full = Mesh::from_facets(reversed(&ribbed(&[], 6.0).facets));
+    let thin = Mesh::from_facets(reversed(&ribbed(&[(-0.25, 0.25)], 6.0).facets));
+    for deg in [0.0, 30.0] {
+        let all = said(&full, deg);
+        assert!(all.is_empty(), "turned {deg}: {all:?}");
+        let all = said(&thin, deg);
+        assert!(all.len() == 1 && all[0].1.contains("only 0.500 mm"), "turned {deg}: {all:?}");
+    }
+}
+
+#[test]
+fn a_block_with_a_hollow_is_read_as_it_is() {
+    let p = Point3::new;
+    let mut all = cube(p(-15.0, -20.0, 0.0), p(15.0, 20.0, TALL)).facets.to_vec();
+    all.extend(reversed(&cube(p(-5.0, -5.0, 5.0), p(5.0, 5.0, 20.0)).facets));
+    let hollow = Mesh::from_facets(all);
+    let right = said(&hollow, 0.0);
+    assert!(right.is_empty(), "{right:?}");
+    // Inside out it is two shells: no proof turns them, and the word stays.
+    let inward = said(&Mesh::from_facets(reversed(&hollow.facets)), 0.0);
+    assert!(inward.iter().any(|(_, w)| w.contains("to hold the part")), "{inward:?}");
+}
