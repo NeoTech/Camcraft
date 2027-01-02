@@ -297,3 +297,30 @@ fn a_shell_that_is_not_surely_closed_is_its_outer_box_in_the_two_readings() {
     assert_eq!(top(read(&first)), Some(30.0), "the outer box");
     assert_eq!(top(read(&shell)), None, "the same mesh");
 }
+
+/// #9348: closed boxes that meet along a single edge (no coplanar wall) are
+/// read body by body instead of collapsing to the outer box, so the air
+/// between the legs stays air while every solid column reads full height.
+#[test]
+fn closed_boxes_sharing_one_edge_are_read_body_by_body() {
+    let z = (0.0, 30.0);
+    let low = block((-30.0, 30.0), (-30.0, 30.0), (0.0, 10.0));
+    let leg1_a = block((-15.0, -5.0), (-10.0, 0.0), z);
+    let leg1_b = block((-5.0, 5.0), (0.0, 10.0), z);
+    let leg2 = block((15.0, 25.0), (-10.0, 10.0), z);
+    let two_edge = [leg1_a.clone(), leg1_b.clone()].concat();
+    let one_in = [leg1_a.clone(), inside_out(&leg1_b)].concat();
+    let two_legs = [leg1_a, leg1_b, leg2].concat();
+    for (what, facets, n) in [("two boxes, one edge", two_edge, 2), ("two boxes, one edge, one inside out", one_in, 2), ("two legs, one edge", two_legs, 3)] {
+        assert_eq!(closed_bodies(&facets, CLOSE_TOL).map(|b| b.len()), Some(n), "{what}");
+        let at = read(&facets, &low);
+        assert_eq!(at(-10.5, -5.5), Some(30.0), "{what}: leg1_a");
+        assert_eq!(at(0.5, 5.5), Some(30.0), "{what}: leg1_b");
+        assert_eq!(at(-10.5, 5.5), None, "{what}: air beside the shared edge");
+        assert_eq!(at(0.5, -5.5), None, "{what}: air beside the shared edge");
+        assert_eq!(stands_past(&facets, &low), Ok(Past::Material), "{what}");
+    }
+    let at = read(&[block((-15.0, -5.0), (-10.0, 0.0), z), block((-5.0, 5.0), (0.0, 10.0), z), block((15.0, 25.0), (-10.0, 10.0), z)].concat(), &low);
+    assert_eq!(at(10.0, 0.0), None, "hollow between legs stays air");
+    assert_eq!(at(20.0, 0.0), Some(30.0), "second leg stays solid");
+}
