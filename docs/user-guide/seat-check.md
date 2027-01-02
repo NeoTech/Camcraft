@@ -38,7 +38,7 @@ In these cases the check says nothing, also when the grip is small:
 - **Two thin walls with less than 0.05 mm of air between them** can be read as
   one.
 
-In one case the check warns, and the grip is good: **a part that stands on many
-thin fins**, as a cooler, on the top of a block or a plate. The warning gives the
+The check can also warn where the grip is good. One such case is **a part that
+stands on many thin fins**, as a cooler, on the top of a block or a plate. The warning gives the
 thickness of one fin, and not what all fins hold. Look at how far apart the fins
 stand.
