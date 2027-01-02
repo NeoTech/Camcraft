@@ -136,6 +136,7 @@ mod flute_law;
 mod cross_reach;
 // #2598: a Drill or Thread op's feed against its tool's stated feed.
 pub mod feed_rating;
+pub mod thread_z_feed;
 pub use material::*;
 mod material_region;
 pub(crate) use material_region::selection_drives_region;

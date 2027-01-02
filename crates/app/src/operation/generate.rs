@@ -101,6 +101,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         unread_steel, lifts,
         z_ceiling,
         z_stroke,
+        z_max_feed,
+        thread_rpm,
         workholding,
         fixture_meshes,
         rotary_axis: (rotary_axis, a_turn_short),
@@ -123,7 +125,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         posed_turn_refusal,
         carried_overhang: _,
         floor_note: _, over_note: _,
-        op_name: _,
+        op_name,
         wire,
         wire_ruled,
         wire_sketch,
@@ -4493,6 +4495,9 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                     tool_name, tool.kind
                 )));
             }
+            // #10340: a threading pass feeds Z at rpm * pitch; refuse when it
+            // exceeds the machine's linear Z feed ceiling.
+            super::thread_z_feed::check(&op_name, thread_rpm, *pitch, z_max_feed)?;
             // #3023: a helical thread is refused by name BEFORE the
             // slice, which can call a STEP helix "open" instead.
             if let Some(e) = crate::turning::helical_refusal(&material.facets) {

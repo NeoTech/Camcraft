@@ -954,6 +954,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.
     gate.add(K::MachineLimits, mounts::machine_problems(world));
+    gate.add(K::MachineLimits, crate::operation::thread_z_feed::problems(world)); // #10340: threading Z feed vs machine limit.
     gate.add(K::FeedRating, crate::operation::feed_rating::problems(world)); // #2598: a Drill or Thread op above its tool's stated feed.
     // #5172: a spindle override on an op whose feed is tied to the tool's rpm; #8143: the posted S and F pair, with or without a machine.
     gate.add(K::SyncedFeed, spindle_rpm::synced_feed_problems(world));

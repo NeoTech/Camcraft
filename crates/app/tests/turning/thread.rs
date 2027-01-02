@@ -451,3 +451,181 @@ fn a_chain_of_threading_ops_stays_ok_through_save_and_load() {
     let moved = camcraft_app::schema::Toolpath::new(moved, Vec::new());
     assert_ne!(moved.path_sig(), cache(&world, "TH0").expect("generated").path_sig(), "a micron moves the sign");
 }
+
+/// #10340: a 2.5 mm pitch thread on Tormach 15L Slant-PRO (Z feed limit
+/// 60 in/min = 1524 mm/min) must refuse at 2000 rpm (5000 mm/min), naming
+/// the largest allowed speed (609 rpm), pass at 600 rpm, and not refuse
+/// when the machine states no Z feed limit.
+#[test]
+fn threading_refuses_when_speed_times_pitch_exceeds_machine_z_feed_limit() {
+    let bar_20 = || {
+        let pitch = 2.5;
+        let depth = 1.5;
+        let major = 10.0;
+        let half = depth * (30.0_f64).to_radians().tan();
+        let root = major - depth;
+        let mut m = vec![(0.0, -22.5), (major, -22.5), (major, -10.0 - half)];
+        let mut c = -10.0;
+        while c <= 5.0 + 1e-9 {
+            m.push((root, c));
+            m.push((major, c + half));
+            if c + pitch <= 5.0 + 1e-9 {
+                m.push((major, c + pitch - half));
+            }
+            c += pitch;
+        }
+        m.push((major, 5.0 + half));
+        m.push((major, 22.5));
+        m.push((0.0, 22.5));
+        revolve(&m)
+    };
+    let run = |mch: Machine, rpm: f64| {
+        let pitch = 2.5;
+        let depth = 1.5;
+        let world = new_world();
+        let mut history = History::default();
+        history.execute(
+            &world,
+            SetStock::new(
+                &world,
+                camcraft_app::stock::StockShape::Cylinder { diameter: 20.0, height: 45.0 },
+                Location { pos: Point3::new(0.0, 0.0, -22.5), ..Location::default() },
+            )
+            .expect("bar stock"),
+        );
+        history.execute(&world, LoadMachine::new(&world, "tormach-15l.mch".into(), Some(mch)).expect("machine"));
+        history.execute(
+            &world,
+            camcraft_app::commands::SelectPost::new(
+                &world,
+                camcraft_app::schema::PostRef::Named("Tormach PathPilot Lathe".into()),
+            )
+            .expect("post"),
+        );
+        let mut insert = catalog_tool("TD-1732-60");
+        insert.width = 2.2;
+        insert.rpm = rpm;
+        history.execute(&world, AddTool::new(&world, "TD-22", insert).expect("tool"));
+        history.execute(&world, ImportModel::from_mesh("bar", bar_20()));
+        let params = OpParams::Threading {
+            tolerance: 0.05,
+            clearance_z: Height::fixed(26.0),
+            top_z: Height::fixed(5.5),
+            bottom_z: Height::fixed(-10.5),
+            pitch,
+            depth,
+            infeed: 0.2,
+            feed: 120.0,
+            plunge_feed: 40.0,
+            infeed_plan: Default::default(),
+            hand: camcraft_app::cl::ThreadHand::Right,
+            thread_spec: None,
+            picks: Default::default(),
+        };
+        history.execute(&world, CreateOperation::new(&world, "TH1", "TD-22", SrcRef::Entity("bar".into()), params).expect("create"));
+        let res = GenerateOperation::new(&world, "TH1").map(|cmd| history.execute(&world, cmd));
+        (world, res)
+    };
+
+    let tormach = || {
+        let json = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/machines/tormach-15l-slant-pro.mch"))
+            .expect("tormach mch");
+        camcraft_app::machine::parse_mch(&json).expect("parse tormach")
+    };
+
+    // 2000 rpm * 2.5 mm = 5000 mm/min > 1524 mm/min -> refused naming 609 rpm.
+    let (_w_bad, res_bad) = run(tormach(), 2000.0);
+    let err = res_bad.expect_err("2000 rpm * 2.5 mm exceeds Tormach 15L Z feed limit").to_string();
+    for needle in ["TH1", "5000", "1524", "609"] {
+        assert!(err.contains(needle), "expected {needle:?} in refusal: {err}");
+    }
+
+    // 600 rpm * 2.5 mm = 1500 mm/min <= 1524 mm/min -> generates, verifies, posts cleanly.
+    let (w_ok, res_ok) = run(tormach(), 600.0);
+    res_ok.expect("600 rpm should generate");
+    assert_eq!(status(&w_ok, "TH1"), OpStatus::Ok);
+    let out = std::env::temp_dir().join(format!("cc-10340-{}.nc", std::process::id()));
+    let posted = camcraft_app::posting::post_setup(&w_ok, &out);
+    let _ = std::fs::remove_file(&out);
+    assert!(posted.is_ok(), "600 rpm should post cleanly: {:?}", posted.err());
+
+    // Machine without a Z feed limit -> no false refusal at 2000 rpm.
+    let (w_free, res_free) = run(machine("lathe"), 2000.0);
+    res_free.expect("machine without Z feed limit should not refuse");
+    assert_eq!(status(&w_free, "TH1"), OpStatus::Ok);
+}
+
+#[test]
+fn threading_post_gate_refuses_saved_op_when_machine_z_feed_is_too_slow() {
+    let pitch = 2.5;
+    let depth = 1.5;
+    let major = 10.0;
+    let half = depth * (30.0_f64).to_radians().tan();
+    let root = major - depth;
+    let mut m = vec![(0.0, -22.5), (major, -22.5), (major, -10.0 - half)];
+    let mut c = -10.0;
+    while c <= 5.0 + 1e-9 {
+        m.push((root, c));
+        m.push((major, c + half));
+        if c + pitch <= 5.0 + 1e-9 {
+            m.push((major, c + pitch - half));
+        }
+        c += pitch;
+    }
+    m.push((major, 5.0 + half));
+    m.push((major, 22.5));
+    m.push((0.0, 22.5));
+    let world = new_world();
+    let mut history = History::default();
+    history.execute(
+        &world,
+        SetStock::new(
+            &world,
+            camcraft_app::stock::StockShape::Cylinder { diameter: 20.0, height: 45.0 },
+            Location { pos: Point3::new(0.0, 0.0, -22.5), ..Location::default() },
+        )
+        .expect("bar stock"),
+    );
+    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(machine("lathe"))).expect("machine"));
+    history.execute(
+        &world,
+        camcraft_app::commands::SelectPost::new(
+            &world,
+            camcraft_app::schema::PostRef::Named("Tormach PathPilot Lathe".into()),
+        )
+        .expect("post"),
+    );
+    let mut insert = catalog_tool("TD-1732-60");
+    insert.width = 2.2;
+    insert.rpm = 2000.0;
+    history.execute(&world, AddTool::new(&world, "TD-22", insert).expect("tool"));
+    history.execute(&world, ImportModel::from_mesh("bar", revolve(&m)));
+    let params = OpParams::Threading {
+        tolerance: 0.05,
+        clearance_z: Height::fixed(26.0),
+        top_z: Height::fixed(5.5),
+        bottom_z: Height::fixed(-10.5),
+        pitch,
+        depth,
+        infeed: 0.2,
+        feed: 120.0,
+        plunge_feed: 40.0,
+        infeed_plan: Default::default(),
+        hand: camcraft_app::cl::ThreadHand::Right,
+        thread_spec: None,
+        picks: Default::default(),
+    };
+    history.execute(&world, CreateOperation::new(&world, "TH1", "TD-22", SrcRef::Entity("bar".into()), params).expect("create"));
+    history.execute(&world, GenerateOperation::new(&world, "TH1").expect("gen"));
+    // Swap to Tormach 15L after generating: post gate must still refuse by name.
+    let json = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/machines/tormach-15l-slant-pro.mch"))
+        .expect("tormach mch");
+    let tormach = camcraft_app::machine::parse_mch(&json).expect("parse tormach");
+    history.execute(&world, LoadMachine::new(&world, "tormach-15l.mch".into(), Some(tormach)).expect("swap"));
+    let out = std::env::temp_dir().join(format!("cc-10340-gate-{}.nc", std::process::id()));
+    let err = camcraft_app::posting::post_setup(&world, &out).expect_err("post gate must refuse").to_string();
+    let _ = std::fs::remove_file(&out);
+    for needle in ["TH1", "5000", "1524", "609"] {
+        assert!(err.contains(needle), "expected {needle:?} in post gate refusal: {err}");
+    }
+}
