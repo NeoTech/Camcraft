@@ -158,7 +158,7 @@ function dec(v, dp) {
   return s;
 }
 function flen(v) { return dec(scale(v), inch ? 4 : 3); }
-function ffeed(v) { return dec(scale(v), inch ? 2 : 1); }
+function ffeed(v) { return dec(scale(v), inch ? 2 : 3); } // #9785: mm keeps three decimals like flen()
 function fsec(v) { return dec(Number(v), 2); }
 function wo(axis, v, org) { return axis + flen(Number(v) - org); }
 function winc(axis, v) { return axis + flen(Number(v)); }

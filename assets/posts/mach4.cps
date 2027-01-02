@@ -125,7 +125,7 @@ function trimDec(val, decimals, keepDot) {
 }
 function fu(mm) { return trimDec(inch ? mm / 25.4 : mm, inch ? 4 : 3, true); }
 function fa(deg) { return trimDec(deg, 3, true); }
-function ff(mmMin) { return "F" + trimDec(inch ? mmMin / 25.4 : mmMin, inch ? 2 : 1, false); }
+function ff(mmMin) { return "F" + trimDec(inch ? mmMin / 25.4 : mmMin, inch ? 2 : 3, false); } // #9785: mm keeps three decimals like fu()/fn()
 function fn(mm) { return trimDec(inch ? mm / 25.4 : mm, inch ? 4 : 3, false); }
 // #3701: compare the tap pitch with the F/S words the control reads.
 function tapPitchHolds(feed) {

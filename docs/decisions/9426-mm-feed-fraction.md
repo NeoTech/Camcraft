@@ -24,7 +24,9 @@ The program has the feed of the path, or the post refuses it by name.
 **The source per control.** The decimal F word is the standard's own F
 word (RS-274 / ISO 6983 set no decimal limit on F). The step each file
 writes is its own shipped coordinate step, which its control already
-reads at that resolution.
+reads at that resolution. No per-control operator manual was consulted
+for the maximum decimal count or digit width of F, including large feeds
+such as `F19999.999`; verifying each control's manual limits remains open.
 
 | Post | Source for the kept mm fraction |
 |---|---|
@@ -35,6 +37,7 @@ reads at that resolution.
 | tormach-plasma | its coordinate step writes mm at three decimals |
 | fanuc-lathe, haas-lathe, doosan-puma-lathe | the shipped `feedWord()` keeps the fraction (three decimals G98, four G99) and refuses a zero F word by name |
 | tormach-lathe | brought in line with the same guard (#9426); its `fr()` keeps four to five decimals |
+| mach4, centroid-mill | rounded mm feeds to one decimal (writing `F0`/`F0.` below 0.05 mm/min); moved to three decimals in #9785 to match `fu()`/`fn()`/`flen()` |
 
 **Dropped.**
 
@@ -49,10 +52,11 @@ reads at that resolution.
 - The thread-lead writers `fl()` and `fr()`: they keep three to six
   decimals already.
 - heidenhain (refuses by name, #4225), haas (keeps decimals, #3692),
-  mach4, grbl-laser, waterjet-iso and sinker-iso: already compliant.
+  grbl-laser, waterjet-iso and sinker-iso: already compliant.
 - The lathe `ff()`: it feeds the spindle words (S). A whole rpm is
   right; no change.
 
 **Cost to change later.** Low: one line in each post (the mm branch of
-`ff()`). A wider or narrower step changes only the words of small
-feeds; a whole feed never moves.
+`ff()`). Every non-whole mm feed changes (for example `1234.567` posted
+as `F1235` before #9426 and posts as `F1234.567` after); a whole feed
+never moves.

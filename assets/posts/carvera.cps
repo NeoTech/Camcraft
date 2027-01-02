@@ -87,7 +87,7 @@ var smoothMode = "";        // #616: "finish" or "rough"
 
 // ------------------------------------------------------------ helpers
 // The firmware is millimetres only (its G20 "will halt the machine"), so
-// every length is mm at three decimals and every feed whole mm/min; an
+// every length is mm at three decimals and every feed mm/min at three decimals (#9426); an
 // inch document is refused by the engine before this script runs
 // (`programUnits = "mm"`, #902) - never mm numbers for an inch program.
 function has(v) { return v !== null && v !== undefined && isFinite(v); }
