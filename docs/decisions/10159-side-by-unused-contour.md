@@ -23,9 +23,10 @@ one time. If not, the job asks, and the text names the contour, its layer and it
 6. A job that cuts only the holes asks for the side one time. This is decided in
    https://github.com/NeoTech/Camcraft/pull/10377#issuecomment-8258468063 and recorded in
    https://github.com/NeoTech/Camcraft/pull/10377#issuecomment-8258618795, and so is its condition: the
-   text gives the answer in one step. "CamCraft cannot know if these contours are holes or parts. If
-   they are holes, set Side to Inside. If they are parts, set Side to Outside." It does not say to pick
-   the outline too, because the outline is then cut. What is safe is not the same in each operation:
+   text gives the answer in one step. "CamCraft cannot know if these contours are holes or parts. [...] If
+   all of them are holes, set Side to Inside. If all of them are parts or islands, set Side to Outside." It
+   does not say to pick the outline too, because the outline is then cut. What is safe is not the same in
+   each operation, see also 7:
    - **2D Contour** keeps clear of each closed contour of the drawing (#10214), and a **2D Chamfer** has no
      lead. Their text is the one above, with two operations when there are both.
    - **Plasma Profile** has a side for each chain only, so the text names Per-chain overrides. The torch
@@ -33,12 +34,23 @@ one time. If not, the job asks, and the text names the contour, its layer and it
      (https://github.com/NeoTech/Camcraft/pull/9707#pullrequestreview-6566180687). With the holes alone
      it goes through an island in a hole. So the text says to pick the island too, with Outside, and to
      look at each lead beside a contour that is not picked.
-   - **Laser Profile** has no side at all. The text says so. For holes it says to pick each contour of the
-     part round them, and that the holes alone cannot be cut there. For parts it says to take the
-     frame out of the drawing.
-7. The Stale reason of an old program is the text that a new generation gives, for each unsure Auto side
+   - **Laser Profile** has no side at all. The text says so. It says to pick each contour of a part round
+     them, that the holes alone cannot be cut there, and to take a frame out of the drawing. It does not say
+     any more "if they are parts, take each contour round them out": with an island and its window picked,
+     the window is then an outline, and it is cut on its outside.
+7. A text names a side only when that side can be right for each contour that the operation cuts. One Side of an
+   operation goes to all of them. With plate 1 picked whole and only the hole of plate 2, the hole asked, and
+   "set Side to Inside" cut plate 1 on its inside
+   (https://github.com/NeoTech/Camcraft/pull/10377#issuecomment-8294904664). The law that gives the side
+   decides this too: a contour with a sure side stays on Auto, in an operation of its own, and those that ask
+   are parted by their depth in the drawing, odd and even. With one group only, the text is the one of 6. With more,
+   it lists what goes into which operation, and the person says "holes" or "parts" for each group.
+   A hole and a part can have the same depth, so a group with both gets two operations. A chain with
+   its own side in the rows needs no operation: the Side does not change it. An open line stays on Auto, because
+   it refuses each other Side. Plasma Profile names the chains that ask, and no other one.
+8. The Stale reason of an old program is the text that a new generation gives, for each unsure Auto side
    of a drawing, also beside an open contour (#9675). The post adds it to its own line.
-8. An operation tells one reason, and the order is the same in the four operations: contours that cross,
+9. An operation tells one reason, and the order is the same in the four operations: contours that cross,
    a contour that is not closed (#9675), an outline that is only a `HATCH` (#10168), then a contour
    that is drawn twice or a whole drawing, and last the question for the side. It is the order over all
    contours and all drawings of the operation, and not of one contour. A stated side ends each question,
@@ -47,7 +59,7 @@ one time. If not, the job asks, and the text names the contour, its layer and it
    https://github.com/NeoTech/Camcraft/pull/10377#issuecomment-8279123694. A fault of the drawing at a
    contour that has its own side in the chain rows is told too, while another contour asks. When no contour
    asks, nothing changes: a stated side is cut as before.
-9. The texts for a contour that is drawn twice and for a whole drawing stay: there the answer is in the
+10. The texts for a contour that is drawn twice and for a whole drawing stay: there the answer is in the
    drawing or in the picks.
 
 **Why.** A plate in a closed frame was cut 2 mm too small with its holes 2 mm too large, on `main`
@@ -69,6 +81,9 @@ Its check `same_sides` compares the picks with the drawing, and both are turned.
 - To give a Laser Profile a side for each ring. It is a new setting, and not this repair.
 - To ask when a whole drawing is two deep. A frame round parts without holes is then cut wrong with no
   word. But the same lines are a closed plate with holes, which the issue wants without a question.
+- To offer a side for each chain row in a 2D Contour. Two operations are the same answer in a 2D Chamfer, which
+  has no rows, and the test follows one text for the two.
+- To read which contours are holes when two groups ask. The depth parts them, but a frame can turn either one.
 
 **What this gives up.** Holes that are picked without their outline ask now. `main` had them right in
 each drawing without a frame. The way out is one setting. A Laser Profile refused them on `main` too. A
@@ -80,7 +95,10 @@ that picks all of the part (2655) is cut as before. Two frames, which turn each 
 **Known limits.** This closes the first two of `9675-broken-outline-far-and-lost.md`. What stays: the
 two circles, and the whole drawing with a frame round parts without holes, as above. A frame that is
 picked is an outline that the job cuts. An outline that is only a `HATCH` has its own
-rule (#10168).
+rule (#10168). An outline and its holes in two drawings of one operation: each drawing has its own
+nesting, so the holes are cut on their outside with no question, here and on `main` (#10512). A side that the
+person states is cut as it is stated, also when the picks stand in each other and need two sides: `main` does
+the same, and this change does not touch it.
 
 Limits with numbers, from https://github.com/NeoTech/Camcraft/pull/10377#issuecomment-8279305965 (by
 reading and arithmetic there; recorded here by
@@ -92,4 +110,5 @@ https://github.com/NeoTech/Camcraft/pull/10377#issuecomment-8279411515):
   contour. An outline in separate dashes that are not longer than the join tolerance, with larger gaps, is not seen.
 
 **Cost to change later.** Small. The rule is `turned` in `sketch_chains/turned.rs`, with the 0.5 mm.
-Its use, its text and the order of the reasons are in `operation/dxf_sides.rs`, the ways out in `operation/dxf_way_out.rs`.
+Its use, its text and the order of the reasons are in `operation/dxf_sides.rs`, the ways out in `operation/dxf_way_out.rs`,
+and the answer for all contours of an operation in `operation/dxf_answer.rs`.

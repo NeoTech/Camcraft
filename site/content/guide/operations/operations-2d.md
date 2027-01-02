@@ -115,9 +115,18 @@ parts. The lines are the same, so CamCraft cannot know it, and with the side on 
 the operation asks. The text names the contour, its layer and its size. Answer it with
 **Side**:
 
-- The picks are **holes**: set Side to **Inside**.
-- The picks are **parts**: set Side to **Outside**.
+- All picks are **holes**: set Side to **Inside**.
+- All picks are **parts** or islands: set Side to **Outside**.
 - There are both: use two operations, one for each Side.
+
+One Side goes to **each** contour of the operation. So the text names a side only when
+one side can be right for all of them. An example: you pick plate 1 with its hole, and
+only the hole of plate 2. Auto knows plate 1, and the hole of plate 2 asks. With Inside
+for this operation, plate 1 is cut on its inside. Here the text says which contours go
+into which operation: the hole of plate 2 into one of its own, where you set the side,
+and all the rest into a second one that stays on Auto. A plate and its hole in a frame
+that you do not pick are two operations too, one for each Side. The numbers in the text
+are those of the chain rows. CamCraft does not check a side that you state.
 
 Do not pick the outline of the plate for this: then it is cut too. Pick it only when
 the operation must cut it, and then Side can stay on Auto. This is for 2D Contour and
@@ -1660,7 +1669,8 @@ and the holes in two operations (Outside for the outlines and the islands that
 stay, Inside for the holes). One Side for both is wrong for a part of them. A
 closed frame round the part turns the sides round: take each line of it out of the
 drawing. A job that cuts only the holes asks for the side one time: set Side to
-Inside for holes, and to Outside for parts in a frame. See
+Inside for holes, and to Outside for parts in a frame. When the contours can need
+different sides, the text says which of them go into which operation. See
 [DXF profiles](#dxf-profiles). A chain in an outline that is only a hatch asks too, and
 there no side is a safe answer.
 Every selected chain must be closed and retain a nonempty region on the

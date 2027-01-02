@@ -18,7 +18,7 @@ use crate::geometry::sketch_chains::{turned, ChainId, SketchChainRef, SketchChai
 use crate::sketch_data::SketchData;
 
 use super::dxf_outline::{unsure_role, Place};
-use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED, CROSSING, HATCH, STATE_SIDE};
+use super::dxf_way_out::{CONTOUR, CONTOUR_TURNED, CROSSING, HATCH};
 use super::{dxf_hatch, FeatureSel, SrcRef};
 
 /// Why Auto has no side for a chain, in the order in which an operation tells it. A person does what
@@ -45,9 +45,9 @@ impl Reason {
     }
 }
 
-/// The text that an operation tells of all its `doubts`: the first one of the first [`Reason`].
-pub(super) fn first(doubts: Vec<(Reason, String)>) -> Option<String> {
-    doubts.into_iter().min_by_key(|(reason, _)| *reason).map(|(_, text)| text)
+/// What an operation tells of all its `doubts`: the first one of the first [`Reason`].
+pub(super) fn first(doubts: Vec<(Reason, String)>) -> Option<(Reason, String)> {
+    doubts.into_iter().min_by_key(|(reason, _)| *reason)
 }
 
 /// Asks for each chain that `src` takes if its Auto side is sure. It keeps the answers for the last
@@ -101,6 +101,7 @@ impl<'a> AutoSides<'a> {
     }
 
     /// Why Auto has no side for the closed `chain`, with the ways out of a 2D Contour; `None` when it has.
+    /// [`Reason::NotCut`] has no way out here: it depends on all chains of the operation (`dxf_answer`).
     pub(super) fn doubt(&mut self, world: &World, name: &str, chain: SketchChainRef<'_>) -> Option<(Reason, String)> {
         let unsure = "cannot determine inside vs outside automatically";
         if let Err(e) = chain.nesting()? {
@@ -111,8 +112,10 @@ impl<'a> AutoSides<'a> {
         } else if let Some(why) = dxf_hatch::unsure_in(world, name, chain.id()) {
             (Reason::Hatch, why, HATCH)
         } else {
-            let (reason, why) = self.turned(world, name, chain.id())?;
-            (reason, why, if reason == Reason::NotCut { STATE_SIDE } else { CONTOUR_TURNED })
+            match self.turned(world, name, chain.id())? {
+                (Reason::NotCut, why) => return Some((Reason::NotCut, format!("{unsure}, because {why}"))),
+                (reason, why) => (reason, why, CONTOUR_TURNED),
+            }
         };
         Some((reason, format!("{unsure}, because {why} {way_out}")))
     }
@@ -142,7 +145,7 @@ fn contour(data: &SketchData, id: ChainId) -> String {
 }
 
 /// The words must not lead to a frame that is picked: then each contour round the chain is cut, and
-/// its side is the turned one. The way out for a contour that is not cut is in `dxf_way_out`.
+/// its side is the turned one. The way out for a contour that is not cut is in `dxf_answer`.
 fn text(data: &SketchData, why: Turned) -> String {
     match why {
         Turned::Twice { outer, inner } => format!(

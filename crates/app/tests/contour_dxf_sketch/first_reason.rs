@@ -6,7 +6,7 @@
 //! Provenance: our own tests over our own made-up drawings.
 
 use super::broken_outline::{sheet, CONE};
-use super::layouts::{faults, posted_faults, HOLES_OR_PARTS};
+use super::layouts::{faults, posted_faults, HOLES_OR_PARTS, ONE_SIDE};
 use super::reasons::{drawings, pairs, picks, shapes, tells_the_first, Reason};
 use super::way_out::with_side;
 use super::*;
@@ -73,7 +73,7 @@ fn with_no_fault_in_the_drawings_the_side_that_the_text_names_is_right_up_to_the
     for contour in [true, false] {
         for one in [true, false] {
             let text = asks([Reason::NotCut; 2], one, contour);
-            assert!(text.contains(HOLES_OR_PARTS) && text.contains("If they are holes, set Side to Inside."), "{text}");
+            assert!(text.contains(HOLES_OR_PARTS) && text.contains(ONE_SIDE), "{text}");
             assert_eq!(made([Reason::NotCut; 2], one, contour, Side::Inside), Ok(Vec::new()), "contour {contour}, one drawing {one}");
         }
     }

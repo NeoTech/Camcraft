@@ -91,7 +91,7 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
         loops.push(ring);
         Ok(())
     })?;
-    if let Some(text) = first(doubts) {
+    if let Some((_, text)) = first(doubts) {
         return Err(GenError::Invalid(text));
     }
     if picked {

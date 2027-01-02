@@ -6,7 +6,7 @@
 //! Provenance: our own tests over our own made-up drawings.
 
 use super::broken_outline::cut;
-use super::layouts::{layouts, HOLES_OR_PARTS, PART};
+use super::layouts::{layouts, HOLES_OR_PARTS, ONE_SIDE, PART};
 use super::open_contours::{drawing, mixed, sides, PLATE, RINGS};
 use super::way_out::{layers, off, right_side, two_operations, why, with_side, wrong_with, Ops};
 use super::*;
@@ -47,16 +47,20 @@ fn asks(tag: &str, text: &str, contour: bool, says: &[&str]) {
 }
 
 /// The text for picks that a contour which is not cut stands round: the answer in one step. It does not
-/// send the person to pick that contour too, which would cut it.
-fn asks_the_side(tag: &str, text: &str, says: &[&str]) {
-    let answer = format!("{HOLES_OR_PARTS}If they are holes, set Side to Inside. If they are parts, set Side to Outside. If there are both, use two operations");
-    for says in says.iter().chain(&["cannot determine inside vs outside automatically", "stands round it", answer.as_str()]) {
+/// send the person to pick that contour too, which would cut it. With `both`, a hole and the contour round it are
+/// picked, so no Side is right for the two: the text names two operations.
+fn asks_the_side(tag: &str, text: &str, both: bool, says: &[&str]) {
+    let answer: &[&str] = if both { &["make an operation for each of these groups. Operation 1: ", " Operation 2: "] } else { &[ONE_SIDE] };
+    assert_eq!(text.contains("Operation 1: "), both, "{tag}: {text}");
+    assert!(!text.contains("Operation 3: "), "{tag}: {text}");
+    for says in says.iter().chain(answer).chain(&["cannot determine inside vs outside automatically", "stands round it", HOLES_OR_PARTS]) {
         assert!(text.contains(says), "{tag}: '{says}' is not in: {text}");
     }
     for not in ["pick it also", "in one operation", "Auto.", "out of the drawing", "per-chain", "Per-chain"] {
         assert!(!text.contains(not), "{tag}: '{not}' is in: {text}");
     }
-    assert_eq!(text.matches("Closed loop").count(), 1, "{tag}: the chain is named one time: {text}");
+    let (finding, _) = text.split_once(HOLES_OR_PARTS).expect("the question");
+    assert_eq!(finding.matches("Closed loop").count(), 1, "{tag}: the chain is named one time: {text}");
 }
 
 /// The least distance of each move below the retract, over its whole length, from ring `i`: below
@@ -93,7 +97,7 @@ fn a_frame_that_the_job_does_not_cut_asks_and_a_stated_side_is_right() {
         for picks in [&ALL[..], &["cut"], &["holes"]] {
             let tag = format!("frame-{contour}-{picks:?}");
             let made = cut("turned-frame", &mixed(false, true), |_| (layers(picks), plain(contour, Side::Auto)));
-            asks_the_side(&tag, &why(made, &tag), &["on layer 'frame'", "X2.000 Y2.000 to X290.000 Y230.000"]);
+            asks_the_side(&tag, &why(made, &tag), picks.len() > 1, &["on layer 'frame'", "X2.000 Y2.000 to X290.000 Y230.000"]);
         }
         let flat = plate(true);
         let stated = |picks: &[&str], side| cut("turned-stated", &flat, |_| (layers(picks), plain(contour, side))).expect("a stated side");
@@ -125,7 +129,7 @@ fn the_stated_side_of_holes_alone_and_of_parts_alone_is_right_up_to_the_post() {
                 for (what, (picks, ops)) in jobs {
                     let (tag, dxf) = (format!("alone-{contour}-{}-{frames}", l.tag), l.dxf(false, frames));
                     let auto = cut(&tag, &dxf, |_| (layers(&picks), with_side(contour, Side::Auto)));
-                    asks_the_side(&tag, &why(auto, &tag), &[if frames > 0 { "on layer 'frame'" } else { "on layer 'cut'" }]);
+                    asks_the_side(&tag, &why(auto, &tag), what == "both", &[if frames > 0 { "on layer 'frame'" } else { "on layer 'cut'" }]);
                     wrong.extend(wrong_with(&tag, &dxf, &l, contour, &ops).into_iter().map(|w| format!("{tag}, {what}: {w}")));
                 }
             }
@@ -156,7 +160,8 @@ fn holes_with_their_outline_are_cut_right_on_auto() {
 /// outside. Each reads Stale with the text that a new generation gives, and so does the post.
 #[test]
 fn an_old_program_of_the_holes_alone_reads_stale_with_the_question() {
-    for (name, right) in [("contour", true), ("chamfer", true), ("plasma", true), ("laser", false)] {
+    let answers = [("contour", true, ONE_SIDE), ("chamfer", true, ONE_SIDE), ("plasma", true, "In Per-chain overrides, set the side of "), ("laser", false, "A Laser Profile has no Side")];
+    for (name, right, answer) in answers {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/side_by_contour_b5c52ed_{name}.camproj"));
         let world = new_world();
         project::open(&world, &std::fs::read_to_string(file).expect("the recorded project")).expect("opens");
@@ -168,7 +173,7 @@ fn an_old_program_of_the_holes_alone_reads_stale_with_the_question() {
         assert_eq!(far < 0.0, right, "{name}: the old cache goes {far} outside of the holes");
         assert_eq!(operation::status_of(&world, &op), OpStatus::Stale, "{name}");
         let text = operation::stale_reason(&world, &op).expect("a reason");
-        assert!(text.contains(HOLES_OR_PARTS) && text.contains("f they are holes, "), "{name}: {text}");
+        assert!(text.contains(HOLES_OR_PARTS) && text.contains(answer), "{name}: {text}");
         let again = GenerateOperation::new(&world, "Cut").err().expect("it asks").to_string();
         assert!(again.ends_with(&text), "{name}: the reason is the text of the cut:\n{text}\n{again}");
         let post = posting::post_setup_unwritten(&world).map(|_| ()).expect_err("never posts");
@@ -241,7 +246,7 @@ fn an_svg_with_a_page_rectangle_asks_and_without_it_is_cut() {
         Ok::<_, String>(path.moves.iter().filter(|m| m.kind == MoveKind::Feed && from(m) < 20.0).map(from).fold(0.0, f64::max))
     };
     let text = made(r#"<rect x="0" y="0" width="100" height="80"/>"#).expect_err("the page is a frame");
-    asks_the_side("page", &text, &[]);
+    asks_the_side("page", &text, true, &[]);
     let radius = made("").expect("the plate and its hole");
     assert!(radius < 10.0, "the hole is cut inside: {radius}");
 }

@@ -15,7 +15,9 @@ use crate::machining2d::{GenError, Side};
 use crate::schema::Location;
 
 use super::contour_sketch::ResolvedSketchChain;
-use super::{ChainOverride, ChainSide, FeatureSel, GeoSel, SrcRef};
+use super::dxf_answer::{Gets, Taken};
+use super::dxf_sides::Reason;
+use super::{ChainOverride, ChainSide, FeatureSel, GeoSel, SrcRef, dxf_answer};
 
 /// Read-only UI descriptor for one cuttable chain in a contour operation's DXF source.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,9 +209,22 @@ pub(super) fn collect_chains(
     op_climb: bool,
     overrides: &[ChainOverride],
 ) -> Result<Vec<ResolvedSketchChain>, GenError> {
+    collect_chains_with(world, src, tolerance, op_side, op_climb, overrides, dxf_answer::by_side)
+}
+
+/// [`collect_chains`] for an operation with its own `answer` to the question for a side.
+pub(super) fn collect_chains_with(
+    world: &World,
+    src: &SrcRef,
+    tolerance: f64,
+    op_side: Side,
+    op_climb: bool,
+    overrides: &[ChainOverride],
+    answer: fn(&World, &[Taken]) -> String,
+) -> Result<Vec<ResolvedSketchChain>, GenError> {
     let mut out: Vec<ResolvedSketchChain> = Vec::new();
     let mut auto = super::dxf_sides::AutoSides::of(src);
-    let mut doubts = Vec::new();
+    let (mut doubts, mut taken) = (Vec::new(), Vec::new());
     visit_src_chains(world, src, |entity_name, pose_opt, chain, label| {
         let Some(pose) = pose_opt else {
             return Err(GenError::Invalid(format!(
@@ -288,6 +303,14 @@ pub(super) fn collect_chains(
                 });
             }
         }
+        let by = match &doubt {
+            Some((Reason::NotCut, _)) if natural_auto => {
+                Gets::Person { odd: chain.nesting().and_then(|n| n.as_ref().ok()).is_some_and(|n| n.depth % 2 == 1) }
+            }
+            _ if natural_auto || !closed && open_side.is_none() => Gets::Auto,
+            _ => Gets::Row,
+        };
+        taken.push(Taken { entity: entity_name.to_owned(), layer: chain.layer().to_owned(), chain: chain_id, from: by });
         doubts.extend(doubt.filter(|(reason, _)| natural_auto || reason.of_the_drawing()));
         out.push(ResolvedSketchChain {
             chain_id,
@@ -309,7 +332,10 @@ pub(super) fn collect_chains(
         Ok(())
     })?;
     // Each chain that asks tells the one text that comes first for the whole operation.
-    if let Some(text) = super::dxf_sides::first(doubts) {
+    if let Some((reason, mut text)) = super::dxf_sides::first(doubts) {
+        if reason == Reason::NotCut {
+            text = format!("{text} {}", answer(world, &taken));
+        }
         out.iter_mut().filter_map(|i| i.auto_role_err.as_mut()).for_each(|why| why.clone_from(&text));
     }
     if out.is_empty() {

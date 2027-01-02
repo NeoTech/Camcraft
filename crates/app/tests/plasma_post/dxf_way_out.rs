@@ -98,7 +98,7 @@ fn the_stated_side_of_holes_alone_and_of_parts_alone_is_right_up_to_the_post() {
             }
             for (picks, then) in jobs {
                 let text = job_of(&tag, &dxf, &l, picks, false).expect_err("a contour that is not cut stands round it");
-                for says in [HOLES_OR_PARTS, "stands round it", "In Per-chain overrides, if they are holes, set each Side to Inside. If they are parts, set each Side to Outside.",
+                for says in [HOLES_OR_PARTS, "stands round it", "In Per-chain overrides, set the side of ", ": Inside for each one that is a hole, and Outside for each one that is a part or an island. The torch",
                     "keeps clear only of the contours that are picked with them: if an island stands in a hole, pick it too, with Outside"] {
                     assert!(text.contains(says), "{tag}: '{says}' is not in: {text}");
                 }

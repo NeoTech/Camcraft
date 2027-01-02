@@ -310,6 +310,7 @@ mod dxf_hatch;
 pub(crate) use dxf_hatch::unsure_chain;
 mod dxf_outline;
 pub(crate) mod dxf_question;
+mod dxf_answer;
 mod dxf_sides;
 mod dxf_way_out;
 pub(crate) use dxf_outline::unsure_role;

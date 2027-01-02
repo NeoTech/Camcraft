@@ -13,6 +13,9 @@ use camcraft_app::posting::Posted;
 
 /// The first words of each text for picks that a contour which is not cut stands round (#10159).
 pub const HOLES_OR_PARTS: &str = "CamCraft cannot know if these contours are holes or parts. ";
+/// Then the answer of a 2D Contour and a 2D Chamfer, where one Side can be right for each contour that is cut.
+pub const ONE_SIDE: &str = "One Side goes to each contour that the operation cuts. If all of them are holes, set Side to Inside. \
+    If all of them are parts or islands, set Side to Outside. If there are both, use two operations, one for each Side.";
 
 #[derive(Clone, Copy, Debug)]
 pub enum Form {

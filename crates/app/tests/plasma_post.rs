@@ -348,3 +348,5 @@ mod dxf_way_out;
 // #10159: which of two reasons is told first.
 #[path = "plasma_post/dxf_first_reason.rs"]
 mod dxf_first_reason;
+#[path = "plasma_post/dxf_mixed_sides.rs"]
+mod dxf_mixed_sides;

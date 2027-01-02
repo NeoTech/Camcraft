@@ -64,7 +64,7 @@ fn the_reason_that_the_picks_do_not_repair_is_told_first_for_each_pair() {
 fn with_no_fault_in_the_drawings_the_picks_that_the_text_names_are_right_up_to_the_post() {
     for one in [true, false] {
         let text = made([Reason::NotCut; 2], one, false).expect_err("no outline is cut");
-        assert!(text.contains(HOLES_OR_PARTS) && text.contains("If they are holes, pick each contour of the part round them too"), "{text}");
+        assert!(text.contains(HOLES_OR_PARTS) && text.contains("Pick also each contour of a part that stands round them"), "{text}");
         assert_eq!(made([Reason::NotCut; 2], one, true), Ok(Vec::new()), "one drawing {one}");
     }
 }

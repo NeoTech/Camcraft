@@ -101,14 +101,15 @@ refuses: this hole cannot be cut with the small-hole rule.
 
 **A job that cuts only the holes asks for the side one time.** A closed contour round
 the picks that is not cut can be the edge of a plate or a frame on the sheet. The lines
-are the same, so the operation asks, and the text names the contour. State the side of
-each chain in **Per-chain overrides**:
+are the same, so the operation asks, and the text names the contour, and each chain
+whose side you must state. Set it in **Per-chain overrides**, for these chains only.
+Leave the side of each other chain as it is: Auto knows it.
 
-- The picks are **holes**: set each one to **Inside**. If an island stands in a hole,
+- A **hole**: set it to **Inside**. If an island stands in a hole,
   pick it too, with **Outside**: the torch keeps clear only of the contours that are
   picked with the hole, and without the island in the picks it can go through it.
-- The picks are **parts**: set each one to **Outside**. When they stand in the window of
-  a plate that stays, look at each lead: it does not keep clear of that window.
+- A **part** or an island: set it to **Outside**. When it stands in the window of a
+  plate that stays, look at each lead: it does not keep clear of that window.
 
 A program from before this rule reads Stale, also when it was right, and the reason is
 the same text.

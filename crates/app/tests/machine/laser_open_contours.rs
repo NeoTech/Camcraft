@@ -11,6 +11,9 @@ pub(super) mod layouts;
 // #10159: two holes that ask for two different reasons.
 #[path = "../common/dxf_reasons.rs"]
 pub(super) mod reasons;
+// #10159: operations whose contours can need different sides.
+#[path = "../common/dxf_mixed.rs"]
+pub(super) mod mixed;
 
 use super::*;
 use layouts::{faults, layouts, posted_faults, Layout, HOLES_OR_PARTS, PART};
@@ -64,7 +67,7 @@ fn the_texts_lead_to_a_drawing_without_the_lines_and_without_the_frame() {
         for text in ["take the whole profile", "Pick also each closed outline that", "per-chain", "Inside or Outside"] {
             assert!(!why.contains(text), "'{text}' is in: {why}");
         }
-        assert!(why.contains(FRAME) || why.contains("If they are parts, take each contour round them out of the drawing. Do not pick a frame"), "{why}");
+        assert!(why.contains(FRAME) || why.contains("take each line of it out of the drawing. Do not pick a frame"), "{why}");
     };
     // The whole drawing with the line, then the picks, then the drawing without the line.
     let (world, _) = doc_of(&mixed(true, true));
@@ -153,8 +156,8 @@ fn the_way_out_of_holes_alone_and_of_parts_alone_is_right_up_to_the_post() {
             let (world, mut h) = doc_of(&l.dxf(false, frames));
             let why = cut_picks(&world, &mut h, l.layers(of).into_iter().map(layer).collect()).expect_err("a contour that is not cut");
             for says in [HOLES_OR_PARTS, "stands round it", "A Laser Profile has no Side: it reads the side from the contours that it cuts",
-                "If they are holes, pick each contour of the part round them too: the outline is then cut last. Holes alone cannot be cut here.",
-                "If they are parts, take each contour round them out of the drawing. Do not pick a frame"] {
+                "Pick also each contour of a part that stands round them: the outline is then cut last. Holes alone cannot be cut here.",
+                "A frame is no contour of a part: take each line of it out of the drawing. Do not pick a frame"] {
                 assert!(why.contains(says), "{}: '{says}' is not in: {why}", l.tag);
             }
             assert!(!why.contains("set Side") && !why.contains("overrides"), "a laser has no side: {why}");

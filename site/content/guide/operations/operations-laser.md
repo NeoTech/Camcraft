@@ -79,10 +79,15 @@ closed contour round the picks that is not cut can be the edge of a plate or a f
 the sheet. The lines are the same, so the job is refused, and the text names the
 contour. A laser profile reads the side from the rings that it cuts. Thus:
 
-- The picks are **holes**: pick each contour of the part round them too. The outline is
-  then cut last. The holes alone cannot be cut in this operation.
-- The picks are **parts**: take each contour round them out of the drawing. A border is
-  often two rectangles.
+- **A contour of a part stands round the picks**: pick it too, and each other contour of
+  that part round them. The outline is then cut last. The holes alone cannot be cut in
+  this operation.
+- **A frame stands round the picks**: take each line of it out of the drawing. A border
+  is often two rectangles.
+
+To cut only a part that lies in the window of a plate, use a drawing of that part with
+its holes and without the plate. Do not take only a few contours of the plate out: each
+one that is gone turns the sides of those in it round.
 
 A program from before this rule reads Stale, and the reason is the same text.
 

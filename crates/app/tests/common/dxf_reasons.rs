@@ -105,7 +105,7 @@ pub fn picks(world: &World, one: bool, plates: bool) -> Vec<GeoSel> {
 pub fn tells_the_first(tag: &str, text: &str, pair: [Reason; 2]) {
     let first = pair[0].min(pair[1]);
     assert!(text.contains(first.says()), "{tag}: {first:?} is not told first: {text}");
-    for not in ["set Side to", "set each Side to", HOLES_OR_PARTS] {
+    for not in ["set Side to", "set the side of", HOLES_OR_PARTS] {
         assert!(!text.contains(not), "{tag}: '{not}' leads past {first:?}: {text}");
     }
 }

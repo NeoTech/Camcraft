@@ -30,6 +30,8 @@ mod laser_open_contours;
 // #10159: which of two reasons is told first.
 #[path = "laser_first_reason.rs"]
 mod laser_first_reason;
+#[path = "laser_mixed_sides.rs"]
+mod laser_mixed_sides;
 
 const MACHINE: &str = "Grbl laser cutter (template)";
 const POST: &str = "Grbl 1.1 Laser";

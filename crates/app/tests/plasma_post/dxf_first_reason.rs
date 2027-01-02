@@ -1,6 +1,6 @@
 //! #10159: two holes of one Plasma Profile for which Auto asks for two different reasons
-//! (`common/dxf_reasons.rs`), up to the post. The text of the hole in a good plate says "set each Side to
-//! Inside", and with those sides nothing asks for the other hole. So the fault of the drawing is told first.
+//! (`common/dxf_reasons.rs`), up to the post. The text of the hole in a good plate says to set its
+//! side to Inside, and with those sides nothing asks for the other hole. So the fault of the drawing is told first.
 //! Gate map: covers app::operation (dxf_sides, dxf_way_out, contour_sketch_pick, plasma_sketch).
 //! Provenance: our own tests over our own made-up drawings.
 
@@ -81,7 +81,7 @@ fn a_fault_at_a_hole_with_a_stated_side_is_told_while_the_other_one_asks() {
 fn with_no_fault_in_the_drawings_the_side_that_the_text_names_is_right_up_to_the_post() {
     for one in [true, false] {
         let text = made([Reason::NotCut; 2], one, 0).expect_err("no outline is cut");
-        assert!(text.contains(HOLES_OR_PARTS) && text.contains("if they are holes, set each Side to Inside"), "{text}");
+        assert!(text.contains(HOLES_OR_PARTS) && text.contains("Inside for each one that is a hole, and Outside for each one that is a part or an island."), "{text}");
         assert_eq!(made([Reason::NotCut; 2], one, 2), Ok(Vec::new()), "one drawing {one}");
     }
 }
