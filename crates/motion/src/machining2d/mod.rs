@@ -293,7 +293,7 @@ pub use chamfer_ride::{
 pub use circular::{CIRCULAR_PICK_Z_UNREAD, CircularParams, CircularPicks, CircularV2Job, V2_CIRCULAR, circular, circular_picked, circular_v2::circular_v2, circular_v2::bore_v2::{BoreV2Job, HoleFacts, V2_BORE, bore_v2, bore_v2_settings}, circular_v2_settings};
 pub use edge_trace::{edge_trace, EdgeKeep, EdgeSide, EdgeTraceParams};
 pub use contour::{contour, contour_on_bodies, contour_on_part, contour_on_picked, ContourParams, Lead, Side};
-pub use contour_v2::{contour_v2, ContourJob, V2_CONTOUR, V2_NOT_ROUGHED, WallPass};
+pub use contour_v2::{contour_v2, ContourJob, V2_CONTOUR, V2_NOT_ROUGHED, WallPass, WallTool};
 pub use adaptive_v2::{adaptive_v2, adaptive_v2_settings, V2_ADAPTIVE, V2_LOAD_TOLERANCE};
 pub use trochoid_v2::{trochoid_v2, trochoid_v2_settings, V2_TROCHOIDAL_SLOT};
 pub use {offset_v2::{offset_v2, offset_v2_settings, V2_OFFSET}, face_stage::face_v2::{face_v2, face_v2_envelope, Band, FaceV2Job, Obstacle, V2_FACE}};

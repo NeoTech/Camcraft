@@ -692,7 +692,7 @@ pub(super) fn collect_walk(world: &World, op: &Operation, op_name: &str, walk: O
     Ok(GenJob {
         op_name: op_name.to_owned(),
         params: super::exact_loop::fitted(world, op, params),
-        planner: super::planner_choice::JobPlanner::of(world, op, op_name, setup, tool.diameter * 0.5),
+        planner: super::planner_choice::JobPlanner::of(world, op, op_name, setup),
         tool,
         body,
         neck,

@@ -9,6 +9,7 @@
 
 use super::tests::{R_TOOL, R_WALL, between_levels, inside, params, refusal, roughing, two_levels, walls};
 use super::*;
+use crate::cl::Move;
 use crate::links::Link;
 use camcraft_pathkernel::entry::HELIX_NO_ROOM;
 

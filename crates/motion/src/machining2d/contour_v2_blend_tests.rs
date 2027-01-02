@@ -44,7 +44,7 @@ pub(super) fn to_polys(p: Point2, polys: &[Vec<Point2>], closed: bool) -> f64 {
 
 /// The tool-centre polylines of the cutting moves of `passes`, arcs flattened.
 pub(super) fn pass_lines(passes: &[WallPass]) -> Vec<Vec<Point2>> {
-    passes.iter().flat_map(|p| p.moves.iter()).filter(|m| m.kind != MoveKind::Rapid).map(|m| flattened(m).expect("xy")).collect()
+    passes.iter().flat_map(|p| p.moves.iter()).filter(|m| m.kind != MoveKind::Rapid).map(|m| cleared::flattened(m).expect("xy")).collect()
 }
 
 /// The deepest point of the disc of radius `r` about `q` that no disc of
@@ -88,7 +88,7 @@ pub(super) fn region_roughing(walls: &Region, leave: f64, z: f64, (step, count):
         }
         d += step;
     }
-    WallPass { moves, leave }
+    WallPass { moves, leave, tool: WallTool::Flat { radius: R_TOOL } }
 }
 
 /// Rings 2 mm apart until the area ends.
@@ -145,7 +145,7 @@ fn a_round_wall_has_no_turn_and_plans_the_same_lap_with_blends() {
     let passes = [roughing(0.2, -5.0)];
     let plain = contour_v2(&params(), inside(&walls(), &passes)).expect("plain");
     let path = contour_v2(&blended(), inside(&walls(), &passes)).expect("blended");
-    let lines = |p: &Toolpath| p.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z + 5.0).abs() < 1e-9).map(|m| flattened(m).expect("xy")).collect::<Vec<_>>();
+    let lines = |p: &Toolpath| p.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z + 5.0).abs() < 1e-9).map(|m| cleared::flattened(m).expect("xy")).collect::<Vec<_>>();
     let a = lines(&plain);
     let worst = dense(&path, -5.0).iter().map(|q| to_polys(*q, &a, false)).fold(0.0_f64, f64::max);
     assert!(worst <= 0.01, "a round wall keeps its lap: {worst}");

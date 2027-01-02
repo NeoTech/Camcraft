@@ -15,6 +15,7 @@
 //! of plane segments (de Berg et al., Computational Geometry, ch. 1).
 
 use super::super::*;
+use crate::cl::Move;
 use crate::geo2d::Loop;
 use camcraft_pathkernel::entry::HELIX_CORE;
 
@@ -225,7 +226,7 @@ fn case(g: &mut Rng, t: &mut Tally) {
         stepdown: g.range(2.0, 5.0),
         ..super::params()
     };
-    let passes = [WallPass { moves: roughing(&ring, &walls, inside, r, leave, bottom), leave }];
+    let passes = [WallPass { moves: roughing(&ring, &walls, inside, r, leave, bottom), leave, tool: WallTool::Flat { radius: r } }];
     let (lo, hi) = walls.bounds().expect("bounds");
     let m = r + leave + 4.0 * r + 2.0;
     let stock = Region::new(vec![Loop::new(vec![p(lo.x - m, lo.y - m), p(hi.x + m, lo.y - m), p(hi.x + m, hi.y + m), p(lo.x - m, hi.y + m)]).expect("loop")]).expect("stock");
