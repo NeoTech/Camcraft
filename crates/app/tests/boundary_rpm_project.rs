@@ -3,6 +3,9 @@
 //! `boundary_rpm`, the cached spindle changes and the posted S lines, and
 //! its cache stays trusted. A file without the keys (written before
 //! #6684) reads as no change: the pass runs at the operation's own speed.
+//! A file with the rpm steps the file version (v120), so that an older
+//! release refuses it; a change off its move in the file is kept, so that
+//! the post refuses the operation by name.
 //!
 //! Gate map: covers app::project (params, params_impl, entity,
 //! spindle_dto), app::operation (finish3d_boundary, params digest),
@@ -21,7 +24,8 @@ use flecs_ecs::prelude::World;
 use serde_json::Value;
 
 const TOOL: &str = "BN-0600";
-const PASS_RPM: f64 = 9000.0;
+/// Not the 9000 rpm of BN-0600, so the posted text tells the two speeds apart.
+const PASS_RPM: f64 = 7000.0;
 
 /// The 20 x 20 x 10 mm block, a 3D Finish Parallel with the boundary
 /// pass at its own feed and `PASS_RPM`, generated.
@@ -123,4 +127,50 @@ fn a_file_without_the_keys_runs_the_pass_at_the_operations_own_speed() {
     h.execute(&old, GenerateOperation::new(&old, "Finish").unwrap());
     assert!(spindle_of(&old).is_empty(), "the generated path changes no speed");
     assert_eq!(s_lines(&old), [tool_s], "one S line, the operation's own, and no dwell");
+}
+
+#[test]
+fn a_saved_boundary_rpm_steps_the_file_version_so_an_older_release_refuses_it() {
+    let version = |text: &str| serde_json::from_str::<Value>(text).unwrap()["version"].as_u64().unwrap();
+    let world = generated();
+    let text = project::save_text(&world).unwrap();
+    assert_eq!(version(&text), u64::from(project::BOUNDARY_RPM_PROJECT_VERSION), "the rpm steps the file");
+    // Each release before the step reads at most v118 (the skipped hatches).
+    const { assert!(project::BOUNDARY_RPM_PROJECT_VERSION > project::SKIPPED_HATCH_PROJECT_VERSION) };
+    assert_eq!(rpm_of(&reopened(&text)), Some(PASS_RPM), "this build reads its own step");
+    let mut file: Value = serde_json::from_str(&text).unwrap();
+    strip(&mut file);
+    file["version"] = u64::from(project::PROJECT_VERSION).into();
+    let old = reopened(&file.to_string());
+    assert!(project::save_text(&old).is_ok_and(|t| version(&t) < u64::from(project::BOUNDARY_RPM_PROJECT_VERSION)), "no rpm: no step");
+}
+
+/// Move the witness of the first cached spindle change by 1 mm in X.
+fn shift_witness(v: &mut Value) -> usize {
+    match v {
+        Value::Object(map) if map.contains_key("moves") => match map.get_mut("spindle").and_then(|s| s.get_mut(0)) {
+            Some(c) => {
+                c["from"][0] = (c["from"][0].as_f64().unwrap() + 1.0).into();
+                1
+            }
+            None => 0,
+        },
+        Value::Object(map) => map.values_mut().map(shift_witness).sum(),
+        Value::Array(items) => items.iter_mut().map(shift_witness).sum(),
+        _ => 0,
+    }
+}
+
+/// A file whose change is off its move (an edit by hand, a broken writer):
+/// the loader keeps the change, so the post refuses the operation by name
+/// and does not cut the pass at the operation's speed without a word.
+#[test]
+fn a_change_off_its_move_in_the_file_refuses_the_post_by_name() {
+    let world = generated();
+    let mut file: Value = serde_json::from_str(&project::save_text(&world).unwrap()).unwrap();
+    assert_eq!(shift_witness(&mut file), 1, "one cached path with changes");
+    let back = reopened(&file.to_string());
+    assert_eq!(spindle_of(&back).len(), 2, "both changes are kept: {:?}", spindle_of(&back));
+    let why = posting::post_setup_unwritten(&back).expect_err("refused");
+    assert!(why.contains("operation Finish: its spindle speed changes do not sit on their moves - refused; generate it again"), "{why}");
 }

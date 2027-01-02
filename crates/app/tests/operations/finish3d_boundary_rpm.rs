@@ -29,7 +29,8 @@ use flecs_ecs::prelude::World;
 const TOOL: &str = "BN-0600";
 const TOP: f64 = 10.0;
 const PASS_FEED: f64 = 250.0;
-const PASS_RPM: f64 = 9000.0;
+/// Not the 9000 rpm of BN-0600, so the posted text tells the two speeds apart.
+const PASS_RPM: f64 = 7000.0;
 
 fn document() -> (World, History) {
     let world = world::new_world();
@@ -103,7 +104,7 @@ fn a_stated_rpm_runs_the_pass_at_its_speed_and_the_lines_at_the_tools() {
     let posted = posting::post_setup_unwritten(&world).expect("the program posts");
     let words: Vec<&str> = posted.program.lines().filter(|l| l.starts_with('S') || l.starts_with("G4 ")).collect();
     assert_eq!(words.len(), 5, "{}", posted.program);
-    assert_eq!((words[1], words[2], words[4]), ("S9000 M3", "G4 P2000", "G4 P2000"), "{}", posted.program);
+    assert_eq!((words[0], words[1], words[2], words[4]), ("S9000 M3", "S7000 M3", "G4 P2000", "G4 P2000"), "{}", posted.program);
     assert_eq!(words[0], words[3], "back to the tool's speed: {}", posted.program);
 
     // The dwell of the change back runs above the pass's last point, not
@@ -164,7 +165,8 @@ fn with_stock_to_leave_each_change_stays_on_its_move_and_the_program_posts() {
     assert!(path.spindle.iter().all(|c| c.is_sane(&path.moves)), "each change sits on its move: {:?}", path.spindle);
     h.execute(&world, GenerateOperation::new(&world, "Finish").expect("generate"));
     let posted = posting::post_setup_unwritten(&world).expect("the program posts");
-    assert!(posted.program.lines().any(|l| l == "S9000 M3"), "{}", posted.program);
+    let s: Vec<&str> = posted.program.lines().filter(|l| l.starts_with('S')).collect();
+    assert_eq!(s, ["S9000 M3", "S7000 M3", "S9000 M3"], "{}", posted.program);
 }
 
 /// The rpm and the stepdown stand side by side in the digest: the same
@@ -185,11 +187,11 @@ fn an_rpm_and_a_stepdown_of_the_same_number_have_their_own_stamps() {
 #[test]
 fn an_rpm_outside_the_machines_range_is_refused_by_name_at_generate() {
     let (world, mut h) = document();
-    let mill = Machine { model: "TestBench mill".into(), spindle_max: Some(8000.0), ..Default::default() };
+    let mill = Machine { model: "TestBench mill".into(), spindle_max: Some(6000.0), ..Default::default() };
     h.execute(&world, LoadMachine::new(&world, "mill.mch".into(), Some(mill)).expect("mill"));
     let op = operation_with(&world, &mut h, params(true, Some(PASS_RPM)));
     let why = operation::generate(&world, &op, "Finish").expect_err("refused").to_string();
-    assert!(why.contains("Finish: the boundary pass runs 9000 rpm, above the machine's 8000"), "{why}");
+    assert!(why.contains("Finish: the boundary pass runs 7000 rpm, above the machine's 6000"), "{why}");
     assert!(why.contains("set the boundary pass rpm inside the machine's range, or clear it"), "{why}");
 }
 
@@ -202,4 +204,58 @@ fn an_rpm_that_is_not_a_speed_refuses_by_field_name() {
         assert!(e.to_string().contains("boundary_rpm"), "{bad}: {e}");
     }
     assert!(create(f64::NAN).is_err(), "a NaN rpm is refused");
+}
+
+/// The chip-load job of the delta review (#8143 beside #6684): the block in
+/// Mild steel, BN-0600 in carbide (2 flutes, 9000 rpm), feed `feed`,
+/// boundary feed `pass_feed`, plunge 20.
+fn chip_job(op_rpm: Option<f64>, pass_rpm: f64, feed: f64, pass_feed: f64) -> World {
+    use camcraft_app::commands::{ChangeTool, EditOperationParams, SetStockMaterial};
+    let (world, mut h) = document();
+    h.execute(&world, SetStockMaterial::new(&world, Some(tools::WorkMaterial::MildSteel)).expect("steel stock"));
+    let tool = model::find_by_name(&world, TOOL).and_then(|t| model::tool_of(&world, &t)).expect("tool");
+    let carbide = tools::Tool { tool_material: Some(tools::ToolMaterial::Carbide), ..tool };
+    h.execute(&world, ChangeTool::new(&world, TOOL, carbide).expect("carbide"));
+    let mut p = params(true, Some(pass_rpm));
+    let OpParams::Finish3D { feed: f, plunge_feed, boundary_feed, .. } = &mut p else {
+        panic!("expected the 3D Finish seed");
+    };
+    (*f, *plunge_feed, *boundary_feed) = (feed, 20.0, Some(pass_feed));
+    operation_with(&world, &mut h, p);
+    if op_rpm.is_some() {
+        h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "Finish", op_rpm).expect("operation speed"));
+    }
+    h.execute(&world, GenerateOperation::new(&world, "Finish").expect("generate"));
+    world
+}
+
+/// A boundary pass at 600 rpm with F200 cuts 0.1667 mm per tooth, x4.17 of
+/// the steel table: refused by name, at the pass's own speed.
+#[test]
+fn the_chip_gate_judges_the_boundary_pass_at_its_own_speed() {
+    let world = chip_job(None, 600.0, 200.0, 200.0);
+    let said = camcraft_app::chip_pair::problems(&world);
+    eprintln!("{said:?}");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("Finish: boundary feed 200 of the boundary pass at 600 rpm (the pass's own speed) is 0.1667 mm/tooth"), "{said:?}");
+    assert!(said[0].contains("(x4.17) - lower the boundary feed, or change the boundary pass rpm"), "{said:?}");
+    let why = posting::post_setup_unwritten(&world).expect_err("refused");
+    assert!(why.contains("boundary feed 200 of the boundary pass at 600 rpm"), "{why}");
+
+    // Boundary rpm 100, boundary feed 800: 4 mm per tooth, named at 100 rpm.
+    let world = chip_job(None, 100.0, 200.0, 800.0);
+    let said = camcraft_app::chip_pair::problems(&world);
+    assert!(said.len() == 1 && said[0].starts_with("Finish: boundary feed 800 of the boundary pass at 100 rpm (the pass's own speed) is 4.0000 mm/tooth"), "{said:?}");
+}
+
+/// The operation at 600 rpm with F20 (0.0167 mm per tooth) and the pass at
+/// 9000 rpm with F200 (0.0111): each inside the table, so the program posts.
+#[test]
+fn a_fast_boundary_pass_beside_a_slow_operation_posts() {
+    let world = chip_job(Some(600.0), 9000.0, 20.0, 200.0);
+    assert_eq!(camcraft_app::chip_pair::problems(&world), Vec::<String>::new());
+    assert_eq!(camcraft_app::chip_pair::warning_texts(&world, None), Vec::<String>::new());
+    let posted = posting::post_setup_unwritten(&world).expect("the program posts");
+    let s: Vec<&str> = posted.program.lines().filter(|l| l.starts_with('S')).collect();
+    assert_eq!(s, ["S600 M3", "S9000 M3", "S600 M3"], "{}", posted.program);
 }

@@ -157,9 +157,36 @@ fn highest_version_wins_with_spindle_rpm_and_in_mixed_libraries() {
 fn version_above_newest_is_refused_naming_supported_versions() {
     let text = cut_recipe::to_text(&[plain(OpType::Face, "f")]).expect("write");
     let mut doc: Value = serde_json::from_str(&text).expect("json");
-    doc["version"] = json!(6);
-    let err = cut_recipe::parse(&doc.to_string()).expect_err("v6 refused");
-    assert_eq!(err, "cut recipe library version Some(6) is not 1, 2, 3, 4 or 5");
+    doc["version"] = json!(7);
+    let err = cut_recipe::parse(&doc.to_string()).expect_err("v7 refused");
+    assert_eq!(err, "cut recipe library version Some(7) is not 1, 2, 3, 4, 5 or 6");
+}
+
+/// #6684: a 3D Finish recipe with its boundary pass's own rpm steps the
+/// library to version 6, above every key of version 5, so that a release
+/// that reads version 5 refuses it instead of cutting the pass at the
+/// operation's speed. Without the rpm the recipe keeps version 1.
+#[test]
+fn a_boundary_rpm_steps_the_library_to_version_6() {
+    let pass = |rpm: Option<f64>| {
+        let mut r = plain(OpType::Finish3D, "finish");
+        let OpParams::Finish3D { boundary_pass, boundary_feed, boundary_rpm, .. } = &mut r.params else {
+            panic!("expected the 3D Finish seed");
+        };
+        (*boundary_pass, *boundary_feed, *boundary_rpm) = (true, Some(250.0), rpm);
+        r
+    };
+    let without = cut_recipe::to_text(&[pass(None)]).expect("write without");
+    assert_eq!(version_of(&without), cut_recipe::VERSION, "no rpm: no step");
+    let with = pass(Some(5000.0));
+    let text = cut_recipe::to_text(std::slice::from_ref(&with)).expect("write with");
+    assert_eq!(version_of(&text), cut_recipe::BOUNDARY_RPM_VERSION);
+    const { assert!(cut_recipe::BOUNDARY_RPM_VERSION > cut_recipe::PARAMS_STEP_VERSION) };
+    assert_eq!(cut_recipe::parse(&text).expect("parse"), [with.clone()], "the rpm survives the library");
+    let deep = seven_cases().into_iter().next().expect("deep_peck").2;
+    for pair in [[with.clone(), deep.clone()], [deep, with]] {
+        assert_eq!(version_of(&cut_recipe::to_text(&pair).expect("mixed")), cut_recipe::BOUNDARY_RPM_VERSION, "the higher step wins");
+    }
 }
 
 #[test]

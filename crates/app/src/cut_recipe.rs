@@ -45,6 +45,9 @@ const OPEN_FEEDS_VERSION: u64 = 4;
 /// `edge`, `picks.tabs`, `deep_peck`). Older releases ignore these keys and
 /// drop them on the next save.
 pub const PARAMS_STEP_VERSION: u64 = 5;
+/// #6684: a 3D Finish recipe states its boundary pass's own rpm. A build
+/// that reads v5 ignores the key and cuts the pass at the operation's speed.
+pub const BOUNDARY_RPM_VERSION: u64 = 6;
 
 /// One saved recipe.
 #[derive(Clone, Debug, PartialEq)]
@@ -188,10 +191,10 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
     }
     let version = doc.get("version").and_then(Value::as_u64);
     match version {
-        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION | OPEN_FEEDS_VERSION | PARAMS_STEP_VERSION) => {}
+        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION | OPEN_FEEDS_VERSION | PARAMS_STEP_VERSION | BOUNDARY_RPM_VERSION) => {}
         other => {
             return Err(format!(
-                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION}, {SPINDLE_RPM_VERSION}, {OPEN_FEEDS_VERSION} or {PARAMS_STEP_VERSION}"
+                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION}, {SPINDLE_RPM_VERSION}, {OPEN_FEEDS_VERSION}, {PARAMS_STEP_VERSION} or {BOUNDARY_RPM_VERSION}"
             ));
         }
     }

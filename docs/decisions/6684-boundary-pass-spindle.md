@@ -79,3 +79,16 @@ Finish pin names it as the one field without a control. Dropped: to add the
 row in a merge, which is new page work with its own Auto seed and look. At the
 same merge `Leave::lift` (#8072) raises each change's witness with its move,
 and the cache loader (#9714) reads the changes.
+
+**7. The chip-load gate and the file version, at the delta review of
+2027-01-01 (`worker-7505b`, account `sn3ro`).** `main`'s chip-load gate
+(#8143, `chip_pair`) judged every feed at the operation's speed. With a
+boundary pass and a boundary rpm it now judges the pass's feed
+(`boundary_feed`, or `feed`) and the plunge into the pass at the pass's rpm,
+and the other feeds at the operation's speed (`chip_pair::feeds::own_speed`);
+the line names the speed it used. A stated `boundary_rpm` steps the project
+file to v120 and the cut recipe library to version 6 (`PARAMS_STEPS`,
+#10006), so that an older release refuses the file instead of posting the
+pass at the operation's speed. Dropped: a per-move chip judge that reads each
+move's rpm from the path's changes; the pass is the only part of any
+operation that runs at another speed today.

@@ -303,6 +303,28 @@ fn a_frame_keeps_a_stated_spindle_c_on_every_move_it_maps() {
     }
 }
 
+/// #6684: a spindle change rides a tilted frame like a probe touch: its
+/// index to the world move that its local move starts (an arc before it
+/// becomes chords), its witness mapped with it, so it still sits on its move.
+#[test]
+fn a_tilted_frame_keeps_each_spindle_change_on_its_move() {
+    let tilted = TiltedFrame::from_angles(p(1.0, 0.0, 5.0), 30.0, 0.0).expect("tilted frame");
+    let mut b = PathBuilder::new(p(10.0, 0.0, -2.0));
+    b.push_arc(MoveKind::Feed, p(0.0, 10.0, -2.0), Some(500.0), pt(0.0, 0.0), true);
+    b.push(MoveKind::Feed, p(0.0, 20.0, -2.0), Some(500.0));
+    b.push(MoveKind::Rapid, p(0.0, 20.0, 10.0), None);
+    let mut local = b.finish();
+    let first = SpindleChange::before(&local.moves, 0, Some(5000.0)).expect("a change on move 0");
+    let back = SpindleChange::before(&local.moves, 2, None).expect("a change on move 2");
+    local.spindle = vec![first, back];
+    let (world, starts) = tilted.world_path_with_starts(&local, 0.001);
+    assert!(world.moves.len() > local.moves.len(), "the arc is walked as chords: {}", world.moves.len());
+    let got: Vec<(usize, Option<f64>)> = world.spindle.iter().map(|c| (c.at, c.rpm)).collect();
+    assert_eq!(got, [(starts[0], Some(5000.0)), (starts[2], None)], "each change on the world move its local move starts");
+    assert!(spindle_changes_sane(&world.spindle, &world.moves), "each witness sits on its world move: {:?}", world.spindle);
+    assert_eq!(world.spindle[1].from, tilted.to_world(local.moves[2].from));
+}
+
 #[test]
 fn a0_b180_frame_keeps_plane_x_on_machine_x() {
     // Regression (#2133): sin(180 deg) float dust (~1.22e-16) must not make
