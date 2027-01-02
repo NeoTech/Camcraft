@@ -13,7 +13,7 @@
 //! law helpers of `super::slug`. Our own code.
 
 use super::passes;
-use super::slug::{components, kerf_hull, kerf_of, plate_at};
+use super::slug::{components, kerf_hull, kerf_of, plate_at, TOUCH};
 use super::{kerf, CutSide, WireSection, SLUG_AREA_TOL};
 use crate::cl::Toolpath;
 use crate::geo2d::Region;
@@ -94,6 +94,9 @@ pub fn cut_stock(
         return Ok(stock.clone());
     }
     let (open, kerf) = prior_kerf(z, prior)?;
+    // #9524: grow by TOUCH (as #9035 does for the hold law) so a 1e-6 mm
+    // rounding strip along a kerf ending on the stock edge cannot hide a split.
+    let kerf = kerf.offset(TOUCH).map_err(|e| e.to_string())?;
     let hull = if open {
         None
     } else {
