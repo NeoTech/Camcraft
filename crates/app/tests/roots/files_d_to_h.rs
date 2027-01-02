@@ -217,6 +217,8 @@ mod f0_fixtures;
 mod f0_float_roundtrip;
 #[path = "../floor_stock_recipe_base.rs"]
 mod f0_floor_stock_recipe_base;
+#[path = "../fluidnc_stroke.rs"]
+mod f0_fluidnc_stroke;
 #[path = "../flute_reach.rs"]
 mod f0_flute_reach;
 #[path = "../flute_reach_ops.rs"]
