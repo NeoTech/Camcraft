@@ -50,15 +50,72 @@ pub(super) fn feeds_group(st: State) -> Page {
     h
 }
 
-pub(super) fn type_in(h: &mut Page, label: &str, text: &str) {
+fn type_without_enter(h: &mut Page, label: &str, text: &str) {
     h.get_by_role_and_label(Role::SpinButton, label).click();
     h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     h.run_steps(2);
     h.get_by_role_and_label(Role::SpinButton, label).type_text(text);
     h.run_steps(2);
+}
+
+pub(super) fn type_in(h: &mut Page, label: &str, text: &str) {
+    type_without_enter(h, label, text);
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
+}
+
+// #10466: change the document unit through the command queue, without a click on the page.
+fn set_units(st: &mut State, unit: Unit) {
+    st.pending.push_back(CommandKind::SetUnits(unit));
+    st.drain_actions();
+    st.sync_ops_ui();
+    assert_eq!(units::of(&st.world), unit);
+}
+
+fn switch_while_editing(label: &str, from: Unit, click_away: bool) -> Page {
+    let mut st = document();
+    if from == Unit::Inches {
+        set_units(&mut st, from);
+    }
+    let mut h = feeds_group(st);
+    let (text, to) = match from {
+        Unit::Millimeters => ("500", Unit::Inches),
+        Unit::Inches => ("10", Unit::Millimeters),
+    };
+    type_without_enter(&mut h, label, text);
+    if click_away {
+        let other = if label == "Feed" { "Plunge feed" } else { "Feed" };
+        h.get_by_role_and_label(Role::SpinButton, other).click();
+        h.run_steps(3);
+    }
+    set_units(h.state_mut(), to);
+    h.run_steps(4);
+    h
+}
+
+#[test]
+fn a_unit_change_discards_a_focused_feed_and_keeps_it_open() {
+    for label in ["Feed", "Plunge feed"] {
+        for from in [Unit::Millimeters, Unit::Inches] {
+            let h = switch_while_editing(label, from, false);
+            let (stored, open) = h.state().op_ui.to_store();
+            assert_eq!((pair(&stored), open), (Some((1200.0, 300.0)), OpenFeeds { feed: true, plunge_feed: true }), "{label} from {from:?}");
+            assert!(h.query_by_label(crate::egui_app::fields::numeric::FRAME_CHANGED).is_some());
+        }
+    }
+}
+
+#[test]
+fn a_unit_change_keeps_a_feed_committed_by_clicking_away() {
+    for (from, given) in [(Unit::Millimeters, 500.0), (Unit::Inches, 254.0)] {
+        for (label, want) in [("Feed", (given, 300.0)), ("Plunge feed", (1200.0, given))] {
+            let h = switch_while_editing(label, from, true);
+            let (stored, open) = h.state().op_ui.to_store();
+            assert_eq!(pair(&stored), Some(want), "{label} from {from:?}");
+            assert_eq!(open, OpenFeeds { feed: label != "Feed", plunge_feed: label != "Plunge feed" });
+        }
+    }
 }
 
 #[test]
