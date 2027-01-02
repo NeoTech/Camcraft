@@ -167,7 +167,7 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
     }
     let id = ui.scope_id().with(("setup_cylinder", setup));
     let mut d: CylDraft = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, CylDraft::default));
-    ui.label("    Pick the bore's or cylinder's curved wall - its facet normals name the axis");
+    ui.label("Pick the bore's or cylinder's curved wall - its facet normals name the axis");
     let mine = state.cylinder_pick.as_ref().is_some_and(|p| p.setup == setup);
     let armed = mine && crate::cylinder_pick::collecting(state);
     ui.horizontal(|ui| {
@@ -186,10 +186,10 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
     if let Some(p) = state.cylinder_pick.as_ref().filter(|p| p.setup == setup)
         && let Some(g) = &p.pick
     {
-        ui.label(format!("      wall: {}", camcraft_app::pick::geo_label(&state.world, g)));
+        ui.label(format!("wall: {}", camcraft_app::pick::geo_label(&state.world, g)));
     }
     ui.horizontal_wrapped(|ui| {
-        let lab = ui.label("      Lands on");
+        let lab = ui.label("Lands on");
         let rows: Vec<_> = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z].into_iter().map(|t| (t, t.label().to_string(), None)).collect();
         let r = kit_choice(ui, id.with("target"), &mut d.target, &rows, 80.0);
         // #1119: the row's label is the combo's accessible name.
@@ -215,7 +215,7 @@ fn cylinder_panel(ui: &mut Ui, state: &mut State, setup: &str) {
         Ok(()) => format!("applies the wall's axis onto {}", d.target.label()),
         Err(why) => why.to_string(),
     };
-    ui.label(RichText::new(format!("      {words}")).weak());
+    ui.label(RichText::new(&*words).weak());
     ui.horizontal(|ui| {
         if ui
             .add_enabled(check.is_ok(), egui::Button::new("Apply cylinder"))
@@ -240,25 +240,23 @@ fn box_panel(ui: &mut Ui, state: &mut State, setup: &str, stock: bool) {
     }
     let id = ui.scope_id().with((if stock { "orient_stock" } else { "orient_model" }, setup));
     let mut point: BoxPoint = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || BoxPoint::Corner));
-    let words = ui.horizontal(|ui| {
+    super::layout::prop_row_hint(ui, "Box point", "Which reading of the box the origin takes.", |ui| {
         let rows: Vec<_> = [BoxPoint::Corner, BoxPoint::Centre].into_iter().map(|p| (p, p.label().to_string(), None)).collect();
-        let r = kit_choice(ui, id, &mut point, &rows, 110.0)
-            .on_hover_text("Which reading of the box the origin takes.");
-        // #1119: no row label beside it, so the combo carries a plain name.
-        let _ = super::fields::named(r, "Box point");
-        ui.data_mut(|m| m.insert_temp(id, point));
-        if stock {
-            let found = crate::stock_corner_cache::read(state, Some(setup));
-            camcraft_app::stock_corner::words_of(&found, Some(setup))
-        } else {
-            match camcraft_app::setup_align::part_aabb_in(&state.world, Some(setup)) {
-                Some(b) => camcraft_app::stock_corner::format_box(&b),
-                None => "there is no model to read a box from - import one first".to_owned(),
-            }
-        }
+        let r = kit_choice(ui, id, &mut point, &rows, 110.0);
+        super::layout::name_by_row(ui, r);
     });
+    ui.data_mut(|m| m.insert_temp(id, point));
+    let words = if stock {
+        let found = crate::stock_corner_cache::read(state, Some(setup));
+        camcraft_app::stock_corner::words_of(&found, Some(setup))
+    } else {
+        match camcraft_app::setup_align::part_aabb_in(&state.world, Some(setup)) {
+            Some(b) => camcraft_app::stock_corner::format_box(&b),
+            None => "there is no model to read a box from - import one first".to_owned(),
+        }
+    };
     // On its own line, so it wraps inside the pane.
-    super::layout::note(ui, words.inner);
+    super::layout::note(ui, words);
     let at = if stock { OriginAt::StockBox(point) } else { OriginAt::ModelBox(point) };
     if ui.button("Place origin").clicked() {
         state.pending.push_back(CommandKind::PlaceSetupOrigin {
@@ -273,7 +271,7 @@ fn vertex_panel(ui: &mut Ui, state: &mut State, setup: &str) {
     if !state.setup_pick_rows.iter().any(|s| s == setup) {
         state.setup_pick_rows.push(setup.to_owned()); // #664
     }
-    ui.label("    Pick a vertex in the viewport for the WCS origin");
+    ui.label("Pick a vertex in the viewport for the WCS origin");
     let mine = state.origin_pick.as_ref().is_some_and(|p| p.setup == setup);
     let armed = mine && crate::origin_pick::collecting(state);
     ui.horizontal(|ui| {
@@ -292,7 +290,7 @@ fn vertex_panel(ui: &mut Ui, state: &mut State, setup: &str) {
     if let Some(p) = state.origin_pick.as_ref().filter(|p| p.setup == setup)
         && let Some(g) = &p.pick
     {
-        ui.label(format!("      point: {}", camcraft_app::pick::geo_label(&state.world, g)));
+        ui.label(format!("point: {}", camcraft_app::pick::geo_label(&state.world, g)));
         if ui.button("Place origin").clicked() {
             state.pending.push_back(CommandKind::PlaceSetupOrigin {
                 setup: setup.to_owned(),

@@ -18,7 +18,19 @@ mod form;
 mod auto_row;
 // The compact card of the operation pages.
 mod card;
-pub use card::{card, in_card, number_layout, number_size};
+// What a card says beside its fields.
+mod card_facts;
+// The parts of a card that are more than a row.
+mod card_parts;
+pub(in crate::egui_app) mod row_id;
+pub(in crate::egui_app) mod row_line;
+pub(in crate::egui_app) mod short_form;
+pub(in crate::egui_app) mod short_names;
+use card_facts::note_row;
+pub(crate) use card_facts::reads_as;
+pub use card_facts::{beside_short, fact, fits_beside, line, plain_row, beside_ink, button_row, buttons_fit, small_width, next_line, tighten, short_line, result, row_result, whole_words, typed_dot};
+pub use card::{card, CHEVRON_X, WORDS_X, compact, in_card, number_layout, number_size, set_compact, space, stacks};
+pub(crate) use card_parts::note_dropdown;
 pub use kit_row::end_rows;
 mod kit_row;
 // #5962 slice 2: the seam's fields fill a kit row's control column.
@@ -45,19 +57,21 @@ pub(crate) use form::*;
 pub(crate) use auto_row::*;
 pub(crate) use status::*;
 pub(crate) use row_name::*;
-pub(crate) use kit_fill::{dropdown, field_width};
+pub(crate) use kit_fill::{FIELD_MIN_W, dropdown, field_width, in_row};
+#[cfg(test)]
+pub(crate) use solidcraft::kit_dropdown;
 #[cfg(test)]
 pub(crate) use kit_fill::book_len as fill_book_len;
-pub(crate) use segments::{Look, Seg, choice_line, choice_primary, kit_segments};
+pub(crate) use segments::{Look, Seg, choice_line, choice_primary, fits as segments_fit, kit_segments};
 pub(crate) mod shelf_popup;
 pub(crate) use searchable_combo::{SearchItem, searchable_combo};
 pub(crate) use kit_icons::ensure_installed as ensure_kit_icons;
 #[cfg(test)]
 pub(crate) use kit_text::KIT_CLOSE;
-pub(crate) use scroll_gutter::{band_reserve, keep_scroll_gutter, note_band, pane_cut};
+pub(crate) use scroll_gutter::{band_reserve, in_pane, keep_scroll_gutter, note_band, pane_cut};
 pub(crate) use solidcraft::{
-    kit_button, kit_checkbox, kit_choice, kit_dropdown, kit_frame_start, kit_menu,
-    kit_number_field_preserving, kit_primary, solidcraft_check_row,
+    kit_button, kit_checkbox, kit_choice, kit_frame_start, kit_menu,
+    card_dropdown, card_menu, menu_holds, kit_number_field_preserving, kit_primary, solidcraft_check_row,
 };
 #[cfg(test)]
 pub(crate) mod auto_probe;

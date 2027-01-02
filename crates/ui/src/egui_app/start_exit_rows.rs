@@ -19,8 +19,8 @@ use camcraft_app::units::{self, Unit};
 
 use crate::start_exit_pick::{StartExitAct, StartExitRole, act_id, armed_id};
 
-use super::fields::num;
-use super::layout::{GROUP_GAP, consequence, list_row, note, prop_row, small_button};
+use super::fields::{named, num};
+use super::layout::{GROUP_GAP, consequence, list_row, list_row_wrapped, note, prop_row, small_button};
 use super::pick_button::collect_button;
 
 /// The two row titles, as the structural tests find them (ops proposal
@@ -33,6 +33,8 @@ pub(super) const AUTOMATIC: &str = "Automatic";
 pub(super) const ENDS_HEADING: &str = "Where the cut starts and ends";
 /// The button that seeds a point to type.
 pub(super) const TYPE: &str = "Type X Y";
+/// Its words in the row of a card.
+const TYPE_SHORT: &str = "X Y";
 
 /// The words of one start or exit row.
 pub(super) struct Words<'a> {
@@ -174,22 +176,59 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
     let is_armed = armed == Some(w.role);
     let (mut arm, mut typed, mut auto) = (false, false, false);
     let title = if w.role == StartExitRole::Start { START_GROUP } else { EXIT_GROUP };
-    head(ui, title, |ui| {
+    let which = if w.role == StartExitRole::Start { "start" } else { "exit" };
+    let card = super::layout::in_card(ui);
+    let mut buttons = |ui: &mut Ui| {
         if picked {
             auto = small_button(ui, AUTOMATIC).on_hover_text(format!("clear the {}: the planner decides", w.role.label())).clicked();
         } else {
-            typed = small_button(ui, TYPE).on_hover_text("type the point in model X and Y").clicked();
+            let r = small_button(ui, if card { TYPE_SHORT } else { TYPE }).on_hover_text("type the point in model X and Y");
+            typed = named(r, TYPE).clicked();
         }
         if let Some(help) = w.pick {
             let label = if is_armed { "Stop picking" } else if w.role == StartExitRole::Start { "Pick start" } else { "Pick exit" };
-            arm = collect_button(ui, crate::pick_collectors::Collector::StartExit, is_armed, label).on_hover_text(help).clicked();
+            let shown = if card && !is_armed { "Pick" } else { label };
+            let r = collect_button(ui, crate::pick_collectors::Collector::StartExit, is_armed, shown).on_hover_text(help);
+            arm = named(r, label).clicked();
         }
-    });
+    };
+    if card {
+        // One row: the title, "Automatic" and the buttons, which keep their whole names.
+        let words = if picked { "picked" } else { AUTOMATIC };
+        let says = |ui: &mut Ui| {
+            let r = list_row(ui, RichText::new(words).weak()).on_hover_text(w.auto);
+            if !picked {
+                let whole = if w.seen { format!("{AUTOMATIC}{AUTO_DOT}{}", w.auto) } else { format!("{AUTOMATIC}{AUTO_DOT}{OWN} {which}") };
+                r.ctx.accesskit_node_builder(r.id, |b| {
+                    b.set_label(whole.clone());
+                    b.set_value(whole);
+                });
+            }
+        };
+        // Where the column has no room for both, the word stands under the buttons.
+        let beside = super::layout::stacks(ui) || super::layout::pane_cut(ui).width() > 270.0;
+        let id = super::layout::row_id::of(ui, which);
+        super::layout::plain_row(ui, title, |ui| {
+            if beside {
+                says(ui);
+            }
+            super::layout::row_id::keep(ui, id, |ui| ui.with_layout(Layout::right_to_left(Align::Center), &mut buttons));
+        });
+        if !beside {
+            ui.push_id(which, |ui| super::layout::plain_row(ui, "", says));
+        }
+    } else {
+        head(ui, title, buttons);
+    }
     match list.first_mut() {
+        None if card => {
+            if w.seen {
+                super::layout::fact(ui, w.auto);
+            }
+        }
         None => {
             // F2: the planner's words describe a way, not a point the page
             // can show, so the row says "Automatic" plainly; the way is the hover.
-            let which = if w.role == StartExitRole::Start { "start" } else { "exit" };
             if w.seen {
                 note(ui, format!("{AUTOMATIC}{AUTO_DOT}{}", w.auto));
             } else {
@@ -206,12 +245,14 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
                 p.z = None;
             }
             if let Some(z) = p.z {
-                note(ui, format!("picked at Z {}", units::len(z, u, 3)));
+                super::layout::fact(ui, &format!("picked at Z {}", units::len(z, u, 3)));
             }
             consequence(ui, w.says);
         }
     }
-    ui.add_space(GROUP_GAP);
+    if !card {
+        ui.add_space(GROUP_GAP);
+    }
     if typed {
         list.push(PathPick::xy(seed));
     }
@@ -255,8 +296,14 @@ pub(super) fn not_taken_groups(ui: &mut Ui, kind: OpType) {
             PickCapability::NotTaken(why) => why.to_owned(),
             _ => "this kind takes a start point only".to_owned(),
         };
+        let words = format!("{NOT_TAKEN}{why}");
+        if super::layout::in_card(ui) {
+            let ink = solidcraft_theme::Tokens::get().form_dim;
+            prop_row(ui, title, |ui| list_row_wrapped(ui, RichText::new(words).color(ink)));
+            continue;
+        }
         head(ui, title, |_| {});
-        note(ui, format!("{NOT_TAKEN}{why}"));
+        note(ui, words);
         ui.add_space(GROUP_GAP);
     }
 }

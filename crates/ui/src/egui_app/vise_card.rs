@@ -200,7 +200,7 @@ fn field(ui: &mut Ui, state: &mut State, vise: &str, setup: Option<&str>, label:
     let shown = state.holding.edit.as_ref().filter(mine).map_or(live, |e| e.value);
     let mut v = shown;
     let u = state.units();
-    let rect = prop_row(ui, label, |ui| super::fields::num_rect(ui, u, &mut v));
+    let rect = prop_row(ui, label, |ui| super::fields::num_at(ui, u, &mut v).rect);
     if let Some((word, hover)) = quiet {
         quiet_word(ui, rect, word, hover);
     }
@@ -210,13 +210,15 @@ fn field(ui: &mut Ui, state: &mut State, vise: &str, setup: Option<&str>, label:
     }
 }
 
-/// A quiet word at the right end of a field, in place of a grey line under it. It is
-/// drawn only where the field has room beside its number.
+/// A quiet word at the right end of a field, or under it where the field has
+/// no room beside its number.
 fn quiet_word(ui: &mut Ui, field: Rect, word: &str, hover: &str) {
-    if field.width() < 110.0 {
+    if !super::layout::fits_beside(ui, field, word) {
+        super::layout::short_line(ui, word, hover, ui.visuals().weak_text_color());
         return;
     }
-    let room = Rect::from_min_max(egui::pos2(field.right() - 100.0, field.top()), egui::pos2(field.right() - 6.0, field.bottom()));
+    let mark = super::fields::numeric::drag::make_room(ui, field, super::layout::small_width(ui, word) + 6.0);
+    let room = Rect::from_min_max(egui::pos2(field.right() - 100.0, field.top()), egui::pos2(field.right() - 6.0 - mark, field.bottom()));
     let text = egui::RichText::new(word).small().color(ui.visuals().weak_text_color());
     let label = egui::Label::new(text).selectable(false).sense(egui::Sense::hover());
     let layout = egui::Layout::right_to_left(egui::Align::Center);

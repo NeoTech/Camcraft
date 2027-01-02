@@ -51,7 +51,10 @@ pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>
         let fixed = fixture::def_of(&state.world, &entity).is_some_and(|d| d.fixed);
         // #8935: the row below takes this place when the fixture is deleted.
         let id = super::pages::page_id::named(state, &name);
-        super::fields::owner::owned(ui, &id, &name, |ui| super::fixture_rows::row(ui, state, &name, &loc, fixed));
+        super::fields::owner::owned(ui, &id, &name, |ui| {
+            // Each fixture is a place of its own: two vises have the same rows.
+            ui.push_id(("fixture", &id), |ui| super::fixture_rows::row(ui, state, &name, &loc, fixed));
+        });
         ui.separator();
     }
     // What the jaws hold, just above the way to add more.
@@ -63,8 +66,8 @@ pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>
 pub(super) fn table_rows(ui: &mut Ui, state: &State, ctx: Option<&str>) {
     let Some(t) = fixture::table_box(&state.world, ctx) else { return };
     let u = state.units();
-    let span = format!("{} \u{d7} {} {}", units::len(t.max.x - t.min.x, u, 1), units::len(t.max.y - t.min.y, u, 1), u.suffix());
-    prop_row(ui, "Table", |ui| ui.label(span));
+    let span = format!("{} \u{d7} {}\u{a0}{}", units::len(t.max.x - t.min.x, u, 1), units::len(t.max.y - t.min.y, u, 1), u.suffix());
+    prop_row(ui, "Table", |ui| super::layout::list_row_wrapped(ui, span));
     prop_row(ui, "Table top", |ui| ui.label(format!("Z {} {}", units::len(t.max.z, u, 3), u.suffix())));
 }
 

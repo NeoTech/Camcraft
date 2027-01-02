@@ -9,7 +9,7 @@
 //! that already states a job.
 //! Provenance: our own page law (issue #3070); no vendor material consulted.
 
-use egui::{RichText, Ui};
+use egui::Ui;
 
 use super::layout::kit_choice;
 
@@ -29,7 +29,7 @@ pub(crate) const GROUP: &str = "Sheet job";
 pub(crate) const APPLY: &str = "Apply sheet job";
 pub(crate) const CLEAR: &str = "Clear sheet job";
 /// The allowance row's words: the one answer never left implicit.
-pub(crate) const ALLOWANCE_LABEL: &str = "    Through-cut allowance into spoilboard";
+pub(crate) const ALLOWANCE_LABEL: &str = "Through-cut allowance into spoilboard";
 /// The empty allowance field's hint: no number is offered (#6877).
 pub(crate) const ALLOWANCE_HINT: &str = "not stated";
 
@@ -76,12 +76,10 @@ fn allowance_row(ui: &mut Ui, id: egui::Id, stated: bool, d: &mut f64) -> Option
     }
     let text_id = id.with("allowance_text");
     let mut text: String = ui.data_mut(|m| m.get_temp::<String>(text_id)).unwrap_or_default();
-    let mut out = None;
-    ui.horizontal_wrapped(|ui| {
-        let lab = ui.label(ALLOWANCE_LABEL);
-        let edit = egui::TextEdit::singleline(&mut text).hint_text(ALLOWANCE_HINT).desired_width(80.0);
-        let r = ui.add(edit).labelled_by(lab.id);
-        ui.label("mm");
+    let (mut out, mut refused) = (None, false);
+    super::layout::prop_row(ui, ALLOWANCE_LABEL, |ui| {
+        let r = super::layout::row_text(ui, &mut text, (ALLOWANCE_HINT, "mm"), 80.0);
+        let r = super::layout::name_by_row(ui, r);
         let typed = solidcraft_ui_kit::parse_number(text.trim()).filter(|v| v.is_finite() && (0.0..=MAX_ALLOWANCE).contains(v));
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             // #8205: as in the number field, Escape drops the typed text.
@@ -90,9 +88,12 @@ fn allowance_row(ui: &mut Ui, id: egui::Id, stated: bool, d: &mut f64) -> Option
             *d = v;
             out = Some(v);
         } else if !text.trim().is_empty() && typed.is_none() && !r.has_focus() {
-            ui.colored_label(ui.visuals().error_fg_color, format!("Enter a number from 0 to {MAX_ALLOWANCE} mm."));
+            refused = true;
         }
     });
+    if refused {
+        super::layout::line(ui, &format!("Enter a number from 0 to {MAX_ALLOWANCE} mm."), ui.visuals().error_fg_color);
+    }
     ui.data_mut(|m| {
         if out.is_some() {
             m.remove_temp::<String>(text_id);
@@ -104,13 +105,11 @@ fn allowance_row(ui: &mut Ui, id: egui::Id, stated: bool, d: &mut f64) -> Option
 }
 
 fn mm_row(ui: &mut Ui, label: &str, v: &mut f64, max: f64) {
-    // A long label puts its field on the next line, never past the pane.
-    ui.horizontal_wrapped(|ui| {
-        // #1119: the row's label is the field's accessible name.
-        let lab = ui.label(label);
+    super::layout::prop_row(ui, label, |ui| {
         // #5038: the seam's commit policy - focus without typing writes nothing.
-        let field = super::fields::numeric::Field { suffix: " mm", ..super::fields::numeric::Field::new(0.1) };
-        super::fields::numeric::add(ui, v, 0.0..=max, field).labelled_by(lab.id);
+        let field = super::fields::numeric::mm(ui, 0.1);
+        let r = super::fields::numeric::add(ui, v, 0.0..=max, field);
+        super::layout::name_by_row(ui, r);
     });
 }
 
@@ -156,33 +155,29 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     let id = ui.scope_id().with(("setup_sheet_job_draft", state.history.identity(), setup, name));
     let mut d: SheetJob = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || first_draft(state, name)));
     let limit = camcraft_app::stock::MAX_STOCK_DIM;
-    mm_row(ui, "    Sheet length (X)", &mut d.length, limit);
-    mm_row(ui, "    Sheet width (Y)", &mut d.width, limit);
-    mm_row(ui, "    Sheet thickness", &mut d.thickness, limit);
-    ui.horizontal(|ui| {
-        let lab = ui.label("    Z zero");
+    mm_row(ui, "Sheet length (X)", &mut d.length, limit);
+    mm_row(ui, "Sheet width (Y)", &mut d.width, limit);
+    mm_row(ui, "Sheet thickness", &mut d.thickness, limit);
+    super::layout::prop_row(ui, "Z zero", |ui| {
         let rows: Vec<_> = [SheetZero::Top, SheetZero::Spoilboard].into_iter().map(|z| (z, zero_words(z).to_string(), None)).collect();
         let r = kit_choice(ui, ("sheet_z_zero", name), &mut d.z_zero, &rows, PICK_W);
-        // #1119: the row's label is the combo's accessible name.
-        let _ = r.labelled_by(lab.id);
+        super::layout::name_by_row(ui, r);
     });
     // #6877: a stated job's allowance is the user's; a fresh one has none.
     let stated_id = id.with("allowance_stated");
     let was_stated = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(stated_id, || held.is_some()));
     let allowance = allowance_row(ui, id, was_stated, &mut d.allowance);
     ui.data_mut(|m| m.insert_temp(stated_id, allowance.is_some()));
-    ui.horizontal(|ui| {
-        let lab = ui.label("    XY zero");
+    super::layout::prop_row(ui, "XY zero", |ui| {
         let corners = [SheetCorner::FrontLeft, SheetCorner::FrontRight, SheetCorner::BackLeft, SheetCorner::BackRight, SheetCorner::Centre];
         let rows: Vec<_> = corners.into_iter().map(|c| (c, corner_words(c).to_string(), None)).collect();
         let r = kit_choice(ui, ("sheet_xy_zero", name), &mut d.xy_zero, &rows, PICK_W);
-        // #1119: the row's label is the combo's accessible name.
-        let _ = r.labelled_by(lab.id);
+        super::layout::name_by_row(ui, r);
     });
-    mm_row(ui, "    Clamp / screw clearance", &mut d.clamp_clearance, MAX_CLAMP_CLEARANCE);
+    mm_row(ui, "Clamp / screw clearance", &mut d.clamp_clearance, MAX_CLAMP_CLEARANCE);
     match allowance {
-        Some(_) => ui.label(RichText::new(format!("      {}", summary(&d))).small().weak()),
-        None => ui.label(RichText::new(format!("      {}", sheet_job::ALLOWANCE_UNSTATED)).small().weak()),
+        Some(_) => super::layout::consequence_wide(ui, &summary(&d)),
+        None => super::layout::consequence_wide(ui, sheet_job::ALLOWANCE_UNSTATED),
     };
     let mut queued: Option<Option<SheetJob>> = None;
     ui.horizontal(|ui| {
@@ -201,7 +196,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
         }
     });
     let words = held.map_or_else(|| "No sheet job stated".to_owned(), |j| format!("Stated: {}", summary(&j)));
-    ui.label(RichText::new(format!("      {words}")).weak());
+    super::layout::note(ui, words);
     if let Some(job) = queued {
         state.pending.push_back(CommandKind::SetSheetJob { setup: name.to_owned(), job });
     }

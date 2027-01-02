@@ -136,8 +136,12 @@ fn turn_row(ui: &mut Ui, row: &[(&str, usize, f64); 3], size: Vec2, is_mill: boo
 
 fn quarter_turns(ui: &mut Ui, state: &mut State, is_mill: bool) {
     ui.label(RichText::new("About the setup axes; applied at once.").small().weak());
-    let avail = ui.available_width();
+    let avail = super::layout::pane_cut(ui).width();
     let size3 = Vec2::new(cell_w(ui, avail, 3), BUTTON_H);
+    // In the least pane the words take the whole button.
+    if size3.x < 64.0 {
+        ui.spacing_mut().button_padding.x = 1.0;
+    }
     for row in TURNS {
         if let Some(i) = turn_row(ui, &row, size3, is_mill)
             && let Some((_, axis, sign)) = row.get(i)
@@ -229,7 +233,7 @@ fn box_anchor(ui: &mut Ui, state: &mut State) {
     if let Some(note) = crate::wcs_anchor_z::z_level_note(state, state.wcs_ui.anchor_z != before) {
         ui.label(note);
     }
-    if ui.checkbox(&mut state.wcs_ui.pick_anchor, "Pick markers in viewport").changed() && state.wcs_ui.pick_anchor {
+    if super::layout::check_row(ui, "Pick markers in viewport", &mut state.wcs_ui.pick_anchor).changed() && state.wcs_ui.pick_anchor {
         crate::wcs_circle_pick::arm_anchor(state);
     }
     if state.wcs_ui.pick_anchor {
@@ -322,8 +326,8 @@ fn readout(ui: &mut Ui, state: &mut State, u: Unit) {
         ),
         None => format!("{label}: not placed (at the origin)"),
     };
-    ui.label(line);
-    ui.label("Work offset: the offset this setup posts, as its post names it. It does not move the origin.");
+    super::layout::list_row_wrapped(ui, line);
+    super::layout::list_row_wrapped(ui, "Work offset: the offset this setup posts, as its post names it. It does not move the origin.");
 }
 
 pub(super) fn apply_wcs_drafts(state: &mut State) {

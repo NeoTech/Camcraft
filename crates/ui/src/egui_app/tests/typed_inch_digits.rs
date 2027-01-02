@@ -43,7 +43,7 @@ const STEPOVER: Number = Number {
     kind: OpType::Face,
     tool: "EM-0400-2FL",
     tab: SEC_PASSES,
-    label: "Stepover (Y spacing)",
+    label: "Stepover",
     of: |p| match p {
         OpParams::Face { stepover, .. } => stepover,
         other => panic!("Face draft, got {other:?}"),

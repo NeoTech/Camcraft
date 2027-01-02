@@ -201,7 +201,8 @@ fn the_rows_of_the_stock_are_tidy() {
                 let before = all(&h);
                 h.get_by_role_and_label(Role::ComboBox, "Workpiece material").hover();
                 h.run_steps(60);
-                assert_eq!(all(&h) > before, width < 460.0, "{at}");
+                // In the narrow card the list has the whole line.
+                assert_eq!(all(&h) > before, width == 274.0, "{at}");
             }
             if width == 274.0 {
                 h.get_by_role_and_label(Role::Label, "Material").hover();

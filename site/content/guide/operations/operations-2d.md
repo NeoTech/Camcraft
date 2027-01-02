@@ -170,13 +170,11 @@ not a guarantee that every true touch or nested curve will generate.
 
 ## Floor stock
 
-On **Heights** in **Face**, **2D Contour** or **2D Pocket**, set **Floor
-stock** to adjust the last cutting level. A positive value leaves material
-above **Bottom Z** or **Cut Z**. A negative value cuts below that height
-where the part, stock and fixture checks permit it. Zero keeps the usual
-cutting levels. **Stock to leave** still sets the radial wall allowance.
-CamCraft refuses a last level at or above the operation's **Top Z**.
-For a nonzero **Face** allowance, turn on **Stage down to Cut Z** and set
+The page shows short names of the heights: **Clearance**, **Top**, **Bottom** and **Cut** are Clearance Z, Top Z, Bottom Z and Cut Z here and in the messages.
+On **Heights** in **Face**, **2D Contour** or **2D Pocket**, set **Floor stock** to adjust the last cutting level. A positive value leaves material
+above **Bottom Z** or **Cut Z**. A negative value cuts below that height where the part, stock and fixture checks permit it. Zero keeps the usual
+cutting levels. **Stock to leave** still sets the radial wall allowance. CamCraft refuses a last level at or above the operation's **Top Z**.
+For a nonzero **Face** allowance, turn on **Stage down to Cut** and set
 **Top Z** and **Stepdown**. **Top Z** gives CamCraft an explicit limit for
 the last cut. For a single-plane **Face** without **Top Z**, leave **Floor
 stock** at zero.
@@ -201,9 +199,9 @@ a nonzero allowance. A library with only zero allowances uses version 1.
 **For:** removing the stock above the part, usually the first operation. A new
 Face cuts from the stock top down to the top of the part, in steps.
 The start and the exit are **Automatic**. In the open **Geometry** group,
-**Pick start** or **Pick exit** and a click on the part or the stock write
-the point; the generator snaps it to a corner of the face. **Type X Y**
-starts from the automatic corner.
+**Pick** in the **Start** or the **Exit** row and a click on the part or the
+stock write the point; the generator snaps it to a corner of the face.
+**X Y** starts from the automatic corner.
 Choose it over a pocket when the area to clear is the whole stock top, not
 a region inside the part.
 
@@ -220,10 +218,10 @@ uses two lines, or shows only the height or the cause.
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Cut Z | model top + 0 (stock top + 0 when no part is loaded) |
-| Heights | Stage down to Cut Z (Top Z, Stepdown) | on: Top Z empty (from the stock top), Stepdown 0.5 mm |
+| Heights | Stage down to Cut (Set Top, Stepdown) | on: Top Z empty (from the stock top), Stepdown 0.5 mm |
 | Heights | Floor stock | 0 |
-| Passes | Stepover (Y spacing) | 3 |
-| Passes | Holes | Lift over (or Cut across air, lift over islands; Cut straight through) |
+| Passes | Stepover | 3 |
+| Passes | Holes | Lift over (or Cut across air; Cut straight through) |
 | Passes | Pass starts at | Auto, not used: the rows run edge to edge, so there is no inside or outside order |
 
 On **Passes**, turn on **Arc turns at row ends** to round the turns
@@ -1034,8 +1032,8 @@ Each cut of the full tool width is named on the path. Read these notes
 before you post.
 
 **Start** and **Exit** (Entry and exit group) set where each
-level enters and leaves. Click **Type X Y** and type model X and Y, or click
-**Pick start** or **Pick exit** and then click the viewport.
+level enters and leaves. Click **X Y** and type model X and Y, or click
+**Pick** in the row and then click the viewport.
 
 - The first ring of each level starts at its point nearest the start
   point. A plunge, a helix or a ramp goes down there. An Arc entry goes
@@ -1843,7 +1841,7 @@ tool carrying the pitch).
 | Tab | Setting | Default |
 |---|---|---|
 | Heights | Bottom Z | each hole's own floor (override optional) |
-| Passes | Radial infeed per pass | 0.1 |
+| Passes | Radial infeed | 0.1 |
 | Feeds | Climb milling | on (a right-hand thread) |
 
 **A thread under a counterbore** is cut from the floor of the counterbore

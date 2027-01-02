@@ -70,10 +70,10 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     let mut draft = ui.data_mut(|d| d.get_temp::<Draft>(id)).filter(|d| d.setup == name).unwrap_or_else(|| initial_draft(state, name));
 
     let mut h_val = f64::from(draft.h_register);
-    ui.horizontal(|ui| {
-        let lab = ui.label("Length offset register (H)");
-        let field = super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::Field::new(1.0) };
-        super::fields::numeric::add(ui, &mut h_val, 1.0..=f64::from(MAX_H_REGISTER), field).labelled_by(lab.id);
+    super::layout::named_row(ui, "Length offset register (H)", |ui| {
+        let field = super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::in_row(ui, 1.0) };
+        let r = super::fields::numeric::add(ui, &mut h_val, 1.0..=f64::from(MAX_H_REGISTER), field);
+        super::layout::name_by_row(ui, r);
     });
     draft.h_register = h_val.clamp(1.0, f64::from(MAX_H_REGISTER)).round() as u32;
 
@@ -136,49 +136,46 @@ fn station_editor(ui: &mut Ui, state: &mut State, name: &str, draft: &mut Draft)
     if !tools.is_empty() && !tools.iter().any(|n| n == &draft.station_tool) {
         draft.station_tool = tools[0].clone();
     }
-    ui.horizontal(|ui| {
-        let lab = ui.label("Station tool");
-        ComboBox::from_id_salt(("pis.tool", name))
+    super::layout::named_row(ui, "Station tool", |ui| {
+        let r = ComboBox::from_id_salt(("pis.tool", name)).width(super::layout::field_width(ui, super::layout::CTRL_W))
             .selected_text(if draft.station_tool.is_empty() { "No tool" } else { &draft.station_tool })
             .show_ui(ui, |ui| {
                 for tname in &tools {
                     ui.selectable_value(&mut draft.station_tool, tname.clone(), tname);
                 }
             })
-            .response
-            .labelled_by(lab.id);
+            .response;
+        super::layout::name_by_row(ui, r);
     });
     let mut off = draft.work_offset as f64;
-    ui.horizontal(|ui| {
-        let lab = ui.label("Work offset");
-        let field = super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::Field::new(1.0) };
-        super::fields::numeric::add(ui, &mut off, 1.0..=99.0, field).labelled_by(lab.id);
+    super::layout::named_row(ui, "Work offset", |ui| {
+        let field = super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::in_row(ui, 1.0) };
+        let r = super::fields::numeric::add(ui, &mut off, 1.0..=99.0, field);
+        super::layout::name_by_row(ui, r);
     });
     draft.work_offset = off.clamp(1.0, 99.0).round() as usize;
 
-    ui.horizontal(|ui| {
-        let lab = ui.label("Approach side");
-        ComboBox::from_id_salt(("pis.side", name))
+    super::layout::named_row(ui, "Approach side", |ui| {
+        let r = ComboBox::from_id_salt(("pis.side", name)).width(super::layout::field_width(ui, super::layout::CTRL_W))
             .selected_text(draft.side.word())
             .show_ui(ui, |ui| {
                 for s in ApproachSide::ALL {
                     ui.selectable_value(&mut draft.side, s, s.word());
                 }
             })
-            .response
-            .labelled_by(lab.id);
+            .response;
+        super::layout::name_by_row(ui, r);
     });
-    ui.horizontal(|ui| {
-        let lab = ui.label("Spindle direction");
-        ComboBox::from_id_salt(("pis.spindle", name))
+    super::layout::named_row(ui, "Spindle direction", |ui| {
+        let r = ComboBox::from_id_salt(("pis.spindle", name)).width(super::layout::field_width(ui, super::layout::CTRL_W))
             .selected_text(draft.spindle.word())
             .show_ui(ui, |ui| {
                 for s in SpindleDir::ALL {
                     ui.selectable_value(&mut draft.spindle, s, s.word());
                 }
             })
-            .response
-            .labelled_by(lab.id);
+            .response;
+        super::layout::name_by_row(ui, r);
     });
     if ui.button("Set station").clicked() && !draft.station_tool.is_empty() {
         state.pending.push_back(CommandKind::SetTableStation {
@@ -195,9 +192,9 @@ fn station_editor(ui: &mut Ui, state: &mut State, name: &str, draft: &mut Draft)
 }
 
 fn mm_row(ui: &mut Ui, label: &str, v: &mut f64, max: f64) {
-    ui.horizontal(|ui| {
-        let lab = ui.label(label);
-        let field = super::fields::numeric::Field { suffix: " mm", ..super::fields::numeric::Field::new(0.5) };
-        super::fields::numeric::add(ui, v, 0.1..=max, field).labelled_by(lab.id);
+    super::layout::named_row(ui, label, |ui| {
+        let field = super::fields::numeric::mm(ui, 0.5);
+        let r = super::fields::numeric::add(ui, v, 0.1..=max, field);
+        super::layout::name_by_row(ui, r);
     });
 }

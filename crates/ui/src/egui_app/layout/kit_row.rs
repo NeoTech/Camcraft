@@ -81,10 +81,6 @@ const MAX_GROWTH: u8 = 2;
 struct Book {
     frame: u64,
     rows: HashMap<Id, Entry>,
-    /// The pass the counts are for, and how many rows of each label each
-    /// ui drew so far in that pass (the n of a row's key).
-    count_pass: u64,
-    counts: HashMap<Id, u32>,
 }
 
 fn book_id() -> Id {
@@ -111,24 +107,6 @@ fn with_book<R>(ui: &Ui, f: impl FnOnce(&mut Book, u64) -> R) -> R {
 thread_local! {
     /// How often this thread handed the kit a hover text (the per-frame pin).
     pub(super) static TIPS_HANDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-/// The key of a row labelled `label` drawn now in `ui`: the ui, the label
-/// and the count of earlier rows of that label in the ui this pass.
-fn row_key(ui: &Ui, label: &str) -> Id {
-    let base = ui.scope_id().with(("camcraft.form.row", label));
-    let pass = ui.ctx().cumulative_pass_nr();
-    let n = with_book(ui, |b, _| {
-        if b.count_pass != pass {
-            b.count_pass = pass;
-            b.counts.clear();
-        }
-        let n = b.counts.entry(base).or_insert(0);
-        let this = *n;
-        *n = n.saturating_add(1);
-        this
-    });
-    base.with(n)
 }
 
 /// The height and growth count of the one row the book holds (the growth
@@ -163,16 +141,12 @@ pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, 
     // The number field that this row holds names itself by it (`fields_numeric`).
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("row_label"), label.to_owned()));
     // This row keeps to the visible pane, also when a wider row widened the page.
-    let room = super::pane_cut(ui);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| row_in(ui, label, label_w, tip, add)).inner
+    // Its identity is of the place where it stands, not of the widgets before it (`row_id`).
+    let (own, key) = super::row_id::take(ui, label);
+    super::row_line::under(ui, |ui| super::in_pane(ui, |ui| row_in(ui, label, label_w, tip, (own, key), add)))
 }
 
-fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
-    // The row's key: its ui, its label and how many rows of that label the
-    // ui drew before it in this pass. Two rows with one label keep their own
-    // hints and height, and a widget added or removed above keeps the key
-    // (#6472 pre-review).
-    let key = row_key(ui, label);
+fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, (own, key): (Id, Id), add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
     let tip = tip.filter(|t| !t.is_empty());
     let (kept, tall, grown) = with_book(ui, |b, frame| match b.rows.get_mut(&key) {
         Some(e) => {
@@ -206,6 +180,9 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     let frame = ui.ctx().cumulative_frame_nr();
     ui.ctx().data_mut(|d| d.insert_temp(last_row_id(), (frame, key)));
     let start = layer_len(ui);
+    // In a pane at its least width the label has a line of its own.
+    let stacked = super::card::stacks(ui);
+    let label_w = if stacked { 0.0 } else { label_w };
     let line = kit::row_height();
     let height = line.max(tall);
     // The kit copies the hover text each time it gets one, so it gets one
@@ -215,13 +192,21 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     // seam page); in any other layout the row hands the text every frame.
     let top_down = ui.layout().main_dir() == egui::Direction::TopDown;
     let row_rect = Rect::from_min_size(ui.cursor().min, egui::vec2(kit::dimension(ui.available_width()), height));
+    #[cfg(test)]
+    let has_help = kept.is_some() || tip.is_some();
     let wanted = start.is_some() || !top_down || ui.rect_contains_pointer(row_rect);
     let tip = kept.as_deref().or(tip).filter(|_| wanted);
+    HELP.with(|h| h.replace(kept.clone()));
+    // A short name has the whole one on top of its help.
+    let shown = super::short_names::painted(ui, label);
+    let whole = (wanted && shown != label).then(|| tip.map_or_else(|| label.to_owned(), |t| format!("{label}\n\n{t}")));
+    let tip = whole.as_deref().or(tip);
+    let caption = (stacked && !label.is_empty()).then(|| caption(ui, shown, tip));
     let (out, control, used) = kit::settings_form(ui, label_w, |ui| {
         let draw = |ui: &mut Ui| {
-            kit::sized_row(ui, label, height, |ui| {
+            kit::sized_row(ui, shown, height, |ui| {
                 let control = ui.max_rect();
-                let r = super::row_name::kit_row_controls(ui, |ui| super::kit_fill::controls(ui, key, add));
+                let r = super::row_name::kit_row_controls(ui, |ui| super::kit_fill::controls(ui, (own, key), add));
                 (r.inner, control, r.response.rect.height())
             })
         };
@@ -236,8 +221,10 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
             None => ui.scope_builder(egui::UiBuilder::new(), draw).inner,
         }
     });
+    #[cfg(test)]
+    super::short_names::probe::row(ui, label, control, has_help);
     if let Some(start) = start {
-        link_names(ui, start, label, control);
+        link_names(ui, start, (label, shown), control, caption);
     }
     // A control taller than one line (a notes field) gets a row that holds
     // it: the kit row clips its controls to its height, so the height is
@@ -259,6 +246,19 @@ fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: imp
     (out, control)
 }
 
+/// The label of a row that stands over its controls: the words and the hover of the kit's label.
+fn caption(ui: &mut Ui, shown: &str, tip: Option<&str>) -> Id {
+    let t = solidcraft_theme::Tokens::get();
+    let words = egui::RichText::new(solidcraft_ui_text::tr_label(shown)).size(t.font_label).color(t.dialog_label);
+    let r = ui.add(egui::Label::new(words).wrap());
+    let id = r.id;
+    if let Some(tip) = tip {
+        r.ctx.accesskit_node_builder(id, |b| b.set_description(tip));
+        r.on_hover_text(tip);
+    }
+    id
+}
+
 /// The most widgets of one row that [`link_names`] looks at.
 const MAX_ROW_WIDGETS: usize = 32;
 
@@ -278,7 +278,7 @@ fn layer_len(ui: &Ui) -> Option<usize> {
 /// `labelled_by` the row's label node instead, as the seam's rows named
 /// their controls before the kit drew them. A screen reader reads one name,
 /// and a query by the name finds the control, not also its label.
-fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
+fn link_names(ui: &Ui, start: usize, (label, shown): (&str, &str), control: Rect, own: Option<Id>) {
     let layer = ui.layer_id();
     let mut found = [(Id::NULL, Rect::NOTHING); MAX_ROW_WIDGETS];
     let n = ui.ctx().viewport(|v| {
@@ -294,10 +294,17 @@ fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
     });
     let ctx = ui.ctx();
     let is_label = |id: Id| ctx.has_accesskit_node(id) && ctx.accesskit_node_builder(id, |b| b.role() == Role::Label).unwrap_or(false);
-    let Some(caption) = found[..n].iter().find(|(id, r)| r.right() <= control.left() + 0.5 && is_label(*id)).map(|f| f.0) else {
+    let beside = || found[..n].iter().find(|(id, r)| r.right() <= control.left() + 0.5 && is_label(*id)).map(|f| f.0);
+    let Some(caption) = own.or_else(beside) else {
         return;
     };
-    let name = solidcraft_ui_text::tr_label(label);
+    if shown != label {
+        ctx.accesskit_node_builder(caption, |b| {
+            b.set_label(label);
+            b.set_value(label);
+        });
+    }
+    let name = solidcraft_ui_text::tr_label(shown);
     for (id, r) in &found[..n] {
         if *id == caption || !control.intersects(*r) || !ctx.has_accesskit_node(*id) {
             continue;
@@ -309,6 +316,17 @@ fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
             }
         });
     }
+}
+
+thread_local! {
+    /// The help of the row whose controls draw now.
+    static HELP: std::cell::RefCell<Option<Arc<str>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The help of the row whose controls draw now, for a control that shows the
+/// words of its row itself.
+pub(super) fn open_help() -> Option<Arc<str>> {
+    HELP.with(|h| h.borrow().clone())
 }
 
 /// The rows drawn so far this frame take no more help: a note that follows

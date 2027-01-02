@@ -62,7 +62,7 @@ fn a_face_without_a_stepdown_gets_none_from_a_look() {
     let p = params_of(&h, "F9");
     assert!(matches!(p, OpParams::Face { stepdown: None, top_z: Some(_), .. }), "{p:?}");
     open_at(&mut h, "F9", OpType::Face, SEC_HEIGHTS);
-    if h.query_by_label("Stage down to Cut Z").is_none() {
+    if h.query_by_label("Stage down to Cut").is_none() {
         h.get_by_label("Levels").click();
         h.run_steps(3);
     }

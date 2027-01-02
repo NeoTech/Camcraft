@@ -60,3 +60,15 @@ pub(crate) fn pane_cut(ui: &Ui) -> egui::Rect {
     let right = room.right().min(edge.max(room.left() + 40.0));
     egui::Rect::from_min_max(room.min, egui::pos2(right.max(room.left()), room.max.y))
 }
+
+/// Draw `add` in the visible room of `ui` ([`pane_cut`]). What runs past its edge does not widen
+/// the page: each line that follows would run past the edge too.
+pub(crate) fn in_pane<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let room = pane_cut(ui);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room));
+    let out = add(&mut child);
+    let mut used = child.min_rect();
+    used.max.x = used.max.x.min(room.right()).max(used.min.x);
+    ui.advance_cursor_after_rect(used);
+    out
+}

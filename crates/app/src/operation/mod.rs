@@ -449,7 +449,7 @@ pub mod tap_pair;
 pub use clearance_stock::{CLEARANCE_STOCK_WARNING, creation_advice as clearance_in_stock_advice};
 // #3631: a 2D Pocket's tool that no position in its region fits, said at edit time.
 mod pocket_fit;
-pub use pocket_fit::pocket_fit_advice;
+pub use pocket_fit::{pocket_fit_advice, pocket_fit_advice_of};
 // #6383: a Threading insert as wide as the pitch, said at edit time.
 mod thread_fit;
 pub use thread_fit::{thread_fit_advice, thread_insert_too_wide};

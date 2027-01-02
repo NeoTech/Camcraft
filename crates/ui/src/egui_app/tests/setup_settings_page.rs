@@ -13,14 +13,14 @@ use crate::state::SetupPage;
 
 type H = Harness<'static, ShellUi>;
 
-const ALIGN: &str = "    Part alignment";
-const TURN: &str = "      Turn";
-const ABOUT: &str = "      about";
-const RELATIVE: &str = "    Relative to previous setup";
-const TURN_PREV: &str = "      Turn from previous";
-const PLANE: &str = "    Lay on a plane - pick a face";
-const POINTS: &str = "    Lay on a plane - pick three points";
-const AXES: &str = "    Part axes - pick an edge or two points for +Y and +X; +Z follows by the right-hand rule";
+const ALIGN: &str = "Part alignment";
+const TURN: &str = "Turn";
+const ABOUT: &str = "about";
+const RELATIVE: &str = "Relative to previous setup";
+const TURN_PREV: &str = "Turn from previous";
+const PLANE: &str = "Lay on a plane - pick a face";
+const POINTS: &str = "Lay on a plane - pick three points";
+const AXES: &str = "Part axes - pick an edge or two points for +Y and +X; +Z follows by the right-hand rule";
 /// The group under the part orientation.
 const AFTER: &str = "Set WCS from features";
 /// The first line under the Tools header.
@@ -122,7 +122,7 @@ fn a_later_setup_has_its_stock_source_and_its_part_orientation() {
         ORIENTATION,
         AFTER,
         &[
-            ORIENT_HELP, "Plane orientation", AXES, "      +Y", "+Y by Edge", "+Y by Two points", "Pick +Y edge", "Flip +Y", "      +X",
+            ORIENT_HELP, "Plane orientation", AXES, "+Y", "+Y by Edge", "+Y by Two points", "Pick +Y edge", "Flip +Y", "+X",
             "+X by Edge", "+X by Two points", "Pick +X edge", "Flip +X", "Orientation point", RELATIVE, TURN_PREV,
         ],
     );
@@ -212,11 +212,11 @@ fn a_lathe_setup_draws_the_largest_speed() {
     h.run_steps(3);
     let row = ROW_LABEL.trim_end();
     assert!(top(&h, HOLDING_BODY) < top(&h, HOLDING_GROUP), "under the fixtures");
-    assert_between(&h, HOLDING_GROUP, f32::INFINITY, &[row, "Apply rpm", "      No workholding limit stated"]);
+    assert_between(&h, HOLDING_GROUP, f32::INFINITY, &[row, "Apply rpm", "No workholding limit stated"]);
     gone(&h, "Clear rpm");
     h.get_by_label("Apply rpm").click();
     h.run_steps(3);
-    assert_between(&h, HOLDING_GROUP, f32::INFINITY, &[row, "Apply rpm", "Clear rpm", "      Stated: 2000 rpm"]);
+    assert_between(&h, HOLDING_GROUP, f32::INFINITY, &[row, "Apply rpm", "Clear rpm", "Stated: 2000 rpm"]);
 }
 
 /// Arming each pick draws its extra controls inside "Part orientation" - the rows that appear only once armed.
@@ -227,7 +227,7 @@ fn the_armed_pick_rows_stay_inside_their_groups() {
     plane_method(&mut h, "Axes", "Face");
     h.get_by_label("Pick a face").click();
     h.run_steps(3);
-    assert_group(&h, ORIENTATION, AFTER, &[PLANE, "Stop picking", "Face down", "      Picked: nothing picked yet", "Apply face"]);
+    assert_group(&h, ORIENTATION, AFTER, &[PLANE, "Stop picking", "Face down", "Picked: nothing picked yet", "Apply face"]);
     plane_method(&mut h, "Face", "Points");
     h.get_by_label("Pick three points").click();
     h.run_steps(3);
@@ -235,7 +235,7 @@ fn the_armed_pick_rows_stay_inside_their_groups() {
         &h,
         ORIENTATION,
         AFTER,
-        &[POINTS, "Stop picking points", "Points down", "      Point 1: click a corner in the viewport", "      Point 2: -", "      Point 3: -",
+        &[POINTS, "Stop picking points", "Points down", "Point 1: click a corner in the viewport", "Point 2: -", "Point 3: -",
           "Remove last", "Clear points", "Apply points"],
     );
     h.get_by_label("Stop picking points").click(); // one armed pick at a time
@@ -298,7 +298,7 @@ fn the_sheet_job_checklist_applies_one_undoable_step() {
     use crate::egui_app::setup_sheet_job_row::{ALLOWANCE_LABEL, APPLY, CLEAR, GROUP};
     let mut h = setups(1, "Setup1");
     open(&mut h, "Setup1");
-    assert_group(&h, GROUP, ORIENTATION, &["    Sheet length (X)", ALLOWANCE_LABEL, APPLY]);
+    assert_group(&h, GROUP, ORIENTATION, &["Sheet length (X)", ALLOWANCE_LABEL, APPLY]);
     assert!(h.query_by_label_contains("No sheet job stated").is_some());
     gone(&h, CLEAR);
     state_allowance(&mut h, "0.3");

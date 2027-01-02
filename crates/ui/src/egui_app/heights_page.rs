@@ -20,7 +20,7 @@ use camcraft_app::world::World;
 use super::heights_row::{field_shift, height_number, radius_echo};
 use crate::operations::{height_echo, offset_label};
 
-use super::fields::{combo, num_rect};
+use super::fields::{combo, num_at};
 use super::layout::{check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout, row_result};
 
 /// Draft tilt for every height row in the current panel pass.
@@ -104,7 +104,17 @@ fn height_editor_as(
     ui.push_id(tag, |ui| {
         reveal(ui, title, tag);
         let rows: (Echo, Shift) = if radius { (radius_echo, |_, _, _, _| 0.0) } else { (height_echo, field_shift) };
-        group(ui, title, None, |ui| height_rows(ui, world, setup, h, tag, rows));
+        group(ui, title, None, |ui| height_rows(ui, world, setup, h, tag, rows, None));
+    });
+}
+
+/// The height of a [`super::heights_row::height_row`] in a card, with the words
+/// of that row: `warn` is the ink of a height that does not resolve.
+pub(super) fn card_height(ui: &mut Ui, title: &str, world: &World, setup: Option<&str>, h: &mut Height, tag: &str, warn: egui::Color32) {
+    ui.push_id(tag, |ui| {
+        reveal(ui, title, tag);
+        let echo: Echo = |w, setup, src, tilt, h| super::heights_row::result(w, setup, src, tilt, h).text;
+        group(ui, title, None, |ui| height_rows(ui, world, setup, h, tag, (echo, field_shift), Some(warn)));
     });
 }
 
@@ -258,7 +268,9 @@ pub(crate) fn setup_offset_text(world: &flecs_ecs::prelude::World, setup: Option
     }
 }
 
-fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, tag: &str, (echo_of, shift_of): (Echo, Shift)) {
+fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&str>, h: &mut Height, tag: &str, (echo_of, shift_of): (Echo, Shift), warn: Option<egui::Color32>) {
+    #[cfg(test)]
+    super::tests::height_unset::take(h);
     let u = units::of(world);
     let src = op_src(ui);
     let mut idx = h.reference.kind_index().min(HeightReference::KIND_LABELS.len() - 1);
@@ -280,14 +292,51 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
     // "(= Z +2..." only.
     let tilt = op_tilt(ui);
     let echo = echo_of(world, setup, src.as_ref(), tilt, h);
-    prop_row(ui, offset_label(h.reference), |ui| {
-        let shift = shift_of(world, setup, tilt, h);
-        let field = height_number(ui, u, &mut h.offset, shift, |ui, v| num_rect(ui, u, v));
+    let shift = shift_of(world, setup, tilt, h);
+    let field = prop_row(ui, offset_label(h.reference), |ui| {
+        let field = height_number(ui, u, &mut h.offset, shift, |ui, v| num_at(ui, u, v));
         if let Some(key) = height_field(tag) {
-            field_mark::paint(ui, key, field);
+            field_mark::paint(ui, key, field.rect);
         }
+        field
     });
-    row_result(ui, &echo, ui.visuals().weak_text_color(), ECHO_W);
+    says_the_height(ui, &field, &echo, super::heights_row::plain_zero(world, setup).as_deref(), warn);
+}
+
+/// What the height of `field` comes to (`echo`). In a low card it
+/// stands inside the field ("Z +47.000") with the whole line in the help of the row; what does
+/// not fit there, or does not resolve (in the ink `warn`), has its line.
+fn says_the_height(ui: &mut Ui, field: &egui::Response, echo: &str, zero: Option<&str>, warn: Option<egui::Color32>) {
+    let unresolved = echo.trim_start_matches('(').starts_with("unresolved");
+    if super::layout::compact(ui) && !unresolved {
+        let words = echo.strip_prefix('(').and_then(|e| e.strip_suffix(')')).unwrap_or(echo);
+        let words = words.strip_prefix("= ").unwrap_or(words);
+        // The zero stays beside the Z where the offset alone does not name it.
+        let short = zero.and_then(|z| words.strip_suffix(z)).unwrap_or(words);
+        if super::layout::fits_beside(ui, field.rect, short) {
+            super::layout::beside_short(ui, field, short, echo);
+        } else {
+            super::layout::line(ui, echo, ui.visuals().weak_text_color());
+        }
+        hint(ui, echo);
+        return;
+    }
+    if unresolved && super::layout::in_card(ui) && super::issues_card::page_reasons::has_height_reason(ui, echo) {
+        const MARK: &str = "unresolved";
+        let ink = warn.unwrap_or(ui.visuals().warn_fg_color);
+        if super::layout::fits_beside(ui, field.rect, MARK) {
+            super::layout::beside_ink(ui, field, MARK, echo, ink);
+        } else {
+            super::layout::short_line(ui, "unresolved - see Issues", echo, ink);
+        }
+        return;
+    }
+    let ink = warn.filter(|_| unresolved).unwrap_or(ui.visuals().weak_text_color());
+    if super::layout::in_card(ui) {
+        super::layout::line(ui, echo, ink);
+    } else {
+        row_result(ui, echo, ink, ECHO_W);
+    }
 }
 
 /// The width of the line under a height's field: "(= Z +25.000 in G54)".

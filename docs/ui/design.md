@@ -25,6 +25,17 @@ and not by the pages of `main`.
 - **Two columns, the same on the whole page.** The label is at the left, and
   each field starts at the same place and fills the column. A label and a
   value are never cut off. A label is short, and it has no unit.
+- **A label explains itself.** The pointer on a label shows what the value is for,
+  what an empty field means, and what else changes. The words are our own.
+- **A test holds this section** (`tests/card_walk.rs` of the UI): it draws each page
+  with cards and fails by name on a field off the left edge, a cut word, a unit
+  outside its field, a field that is not the shared one, and a label without a
+  help text. What is wrong today stands in its list, which gets shorter only.
+- **A narrow pane keeps the law.** A user can drag a card to 160 points. Under about
+  260 points a row has two lines: its label, and its field over the whole width. A row
+  never widens its page. A shortened name has its whole text on the hover, and no
+  two names of one list read the same; a number, its sign and its unit are never
+  shortened or covered. A refusal is never shortened away.
 - **The unit is in the field.** A value that belongs to it stands dim at the
   right end of the same field: "5889 rpm · Vc 185", "25.000 mm · Z +65.000".
 - **A height has two rows:** "From" and "Offset".

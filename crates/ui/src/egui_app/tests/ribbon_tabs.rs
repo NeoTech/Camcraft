@@ -19,10 +19,11 @@ use super::ribbon_kit_row::{drawn, shell_on};
 use super::*;
 
 mod active_setup;
+mod steady;
 
 /// The commands of the row on `kind`: the buttons and the menus of all its groups.
 fn reach(kind: Kind, turns: bool) -> Vec<Cmd> {
-    let facts = RowFacts { families: families(kind, turns, &[]), setup: None, setups: 1 };
+    let facts = RowFacts { families: families(kind, turns, &[]), setup: None, setups: 1, names: Vec::new() };
     let mut plan = panes::left_groups(&facts, &[]);
     plan.push(panes::run_group());
     plan.into_iter().flat_map(|g| g.menu).chain([Cmd::Setups]).collect()
@@ -178,16 +179,25 @@ fn the_setup_group_names_the_active_setup_and_a_pick_changes_it() {
     let names = camcraft_app::setup::names(&h.state().state.world);
     assert!(names.len() >= 2, "{names:?}");
     let active = |h: &Harness<'static, ShellUi>| camcraft_app::setup::active(&h.state().state.world).expect("an active setup");
-    let painted = |h: &Harness<'static, ShellUi>, want: &str| super::structural::painted(h).iter().any(|(t, _)| t == want);
+    // The caption of the group: its words stand under the Setup button.
+    let painted = |h: &Harness<'static, ShellUi>, want: &str| {
+        let group = drawn(h).groups[0].rect.expect("the Setup group");
+        super::structural::painted(h).iter().any(|(t, at)| t == want && group.contains(*at))
+    };
     let now = active(&h);
-    assert!(painted(&h, &format!("{now} \u{b7} Milling")), "the caption names {now}");
+    assert!(painted(&h, &now), "the caption names {now}");
+    let label = drawn(&h).groups[0].label.expect("its caption").center();
+    h.event(egui::Event::PointerMoved(label));
+    h.run_steps(40);
+    let whole = format!("{now} \u{b7} Milling");
+    assert!(super::structural::painted(&h).iter().any(|(t, _)| *t == whole), "the hover says {whole:?}");
     let other = names.iter().find(|n| **n != now).expect("another setup").clone();
     // The way to another setup is its row in the Browser (`Cmd::Activate`, as that click runs it).
     let at = names.iter().position(|n| *n == other).expect("its place");
     panes::run_cmd(Cmd::Activate(at), &mut h.state_mut().state);
     h.run_steps(3);
     assert_eq!(active(&h), other);
-    assert!(painted(&h, &format!("{other} \u{b7} Milling")), "the caption follows");
+    assert!(painted(&h, &other), "the caption follows");
 }
 
 /// Flow v2 4.2: the ribbon and the menus speak of the machine of the ACTIVE
@@ -276,10 +286,9 @@ fn the_families_are_those_of_the_active_setup() {
     }
 }
 
-/// A long setup name is cut with "…"; the machine kind stays whole and the
-/// caption stays inside its group.
+/// A long setup name is cut with "\u{2026}" and stays inside its group.
 #[test]
-fn a_long_setup_name_leaves_the_machine_kind_whole() {
+fn a_long_setup_name_is_cut_inside_its_group() {
     let mut h = shell_harness();
     let long = "Second side of the bearing housing";
     for name in ["A", long] {
@@ -288,11 +297,10 @@ fn a_long_setup_name_leaves_the_machine_kind_whole() {
     }
     h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some(long.to_owned())));
     h.run_steps(3);
-    let texts = super::structural::painted(&h);
-    let (text, at) = texts.iter().find(|(t, _)| t.starts_with("Second side of") && t.ends_with("\u{2026} \u{b7} Milling")).expect("the caption");
-    assert!(text.chars().count() < 40);
     let setup = drawn(&h).groups[0].rect.expect("the Setup group");
-    assert!(at.x >= setup.left(), "the caption {at:?} stays in {setup:?}");
+    let texts = super::card_walk::texts(&h);
+    let text = texts.iter().find(|t| t.words.starts_with('S') && t.words.ends_with('\u{2026}') && setup.contains(t.at.center())).expect("the caption");
+    assert!(long.starts_with(text.words.trim_end_matches('\u{2026}')) && setup.contains_rect(text.at), "{:?} at {:?} in {setup:?}", text.words, text.at);
 }
 
 #[test]

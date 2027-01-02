@@ -9,19 +9,19 @@
 //!
 //! Provenance: our own code; no HSMWorks material involved.
 
-use egui::{Label, RichText, ScrollArea, Sense, Ui};
+use egui::{RichText, ScrollArea, Ui};
 
 use camcraft_app::model;
 use camcraft_app::schema::Operation;
 
 use crate::operation_state::{OperationState, Word};
-use crate::operations::unresolved_note;
 use crate::start_exit_pick::{self, StartExitAct, act_id, armed_id};
 use crate::state::State;
 
 use super::super::colorvision::text_inks;
+use super::super::issues_card::page_reasons;
 use super::super::layout::{banner_details, banner_key, list_row};
-use super::super::op_tabs::{SEC_GEO, SEC_HEIGHTS, has_section};
+use super::super::op_tabs::{SEC_GEO, has_section};
 use super::super::theme::Tokens;
 use super::actions::actions;
 use super::table::{self, GroupId, Rows};
@@ -49,10 +49,12 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
     let os = entity.as_ref().filter(|_| exists).map(|e| OperationState::read(state, e));
     let mut details = Vec::new();
     let mut details_open = false;
+    let (holds, fit_waits) = crate::frame_cost::time("ui/properties.op.unresolved", || page_reasons::look(state));
+    page_reasons::keep_reason(ui, &holds);
     match &os {
         Some(os) => {
             let (_, tone, lines) = status_text(state, target);
-            let b = band::band(state, target, os, tone, lines);
+            let b = band::band(state, target, os, tone, lines).held(!holds.is_empty()).waits(fit_waits && holds.is_empty());
             // The sub line's own scroll: at most 40 percent of the page, and
             // never so tall that the scroll minimum and the action band
             // (its measured height) leave the card.
@@ -76,16 +78,6 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
 
     // C. Notes that never fold.
     let inks = text_inks(ui, &state.session_prefs);
-    let unresolved = crate::frame_cost::time("ui/properties.op.unresolved", || {
-        unresolved_note(&state.world, live_setup, Some(&state.op_ui.src()), &state.op_ui.params)
-    });
-    if let Some(note) = &unresolved {
-        let r = ui.add(Label::new(RichText::new(note).color(inks.warn)).wrap().sense(Sense::click()));
-        if r.on_hover_text("open Heights").clicked() {
-            state.op_groups.set_open(kind, SEC_HEIGHTS, true);
-            state.op_tab = SEC_HEIGHTS;
-        }
-    }
     if !start_exit_pick::pick_tab(&state.op_ui.params).is_some_and(|t| state.op_groups.is_open(kind, t)) {
         start_exit_pick::disarm(state);
     }
@@ -121,21 +113,27 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
         let marked = super::super::layout::field_mark::section(ui.ctx());
         let edited = state.page_edits();
         let mut spans: Vec<(usize, std::ops::Range<f32>)> = Vec::new();
+        // The headers and the cards bring their own gaps.
+        ui.spacing_mut().item_spacing.y = 0.0;
         for group in table::page_of(kind).into_iter().flat_map(table::Page::in_order) {
             let (sec, title) = (group.id.section(), group.id.title());
             let open = state.op_groups.is_open(kind, sec);
             let warn = match group.id {
                 GroupId::Tool => feeds_warn(os.as_ref()),
-                GroupId::Heights => unresolved.clone(),
-                _ => None,
+                _ => holds.iter().any(|h| h.section == sec).then(|| format!("{} - see Issues", page_reasons::WILL_REFUSE)),
             };
             // An edit that a folded group hides is still what Apply lands.
             let edits = if open { 0 } else { edited.iter().filter(|m| m.section == Some(sec)).count() };
             let mut text = (group.summary)(state);
+            // The Tool header keeps T, S and F where there is little room.
+            let mut short = if group.id == GroupId::Tool { super::summary::short_tool(&text, super::summary::tool_number(state)) } else { Vec::new() };
             if edits > 0 {
-                text = format!("{edits} not applied \u{b7} {text}");
+                for t in std::iter::once(&mut text).chain(&mut short) {
+                    *t = format!("{edits} not applied \u{b7} {t}");
+                }
             }
-            let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec), check: None }, open);
+            let marks = groups::Marks { warn: warn.as_deref(), field: marked == Some(sec), check: None, short: &short };
+            let r = groups::header(ui, pal, inks.warn, title, &text, &marks, open);
             ui.ctx().accesskit_node_builder(r.id, |b| b.set_label(group.id.name()));
             if scroll_to == Some(sec) {
                 // Only as far as it takes to show it: a header already in
@@ -156,8 +154,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             };
             if open {
                 let _span = crate::frame_cost::span("ui/properties.op.group");
+                ui.add_space(super::super::layout::space().first);
                 super::super::layout::card(ui, |ui| (group.rows)(ui, state, &Rows { target, live, setup: live_setup, pal }));
-                ui.add_space(4.0);
+                ui.add_space(super::super::layout::space().group);
                 spans.push((sec, r.rect.top()..ui.cursor().top()));
             }
         }

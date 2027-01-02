@@ -14,7 +14,7 @@ use super::ribbon_kit_row::shell_on;
 use super::*;
 
 fn facts(setups: usize) -> RowFacts {
-    RowFacts { families: families(Kind::Mill, false, &[]), setup: None, setups }
+    RowFacts { families: families(Kind::Mill, false, &[]), setup: None, setups, names: Vec::new() }
 }
 
 /// #7698, #9761: the Setup group has one button, Setup (an action), and no menu: Stock, Work

@@ -8,6 +8,7 @@ use flecs_ecs::prelude::World;
 use super::OpParams;
 use crate::machining2d::PocketStrategy;
 use crate::model;
+use crate::schema::Operation;
 
 /// Why the 2D Pocket `op_name` cannot fit its tool, read on the same
 /// region that Generate cuts: the job's collected region with the area
@@ -19,6 +20,13 @@ use crate::model;
 #[must_use]
 pub fn pocket_fit_advice(world: &World, op_name: &str) -> Option<String> {
     let op = model::find_by_name(world, op_name).and_then(|e| model::operation_of(world, &e))?;
+    pocket_fit_advice_of(world, op_name, &op)
+}
+
+/// [`pocket_fit_advice`] for `op` as a page shows it: the operation `op_name` with edits that
+/// are not applied yet.
+#[must_use]
+pub fn pocket_fit_advice_of(world: &World, op_name: &str, op: &Operation) -> Option<String> {
     let OpParams::Pocket { stock_to_leave, strategy, rest, .. } = &op.params else {
         return None;
     };
@@ -28,7 +36,7 @@ pub fn pocket_fit_advice(world: &World, op_name: &str) -> Option<String> {
     let leave = *stock_to_leave;
     // #7754: under v2 Generate refuses for the planner, not for the fit.
     super::planner_choice::check_world(world, op.params.kind()).ok()?;
-    let mut job = super::collect_job(world, &op, op_name).ok()?;
+    let mut job = super::collect_job(world, op, op_name).ok()?;
     if job.frame.is_some() || job.wcs_yaw.is_some() || job.sketch_contour.is_some() {
         return None;
     }

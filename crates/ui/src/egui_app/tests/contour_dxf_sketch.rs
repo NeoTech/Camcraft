@@ -141,7 +141,7 @@ fn whole_sketch_entity_source_stays_selected_and_shows_per_chain_overrides_befor
     );
     assert!(
         harness
-            .query_by_label("Whole of 'plate' - the first pick replaces this.")
+            .query_by_label("whole of 'plate' until a pick")
             .is_some(),
         "Geometry tab should show whole-sketch label before any layer click"
     );

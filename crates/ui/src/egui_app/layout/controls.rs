@@ -56,7 +56,22 @@ pub fn list_row_truncated(ui: &mut Ui, text: impl Into<WidgetText>) -> Response 
 /// A dimmed line that wraps, standing alone in a group (e.g. why a group
 /// is not taken). A line under a row uses `consequence`.
 pub fn note(ui: &mut Ui, text: impl Into<String>) -> Response {
-    ui.add(Label::new(RichText::new(text).weak()).wrap())
+    super::in_pane(ui, |ui| ui.add(Label::new(RichText::new(text).weak()).wrap()))
+}
+
+/// The kit's single-line text field in a row: it fills the column of the fields, and is `width`
+/// wide elsewhere. `hint` stands in it while it is empty, and its `unit`, if it has one, at its
+/// right end in a room of its own.
+pub fn row_text(ui: &mut Ui, text: &mut String, (hint, unit): (&str, &str), width: f32) -> Response {
+    let size = Vec2::new(super::field_width(ui, width), solidcraft_ui_kit::row_height());
+    let room = if unit.is_empty() { 0.0 } else { super::small_width(ui, unit) + 8.0 };
+    let r = ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, text, hint, room).1).inner;
+    #[cfg(test)]
+    super::short_names::probe::field(ui, r.rect);
+    if !unit.is_empty() {
+        super::beside_short(ui, &r, unit, unit);
+    }
+    r
 }
 
 /// A number field inside a `prop_row`, at its own width: the kit number
@@ -82,7 +97,7 @@ fn seam_field(ui: &Ui, r: Response) -> Response {
 
 /// [`list_row`] that wraps at the width it has (a long reason line).
 pub fn list_row_wrapped(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
-    ui.add(Label::new(text).wrap())
+    super::in_pane(ui, |ui| ui.add(Label::new(text).wrap()))
 }
 
 /// A read-out that the user cannot select (an echo of a derived value).

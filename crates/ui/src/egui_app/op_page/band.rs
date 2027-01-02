@@ -78,6 +78,34 @@ pub(crate) fn band(state: &State, target: &str, os: &OperationState, tone: Tone,
     Band { word, state: os.word, sub, tone, details, busy, est, see_issues }
 }
 
+impl Band {
+    /// The band of a page that Generate would refuse as it stands (`held`): it says so in
+    /// place of the call to generate, and the reason is behind "See Issues".
+    #[must_use]
+    pub(crate) fn held(mut self, held: bool) -> Self {
+        if held {
+            let will = super::super::issues_card::page_reasons::WILL_REFUSE;
+            self.sub = if self.state == Word::Never || self.sub.is_empty() { will.to_owned() } else { format!("{will} \u{b7} {}", self.sub) };
+            self.see_issues = true;
+            if matches!(self.tone, Tone::Ok | Tone::Quiet) {
+                self.tone = Tone::Warn;
+            }
+        }
+        self
+    }
+}
+
+impl Band {
+    /// The band while the fit of the tool waits for the end of a pull: one quiet line says it.
+    #[must_use]
+    pub(crate) fn waits(mut self, waits: bool) -> Self {
+        if waits {
+            super::super::issues_card::page_reasons::FIT_WAITS.clone_into(&mut self.sub);
+        }
+        self
+    }
+}
+
 /// The kit tone of a status tone: Ok reads as success, Quiet as neutral.
 fn kit_tone(tone: Tone) -> solidcraft_ui_kit::AssistantTone {
     use solidcraft_ui_kit::AssistantTone as K;

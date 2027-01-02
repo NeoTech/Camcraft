@@ -12,7 +12,6 @@ use egui::{Checkbox, Label, RichText, Ui};
 use camcraft_app::operation::Seed;
 
 use super::form::{CTRL_W, prop_row};
-use super::kit_button;
 
 /// [`auto_value`](super::form::auto_value) for a field the model keeps as an `Option`: `None` is
 /// the derived figure. Auto on writes `None`; off seeds `Some(seed)` for
@@ -79,39 +78,80 @@ pub fn auto_opt(
     *v != before
 }
 
-/// The row of an automatic value in a card: one kit button in the field's
+/// The row of an automatic value in a card: one button in the field's
 /// place says what is worked out, and a click makes the value the user's. A
 /// screen reader reads the switch `toggle`, on.
 fn automatic_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str) -> bool {
-    prop_row(ui, label, |ui| {
-        let size = egui::vec2(super::field_width(ui, CTRL_W), solidcraft_ui_kit::row_height());
-        let r = ui
-            .allocate_ui_with_layout(size, egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                kit_button(ui, true, true, format!("{toggle} \u{b7} {derived}"))
-            })
-            .inner
-            .on_hover_text(format!("{toggle}: {derived}. Click to type your own value."));
+    // "Rapid" and "rapid" are one word.
+    let more = (!derived.eq_ignore_ascii_case(toggle)).then_some(derived);
+    let mut under = None;
+    let clicked = prop_row(ui, label, |ui| {
+        let size = [super::field_width(ui, CTRL_W), ui.spacing().interact_size.y];
+        let t = solidcraft_theme::Tokens::get();
+        let whole = more.map_or_else(|| toggle.to_owned(), |d| format!("{toggle} \u{b7} {d}"));
+        // What does not fit in the field stands whole under it.
+        let shown = if super::card::words_width(ui, &whole) + 16.0 <= size[0] {
+            whole
+        } else {
+            under = more;
+            toggle.to_owned()
+        };
+        // Dim: a value that is there, and not the user's.
+        let words = RichText::new(shown).size(t.font_label).color(t.form_dim);
+        let r = ui.add_sized(size, egui::Button::new(words)).on_hover_text(format!("{toggle}: {derived}. Click to type your own value."));
         // #6443: it is the row's only control.
         super::field_ring::claim_focus(ui, r.id);
         switch(ui, r.id, toggle, derived, true);
         r.clicked()
-    })
+    });
+    match under {
+        Some(words) => super::fact(ui, words),
+        // The widgets below keep their ids in both forms.
+        None => ui.skip_ahead_auto_ids(1),
+    }
+    clicked
 }
 
-/// The row of a typed value in a card: the way back to the automatic value (the
-/// switch `toggle`, off), then the field, each in its own space. Gives whether
-/// the way back was clicked, and the place of the field.
+/// The row of a typed value in a card: the field with the dot of a typed value,
+/// and inside its right end, or under it, the way back to the automatic value (the switch
+/// `toggle`, off). Gives whether the way back was clicked, and the place of the
+/// field.
 fn typed_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str, edit: impl FnOnce(&mut Ui)) -> (bool, egui::Rect) {
-    prop_row(ui, label, |ui| {
-        // Before the field: the field stays the last control of the row.
-        let r = solidcraft_ui_kit::text_button(ui, toggle, true).on_hover_text(format!("Back to automatic: {derived}"));
-        switch(ui, r.id, toggle, derived, false);
-        let left = ui.cursor().left();
+    let field = prop_row(ui, label, |ui| {
+        let from = ui.cursor().left();
         edit(ui);
         let row = ui.min_rect();
-        (r.clicked(), egui::Rect::from_min_max(egui::pos2(left, row.top()), row.max))
-    })
+        egui::Rect::from_min_max(egui::pos2(from, row.top()), row.max)
+    });
+    let id = super::row_id::of(ui, &format!("{label}, automatic"));
+    super::typed_dot(ui, id, field, &format!("typed: {toggle} at the right of the field gives the automatic value back"));
+    let t = solidcraft_theme::Tokens::get();
+    let words = RichText::new(toggle).size(t.font_small).color(t.form_dim).underline();
+    // A press that starts on the button is the button's, also when it is pulled: the number
+    // under it never moves.
+    let back = egui::Button::new(words).frame(false).small().sense(egui::Sense::click_and_drag());
+    let inside = super::fits_beside(ui, field, toggle);
+    let (room, side) = if inside {
+        let mark = crate::egui_app::fields::numeric::drag::make_room(ui, field, super::card::words_width(ui, toggle) + 4.0);
+        let room = egui::Rect::from_min_max(egui::pos2(field.center().x, field.top()), egui::pos2(field.right() - 4.0 - mark, field.bottom()));
+        (room, egui::Layout::right_to_left(egui::Align::Center))
+    } else {
+        // No room beside the number: under it.
+        let at = egui::pos2(field.left(), ui.cursor().top());
+        (egui::Rect::from_min_size(at, egui::vec2(field.width(), super::space().note)), egui::Layout::left_to_right(egui::Align::Center))
+    };
+    // One button in both places: a press that ends the typing, and with it the longer text, is
+    // still its click.
+    #[cfg(test)]
+    super::short_names::probe::id(ui, id, id);
+    let r = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(side).scope_id(id)).add(back).on_hover_text(format!("Back to automatic: {derived}"));
+    if !inside {
+        ui.advance_cursor_after_rect(room);
+        // The widgets below keep their ids in both forms.
+        ui.skip_ahead_auto_ids(1_usize.wrapping_neg());
+    }
+    switch(ui, r.id, toggle, derived, false);
+    (r.clicked(), field)
 }
 
 /// The node of the automatic value: a switch, as its check box is elsewhere.

@@ -15,6 +15,9 @@ use solidcraft_ui_kit::Button;
 use super::form::check_row_with;
 
 pub(crate) fn solidcraft_check_row(ui: &mut Ui, label: &str, value: &mut bool) -> Response {
+    if let Some(r) = super::card_parts::long_check(ui, label, value) {
+        return r;
+    }
     check_row_with(ui, label, value, |ui, value| solidcraft_ui_kit::checkbox(ui, "", value))
 }
 
@@ -26,7 +29,8 @@ pub(crate) fn kit_checkbox(ui: &mut Ui, value: &mut bool, label: impl Into<Widge
 
 /// A button: normal or small, greyed out while `enabled` is false.
 pub(crate) fn kit_button(ui: &mut Ui, enabled: bool, small: bool, label: impl Into<WidgetText>) -> Response {
-    let kind = if small { Button::Small } else { Button::Normal };
+    let (label, kind) = (label.into(), if small { Button::Small } else { Button::Normal });
+    super::next_line(ui, label.text());
     ui.add_enabled_ui(enabled, |ui| solidcraft_ui_kit::button(ui, label, kind)).inner
 }
 
@@ -49,6 +53,8 @@ pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &
             solidcraft_ui_kit::dropdown(ui, id, selected, names)
         })
         .inner;
+    #[cfg(test)]
+    super::short_names::probe::field(ui, r.rect);
     clear_empty_name(&r);
     // A name that the column cuts shows in full on hover.
     match names.get(*selected) {
@@ -56,6 +62,44 @@ pub(crate) fn kit_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &
         _ => r,
     }
 }
+
+/// [`kit_dropdown`] in a card: a shown name that the column would cut stands there in its short form.
+pub(crate) fn card_dropdown(ui: &mut Ui, id: &str, selected: &mut usize, names: &[&str], width: f32) -> Response {
+    let whole = names.get(*selected).copied().unwrap_or_default();
+    if !super::in_card(ui) || text_want(ui, &[whole]) <= width {
+        return kit_dropdown(ui, id, selected, names, width);
+    }
+    let mut pick = *selected;
+    let r = words_at(ui, id, ("", whole), names, width, |ui| {
+        for (i, name) in names.iter().enumerate() {
+            if ui.selectable_label(*selected == i, *name).clicked() {
+                pick = i;
+            }
+        }
+    });
+    *selected = pick;
+    r
+}
+
+/// [`kit_menu`] for a list of `others` that shows the name `whole` after the room `lead` (spaces, for an icon).
+pub(crate) fn card_menu(ui: &mut Ui, id: impl egui::AsIdSalt, (lead, whole): (&str, &str), others: &[&str], min_width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
+    let width = fit_width(ui, min_width, &[&format!("{lead}{whole}")]);
+    super::dropdown(ui, width, |ui, width| words_at(ui, id, (lead, whole), others, width, rows))
+}
+
+/// The menu of a name: where the column would cut it, it stands there in its short form
+/// (`short_form`), told apart from the `others` of its list; its hover has all of it, a screen reader too, and so has the list.
+fn words_at(ui: &mut Ui, id: impl egui::AsIdSalt, (lead, whole): (&str, &str), others: &[&str], width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
+    let short = super::short_form::short_form(whole, others, &|text| text_want(ui, &[&format!("{lead}{text}")]) <= width);
+    let (cut, shown) = (short != whole, format!("{lead}{short}"));
+    #[cfg(test)] super::short_names::probe::form(ui, whole, &shown);
+    let r = menu_at(ui, id, &shown, width, rows);
+    r.ctx.accesskit_node_builder(r.id, |b| b.set_value(whole));
+    if cut { r.on_hover_text(whole) } else { r }
+}
+
+/// Whether a menu of `width` points shows `text` whole.
+pub(crate) fn menu_holds(ui: &Ui, text: &str, width: f32) -> bool { text_want(ui, &[text]) <= width }
 
 /// The width a dropdown needs for `texts`: `min` at least, grown to the
 /// widest text plus the arrow and padding, never past the room left (#6302:
@@ -81,10 +125,18 @@ fn text_want(ui: &Ui, texts: &[&str]) -> f32 {
 /// one of its rows, or whose rows queue a command. It is `min_width` wide
 /// and grows to fit `shown`. Keyboard and accessible names are the kit's.
 pub(crate) fn kit_menu(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, min_width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
+    let width = fit_width(ui, min_width, &[shown]);
+    // In the row of a card it fills the field column.
+    super::dropdown(ui, width, |ui, width| menu_at(ui, id, shown, width, rows))
+}
+
+/// [`kit_menu`], `width` wide.
+fn menu_at(ui: &mut Ui, id: impl egui::AsIdSalt, shown: &str, width: f32, rows: impl FnOnce(&mut Ui)) -> Response {
     crate::egui_app::icons::ensure_kit_icons();
     let h = ui.spacing().interact_size.y;
-    let width = fit_width(ui, min_width, &[shown]);
     let r = ui.allocate_ui(Vec2::new(width, h), |ui| solidcraft_ui_kit::dropdown_menu(ui, id, shown, rows)).inner;
+    #[cfg(test)]
+    super::short_names::probe::field(ui, r.rect);
     clear_empty_name(&r);
     r
 }

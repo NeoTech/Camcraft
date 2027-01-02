@@ -8,9 +8,9 @@ use egui::{RichText, Ui};
 use camcraft_app::operation::{RadialHeight, RadialSource};
 use camcraft_app::units;
 
-use super::super::fields::{combo, num};
+use super::super::fields::{combo, num, num_at};
 use super::op_src;
-use super::super::layout::{check_row, prop_row, readout_before_field};
+use super::super::layout::{check_row, in_card, prop_row, readout_before_field};
 use crate::operations::radial_echo;
 
 /// One rotary radial height's rows (#2774): the check turns the slot from
@@ -54,6 +54,11 @@ pub(in crate::egui_app) fn radial_row(
         // radius, and the row says so - never call it an offset.
         let echo = radial_echo(world, setup, src.as_ref(), stated, title, h);
         let label = if h.source == RadialSource::Absolute { "Radius" } else { "Offset" };
+        if in_card(ui) {
+            let field = prop_row(ui, label, |ui| num_at(ui, u, &mut h.offset));
+            super::says_the_height(ui, &field, &echo, None, None);
+            return;
+        }
         prop_row(ui, label, |ui| {
             readout_before_field(ui, RichText::new(echo).weak());
             num(ui, u, &mut h.offset);

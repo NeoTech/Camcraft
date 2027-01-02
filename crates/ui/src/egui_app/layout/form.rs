@@ -57,19 +57,9 @@ pub fn prop_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> 
 /// a height row's reference and offset): the label takes the rest of the
 /// row. Every control `add` draws is named by the label, as in `prop_row`.
 pub fn prop_row_wide<R>(ui: &mut Ui, label: &str, ctrl_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let w = (solidcraft_ui_kit::dimension(ui.available_width()) - label_gap() - ctrl_w).max(0.0);
+    let wide = (solidcraft_ui_kit::dimension(ui.available_width()) - label_gap() - ctrl_w).max(0.0);
+    let w = super::card::label_width(ui, label, wide);
     kit_row::row(ui, label, w, None, |ui| super::card::several(ui, add)).0
-}
-
-/// A small result line under a [`prop_row_wide`] row, at the indent of its
-/// control column (`ctrl_w` wide), in `ink` (#5502: a height's resolved Z).
-/// It wraps; it is never cut.
-pub fn row_result(ui: &mut Ui, text: &str, ink: egui::Color32, ctrl_w: f32) {
-    ui.horizontal(|ui| {
-        let indent = (ui.available_width() - ctrl_w).max(0.0);
-        ui.add_space(indent);
-        ui.add(Label::new(RichText::new(text).small().color(ink)).wrap());
-    });
 }
 
 /// [`prop_row`] with its help as the label's hover tooltip.
@@ -119,8 +109,7 @@ fn row_named<R>(ui: &mut Ui, label: &str, name: &str, tip: Option<&str>, add: im
 /// where no kit row gives a column. `id_salt` keeps its identity.
 pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, width: f32) -> Response {
     prop_row(ui, label, |ui| {
-        let size = Vec2::new(super::field_width(ui, width), solidcraft_ui_kit::row_height());
-        let r = ui.push_id(id_salt, |ui| ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, text, "", 0.0).1).inner).inner;
+        let r = ui.push_id(id_salt, |ui| super::row_text(ui, text, ("", ""), width)).inner;
         name_by_row(ui, r)
     })
 }
@@ -163,19 +152,19 @@ pub fn hint(ui: &mut Ui, help: &str) {
     }
 }
 
-/// The result line "= text" under the row above, in the column of the fields: a fact that follows from it. It wraps.
-pub fn result(ui: &mut Ui, text: &str) {
-    ui.horizontal(|ui| {
-        ui.add_space(super::card::label_width(ui, "", column(ui, CTRL_W)) + label_gap());
-        ui.add(Label::new(RichText::new(format!("= {text}")).small().weak()).wrap());
-    });
+/// Where the control column of the rows drawn now starts, from their left edge.
+pub(super) fn consequence_indent(ui: &Ui) -> f32 {
+    if super::stacks(ui) { 0.0 } else { super::card::label_width(ui, "", column(ui, CTRL_W)) + label_gap() }
 }
 
 /// A dimmed caption under a row - the ONE consequence line a safety rule
 /// may keep visible (e.g. what stands in when an entry cannot fit).
 pub fn consequence(ui: &mut Ui, text: &str) {
-    ui.horizontal(|ui| {
-        let indent = super::card::label_width(ui, "", column(ui, CTRL_W)) + label_gap();
+    if super::card_parts::auto_word(ui, text) {
+        return;
+    }
+    super::note_row(ui, |ui| {
+        let indent = consequence_indent(ui);
         ui.add_space(indent);
         ui.add(Label::new(RichText::new(text).small().weak()).wrap());
     });
@@ -187,13 +176,17 @@ pub fn consequence(ui: &mut Ui, text: &str) {
 /// twice the lines and pushes the next section header out of the pane
 /// (#659, PR 4 at 1366 px).
 pub fn consequence_wide(ui: &mut Ui, text: &str) {
-    ui.add(Label::new(RichText::new(text).small().weak()).wrap());
+    super::in_pane(ui, |ui| ui.add(Label::new(RichText::new(text).small().weak()).wrap()));
 }
 
 /// A two-column property grid (label | control) for pages that draw
 /// their rows inside one `egui::Grid`: `add` calls `ui.end_row()` after
-/// each row. The label column keeps the rows' floor ([`label_floor`]).
+/// each row. The label column keeps the rows' floor ([`label_floor`]). In a
+/// card there is no grid: each [`super::grid_row`] is a row of the card.
 pub fn prop_grid<R>(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if super::in_card(ui) {
+        return ui.push_id(id, add).inner;
+    }
     egui::Grid::new(id)
         .num_columns(2)
         .min_col_width(label_floor())
@@ -280,6 +273,16 @@ fn group_inner<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> GroupOut<R> {
     let id = group_id(ui, title);
+    // A card has one look for its parts.
+    if super::in_card(ui) {
+        let rows = |ui: &mut Ui| super::field_ring::in_group(ui, id, add);
+        let Some(on) = enabled else {
+            return GroupOut { toggled: false, inner: super::card_parts::sub_group(ui, id, title, default_open, rows) };
+        };
+        let tip = switch_tip.map_or_else(|| format!("use {title}"), str::to_owned);
+        let (toggled, inner) = super::card_parts::switched_group(ui, id, title, on, &tip, default_open, rows);
+        return GroupOut { toggled, inner };
+    }
     // #5962: a group without a header switch is the kit's section. The kit
     // has no header checkbox yet, so a switched group keeps the drawing
     // below (a gap to propose to SolidCraft). Where the kit's semibold face

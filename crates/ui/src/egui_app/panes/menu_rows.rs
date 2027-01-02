@@ -37,6 +37,8 @@ pub(in crate::egui_app) enum Act {
     DeleteSetup(String),
     /// View > Open as at the last close: switch the automatic load.
     AutoLoad,
+    /// View > Comfortable rows: the taller rows of the Properties pane, or the low ones.
+    ComfortableRows,
     /// View > Ribbon: fold the ribbon or open it.
     FoldRibbon,
     /// File > Open recent or Import recent: a recent file, or Clear recent.
@@ -108,6 +110,11 @@ impl Rows {
             Some(Act::DeleteSetup(name)) => state.panel_setup_ask = Some(crate::state::PanelSetupAsk::Delete(name)),
             Some(Act::AutoLoad) => state.set_setup_auto_load(!state.panel_setups.auto_load),
             Some(Act::LoadSetup(name)) => state.panel_setup_ask = Some(crate::state::PanelSetupAsk::Load(name)),
+            Some(Act::ComfortableRows) => {
+                let rows = &mut state.session_prefs.library.comfortable_rows;
+                *rows = !*rows;
+                state.persist_prefs();
+            }
             Some(Act::FoldRibbon) => state.set_ribbon_folded(!state.ribbon_view.folded),
             Some(Act::Recent(kind, row)) => recent_drop::pick(state, kind, row),
             Some(Act::Example(path)) => recent_drop::open_example(state, path),

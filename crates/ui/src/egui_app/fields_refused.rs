@@ -37,6 +37,30 @@ fn change(ctx: &Context, how: impl FnOnce(&mut Vec<Refused>)) {
     });
 }
 
+/// Where the refusal of the field `at` stands.
+pub(super) fn key_of(at: Id) -> Id {
+    at.with("numeric_refusal")
+}
+
+/// The field that drew last, and the identity that its refusal has.
+fn last() -> Id {
+    Id::unique("numeric_last_field")
+}
+
+/// What is said of the field `id`, which drew just now, is said of `at`: its row, which more than
+/// one page can show.
+pub(super) fn belongs(ui: &Ui, id: Id, at: Id) {
+    ui.data_mut(|d| d.insert_temp(last(), (id, at)));
+}
+
+/// Whether the field `id`, which drew last, has a refusal.
+pub(super) fn stands(ui: &Ui, id: Id) -> bool {
+    ui.data(|d| {
+        let at = d.get_temp::<(Id, Id)>(last()).filter(|(field, _)| *field == id).map_or(id, |(_, at)| at);
+        d.get_temp::<bool>(key_of(at)).unwrap_or(false)
+    })
+}
+
 /// The text edit of `field` ended: with text that is no number, or well.
 pub(super) fn ended(ui: &Ui, field: Id, refused: bool) {
     let entry = refused.then(|| Refused {
@@ -99,7 +123,7 @@ pub(in crate::egui_app) fn discard(ctx: &Context, page: &str) {
             !of_page
         });
     });
-    ctx.data_mut(|d| gone.iter().for_each(|field| d.remove::<bool>(super::numeric::refusal_key(*field))));
+    ctx.data_mut(|d| gone.iter().for_each(|field| d.remove::<bool>(key_of(*field))));
 }
 
 /// A refusal of the field `field`, for the test of the list's length.

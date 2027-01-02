@@ -14,7 +14,7 @@ use camcraft_app::{setup_mount, setup_workholding};
 use crate::state::{CommandKind, State};
 
 /// The row's words, pinned by the structural twin.
-pub(crate) const ROW_LABEL: &str = "    Workholding max rpm";
+pub(crate) const ROW_LABEL: &str = "Workholding max rpm";
 
 /// Whether the row is drawn for `name`: a turning setup, or one that
 /// already states a limit.
@@ -32,21 +32,22 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     let id = ui.scope_id().with(("setup_workholding_draft", name));
     let mut draft: f64 = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || held.unwrap_or(2000.0)));
     let mut queued: Option<Option<f64>> = None;
-    ui.horizontal(|ui| {
-        // #1119: the row's label is the field's accessible name.
-        let lab = ui.label(ROW_LABEL);
+    let hover = "The chuck's or collet's rated maximum rpm. Constant surface speed is clamped to it \
+                 (with the machine's and the tool's), and a constant-rpm turning operation over it is \
+                 refused at the post.";
+    super::layout::prop_row_hint(ui, ROW_LABEL, hover, |ui| {
         // #5038: the seam's commit policy - focus without typing writes nothing.
-        let field = super::fields::numeric::Field { suffix: " rpm", ..super::fields::numeric::Field::new(10.0) };
+        let field = super::fields::numeric::Field { suffix: " rpm", ..super::fields::numeric::in_row(ui, 10.0) };
         super::fields::numeric::take_text_commit(ui);
-        super::fields::numeric::add(ui, &mut draft, 1.0..=setup_workholding::MAX_STATED_RPM, field).labelled_by(lab.id);
+        let r = super::fields::numeric::add(ui, &mut draft, 1.0..=setup_workholding::MAX_STATED_RPM, field);
+        super::layout::name_by_row(ui, r);
         // A number that is typed and ended is stated, as in the other fields of the page: a
         // Save or a Post that ends the field takes it.
         if super::fields::numeric::take_text_commit(ui) && held != Some(draft) {
             queued = Some(Some(draft));
         }
-        let hover = "The chuck's or collet's rated maximum rpm. Constant surface speed is clamped to it \
-                     (with the machine's and the tool's), and a constant-rpm turning operation over it is \
-                     refused at the post.";
+    });
+    ui.horizontal(|ui| {
         if ui.button("Apply rpm").on_hover_text(hover).clicked() && held != Some(draft) {
             queued = Some(Some(draft));
         }
@@ -55,7 +56,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
         }
     });
     let words = held.map_or_else(|| "No workholding limit stated".to_owned(), |r| format!("Stated: {r:.0} rpm"));
-    ui.label(egui::RichText::new(format!("      {words}")).weak());
+    super::layout::note(ui, words);
     if let Some(max_rpm) = queued {
         state.pending.push_back(CommandKind::SetSetupWorkholdingRpm { setup: name.to_owned(), max_rpm });
     }

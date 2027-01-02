@@ -98,6 +98,11 @@ pub(crate) fn kit_segments<V: Copy + PartialEq>(ui: &mut Ui, name: &str, value: 
     }
     let before = *value;
     let menu = look == Look::Menu || opts.len() > MAX_SEGMENTS || !fits(ui, name, opts, look);
+    if menu && look != Look::Menu && super::in_card(ui) && !super::in_row() {
+        // Too narrow for the buttons: a list in a row of its own, as the other lists of the card.
+        let picked = ui.vertical(|ui| super::prop_row(ui, name, |ui| menu_pick(ui, name, before, opts, look))).inner;
+        return picked.filter(|v| *v != before).map(|v| *value = v).is_some();
+    }
     let picked = ui.scope_builder(egui::UiBuilder::new().id_salt(("kit_segments", name)), |ui| {
         if menu { menu_pick(ui, name, before, opts, look) } else { segment_pick(ui, before, opts, look) }
     });
@@ -113,7 +118,7 @@ pub(crate) fn kit_segments<V: Copy + PartialEq>(ui: &mut Ui, name: &str, value: 
 /// The width the segments need, against the room the line has. The same
 /// sums as the kit's own check; the kit's fallback is never taken, so the
 /// menu always has a name.
-fn fits(ui: &Ui, name: &str, opts: &[Seg<'_, impl Copy>], look: Look) -> bool {
+pub(crate) fn fits(ui: &Ui, name: &str, opts: &[Seg<'_, impl Copy>], look: Look) -> bool {
     let t = solidcraft_theme::Tokens::get();
     // The width follows the words, the look and the font only: it is kept
     // between frames and measured again when one of them changes, so a

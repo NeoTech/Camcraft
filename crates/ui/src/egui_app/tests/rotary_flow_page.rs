@@ -272,9 +272,8 @@ fn the_retract_hop_seeds_a_radius_below_the_clearance_radius() {
     h.run_steps(2);
     h.get_by_label("Hop below clearance").click();
     h.run_steps(2);
-    // #5962: the row's title is the kit section's disclosure, painted in
-    // capitals. The radius value is the first number field under it.
-    let title = h.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "Retract radius").rect();
+    // #5962: the row's title is the title of a part of the card, which folds. The radius value is the first number field under it.
+    let title = h.get_by_role_and_label(egui::accesskit::Role::Button, "Retract radius").rect();
     let field = h
         .query_all_by_role(egui::accesskit::Role::SpinButton)
         .filter(|n| n.rect().top() >= title.bottom())
@@ -293,11 +292,11 @@ fn the_retract_hop_seeds_a_radius_below_the_clearance_radius() {
     assert!(r.offset <= draft_c.offset, "the seed is at or below clearance: {r:?} vs {draft_c:?}");
     let texts = painted_texts(&h);
     assert!(
-        texts.iter().any(|t| t.contains("RETRACT RADIUS")),
+        texts.iter().any(|t| t.contains("Retract radius")),
         "the radial row is named for the radius; painted: {texts:?}"
     );
     assert!(
-        texts.iter().any(|t| t.contains("(= R 44.000)")),
+        texts.iter().any(|t| t.contains("R 44.000")),
         "the seeded readout sits below the clearance's readout; painted: {texts:?}"
     );
     // Apply commits the hop; one undo restores the open band.

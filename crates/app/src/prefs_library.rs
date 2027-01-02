@@ -35,6 +35,9 @@ pub struct LibraryPrefs {
     /// A new project counts in inches (D38); millimetres when off. A project
     /// that exists keeps its own unit.
     pub new_project_inch: bool,
+    /// The cards of the Properties pane keep the taller rows. Off by default:
+    /// the rows are low.
+    pub comfortable_rows: bool,
 }
 
 /// The keys of the file, each written only when it holds something.
@@ -57,6 +60,8 @@ pub(crate) struct LibraryDisk {
     machine_stars_seeded: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     new_project_inch: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    comfortable_rows: bool,
 }
 
 /// `ids` without a blank or a repeat.
@@ -81,6 +86,7 @@ impl LibraryPrefs {
             machine_files: self.machine_files.clone(),
             machine_stars_seeded: self.machine_stars_seeded,
             new_project_inch: self.new_project_inch,
+            comfortable_rows: self.comfortable_rows,
         }
     }
 
@@ -96,6 +102,7 @@ impl LibraryPrefs {
             machine_files: clean(d.machine_files),
             machine_stars_seeded: d.machine_stars_seeded,
             new_project_inch: d.new_project_inch,
+            comfortable_rows: d.comfortable_rows,
         }
     }
 

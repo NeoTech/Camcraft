@@ -43,7 +43,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let shown = setup_relative::describe(&state.world, name).unwrap_or_else(|| "Not linked".to_owned());
     let mut queued: Option<CommandKind> = None;
     ui.horizontal(|ui| {
-        let lab = ui.label("    Relative to previous setup");
+        let lab = ui.label("Relative to previous setup");
         // Never past the pane (#6132).
         let width = PICK_W.min(ui.available_width()).max(0.0);
         let r = kit_menu(ui, ("setup_relative", name), &shown, width, |ui| {
@@ -73,7 +73,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let held = setup_relative::angles(&state.world, name);
     let mut draft: [f64; 3] = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || held));
     ui.horizontal_wrapped(|ui| {
-        ui.label("      Turn from previous");
+        ui.label("Turn from previous");
         for (axis, v) in ["X", "Y", "Z"].into_iter().zip(draft.iter_mut()) {
             ui.label(axis);
             // #1119: each field names its axis.

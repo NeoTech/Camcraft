@@ -93,14 +93,24 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     super::rotary_guided_page::pick_row(ui, &state.op_ui.params);
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.
-    list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
     let opts = [
         Seg::new(GeoPick::Model, "Models"),
         Seg::new(GeoPick::Face, "Faces"),
         Seg::new(GeoPick::Edge, "Edges"),
         Seg::new(GeoPick::Vertex, "Vertices"),
     ];
+    // The list of a narrow pane has the words for its own label.
+    let buttons = super::layout::segments_fit(ui, "Click selects", &opts, Look::Inline);
+    if buttons {
+        list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
+    } else {
+        // The widgets below keep their ids in both forms.
+        ui.skip_ahead_auto_ids(1);
+    }
     kit_segments(ui, "Click selects", &mut state.geo_pick, &opts, Look::Inline);
+    if !buttons {
+        super::layout::hint(ui, &click_selects_hint());
+    }
     if state.geo_pick != GeoPick::Model
         && small_button(ui, "Select all")
             .on_hover_text(format!(
@@ -175,9 +185,17 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
     }
     if state.op_ui.src_kind == 1 && !state.op_ui.src_name.is_empty() {
         let n = state.op_ui.src_name.clone();
-        list_row(ui, format!("Whole of '{n}' - the first pick replaces this."));
+        if super::layout::in_card(ui) {
+            super::layout::fact(ui, &format!("whole of '{n}' until a pick"));
+        } else {
+            list_row(ui, format!("Whole of '{n}' - the first pick replaces this."));
+        }
     } else if state.op_ui.src_kind != 2 {
-        list_row(ui, "Whole stock contour (default) - picks bound the operation.");
+        if super::layout::in_card(ui) {
+            super::layout::fact(ui, "whole stock contour until a pick");
+        } else {
+            list_row(ui, "Whole stock contour (default) - picks bound the operation.");
+        }
     }
     let sketches = camcraft_app::sketch::placed_in(&state.world, live_setup);
     if !sketches.is_empty() {
@@ -261,8 +279,10 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
             }
             _ => None,
         };
-        let row = ui
-            .horizontal(|ui| {
+        // In a narrow card the buttons of a pick take more than one line.
+        let many = vertex.is_some() || face.is_some();
+        let lines = if many { Ui::horizontal_wrapped } else { Ui::horizontal };
+        let row = lines(ui, |ui: &mut Ui| {
                 // #1688: the remove button comes first, so it stays in reach
                 // however long the label is or however narrow the panel.
                 let x = small_button(ui, "×").on_hover_text("remove this pick");
@@ -297,7 +317,15 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
                 } else {
                     RichText::new(&label)
                 };
-                let resp = if origin_acts { list_row_truncated(ui, text) } else { list_row_wrapped(ui, text) };
+                let resp = match (super::layout::in_card(ui), many) {
+                    (false, _) if origin_acts => list_row_truncated(ui, text),
+                    // Under the buttons, over the whole line.
+                    (true, true) => {
+                        ui.end_row();
+                        list_row_wrapped(ui, text)
+                    }
+                    _ => list_row_wrapped(ui, text),
+                };
                 // #1507: the label, the remove button and the row's other
                 // buttons all light the pick: "which one am I removing?".
                 if resp.hovered() || x.hovered() {

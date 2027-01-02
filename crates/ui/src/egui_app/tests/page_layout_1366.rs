@@ -82,9 +82,9 @@ fn layout_shell_ribbon_captions_at_1366() {
     assert!(cap.top() >= face.bottom() - 1.0 && cap.center().x > face.left(), "2D {cap:?} stands under the kinds from {face:?}");
 }
 
-/// A new 2D Pocket on the seeded part carries the pocket-fit note under
-/// its Geometry tab. The note must not push the Boundary header out of
-/// the visible part of the Properties pane.
+/// A new 2D Pocket on the seeded part is narrower than its tool: its band says so,
+/// and that must not push the Boundary header out of the visible part of the
+/// Properties pane.
 #[test]
 fn layout_page_operation_pocket_at_1366() {
     let _g = snapshot_guard();
@@ -93,10 +93,10 @@ fn layout_page_operation_pocket_at_1366() {
     h.run_steps(4);
     let all = texts(&h);
     assert!(
-        all.iter().any(|(t, ..)| t.contains("has no position inside the pocket")),
-        "the fixture shows the pocket-fit note"
+        all.iter().any(|(t, ..)| t.contains("Generate will be refused")),
+        "the fixture shows the state word of a pocket that is too narrow"
     );
-    for anchor in ["Click selects:", "BOUNDARY"] {
+    for anchor in ["Click selects:", "Boundary"] {
         assert_whole(&h, anchor, "2D Pocket page at 1366x768");
     }
 }

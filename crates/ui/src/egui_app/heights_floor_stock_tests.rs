@@ -21,20 +21,20 @@ fn face_with_stock_top_staging_preserves_its_saved_stepdown() {
     let mut harness = page(state);
     harness.run();
 
-    let staging = harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z");
+    let staging = harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut");
     assert_eq!(staging.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
     assert!(harness.query_by_label("Top Z (first cut level)").is_none());
     assert!(harness.query_by_role_and_label(Role::SpinButton, "Stepdown").is_some());
     assert!(matches!(harness.state().op_ui.params,
         OpParams::Face { top_z: None, stepdown: Some(0.5), .. }));
 
-    harness.get_by_role_and_label(Role::CheckBox, "Set Top Z").click();
+    harness.get_by_role_and_label(Role::CheckBox, "Set Top").click();
     harness.run_steps(2);
     assert!(harness.query_by_label("Top Z (first cut level)").is_some());
     assert!(matches!(harness.state().op_ui.params,
         OpParams::Face { top_z: Some(_), stepdown: Some(0.5), .. }));
 
-    harness.get_by_role_and_label(Role::CheckBox, "Set Top Z").click();
+    harness.get_by_role_and_label(Role::CheckBox, "Set Top").click();
     harness.run_steps(2);
     assert!(harness.query_by_label("Top Z (first cut level)").is_none());
     assert!(matches!(harness.state().op_ui.params,
@@ -63,12 +63,14 @@ fn face_floor_stock_guides_a_draft_through_top_z_and_apply() {
     assert!(harness.query_by_label(TOP_Z).is_none());
     type_allowance(&mut harness, "0.5");
     assert_eq!(harness.state().op_ui.params.floor_stock(), Some(0.5));
-    assert!(harness.query_by_label(REFUSAL).is_some(), "show the named reason beside the field");
+    let told = |h: &Harness<'static, State>| crate::egui_app::issues_card::rows::collect(h.state()).iter().any(|r| r.cause.contains(REFUSAL));
+    assert!(told(&harness), "the named reason is an Issues row");
+    assert!(harness.query_all_by_label_contains("Generate will be refused").next().is_some(), "the page has the state word");
 
-    harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z").click();
+    harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut").click();
     harness.run_steps(2);
     assert!(harness.query_by_label(TOP_Z).is_some(), "the staged height keeps its accessible name");
-    assert!(harness.query_by_label(REFUSAL).is_none());
+    assert!(!told(&harness));
     type_allowance(&mut harness, "0.75");
     harness.get_by_label("Apply").click();
     harness.run();

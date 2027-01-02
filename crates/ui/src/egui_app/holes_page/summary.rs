@@ -48,7 +48,7 @@ pub(in crate::egui_app) fn cached(
 /// it. Sets `detect` when the button is clicked (one recognize pass per click).
 pub(super) fn head(ui: &mut Ui, count: usize, detect: &mut bool) {
     field(ui, "Holes");
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         list_row(ui, count_text(count));
         if button(ui, "Detect holes").clicked() {
             *detect = true;

@@ -95,10 +95,10 @@ pub(super) fn form(ui: &mut Ui, state: &mut State) {
     }
     for (i, m) in d.mates.iter().enumerate() {
         let (p, f) = (locate_pick::describe(state, &d.fixture, &m.part), locate_pick::describe(state, &d.fixture, &m.fixture));
-        ui.add(Label::new(format!("  Mate {}: {p} on {f}", i + 1)).wrap());
+        ui.add(Label::new(format!("Mate {}: {p} on {f}", i + 1)).wrap());
     }
     if let Some(h) = &d.half {
-        ui.add(Label::new(format!("  Mate {}: {} on …", d.mates.len() + 1, locate_pick::describe(state, &d.fixture, h))).wrap());
+        ui.add(Label::new(format!("Mate {}: {} on …", d.mates.len() + 1, locate_pick::describe(state, &d.fixture, h))).wrap());
     }
     let mut mover = d.mover;
     let mut off = d.offset;
@@ -106,7 +106,7 @@ pub(super) fn form(ui: &mut Ui, state: &mut State) {
     // frame: a refused one greys Apply out, and the hint and the line
     // under Apply say why instead of offering Apply.
     let check = locate_pick::check(state, &d);
-    ui.add(Label::new(RichText::new(format!("  Next: {}", locate_pick::next_hint(&d, &check))).weak()).wrap());
+    ui.add(Label::new(RichText::new(format!("Next: {}", locate_pick::next_hint(&d, &check))).weak()).wrap());
     // The fields wait for the first mate, as Apply does.
     if !none {
         mover_and_offset(ui, u, &d, &mut mover, &mut off);
@@ -138,11 +138,11 @@ pub(super) fn form(ui: &mut Ui, state: &mut State) {
         }
     });
     if locate_pick::is_located(&draft, &check) {
-        ui.add(Label::new(RichText::new("  Located. Edit Offset or Turn to adjust, then Apply locate again.").weak()).wrap());
+        ui.add(Label::new(RichText::new("Located. Edit Offset or Turn to adjust, then Apply locate again.").weak()).wrap());
     } else if none {
-        ui.add(Label::new(format!("  Apply waits for the first mate: a face of {what}, then the {} face it sits on.", draft.fixture)).wrap());
+        ui.add(Label::new(format!("Apply waits for the first mate: a face of {what}, then the {} face it sits on.", draft.fixture)).wrap());
     } else if let Err(why) = &check {
-        ui.add(Label::new(format!("  Apply waits for: {why}")).wrap());
+        ui.add(Label::new(format!("Apply waits for: {why}")).wrap());
     }
 }
 
@@ -188,7 +188,7 @@ pub(super) fn model_row(ui: &mut Ui, state: &mut State, name: &str) {
         .map(|(n, _)| n)
         .collect();
     if fixtures.is_empty() {
-        ui.label(RichText::new("  No fixture yet - import one on a setup's Fixtures page.").weak());
+        ui.label(RichText::new("No fixture yet - import one on a setup's Fixtures page.").weak());
         return;
     }
     ui.horizontal_wrapped(|ui| {

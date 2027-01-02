@@ -82,6 +82,7 @@ pub(crate) use super::fields::{field, num, num_plain};
 /// The Setups page's pick rows mark themselves drawn; the shell's
 /// per-frame sweep (#664, #667) disarms the rest after the dock.
 pub fn properties(ui: &mut Ui, state: &mut State, pal: &Tokens) {
+    super::layout::set_compact(!state.session_prefs.library.comfortable_rows);
     // The number fields of the page belong to the thing it edits (#8935).
     let (page, label) = (page_id::of(state), page_id::label(state));
     super::fields::owner::owned(ui, &page, &label, |ui| properties_inner(ui, state, pal));
@@ -95,7 +96,9 @@ fn properties_inner(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     let resp = ui
         .scope(|ui| {
             super::layout::field_ring::begin(ui);
-            properties_body(ui, state, pal);
+            let side = super::layout::space().side;
+            let inside = ui.available_rect_before_wrap().shrink2(egui::vec2(side, 0.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(inside), |ui| properties_body(ui, state, pal));
             super::setup_commit::settle(ui, state, room);
             super::vise_card::settle(ui, state, room);
             super::layout::field_ring::finish(ui);

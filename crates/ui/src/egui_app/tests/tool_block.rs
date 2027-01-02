@@ -158,13 +158,14 @@ fn the_unit_behind_the_number_is_a_button() {
 /// In a panel at its least width "Clear" is whole, under the field, and does its work.
 #[test]
 fn clear_is_whole_in_the_narrowest_panel() {
-    for width in [206.0, 300.0] {
+    // At 206 the field has the whole width, and "Clear" its room beside it.
+    for width in [206.0, 280.0, 340.0] {
         let mut h = tool_group("2D Contour", "MILL", width, |_| {});
         h.state_mut().op_ui.spindle_rpm = Some(4800.0);
         h.run_steps(4);
         let field = h.get_by_role_and_label(Role::SpinButton, "Spindle speed").rect();
         let clear = h.get_by_role_and_label(Role::Button, "Clear");
-        assert!(clear.rect().right() <= width - 8.0 && (clear.rect().top() > field.center().y) == (width < 250.0), "{width}: {field:?} {:?}", clear.rect());
+        assert!(clear.rect().right() <= width - 8.0 && (clear.rect().top() > field.center().y) == (width == 280.0), "{width}: {field:?} {:?}", clear.rect());
         clear.click();
         h.run_steps(3);
         assert_eq!(h.state().op_ui.spindle_rpm, None, "{width}");
@@ -307,4 +308,31 @@ fn each_label_of_the_tool_block_explains_itself() {
         h.event(egui::Event::PointerGone);
         h.run_steps(3);
     }
+}
+
+/// "T1 MILL \u{b7} S 5889 \u{b7} F 1413 \u{b7} Flood" stands on the folded line;
+/// with little room the words go from the right, and T, S and F stay.
+#[test]
+fn the_tool_header_says_t_s_and_f() {
+    let line = "T2 EM-1000-4FL \u{b7} S 5889 \u{b7} F 1413 \u{b7} Flood";
+    let short = crate::egui_app::op_page::short_tool(line, Some(2));
+    assert_eq!(short, ["T2 EM-1000-4FL \u{b7} S 5889 \u{b7} F 1413", "T2 \u{b7} S 5889 \u{b7} F 1413"]);
+    assert_eq!(crate::egui_app::op_page::short_tool("no tool \u{b7} F 100 \u{b7} Off", None), ["no tool \u{b7} F 100"], "no number, no short form of it");
+    // A name that starts as a number does is no number.
+    let named = "T5 drill \u{b7} S 3000 \u{b7} F 100 \u{b7} Flood";
+    assert_eq!(crate::egui_app::op_page::short_tool(named, None), ["T5 drill \u{b7} S 3000 \u{b7} F 100"]);
+    assert_eq!(crate::egui_app::op_page::short_tool(&format!("T12 {named}"), Some(12)).last().map(String::as_str), Some("T12 \u{b7} S 3000 \u{b7} F 100"));
+
+    let mut h = tool_group("2D Contour", "MILL", 520.0, |_| {});
+    let st = h.state_mut();
+    st.op_groups.fold_all(st.op_ui.params.kind(), crate::egui_app::op_tabs::SEC_FEEDS);
+    h.run_steps(3);
+    let st = h.state();
+    let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("op");
+    let tool = model::find_by_name(&st.world, &op.tool).and_then(|e| model::tool_of(&st.world, &e)).expect("tool");
+    let camcraft_app::operation::OpParams::Contour { feed: f, .. } = &st.op_ui.params else { panic!("a contour") };
+    let s = camcraft_app::posting::posted_rpm_in(&st.world, &op, &tool);
+    let want = format!("T1 MILL \u{b7} S {s:.0} \u{b7} F {f:.0} \u{b7} {}", st.op_ui.coolant.label());
+    let heads: Vec<String> = h.root().children_recursive().filter_map(|n| n.accesskit_node().description()).collect();
+    assert!(heads.contains(&want), "no {want:?} in {heads:?}");
 }

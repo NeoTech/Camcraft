@@ -29,7 +29,7 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
     if !state.setup_pick_rows.iter().any(|s| s == setup) {
         state.setup_pick_rows.push(setup.to_owned()); // #664
     }
-    ui.label("    Part axes - pick an edge or two points for +Y and +X; +Z follows by the right-hand rule");
+    ui.label("Part axes - pick an edge or two points for +Y and +X; +Z follows by the right-hand rule");
     for axis in [InPlaneAxis::Y, InPlaneAxis::X] {
         axis_row(ui, state, setup, axis);
     }
@@ -50,7 +50,7 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
         }
     });
     choice_line(ui, false, |ui| {
-        ui.label("      Primary")
+        ui.label("Primary")
             .on_hover_text("With both axes picked, this one is kept exactly; the other is made square to it.");
         let mut primary = d.axes.primary;
         let opts = [Seg::new(InPlaneAxis::Y, InPlaneAxis::Y.label()), Seg::new(InPlaneAxis::X, InPlaneAxis::X.label())];
@@ -61,7 +61,6 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
     });
     // Short lines (#330): the buttons stay on screen in the narrow pane.
     ui.horizontal(|ui| {
-        ui.label("     ");
         let tip = match &check {
             Ok(()) => "Align the part from where it sits now so the picks run along their axes (+Z by the right-hand rule; one undo step)."
                 .to_owned(),
@@ -90,7 +89,7 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
         },
     };
     if !words.is_empty() {
-        ui.label(RichText::new(format!("      {words}")).weak());
+        ui.label(RichText::new(&*words).weak());
     }
 }
 
@@ -111,8 +110,8 @@ fn axis_row(ui: &mut Ui, state: &mut State, setup: &str, axis: InPlaneAxis) {
     let picks = slot.as_ref().map(|s| s.picks.clone()).unwrap_or_default();
     let mut flip = slot.is_some_and(|s| s.flip);
     let name = axis.label();
-    ui.horizontal(|ui| {
-        ui.label(format!("      {name}"));
+    ui.horizontal_wrapped(|ui| {
+        ui.label(name);
         for (b, text) in [(AxisBy::Edge, "Edge"), (AxisBy::Points, "Two points")] {
             if ui
                 .selectable_label(by == b, format!("{name} by {text}"))
@@ -125,7 +124,6 @@ fn axis_row(ui: &mut Ui, state: &mut State, setup: &str, axis: InPlaneAxis) {
         }
     });
     ui.horizontal(|ui| {
-        ui.label("     ");
         let what = match by {
             AxisBy::Edge => "edge",
             AxisBy::Points => "points",
@@ -141,16 +139,13 @@ fn axis_row(ui: &mut Ui, state: &mut State, setup: &str, axis: InPlaneAxis) {
                 axis_pick::arm(state, setup, axis);
             }
         }
-        if ui
-            .checkbox(&mut flip, format!("Flip {name}"))
-            .on_hover_text("Take the pick the other way (end to start).")
-            .changed()
-        {
-            axis_pick::draft_for(state, setup).slot(axis).flip = flip;
-        }
     });
+    if super::layout::check_row(ui, &format!("Flip {name}"), &mut flip).changed() {
+        axis_pick::draft_for(state, setup).slot(axis).flip = flip;
+    }
+    super::layout::hint(ui, "Take the pick the other way (end to start).");
     // Its own line, so it is never cut short: what and where, in the
     // document's units, never a feature id (#557 hand check).
     let text = crate::axis_pick::picks_text(&state.world, &picks, camcraft_app::units::of(&state.world));
-    ui.label(RichText::new(format!("        {name}: {text}")).weak());
+    ui.label(RichText::new(format!("{name}: {text}")).weak());
 }

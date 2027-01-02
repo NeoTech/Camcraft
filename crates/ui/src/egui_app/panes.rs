@@ -95,6 +95,8 @@ pub(super) use menu_bar::{menu_cmds, ribbon_cmds};
 #[cfg(test)]
 pub(super) use view_menus::{AUTO_LOAD, DELETE_SETUP, RESET, RIBBON, SAVE_SETUP};
 #[cfg(test)]
+pub(super) use view_menus::COMFORTABLE;
+#[cfg(test)]
 pub(super) use view_menus::dots;
 pub(super) use table::TABLE;
 

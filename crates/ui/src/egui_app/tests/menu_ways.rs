@@ -143,7 +143,7 @@ fn each_command_has_a_visible_place_or_stands_in_the_search_only_list() {
     let mut visible: Vec<Cmd> = Vec::new();
     for kind in [Kind::Mill, Kind::Lathe, Kind::WireEdm] {
         for setups in [0, 1, 3] {
-            let facts = panes::RowFacts { families: crate::ribbon_tabs::families(kind, false, &[]), setup: None, setups };
+            let facts = panes::RowFacts { families: crate::ribbon_tabs::families(kind, false, &[]), setup: None, setups, names: Vec::new() };
             for g in panes::left_groups(&facts, &[]).into_iter().chain([panes::run_group()]) {
                 visible.extend(g.cells);
                 visible.extend(g.menu);

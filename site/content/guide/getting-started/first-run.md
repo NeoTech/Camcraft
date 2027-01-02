@@ -61,8 +61,8 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
   - Click the name of a group to open a menu of all its commands. Run has
     **Deviate** there. Setup has no menu: its **Stock** and **Work zero** are
     rows of the setup in the Browser.
-  - A document with more than one setup shows the active setup and its machine
-    type as the name of the Setup group, for example "Setup2 · Wire EDM".
+  - A document with more than one setup shows the active setup as the name of the
+    Setup group. Its hover has the machine type too: "Setup2 · Wire EDM".
     The radio on a setup row of the Browser makes another setup active.
   - In a narrow window the last groups move into the **»** menu at the end of
     the row; no command is dropped.
@@ -70,7 +70,7 @@ Shortcuts on this page are written with Ctrl. On macOS, press Cmd in their place
     that the view gains the room. Each name still opens its menu, and the name
     **Setup** adds the next setup, as its button does. **Open
     ribbon** brings the buttons back. CamCraft keeps the choice for the next
-    start.
+    start. **View > Comfortable rows** makes the rows of the Properties pane taller, and is kept too.
   - The **machine type** button stands at the left of the row, always. It
     names the machine type of the active setup (Milling, Turning, Wire EDM and
     so on), and its list changes that setup's machine. If the setup has

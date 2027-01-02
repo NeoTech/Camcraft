@@ -10,6 +10,9 @@ use egui::output::OutputEvent;
 use egui::style::NumberFormatter;
 use egui::{Id, Key, Layout, Response, Role, Ui, Vec2};
 
+#[path = "fields_drag.rs"]
+pub(in crate::egui_app) mod drag;
+
 /// How a seam number field draws.
 #[derive(Clone, Copy)]
 pub(in crate::egui_app) struct Field<'s> {
@@ -25,13 +28,29 @@ pub(in crate::egui_app) struct Field<'s> {
     /// At most this many decimals in the shown text (egui's
     /// `max_decimals`); `None` keeps egui's count from the speed.
     pub max_decimals: Option<usize>,
+    /// This many decimals in the shown text, and more only where the number
+    /// itself has more (a typed 0.0125 reads so). Beside `decimals`: a number
+    /// that is not zero does not read as zero.
+    pub at_least: Option<usize>,
 }
 
 impl Field<'_> {
     /// A field with egui's number text at the layout's size.
     pub(in crate::egui_app) fn new(speed: f64) -> Self {
-        Field { speed, suffix: "", decimals: None, size: None, max_decimals: None }
+        Field { speed, suffix: "", decimals: None, size: None, max_decimals: None, at_least: None }
     }
+}
+
+/// A length field in millimetres: in a card it fills the field column and shows
+/// three decimals.
+pub(in crate::egui_app) fn mm(ui: &Ui, speed: f64) -> Field<'static> {
+    let least = crate::egui_app::layout::in_card(ui).then_some(3);
+    Field { suffix: " mm", at_least: least, ..in_row(ui, speed) }
+}
+
+/// A field with egui's number text: in a card it fills the field column.
+pub(in crate::egui_app) fn in_row(ui: &Ui, speed: f64) -> Field<'static> {
+    Field { size: crate::egui_app::layout::number_size(ui, 0.0), ..Field::new(speed) }
 }
 
 /// No range: the model and its commands own the domain (decision 4603).
@@ -123,16 +142,6 @@ pub(super) fn typed_number(ui: &Ui) -> Option<f64> {
     ui.data(|d| d.get_temp::<f64>(typed_number_key()))
 }
 
-/// Where a field keeps that its last text was no number.
-pub(super) fn refusal_key(id: Id) -> Id {
-    id.with("numeric_refusal")
-}
-
-/// A rejected text edit still needs a correction before the form can submit.
-pub(super) fn refused(ui: &Ui, id: Id) -> bool {
-    ui.data(|d| d.get_temp::<bool>(refusal_key(id))).unwrap_or(false)
-}
-
 /// Draw the kit number field for `value`. Typed text stays in the field
 /// until Enter, Tab or focus loss; Escape drops it. Invalid text never
 /// enters the draft and names its refusal. A drag, an arrow step or an
@@ -203,7 +212,10 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
         ui.data_mut(|d| d.insert_temp(typed_key, text));
     }
     let id = response.id;
+    // A refusal belongs to the row, which more than one page can show.
+    let at = crate::egui_app::layout::row_id::field().unwrap_or(id);
     ui.data_mut(|d| d.insert_temp(edit_key, id));
+    super::refused::belongs(ui, id, at);
     let focus = ui.memory(|m| m.has_focus(id));
     if drops && !focus {
         draft = *value;
@@ -220,10 +232,10 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
             d.remove::<Pending>(pending_key);
             d.remove_temp::<String>(typed_key)
         });
-        let refusal = refusal_key(id);
+        let refusal = super::refused::key_of(at);
         if pending.is_some() && escape {
             commit = false;
-            super::refused::ended(ui, id, false);
+            super::refused::ended(ui, at, false);
         } else if pending.is_some() || typed.is_some() {
             // The end of a text edit: its last text decides.
             let was_typed = typed.is_some();
@@ -234,15 +246,18 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
                 ui.data_mut(|d| d.insert_temp(typed_number_key(), number));
             }
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
-            super::refused::ended(ui, id, invalid);
+            super::refused::ended(ui, at, invalid);
             if !invalid && was_typed {
                 ui.data_mut(|d| d.insert_temp(text_commit_key(), true));
             }
         } else if commit {
             // A drag or an AccessKit value also supplies a new number.
             ui.data_mut(|d| d.remove::<bool>(refusal));
-            super::refused::ended(ui, id, false);
+            super::refused::ended(ui, at, false);
         }
+    }
+    if focus && let Some(text) = ui.data(|d| d.get_temp::<String>(typed_key)) {
+        drag::typing(ui, response.rect, &text);
     }
     let typed = focus && !commit && (moved || ui.data(|d| d.get_temp::<String>(typed_key)).is_some());
     super::owner::drew(ui, id, typed);
@@ -251,45 +266,104 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
         *value = draft;
         response.mark_changed();
     }
-    if refused(ui, id) {
-        super::refused::drew(ui, id);
-        line(ui, id, ui.visuals().error_fg_color, "Enter a finite number; previous value kept.");
-    } else if ui.data(|d| d.get_temp::<bool>(said_key)).unwrap_or(false) {
-        line(ui, id, ui.visuals().warn_fg_color, FRAME_CHANGED);
+    let mut says = Vec::new();
+    if !focus && drag::cut() && crate::egui_app::layout::in_card(ui) {
+        // More digits than the field has room for: the whole number stands under it, first.
+        says.push((ui.visuals().weak_text_color(), shown_text(value.to_f64(), &field)));
     }
+    if super::refused::stands(ui, id) {
+        super::refused::drew(ui, at);
+        says.push((ui.visuals().error_fg_color, "Enter a finite number; previous value kept.".to_owned()));
+    } else if ui.data(|d| d.get_temp::<bool>(said_key)).unwrap_or(false) {
+        says.push((ui.visuals().warn_fg_color, FRAME_CHANGED.to_owned()));
+    }
+    crate::egui_app::layout::row_line::say(ui, id, says);
     response
-}
-
-/// The line of `field` under it. It takes no id from the page: the line comes in
-/// the frame that ends the field, and the button that was pressed must still be
-/// the same button in the next one.
-fn line(ui: &mut Ui, field: Id, ink: egui::Color32, words: &str) {
-    ui.push_id(field.with("line"), |ui| ui.colored_label(ink, words));
-    ui.skip_ahead_auto_ids(1_usize.wrapping_neg());
 }
 
 /// The kit field at `field`'s size, with the fixed-decimal text of the
 /// inch lens or a decimal cap. The kit reads its text format from the style.
 fn draw<T: Numeric>(ui: &mut Ui, draft: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
-    let styled = field.decimals.is_some() || field.max_decimals.is_some();
+    let styled = field.decimals.is_some() || field.max_decimals.is_some() || field.at_least.is_some();
     let place = |ui: &mut Ui| {
         if let Some(prec) = field.decimals {
-            ui.style_mut().number_formatter = NumberFormatter::new(move |n, _| format!("{n:.prec$}"));
+            let length = field.at_least.is_some();
+            ui.style_mut().number_formatter = NumberFormatter::new(move |n, _| if length { fixed(n, prec) } else { format!("{n:.prec$}") });
         } else if let Some(max) = field.max_decimals {
             ui.style_mut().number_formatter =
                 NumberFormatter::new(move |n, d| egui::emath::format_with_decimals_in_range(n, (*d.start()).min(max)..=max));
+        } else if let Some(least) = field.at_least {
+            ui.style_mut().number_formatter = NumberFormatter::new(move |n, _| at_least(n, least));
         }
         // The kit's preserving field: its draw does not clamp a stored value.
         crate::egui_app::layout::kit_number_field_preserving(ui, draft, range, field.speed, field.suffix)
     };
-    match (field.size, styled) {
+    let r = match (field.size, styled) {
         (Some(size), _) => {
             let layout = crate::egui_app::layout::number_layout(ui, Layout::centered_and_justified(ui.layout().main_dir()));
             ui.allocate_ui_with_layout(size, layout, place).inner
         }
         (None, true) => ui.scope(place).inner,
         (None, false) => place(ui),
+    };
+    #[cfg(test)]
+    crate::egui_app::layout::short_names::probe::field(ui, r.rect);
+    drag::show(ui, &r, &shown_text(draft.to_f64(), &field), field.suffix, field.speed, T::INTEGRAL || field.decimals.or(field.max_decimals) == Some(0));
+    r
+}
+
+/// The text of `field` for `n` with its unit, for the room that it takes; egui's own
+/// number text is never longer than this.
+fn shown_text(n: f64, field: &Field<'_>) -> String {
+    let text = match (field.decimals, field.max_decimals, field.at_least) {
+        (Some(prec), _, Some(_)) => fixed(n, prec),
+        (Some(prec), _, None) => format!("{n:.prec$}"),
+        (None, Some(max), _) => egui::emath::format_with_decimals_in_range(n, max.min(1)..=max),
+        (None, None, Some(least)) => at_least(n, least),
+        (None, None, None) => egui::emath::format_with_decimals_in_range(n, 1..=4),
+    };
+    format!("{text}{}", field.suffix)
+}
+
+/// The most digits that a typed number has for certain: an `f64` gives each of
+/// them back. A number that needs more is a fraction (a third) or a sum with the
+/// noise of its last digit.
+const TYPED_DIGITS: usize = 15;
+
+/// `n` with `least` decimals, or with as many as it needs to be itself, so a
+/// typed 0.1234567 reads so. A fraction that no typed digits hold reads with
+/// `least`, and a number that is not zero never reads as zero ("1e-9").
+#[must_use]
+pub(in crate::egui_app) fn at_least(n: f64, least: usize) -> String {
+    let exact = n.to_string();
+    let digits = exact.trim_start_matches(['-', '0', '.']).bytes().filter(u8::is_ascii_digit).count();
+    let places = exact.split_once('.').map_or(0, |(_, d)| d.len());
+    // The noise of a sum ("53.71999999999998") is no digit of the number.
+    let quiet = |d: &usize| format!("{n:.d$}").parse::<f64>().is_ok_and(|v| (v - n).abs() <= n.abs() * 1e-15);
+    let places = if digits <= TYPED_DIGITS { places.max(least) } else { (least..=6).find(quiet).unwrap_or(least) };
+    // More than eight zeros before its first digit are not read, but counted.
+    if places > 9 && n.abs() < 1e-7 { short(n) } else { fixed(n, places) }
+}
+
+/// `n` with `places` decimals, or short with its power of ten where that would
+/// read as zero and `n` is not zero.
+#[must_use]
+pub(in crate::egui_app) fn fixed(n: f64, places: usize) -> String {
+    let text = format!("{n:.places$}");
+    match text.bytes().any(|b| (b'1'..=b'9').contains(&b)) {
+        true => text,
+        false if n != 0.0 && n.is_finite() => short(n),
+        // No sign on a zero.
+        false if n == 0.0 => text.trim_start_matches('-').to_owned(),
+        // Infinity keeps its sign.
+        false => text,
     }
+}
+
+/// "1e-9", "-2.5e-8": its digits and its power of ten, rounded where there are more than seven.
+fn short(n: f64) -> String {
+    let exact = format!("{n:e}");
+    if exact.split('e').next().is_some_and(|m| m.trim_start_matches('-').len() <= 8) { exact } else { format!("{n:.2e}") }
 }
 
 /// `value` inside `range`, for either order of the range's ends. A NaN

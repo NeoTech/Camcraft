@@ -56,9 +56,8 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
     let armed = state.points_pick.as_ref().is_some_and(|p| p.setup == setup);
     // Short lines like the face row (#330): its options stay on screen in
     // the narrow properties pane.
-    ui.label("    Lay on a plane - pick three points");
+    ui.label("Lay on a plane - pick three points");
     ui.horizontal(|ui| {
-        ui.label("     ");
         let pick_text = if armed { "Stop picking points" } else { "Pick three points" };
         if super::pick_button::collect_button(ui, crate::pick_collectors::Collector::Points, armed, pick_text)
             .on_hover_text("Click three corners of the model in the viewport; the plane through them is laid on the plane.")
@@ -77,7 +76,6 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
         let _ = super::fields::named(r, "Points plane");
     });
     ui.horizontal(|ui| {
-        ui.label("     ");
         ui.checkbox(&mut d.flip, "Points down").on_hover_text(
             "On: the points' outside faces down onto the plane (-Z for G17 rests them on the table). \
              Off: it looks out along +Z / +Y / +X.",
@@ -86,7 +84,6 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
             .on_hover_text("Set the points onto the plane (e.g. Z 0 for G17); off keeps the part where it is.");
     });
     ui.horizontal(|ui| {
-        ui.label("     ");
         ui.checkbox(&mut d.frame, "3-2-1 frame").on_hover_text(
             "Also turn the part so point 1 -> 2 runs along +X (+Y for G19) and move point 1 to the origin.",
         );
@@ -101,7 +98,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
 fn points_lines(ui: &mut Ui, state: &mut State, setup: &str, d: Draft) {
     let picks = state.points_pick.as_ref().map(|p| p.picks.clone()).unwrap_or_default();
     // #738: the count, then each point where it is - never its id.
-    ui.label(RichText::new(format!("      {}", pick_words::selected(&picks))).weak());
+    ui.label(RichText::new(pick_words::selected(&picks)).weak());
     let unit = camcraft_app::units::of(&state.world);
     for k in 0..3 {
         let text = match picks.get(k) {
@@ -109,7 +106,7 @@ fn points_lines(ui: &mut Ui, state: &mut State, setup: &str, d: Draft) {
             None if k == picks.len() => "click a corner in the viewport".to_owned(),
             None => "-".to_owned(),
         };
-        ui.label(RichText::new(format!("      Point {}: {text}", k + 1)).weak());
+        ui.label(RichText::new(format!("Point {}: {text}", k + 1)).weak());
     }
     let pl = PointsLay { lay: PlaneLay { plane: d.plane, flip: d.flip, place: d.place }, frame: d.frame };
     // The command's own check: a refused pick, or one that gives the
@@ -117,7 +114,6 @@ fn points_lines(ui: &mut Ui, state: &mut State, setup: &str, d: Draft) {
     let check = AlignPartToSetup::check_points(&state.world, setup, &picks, pl).map_err(|e| pick_words::plain(&e.to_string()));
     let side = pick::points_side(&state.world, &picks).ok();
     ui.horizontal(|ui| {
-        ui.label("     ");
         if ui
             .add_enabled(!picks.is_empty(), egui::Button::new("Remove last"))
             .on_hover_text("Drop the last point picked.")
@@ -154,7 +150,7 @@ fn points_lines(ui: &mut Ui, state: &mut State, setup: &str, d: Draft) {
         _ => String::new(),
     };
     if !words.is_empty() {
-        ui.label(RichText::new(format!("      {words}")).weak())
+        ui.label(RichText::new(&*words).weak())
             .on_hover_text("The side away from the part's material is the points' outside: it faces down onto the plane (or up, with Points down off).");
     }
 }

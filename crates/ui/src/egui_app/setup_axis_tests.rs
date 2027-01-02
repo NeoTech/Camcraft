@@ -285,7 +285,7 @@ fn the_picked_rows_name_points_and_edges_in_document_units() {
         h.query_all_by_label_contains(head).find_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value())).unwrap_or_default()
     };
     let pts = label(&h, "+X: 2 points");
-    assert_eq!(pts, "        +X: 2 points on 'part' (0.000, 0.000, 0.000) -> (0.000, 20.000, 0.000) mm");
+    assert_eq!(pts, "+X: 2 points on 'part' (0.000, 0.000, 0.000) -> (0.000, 20.000, 0.000) mm");
     let e = label(&h, "+Y: edge");
     assert!(e.contains("edge on 'part', 20.000 mm long, along ("), "{e}");
     for t in [&pts, &e] {

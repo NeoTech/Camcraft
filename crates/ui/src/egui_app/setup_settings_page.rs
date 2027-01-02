@@ -38,28 +38,16 @@ fn short_name(words: &str, maker: &str) -> String {
     }
 }
 
-/// `name` as it fits the rest of the row: the middle goes, as the end of an
+/// `name` as it fits the rest of the row: its start and its end, as the end of an
 /// own name ("... copy 2.cps") tells two of them apart.
 fn cut_in_the_middle(ui: &Ui, name: &str) -> String {
     let font = egui::TextStyle::Body.resolve(ui.style());
     let room = ui.available_width();
     let fits = |t: &str| ui.painter().layout_no_wrap(t.to_owned(), font.clone(), egui::Color32::PLACEHOLDER).size().x <= room;
-    if fits(name) {
-        return name.to_owned();
-    }
-    let chars: Vec<char> = name.chars().collect();
-    let cut = |keep: usize| -> String {
-        let tail = keep / 2;
-        let head = chars.iter().take(keep - tail);
-        head.chain(std::iter::once(&'\u{2026}')).chain(chars.iter().skip(chars.len().saturating_sub(tail))).collect()
-    };
-    // The most characters that fit, by halves.
-    let (mut fit, mut not) = (0, chars.len());
-    while not > fit + 1 {
-        let half = fit + (not - fit) / 2;
-        if fits(&cut(half)) { fit = half } else { not = half }
-    }
-    cut(fit)
+    let shown = if name.len() < 200 && fits(name) { name.to_owned() } else { super::layout::short_form::both_ends(name, &[], &fits) };
+    #[cfg(test)]
+    super::layout::short_names::probe::form(ui, name, &shown);
+    shown
 }
 
 #[cfg(test)]
@@ -86,14 +74,30 @@ pub(super) fn summary_rows(ui: &mut Ui, state: &mut State, name: &str) {
     for (which, words, maker) in [("Machine", machine, maker.as_str()), ("Post", post, "")] {
         // The value first, "Change..." at the end of the row; the short name (the
         // group header has the long one), the whole name in the hover.
+        let shown = if words == super::panes::status_chips::NO_POST { words.clone() } else { short_name(&words, maker) };
+        let id = super::layout::row_id::of(ui, &format!("Change {which}"));
+        let change = |ui: &mut Ui| super::layout::row_id::keep(ui, id, |ui| {
+            let change = ui.link("Change...").on_hover_text(format!("Open the {which} window for {name}"));
+            super::fields::named(change, &format!("Change {which}")).clicked()
+        });
+        if super::layout::stacks(ui) {
+            // The name has the whole line, and the link the next one.
+            super::layout::prop_row(ui, which, |ui| {
+                let shown = cut_in_the_middle(ui, &shown);
+                ui.label(shown).on_hover_text(&words);
+            });
+            if change(ui) {
+                open = Some(which);
+            }
+            continue;
+        }
         let clicked = super::layout::prop_row(ui, which, |ui| {
             // The link takes its place first: a long name is cut, never the
             // way to change it.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let change = ui.link("Change...").on_hover_text(format!("Open the {which} window for {name}"));
-                let clicked = super::fields::named(change, &format!("Change {which}")).clicked();
+                let clicked = change(ui);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let shown = cut_in_the_middle(ui, &if words == super::panes::status_chips::NO_POST { words.clone() } else { short_name(&words, maker) });
+                    let shown = cut_in_the_middle(ui, &shown);
                     ui.label(shown).on_hover_text(&words);
                 });
                 clicked

@@ -66,13 +66,14 @@ fn with_book<R>(ui: &Ui, f: impl FnOnce(&mut Book, u64) -> R) -> R {
     })
 }
 
-/// Draw `add` as the controls of the kit row `key`, left to right in the
+/// Draw `add` as the controls of the kit row `own`, which remembers under `key`, left to right in the
 /// control column, with the seam's fields filling the room left.
-pub(super) fn controls<R>(ui: &mut Ui, key: Id, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+pub(super) fn controls<R>(ui: &mut Ui, (own, key): (Id, Id), add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
     let column = ui.available_width();
     let fill = !with_book(ui, |b, _| b.rows.contains_key(&key));
     let outer = OPEN.replace(Some(Open { fill, fields: 0, field_end: 0.0 }));
-    let r = ui.with_layout(Layout::left_to_right(Align::Center), add);
+    let row = egui::UiBuilder::new().layout(Layout::left_to_right(Align::Center));
+    let r = if super::in_card(ui) { super::row_id::controls(ui, own, |ui, scope| ui.scope_builder(row.scope_id(scope), add)) } else { ui.scope_builder(row, add) };
     let done = OPEN.replace(outer);
     let Some(done) = done.filter(|d| d.fields > 0) else {
         return r;
@@ -100,6 +101,11 @@ pub(super) fn controls<R>(ui: &mut Ui, key: Id, add: impl FnOnce(&mut Ui) -> R) 
         }
     }
     r
+}
+
+/// Whether the controls drawn now are those of a kit row.
+pub fn in_row() -> bool {
+    OPEN.get().is_some()
 }
 
 /// The width of a seam field drawn now: in a kit row, the room left in

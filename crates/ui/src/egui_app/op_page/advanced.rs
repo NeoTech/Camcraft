@@ -80,13 +80,13 @@ fn waits_for_plunge(state: &State) -> bool {
 /// The row of the fold: its chevron and its word. The setup page has the same one.
 pub(in crate::egui_app) fn header(ui: &mut Ui, open: bool) -> egui::Response {
     let h = ui.spacing().interact_size.y;
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(super::super::layout::pane_cut(ui).width(), h), Sense::click());
     let painter = ui.painter_at(rect);
     let ink = if resp.hovered() { ui.visuals().strong_text_color() } else { ui.visuals().weak_text_color() };
     super::super::icons::ensure_kit_icons();
-    solidcraft_ui_kit::disclosure(&painter, egui::pos2(rect.left() + 8.0, rect.center().y), open, ink);
-    let font = FontId::proportional(solidcraft_theme::Tokens::get().font_caption);
-    painter.text(egui::pos2(rect.left() + 18.0, rect.center().y), Align2::LEFT_CENTER, ADVANCED, font, ink);
+    solidcraft_ui_kit::disclosure(&painter, egui::pos2(rect.left() + super::super::layout::CHEVRON_X, rect.center().y), open, ink);
+    let font = FontId::proportional(solidcraft_theme::Tokens::get().font_label);
+    painter.text(egui::pos2(rect.left() + super::super::layout::WORDS_X, rect.center().y), Align2::LEFT_CENTER, ADVANCED, font, ink);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADVANCED));
     ui.ctx().accesskit_node_builder(resp.id, |b| b.set_expanded(open));
     resp

@@ -125,7 +125,7 @@ pub(super) fn height_number<R>(ui: &mut Ui, u: units::Unit, offset: &mut f64, sh
     use super::fields::{numeric, origin};
     let shown = |v: f64| match u {
         units::Unit::Millimeters => denoised(v - shift).to_string(),
-        units::Unit::Inches => format!("{:.4}", units::to_display(v - shift, u)),
+        units::Unit::Inches => numeric::fixed(units::to_display(v - shift, u), 4),
     };
     origin::kept(ui, offset, origin::Slot::Height, shift.to_bits(), shown, |ui, offset| {
         numeric::in_frame(ui, shift.to_bits(), |ui| shifted_field(offset, shift, |v| draw(ui, v)))
@@ -158,6 +158,14 @@ pub(crate) fn z_text(world: &World, setup: Option<&str>, z_world: f64) -> String
 pub(crate) fn named_z(world: &World, setup: Option<&str>, z_world: f64) -> String {
     let text = z_text(world, setup, z_world);
     if program_z(world, setup, z_world).is_none() { text } else { format!("{text} in {}", zero_name(world, setup)) }
+}
+
+/// The end of a height's words that names the work zero (" in G54"), where the offset alone
+/// names it. `None`: another setup posts the same offset, and the name of the setup must stay.
+#[must_use]
+pub(super) fn plain_zero(world: &World, setup: Option<&str>) -> Option<String> {
+    let offset = setup::wcs_name(world, setup);
+    (zero_name(world, setup) == offset).then(|| format!(" in {offset}"))
 }
 
 /// The work zero by the name of its offset, and by its setup too when another
@@ -230,6 +238,14 @@ pub(super) fn height_row(
     h: &mut Height,
     tag: &str,
 ) {
+    // In a card each height is a part of its own with From and Offset.
+    if super::layout::in_card(ui) {
+        super::heights_page::card_height(ui, label, world, setup, h, tag, super::colorvision::text_inks(ui, session).warn);
+        if let Some(text) = hover {
+            super::layout::hint(ui, text);
+        }
+        return;
+    }
     let u = units::of(world);
     let src = op_src(ui);
     let tilt = op_tilt(ui);
@@ -331,7 +347,11 @@ pub(super) fn levels_line(world: &World, setup: Option<&str>, src: Option<&SrcRe
 /// tilt as the height rows do.
 pub(super) fn levels_readout(ui: &mut Ui, world: &World, setup: Option<&str>, levels: &Levels<'_>) {
     let text = levels_line(world, setup, op_src(ui).as_ref(), op_tilt(ui), levels);
-    ui.add(egui::Label::new(text).wrap().selectable(false));
+    if super::layout::in_card(ui) {
+        super::layout::note(ui, text);
+    } else {
+        ui.add(egui::Label::new(text).wrap().selectable(false));
+    }
 }
 
 #[cfg(test)]

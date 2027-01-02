@@ -28,6 +28,9 @@ pub(in crate::egui_app) const MORE_THEMES: &str = "More themes...";
 /// The row of View > Panels that folds and opens the ribbon.
 pub(in crate::egui_app) const RIBBON: &str = "Ribbon";
 
+/// The row that makes the rows of the Properties pane taller, and its help.
+pub(in crate::egui_app) const COMFORTABLE: &str = "Comfortable rows";
+
 /// The Colour vision group title of View > Theme.
 pub(in crate::egui_app) const COLOUR_VISION: &str = "Colour vision";
 
@@ -62,6 +65,7 @@ pub(super) fn panels(rows: &mut Rows, state: &State) -> Vec<Item> {
         out.push(rows.item(label, Act::Layout(LayoutRequest::Toggle(p))).checked(state.panels_open.get(p)));
     }
     out.push(rows.item(RIBBON, Act::FoldRibbon).checked(!state.ribbon_view.folded));
+    out.push(rows.item(COMFORTABLE, Act::ComfortableRows).checked(state.session_prefs.library.comfortable_rows));
     out.push(Item::sep());
     out.push(Item::heading(DEBUG));
     let graph = Panel::OperationGraph;

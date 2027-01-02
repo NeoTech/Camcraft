@@ -14,7 +14,7 @@ use crate::state::State;
 use super::super::heights_row::Reading;
 use super::super::holes_page::says;
 
-const DOT: &str = " \u{b7} ";
+use super::groups::DOT;
 
 // The kinds after the 2D Adaptive (the 400-line law).
 #[path = "summary_kinds.rs"]
@@ -26,15 +26,46 @@ pub(super) fn contour_tool(state: &State) -> String {
     tool_line(state, *feed)
 }
 
-/// The tool, `feed` and the coolant of the draft.
+/// "T2 EM-1000-4FL · S 5889 · F 1413 · Flood": the tool of the draft with the
+/// number and the speed that the program gets, `feed` and the coolant. What the
+/// program does not have (a T number that it refuses, the speed of a probe) is
+/// left out.
 fn tool_line(state: &State, feed: f64) -> String {
     let u = state.units();
-    let tool = if state.op_ui.tool.is_empty() { "no tool" } else { state.op_ui.tool.as_str() };
-    let mut s = format!("{tool}{DOT}F {}", units::feed(feed, u));
+    let name = state.op_ui.tool.as_str();
+    let op = model::find_by_name(&state.world, &state.op_ui.name)
+        .and_then(|e| model::operation_of(&state.world, &e))
+        .map(|op| state.drafted_operation(&state.op_ui.name, op));
+    let tool = model::find_by_name(&state.world, name).and_then(|e| model::tool_of(&state.world, &e));
+    let number = op.as_ref().and_then(|op| camcraft_app::tool_numbers::shown_in(&state.world, op.setup.as_deref(), name));
+    let mut s = number.map_or_else(String::new, |n| format!("T{n} "));
+    s.push_str(if name.is_empty() { "no tool" } else { name });
+    if let Some(speed) = op.zip(tool).and_then(|(op, tool)| super::super::spindle_row::summary(state, &op, &tool)) {
+        s = format!("{s}{DOT}{speed}");
+    }
     // The coolant is a field of the draft (slice 19): the page's, not the document's.
-    s.push_str(DOT);
-    s.push_str(state.op_ui.coolant.label());
-    s
+    format!("{s}{DOT}F {}{DOT}{}", units::feed(feed, u), state.op_ui.coolant.label())
+}
+
+/// The T number that the program gets for the tool of the draft, if it gets one.
+pub(super) fn tool_number(state: &State) -> Option<u32> {
+    let op = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e))?;
+    let op = state.drafted_operation(&state.op_ui.name, op);
+    camcraft_app::tool_numbers::shown_in(&state.world, op.setup.as_deref(), &state.op_ui.tool)
+}
+
+/// The shorter forms of a [`tool_line`] of the tool `number`: without the coolant, then without
+/// the name of the tool. T, S and F stay. A tool that has no number keeps its name, also where
+/// the name starts as a number does ("T5 drill").
+pub(crate) fn short_tool(line: &str, number: Option<u32>) -> Vec<String> {
+    let Some((most, _)) = line.rsplit_once(DOT) else { return Vec::new() };
+    let mut forms = vec![most.to_owned()];
+    if let Some((_, rest)) = most.split_once(DOT)
+        && let Some(number) = number
+    {
+        forms.push(format!("T{number}{DOT}{rest}"));
+    }
+    forms
 }
 
 /// What the draft cuts, as the Geometry body reads it (#7528: geo_page.rs),

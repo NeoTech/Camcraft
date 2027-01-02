@@ -7,7 +7,7 @@
 use super::*;
 
 pub(in crate::egui_app) fn axis_readback(ui: &mut Ui, unit: Unit, axis: Option<camcraft_app::rotary_stated::ResolvedAxis>) {
-    use super::super::layout::readout;
+    use super::super::layout::{list_row_wrapped, readout};
     use camcraft_app::rotary_stated::AxisSource;
 
     let source = match axis.map(|axis| axis.source) {
@@ -22,7 +22,8 @@ pub(in crate::egui_app) fn axis_readback(ui: &mut Ui, unit: Unit, axis: Option<c
         let d = axis.line.dir;
         let [x, y, z] = [p.x, p.y, p.z].map(|v| units::len(v, unit, 3));
         prop_row(ui, "Axis point (setup frame)", |ui| {
-            readout(ui, format!("({x}, {y}, {z}) {}", unit.suffix()))
+            // Three inch numbers need two lines.
+            list_row_wrapped(ui, format!("({x}, {y}, {z}) {}", unit.suffix()))
         });
         prop_row(ui, "Axis direction", |ui| {
             readout(ui, format!("({:.4}, {:.4}, {:.4})", d.x, d.y, d.z))

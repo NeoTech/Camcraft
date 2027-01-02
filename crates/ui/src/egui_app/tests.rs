@@ -106,7 +106,7 @@ mod machine_page;
 mod machines_window;
 mod setup_user_machines;
 mod tool_list_page;
-mod op_page_names; mod op_pane_width; mod rotary_offset_leads; // #7479: Rotary Offset Level end group
+mod op_page_names; mod op_pane_width; mod card_walk; mod card_cover; mod card_says; mod layout_keeps; mod long_lists; mod row_owner; pub(in crate::egui_app) mod height_unset; mod card_parts; mod number_drag; mod number_text; mod rotary_offset_leads; // #7479: Rotary Offset Level end group
 mod stock_fit_sides;
 mod raw_stock_row;
 mod layout;
@@ -1214,7 +1214,7 @@ fn every_field_lives_on_exactly_one_section() {
             vec![
                 ("Geometry", vec!["Click selects:"]),
                 ("Heights", vec!["Clearance Z", "Cut Z", "Levels"]),
-                ("Passes", vec!["Stepover (Y spacing)", "Pass starts at"]),
+                ("Passes", vec!["Stepover", "Pass starts at"]),
                 ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
             ],
         ),
@@ -1359,7 +1359,7 @@ fn every_field_lives_on_exactly_one_section() {
                         "Override the hole floors",
                     ],
                 ),
-                ("Passes", vec!["Radial infeed per pass"]),
+                ("Passes", vec!["Radial infeed"]),
                 ("Feeds", vec!["Feed", "Plunge feed", "Climb milling"]),
             ],
         ),

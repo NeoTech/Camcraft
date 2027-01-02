@@ -7,7 +7,7 @@ use egui::Ui;
 
 use crate::state::State;
 
-use super::super::layout::{self, consequence_wide};
+use super::super::layout;
 use super::super::op_tabs::has_section;
 use super::super::params_page::params_fields;
 use super::super::{boundary, engrave_text, geo_page, offset_pick_rows, sinker_pick_rows, start_exit_rows, turning_start_exit_rows};
@@ -30,9 +30,6 @@ pub(super) fn geometry(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
     }
     if !holes || state.op_ui.src_kind == 2 {
         crate::frame_cost::time("ui/properties.op.picks", || geo_page::pick_rows(ui, state, rows.target, rows.setup, rows.pal));
-    }
-    if let Some(note) = rows.live.and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, rows.target, op)) {
-        consequence_wide(ui, &note);
     }
     if !holes {
         params_fields(ui, state, GroupId::Geometry.section());

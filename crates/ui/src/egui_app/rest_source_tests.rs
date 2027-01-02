@@ -115,8 +115,8 @@ fn a_closed_rest_group_shows_its_source_for_a_prior_tool_and_for_the_stock() {
     assert!(h.query_by_label("Off: no rest source").is_some(), "an off group says so");
 }
 
-/// #6369: the Heights tab shows top, floor and the step in one line, and
-/// the line follows the draft.
+/// #6369: the Heights tab shows top, floor and the step together, each in its own field,
+/// and they follow the draft. No line says them a second time.
 #[test]
 fn the_heights_tab_shows_top_floor_and_max_depth_per_pass_together() {
     let mut h = page(opened_pocket(PocketStrategy::Auto, None));
@@ -124,17 +124,25 @@ fn the_heights_tab_shows_top_floor_and_max_depth_per_pass_together() {
     h.state_mut().op_tab = sec_index("Heights");
     h.run();
     assert!(h.query_by_label("Top Z").is_some(), "the Heights tab is open");
-    let len = |v: f64| units::len(v, Unit::Millimeters, 3);
-    let line = |top: f64, floor: f64, step: f64| {
-        format!("Top {} \u{b7} Floor {} \u{b7} Max depth per pass {}", len(top), len(floor), len(step))
-    };
-    assert!(h.query_by_label(&line(10.0, 5.0, 2.0)).is_some(), "one line with the three values of the opened pocket");
+    let len = |v: f64| format!("{} mm", units::len(v, Unit::Millimeters, 3));
+    let shows = |h: &Harness<'static, State>, v: f64| h.query_all_by(|n| n.role() == Role::SpinButton && n.value() == Some(len(v))).next().is_some();
+    for v in [10.0, 5.0, 2.0] {
+        assert!(shows(&h, v), "{v} of the opened pocket stands in a field");
+    }
+    let line = |h: &Harness<'static, State>| h.get_by_label_contains("Max depth per pass").accesskit_node().value().unwrap_or_default();
+    assert!(line(&h).ends_with("Max depth per pass 2.000"), "{}", line(&h));
     if let OpParams::Pocket { stepdown, bottom_z, .. } = &mut h.state_mut().op_ui.params {
         *stepdown = 1.0;
         *bottom_z = Height::fixed(4.0);
     }
     h.run_steps(2);
-    assert!(h.query_by_label(&line(10.0, 4.0, 1.0)).is_some(), "the line follows the draft");
+    assert!(shows(&h, 4.0) && shows(&h, 1.0), "the fields follow the draft");
+    assert!(line(&h).contains("Floor 4.000") && line(&h).ends_with("1.000"), "{}", line(&h));
+    if let OpParams::Pocket { stepdown, floor_stock, .. } = &mut h.state_mut().op_ui.params {
+        (*stepdown, *floor_stock) = (0.0, f64::NAN);
+    }
+    h.run_steps(2);
+    assert!(line(&h).contains("(floor stock not finite)") && line(&h).ends_with("not set"), "{}", line(&h));
 }
 
 #[path = "rest_sources_page_tests.rs"]

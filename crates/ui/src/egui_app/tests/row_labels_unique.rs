@@ -63,8 +63,8 @@ fn row_labels(h: &super::pane_fold::H) -> Vec<(String, f32)> {
     let left = rows.iter().map(|(_, x, _)| *x).fold(f32::INFINITY, f32::min);
     assert!(left.is_finite(), "the group draws no text at all: {:?}", rows.iter().map(|(t, ..)| t).collect::<Vec<_>>());
     rows.into_iter()
-        // A row whose control has its own words has an empty label.
-        .filter(|(text, x, _)| (*x - left).abs() < 1.0 && !text.is_empty())
+        // A row whose box or button has the words itself has no label.
+        .filter(|(text, x, _)| (*x - left).abs() < 1.0 && !text.trim().is_empty())
         .map(|(text, _, top)| (text, top))
         .collect()
 }

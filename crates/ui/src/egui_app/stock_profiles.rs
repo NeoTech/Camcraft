@@ -15,7 +15,7 @@ use camcraft_app::{model, setup, sketch};
 use crate::state::{CommandKind, State};
 
 use super::fields::{num, num_plain, numeric};
-use super::layout::{named_by, note, prop_grid};
+use super::layout::{grid_row, note, prop_grid};
 
 /// The door's label (also what the structural tests read).
 pub(crate) const ADD_LABEL: &str = "Add DXF profile…";
@@ -29,7 +29,7 @@ pub(super) fn profiles_group(ui: &mut Ui, state: &mut State) {
     };
     ui.horizontal_wrapped(|ui| {
         let add = ui
-            .add_enabled(disabled_help.is_none(), egui::Button::new(ADD_LABEL))
+            .add_enabled(disabled_help.is_none(), egui::Button::new(ADD_LABEL).wrap_mode(egui::TextWrapMode::Extend))
             .on_hover_text("Place a DXF drawing on the top of this stock, as a profile for 2D, plasma and wire EDM operations")
             .on_disabled_hover_text("make a stock first - a DXF profile is placed on the stock top");
         if add.clicked() {
@@ -66,15 +66,9 @@ fn profile_row(ui: &mut Ui, state: &mut State, name: &str) {
         super::stock_quick_op::recipe_fields(ui, state, name, entity.0, recipe);
     }
     prop_grid(ui, &format!("stock_profile_grid_{name}"), |ui| {
-        let x = ui.label("Profile X");
-        named_by(ui, x.id, |ui| num(ui, u, &mut draft[0]));
-        ui.end_row();
-        let y = ui.label("Profile Y");
-        named_by(ui, y.id, |ui| num(ui, u, &mut draft[1]));
-        ui.end_row();
-        let a = ui.label("Profile angle (deg)");
-        named_by(ui, a.id, |ui| num_plain(ui, &mut draft[2]));
-        ui.end_row();
+        grid_row(ui, "Profile X", |ui| num(ui, u, &mut draft[0]));
+        grid_row(ui, "Profile Y", |ui| num(ui, u, &mut draft[1]));
+        grid_row(ui, "Profile angle (deg)", |ui| num_plain(ui, &mut draft[2]));
     });
     if draft == placed {
         state.sketch_ui.drafts.remove(name);
@@ -136,9 +130,11 @@ fn chain_edit(ui: &mut Ui, state: &mut State, name: &str, profile: &camcraft_app
     }
     let mut layer = state.sketch_ui.layer_drafts.get(name).cloned().unwrap_or_default();
     prop_grid(ui, &format!("stock_profile_layer_grid_{name}"), |ui| {
-        let l = ui.label("Target layer");
-        ui.add(egui::TextEdit::singleline(&mut layer)).labelled_by(l.id);
-        ui.end_row();
+        grid_row(ui, "Target layer", |ui| {
+            let width = super::layout::field_width(ui, 120.0);
+            let r = ui.add(egui::TextEdit::singleline(&mut layer).desired_width(width));
+            super::layout::name_by_row(ui, r)
+        });
     });
     state.sketch_ui.layer_drafts.insert(name.to_owned(), layer.clone());
     ui.horizontal(|ui| {

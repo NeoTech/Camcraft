@@ -21,11 +21,11 @@ pub(in crate::egui_app) fn of(state: &State) -> String {
         UiTarget::Operation(n) | UiTarget::Tool(n) | UiTarget::Model(n) => entity(state, n),
         other => format!("{other:?}"),
     };
-    let setup = if matches!(target, UiTarget::Operation(_)) { None } else { camcraft_app::setup::active(&state.world) };
+    let setup = if matches!(target, UiTarget::Operation(_)) { None } else { camcraft_app::setup::active(&state.world).map(|n| entity(state, &n)) };
     // The page of a setup is one page: its rows in the Browser only open a group.
     if let UiTarget::None | UiTarget::Stock | UiTarget::Wcs | UiTarget::SetupNode(..) = &target {
         let of = match &target {
-            UiTarget::SetupNode(n, _) => Some(n.clone()).filter(|n| !n.is_empty()),
+            UiTarget::SetupNode(n, _) => Some(n).filter(|n| !n.is_empty()).map(|n| entity(state, n)),
             _ => setup.clone(),
         };
         return format!("setup {of:?}|{}|{setup:?}", state.document_key());

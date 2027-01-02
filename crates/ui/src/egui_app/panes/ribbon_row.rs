@@ -15,7 +15,7 @@ use crate::egui_app::icons::IconSet;
 use crate::egui_app::painted::UV_FULL;
 use crate::egui_app::theme::Tokens;
 
-use super::cmd::{Cmd, Group, MORE_DOOR, access_name, text_of, tip_of};
+use super::cmd::{Caption, Cmd, Group, MORE_DOOR, access_name, text_of, tip_of};
 use super::gates::{enabled, follow_gate, icon_of, toggled};
 use super::ribbon_ids::id_of;
 use super::ribbon_layout::Cell;
@@ -118,32 +118,26 @@ pub(super) fn width_of(painter: &egui::Painter, c: Cmd) -> f32 {
     if matches!(c, Cmd::More(_) | Cmd::Run) { w + ARROW_W } else { w }
 }
 
-/// The caption of `g` and the least width of a group that shows it whole. A
-/// long setup name is cut with "…"; its machine kind never is.
-fn caption(painter: &egui::Painter, g: &Group) -> (Cow<'static, str>, f32) {
-    /// The most of a setup's name that the caption shows.
-    const NAME_CHARS: usize = 18;
-    let Some((name, tail)) = &g.caption else { return (Cow::Borrowed(g.title), 0.0) };
-    let text = if name.chars().count() > NAME_CHARS {
-        format!("{}\u{2026}{tail}", name.chars().take(NAME_CHARS).collect::<String>().trim_end())
-    } else {
-        format!("{name}{tail}")
-    };
+/// The caption of `g` in the width of its buttons, so that a second setup, which gives the
+/// Setup group another caption, moves no button: whole, else the name of the setup, in its
+/// short form where that is too long. The hover has the whole caption.
+fn caption<'a>(painter: &egui::Painter, g: &'a Group) -> Cow<'a, str> {
+    let Some(Caption { name, tail, others }) = &g.caption else { return Cow::Borrowed(g.title) };
     let kt = solidcraft_theme::Tokens::get();
-    let w = painter.layout_no_wrap(text.clone(), egui::FontId::proportional(kt.font_caption), kt.text_dim).size().x;
-    // The label's inset (4) at each side, and its arrow.
-    (Cow::Owned(text), w + 8.0 + 2.0 * ARROW_W)
+    // The label's inset (4) at each side.
+    let room = kit::panel_width(&widths_of(painter, g)) - 8.0;
+    let fits = |text: &str| painter.layout_no_wrap(text.to_owned(), egui::FontId::proportional(kt.font_caption), kt.text_dim).size().x <= room;
+    let whole = format!("{name}{tail}");
+    if whole.len() < 100 && fits(&whole) {
+        return Cow::Owned(whole);
+    }
+    let others: Vec<&str> = others.iter().map(String::as_str).collect();
+    crate::egui_app::layout::short_form::short_form(name, &others, &fits)
 }
 
-/// The button widths of `g`, wide enough together for its caption.
+/// The button widths of `g`.
 pub(super) fn widths_of(painter: &egui::Painter, g: &Group) -> Vec<f32> {
-    let mut widths: Vec<f32> = g.cells.iter().map(|c| width_of(painter, *c)).collect();
-    let short = caption(painter, g).1 - kit::panel_width(&widths);
-    if short > 0.0 {
-        let each = short / widths.len().max(1) as f32;
-        widths.iter_mut().for_each(|w| *w += each);
-    }
-    widths
+    g.cells.iter().map(|c| width_of(painter, *c)).collect()
 }
 
 /// Draw `plan` in `rect` with the kit row, run what was chosen, and report
@@ -184,7 +178,7 @@ pub(in crate::egui_app) fn row(ui: &mut Ui, state: &mut State, pal: &Tokens, ico
             g.cells.iter().map(named).collect()
         })
         .collect();
-    let captions: Vec<_> = plan.iter().map(|g| caption(&painter, g).0).collect();
+    let captions: Vec<_> = plan.iter().map(|g| caption(&painter, g)).collect();
     let groups: Vec<kit::Group<'_>> = plan
         .iter()
         .enumerate()
@@ -253,6 +247,10 @@ pub(in crate::egui_app) fn row(ui: &mut Ui, state: &mut State, pal: &Tokens, ico
     for (gi, _) in plan.iter().enumerate().filter(|(_, g)| g.menu.is_empty()) {
         if let Some(o) = out.groups.iter().find(|o| o.group == gi) {
             plain_label(ui, pal, o.label, &captions[gi]);
+            if let Some(Caption { name, tail, .. }) = &plan[gi].caption {
+                let whole = format!("{name}{tail}");
+                o.label_response.clone().on_hover_text(&whole).on_disabled_hover_text(whole);
+            }
         }
     }
     let mut drawn = RowDrawn::default();

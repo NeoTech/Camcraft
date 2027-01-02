@@ -35,11 +35,19 @@ fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>, exists: b
     if state.op_ui.params.kind().info().mounts_tool() {
         ui.end_row();
         if let Some(words) = super::tool_card::tool_words(state, live.and_then(|op| op.setup.as_deref())) {
-            labelled(ui, "", "", |ui| list_row(ui, egui::RichText::new(format!("= {words}")).weak()));
-            ui.end_row();
+            if layout::in_card(ui) {
+                layout::result(ui, &words);
+            } else {
+                labelled(ui, "", "", |ui| list_row(ui, egui::RichText::new(format!("= {words}")).weak()));
+                ui.end_row();
+            }
         }
         if exists {
-            labelled(ui, "", "", |ui| library_door(ui, state));
+            if layout::in_card(ui) {
+                layout::button_row(ui, "", CHOOSE, |ui| library_door(ui, state));
+            } else {
+                labelled(ui, "", "", |ui| library_door(ui, state));
+            }
         }
         ui.end_row();
     }
@@ -73,7 +81,7 @@ pub(super) fn tool_row(ui: &mut Ui, state: &mut State, exists: bool) {
         let mut t_idx = tools.iter().position(|t| *t == state.op_ui.tool).unwrap_or(0);
         let before = t_idx;
         // #1119: the combo is named by the row's label.
-        let control = labelled(ui, "Tool", "The tool that cuts this operation, from the tools of the document.", |ui| ui.horizontal(|ui| { super::super::tool_icons::named_glyph(ui, &state.world, &state.op_ui.tool); super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut t_idx, &tools); }).response.rect);
+        let control = labelled(ui, "Tool", "The tool that cuts this operation, from the tools of the document.", |ui| ui.horizontal(|ui| super::super::tool_icons::tool_combo(ui, &state.world, "op_tool", &mut t_idx, &tools)).response.rect);
         // An issue whose cause is the tool lands here (flow design 2.7).
         // A card's row does that itself.
         if !layout::in_card(ui) {

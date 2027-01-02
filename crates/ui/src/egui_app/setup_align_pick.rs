@@ -44,7 +44,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
     let current = setup_align::stored(&state.world, setup);
     let mut queued: Option<CommandKind> = None;
     ui.horizontal(|ui| {
-        let lab = ui.label("    Part alignment").on_hover_text(FLOW_TIP);
+        let lab = ui.label("Part alignment").on_hover_text(FLOW_TIP);
         let r = kit_menu(ui, ("setup_align", setup), &align_text(current), PICK_W, |ui| {
             for p in AlignPreset::ALL {
                 let tip = match p {
@@ -76,7 +76,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
     let (mut draft, mut pivot): ([f64; 3], TurnPivot) =
         ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || ([0.0; 3], TurnPivot::default())));
     ui.horizontal(|ui| {
-        ui.label("      Turn");
+        ui.label("Turn");
         for (axis, v) in ["X", "Y", "Z"].into_iter().zip(draft.iter_mut()) {
             ui.label(axis);
             // #1119: each field names its axis.
@@ -86,7 +86,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, setup: &str) {
         }
     });
     ui.horizontal(|ui| {
-        let lab = ui.label("      about");
+        let lab = ui.label("about");
         let rows: Vec<_> = TurnPivot::ALL.into_iter().map(|p| (p, p.label().to_owned(), None)).collect();
         let r = kit_choice(ui, ("setup_align_pivot", setup), &mut pivot, &rows, PICK_W)
             .on_hover_text(

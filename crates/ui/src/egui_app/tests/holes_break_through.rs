@@ -49,7 +49,7 @@ fn hole_break_through_default_controls_and_document_units() {
     let _g = snapshot_guard();
     for kind in ["Drill", "Bore", "Thread"] {
         for (unit, derived, entered) in [
-            (Unit::Millimeters, "1.000 mm", "1.0 mm"),
+            (Unit::Millimeters, "1.000 mm", "1.000 mm"),
             (Unit::Inches, "0.03937 in", "0.0394 in"),
         ] {
             let mut h = page(kind, unit);
