@@ -53,6 +53,9 @@ pub struct PostEntry {
     pub options: Vec<PostOption>,
     /// Why the script did not load, if it did not.
     pub problem: Option<String>,
+    /// The file read returned NotFound. A bad script or unreadable present
+    /// file is a refusal instead, even when it cannot give a manifest.
+    pub missing: bool,
 }
 
 impl PostEntry {
@@ -89,7 +92,7 @@ impl PostEntry {
             Some(Value::String(s)) => Some(s.clone()),
             _ => row.get("serves").and_then(|s| s.get("problem")).and_then(Value::as_str).map(str::to_owned),
         };
-        Self { id, name, source, serves, extension: text("extension"), units: text("program_units"), description: text("description"), options, problem }
+        Self { id, name, source, serves, extension: text("extension"), units: text("program_units"), description: text("description"), options, problem, missing: false }
     }
 }
 

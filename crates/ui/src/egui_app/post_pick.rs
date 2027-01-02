@@ -35,6 +35,14 @@ pub(super) const NOT_MATCHING: &str = "(does not match machine)";
 /// The AccessKit label of the Library page's toggle to show every post.
 pub(super) const SHOW_ALL_LABEL: &str = "Show all posts";
 
+type UserFilesCache = Option<(u64, Option<PathBuf>, Vec<PathBuf>)>;
+
+thread_local! {
+    /// The user folder listing shares the folder scan revision. It is not
+    /// read per frame; explicit selected paths are checked separately.
+    static USER_FILES: std::cell::RefCell<UserFilesCache> = const { std::cell::RefCell::new(None) };
+}
+
 /// One built-in entry of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct PostEntry {
@@ -152,6 +160,8 @@ thread_local! {
     /// A test's own post folder scan, for this thread only (the shared
     /// scan reads the real folder, and other tests run beside this one).
     pub(super) static SCAN_FOR_TEST: std::cell::RefCell<Option<FolderScan>> = const { std::cell::RefCell::new(None) };
+    /// An isolated user folder for a test; never changes process environment.
+    pub(super) static USER_DIR_FOR_TEST: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 /// The post folder as last scanned (a test can set its own on its thread).
@@ -163,9 +173,22 @@ pub(super) fn folder_scan() -> FolderScan {
     posting::post_scan()
 }
 
-/// The folder scan and the session's own posts: what the list offers.
-pub(super) fn scan() -> FolderScan {
-    with_session(folder_scan())
+/// The same discovered identities for the picker and the Library, including
+/// selected file references and the session's own posts.
+pub(super) fn scan_for(selected: &[String]) -> FolderScan {
+    let user = camcraft_app::post_store::user_dir();
+    #[cfg(test)]
+    let user = USER_DIR_FOR_TEST.with(|s| s.borrow().clone()).or(user);
+    let revision = posting::scan_reads();
+    let files = USER_FILES.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.as_ref().is_none_or(|(stamp, dir, _)| *stamp != revision || *dir != user) {
+            let files = user.as_deref().and_then(|dir| camcraft_app::post_store::user_files(dir).ok()).unwrap_or_default();
+            *cache = Some((revision, user, files));
+        }
+        cache.as_ref().map(|(_, _, files)| files.clone()).unwrap_or_default()
+    });
+    with_session(camcraft_app::post_store::discover_files(&folder_scan(), &files, selected))
 }
 
 /// #2950: the session's own posts (the browser's picks and drops) join
@@ -176,7 +199,9 @@ fn with_session(mut scan: FolderScan) -> FolderScan {
         let path = PathBuf::from(&name);
         let label = format!("{name} (this session)");
         if let Some((existing, _)) = scan.extra.iter_mut().find(|(_, p)| *p == path) {
-            *existing = label;
+            if matches!(std::fs::symlink_metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+                *existing = label;
+            }
         } else {
             scan.extra.push((label, path));
         }

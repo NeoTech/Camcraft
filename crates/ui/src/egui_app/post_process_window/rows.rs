@@ -112,6 +112,26 @@ pub(crate) fn used(state: &State) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The file references that discovery must retain, even outside the user
+/// folder. Named registry entries are not disk paths.
+pub(crate) fn paths(state: &State) -> Vec<String> {
+    let world = &state.world;
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |post: PostRef| {
+        if let PostRef::File(path) = post
+            && !out.iter().any(|s| s == &path)
+        {
+            out.push(path);
+        }
+    };
+    add(posting::post_of(world));
+    for name in setup::names(world) {
+        add(setup_mount::post_of(world, Some(&name)));
+    }
+    out.sort();
+    out
+}
+
 #[derive(Debug)]
 struct Key {
     list: Arc<Vec<PostEntry>>,
@@ -130,9 +150,8 @@ struct Key {
 /// hidden until "Show all posts".
 type Fit = HashMap<String, (usize, Option<Mismatch>)>;
 
-fn fit(current: &PostRef, machine: Option<&machine::Machine>, show_all: bool) -> Fit {
-    let scan = post_pick::scan();
-    let choice = post_pick::choose(current, &scan, machine, show_all);
+fn fit(current: &PostRef, scan: &posting::FolderScan, machine: Option<&machine::Machine>, show_all: bool) -> Fit {
+    let choice = post_pick::choose(current, scan, machine, show_all);
     let shipped = choice.entries.iter().map(|e| (e.name.to_owned(), e.why));
     let extra = choice.extra.iter().map(|e| (e.path.display().to_string(), e.why));
     shipped.chain(extra).enumerate().map(|(place, (id, why))| (id, (place, why))).collect()
@@ -155,7 +174,8 @@ impl Cache {
 
 /// The view for the list and what the user browses by now.
 pub(crate) fn view(state: &mut State) -> Arc<View> {
-    let list = state.post_pane.refresh();
+    let paths = paths(state);
+    let list = state.post_pane.refresh(&paths);
     let used = used(state);
     let current = posting::post_of(&state.world);
     let (_, mounted) = machine::of(&state.world);
@@ -176,7 +196,7 @@ pub(crate) fn view(state: &mut State) -> Arc<View> {
             && k.show_all == show_all
     });
     if !same {
-        p.rows.view = Arc::new(build(&list, &used, browse, marks, &fit(&current, mounted.as_ref(), show_all)));
+        p.rows.view = Arc::new(build(&list, &used, browse, marks, &fit(&current, &p.scan, mounted.as_ref(), show_all)));
         p.rows.builds = p.rows.builds.saturating_add(1);
         p.rows.key = Some(Key { list, used, marks: marks.clone(), query: browse.query.clone(), source: browse.source, order: browse.order, current, machine: filter, show_all });
     }
@@ -193,7 +213,7 @@ fn slot_of(source: &PostSource) -> usize {
 }
 
 fn state_word(e: &PostEntry, missing: bool) -> &'static str {
-    if missing {
+    if missing || e.missing {
         MISSING
     } else if e.problem.is_some() {
         REFUSED
@@ -216,7 +236,7 @@ fn build(list: &[PostEntry], used: &[(String, String)], browse: &Browse, marks: 
             let file = id.to_ascii_lowercase().ends_with(".cps");
             let source = if file { PostSource::File(id.into()) } else { PostSource::Builtin };
             let name = std::path::Path::new(id).file_name().map_or_else(|| id.clone(), |f| f.to_string_lossy().into_owned());
-            PostEntry { id: id.clone(), name, source, serves: None, extension: String::new(), units: String::new(), description: String::new(), options: Vec::new(), problem: Some("The file of this post is not in the post folder.".into()) }
+            PostEntry { id: id.clone(), name, source, serves: None, extension: String::new(), units: String::new(), description: String::new(), options: Vec::new(), problem: Some("The file of this post is not in the post folder.".into()), missing: true }
         })
         .collect();
     let query = browse.query.to_lowercase();
@@ -258,7 +278,7 @@ fn build(list: &[PostEntry], used: &[(String, String)], browse: &Browse, marks: 
     groups.retain(|g| !g.rows.is_empty());
     let total = list.len() + gone.len();
     let all = if browse.filters() || hidden > 0 { format!("{shown} of {total} posts") } else { format!("{shown} posts") };
-    let default_gone = marks.default_post.as_ref().is_some_and(|d| !list.iter().any(|e| e.id == *d));
+    let default_gone = marks.default_post.as_ref().is_some_and(|d| !list.iter().any(|e| e.id == *d && !e.missing));
     View {
         groups,
         count: [Some(all), (refused > 0).then(|| format!("{refused} refused")), default_gone.then(|| "default missing".to_owned())]
@@ -296,9 +316,9 @@ fn row(e: &PostEntry, missing: bool, favorite: bool, used: &[(String, String)], 
             if favorite { "*" } else { "" }.to_owned(),
         ],
         favorite,
-        refused: e.problem.is_some() || missing,
+        refused: e.problem.is_some() || missing || e.missing,
         used_by,
-        missing,
+        missing: missing || e.missing,
         why,
     }
 }
