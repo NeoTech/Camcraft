@@ -24,11 +24,14 @@ pub struct SeatFixture {
 
 /// The finding that holds fixture `name`, or why there is none.
 fn found(world: &World, name: &str) -> Result<Finding, CommandError> {
+    let e = crate::model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+    let def = crate::fixture::def_of(world, &e).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
+    if crate::vise_print::reshaped(world, &e) {
+        return Err(CommandError::Invalid(crate::vise_print::not_built(name)));
+    }
     if let Some(f) = seat_check::findings(world).into_iter().find(|f| f.fixture == name && f.level == Level::Hold) {
         return Ok(f);
     }
-    let e = crate::model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-    let def = crate::fixture::def_of(world, &e).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
     Err(CommandError::Invalid(match crate::held_stock::held(world, def.setup.as_deref()) {
         Err(why) => format!("'{name}': {why}"),
         Ok(None) if crate::model::stock_world_aabb_for(world, def.setup.as_deref()).is_none() => {
@@ -50,6 +53,9 @@ impl SeatFixture {
     /// Planning leaves the document as it was.
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
         let finding = found(world, name)?;
+        if let Some((steel_name, _)) = crate::vise_print::between(world, name).into_iter().find(|(_, s)| crate::vise_print::reshaped(world, s)) {
+            return Err(CommandError::Invalid(crate::vise_print::not_built(&steel_name)));
+        }
         if !finding.seats() {
             let why = finding.refusal.clone().unwrap_or_else(|| finding.what.clone());
             return Err(CommandError::Invalid(format!("'{name}' cannot be seated again as it is: {why}")));
