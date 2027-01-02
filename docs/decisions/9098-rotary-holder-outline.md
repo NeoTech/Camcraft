@@ -34,3 +34,10 @@ verify reads it.
 
 **Cost to change later.** Low: one argument of `rotary_contour_rings`.
 `None` gives the enclosing cylinders again.
+
+**Known limit (#9799).** `Body::clear` in `rotary_contour_ring.rs` reads each
+band as a capsule round the cylinder's axis (`rho + a - rad`), so its bottom
+end cap reaches one band radius under the nose. A holder nose clear of the bar
+by less than one band radius plus the `0.5 mm` margin is therefore refused on
+the safe side (for example, a D30 nose at 10, 14, or 18 mm above the tip over a
+plain bar).

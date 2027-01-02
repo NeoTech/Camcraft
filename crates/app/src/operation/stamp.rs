@@ -365,6 +365,7 @@ fn stamp_full(
     // #5637 (holder's own outline): a Multi-Axis Deburr cache saved before the holder
     // sweep can hold an old path or a false gouge under `OpStatus::Ok`: Stale once.
     super::stamp_deburr_holder::salt(world, tool_name, params, &mut h);
+    super::stamp_rotary_contour_holder::salt(world, tool_name, params, &mut h); // #9799: Rotary Contour holder outline
     super::stamp_deburr::write(params, &mut h);
     super::stamp_8191::write(params, &mut h); // #8191: the march's chord cap
     super::stamp_8692::write(params, &mut h); // #8692: the channel budget of #8625 - a saved rings path of a planner kind reads Stale once
