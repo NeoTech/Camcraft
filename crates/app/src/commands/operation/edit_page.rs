@@ -95,12 +95,34 @@ impl EditOperationPage {
         let (mut next, now) = match first {
             // A new tool can need the new numbers first (a narrower slot, then
             // its cutter), and they land once more over the tool's own feeds.
-            // Both orders refused: neither reason is right alone (#9203). The
-            // retry puts the drafted numbers in first, so a refusal after its
-            // first part is judged against the drafted numbers and wins; one
-            // at its first part is judged against the stored cutter and the
-            // first order's reason stays.
+            // Both orders refused: neither step count alone says which
+            // reason belongs to the whole draft (#9203). The rule, in order:
+            // 1. a drafted number or Boundary setting that is unusable on its
+            //    own (a zero stepdown, an offset past 10 m) is named first:
+            //    it reads no stored value, so whichever order stopped before
+            //    it, it still holds;
+            // 2. else the retry's reason, if it got past its first part (the
+            //    drafted numbers were in when it was refused);
+            // 3. else the first order's, since a retry that stops at its first
+            //    part was judged against the stored cutter.
             Err(why) if edit.links() && edit.cut() => {
+                if let Some(drafted) = edit.params.as_ref().filter(|p| !p.is_sane()) {
+                    return Err(CommandError::Invalid(super::field_refusal::unusable(drafted)));
+                }
+                let kind = edit.params.as_ref().unwrap_or(&prev.params);
+                if let Some(area) = edit.area.as_ref().filter(|area| !area.is_sane_for(kind)) {
+                    // Do not touch is named first, as the cut door does
+                    // (`EditOperationParams`): by its own check, before the
+                    // distances and the extension.
+                    if !area.do_not_touch.is_default() {
+                        let src = edit.src.as_ref().unwrap_or(&prev.src);
+                        super::do_not_touch::validate_do_not_touch(world, kind.kind(), &area.do_not_touch, Some(src), area)?;
+                    }
+                    return Err(CommandError::Invalid(match crate::operation::area_unsupported(kind.kind()) {
+                        None => super::field_refusal::unusable_area(area),
+                        Some(why) => format!("{why}; its Boundary settings stay at their defaults"),
+                    }));
+                }
                 let second = Self::run_counted(world, name, edit, &[Part::Cut, Part::Links, Part::Cut, Part::Rest]);
                 put_back();
                 match second {
