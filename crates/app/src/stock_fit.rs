@@ -59,6 +59,45 @@ pub fn bar(world: &World, declared: Option<&str>) -> Option<(f64, f64)> {
     (same(at[0], of[0]) && same(at[1], of[1]) && same(round, margin) && margin >= 0.0 && clamp >= 0.0).then_some((margin, clamp))
 }
 
+/// The room that a setup's block or bar leaves about its parts, measured in
+/// the stock's own frame: what [`fitted_turned`] takes to make this stock
+/// again, also when it is turned (#9717). `None` when the stock has a model's
+/// shape, cuts into the parts, or is a bar without one margin about them.
+#[must_use]
+pub fn room(world: &World, declared: Option<&str>) -> Option<FitKind> {
+    let e = crate::setup::stock_entity(world, declared)?;
+    let at = model::transform_of(world, &e)?;
+    let points = part_points_turned_back(world, declared, at.rot);
+    let p = setup_align::bounds(points.iter().copied())?;
+    // The place of a stock is the centre of its lower end.
+    let base = quat_rotate_point(quat_conjugate(at.rot), at.pos);
+    let grid = |v: f64| (v * 1e6).round() / 1e6 + 0.0;
+    match model::stock_def_of(world, &e)? {
+        StockShape::Box { dx, dy, dz } => {
+            let sides = [
+                p.min.x - (base.x - 0.5 * dx),
+                base.x + 0.5 * dx - p.max.x,
+                p.min.y - (base.y - 0.5 * dy),
+                base.y + 0.5 * dy - p.max.y,
+                p.min.z - base.z,
+                base.z + dz - p.max.z,
+            ]
+            .map(grid);
+            sides.iter().all(|v| v.is_finite() && *v >= 0.0).then_some(FitKind::Sides(sides))
+        }
+        StockShape::Cylinder { diameter, height } => {
+            let mid = [(p.min.x + p.max.x) * 0.5, (p.min.y + p.max.y) * 0.5];
+            let margin = grid(base.z + height - p.max.z);
+            let clamp = grid(p.min.z - base.z - margin);
+            let round = 0.5 * diameter - radius_about(&points, mid)?;
+            let same = |a: f64, b: f64| (a - b).abs() <= 1e-5;
+            (same(base.x, mid[0]) && same(base.y, mid[1]) && same(round, margin) && margin >= 0.0 && clamp >= 0.0)
+                .then_some(FitKind::Bar { margin, clamp })
+        }
+        StockShape::FromModel { .. } => None,
+    }
+}
+
 /// Do the parts of the setup stand inside its own stock? `None` where there is
 /// nothing to say: no part, no block or bar as the stock (a solid from a model
 /// has its own shape), or a setup that takes what the one before leaves.
@@ -132,21 +171,30 @@ pub fn fitted_turned(world: &World, declared: Option<&str>, kind: FitKind, rot: 
         return fitted(world, declared, kind);
     }
     check_kind(kind)?;
+    let points = part_points_turned_back(world, declared, rot);
+    let bounds = setup_align::bounds(points.iter().copied()).ok_or_else(|| nothing_to_fit(world))?;
+    let radius = |c: [f64; 2]| radius_about(&points, c);
+    let (shape, base) = fit_shape(&bounds, kind, radius)?;
+    Ok((shape, quat_rotate_point(rot, base)))
+}
+
+/// Every vertex of the setup's parts in the frame of a stock that is turned
+/// `rot`. Fixtures are left out.
+fn part_points_turned_back(world: &World, declared: Option<&str>, rot: [f64; 4]) -> Vec<Point3> {
     let back = quat_conjugate(rot);
-    let points: Vec<Point3> = model::model_entities(world)
+    model::model_entities(world)
         .into_iter()
         .filter(|(_, e)| !model::is_fixture(world, e))
         .filter_map(|(_, e)| setup_align::facets_in(world, &e, declared))
         .flatten()
         .flat_map(|t| [t.a, t.b, t.c])
         .map(|p| quat_rotate_point(back, p))
-        .collect();
-    let bounds = setup_align::bounds(points.iter().copied()).ok_or_else(|| nothing_to_fit(world))?;
-    let radius = |c: [f64; 2]| {
-        points.iter().map(|p| (p.x - c[0]).hypot(p.y - c[1])).filter(|r| r.is_finite()).reduce(f64::max)
-    };
-    let (shape, base) = fit_shape(&bounds, kind, radius)?;
-    Ok((shape, quat_rotate_point(rot, base)))
+        .collect()
+}
+
+/// The largest distance of `points` from the line along Z through `c`.
+fn radius_about(points: &[Point3], c: [f64; 2]) -> Option<f64> {
+    points.iter().map(|p| (p.x - c[0]).hypot(p.y - c[1])).filter(|r| r.is_finite()).reduce(f64::max)
 }
 
 /// True when `rot` is no turn at all (q or -q of identity).

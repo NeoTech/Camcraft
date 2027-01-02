@@ -27,6 +27,8 @@ impl StockUi {
             fit_margin: self.fit_margin,
             fit_per_side: self.fit_per_side,
             fit_sides: self.fit_sides,
+            fit_of: self.fit_of.take(),
+            fit_rooms: std::mem::take(&mut self.fit_rooms),
             ..Self::default()
         };
     }
@@ -71,7 +73,9 @@ impl State {
     /// size mode: a box around the parts reads "Around the model", each other
     /// stock "Fixed size". After that the mode is the user's, and so is one
     /// field for four different sides (the page says them) until they change.
+    /// The draft goes to the room of this setup first (`own_stock_room`).
     pub(super) fn sync_stock_room(&mut self, setup: Option<&str>, stock_name: &str) {
+        self.own_stock_room(setup, stock_name);
         let sides = camcraft_app::stock_fit::sides(&self.world, setup);
         if let Some(sides) = sides {
             let first = self.stock_ui.fit_read.as_ref().is_none_or(|(id, name)| *id != self.history.identity() || name != stock_name);
@@ -82,8 +86,8 @@ impl State {
             }
         } else if !self.stock_ui.fit_per_side {
             // This stock has no sides of its own, and the page shows one field
-            // for the four: the sides that another setup left in the draft
-            // are not used.
+            // for the four: the different sides that its box had before are
+            // not used.
             let side = self.stock_ui.fit_sides[0];
             self.stock_ui.fit_sides[..4].fill(side);
         }
@@ -105,6 +109,42 @@ impl State {
         if self.stock_ui.fit_read.as_ref() != Some(&read) {
             self.stock_ui.fixed = sides.is_none() && bar.is_none();
             self.stock_ui.fit_read = Some(read);
+        }
+    }
+
+    /// #9717: the draft of the room belongs to one setup of one document. When
+    /// another one opens, the draft of the setup that was left is kept for its
+    /// return, and the fields show the room that the stock of the new one
+    /// leaves; without such a stock, what the user left there; else the start
+    /// values. A deleted setup leaves no number to a later one with its name.
+    fn own_stock_room(&mut self, setup: Option<&str>, stock_name: &str) {
+        use camcraft_app::{setup as setups, stock_fit::FitKind};
+        let there: Vec<String> = setups::names(&self.world).iter().map(|n| setups::stock_entity_name(&self.world, Some(n))).collect();
+        let document = self.history.identity();
+        let ui = &mut self.stock_ui;
+        let of = Some((document, stock_name.to_owned()));
+        if ui.fit_of == of {
+            ui.fit_rooms.retain(|name, _| there.contains(name));
+            return;
+        }
+        // The first sync has no owner yet: what was typed before it stays.
+        let Some((left_document, left)) = std::mem::replace(&mut ui.fit_of, of) else { return };
+        if left_document == document {
+            ui.fit_rooms.insert(left, (ui.fit_sides, ui.fit_margin));
+        } else {
+            ui.fit_rooms.clear();
+        }
+        ui.fit_rooms.retain(|name, _| there.contains(name));
+        let start = StockUi::default();
+        (ui.fit_sides, ui.fit_margin) = ui.fit_rooms.remove(stock_name).unwrap_or((start.fit_sides, start.fit_margin));
+        match camcraft_app::stock_fit::room(&self.world, setup) {
+            Some(FitKind::Sides(sides)) => {
+                ui.fit_sides = sides;
+                // One field for the four sides cannot say them.
+                ui.fit_per_side |= sides[..4].iter().any(|s| s != &sides[0]);
+            }
+            Some(FitKind::Bar { margin, .. }) => ui.fit_margin = margin,
+            _ => {}
         }
     }
 

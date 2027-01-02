@@ -7,6 +7,7 @@
 use egui::Ui;
 
 use camcraft_app::commands::CommandError;
+use camcraft_app::setup;
 use camcraft_app::sketch_recipe::{MAX_SIDES, PolygonSize, SketchRecipe};
 use camcraft_app::units::Unit;
 
@@ -142,7 +143,9 @@ impl Default for QuickOpDraft {
 
 pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
     let _span = crate::frame_cost::span("ui/properties.stock.quick_op");
-    ui.push_id(("stock_quick_op", state.history.identity()), |ui| {
+    // Each setup has its own draft (#9717).
+    let active = setup::active(&state.world);
+    ui.push_id(("stock_quick_op", state.history.identity(), active), |ui| {
         let units = state.units();
         let id = ui.make_persistent_id("draft");
         let mut draft = ui

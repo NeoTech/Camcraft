@@ -10,6 +10,8 @@ mod stock_confirm;
 mod stock_hidden_values;
 #[path = "setup_commit_order.rs"]
 mod setup_commit_order;
+#[path = "stock_setup_drafts.rs"]
+mod stock_setup_drafts;
 use camcraft_app::stock::StockShape;
 
 #[test]

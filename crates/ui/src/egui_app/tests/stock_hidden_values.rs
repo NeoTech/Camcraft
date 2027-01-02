@@ -125,11 +125,11 @@ fn the_sides_of_another_setup_stay_out_of_a_folded_box() {
     send(&mut h, CommandKind::AddSetup { carry: false });
     send(&mut h, CommandKind::ActivateSetup(Some("Setup2".into())));
     send(&mut h, CommandKind::StockFit { margin: 2.0, shape: 1 });
-    assert_eq!(h.state().state.stock_ui.fit_sides, [1.0, 1.0, 1.0, 1.0, 0.5, 4.0], "the draft folds the sides that setup 2 does not have");
+    assert_eq!(h.state().state.stock_ui.fit_sides, [2.0; 6], "setup 2 has no sides of its own, so it has the start value (#9717)");
     h.pick_choice("Size", "Around the model");
     h.pick_choice("Stock shape", "Box");
     let (shape, _, _) = stock(&h).expect("a stock");
-    assert_eq!(shape, StockShape::Box { dx: 42.0, dy: 42.0, dz: 24.5 }, "the one field 'Add sides' shows 1 mm for each side");
+    assert_eq!(shape, StockShape::Box { dx: 44.0, dy: 44.0, dz: 24.0 }, "2 mm on each side, no number of setup 1");
 }
 
 /// The angles of a Custom turn are no part of a preset turn.

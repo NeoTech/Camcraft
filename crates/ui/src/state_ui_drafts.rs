@@ -1,6 +1,8 @@
 //! The editable pane drafts: stock, WCS, setups, fixture, model, repair and operation (#6203 split).
 //! Provenance: our own app state, moved out of state.rs along its domain seams (#6203).
 
+use std::collections::BTreeMap;
+
 use super::*;
 
 /// What the user edited on the stock fields and no command carries yet
@@ -51,6 +53,12 @@ pub struct StockUi {
     pub(crate) edit: Option<StockEdit>,
     /// The stock that `fixed` and `fit_sides` were read from.
     pub(crate) fit_read: Option<(u64, String)>,
+    /// #9717: the document and the stock name that `fit_sides` and
+    /// `fit_margin` belong to, also while that stock is not made yet.
+    pub(crate) fit_of: Option<(u64, String)>,
+    /// #9717: `fit_sides` and `fit_margin` of the other setups of this
+    /// document, by stock name, as the user left them.
+    pub(crate) fit_rooms: BTreeMap<String, ([f64; 6], f64)>,
 }
 
 impl Default for StockUi {
@@ -78,6 +86,8 @@ impl Default for StockUi {
             mirrored: false,
             edit: None,
             fit_read: None,
+            fit_of: None,
+            fit_rooms: BTreeMap::new(),
         }
     }
 }
