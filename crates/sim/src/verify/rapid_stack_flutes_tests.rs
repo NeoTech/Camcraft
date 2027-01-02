@@ -426,8 +426,8 @@ fn scrape_limit_is_pinned_between_018_and_023_mm() {
 }
 
 /// #10091 point 2: on a 1 in (25.4 mm) bull nose (R 1/8 = 3.175 mm) leaning 65 deg
-/// and cutting 4.1 mm deep, the lift depth that stays silent never exceeds 0.26 mm
-/// (SCRAPE 0.2 mm plus lattice slack).
+/// and cutting up to 4.1 mm deep, the lift scrape that stays silent never exceeds
+/// 0.26 mm (SCRAPE 0.2 mm plus lattice slack), and 0.26 mm is flagged as `RapidInStock`.
 #[test]
 fn bull_lift_silent_scrape_stays_within_026_mm() {
     let r = 12.7_f64;
@@ -437,15 +437,35 @@ fn bull_lift_silent_scrape_stays_within_026_mm() {
     let ring = Loop::new(vec![p(-40.0, -40.0), p(40.0, -40.0), p(40.0, 40.0), p(-40.0, 40.0)]).expect("loop");
     let (solid, outline) = (cube(Point3::new(-40.0, -40.0, 0.0), Point3::new(40.0, 40.0, 20.0)), Region::new(vec![ring]).expect("region"));
     let stock = StandingStock { solid: Some(&solid.facets), outline: Some(&outline), facets: Some(&solid.facets), prior: None };
-    let deep = 4.1_f64;
-    let feed = go(MoveKind::Feed, (-20.0, 0.0, 20.0 - deep), (10.0, 0.0, 20.0 - deep), lean(65.0));
-    let lift = go(MoveKind::Rapid, (10.0, 0.0, 20.0 - deep), (10.0, 0.0, 60.0), lean(65.0));
-    let path = Toolpath::new(vec![feed, lift]);
     let cx = VerifyContext { stock: Some(&outline), region: &outline, tool: &t, cutter: Some(real), mode: Mode::Area, stock_top_z: 20.0, clearance_z: 40.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
-    let mut w = Vec::new();
-    leaning_stack_hits(&path, &cx, &[], &leaning_stack_suspects(&path, &cx), &stock, &mut w);
-    let scrape = r - (r * r - deep * deep).sqrt();
-    if scrape > 0.26 {
-        assert!(!w.is_empty(), "expected finding when scrape={scrape:.3} mm > 0.26 mm");
+    let run = |deep: f64| {
+        let feed = go(MoveKind::Feed, (-20.0, 0.0, 20.0 - deep), (10.0, 0.0, 20.0 - deep), lean(65.0));
+        let lift = go(MoveKind::Rapid, (10.0, 0.0, 20.0 - deep), (10.0, 0.0, 60.0), lean(65.0));
+        let path = Toolpath::new(vec![feed, lift]);
+        let mut w = Vec::new();
+        leaning_stack_hits(&path, &cx, &[], &leaning_stack_suspects(&path, &cx), &stock, &mut w);
+        assert!(w.is_empty() || w == [Warning::RapidInStock { at: 1 }], "deep={deep:.3}: {w:?}");
+        !w.is_empty()
+    };
+    let mut max_silent = 0.0_f64;
+    let mut first_hit = None;
+    for step in 1..=60 {
+        let scrape = f64::from(step) * 0.01;
+        let deep = (r * r - (r - scrape) * (r - scrape)).sqrt();
+        if run(deep) {
+            first_hit.get_or_insert(scrape);
+        } else {
+            max_silent = scrape;
+        }
     }
+    assert!(
+        max_silent <= 0.26,
+        "max silent scrape {max_silent:.3} mm exceeds 0.26 mm (first hit at {first_hit:?})"
+    );
+    assert!(
+        first_hit.is_some_and(|s| s <= 0.27),
+        "expected first RapidInStock hit at <= 0.27 mm, got {first_hit:?} (max silent {max_silent:.3} mm)"
+    );
+    // Also verify the 4.1 mm deep cut cited in #10091 point 2 is flagged on the lift.
+    assert!(run(4.1), "4.1 mm deep leaning bull lift must report RapidInStock on move 1");
 }

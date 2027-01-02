@@ -35,9 +35,11 @@
 //! pose count) proves nothing: the rapid is named.
 //!
 //! A straight rapid out of a cut, under its pose, may scrape the wall of that
-//! cut by [`SCRAPE`]: over its widest line a leaning cutter leaves the wall
-//! standing, and a lift up Z goes through it. Stock that this cut did not come
-//! so near to is read in full ([`meets`]).
+//! cut by [`SCRAPE`] (plus up to half a cell of the lattice): over its widest
+//! line a leaning cutter leaves the wall standing, and a lift up Z goes through
+//! it. Columns that this cut came within [`SCRAPE`] of receive that allowance
+//! (metal higher or lower in the same column gets it too); columns farther away
+//! are read in full ([`meets`]).
 //!
 //! An upright rapid after a leaning cut (#10002): laws (d) and (d6) read that cut as an
 //! upright disc, so the metal over its tip is gone for them, and a leaning tool left some
