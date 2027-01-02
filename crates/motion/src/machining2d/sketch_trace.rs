@@ -181,7 +181,9 @@ impl TraceStrokes {
                     .into(),
             ));
         }
-        let top = p.stock_top.unwrap_or(p.top_z).max(p.top_z);
+        // The feed down starts over the stock as declared: `p.stock_top` may
+        // be lowered by the cuts ahead, and it chooses the levels alone.
+        let top = links.approach.stock_top.or(p.stock_top).unwrap_or(p.top_z).max(p.top_z);
         let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
         let motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed)
             .with_top(top)

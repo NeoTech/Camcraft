@@ -12,6 +12,9 @@ mod avoid;
 // #6509: the Trace's 3D edge follow.
 #[path = "sketch_engrave_trace/edge_follow.rs"]
 mod edge_follow;
+// #9149: the depth levels under a top that a Face op ahead left.
+#[path = "sketch_engrave_trace/faced_levels.rs"]
+mod faced_levels;
 // #7112: the mark budget under a top that a Face op ahead left.
 #[path = "sketch_engrave_trace/faced_top.rs"]
 mod faced_top;
